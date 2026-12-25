@@ -37,6 +37,7 @@ const mine: MyDeparture = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 0,
+  is_delivery_paused: false,
   is_late: false,
 };
 const theirs: MemberDeparture = {
@@ -604,14 +605,14 @@ describe("the search of a customer who left", () => {
   const number = "529.982.247-25";
   const nobody = /^Não encontramos um cliente que saiu com estes dados\. .* na página da saída dele\.$/;
   const page = <><MemberDeparturesPage /><Toaster /></>;
-  const openSearch = () => renderSignedIn(page, admin, "agency");
+  const openSearch = (isOn = false) => renderSignedIn(page, admin, "agency", isOn);
   const field = () => screen.findByLabelText("CPF, CNPJ ou WhatsApp inteiro");
   async function search(typed = number) {
     await userEvent.type(await field(), typed);
     await press("Procurar");
   }
 
-  it("records the two kinds of request, always with the same words, and empties the search", async () => {
+  it("records the two kinds of request, each with its own words, and empties the search", async () => {
     const { client } = openSearch();
     await search();
     expect(await screen.findByText("Os dados foram para Caio Teste em 20/12/2026.")).toBeInTheDocument();
@@ -642,8 +643,11 @@ describe("the search of a customer who left", () => {
     await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
     expect(await erase.findByLabelText("Senha atual")).toHaveValue("");
     await userEvent.type(await erase.findByLabelText("Senha atual"), "certa");
-    await userEvent.click(erase.getByRole("button", { name: "Registrar pedido" }));
-    await waitFor(() => expect(screen.getByText(done)).toHaveFocus());
+    expect(erase.queryByRole("button", { name: "Registrar pedido" })).not.toBeInTheDocument();
+    await userEvent.click(erase.getByRole("button", { name: "Registrar e apagar" }));
+    const erased = "Pedido registrado. A cópia da imobiliária não depende da resposta do corretor: ele responde só sobre a cópia dele.";
+    await waitFor(() => expect(screen.getByText(erased)).toHaveFocus());
+    expect(screen.queryByText(done)).not.toBeInTheDocument();
     expect(sent.filter(({ path }) => path !== "search")).toEqual([
       { path: "saida/bia", body: { kind: "correction", note: "O endereço." } },
       { path: "saida/bia", body: { kind: "erasure", current_password: "certa", ...noIds } },
@@ -651,7 +655,7 @@ describe("the search of a customer who left", () => {
   });
 
   it("shows what leaves of the properties, sends only that, and asks again when it changed", async () => {
-    const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_other_owners: false });
+    const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_left: false, has_other_owners: false });
     items = { ...noItems, properties: [owned("casa", "IM-0001")] };
     openSearch();
     await search();
@@ -661,8 +665,8 @@ describe("the search of a customer who left", () => {
     expect(sheet.queryByText("IM-0001, Casa")).not.toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
     expect(await sheet.findByText("IM-0001, Casa")).toBeInTheDocument();
-    const send = () => sheet.getByRole("button", { name: "Registrar pedido" });
-    expect(send()).toHaveAccessibleDescription(/Nestes imóveis não há outro proprietário/);
+    const send = () => sheet.getByRole("button", { name: "Registrar e apagar" });
+    expect(send()).toHaveAccessibleDescription(/^Ao registrar, .*Nestes imóveis não há outro proprietário/);
     items = { ...items, properties: [owned("casa", "IM-0001"), owned("lote", "IM-0003")] };
     await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
     act(() => void window.dispatchEvent(new Event("visibilitychange")));
@@ -706,6 +710,22 @@ describe("the search of a customer who left", () => {
   });
 
   it.each([
+    [false, "Se um negócio fechado ainda precisar"],
+    [true, "Se um negócio fechado, uma locação ou a cópia de um imóvel ainda precisar"],
+  ])("says before erasing that it does not wait for the broker, and of properties only with the area on (%s)", async (isOn, keeps) => {
+    openSearch(isOn);
+    await search();
+    await press(/^Registrar pedido/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Corrigir dados" }));
+    expect(sheet.queryByText(/^Ao registrar/)).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
+    expect(sheet.getByText(/^Ao registrar/)).toHaveTextContent(
+      `Ao registrar, a cópia que ficou na imobiliária é apagada, sem esperar a resposta do corretor. ${keeps} destes dados, eles ficam guardados por enquanto e são apagados depois. Não dá para desfazer. O corretor recebe o mesmo pedido e responde só sobre a cópia dele.`,
+    );
+  });
+
+  it.each([
     ["Corrigir dados", "O que corrigir", "Pode enviar de novo com as mesmas palavras: o pedido não se repete."],
     ["Apagar dados", "Senha atual", "Procure de novo com os mesmos dados: se o cliente não aparecer, o pedido foi registrado."],
   ])("says how to go on when the answer is lost (%s)", async (kind, label, advice) => {
@@ -714,10 +734,10 @@ describe("the search of a customer who left", () => {
     await press(/^Registrar pedido/);
     const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
     await userEvent.click(sheet.getByRole("radio", { name: kind }));
-    expect(sheet.queryAllByText(/O corretor também recebe o pedido, sobre a cópia dele\./)).toHaveLength(kind === "Apagar dados" ? 1 : 0);
+    expect(sheet.queryAllByText(/^Ao registrar, a cópia que ficou na imobiliária é apagada/)).toHaveLength(kind === "Apagar dados" ? 1 : 0);
     await userEvent.type(await sheet.findByLabelText(label), "x");
     refuse = () => HttpResponse.error() as Response;
-    await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("button", { name: kind === "Apagar dados" ? "Registrar e apagar" : "Registrar pedido" }));
     expect(await sheet.findByText(`Não deu para confirmar se o pedido foi registrado. ${advice}`)).toBeInTheDocument();
   });
 
@@ -742,7 +762,7 @@ describe("the search of a customer who left", () => {
     await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
     expect(sheet.getByText(warning)).toBeInTheDocument();
     await userEvent.type(await sheet.findByLabelText("Senha atual"), "certa");
-    await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Registrar e apagar" }));
     await waitFor(() => expect(name).toHaveValue(""));
     expect(await field()).toHaveValue("");
   });

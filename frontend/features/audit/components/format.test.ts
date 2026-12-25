@@ -18,6 +18,12 @@ describe("audit format", () => {
     expect(actionLabel("merged")).toBe("merged");
   });
 
+  it("says that the copy of who left went by the term, and not that somebody excluded it", () => {
+    expect(actionLabel("deleted", { copy_of_who_left_erased: true })).toBe("Apagou pelo prazo");
+    expect(actionLabel("deleted", { title: ["Casa", null] })).toBe("Excluiu");
+    expect(actionLabel("deleted", null)).toBe("Excluiu");
+  });
+
   it("labels the records of properties", () => {
     expect(["property", "property_photo", "property_document", "property_authorization"].map(entityLabel)).toEqual([
       "Imóvel",
@@ -43,10 +49,10 @@ describe("audit format", () => {
     ]);
   });
 
-  it("labels the finance records and keeps the name of the others", () => {
+  it("labels the finance records and keeps the name of what it does not know", () => {
     expect(entityLabel("finance.book_access")).toBe("Acesso ao livro");
     expect(entityLabel("finance.reserve_goal")).toBe("Meta de reserva");
-    expect(entityLabel("contact")).toBe("contact");
+    expect(entityLabel("fax")).toBe("fax");
   });
 
   it("treats null and empty objects as no changes", () => {

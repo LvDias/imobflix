@@ -74,7 +74,7 @@ describe("AuditPage", () => {
     expect(within(alert).getByText("Não foi possível carregar")).toBeInTheDocument();
     await userEvent.click(within(alert).getByRole("button", { name: "Tentar novamente" }));
     expect(screen.getByRole("heading", { level: 2, name: "Registros" })).toHaveFocus();
-    expect((await screen.findAllByText("contact")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Cliente")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -144,7 +144,7 @@ describe("AuditPage", () => {
     expect(within(table).getByText("Criou")).toBeInTheDocument();
     expect(screen.getByText("Página 2 de 3 · 45 registros")).toBeInTheDocument();
 
-    const toggle = within(table).getByRole("button", { name: "Ver alterações de Criou contact em 21/12/2026 14:05" });
+    const toggle = within(table).getByRole("button", { name: "Ver alterações de Criou Cliente em 21/12/2026 14:05" });
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(document.getElementById(`alteracoes-${record.id}`)).toHaveTextContent("Cliente Exemplo");

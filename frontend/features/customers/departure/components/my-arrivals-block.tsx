@@ -6,8 +6,16 @@ import { HomeBlock } from "@/components/shared/home-block";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCurrentUser } from "@/lib/session";
-import { useMyDepartures, type MyDeparture } from "../api/use-record";
-import { CreateAccount, customersOf, DocumentsTerm, propertiesOf, useOwnAccount, waitingText } from "./my-arrivals";
+import { isWaiting, useMyDepartures, type MyDeparture } from "../api/use-record";
+import {
+  CreateAccount,
+  createText,
+  customersOf,
+  DocumentsTerm,
+  progressText,
+  useOwnAccount,
+  waitingText,
+} from "./my-arrivals";
 
 const departurePath = ({ id }: MyDeparture) => `/configuracoes/seguranca/saidas/${id}`;
 const useMine = () => useMyDepartures(1, Boolean(useCurrentUser().data?.departures_enabled));
@@ -58,7 +66,8 @@ export function WaitingForAccount() {
   return (
     <div className="space-y-1 rounded-md border p-4 text-sm">
       <p>
-        <strong className="font-semibold">{waitingText(...waiting)}</strong> Crie a conta individual para receber.
+        <strong className="font-semibold">{waitingText(...waiting)}</strong> Crie a conta individual
+        {!waiting.some(({ is_delivery_paused }) => is_delivery_paused) && " para receber"}.
       </p>
       <Link
         href={waiting.length === 1 ? departurePath(waiting[0]) : "/configuracoes/seguranca/saidas"}
@@ -68,11 +77,6 @@ export function WaitingForAccount() {
       </Link>
     </div>
   );
-}
-
-function isWaiting(departure: MyDeparture) {
-  const { arrived, total } = propertiesOf(departure);
-  return departure.customers_waiting > 0 || total > arrived;
 }
 
 // First of the page, while customers of who left an agency are on the way.
@@ -117,12 +121,13 @@ function OfDeparture({
     >
       {hasAccount ? (
         <p className="text-sm">
-          {onTheWay(customersOf(departure))} Isso pode levar algumas horas. Você não precisa fazer nada e já pode usar a
-          conta.
+          {departure.is_delivery_paused
+            ? `${progressText(customersOf(departure))} Você já pode usar a conta.`
+            : `${onTheWay(customersOf(departure))} Isso pode levar algumas horas. Você não precisa fazer nada e já pode usar a conta.`}
         </p>
       ) : (
         <>
-          <p className="text-sm">{waitingText(departure)} Crie a sua conta individual, que é grátis, para receber.</p>
+          <p className="text-sm">{waitingText(departure)} {createText(departure)}</p>
           <DocumentsTerm departure={departure} />
         </>
       )}

@@ -61,7 +61,7 @@ impl FollowUpView {
     fn new(actor: &Actor, record: FollowUpRecord, members: &[Member]) -> Self {
         let has_full_access = actor.agency_member_id().map(|_| {
             let only = Scope::from(actor).only_member();
-            only.is_none_or(|id| record.contact_members.contains(&id))
+            !record.contact_has_left && only.is_none_or(|id| record.contact_members.contains(&id))
         });
         let user_id = record.follow_up.data().assignee_id;
         Self {

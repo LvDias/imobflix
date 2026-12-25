@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::insert_agency;
 
 async fn api(pool: &PgPool, is_open: bool) -> Api {
     let mut context = context(pool.clone());
@@ -124,4 +125,42 @@ async fn whoever_already_started_or_has_a_login_goes_on_after_it_closes(pool: Pg
         .unwrap();
     let workspace = closed.create_workspace(nova, CPF_A).await;
     assert_eq!(workspace.status, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn whoever_left_an_agency_creates_an_individual_account_with_the_sign_up_closed(
+    pool: PgPool,
+) {
+    let api = api(&pool, false).await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+    let agency = insert_agency(&pool, "11222333000181").await;
+    let member = insert_member(&pool, agency, bia, Role::Broker).await;
+    sqlx::query("UPDATE auth.members SET deleted_at = now() WHERE id = $1")
+        .bind(member)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let body = json!({ "email": "bia@example.com", "password": "senhalonga1!" });
+    let signed_in = api
+        .send(Method::POST, "/sign-in", "", "same-origin", body)
+        .await;
+    assert_eq!(signed_in.body["data"]["status"], "signed_in");
+    let body = json!({
+        "kind": "individual",
+        "name": "Bia Imóveis",
+        "document_type": "cpf",
+        "document": CPF_A
+    });
+    let created = api
+        .send(
+            Method::POST,
+            "/workspaces",
+            &signed_in.cookies,
+            "same-origin",
+            body,
+        )
+        .await;
+
+    assert_eq!(created.status, StatusCode::CREATED);
 }

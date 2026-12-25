@@ -118,8 +118,8 @@ impl Asked {
         text(&self.pool, kept).await
     }
 
-    /// The term, for who is in no property at that moment. The term keeps who is in one until the properties have a
-    /// rule of their own, and what comes after an erased copy still has to hold: it erases for good.
+    /// The term, for who is in no property at that moment. The term keeps who is in one while the property has
+    /// no checked copy, and what comes after an erased copy still has to hold: it erases for good.
     async fn originals_out_of_the_property(&self, days: i64) {
         let links = [
             "properties.owners",

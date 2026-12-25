@@ -26,6 +26,7 @@ const preview: Schemas["DeparturePreviewDto"] = {
   held_until: "2099-03-23",
   hold_days: 90,
   documents_kept_until: null,
+  is_delivery_paused: false,
   attended_by_colleagues: 2,
   removed_customers: 1,
   held_deals: [
@@ -336,6 +337,7 @@ const waiting: Schemas["MyDepartureDto"] = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 2,
+  is_delivery_paused: false,
   is_late: false,
 };
 

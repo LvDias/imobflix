@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
@@ -10,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { useStages } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { hasMainLeft } from "@/features/customers/shared/components/restricted-data";
 import { isOpenStage, reopeningForbidden } from "@/features/customers/shared/components/stage-rules";
 import { useClosingWrites } from "../api/use-closing";
 import { reopeningSchema } from "../schemas/closing";
@@ -20,6 +21,9 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
   const rootRef = useRef<HTMLFormElement>(null);
+  const warningId = useId();
+  // The card of the board does not say who left.
+  const mainLeft = "parties" in deal && hasMainLeft(deal.parties);
   const { failure, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: reopeningForbidden,
@@ -65,7 +69,17 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
           concluir, será preciso fechar de novo.
         </p>
       )}
-      <FormSheetFooter dirty={isDirty} pending={isSubmitting || isFinished} pendingLabel="Reabrindo…">
+      {mainLeft && (
+        <p id={warningId} className="text-sm">
+          O cliente principal saiu da imobiliária. Depois de reabrir, pode não ser possível fechar este negócio de novo.
+        </p>
+      )}
+      <FormSheetFooter
+        dirty={isDirty}
+        pending={isSubmitting || isFinished}
+        pendingLabel="Reabrindo…"
+        describedBy={mainLeft ? warningId : undefined}
+      >
         Reabrir negócio
       </FormSheetFooter>
     </form>

@@ -247,7 +247,7 @@ const charge: Schemas["ChargeDto"] = {
 const commission: Schemas["CommissionDto"] = {
   id: id(91),
   status: "to_review",
-  deal: { id: id(40), property_title: title, buyer_name: longName },
+  deal: { id: id(40), property_title: title, buyer_name: longName, can_open: true },
   closed_on: "2026-12-20",
   sale_value: most,
   fee: most,
@@ -490,30 +490,32 @@ for (const [name, path] of Object.entries(pages)) {
   });
 }
 
-// The page, the button and the name of the sheet.
-const sheets: [string, string, string | RegExp][] = [
-  ["/clientes", "Novo cliente", "Novo cliente"],
-  ["/clientes", "Filtros", "Filtros"],
-  ["/negocios", "Novo negócio", "Novo negócio"],
-  ["/negocios", "Filtros", "Filtros"],
-  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Novo lançamento", "Novo lançamento"],
-  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Filtros", "Filtros"],
-  ["/financeiro/avisos?livro=empresa", "Nova cobrança", "Nova cobrança"],
-  ["/financeiro/dividas?livro=empresa", "Nova dívida", /./],
-  ["/configuracoes/membros", "Convidar pessoa", "Convidar pessoa"],
-  ["/configuracoes/funil", "Nova etiqueta", "Nova etiqueta"],
-  ["/configuracoes/formularios", "Novo formulário", /./],
+// The filters of Clientes and Negócios apply at once, and have no footer.
+const showResults = "Ver resultados";
+// The page, the button, which is also the name of the sheet, and what ends the sheet when it is not the button of its footer.
+const sheets: [string, string, string?][] = [
+  ["/clientes", "Novo cliente"],
+  ["/clientes", "Filtros", showResults],
+  ["/negocios", "Novo negócio"],
+  ["/negocios", "Filtros", showResults],
+  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Novo lançamento"],
+  ["/financeiro/lancamentos?livro=empresa&ano=2026&mes=12", "Filtros"],
+  ["/financeiro/avisos?livro=empresa", "Nova cobrança"],
+  ["/financeiro/dividas?livro=empresa", "Nova dívida"],
+  ["/configuracoes/membros", "Convidar pessoa"],
+  ["/configuracoes/funil", "Nova etiqueta"],
+  ["/configuracoes/formularios", "Novo formulário"],
 ];
 
-for (const [path, button, name] of sheets) {
+for (const [path, button, last] of sheets) {
   test(`large text loses nothing in the sheet ${button} of ${path.split("?")[0]}`, async ({ page }) => {
     await open(page, path);
     await page.getByRole("button", { name: button, exact: true }).first().click();
-    const sheet = page.getByRole("dialog", { name });
-    await expect(sheet).toBeVisible();
-    const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
-    // The filters of Clientes and Negócios apply at once, and have no footer.
-    await expectNothingLost(page, (await save.count()) > 0 ? save : sheet.getByRole("button", { name: "Ver resultados" }));
+    const sheet = page.getByRole("dialog", { name: button });
+    const end = last ? sheet.getByRole("button", { name: last }) : sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
+    // Some forms read before they are drawn: until then only their skeleton would be measured.
+    await expect(end).toBeVisible();
+    await expectNothingLost(page, end);
   });
 }
 
@@ -542,8 +544,8 @@ const ofPrivacy: typeof answers = [
       rentals: [],
       erased_rental_files: [],
       deals_with_other_people: [
-        { id: id(40), property_title: title, is_removed: false },
-        { id: id(44), property_title: title, is_removed: true },
+        { id: id(40), property_title: title, is_removed: false, has_left: false },
+        { id: id(44), property_title: title, is_removed: true, has_left: false },
       ],
       properties: [],
       kept_property_files: [],
@@ -1162,6 +1164,7 @@ const preview: Schemas["DeparturePreviewDto"] = {
   held_until: "2099-03-23",
   hold_days: 90,
   documents_kept_until: null,
+  is_delivery_paused: false,
   properties: {
     goes: { data: [{ id: id(144), code: "IM-0007", title, city: "Goiânia", has_rental_in_force: true }], total: 130 },
     held: { data: [{ id: id(145), code: "IM-0003", title, city: "Goiânia", has_rental_in_force: true }], total: 1 },
@@ -1255,6 +1258,7 @@ const mine: Schemas["MyDepartureDto"] = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 2,
+  is_delivery_paused: false,
   is_late: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {
@@ -1325,9 +1329,9 @@ const passedOn: Schemas["BrokerRequestDto"] = {
   is_late: true,
 };
 const itemsOfErasure: Schemas["ErasureItemsDto"] = {
-  properties: [{ id: id(144), code: "IM-0007", title, is_removed: false, has_other_owners: false }],
+  properties: [{ id: id(144), code: "IM-0007", title, is_removed: false, has_left: false, has_other_owners: false }],
   erased_property_authorizations: [
-    { property_id: id(144), code: "IM-0007", is_removed: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
+    { property_id: id(144), code: "IM-0007", is_removed: false, has_left: false, count: 2, signed_files: 1, ids: [id(147), id(148)] },
   ],
   erased_rental_files: [],
   kept_property_authorizations: [],

@@ -32,7 +32,7 @@ const lost: Schemas["SettledDealDto"] = {
 const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta. ".repeat(20), asked: null, answer: null, answered_on: null };
 const mine: Schemas["MyDepartureDto"] = {
   id, agency_name: longName, left_on: "2026-12-20", was_removed: false, hold_days: 90, held_deals: 1, commissions_to_answer: 1, without_commission: 0, open_requests: 3, requests_until: "2099-01-02",
-  customers_arrived: 0, customers_waiting: 0, documents_erased_customers: 0, documents_until_customers: 0, properties_arrived: 0, properties_total: 2, is_late: false,
+  customers_arrived: 0, customers_waiting: 0, documents_erased_customers: 0, documents_until_customers: 0, properties_arrived: 0, properties_total: 2, is_late: false, is_delivery_paused: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {
   id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1,
@@ -69,10 +69,10 @@ const properties: Schemas["DepartedPropertyDto"][] = [
 
 const items: Schemas["ErasureItemsDto"] = {
   properties: [
-    { id: "imovel", code: "IM-0002", title: "Casa".repeat(20), is_removed: false, has_other_owners: false },
-    { id: "outro", code: "IM-0003", title: "Lote", is_removed: true, has_other_owners: true },
+    { id: "imovel", code: "IM-0002", title: "Casa".repeat(20), is_removed: false, has_left: false, has_other_owners: false },
+    { id: "outro", code: "IM-0003", title: "Lote", is_removed: true, has_left: false, has_other_owners: true },
   ],
-  erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, count: 1, signed_files: 1, ids: ["autorizacao"] }],
+  erased_property_authorizations: [{ property_id: "imovel", code: "IM-0002", is_removed: false, has_left: false, count: 1, signed_files: 1, ids: ["autorizacao"] }],
   erased_rental_files: [],
   kept_property_authorizations: [],
   kept_property_files: [],
@@ -182,6 +182,29 @@ for (const width of [320, 360, 1280]) {
         await expectAccessible(page, width);
       });
 
+      test("while the delivery is paused nothing is promised, and the requests keep their term", async ({ page }) => {
+        // With the individual account, where they would arrive.
+        await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, departures_enabled: true } } }));
+        const departure = { ...mine, customers_arrived: 4, customers_waiting: 8, is_late: true, is_delivery_paused: true };
+        await page.route(`**/api/departures/${id}`, (route) =>
+          route.fulfill({
+            json: { data: departure, deals: [held], properties: properties.map((property) => ({ ...property, arrived_as: null })) },
+          }),
+        );
+        await page.goto(`/configuracoes/seguranca/saidas/${id}`);
+        await expect(
+          page.getByText(
+            "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados.",
+          ),
+        ).toBeVisible();
+        await expect(page.getByText("Chegaram 4 de 12 clientes. Você pode sair desta página.")).toBeVisible();
+        await expect(page.getByRole("region", { name: "Negócios retidos" })).toContainText(
+          "Enquanto a entrega está parada, a retenção não termina pelo prazo.",
+        );
+        await expect(page.getByText(/tentando de novo|imóvel chega depois|fotos chegam/)).toHaveCount(0);
+        await expectAccessible(page, width);
+      });
+
       test("the person answers the customers who asked", async ({ page }) => {
         await page.goto(`/configuracoes/seguranca/saidas/${id}`);
         await expect(page.getByRole("region", { name: "Pedidos de clientes" }).getByRole("listitem")).toHaveCount(4);
@@ -288,8 +311,8 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByRole("dialog").getByRole("heading", { name: "Autorizações para anunciar" })).toBeVisible();
         await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
         await expectAccessible(page, width);
-        await page.getByRole("dialog").getByRole("button", { name: "Registrar pedido" }).click();
-        await expect(page.getByText("Pedido registrado. O corretor responde na página da saída dele.")).toBeFocused();
+        await page.getByRole("dialog").getByRole("button", { name: "Registrar e apagar" }).click();
+        await expect(page.getByText("Pedido registrado. A cópia da imobiliária não depende da resposta do corretor: ele responde só sobre a cópia dele.")).toBeFocused();
         await expect(page.getByLabel("CPF, CNPJ ou WhatsApp inteiro")).toHaveValue("");
       });
 

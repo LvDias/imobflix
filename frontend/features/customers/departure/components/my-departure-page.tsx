@@ -15,10 +15,17 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
-import { useMyDeparture, useMyDepartureWrites, type MyDeparture, type SettledDeal } from "../api/use-record";
+import {
+  hasTerm,
+  isWaiting,
+  useMyDeparture,
+  useMyDepartureWrites,
+  type MyDeparture,
+  type SettledDeal,
+} from "../api/use-record";
 import { ContestSheet } from "./contest-sheet";
 import { CustomerRequests } from "./customer-requests";
-import { dealName, unseenDeal } from "./departure-texts";
+import { dealName, pausedHoldText, unseenDeal } from "./departure-texts";
 import { Section } from "./held-deals";
 import { MyCustomers, MyProperties, useOwnAccount } from "./my-arrivals";
 import { KnownCustomerSearch } from "./known-customer-search";
@@ -55,6 +62,15 @@ export function MyDeparturePage({ id }: { id: string }) {
           }}
         />
       )}
+      {/* The same with a request or without one. Nothing here may say that what waits is safe. */}
+      {departure?.is_delivery_paused &&
+        (isWaiting(departure) || hasTerm(departure)) && (
+          <p className="text-sm">
+            A entrega está parada no momento.
+            {hasTerm(departure) &&
+              " Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados."}
+          </p>
+        )}
       {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}
       {departure && data && (
         <>
@@ -62,7 +78,7 @@ export function MyDeparturePage({ id }: { id: string }) {
           <MyProperties departure={departure} rows={data.properties} />
         </>
       )}
-      {departure && data && <Deals departureId={id} deals={data.deals} />}
+      {departure && data && <Deals departureId={id} deals={data.deals} isPaused={departure.is_delivery_paused} />}
       {departure && <KnownCustomerSearch departureId={id} />}
     </div>
   );
@@ -71,7 +87,7 @@ export function MyDeparturePage({ id }: { id: string }) {
 const leftText = ({ left_on, was_removed }: MyDeparture) =>
   `${was_removed ? "A imobiliária encerrou a sua participação" : "Você saiu"} em ${formatDay(left_on)}. Só você vê esta página. A imobiliária vê as suas respostas sobre negócios e comissões. Em cada pedido de cliente, dizemos se ela vê.`;
 
-function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal[] }) {
+function Deals({ departureId, deals, isPaused }: { departureId: string; deals: SettledDeal[]; isPaused: boolean }) {
   const items = useRef(new Map<string, HTMLElement>());
   const [chosen, setChosen] = useState<SettledDeal>();
   // Kept here because a read can take the deal to another group, which mounts its row again.
@@ -153,6 +169,7 @@ function Deals({ departureId, deals }: { departureId: string; deals: SettledDeal
             Estes negócios ficam retidos até terminarem ou até o prazo de cada um. Depois disso, só os clientes que você
             trouxe vão para a sua conta. Os clientes da imobiliária ficam com ela.
           </p>
+          {isPaused && <p className="text-sm">{pausedHoldText}</p>}
           {list(held)}
         </Section>
       )}

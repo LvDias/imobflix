@@ -273,6 +273,8 @@ async fn the_term_of_the_copy_of_the_agency_is_told_only_when_it_is_on(pool: PgP
             let shown = preview(&router, &session, path).await;
             assert_eq!(shown.get("agency_copy_days"), Some(&days), "{path} {shown}");
         }
+        let shown = preview(&router, &session, "").await;
+        assert_eq!(shown["is_delivery_paused"], !packages, "{shown}");
     }
 }
 
@@ -957,7 +959,9 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
         assert_eq!(found, expected);
 
         let (_, tasks) = get_as(&router, session, "/api/follow-ups").await;
-        assert_eq!(tasks["data"][0]["contact"]["name"], NEUTRAL, "{tasks}");
+        let who = &tasks["data"][0]["contact"];
+        assert_eq!(who["name"], NEUTRAL, "{tasks}");
+        assert_eq!(who["access"], "deal", "{tasks}");
 
         let mut permissions = vec!["customer:read".to_owned()];
         permissions.extend(sees_all.then(|| "customer:read_all".to_owned()));

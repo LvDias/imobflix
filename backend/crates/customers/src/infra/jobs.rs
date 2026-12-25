@@ -238,6 +238,11 @@ impl DepartureSwitches {
     pub fn agency_copy_days(self) -> Option<i64> {
         (self.packages && self.originals).then_some(original_term::DAYS_KEPT)
     }
+
+    /// Nothing is copied nor arrives until it is on again, so no page may say that it comes by itself.
+    pub fn is_delivery_paused(self) -> bool {
+        !self.packages
+    }
 }
 
 struct Deliveries {
@@ -444,14 +449,15 @@ pub async fn clean_up(context: CustomersContext) {
         context.storage,
     );
     loop {
+        // Only needs the database, so it never waits for a slow storage.
+        if let Err(error) = kept_values.handle().await {
+            tracing::error!(%error, "kept values were not erased, will run again");
+        }
         if let Err(error) = cleanup.handle().await {
             tracing::error!(%error, "contact documents were not cleaned, will run again");
         }
         if let Err(error) = leftovers.handle(clock::now()).await {
             tracing::error!(%error, "files of departures were not cleaned, will run again");
-        }
-        if let Err(error) = kept_values.handle().await {
-            tracing::error!(%error, "kept values were not erased, will run again");
         }
         sleep(CLEANUP_INTERVAL).await;
     }

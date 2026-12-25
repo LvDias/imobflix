@@ -37,7 +37,7 @@ export type RecordRequestProps = {
   unsureOf: (kind: string) => string;
   record: (body: NewCustomerRequest) => Promise<void>;
   onRefused?: () => unknown;
-  onDone: () => void;
+  onDone: (kind: NewCustomerRequest["kind"]) => void;
 };
 
 const schemaOf = (asksPassword: boolean) => z
@@ -92,7 +92,7 @@ function RecordRequestForm({ contactId, intro, noteHelp, erases: effect, erasure
       return;
     }
     // Closed meanwhile: the page may show another search, so only the notice says it.
-    if (document.getElementById(id)) onDone();
+    if (document.getElementById(id)) onDone(kind);
     else toast.success("Pedido registrado.");
   });
 
@@ -172,7 +172,7 @@ function RecordRequestForm({ contactId, intro, noteHelp, erases: effect, erasure
         pendingLabel="Registrando…"
         describedBy={said ? `${id}-effect ${erasedPropertiesParts(`${id}-properties`)}` : undefined}
       >
-        Registrar pedido
+        {erases ? "Registrar e apagar" : "Registrar pedido"}
       </FormSheetFooter>}
     </form>
   );
