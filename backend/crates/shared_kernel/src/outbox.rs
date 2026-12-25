@@ -115,7 +115,8 @@ pub async fn lock_pending(
 }
 
 /// How many wait since then, and how many gave up, whenever it was: nobody tries those again.
-// shortcut: reads the whole table, a new partial index when it takes long
+// shortcut: reads the whole table. Before it has 1 million events, when this takes more than 1 second, or with the next
+// migration of the kernel: an index on (failed_at) WHERE failed_at IS NOT NULL AND processed_at IS NULL, and two counts.
 pub async fn count_stuck(
     conn: &mut PgConnection,
     event_types: &[&str],
