@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end; the question still open there does not hold P7a. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: P7a is approved to build by the product owner. P7a2 and P7b are only rules, for now.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
@@ -30,7 +30,8 @@ A development is not a property: it has no owner, no authorization and no regist
 | | What | Useful alone because | Depends on |
 |---|---|---|---|
 | **P7a** | development, floor plans, price list, images, link with the deal | the broker finds what fits the customer, sees if the price is still valid and creates the deal without typing it again | P1c and P2a |
-| **P7b** | units and reservations | a reservation does not expire unnoticed, and nobody promises the same unit twice | P7a, Q1, Q2 |
+| **P7a2** | the price list read from a spreadsheet of the developer | nobody types dozens of prices again at each new list | P7a |
+| **P7b** | units and reservations | a reservation does not expire unnoticed, and nobody promises the same unit twice | P7a |
 | **Later** | see "Left for later" | | |
 
 **P7a is the smallest one that works in real life.** Without the price list it is only a catalog, and without the link the broker still types everything in the deal. The number of the unit stays, as today, in the description of the deal.
@@ -105,6 +106,21 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 31. The development shows its deals, only the ones the person may see. The others are not in any count either, also when removing it: "{N} negócios" is of the ones on the screen, and the refusal of 45 says only that there is a reservation. Closing one changes nothing in the development, not even the availability.
 32. The developer is not added to the deal as a seller. Closing asks for what it asks today. The owners of P 20 are not recorded, because there are none.
 
+## P7a2. The price list from a spreadsheet
+
+The next slice after P7a. The developer sends the price list as a spreadsheet or a PDF. **Typing goes on as it is, always possible,** also after this slice. A PDF is still typed: each developer has a format of its own. Letters, so that the numbers of the criteria do not move; the limits and the way of reading the file are fixed with the backend and `security-qa` before the code.
+
+a. **"Importar planilha"** † beside "Nova tabela", with the same permission (`property:write`), only when there is a floor plan. The person chooses the file, XLSX or CSV, and the sheet when there is more than one.
+b. **The person connects.** Which row has the titles, and which column is the floor plan, the price, the down payment and the installment. The last two are optional. Then each row, or group of rows, to a floor plan of this development, or "Não usar" †. The screen may suggest by the same name, ignoring case and accents, and **a suggestion is marked as one and never confirmed by itself.** No floor plan is created here.
+c. **A spreadsheet often has one row for each unit.** When several rows go to the same floor plan with different prices, the screen says how many and the lowest and the highest, and the person chooses the price: nothing is averaged or picked in silence. **No unit is stored,** nor its number.
+d. **Everything is checked on the screen before saving,** in the form of "Nova tabela", already filled: first and last day, each floor plan with the row that the value came from, "Antes: R$ …", and the counts of what changed and of what has no price. Every value can be corrected there. **Nothing is stored before "Salvar tabela".**
+e. **It is saved as a new price list,** by the same route and the same rules of 13 to 20, whole or not at all. It never corrects an existing one, and the first day is always typed or confirmed by the person, never taken from the file alone.
+f. **What is not understood is said, never guessed:** a cell without a number, a down payment above the price, a formula without a result, or a value that could be read in two ways ("1.234" or "1,234") shows its row and stays empty until the person fills it.
+g. **The file is not kept,** and neither are its other columns, which may have names of buyers: they do not reach the history, the audit nor the log. A file above the limit, with a password, with macros or that is not what its name says is refused, and says why.
+h. **Checks:** a spreadsheet with one row for each floor plan, one for each unit, titles in the third row, merged cells, two sheets, amounts as text and as numbers, and an empty one. Leaving in the middle stores nothing. The same file twice gives two lists only if the person saves twice, and two with the same first day are refused (15).
+
+Left for later: remembering how the columns of a developer were connected, and reading a PDF.
+
 ## P7b. Units and reservations
 
 **The name of the customer never appears** in a 409, on Início, in the history of the unit, in the audit nor in the refusal to remove. Who may see the deal opens it from there.
@@ -162,7 +178,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 
 ## Left for later
 
-In no fixed order: files (book, price list in PDF, specifications); typing many units at once, or the whole table of the building; reading the price list from a spreadsheet or a PDF; adjusting all prices by a percentage; the installments one by one and the simulation of financing; the fee agreed with the developer; a video; the developer with CNPJ; map; agencies (with P3); sharing with other brokers (P5) and publishing (P8 and the site); a text to send to the customer. The system does not talk to the developer, reserve there, receive a deposit or sign anything.
+In no fixed order: files (book, price list in PDF, specifications); typing many units at once, or the whole table of the building; reading the price list from a PDF; adjusting all prices by a percentage; the installments one by one and the simulation of financing; the fee agreed with the developer; a video; the developer with CNPJ; map; agencies (with P3); sharing with other brokers (P5) and publishing (P8 and the site); a text to send to the customer. The system does not talk to the developer, reserve there, receive a deposit or sign anything.
 
 ## For the backend
 
@@ -180,5 +196,4 @@ What may be offered, proposed or reserved before the registration of the develop
 
 1. **The floor plan and the price come first (P7a),** without following unit by unit. The units come in P7b, only the ones being negotiated.
 2. **The end of a reservation is typed by the person** (P7b). Imobflix says one day before, and at the end asks whether it was renewed, released or sold. It never releases a unit by itself.
-
-**Still open:** how the price list reaches the broker (PDF, spreadsheet, app or WhatsApp), and how often it changes. Until then the price of each floor plan is typed, with the start and the end of the list. If the list changes every month and has many plans, reading the spreadsheet comes before the units.
+3. **The price list arrives as a PDF or a spreadsheet.** In P7a it is typed. Reading a spreadsheet is the slice after it (P7a2), always checked by the person before saving. A PDF comes later. How often the list changes was not said: its first and last day answer for it.

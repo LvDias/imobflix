@@ -1,6 +1,6 @@
 # Developments, P7a: development, floor plans, price list, images, deal
 
-Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50. The product owner decided on 2026-12-25 what is at the end of it. Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Units, reservations and files are not rendered, not even as "em breve".
+Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50. **Approved to build by the product owner on 2026-12-25.** Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Units, reservations and files are not rendered, not even as "em breve".
 
 With `DEVELOPMENTS_ENABLED` or `PROPERTIES_ENABLED` off, in an agency, or without `property:read`: no tab, no block in the deal nor on Início, no request, and the address answers as the one of a property does. A deal already linked keeps its link while the flag is off: saving it does not drop the development, and "Ligar a um imóvel" there shows the refusal of the API, which does not name the development.
 
@@ -208,7 +208,7 @@ The sheet of the property, with development and floor plan fixed at the top. "Va
 | 2 | Lowest price and ranges | They come calculated, in the list and in the record | Forja |
 | 3 | A plan removed or added while the price list is being typed | 409 with the new version, and the screen keeps the values by the id of the plan | Forja |
 | 4 | Photos of three kinds of record | The same answer and the same routes in shape, so that `PhotosSection` serves the three | Forja |
-| 5 | Installment with intermediate payments and keys | Out of P7a; whoever needs it writes in "Anotações internas" | Product owner, with how the price list arrives |
+| 5 | Installment with intermediate payments and keys | Out of P7a; whoever needs it writes in "Anotações internas" | Maestro |
 | 6 | "Construtora" for who sells and who builds | One field; two only if somebody needs both | Product owner |
 
 ## Checks
