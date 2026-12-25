@@ -11,6 +11,7 @@ import { amountFields, controlFields, recordFields, toControlStart, type MonthCo
 import { useMonthChanges, useMonthControl, useMonthWrites, useRentalMonth, useRentalMonths } from "../api/use-rental-months";
 import type { Rental, RentalProperty } from "../api/use-rentals";
 import type { MonthDetail } from "../schemas/month";
+import { AddressNotice, useIsMissing } from "./address-notice";
 import { MonthChanges, MonthDetails, monthRow, MonthRow, type SheetAction } from "./month-details";
 import { MonthAmountsForm, MonthRecordForm, recordTexts, RentalControlForm } from "./month-forms";
 import { monthText } from "./month-texts";
@@ -37,16 +38,23 @@ export function RentalMonths({
   const setting = useSheet(headingRef);
   const { openSheet, sheets } = useMonthSheets(property, rental, headingRef);
   const { setControl } = useMonthWrites(property.id, rental.id);
+  // What the sheet was opened for: the control may be turned on elsewhere behind it.
+  const [isAdjusting, setIsAdjusting] = useState(false);
   const control = query.data;
   const canTurnOn = Boolean(control?.is_managed) && rental.kind !== "vacation";
   // Of one that nobody manages, there is something to say only once it has months.
   const isShown = control ? control.is_on || canTurnOn : Boolean(rental.management) || query.isLoadingError;
   const canSet = canChange && canTurnOn && control?.can_change;
 
+  function showSetting(opener: HTMLElement, isOn: boolean) {
+    setIsAdjusting(isOn);
+    setting.show(opener);
+  }
+
   async function reload() {
     const { data } = await query.refetch({ throwOnError: true });
     // Turned on elsewhere: the months are already there.
-    if (data?.is_on !== control?.is_on) {
+    if (data?.is_on !== isAdjusting) {
       setting.landOn(() => headingRef.current);
       setting.sheet.onOpenChange(false);
       return undefined;
@@ -63,7 +71,7 @@ export function RentalMonths({
               Meses<span className="sr-only"> da locação de {formatDay(rental.starts_on)}</span>
             </h4>
             {canSet && control?.is_on && (
-              <Button variant="ghost" className="h-11 md:h-9" onClick={(event) => setting.show(event.currentTarget)}>
+              <Button variant="ghost" className="h-11 md:h-9" onClick={(event) => showSetting(event.currentTarget, true)}>
                 Ajustar controle
               </Button>
             )}
@@ -85,7 +93,7 @@ export function RentalMonths({
                   <p className="text-sm text-muted-foreground">
                     Acompanhe o que foi recebido, o que está atrasado e o que falta repassar.
                   </p>
-                  <Button variant="outline" className="h-11 md:h-9" onClick={(event) => setting.show(event.currentTarget)}>
+                  <Button variant="outline" className="h-11 md:h-9" onClick={(event) => showSetting(event.currentTarget, false)}>
                     Controlar o mês a mês
                   </Button>
                 </div>
@@ -99,7 +107,7 @@ export function RentalMonths({
       {/* Out of the conditions: what is typed stays when a new reading takes the button away. */}
       {control && (
         <PropertySheet
-          title={control.is_on ? "Ajustar controle" : "Controlar o mês a mês"}
+          title={isAdjusting ? "Ajustar controle" : "Controlar o mês a mês"}
           data={control}
           reload={reload}
           control={setting}
@@ -205,6 +213,7 @@ function Months({
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
   const place = data && wanted ? data.rows.findIndex(({ month }) => month === wanted) : -1;
   const isFound = place >= 0;
+  const isMissing = useIsMissing(data && wanted, isFound) && !hasNextPage;
   const isLooking = Boolean(wanted && data) && !isFound && hasNextPage && !isFetching && !isFetchNextPageError;
   const hasAll = showsAll || place >= shownAtFirst;
 
@@ -226,6 +235,7 @@ function Months({
           <p className="text-sm">Você não administra mais este aluguel. Dá para completar os meses que já têm registro.</p>
         )
       )}
+      {isMissing && <AddressNotice>O mês deste link não aparece mais nesta locação.</AddressNotice>}
       <RecordBlock query={query} headingRef={headingRef} what="os meses">
         {({ rows, total }) =>
           rows.length === 0 ? (
