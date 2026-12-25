@@ -10,7 +10,7 @@ Never miss a recurring bill, and record its payment in two taps.
 
 `FinanceHeader` without period; `h1` "Cobranças"; description "Cobranças que se repetem e quando pagar cada uma." Button "Nova cobrança".
 
-**Totals**, a `<dl>`: "Em atraso" with amount and "{N} cobranças"; and, only when there is any, "Em atraso em cobranças desativadas" with the text "Fora do total acima." The two are never added together. The late amount is the number of late due dates times the reference amount: "Calculado pelo valor de referência."
+**Totals**, a `<dl>`: "Em atraso" with amount and "{N} cobranças"; and, only when there is any, "Em atraso em cobranças desativadas" with the text "Fora do total acima." The two are never added together. The late amount is the number of late due dates times the reference amount: "Calculado pelo valor de referência." With nothing late in either, only "Nada em atraso." is there.
 
 Below them, and also when there is no charge: "O que você lançou como Aguardando não aparece aqui." † and the link "Ver gastos aguardando de dezembro" †, to Lançamentos with this month, Gasto and Aguardando. **Limit:** that list also has the purchases on a card whose invoice is not paid yet.
 

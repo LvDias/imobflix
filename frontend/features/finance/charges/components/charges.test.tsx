@@ -225,8 +225,8 @@ describe("Cobranças", () => {
     charges = [charge("Aluguel")];
     openPage();
     const summary = await region("Resumo");
-    expect(summary).toHaveTextContent("Em atrasoR$ 0,00Nada em atraso.");
-    expect(summary).not.toHaveTextContent("desativadas");
+    expect(summary).toHaveTextContent("Nada em atraso.");
+    expect(summary).not.toHaveTextContent(/desativadas|R\$|valor de referência/);
   });
 
   it("says when the charges cannot be loaded", async () => {
