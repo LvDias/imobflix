@@ -117,8 +117,8 @@ describe("the calculation", () => {
 
 describe("what the person reads when it is wrong", () => {
   it.each([
-    ["", "Escreva uma fórmula, como =[Receitas]-[Despesas]."],
-    ["=", "Escreva uma fórmula, como =[Receitas]-[Despesas]."],
+    ["", "Escreva uma fórmula, como =[Receitas]-[Gastos]."],
+    ["=", "Escreva uma fórmula, como =[Receitas]-[Gastos]."],
     ["=PROCV(1;2)", "Não conhecemos a função PROCV. Veja a lista de funções."],
     ["=sum(1;2)", "Use SOMA em vez de SUM."],
     ["=SOMA(1, 2)", "Separe os itens com ponto e vírgula."],

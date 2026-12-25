@@ -246,7 +246,7 @@ export function treeOf(tokens: Token[]): Node {
     return { type: "call", name, items };
   }
 
-  if (next().type === "end") throw new FormulaError("Escreva uma fórmula, como =[Receitas]-[Despesas].");
+  if (next().type === "end") throw new FormulaError("Escreva uma fórmula, como =[Receitas]-[Gastos].");
   const tree = amount(comparison());
   if (next().type !== "end") unexpected();
   return tree;
