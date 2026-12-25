@@ -63,6 +63,10 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("POST", "/properties/matches/registry-number"),
     (
         "POST",
+        "/properties/{id}/rentals/{rental_id}/penalty-previews",
+    ),
+    (
+        "POST",
         "/properties/{id}/authorizations/{authorization_id}/file/reveals",
     ),
     ("POST", "/properties/{id}/documents/{document_id}/reveals"),
@@ -97,6 +101,24 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ),
     ("DELETE", "/properties/{id}"),
     ("POST", "/properties/{id}/restoration"),
+    ("PUT", "/properties/{id}/owners"),
+    ("POST", "/properties/{id}/authorizations"),
+    ("PUT", "/properties/{id}/authorizations/{authorization_id}"),
+    ("POST", "/properties/{id}/rentals"),
+    ("PUT", "/properties/{id}/rentals/{rental_id}"),
+    ("POST", "/properties/{id}/rentals/{rental_id}/adjustments"),
+    (
+        "DELETE",
+        "/properties/{id}/rentals/{rental_id}/adjustments/{adjustment_id}",
+    ),
+    ("PUT", "/properties/{id}/rentals/{rental_id}/end"),
+    ("POST", "/properties/{id}/rentals/{rental_id}/ending"),
+    ("DELETE", "/properties/{id}/rentals/{rental_id}/ending"),
+    (
+        "POST",
+        "/properties/{id}/rentals/{rental_id}/renewal-dismissal",
+    ),
+    ("DELETE", "/properties/{id}/rentals/{rental_id}"),
 ];
 
 pub struct ApiDoc;

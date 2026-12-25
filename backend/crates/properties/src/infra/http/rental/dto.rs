@@ -111,7 +111,7 @@ impl From<&Management> for PropertyRentalManagementTerms {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee"
+    description = "landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord"
 )]
 pub struct PropertyRentalTerms {
     kind: PropertyRentalKindDto,

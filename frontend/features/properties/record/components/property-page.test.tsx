@@ -759,6 +759,15 @@ describe("features, location and texts", () => {
     ]);
   });
 
+  it("does not ask when only the street changes under the postal code of a street", async () => {
+    open({ zip_code: "74230010" });
+    const dialog = await edit("Localização");
+    await retype(within(dialog).getByLabelText("Rua"), "Rua Corrigida");
+    await save(dialog);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: "PATCH", body: { street: "Rua Corrigida" } });
+  });
+
   it.each([
     ["was discarded", true],
     ["asks whether to discard", false],

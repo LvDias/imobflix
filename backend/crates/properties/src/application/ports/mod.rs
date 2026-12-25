@@ -44,6 +44,15 @@ impl OwnerContact {
     }
 }
 
+/// Somebody the property names and the actor does not see.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnseenPerson {
+    pub id: Uuid,
+    pub reference: Uuid,
+    /// Not who left with a broker: `list_of_property` leaves them out.
+    pub is_shown: bool,
+}
+
 /// Counted together with what the person reveals, and the files they open, of customers.
 #[async_trait]
 pub trait RevealLimit: Send + Sync {
@@ -64,4 +73,13 @@ pub trait OwnerDirectory: Send + Sync {
         property_id: Uuid,
         ids: &[Uuid],
     ) -> Result<Vec<OwnerContact>, UseCaseError>;
+
+    /// Of these people of the property, the ones that the actor does not see, with the reference that
+    /// `list_of_property` gives.
+    async fn list_unseen(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<UnseenPerson>, UseCaseError>;
 }

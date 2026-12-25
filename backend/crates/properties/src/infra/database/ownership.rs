@@ -268,6 +268,25 @@ async fn lock_linked(
     Ok(())
 }
 
+/// The captors of the brokers' own properties, also of removed ones and of the ones that wait to leave, that name any
+/// of these people. The
+/// caller holds them, so nobody enters another one meanwhile.
+pub async fn captors_naming(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT DISTINCT p.captor_member_id FROM properties.properties p \
+         WHERE p.workspace_id = $1 AND p.belongs_to = 'captor' AND p.transferred_at IS NULL AND ({})",
+        linked_to("$2")
+    )))
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_all(conn)
+    .await?)
+}
+
 async fn advance(
     conn: &mut PgConnection,
     workspace_id: Uuid,

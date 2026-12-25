@@ -7,7 +7,7 @@ use sqlx::{AssertSqlSafe, PgConnection, PgExecutor, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::OwnerLock;
+use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_document_repository::{find_property, hold_property};
 use super::property_row::stored;
 use super::seen_by::{bind_seen, seen as seen_by};
@@ -51,12 +51,17 @@ impl PostgresAuthorizationRepository {
         conn: &mut PgConnection,
         update: &AuthorizationUpdate<'_>,
     ) -> Result<(), UseCaseError> {
+        let (writer, entering) = (update.writer, update.entering);
         let record = update.authorization.record();
-        let held = self
-            .owner_lock
-            .hold(conn, update.writer.actor, update.added_signers);
-        held.await.map_err(gone)?;
-        hold_property(conn, update.writer, record.property_id).await?;
+        let held = self.owner_lock.hold(conn, writer.actor, entering).await?;
+        if !has_all(&held, &entering.seen) {
+            return Err(UseCaseError::validation("signer_ids", GONE));
+        }
+        if !has_all(&held, &entering.referred) {
+            return Err(UseCaseError::Refused(NOT_NOW.into()));
+        }
+        hold_property(conn, writer, record.property_id).await?;
+        refuse_brought_by_another(writer, &held, ("signer_ids", &entering.ids()), OF_ANOTHER)?;
         check_signers(conn, update).await?;
         if update.is_new_purpose {
             check_purpose(conn, record).await?;
@@ -88,20 +93,19 @@ impl PostgresAuthorizationRepository {
     }
 }
 
-fn gone(error: UseCaseError) -> UseCaseError {
-    match error {
-        UseCaseError::NotFound(_) => {
-            UseCaseError::validation("signer_ids", "Este cliente não está mais cadastrado.")
-        }
-        error => error,
-    }
-}
+const GONE: &str = "Este cliente não está mais cadastrado.";
+/// One text for every reason: the person does not see who it is about.
+const NOT_NOW: &str = "Este proprietário não pode entrar na autorização agora. Fale com o titular ou um administrador.";
+const OF_ANOTHER: &str = "Este cliente é da imobiliária. A autorização de um imóvel de corretor só aceita clientes que ele trouxe.";
+const NOT_AN_OWNER: &str =
+    "Esta pessoa não é mais proprietária deste imóvel. Confira quem deu a autorização.";
 
 async fn check_signers(
     conn: &mut PgConnection,
     update: &AuthorizationUpdate<'_>,
 ) -> Result<(), UseCaseError> {
-    if update.added_signers.is_empty() {
+    let (added, referred) = (update.entering.ids(), &update.entering.referred);
+    if added.is_empty() {
         return Ok(());
     }
     let record = update.authorization.record();
@@ -113,10 +117,14 @@ async fn check_signers(
     .fetch_all(conn)
     .await?;
     let refuse = |message| Err(UseCaseError::validation("signer_ids", message));
+    // They were an owner when the page gave their reference.
+    if !referred.iter().all(|id| owners.contains(id)) {
+        return Err(UseCaseError::Refused(NOT_AN_OWNER.into()));
+    }
     if owners.is_empty() {
         return refuse("Adicione um proprietário ao imóvel antes de registrar a autorização.");
     }
-    if !update.added_signers.iter().all(|id| owners.contains(id)) {
+    if !added.iter().all(|id| owners.contains(id)) {
         return refuse("Escolha entre os proprietários deste imóvel.");
     }
     Ok(())
@@ -475,7 +483,7 @@ impl AuthorizationRepository for PostgresAuthorizationRepository {
         .bind(&record.signer_ids)
         .execute(&mut *tx)
         .await?;
-        insert_signers(&mut tx, record, update.added_signers).await?;
+        insert_signers(&mut tx, record, &update.entering.ids()).await?;
         record_event(&mut tx, &update).await?;
         tx.commit().await?;
         Ok(())

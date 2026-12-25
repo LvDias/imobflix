@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use super::{AuthorizationDesk, AuthorizationForm, AuthorizationView, SentFile, read_file};
 use crate::application::audit::authorization_event;
+use crate::application::people::Entering;
 use crate::application::repositories::traits::{AuthorizationEvent, AuthorizationUpdate};
 use crate::application::scope::Writer;
 use crate::application::usecases::document::erase_file;
@@ -44,13 +45,15 @@ impl RegisterAuthorizationUseCase {
         let writer = Writer::of(actor, property.await?.property.record());
         let (uploaded, signed) = request.file.map(read_file).transpose()?.unzip();
         let member_id = self.desk.property_desk.member_id(actor).await?;
+        let people = self.desk.people(actor, request.property_id, &[]).await?;
+        let signer_ids = people.ids("signer_ids", &request.form.signer_ids, &[], true)?;
         let authorization = Authorization::new(AuthorizationRecord {
             id: Uuid::now_v7(),
             workspace_id: actor.workspace_id(),
             property_id: request.property_id,
             action_id: request.action_id,
             terms: request.form.terms.checked()?,
-            signer_ids: request.form.signer_ids,
+            signer_ids: signer_ids.clone(),
             anonymized_signers: 0,
             file: signed,
             ended_on: None,
@@ -61,7 +64,11 @@ impl RegisterAuthorizationUseCase {
         let repository = &self.desk.authorization_repository;
         let kept = match repository.find_repeated(&authorization).await? {
             Some(earlier) => earlier,
-            None => self.register(&writer, &authorization, uploaded).await?,
+            None => {
+                let entering = people.entering(signer_ids);
+                self.register(&writer, &authorization, &entering, uploaded)
+                    .await?
+            }
         };
         let data = self
             .desk
@@ -74,13 +81,14 @@ impl RegisterAuthorizationUseCase {
         &self,
         writer: &Writer<'_>,
         authorization: &Authorization,
+        entering: &Entering,
         uploaded: Option<UploadedFile>,
     ) -> Result<Authorization, UseCaseError> {
         let (actor, record) = (writer.actor, authorization.record());
         let update = AuthorizationUpdate {
             writer,
             authorization,
-            added_signers: &record.signer_ids,
+            entering,
             is_new_purpose: true,
             event: AuthorizationEvent {
                 kind: AuthorizationEventKind::Registered,

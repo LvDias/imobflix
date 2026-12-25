@@ -42,6 +42,7 @@ const DECIDED: [(&str, &[Decision]); 18] = [
             ("export_owned", 3, REACHES),
             ("linked_to", 4, REACHES),
             ("lock_linked", 1, REACHES),
+            ("captors_naming", 1, HIDES),
             ("advance", 1, REACHES),
             ("move_owner", 2, REACHES),
             ("erase_owner", 4, REACHES),

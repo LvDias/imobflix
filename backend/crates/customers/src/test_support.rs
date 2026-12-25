@@ -359,6 +359,15 @@ impl OwnedProperties for NoProperties {
         Ok(false)
     }
 
+    async fn captors(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn list(
         &self,
         _: &mut PgConnection,

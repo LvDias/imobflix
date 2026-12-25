@@ -37,18 +37,21 @@ impl CorrectAuthorizationUseCase {
 
         let (property_id, id) = (request.property_id, request.id);
         let (writer, before) = self.desk.changeable(actor, property_id, id).await?;
-        let form = request.form;
-        let after = before.corrected(request.version, form.terms.checked()?, form.signer_ids)?;
+        // An old page is told so before anything about who is in it.
+        before.at_version(request.version)?;
+        let (form, earlier) = (request.form, &before.record().signer_ids);
+        let people = self.desk.people(actor, property_id, earlier).await?;
+        let signer_ids = people.ids("signer_ids", &form.signer_ids, earlier, true)?;
+        let after = before.corrected(request.version, form.terms.checked()?, signer_ids)?;
         let fields = before.changed_fields(&after);
         if !fields.is_empty() {
             let names: Vec<_> = fields.iter().map(|field| field.as_str()).collect();
-            let earlier = &before.record().signer_ids;
             let added = after.record().signer_ids.iter().copied();
             let added: Vec<Uuid> = added.filter(|id| !earlier.contains(id)).collect();
             let update = AuthorizationUpdate {
                 writer: &writer,
                 authorization: &after,
-                added_signers: &added,
+                entering: &people.entering(added),
                 is_new_purpose: fields.contains(&AuthorizationField::Purpose),
                 member_id: self.desk.property_desk.member_id(actor).await?,
                 audit: authorization_event(actor, AuditAction::Updated, &after, &names)?,

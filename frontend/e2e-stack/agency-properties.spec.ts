@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { changeCaptor, storeAgencyProperty } from "./stack";
-import { call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
+import { button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -78,8 +78,7 @@ test("the owner of the agency, the captor and a colleague read the same property
       await expect(region(page, "Localização")).toContainText(street);
       await expect(region(page, "Anotações internas")).toContainText(notes);
       await expect(region(page, "Proprietários")).toContainText(owner.name);
-      // Nothing is changed in an agency yet.
-      await expect(page.getByRole("button", { name: /^(Editar|Mudar situação|Remover imóvel)/ })).toHaveCount(0);
+      await expect(button(page, "Editar Preços")).toBeVisible();
     }
     await expect(captation(ofAna)).toContainText(brunoName);
     await expect(captation(ofAna)).not.toContainText("(você)");
@@ -109,6 +108,7 @@ test("the owner of the agency, the captor and a colleague read the same property
     await expect(region(ofTheCaptor, "Localização")).toContainText(`fale com ${caioName}.`);
     const main = ofTheCaptor.getByRole("main");
     for (const secret of [owner.name, street, notes]) await expect(main).not.toContainText(secret);
+    await expect(ofTheCaptor.getByRole("button", { name: /^(Editar|Mudar situação|Remover imóvel)/ })).toHaveCount(0);
     expect((await read(bruno, `/properties/${agencys}`)).status).toBe(404);
 
     await ofCaio.goto(`/imoveis/${agencys}`);

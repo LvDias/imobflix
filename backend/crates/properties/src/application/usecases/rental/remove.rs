@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::change::of_role;
 use super::{RentalDesk, property_move};
+use crate::application::scope::Writer;
 use crate::application::usecases::document::erase_file;
 use crate::application::usecases::property::{MANAGE, require_documents};
 use crate::enterprise::value_objects::{RentalRole, Status};
@@ -36,8 +37,9 @@ impl RemoveRentalUseCase {
 
         let workspace_id = actor.workspace_id();
         let property_desk = &self.desk.property_desk;
-        let property = property_desk.find(actor, request.property_id).await?;
-        let property = property.property;
+        let property = property_desk.find_to_write(actor, request.property_id);
+        let property = property.await?.property;
+        let writer = Writer::of(actor, property.record());
         let rental = self
             .desk
             .rental_repository
@@ -68,7 +70,7 @@ impl RemoveRentalUseCase {
         let keys = self
             .desk
             .rental_repository
-            .remove(actor, &rental, property, member_id, changes)
+            .remove(&writer, &rental, property, member_id, changes)
             .await?;
         for key in &keys {
             erase_file(self.storage.as_ref(), workspace_id, key).await;

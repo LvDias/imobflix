@@ -2,7 +2,7 @@ use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::contacts::{self, STILL_STORED};
+use super::contacts::STILL_STORED;
 use super::scope::sees_contact;
 use crate::application::scope::Scope;
 
@@ -57,40 +57,65 @@ async fn names(
     .await?)
 }
 
-/// Until the transaction ends, none of them can be removed, merged or anonymized. `NotFound` when
-/// one already was, or is not a customer the actor sees.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct HeldContact {
+    pub id: Uuid,
+    /// Who brought them, when it was a broker.
+    pub owner_member_id: Option<Uuid>,
+}
+
+/// Until the transaction ends, none of the answered ones can be removed, merged or anonymized, nor change
+/// who brought them. Who already was is left out, and so is one of `seen` that the actor does not see. In
+/// `referred` the caller already knows who they are by a record that the actor reads whole. All in one
+/// statement, by id: a second one could wait for who waits for the first.
 pub async fn hold_contacts(
     conn: &mut PgConnection,
     actor: &Actor,
-    ids: &[Uuid],
-) -> Result<(), UseCaseError> {
-    contacts::hold(conn, Scope::from(actor), ids).await
+    seen: &[Uuid],
+    referred: &[Uuid],
+) -> Result<Vec<HeldContact>, UseCaseError> {
+    let scope = Scope::from(actor);
+    let sees = sees_contact("contacts", 3);
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, owner_member_id FROM customers.contacts \
+         WHERE workspace_id = $1 AND deleted_at IS NULL AND ((id = ANY ($2) AND {sees}) \
+         OR (id = ANY ($4) AND transferred_at IS NULL)) ORDER BY id FOR SHARE"
+    )))
+    .bind(scope.workspace_id())
+    .bind(seen)
+    .bind(scope.only_member())
+    .bind(referred)
+    .fetch_all(conn)
+    .await?)
 }
 
 const ASKED_TO_BE_ERASED: &str = "Há um pedido aberto para apagar os dados deste cliente. Só o titular ou um administrador que não trouxe o cliente pode registrar esta locação.";
 
 /// As `hold_contacts`, for who enters a rental. It keeps their data, so while a request to erase is open
 /// only an owner or an admin who did not bring the customer adds them. Whoever opens a request waits for
-/// these same customers.
+/// these same customers. One of `referred` in that case is left out, because the actor does not see them, and
+/// is not told of the request.
 pub async fn hold_for_rental(
     conn: &mut PgConnection,
     actor: &Actor,
-    ids: &[Uuid],
-) -> Result<(), UseCaseError> {
-    hold_contacts(conn, actor, ids).await?;
+    seen: &[Uuid],
+    referred: &[Uuid],
+) -> Result<Vec<HeldContact>, UseCaseError> {
+    let mut held = hold_contacts(conn, actor, seen, referred).await?;
     let member = Scope::from(actor).agency_member();
     let manager_id = member.filter(|who| who.is_manager).map(|who| who.id);
-    let is_refused: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM customers.erasure_requests WHERE workspace_id = $1 \
-         AND contact_id = ANY ($2) AND status = 'open' AND ($3::uuid IS NULL OR broker_member_id = $3))",
+    let asked: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT contact_id FROM customers.erasure_requests WHERE workspace_id = $1 \
+         AND contact_id = ANY ($2) AND status = 'open' AND ($3::uuid IS NULL OR broker_member_id = $3)",
     )
     .bind(actor.workspace_id())
-    .bind(ids)
+    .bind([seen, referred].concat())
     .bind(manager_id)
-    .fetch_one(conn)
+    .fetch_all(conn)
     .await?;
-    if is_refused {
+    if seen.iter().any(|id| asked.contains(id)) {
         return Err(UseCaseError::Refused(ASKED_TO_BE_ERASED.into()));
     }
-    Ok(())
+    held.retain(|contact| !asked.contains(&contact.id));
+    Ok(held)
 }

@@ -53,7 +53,7 @@ for (const width of [360, 1280]) {
 
     test(`after the first customer it goes on with what is missing, at ${at}`, async ({ page }) => {
       const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
-      const user = { ...owner, properties_enabled: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
+      const user = { ...owner, properties_enabled: true, can_register_properties: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
       await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
       await page.route("**/api/contacts?*", (route) =>
         route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),

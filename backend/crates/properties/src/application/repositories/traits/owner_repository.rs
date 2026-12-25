@@ -1,16 +1,19 @@
 use async_trait::async_trait;
-use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use super::StoredProperty;
-use crate::application::scope::SeenBy;
+use crate::application::people::Entering;
+use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::{OwnersChange, Property};
 
 pub struct OwnersUpdate<'a> {
-    pub actor: &'a Actor,
+    pub writer: &'a Writer<'a>,
     pub before: Property,
     pub after: Property,
     pub change: OwnersChange,
+    /// The added ones.
+    pub entering: Entering,
     pub member_id: Uuid,
     pub audit: OutboxEvent,
 }

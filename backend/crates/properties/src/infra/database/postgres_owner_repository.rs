@@ -1,59 +1,41 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use shared_kernel::{Actor, PageRequest, UseCaseError, outbox};
-use sqlx::{AssertSqlSafe, PgConnection, PgPool};
+use shared_kernel::{PageRequest, UseCaseError, outbox};
+use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
+use super::owner_lock::{OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_property_repository::{insert_event, touch};
 use super::postgres_rental_repository::has_landlord_in_force;
 use super::property_row::{PropertyRow, columns};
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::{WriteDoor, lock_in_agency};
 use crate::application::repositories::traits::{OwnerRepository, OwnersUpdate, StoredProperty};
 use crate::application::scope::SeenBy;
 use crate::application::usecases::property::require_documents;
 use crate::enterprise::value_objects::{HistoryKind, Section};
 
-/// Until the transaction ends, none of these customers can be removed, merged or anonymized
-/// (ADR 0004). `NotFound` when one already was, or is of another account.
-#[async_trait]
-pub trait OwnerLock: Send + Sync {
-    async fn hold(
-        &self,
-        conn: &mut PgConnection,
-        actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<(), UseCaseError>;
-
-    /// The same, for who enters a rental: refused while somebody asked to erase their data, unless the
-    /// actor may decide it.
-    async fn hold_for_rental(
-        &self,
-        conn: &mut PgConnection,
-        actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<(), UseCaseError>;
-}
-
 pub struct PostgresOwnerRepository {
     pool: PgPool,
+    door: WriteDoor,
     owner_lock: Arc<dyn OwnerLock>,
 }
 
 impl PostgresOwnerRepository {
-    pub fn new(pool: PgPool, owner_lock: Arc<dyn OwnerLock>) -> Self {
-        Self { pool, owner_lock }
+    pub fn new(door: impl Into<WriteDoor>, owner_lock: Arc<dyn OwnerLock>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+            owner_lock,
+        }
     }
 }
 
-fn gone(error: UseCaseError) -> UseCaseError {
-    match error {
-        UseCaseError::NotFound(_) => {
-            UseCaseError::validation("contact_ids", "Este cliente não está mais cadastrado.")
-        }
-        error => error,
-    }
-}
+const GONE: &str = "Este cliente não está mais cadastrado.";
+const OF_ANOTHER: &str =
+    "Este cliente é da imobiliária. Um imóvel seu só aceita proprietário que você trouxe.";
 
 fn owned() -> String {
     format!(
@@ -82,13 +64,19 @@ impl OwnerRepository for PostgresOwnerRepository {
 
     async fn save(&self, update: OwnersUpdate<'_>) -> Result<(), UseCaseError> {
         let (record, change) = (update.after.record(), &update.change);
-        let mut tx = self.pool.begin().await?;
-        let held = self.owner_lock.hold(&mut tx, update.actor, &change.added);
-        held.await.map_err(gone)?;
+        let (writer, entering) = (update.writer, &update.entering);
+        let mut tx = self.door.open(writer.actor).await?;
+        let held = self.owner_lock.hold(&mut tx, writer.actor, entering);
+        let held = held.await?;
+        if !has_all(&held, &change.added) {
+            return Err(UseCaseError::validation("contact_ids", GONE));
+        }
+        lock_in_agency(&mut tx, writer, record.id).await?;
+        refuse_brought_by_another(writer, &held, ("contact_ids", &change.added), OF_ANOTHER)?;
         touch(&mut tx, update.before.record().version, record).await?;
         if has_landlord_in_force(&mut tx, record.workspace_id, record.id, &change.removed).await? {
             // Whoever does not read the contract does not learn who is in it.
-            let message = match require_documents(update.actor) {
+            let message = match require_documents(writer.actor) {
                 Ok(()) => {
                     "Este proprietário está na locação em vigor deste imóvel. Corrija ou encerre a locação antes."
                 }

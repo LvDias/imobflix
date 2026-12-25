@@ -69,6 +69,7 @@ pub fn router(context: &CustomersContext) -> Router {
     ));
     let requests = Arc::new(PostgresOwnershipRequestRepository::new(
         context.pool.clone(),
+        context.properties.clone(),
     ));
     Router::new()
         .route("/contacts/{id}/ownership-requests", post(request_ownership))

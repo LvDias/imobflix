@@ -558,7 +558,7 @@ impl From<PropertyDetails> for PropertyDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the routes that write are closed to the agencies, can_edit and can_change_captor are false"
+    description = "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the route that changes the captor is closed to the agencies, can_change_captor is false"
 )]
 struct PropertyListingDto {
     belongs_to: PropertyBelongsToDto,

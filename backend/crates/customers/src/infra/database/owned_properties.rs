@@ -149,6 +149,14 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<bool, UseCaseError>;
 
+    /// The captors of the brokers' own properties, also of removed ones, that name any of these people.
+    async fn captors(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, UseCaseError>;
+
     async fn list(
         &self,
         conn: &mut PgConnection,
@@ -194,4 +202,24 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<ErasedProperties, UseCaseError>;
+}
+
+const NAMED_THERE: &str =
+    "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador.";
+
+/// A broker's own property only names customers that the broker brought. The caller holds these people,
+/// and `brought_by` is who will have brought them.
+pub async fn refuse_named_by_another_captor(
+    properties: &dyn OwnedProperties,
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+    brought_by: Option<Uuid>,
+) -> Result<(), UseCaseError> {
+    let captors = properties.captors(conn, workspace_id, contact_ids).await?;
+    // The property is not named: the person may not see it.
+    match captors.iter().all(|captor| Some(*captor) == brought_by) {
+        true => Ok(()),
+        false => Err(UseCaseError::Refused(NAMED_THERE.into())),
+    }
 }

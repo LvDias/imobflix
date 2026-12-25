@@ -55,11 +55,10 @@ struct RentalFileState {
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
-    let pool = &context.pool;
     let desk = RentalFileDesk {
         property_desk: desk(context),
         rental_repository: Arc::new(PostgresRentalRepository::new(
-            pool.clone(),
+            context.write_door(),
             context.owner_lock.clone(),
         )),
         rental_file_repository: Arc::new(PostgresRentalFileRepository::new(context.write_door())),

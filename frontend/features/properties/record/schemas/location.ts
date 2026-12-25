@@ -71,6 +71,13 @@ export const toAddress = ({ zip_code, street, number, complement, block, unit }:
   unit: typed(unit),
 });
 
+// Two with the same one may be the same property. As in the API, the street only tells them apart under the single postal
+// code of a town, which ends in 000: elsewhere the code already is of one street.
+export function addressKey(values: AddressValues) {
+  const { street, ...address } = toAddress(values);
+  return JSON.stringify(address.zip_code?.endsWith("000") ? { ...address, street } : address);
+}
+
 export const toPoints = (values: LocationValues) => pointFields.map((field) => values[field].trim()).filter(Boolean);
 
 export function toLocationChange(values: LocationValues, category: Category): PropertyChange {
