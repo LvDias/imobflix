@@ -1183,3 +1183,69 @@ it("stops showing the property on the screen once the role changed and the API r
   expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent(flat.title);
 });
+
+describe("the deals of others, for the captor", () => {
+  const listing: PropertyListing = { ...teamListing, captor: { name: "Ana Exemplo" }, following_captor_id: "membro-ana", is_captor: true, sees_everything: true };
+  const followed = `${at}/followed-deals`;
+  const show = (of: PropertyListing) => {
+    saved = { ...flat, listing: of };
+    server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: { ...flatOverview, listing: of } })));
+    return renderSignedIn(<PropertyPage id={flat.id} />, broker, true, false, "agency");
+  };
+
+  it("says the stage and since when, and nothing that leads to the deal", async () => {
+    const deals = [
+      // The night before, in São Paulo.
+      { stage: "visit", since: "2026-12-24T01:30:00Z", customer_name: "Rui I." },
+      { stage: "closed", since: "2026-12-20T15:00:00Z", customer_name: "Bia T." },
+      { stage: "proposal", since: null, customer_name: null },
+    ];
+    server.use(
+      http.get(followed, ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        return HttpResponse.json({ data: deals.slice((page - 1) * 2, page * 2), meta: { page, per_page: 2, total: 3 } });
+      }),
+    );
+    show(listing);
+    const block = within(await section("Negócios de outras pessoas"));
+    await userEvent.click(await block.findByRole("button", { name: "Carregar mais" }));
+    await waitFor(() => expect(block.getAllByRole("listitem")).toHaveLength(3));
+    expect(block.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+      "Rui I.Visita desde 23/12/2026",
+      "Bia T.Fechado em 20/12/2026",
+      "ClienteProposta ",
+    ]);
+    expect(block.getAllByRole("listitem")[2]).toHaveFocus();
+    expect(block.queryByRole("link")).toBeNull();
+  });
+
+  it("says when there is none, and fails by itself", async () => {
+    server.use(http.get(followed, () => refuse(500)));
+    show(listing);
+    const block = within(await section("Negócios de outras pessoas"));
+    expect(await block.findByText("Não foi possível carregar os negócios de outras pessoas.")).toBeInTheDocument();
+    server.use(http.get(followed, () => list([])));
+    await userEvent.click(block.getByRole("button", { name: "Tentar novamente" }));
+    expect(await block.findByText("Nenhum negócio de outra pessoa com este imóvel.")).toBeInTheDocument();
+  });
+
+  it("leaves once the API says that somebody else is the captor", async () => {
+    server.use(http.get(followed, () => refuse(403, "Sem permissão", null, "forbidden")));
+    show(listing);
+    await section("Negócios de outras pessoas");
+    server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: flatOverview })));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Negócios de outras pessoas" })).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["who is not the captor", { is_captor: false }],
+    ["a captor who sees every deal", { following_captor_id: null }],
+  ])("is not there nor asked for %s", async (_, change) => {
+    const asked = vi.fn();
+    server.use(http.get(followed, asked));
+    show({ ...listing, ...change });
+    await section("Preços");
+    expect(screen.queryByRole("region", { name: "Negócios de outras pessoas" })).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+});

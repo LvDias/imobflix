@@ -84,6 +84,43 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+for (const width of [320, 360, 768, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const at = `${width}px ${colorScheme}`;
+    test(`the stage that the captor sees has no axe violations at ${at}`, async ({ page }) => {
+      const workspaces = owner.workspaces?.map((account) => ({ ...account, kind: "agency" }));
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, properties_enabled: true, workspaces } } }));
+      const simple = ["received", "in_contact", "documentation", "closed", "not_advanced"];
+      const names = ["Novo", longName, "Documentação", "Fechado", "Perdido"];
+      const kinds = ["new", "open", "documentation", "closed", "lost"] as const;
+      let stages = names.map((name, index) => ({ ...stage(`a${index}`, name, kinds[index]), simple_stage: simple[index] }));
+      await page.route(/\/api\/stages(\/.*)?$/, (route) => {
+        if (route.request().method() === "GET") return route.fulfill({ json: { data: stages } });
+        stages = stages.map((one, index) => (index === 1 ? { ...one, ...route.request().postDataJSON() } : one));
+        return route.fulfill({ json: { data: stages[1] } });
+      });
+      await open(page, "funil", width, colorScheme);
+      await expect(page.getByText("Para o captador: Em contato")).toBeVisible();
+      if (width < 768) await button(page, `Opções de ${longName}`).click();
+      await expectAccessible(page, width);
+      const change = button(page, `Alterar etapa do captador em ${longName}`);
+      if (width < 768) {
+        // The label does not wrap: it takes both columns, inside itself and inside the row.
+        const [box, row] = [await change.boundingBox(), await page.getByRole("listitem").filter({ has: change }).boundingBox()];
+        expect(await change.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(row!.x + row!.width);
+        expect(box!.width).toBeGreaterThan(row!.width / 2);
+      }
+      await change.click();
+      await page.getByRole("radio", { name: "Proposta" }).click();
+      await expectAccessible(page, width);
+      await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
+      await expect(page.getByText("Para o captador: Proposta")).toBeVisible();
+      await expect(change).toBeFocused();
+    });
+  }
+}
+
 for (const width of [360, 768, 1024, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     const at = `${width}px ${colorScheme}`;
