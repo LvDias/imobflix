@@ -22,6 +22,7 @@ By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, 
 - "Tipo": radios "Pessoa física" (default) / "Pessoa jurídica".
 - "Nome" ("Nome da empresa" for a company), `InternationalPhoneField`. **Only these are required.**
 - "Mais dados" (`aria-expanded`, closed): e-mail, profiles, source, labels, notes. Every field there is "(opcional)". Documents and address are filled in the record.
+- Lost answer (none, or an error of the server): "Não deu para confirmar se o cliente foi cadastrado. Confira em Clientes antes de repetir." †, and without any answer "… Verifique sua conexão e confira em Clientes antes de repetir." †. The list is read again, and the next try looks for a repeated customer again. Discarded meanwhile: "O envio de “Novo cliente” pode ter sido salvo. Confira em Clientes antes de repetir." † **Limit:** who then uses the record that was found gets it without the labels chosen in the form.
 - "Salvar" → `PossibleMatches`; "Usar este cadastro" opens that record and creates nothing. Success goes to the new record, toast "Cliente cadastrado.".
 - Errors: "Informe o nome.", "Informe um WhatsApp válido.", "Informe um e-mail válido, como nome@exemplo.com.".
 

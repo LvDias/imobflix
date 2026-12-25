@@ -301,6 +301,28 @@ describe("owners", () => {
     expect(bodyOf("PUT /api/properties/imovel/owners")).toEqual([{ version: 3, contact_ids: ["bia", "caio"] }]);
   });
 
+  it("asks again who the new one is after a lost answer, instead of registering twice", async () => {
+    matches.people = [{ id: "caio", name: "Caio Exemplo", whatsapp: "+5562988887777", reasons: ["whatsapp"] }];
+    let registered = 0;
+    server.use(
+      http.post("*/api/contacts", () => {
+        registered++;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Adicionar proprietário");
+    await fillNew();
+    await press("Salvar");
+    await press("É outra pessoa: cadastrar mesmo assim");
+    expect(await within(await sheet()).findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e confira em Clientes antes de repetir\.$/,
+    );
+    await press("Salvar");
+    expect(await screen.findByRole("button", { name: "Usar este cadastro: Caio Exemplo" })).toBeInTheDocument();
+    expect(registered).toBe(1);
+  });
+
   it("registers the person only once when the property changed meanwhile", async () => {
     open();
     await press("Adicionar proprietário");

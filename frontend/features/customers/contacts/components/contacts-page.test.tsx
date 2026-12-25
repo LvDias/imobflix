@@ -348,7 +348,20 @@ describe("new customer", () => {
     server.use(http.post("*/api/contacts", fail));
     open("?novo=1");
     await fill();
-    await expectFailureAfterDiscarding(await sheet(), { title: "Novo cliente", release });
+    const unconfirmed = "O envio de “Novo cliente” pode ter sido salvo. Confira em Clientes antes de repetir.";
+    await expectFailureAfterDiscarding(await sheet(), { title: "Novo cliente", release, unconfirmed });
+  });
+
+  it("says that the customer may have been registered after a lost answer, and reads the list again", async () => {
+    server.use(http.post("*/api/contacts", () => HttpResponse.error()));
+    open("?novo=1");
+    await fill();
+    const before = asked.length;
+    await save();
+    expect(await within(await sheet()).findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e confira em Clientes antes de repetir\.$/,
+    );
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
   });
 
   it("saves nothing when the check fails", async () => {

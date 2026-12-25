@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
@@ -145,7 +146,15 @@ export function useDevelopmentWrites() {
 
   return {
     refresh,
-    register: async (body: NewDevelopment) => keep(await answer(api.POST("/api/developments", { body }))),
+    async register(body: NewDevelopment) {
+      try {
+        return await keep(await answer(api.POST("/api/developments", { body })));
+      } catch (error) {
+        // Whoever goes to check must see what was saved.
+        if (error instanceof Error && isUnconfirmed(error)) void queryClient.invalidateQueries({ queryKey: developmentsKey });
+        throw error;
+      }
+    },
     update: async ({ id, version }: Pick<Development, "id" | "version">, change: DevelopmentChange) =>
       keep(await answer(api.PATCH("/api/developments/{id}", { params: { path: { id } }, body: { ...change, version } }))),
     async renameDeveloper({ id, version }: Developer, name: string) {

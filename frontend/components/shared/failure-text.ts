@@ -22,6 +22,12 @@ export function failureText(error: Error) {
   return tooManyAttempts(error.retryAfter);
 }
 
+// For the `unconfirmed` of `SaveFailure`: "Não deu para confirmar se {what}. Confira {where}."
+export function maybeDone(error: unknown, what: string, where: string) {
+  const check = error instanceof ApiError ? "Confira" : "Verifique sua conexão e confira";
+  return `Não deu para confirmar se ${what}. ${check} ${where}.`;
+}
+
 // Only a request without an answer is about the connection.
 export function retryAdvice(error: Error | null) {
   if (isTermsOutdated(error)) return termsWaiting;

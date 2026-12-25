@@ -70,6 +70,8 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 
 **"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). After saving, the page stays, and "Negócio criado." has "Abrir negócio" † for 10 seconds. Quick creation assumes "Comprar"; it changes in the open card.
 
+**Lost answer (none, or an error of the server), in both:** "Não deu para confirmar se o negócio foi criado. Confira em Negócios antes de repetir." †, and without any answer "… Verifique sua conexão e confira em Negócios antes de repetir." †. The board and the list are read again, what was typed stays, and the next try looks for a repeated customer again. "Novo negócio" discarded meanwhile: "O envio de “Novo negócio” pode ter sido salvo. Confira em Negócios antes de repetir." †
+
 ## Moving
 
 ### "Mover para" (every width; the main way at 360 px)

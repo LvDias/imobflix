@@ -7,9 +7,11 @@ import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
-import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
+import { maybeDone } from "@/components/shared/failure-text";
+import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 import { findMatches } from "@/features/customers/shared/api/contacts";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
@@ -37,7 +39,7 @@ export function NewContactForm({
   const id = useId();
   const [more, setMore] = useState(false);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(mayBeSaved("Novo cliente", "Confira em Clientes antes de repetir."));
   const afterSuccess = useAfterSuccess();
   const { create, changeLabels } = useContactWrites();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -80,6 +82,8 @@ export function NewContactForm({
         else toast.warning("Cliente cadastrado, mas sem as etiquetas. Adicione em Perfil e origem.");
         afterSuccess(() => onCreated(contact.id), onClose);
       } catch (error) {
+        // The next try looks again for the person, who may have been registered now.
+        if (error instanceof Error && isUnconfirmed(error)) clear();
         if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       }
     });
@@ -100,7 +104,12 @@ export function NewContactForm({
           void save(false)();
         }}
       >
-        {failure && <SaveFailure error={failure} />}
+        {failure && (
+          <SaveFailure
+            error={failure}
+            unconfirmed={maybeDone(failure, "o cliente foi cadastrado", "em Clientes antes de repetir")}
+          />
+        )}
         <Controller
           control={control}
           name="contact_type"

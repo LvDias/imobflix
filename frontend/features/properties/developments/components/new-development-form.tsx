@@ -5,8 +5,9 @@ import { useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { AddressFields } from "@/components/shared/address-fields";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { mayBeSaved } from "@/components/shared/text-loss";
 import { useActionId } from "@/components/shared/use-action-id";
@@ -68,9 +69,10 @@ export function NewDevelopmentForm({
         }}
       >
         {failure && (
-          <SaveFailure error={failure}>
-            {isUnconfirmed(failure) && <p>{checkFirst}</p>}
-          </SaveFailure>
+          <SaveFailure
+            error={failure}
+            unconfirmed={maybeDone(failure, "o empreendimento foi cadastrado", "em Empreendimentos antes de salvar de novo")}
+          />
         )}
         <FormField label="Nome do empreendimento" error={errors.name?.message}>
           {(field) => <Input {...field} {...register("name")} autoComplete="off" />}

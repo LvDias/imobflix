@@ -201,14 +201,16 @@ describe("registering", () => {
     );
     open("novo=1");
     const dialog = await fill();
+    const before = asked.length;
     for (const count of [1, 2, 3]) {
       if (count === 3) await userEvent.type(within(dialog).getByLabelText("Bairro"), " 2");
       await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
       await waitFor(() => expect(sent).toHaveLength(count));
-      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-        "Confira em Empreendimentos antes de salvar de novo.",
+      expect((await within(dialog).findByRole("alert")).textContent).toBe(
+        "Não deu para confirmar se o empreendimento foi cadastrado. Confira em Empreendimentos antes de salvar de novo.",
       );
     }
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
     const ids = sent.map(({ action_id }) => action_id);
     expect(ids[1]).toBe(ids[0]);
     expect(ids[2]).not.toBe(ids[0]);

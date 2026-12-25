@@ -50,7 +50,8 @@ function whyUntold(error: unknown) {
     return "A imobiliária já tem um pedido para apagar este cliente. Para continuar, desmarque a caixa.";
   }
   const reason = status === 404 ? "Veja a página da sua saída." : failureText(error);
-  const next = status === 429 ? "Tente de novo ou desmarque a caixa." : "Para continuar, desmarque a caixa.";
+  const isBusy = status === 429 || status === 503;
+  const next = isBusy ? "Tente de novo ou desmarque a caixa." : "Para continuar, desmarque a caixa.";
   return `Não foi possível enviar o pedido à imobiliária, e nada foi anonimizado. ${reason} ${next}`;
 }
 

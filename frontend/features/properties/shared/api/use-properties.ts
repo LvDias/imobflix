@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/lib/api/answer";
@@ -129,7 +130,15 @@ export function usePropertyWrites() {
   const change = <Data>(id: string, request: Promise<Data>) => rereadOverviewIfRefused(queryClient, id, request);
 
   return {
-    register: async (body: NewProperty) => keep(await answer(api.POST("/api/properties", { body }))),
+    async register(body: NewProperty) {
+      try {
+        return await keep(await answer(api.POST("/api/properties", { body })));
+      } catch (error) {
+        // Whoever goes to check must see what was saved.
+        if (error instanceof Error && isUnconfirmed(error)) void queryClient.invalidateQueries({ queryKey: propertiesKey });
+        throw error;
+      }
+    },
     update: async ({ id, version }: Property, values: PropertyChange) =>
       keep(
         await change(

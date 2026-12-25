@@ -6,8 +6,9 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
@@ -27,6 +28,7 @@ import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/c
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { createDeal, useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
 
@@ -59,7 +61,7 @@ export function NewDealForm({
   onClose: () => void;
 }) {
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(mayBeSaved("Novo negócio", "Confira em Negócios antes de repetir."));
   const afterSuccess = useAfterSuccess();
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -126,6 +128,11 @@ export function NewDealForm({
         // After: the first deal of a property takes the button that opened this form away.
         await refresh();
       } catch (error) {
+        if (error instanceof Error && isUnconfirmed(error)) {
+          // The next try looks again for the person, who may have been registered now.
+          clear();
+          void refresh();
+        }
         if (!saidLate(error) && !showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
       }
     });
@@ -139,7 +146,12 @@ export function NewDealForm({
         if (!isSubmitting) void save()();
       }}
     >
-      {failure && <SaveFailure error={failure} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          unconfirmed={maybeDone(failure, "o negócio foi criado", "em Negócios antes de repetir")}
+        />
+      )}
       {property && (
         <p className="text-sm">
           Imóvel

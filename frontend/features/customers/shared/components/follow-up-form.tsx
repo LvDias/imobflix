@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { useLateSubmit } from "@/components/shared/late-submit";
@@ -122,7 +123,7 @@ export function FollowUpForm({
 
   return (
     <form ref={formRef} noValidate className="space-y-6" onSubmit={submit} {...giveUpProps}>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} unconfirmed={unconfirmed && maybeDone(failure, "foi salvo", "antes de registrar de novo")} />}
       <FormField label="O que fazer?" error={errors.action?.message}>
         {(field) => (
           <Input

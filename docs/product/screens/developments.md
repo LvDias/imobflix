@@ -64,6 +64,8 @@ Under the button: "O resto você completa depois." Success: the new record, focu
 
 **Same name in the same city:** nothing is saved at the first press. `Alert` with the focus: "**Este empreendimento já está cadastrado?**", the link in a new tab, "Residencial Inventado, Setor Bueno. Construtora Exemplo." The button becomes "Salvar mesmo assim".
 
+**Lost answer** (none, or an error of the server): "Não deu para confirmar se o empreendimento foi cadastrado. Confira em Empreendimentos antes de salvar de novo." †, and without any answer "… Verifique sua conexão e confira em Empreendimentos antes de salvar de novo." †. The list is read again. Saving again with nothing changed registers nothing twice.
+
 ## 3. Record (`/imoveis/empreendimentos/{id}`)
 
 Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empreendimento", "Localização", "Descrição", "Anotações internas", "Negócios", "Histórico", "Remover empreendimento". One column at every width, because the plans need the room; "Ir para" as in the property.

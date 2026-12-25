@@ -5,7 +5,9 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { Button } from "@/components/ui/button";
@@ -17,7 +19,7 @@ import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
-import { createDeal } from "../api/use-deals";
+import { createDeal, useRefreshDeals } from "../api/use-deals";
 import { personSchema } from "../schemas/deal";
 
 export type OnCreated = (deal: { id: string }) => Promise<{ hidden: boolean }>;
@@ -79,6 +81,7 @@ function QuickForm({
   const [failure, setFailure] = useState<Error>();
   const [asking, setAsking] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof personSchema>>({
     resolver: zodResolver(personSchema),
@@ -104,6 +107,11 @@ function QuickForm({
         setRound((current) => current + 1);
         await onCreated(deal, chosen?.name ?? person.name);
       } catch (error) {
+        if (error instanceof Error && isUnconfirmed(error)) {
+          // The next try looks again for the person, who may have been registered now.
+          clear();
+          void refresh();
+        }
         if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       }
     });
@@ -129,7 +137,12 @@ function QuickForm({
           cancel();
         }}
       >
-        {failure && <SaveFailure error={failure} />}
+        {failure && (
+          <SaveFailure
+            error={failure}
+            unconfirmed={maybeDone(failure, "o negócio foi criado", "em Negócios antes de repetir")}
+          />
+        )}
         <FormField label="Nome" error={errors.name?.message}>
           {(field) => (
             <Input
