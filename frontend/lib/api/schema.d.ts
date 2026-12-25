@@ -6721,7 +6721,7 @@ export interface components {
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id, kept_by and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
         ErasureDto: {
             /** @description Attaching now erases soon after, so it takes current_password. */
             attach_needs_password: boolean;
@@ -7651,8 +7651,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_removed: boolean;
-            /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. */
-            lacks_owner_in_deal: boolean;
+            /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any. */
+            lacks_owner_in_deal?: boolean | null;
         };
         /** @description has_old_code: in the last 30 days a site sent a lead with another consent_version, or with an unknown one */
         ListedLeadFormDto: components["schemas"]["LeadFormDto"] & {
@@ -8616,6 +8616,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             listing?: components["schemas"]["PropertyListingDto"] | null;
+            /** @description Up to 5 others with the same whole address or registry number. Only for the owner and the admins of an agency, and only when the property is read: the answer to who saves it says nothing of them. */
+            may_be_repeated_of?: components["schemas"]["RepeatedPropertyDto"][] | null;
             missing: components["schemas"]["PropertyMissingDto"][];
             /** Format: int64 */
             monthly_total_cents?: number | null;
@@ -9393,6 +9395,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             listing?: components["schemas"]["PropertyListingDto"] | null;
+            /** @description Another property has the same whole address or registry number. Only for the owner and the admins of an agency. */
+            may_be_repeated?: boolean | null;
             /** Format: int64 */
             monthly_total_cents?: number | null;
             /** Format: int32 */
@@ -9928,6 +9932,14 @@ export interface components {
             name: string;
             /** Format: uuid */
             owner_id?: string | null;
+        };
+        RepeatedPropertyDto: {
+            /** @example IM-0017 */
+            code: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            title: string;
         };
         ReplaceLeadFormKeyBody: {
             /** Format: int64 */
@@ -27587,6 +27599,8 @@ export interface operations {
                 belongs_to?: "agency" | "captors" | "mine";
                 /** @description Only in an agency: a member_id of /properties/captors. Another one finds nothing. */
                 captor?: string;
+                /** @description Only for the owner and the admins of an agency. Another person finds nothing with true. */
+                may_be_repeated?: boolean;
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;
