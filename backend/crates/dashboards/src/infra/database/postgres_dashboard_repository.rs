@@ -204,7 +204,10 @@ mod tests {
         ];
         let made = dashboard(ana);
         assert!(repository.insert(&made, 10).await.unwrap());
-        assert_eq!(repository.list(ana).await.unwrap(), [made.clone()]);
+        assert_eq!(
+            repository.list(ana).await.unwrap(),
+            std::slice::from_ref(&made)
+        );
         for other in others {
             assert_eq!(repository.list(other).await.unwrap(), []);
             assert_eq!(repository.find(other, made.id).await.unwrap(), None);

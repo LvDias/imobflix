@@ -191,7 +191,7 @@ function Entries({
             }
             return (
               <div className="space-y-6">
-                <EntryTotals totals={totals} />
+                <EntryTotals totals={totals} hasCancelled={data.some(({ status }) => status === "cancelled")} />
                 <EntryList
                   entries={data}
                   showFrom={showFrom}

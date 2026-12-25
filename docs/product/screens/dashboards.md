@@ -75,7 +75,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - `SOMASE` says when no row has the text, also with `<>`, where a wrong name adds everything. The three characters that nobody sees (U+200B, U+2060, U+FEFF) leave a text between quotes, and do not tell two texts apart.
 - **A comma before exactly three digits** is read as a decimal, and the result says it: "Lemos 40,000 como 40. Para 40.000, escreva 40000." † Not for `0,125`, nor before `%`, nor with four digits or more before the comma: nobody writes thousands like that.
 - Limits, as in a spreadsheet: `SOMA(10,20)` adds only 10,20, because the comma is of the decimals; and money added to a count gives a number, without a word. "Funções" says both.
-- **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, and what only counts is a number.
+- **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, also between parentheses, and so is a count divided by a count. What cannot be told is a number, and never money.
 - "Título", with "Não escreva nome de pessoa." †, and the width.
 - It is saved with the codes of the cards and shown with their names of now: a card that changes its title breaks nothing.
 
@@ -93,6 +93,10 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 ### Not here
 
 One panel for each person, although the server keeps up to ten; and the ready arrangements to choose from.
+
+## "Baixar em planilha" †
+
+A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. **Limit:** the file does not say the period, nor that Financeiro only sums what was settled.
 
 ## A part without a value
 

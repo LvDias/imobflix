@@ -132,15 +132,14 @@ describe("goals of the month", () => {
     open();
     const list = (await screen.findByRole("link", { name: /^Lazer/ })).closest("ul")!;
     const [exceeded, exact, attention, within_limit] = within(list).getAllByRole("listitem");
-    expect(exceeded).toHaveTextContent("100,0%Estourou");
-    expect(exceeded).toHaveTextContent("R$ 0,75 acima da meta");
+    expect(exceeded).toHaveTextContent("R$ 0,75 acima da metaEstourou");
     expect(exceeded).toHaveTextContent("Categoria excluída");
-    expect(exact).toHaveTextContent("100,0%Atenção");
-    expect(exact).toHaveTextContent("Restam R$ 0,00");
+    expect(exact).toHaveTextContent("Restam R$ 0,00Atenção");
+    expect(within(exact).getByText(", 100,0%")).toHaveClass("sr-only");
     expect(attention).toHaveTextContent("R$ 840,00 de R$ 1.000,00");
-    expect(attention).toHaveTextContent("Efetivado: R$ 600,00");
+    expect(attention).not.toHaveTextContent("Efetivado");
     expect(attention).toHaveTextContent("Restam R$ 160,00");
-    expect(within_limit).toHaveTextContent("79,9%Dentro da meta");
+    expect(within_limit).not.toHaveTextContent("Dentro da meta");
     expect(screen.getByText(/^Gasto nas categorias com meta/)).toHaveTextContent("R$ 4.200,00 de R$ 5.000,00.");
     expect(within(attention).getByRole("link")).toHaveAttribute(
       "href",

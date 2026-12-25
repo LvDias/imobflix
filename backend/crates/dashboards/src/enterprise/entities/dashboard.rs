@@ -215,7 +215,7 @@ mod tests {
         }
         let of_numbers =
             |many| -> Vec<CardData> { (0..many).map(|place| numbers(&id(place))).collect() };
-        let formulas = |many| (100..100 + many).map(|place| formula(&id(place), "=1"));
+        let formulas = |many: usize| (100..100 + many).map(|place| formula(&id(place), "=1"));
 
         let full = of_numbers(24).into_iter().chain(formulas(30)).collect();
         assert_eq!(checked_cards(full).unwrap().len(), 54);

@@ -41,6 +41,19 @@ export function OwnersSection(section: Section) {
   return canSeeCustomers ? <Owners {...section} /> : null;
 }
 
+function ownersText([first, ...others]: PropertyOwner[]) {
+  if (!first) return nothingYet;
+  const removed = others.filter(({ is_removed }) => is_removed).length;
+  return [
+    first.name,
+    first.is_removed && "(removido)",
+    others.length > 0 && `e mais ${others.length}`,
+    removed > 0 && `(${removed} ${removed === 1 ? "removido" : "removidos"})`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 function Owners({ property, onMissing, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = usePropertyOwners(property);
@@ -51,7 +64,6 @@ function Owners({ property, onMissing, ...section }: Section) {
   const addRef = useRef<HTMLButtonElement>(null);
   const isMissing = canEdit && !query.isError && query.data?.owners.length === 0;
   const { id } = section;
-  const [first, ...others] = query.data?.owners ?? [];
 
   useEffect(() => {
     if (!isMissing || !onMissing) return;
@@ -67,7 +79,7 @@ function Owners({ property, onMissing, ...section }: Section) {
     <RecordSection
       {...section}
       headingRef={headingRef}
-      summary={query.data && (first ? `${first.name}${others.length > 0 ? ` e mais ${others.length}` : ""}` : nothingYet)}
+      summary={query.data && ownersText(query.data.owners)}
     >
       <RecordBlock query={query} headingRef={headingRef} what="os proprietários">
         {(data) => (

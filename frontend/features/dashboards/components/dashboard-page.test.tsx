@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
+import { downloadCsv } from "@/lib/formula/csv";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Asked, Numbers } from "../api/use-dashboard";
@@ -13,6 +14,7 @@ import type { Card } from "../catalog";
 import { DashboardPage } from "./dashboard-page";
 import { DashboardsWatch } from "./dashboards-watch";
 
+vi.mock("@/lib/formula/csv", async (load) => ({ ...(await load<typeof import("@/lib/formula/csv")>()), downloadCsv: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const month = { from: "2026-12-01", to: "2026-12-31" };
@@ -36,6 +38,8 @@ let saved: { method: string; body: { version?: number; name: string; cards: Card
 // The answer of a saving, when it is not the panel.
 let refusal: (() => Response | Promise<Response>) | undefined;
 let removal: () => Response;
+// Holds the reading of the panels.
+let reread: Promise<void> | undefined;
 let status: number;
 let answered: Promise<void> | undefined;
 
@@ -46,6 +50,7 @@ beforeEach(() => {
   panels = [];
   saved = [];
   refusal = undefined;
+  reread = undefined;
   removal = () => new HttpResponse(null, { status: 204 });
   role = "owner";
   status = 200;
@@ -74,7 +79,10 @@ function open(address = "") {
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
-    http.get("*/api/dashboards", () => HttpResponse.json({ data: panels })),
+    http.get("*/api/dashboards", async () => {
+      await reread;
+      return HttpResponse.json({ data: panels });
+    }),
     http.post("*/api/dashboards", ({ request }) => save("POST", request)),
     http.put("*/api/dashboards/painel", ({ request }) => save("PUT", request)),
     http.delete("*/api/dashboards/painel", () => {
@@ -461,6 +469,29 @@ describe("the editing", () => {
     expect(screen.getByRole("button", { name: "Editar painel" })).toBeInTheDocument();
   });
 
+  it("does not close a new editing when the reading of the one given up arrives late", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => HttpResponse.error();
+    await press("Pronto");
+    await screen.findByRole("alert");
+    let release = () => {};
+    reread = new Promise((resolve) => (release = resolve));
+    await press("Cancelar");
+    await press("Descartar");
+    await press("Editar painel");
+    await press("Tirar Resultado");
+    await press("Tirar todos");
+    const before = titles();
+    panels = [panelOf([])];
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByRole("heading", { name: "Editar painel" })).toBeInTheDocument();
+    expect(titles()).toEqual(before);
+  });
+
   it("offers no period to a card that it would not change", async () => {
     panels = [panelOf([{ id: "late", kind: "numbers", title: "Aluguéis em atraso", width: 1, height: 1, chart: "number", source: "rental_month", measures: ["late"], period: "this_month" }])];
     await edit();
@@ -565,5 +596,23 @@ describe("the editing", () => {
       await userEvent.type(field(), "=[[Clientes novos]*2");
       await waitFor(() => expect(shown()).toHaveTextContent("O resultado aparece quando você tocar em Pronto."));
     });
+  });
+
+  it("gives each card as a spreadsheet, from what is on the screen, and none to a card without numbers", async () => {
+    answers = [
+      money("income", "Receitas", 100000),
+      { ...ok, id: "expense", state: "no_access", unit: null, columns: [] },
+      { ...ok, id: "result", state: "failed", unit: null, columns: [] },
+      { ...ok, ...month, id: "categories", unit: "cents", group_label: "Categoria", columns: [column("Gastos", 600)], rows: [part("Marketing", 600), { ...part("Equipe", 0), values: [null] }] },
+    ];
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Baixar em planilha: Gastos por categoria" }));
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-gastos-por-categoria.csv", '\ufeff"Categoria";"Gastos"\r\n"Marketing";6,00\r\n"Equipe";\r\n']);
+    await press("Baixar em planilha: Receitas");
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-receitas.csv", '\ufeff"Cartão";"Valor"\r\n"Receitas";1000,00\r\n']);
+    // Without access, failed, and the formula that calculates with them.
+    expect(screen.getAllByRole("button", { name: /^Baixar/ })).toHaveLength(2);
+    await press("Editar painel");
+    expect(screen.queryByRole("button", { name: /^Baixar/ })).not.toBeInTheDocument();
   });
 });

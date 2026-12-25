@@ -80,8 +80,8 @@ export function AlbumPhotos({
   const { photos_waiting: waiting } = query.data?.meta ?? {};
   const failed = photos.filter(({ status }) => status === "failed").length;
   const nameOf = (count: number) => counted(count, album.one, album.many);
-  useRowNote(query.data && (photos.length > 0 ? nameOf(photos.length) : nothingYet));
-  useRowNote(failed > 0 && `${nameOf(failed)} com problema`, true);
+  useRowNote(query.data && failed === 0 && (photos.length > 0 ? nameOf(photos.length) : nothingYet));
+  useRowNote(failed > 0 && `${failed} de ${nameOf(photos.length)} com problema`, true);
   useRowNote(waiting && `${waiting.count === 1 ? "Falta" : "Faltam"} ${nameOf(waiting.count)}`, true);
 
   function land(id: string, label: string) {

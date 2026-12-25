@@ -65,8 +65,8 @@ export function Payments({
             <ConfirmDialog
               trigger={
                 <Button
-                  variant="outline"
-                  className="h-11 md:h-9"
+                  variant="link"
+                  className="h-11 justify-start px-0 underline md:h-9"
                   aria-disabled={undo.isPending}
                   aria-label={only || undoing ? undefined : `Desfazer pagamento de ${which}`}
                 >

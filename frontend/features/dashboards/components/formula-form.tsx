@@ -40,7 +40,11 @@ export function FormulaForm({
     () => (isNew ? [...engine, { id, title: "Fórmula", formula: "", unit: "number" }] : engine),
     [engine, id, isNew],
   );
-  const others = all.filter((card) => card.id !== id);
+  // Not at each letter: the examples read every formula of the panel again.
+  const { others, names, examples } = useMemo(() => {
+    const others = all.filter((card) => card.id !== id);
+    return { others, names: namesOf(others), examples: examplesFor(id, all) };
+  }, [all, id]);
   const [first] = useState(() => (isNew ? "=" : toTyped(start.text ?? "", all)));
   const [typed, setTyped] = useState(first);
   const [settled, setSettled] = useState(first);
@@ -86,7 +90,7 @@ export function FormulaForm({
 
   const outcome = useMemo(() => toSaved(settled, id, all), [settled, id, all]);
   const saved = "saved" in outcome ? outcome.saved : undefined;
-  const unit = chosen ?? formatOf(saved ?? "", cards);
+  const unit = chosen ?? (saved === undefined ? "number" : formatOf(saved, cards));
   const result = useMemo(
     () => (saved === undefined ? undefined : calculate(all.map((card) => (card.id === id ? { id, title: card.title, formula: saved, unit } : card))).get(id)),
     [saved, unit, all, id],
@@ -134,8 +138,6 @@ export function FormulaForm({
     });
   }
 
-  const examples = examplesFor(id, all);
-  const names = namesOf(others);
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
       <div className="relative">

@@ -1,10 +1,13 @@
 "use client";
 
 import { cn } from "cn";
+import { useState } from "react";
 import Link from "next/link";
 import { Plus, ReceiptText } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
+import { Delayed } from "@/components/shared/delayed";
 import { formatMoney } from "@/components/shared/money";
+import { RecordRow, RecordRows, RowGroup, useRows } from "@/components/shared/record-rows";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,11 +23,11 @@ import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { totalsHelp } from "@/features/finance/shared/messages";
 import { capitalize, currentPeriod, monthName, periodLabel, wholeYear, type Period } from "@/features/finance/shared/periods";
-import { useCashFlow, useSummary, type CashFlow, type Totals } from "../api/use-reports";
+import { useCashFlow, useSummary, type CashFlow, type Summary, type Totals } from "../api/use-reports";
 import { totalAndSettled } from "../statement-lines";
 import { AmountLink } from "./amount-link";
 import { ExpenseCategories } from "./expense-categories";
-import { StatementSection, StatementSkeleton } from "./statement-section";
+import { StatementLines } from "./statement-section";
 
 const errorText = "Não foi possível carregar o resumo.";
 
@@ -87,60 +90,122 @@ function CommissionsToReview() {
 
 function Overview({ book, period }: { book: Book; period: Period }) {
   const summary = useSummary(book.id, period.year, period.month);
-  const cashFlow = useCashFlow(book.id, period.year);
-  const neverUsed = summary.data?.has_entries === false;
+  const read = showsOnlyError(summary) ? undefined : summary.data;
 
   return (
     <div className={cn("space-y-8", underFloatingAction)}>
-      <FinanceBlock query={summary} errorText={errorText} skeleton={<StatementsSkeleton />}>
-        {({ has_entries, shown, month, year, opening_balance }) => (
-          <div className="space-y-6">
-            {has_entries ? (
-              <IncomeCard
-                shown={shown}
-                month={month.statement.income}
-                left={month.statement.balance.settled}
-                expense={month.statement.expense}
-                year={year.statement.income}
-              />
-            ) : (
-              <EmptyBook />
-            )}
-            <div className="grid gap-8 xl:grid-cols-2">
-              <div className="space-y-4">
-                <StatementSection
-                  title={capitalize(periodLabel({ ...shown, wholeYear: false }))}
-                  year={shown.year}
-                  month={shown.month}
-                  statement={month.statement}
-                />
-                <p className="text-sm text-muted-foreground">{totalsHelp}</p>
-              </div>
-              <StatementSection
-                title={`Ano de ${shown.year}`}
-                year={shown.year}
-                statement={year.statement}
-                opening={opening_balance}
-              />
-            </div>
-          </div>
-        )}
+      <FinanceBlock query={summary} errorText={errorText} skeleton={<IncomeCardSkeleton />}>
+        {({ has_entries, shown, month, year }) =>
+          has_entries ? (
+            <IncomeCard
+              shown={shown}
+              month={month.statement.income}
+              left={month.statement.balance.settled}
+              expense={month.statement.expense}
+              year={year.statement.income}
+            />
+          ) : (
+            <EmptyBook />
+          )
+        }
       </FinanceBlock>
-      <div className="grid gap-8 xl:grid-cols-2">
-        {!neverUsed && (
-          <FinanceBlock query={cashFlow} errorText="Não foi possível carregar o gráfico." skeleton={<ChartSkeleton />}>
-            {(data) => <IncomeAndExpenseChart data={data} openMonth={period.month} />}
-          </FinanceBlock>
-        )}
-        {!showsOnlyError(summary) && (
-          <FinanceBlock query={summary} errorText={errorText} skeleton={<CategoriesSkeleton />}>
-            {({ month, shown }) => (
-              <ExpenseCategories categories={month.categories} whole={month.statement.expense.counted} period={shown} />
+      {summary.isPending ? (
+        <RowsSkeleton />
+      ) : (
+        <RecordRows>
+          <RowGroup title="Em detalhe">
+            {read && (
+              <div
+                aria-busy={summary.isPlaceholderData}
+                className={cn("border-b transition-opacity duration-150 last:border-b-0", summary.isPlaceholderData && "opacity-60")}
+              >
+                <SummaryRows summary={read} />
+              </div>
             )}
-          </FinanceBlock>
-        )}
-      </div>
+            {read?.has_entries !== false && <ChartRow bookId={book.id} period={period} />}
+          </RowGroup>
+        </RecordRows>
+      )}
     </div>
+  );
+}
+
+const amountText = (cents: number) => `${cents < 0 ? "−" : ""}R$ ${formatMoney(Math.abs(cents))}`;
+
+// The card above has only what was settled. Another balance on the same page has to say why it is another.
+const balanceText = ({ counted, settled }: Totals) =>
+  `${counted === settled ? "Saldo" : "Saldo com o que está aguardando"}: ${amountText(counted)}`;
+
+// The ids are the same in every month, so that the rows stay as they are when the month changes.
+function SummaryRows({ summary: { shown, month, year, opening_balance } }: { summary: Summary }) {
+  const { expense } = month.statement;
+  const highest = month.categories.find(({ group, totals }) => group === "expense" && totals.counted > 0);
+  const help = <p className="text-sm text-muted-foreground">{totalsHelp}</p>;
+  return (
+    <>
+      <RecordRow
+        id="resumo-mes"
+        title={capitalize(periodLabel({ ...shown, wholeYear: false }))}
+        summary={balanceText(month.statement.balance)}
+      >
+        {help}
+        <StatementLines
+          title={capitalize(periodLabel({ ...shown, wholeYear: false }))}
+          year={shown.year}
+          month={shown.month}
+          statement={month.statement}
+        />
+      </RecordRow>
+      <RecordRow
+        id="resumo-categorias"
+        title="Gastos por categoria"
+        summary={highest ? `Maior: ${highest.name}, ${amountText(highest.totals.counted)}` : "Nenhum gasto neste mês"}
+      >
+        {highest && help}
+        <ExpenseCategories categories={month.categories} whole={expense.counted} period={shown} />
+      </RecordRow>
+      <RecordRow id="resumo-ano" title={`Ano de ${shown.year}`} summary={balanceText(year.statement.balance)}>
+        {help}
+        <StatementLines
+          title={`Ano de ${shown.year}`}
+          year={shown.year}
+          statement={year.statement}
+          opening={opening_balance}
+        />
+      </RecordRow>
+    </>
+  );
+}
+
+const chartTitle = "Receitas e gastos por mês";
+
+function ChartRow(props: { bookId: string; period: Period }) {
+  return (
+    <RecordRow id="resumo-grafico" title={chartTitle} summary={String(props.period.year)}>
+      <WhenOpened id="resumo-grafico">
+        <Chart {...props} />
+      </WhenOpened>
+    </RecordRow>
+  );
+}
+
+// The year and the library of charts are only for who opens the row. After that it stays, as the other rows do.
+function WhenOpened({ id, children }: { id: string; children: React.ReactNode }) {
+  const isOpen = useRows()?.isOpen(id);
+  const [wasOpened, setWasOpened] = useState(false);
+  if (isOpen && !wasOpened) setWasOpened(true);
+  return wasOpened && children;
+}
+
+function Chart({ bookId, period }: { bookId: string; period: Period }) {
+  return (
+    <FinanceBlock
+      query={useCashFlow(bookId, period.year)}
+      errorText="Não foi possível carregar o gráfico."
+      skeleton={<ChartSkeleton />}
+    >
+      {(data) => <IncomeAndExpenseChart data={data} openMonth={period.month} />}
+    </FinanceBlock>
   );
 }
 
@@ -292,7 +357,8 @@ function IncomeAndExpenseChart({ data, openMonth }: { data: CashFlow; openMonth:
   return (
     <MonthlyChart
       form="bars"
-      title="Receitas e gastos por mês"
+      title={chartTitle}
+      help={totalsHelp}
       fact={`Receitas e gastos por mês em ${year}.${highest("income", "A maior receita")}${highest("expense", "O maior gasto")}`}
       year={year}
       series={["income", "expense"]}
@@ -306,37 +372,20 @@ function IncomeAndExpenseChart({ data, openMonth }: { data: CashFlow; openMonth:
 function OverviewSkeleton() {
   return (
     <div className="space-y-8">
-      <StatementsSkeleton />
-      <div className="grid gap-8 xl:grid-cols-2">
-        <ChartSkeleton />
-        <CategoriesSkeleton />
-      </div>
+      <IncomeCardSkeleton />
+      <RowsSkeleton />
     </div>
   );
 }
 
-function StatementsSkeleton() {
+function RowsSkeleton() {
   return (
-    <div className="space-y-6">
-      <IncomeCardSkeleton />
-      <div className="grid gap-8 xl:grid-cols-2">
-        <StatementSkeleton />
-        <StatementSkeleton />
-      </div>
-    </div>
+    <Delayed>
+      <Skeleton className="h-60 w-full" />
+    </Delayed>
   );
 }
 
 function ChartSkeleton() {
   return <Skeleton className="h-[200px] w-full md:h-[260px]" />;
-}
-
-function CategoriesSkeleton() {
-  return (
-    <div className="space-y-4">
-      {Array.from({ length: 5 }, (_, index) => (
-        <Skeleton key={index} className="h-10 w-full" />
-      ))}
-    </div>
-  );
 }

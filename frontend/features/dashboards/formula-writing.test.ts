@@ -55,11 +55,41 @@ describe("insertAt", () => {
   });
 });
 
-it("guesses how to show the result", () => {
-  const money: Card = { id: "a", kind: "numbers", width: 1, height: 1, measures: ["income"] };
-  const count: Card = { ...money, id: "b", measures: ["count"] };
-  expect(formatOf("={a}*10%", [money, count])).toBe("money");
-  expect(formatOf("={a}/{b}", [money, count])).toBe("money");
-  expect(formatOf("=({a}-1)/ {a}", [money, count])).toBe("percent");
-  expect(formatOf("={b}+1", [money, count])).toBe("number");
+describe("formatOf", () => {
+  const card = { kind: "numbers", width: 1, height: 1 } as const;
+  const panel: Card[] = [
+    { ...card, id: "in", measures: ["income"] },
+    { ...card, id: "out", measures: ["expense"] },
+    { ...card, id: "won", measures: ["count"] },
+    { ...card, id: "lost", measures: ["count"] },
+    { ...card, id: "part", kind: "formula", format: "percent" },
+    { ...card, id: "any", kind: "formula", format: "number" },
+  ];
+  it.each([
+    ["={in}-{out}", "money"],
+    ["={in}*10%", "money"],
+    ["=2*{in}+100", "money"],
+    ["={in}/{won}", "money"],
+    ["={in}/12", "money"],
+    ["={in}*{part}", "money"],
+    ["=SOMA({in}; {out})", "money"],
+    ['=SOMASE({out}.Categoria; "Marketing"; {out}.Gastos)', "money"],
+    ["={in}/({in}+{out})", "percent"],
+    ["=({in}-{out})/{in}", "percent"],
+    ["=SE({in}=0; 0; ARRED({out}/{in}; 2))", "percent"],
+    ["={won}/({won}+{lost})", "percent"],
+    ["=1-{out}/{in}", "percent"],
+    ["={won}+{lost}", "number"],
+    ["={won}*10%", "number"],
+    ["={out}/{in}*100", "number"],
+    ["={won}/{in}", "number"],
+    ["={in}*{out}", "number"],
+    ["={in}+{won}", "number"],
+    ["={any}*{in}", "number"],
+    ["=1/{in}", "number"],
+    ["=CONT.NÚM({in}; {out})", "number"],
+    ["=2+2", "number"],
+  ])("%s is %s", (saved, format) => {
+    expect(formatOf(saved, panel)).toBe(format);
+  });
 });

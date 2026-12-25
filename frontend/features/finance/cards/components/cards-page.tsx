@@ -8,7 +8,6 @@ import { useOwnAddress } from "@/components/shared/use-own-address";
 import { isValidDate } from "@/components/shared/business-date";
 import { EmptyState } from "@/components/shared/empty-state";
 import { focusNext } from "@/components/shared/focus-next";
-import { Meter } from "@/components/shared/meter";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,12 +16,11 @@ import type { Book } from "../../shared/api/use-books";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { invoiceName } from "../../shared/invoice-texts";
-import { capitalize, shownDate } from "../../shared/periods";
+import { invoiceDays, invoiceName } from "../../shared/invoice-texts";
+import { capitalize } from "../../shared/periods";
 import { useCardUsage, type CardUsage } from "../api/invoices";
 import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
 import { InvoiceView } from "./invoice-view";
-import { cardDays } from "./texts";
 
 const cardsPath = "/financeiro/cartoes";
 const settingsPath = "/financeiro/ajustes";
@@ -135,7 +133,7 @@ function Cards({ cards }: { cards: CardUsage[] }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        O usado soma tudo o que ainda não foi pago, inclusive parcelas futuras.
+        O disponível já desconta tudo o que ainda não foi pago, inclusive parcelas futuras.
       </p>
       <ul className="grid gap-4 md:grid-cols-2">
         {cards.map((card) => (
@@ -154,32 +152,14 @@ function CardSummary({ card }: { card: CardUsage }) {
   const exceeded = card.available < 0;
   return (
     <Card className="h-full gap-4 p-4">
-      <div>
-        <h2 className="text-base font-semibold wrap-anywhere">{card.name}</h2>
-        <p className="text-sm text-muted-foreground">{cardDays(card.closing_day, card.due_day)}</p>
-      </div>
-      <div className="space-y-2 text-sm">
-        <p>
-          Usado <Money cents={card.used} /> de <Money cents={card.limit} />
-        </p>
-        <Meter value={card.used} max={card.limit} tone={exceeded ? "destructive" : "primary"} />
-        {exceeded && (
-          <p className="flex items-center gap-1.5 font-semibold">
-            <CircleAlert className="size-4 text-destructive" aria-hidden />
-            Limite ultrapassado
-          </p>
-        )}
-        <p>
-          Disponível <Money cents={card.available} />
-        </p>
-      </div>
-      <div className="mt-auto space-y-3 border-t pt-4">
+      <h2 className="text-base font-semibold wrap-anywhere">{card.name}</h2>
+      <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h3 className="text-sm font-semibold">{capitalize(invoiceName(invoice))}</h3>
           <InvoiceBadge invoice={invoice} />
         </div>
         <InvoiceAmount invoice={invoice} />
-        <p className="text-sm text-muted-foreground tabular-nums">Vence em {shownDate(invoice.due_on)}</p>
+        <p className="text-sm text-muted-foreground tabular-nums">{invoiceDays(invoice)}</p>
         <Button asChild variant="outline" className="h-11 w-full md:h-9 md:w-auto">
           <Link
             href={href(cardsPath, { cartao: card.id, fatura: invoice.closing_on })}
@@ -188,6 +168,17 @@ function CardSummary({ card }: { card: CardUsage }) {
             Ver faturas
           </Link>
         </Button>
+      </div>
+      <div className="mt-auto space-y-2 border-t pt-4 text-sm">
+        {exceeded && (
+          <p className="flex items-center gap-1.5 font-semibold">
+            <CircleAlert className="size-4 text-destructive" aria-hidden />
+            Limite ultrapassado
+          </p>
+        )}
+        <p>
+          Disponível <Money cents={card.available} /> de <Money cents={card.limit} />
+        </p>
       </div>
     </Card>
   );

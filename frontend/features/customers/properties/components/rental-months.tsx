@@ -270,8 +270,10 @@ function Months({
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
   const late = data?.rows.filter(({ situation }) => situation === "late").length ?? 0;
   const toCheck = data?.rows.filter(({ isToCheck }) => isToCheck).length ?? 0;
-  useRowNote(late > 0 && (late === 1 ? "1 mês em atraso" : `${late} meses em atraso`), true);
-  useRowNote(toCheck > 0 && (toCheck === 1 ? "1 mês a conferir" : `${toCheck} meses a conferir`), true);
+  // Only of the months already read.
+  const counted = (count: number) => (hasNextPage ? `${count} ou mais meses` : count === 1 ? "1 mês" : `${count} meses`);
+  useRowNote(late > 0 && `${counted(late)} em atraso`, true);
+  useRowNote(toCheck > 0 && `${counted(toCheck)} a conferir`, true);
   const place = data && wanted ? data.rows.findIndex(({ month }) => month === wanted) : -1;
   const isFound = place >= 0;
   const isMissing = useIsMissing(data && wanted, isFound) && !hasNextPage;

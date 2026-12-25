@@ -338,7 +338,7 @@ for (const width of [320, 360, 1280]) {
         await serve(page);
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
         await page.getByRole("button", { name: "Falta 1 dado" }).click();
-        await expect(page.getByRole("button", { name: /^Fotos 1 foto com problema · 4 fotos/ })).toBeVisible();
+        await expect(page.getByRole("button", { name: /^Fotos 1 de 4 fotos com problema/ })).toBeVisible();
         await expect(page.getByRole("button", { name: "Editar Preços" })).toBeHidden();
         await expectAccessible(page, width);
         await openAll(page);
@@ -1004,7 +1004,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
 
   test("nothing of the record, its forms and its questions is lost", async ({ page }) => {
     await open(page, `/imoveis/${id(1)}`, 320);
-    await expect(page.getByRole("button", { name: /^Fotos 1 foto com problema/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Fotos 1 de \d+ fotos? com problema/ })).toBeVisible();
     await expectNothingLost(page);
     await openAll(page);
     await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
