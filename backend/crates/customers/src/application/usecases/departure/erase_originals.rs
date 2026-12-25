@@ -75,8 +75,10 @@ impl EraseOriginalsUseCase {
         };
         let mut erased = 0;
         let mut in_a_property = 0;
+        // As with the properties: an error of the database ends the customers of this run, and not the shared files.
+        let mut failed = 0;
         for departed in due {
-            if erased == MAX_IN_A_RUN || unread == MAX_UNREAD_IN_A_ROW {
+            if erased == MAX_IN_A_RUN || failed == MAX_UNREAD_IN_A_ROW {
                 break;
             }
             if incomplete.customers.contains(&departed) {
@@ -90,6 +92,11 @@ impl EraseOriginalsUseCase {
                 in_a_property += 1;
                 continue;
             }
+            failed = if matches!(fate, Ok(Fate::Unread) | Err(_)) {
+                failed + 1
+            } else {
+                0
+            };
             unread = if matches!(fate, Ok(Fate::Unread)) {
                 unread + 1
             } else {
@@ -108,7 +115,8 @@ impl EraseOriginalsUseCase {
                     tracing::error!(%departure_id, %contact_id, "the copy of the agency was kept: a file is missing outside it");
                 }
                 Err(error) => {
-                    tracing::error!(%departure_id, %error, "the copy of the agency was not erased, will run again");
+                    must_tell = true;
+                    tracing::error!(%departure_id, %contact_id, %error, "the copy of the agency was kept: the customer was not erased, will run again");
                 }
             }
         }
@@ -477,7 +485,11 @@ mod tests {
             _: &CopyOutside,
             _: OffsetDateTime,
         ) -> Result<Option<Vec<String>>, UseCaseError> {
-            self.due.lock().unwrap().retain(|(of, _)| *of != departed);
+            let mut due = self.due.lock().unwrap();
+            if due.contains(&(departed, "refused")) {
+                return Err(UseCaseError::ExternalService("database".into()));
+            }
+            due.retain(|(of, _)| *of != departed);
             Ok(Some(Vec::new()))
         }
 
@@ -672,6 +684,18 @@ mod tests {
         assert_eq!(world.properties.lock().unwrap().len(), 5);
         assert_eq!(*world.reads.lock().unwrap(), MAX_UNREAD_IN_A_ROW + 1);
         assert!(world.due.lock().unwrap().is_empty());
+        assert_eq!(world.alerts.lock().unwrap().len(), 1);
+        assert_eq!(*world.sweeps.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn customers_that_the_database_refuses_are_told_and_do_not_stop_the_shared_files() {
+        let (world, originals) =
+            of(&["refused", "whole", "refused", "refused", "refused", "whole"]);
+        originals.handle(clock::now()).await.unwrap();
+        let left: Vec<_> = world.due.lock().unwrap().iter().map(|of| of.1).collect();
+        assert_eq!(left, ["refused", "refused", "refused", "refused", "whole"]);
+        assert_eq!(*world.reads.lock().unwrap(), 5);
         assert_eq!(world.alerts.lock().unwrap().len(), 1);
         assert_eq!(*world.sweeps.lock().unwrap(), 1);
     }
