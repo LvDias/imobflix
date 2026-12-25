@@ -398,6 +398,9 @@ describe("closing", () => {
     await fill("CPF", cpf);
     await fill("RG", "1234567");
     await fill("Órgão emissor", "SSP-GO");
+    // Only of the state on the record, and there is one with this name in many.
+    await fill("Cidade", "Bom Jesus");
+    await waitFor(() => expect(screen.getAllByRole("option").map((option) => option.textContent?.trim())).toEqual(["Bom Jesus de Goiás"]));
     await fill("Cidade", "Goiânia");
     await userEvent.keyboard("{Enter}");
     expect(await screen.findByText(`${bia.name}: dados completos`)).toBeInTheDocument();
