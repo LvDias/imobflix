@@ -181,6 +181,42 @@ async fn a_property_arrives_without_who_was_removed_there(pool: PgPool) {
     assert_eq!(text(&asked.pool, arrival).await, "{contract} t 0");
 }
 
+/// The full restore keeps the package of the property, and may lose him and the property in the agency.
+#[sqlx::test(migrations = false)]
+async fn a_property_arrives_after_a_restore_that_lost_its_owner(pool: PgPool) {
+    let asked = Asked::about_to_arrive(pool).await;
+    let mut tx = asked.pool.begin().await.unwrap();
+    for sql in [
+        "SET LOCAL session_replication_role = replica",
+        "DELETE FROM customers.arrivals",
+        "DELETE FROM customers.contacts WHERE id IN (SELECT contact_id FROM customers.departure_packages)",
+    ] {
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    asked.arrive_properties().await;
+    assert_eq!(
+        asked.there().await,
+        "properties 1, owners 0, authorizations 0, rentals 1 lost 1, files 1, photos 1"
+    );
+    assert_eq!((asked.stored_there().await, asked.files().await), (4, 0));
+}
+
+/// Only the package says when it left, and the authorization of the agency still ends.
+#[sqlx::test(migrations = false)]
+async fn a_property_that_a_restore_lost_in_the_agency_arrives_from_its_package(pool: PgPool) {
+    let asked = Asked::about_to_arrive(pool).await;
+    asked
+        .run("DELETE FROM properties.departure_properties")
+        .await;
+    asked.arrive_properties().await;
+    assert_eq!(asked.there().await, ALL);
+    let ended = "SELECT coalesce((SELECT a.ended_on = greatest((k.checked_at AT TIME ZONE 'America/Sao_Paulo')::date, a.starts_on) \
+                 FROM properties.authorizations a JOIN properties.arrivals r ON r.workspace_id = a.workspace_id \
+                 JOIN properties.departure_packages k ON k.id = r.package_id), false)::text";
+    assert_eq!(text(&asked.pool, ended).await, "true");
+}
+
 /// He holds the record there: whoever removes him waits, and then the property already names him.
 #[sqlx::test(migrations = false)]
 async fn who_is_removed_during_the_arrival_waits_for_it(pool: PgPool) {
