@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { AddressFields } from "@/components/shared/address-fields";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -71,7 +71,11 @@ export function NewPropertyForm({ onCreated }: { onCreated: (property: Property)
           if (!isSubmitting) void submit();
         }}
       >
-        {failure && <SaveFailure error={failure} />}
+        {failure && (
+          <SaveFailure error={failure}>
+            {isUnconfirmed(failure) && <p>Confira em Imóveis antes de salvar de novo.</p>}
+          </SaveFailure>
+        )}
         <Controller
           control={control}
           name="purpose"
