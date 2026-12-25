@@ -1,3 +1,5 @@
+"use client";
+
 import { ViewLink } from "@/components/shared/view-link";
 import { useCurrentUser } from "@/lib/session";
 
