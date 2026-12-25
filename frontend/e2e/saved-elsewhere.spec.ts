@@ -466,7 +466,8 @@ test("a book created in another tab stays in the address while the list is read 
     return route.fallback();
   });
   await go(page, "/configuracoes/perfil");
-  await expect(page).toHaveURL(/perfil$/);
+  // Perfil writes its step in the address as soon as it opens, and that drops a navigation asked for just before.
+  await expect(page).toHaveURL(/perfil\?etapa=/);
   await go(page, "/financeiro/ajustes?secao=livros&livro=novo");
   await expect(page.getByRole("button", { name: "Gerenciar Pessoal" }).filter({ visible: true })).toHaveCount(1);
   await page.waitForTimeout(500);
