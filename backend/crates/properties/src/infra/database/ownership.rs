@@ -9,8 +9,10 @@ pub use authorizations::{
     count_given, count_kept_photos, export_given, list_kept_files,
 };
 pub use rentals::{
-    LandlordTerms, PartyAdjustment, PartyRental, PartyRentalData, PartyRentalFile,
-    export_party_rentals, list_party_rental_files, list_party_rentals,
+    LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
+    PartyRentalFile, PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt,
+    export_party_rentals, export_rental_transfers, has_pending_money, list_party_rental_files,
+    list_party_rentals, list_pending_rentals,
 };
 use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};
@@ -113,7 +115,8 @@ pub async fn owns_any(
     .await?)
 }
 
-/// An owner, who gave an authorization or who is in a rental, also of a removed property.
+/// An owner, who gave an authorization, who is in a rental or who received a transfer of one, also of a
+/// removed property.
 pub async fn is_named(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -122,7 +125,8 @@ pub async fn is_named(
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM properties.owners WHERE workspace_id = $1 AND contact_id = $2) \
          OR EXISTS (SELECT 1 FROM properties.authorization_signers WHERE workspace_id = $1 AND contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.rental_parties WHERE workspace_id = $1 AND contact_id = $2)",
+         OR EXISTS (SELECT 1 FROM properties.rental_parties WHERE workspace_id = $1 AND contact_id = $2) \
+         OR EXISTS (SELECT 1 FROM properties.rental_month_records WHERE workspace_id = $1 AND contact_id = $2)",
     )
     .bind(workspace_id)
     .bind(contact_id)
@@ -197,7 +201,7 @@ pub async fn export_owned(
         .collect()
 }
 
-/// Also the ones that the person authorized, or whose rental they are in, and does not own. All in one
+/// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own. All in one
 /// statement, by id: a second one could wait for who waits for the first. Nobody can become an owner,
 /// give an authorization or enter a rental meanwhile, because the caller holds the contact.
 pub async fn lock_owned(
@@ -214,7 +218,10 @@ pub async fn lock_owned(
          WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = $2) \
          OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties t \
          ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = $2)) \
+         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = $2) \
+         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_month_records m \
+         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
+         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = $2)) \
          ORDER BY p.id FOR UPDATE",
     )
     .bind(workspace_id)

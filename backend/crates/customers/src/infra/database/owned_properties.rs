@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedProperty, ExportedRental,
-    OwnedProperty, PersonRental, PropertiesPreview,
+    ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
 };
 
 /// The properties of who the transaction already holds. The implementation locks them by id,
@@ -36,6 +36,14 @@ pub trait OwnedProperties: Send + Sync {
         workspace_id: Uuid,
         contact_id: Uuid,
     ) -> Result<Vec<Exported<ExportedRental>>, UseCaseError>;
+
+    /// The ones made to the person, also in a rental that they left.
+    async fn export_rental_transfers(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+    ) -> Result<Vec<Exported<ExportedRentalTransfer>>, UseCaseError>;
 
     /// Without the removed ones.
     async fn owns_any(

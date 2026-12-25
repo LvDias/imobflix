@@ -55,7 +55,11 @@ pub struct MonthSums {
 }
 
 impl MonthSums {
-    pub fn of(sheets: &[MonthSheet], due_month: RentalMonth, today: Date) -> Self {
+    pub fn of(
+        sheets: impl IntoIterator<Item = MonthSheet>,
+        due_month: RentalMonth,
+        today: Date,
+    ) -> Self {
         let mut sums = Self {
             last_due_month: RentalMonth::of(today),
             to_receive_cents: 0,

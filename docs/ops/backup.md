@@ -271,6 +271,13 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
      ```
 
      If the table does not exist, there was no rental;
+   - tell the same accounts that the payments of the rentals recorded after the copy are lost: a month that was paid may show as late, and a transfer already made as still to be done. **Before charging a tenant or transferring to an owner, compare with the statement of the bank,** and record again what is missing. A record removed after the copy is back: remove it again. This lists what was recorded, changed or removed since the day and time of the copy (`<copy>`, as `2027-01-15 03:00-03`). On the screen only:
+
+     ```
+     docker exec <postgres container> psql -U imobflix -d imobflix_before -c "SELECT workspace_id AS account, rental_id AS rental, to_char(month, 'YYYY-MM') AS month, kind, reason, happened_on, amount_cents, late_charges_cents, contact_id AS customer, created_at, removed_at FROM properties.rental_month_records WHERE greatest(created_at, removed_at) >= '<copy>' ORDER BY 1, 2, 3, 6" -c "SELECT workspace_id AS account, rental_id AS rental, to_char(month, 'YYYY-MM') AS month, kind, new_rent_cents, new_condominium_fee_cents, new_property_tax_cents, new_fee_cents, occurred_at FROM properties.rental_month_events WHERE occurred_at >= '<copy>' ORDER BY 1, 2, 3, 9"
+     ```
+
+     If the tables do not exist, no payment was recorded;
    - tell each account that has properties that the codes given after the copy will be given again, to other properties: an old message or ad with one of them may now point to the wrong one;
    - tell the same accounts that the photos, files and authorizations sent after the copy are lost, and that one erased after it may come back, with its content if step 6 was done: remove it. An authorization ended or corrected after the copy is as it was before: end or correct it again;
    - tell each agency that every request to erase a customer that was open is now cancelled, and that the ones made after the copy are lost: whoever asked asks again, the same day, and the broker gets the whole term again, also a broker who left;

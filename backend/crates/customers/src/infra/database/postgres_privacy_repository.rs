@@ -452,6 +452,10 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 .properties
                 .export_rentals(&mut tx, workspace_id, id)
                 .await?,
+            rental_transfers: self
+                .properties
+                .export_rental_transfers(&mut tx, workspace_id, id)
+                .await?,
             kept_values: data_facts::list_kept(&mut tx, &self.encryption, &contact).await?,
             contact,
             merged_contacts,

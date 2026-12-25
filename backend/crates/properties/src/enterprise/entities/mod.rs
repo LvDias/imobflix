@@ -15,7 +15,8 @@ pub use document::{Document, DocumentRecord, sent_at};
 pub use owners::OwnersChange;
 pub use photo::{Photo, PhotoPlace, PhotoRecord, placed};
 pub use property::{
-    Missing, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE, property_code,
+    Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE,
+    property_code,
 };
 pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,

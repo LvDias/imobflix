@@ -11,10 +11,13 @@ pub use context::PropertiesContext;
 pub use enterprise::value_objects::BuildingUse;
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, AuthorizationsGiven, ErasedProperties, GivenAuthorization, KeptFile,
-    KeptPhotos, LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty, OwnedPropertyData,
-    PartyAdjustment, PartyRental, PartyRentalData, PartyRentalFile, count_given, count_kept_photos,
-    erase_owner, export_given, export_owned, export_party_rentals, is_named, list_kept_files,
-    list_owned, list_party_rental_files, list_party_rentals, lock_owned, move_owner, owns_any,
+    KeptPhotos, LandlordMonth, LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty,
+    OwnedPropertyData, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData, PartyRentalFile,
+    PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt, count_given,
+    count_kept_photos, erase_owner, export_given, export_owned, export_party_rentals,
+    export_rental_transfers, has_pending_money, is_named, list_kept_files, list_owned,
+    list_party_rental_files, list_party_rentals, list_pending_rentals, lock_owned, move_owner,
+    owns_any,
 };
 pub use infra::database::{
     DealCopy, OwnerLock, deal_copy, hold_property, hold_property_owners, property_owners,

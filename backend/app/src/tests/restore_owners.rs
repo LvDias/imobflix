@@ -3,6 +3,7 @@ use sqlx::Row;
 use super::deal_properties::{buyer, close, deal};
 use super::property_authorizations::give;
 use super::property_owners::{anonymize, contact, property, set_owners, shown_to_go};
+use super::rental_money::{record, stored_month};
 use super::restore::{BACKUP, KEEP, erase_authorization, run};
 use super::uploads::{JPG, upload};
 use super::*;
@@ -568,5 +569,134 @@ async fn after_a_plain_restore_a_rental_ends_again_before_its_people_are_erased(
     );
     end((&back, &session), [&id, &rental], 1).await;
     assert_eq!(anonymize(&back, &session, &lia, "Lia").await, 204);
+    drop_copy(&pool, restored).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_payments_of_the_rentals_come_back_as_they_are_now_and_to_who_received_them(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let old = router(pool.clone());
+    let session = ana.sign_in(&old).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
+    let mut people = Vec::new();
+    for name in ["Rui", "Rui Repetido", "Lia", "Bia", "Caio"] {
+        people.push(contact(&old, &session, person(name)).await);
+    }
+    let [rui, twin, lia, bia, caio] = people.try_into().unwrap();
+    let mut flats = Vec::new();
+    for owner in [&twin, &lia] {
+        let id = property(&old, &session, json!({ "purpose": "sale_and_rent" })).await;
+        let set = set_owners(&old, &session, &id, (1, &[owner])).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+        flats.push(id);
+    }
+    let who = (&old, session.as_str());
+    let of_twin = rent(who, &flats[0], &[&twin, &caio]).await;
+    let of_lia = rent(who, &flats[1], &[&lia, &caio]).await;
+    end(who, [&flats[1], &of_lia], 1).await;
+    stored_month(&pool, &of_twin).await;
+    stored_month(&pool, &of_lia).await;
+    let before = record(&pool, &of_twin, ("transfer", 1, Some(&twin))).await;
+    let to_bia = record(&pool, &of_lia, ("transfer", 2, Some(&bia))).await;
+
+    let (pool, restored) = copy(pool).await;
+    let current = router(pool.clone());
+    let session = ana.sign_in(&current).await;
+    let who = (&current, session.as_str());
+    assert_eq!(anonymize(&current, &session, &bia, "Bia").await, 204);
+    let version = async |id: &str| {
+        let (_, contact) = get_as(&current, &session, &format!("/api/contacts/{id}")).await;
+        contact["data"]["version"].clone()
+    };
+    let merge = json!({ "version": version(&rui).await, "other_id": twin,
+        "other_version": version(&twin).await });
+    let uri = format!("/api/contacts/{rui}/merge");
+    let merged = call(&current, &session, "POST", &uri, merge).await;
+    assert_eq!(merged.0, 200, "{}", merged.1);
+    let newer = contact(&current, &session, person("Nova Dona")).await;
+    let later = record(&pool, &of_twin, ("transfer", 3, Some(&rui))).await;
+    let unclear = record(&pool, &of_lia, ("transfer", 4, Some(&rui))).await;
+    let to_newer = record(&pool, &of_lia, ("transfer", 5, Some(&newer))).await;
+    let lost_flat = property(&current, &session, json!({ "purpose": "sale_and_rent" })).await;
+    let set = set_owners(&current, &session, &lost_flat, (1, &[&lia])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let lost = rent(who, &lost_flat, &[&lia, &newer]).await;
+    stored_month(&pool, &lost).await;
+    record(&pool, &lost, ("transfer", 6, Some(&caio))).await;
+
+    let keep = KEEP.replace("imobflix_before", &name_of(&pool).await);
+    let lists = run(&restored, &keep).await;
+    let mut listed: Vec<(String, String)> = lists
+        .iter()
+        .filter_map(|row| {
+            let lost: String = row.try_get("lost").ok()?;
+            let is_ours = lost.contains("rental") || lost.contains("transfer");
+            is_ours.then(|| (lost, row.get::<Uuid, _>("id").to_string()))
+        })
+        .collect();
+    listed.sort();
+    let held = "customer of a rental that was lost, not to anonymize";
+    let unsure = "customer who may have received a transfer, not to anonymize, export or merge";
+    let mut expected = [
+        ("rental that was lost", &lost),
+        ("rental that was lost, with payments recorded", &lost),
+        (held, &lia),
+        // Out of the contract, with a transfer.
+        (held, &caio),
+        (
+            "rental with a transfer left without who received it",
+            &of_lia,
+        ),
+        ("rental with a transfer to check who received it", &of_lia),
+        (unsure, &rui),
+        (unsure, &twin),
+    ]
+    .map(|(lost, id)| (lost.to_string(), id.clone()));
+    expected.sort();
+    assert_eq!(listed, expected);
+
+    let stored: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT id, contact_id FROM properties.rental_month_records ORDER BY amount_cents",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    let id = |contact: &str| Some(Uuid::parse_str(contact).unwrap());
+    assert_eq!(
+        stored,
+        [
+            (before, id(&twin)),
+            (to_bia, None),
+            (later, id(&twin)),
+            (unclear, id(&rui)),
+            (to_newer, None),
+        ]
+    );
+    let counts: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM properties.rental_months), (SELECT count(*) FROM properties.rental_controls)",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(counts, (2, 2));
+
+    // A version from before the months has nowhere to put them, and stops before changing anything.
+    run(
+        &restored,
+        "DROP TABLE properties.rental_month_events, properties.rental_month_records, \
+         properties.rental_months, properties.rental_controls",
+    )
+    .await;
+    let stopped = sqlx::raw_sql(sqlx::AssertSqlSafe(keep))
+        .execute(&restored)
+        .await
+        .unwrap_err();
+    assert!(
+        stopped.to_string().contains("properties.rental_months"),
+        "{stopped}"
+    );
     drop_copy(&pool, restored).await;
 }

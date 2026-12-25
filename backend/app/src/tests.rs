@@ -62,6 +62,7 @@ mod property_files;
 mod property_owners;
 mod property_rental_months;
 mod property_rentals;
+mod rental_money;
 mod restore;
 mod restore_owners;
 mod site_forms;

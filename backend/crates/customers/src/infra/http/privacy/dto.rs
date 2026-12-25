@@ -9,7 +9,8 @@ use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRental,
-    KeptPropertyFile, KeptPropertyPhotos, KeptValue, OwnedProperty, PersonRental, PersonRentalFile,
+    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantReceipt, KeptPropertyFile,
+    KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
     PropertyAuthorizations,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
@@ -345,6 +346,31 @@ struct ErasedRentalFileDto {
     sent_at: OffsetDateTime,
 }
 
+#[derive(Serialize, ToSchema)]
+struct PendingRentalDto {
+    /// False: the customer is only the owner of today, the property is emptied with them, and the money is of an older rental. Say it without naming anybody.
+    is_party: bool,
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_property_removed: bool,
+    has_money_to_transfer: bool,
+    has_excess_to_return: bool,
+}
+
+impl From<PendingRental> for PendingRentalDto {
+    fn from(rental: PendingRental) -> Self {
+        Self {
+            is_party: rental.is_party,
+            property_id: rental.property_id,
+            code: rental.code,
+            is_property_removed: rental.is_property_removed,
+            has_money_to_transfer: rental.has_money_to_transfer,
+            has_excess_to_return: rental.has_excess_to_return,
+        }
+    }
+}
+
 impl HoldingRentalDto {
     fn new(rental: PersonRental, today: Date) -> Self {
         Self {
@@ -377,10 +403,12 @@ impl From<PersonRentalFile> for ErasedRentalFileDto {
 
 #[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
-    /// The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago.
+    /// The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer.
     rentals: Vec<HoldingRentalDto>,
-    /// The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them.
+    /// The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer.
     erased_rental_files: Vec<ErasedRentalFileDto>,
+    /// The rentals with money to transfer to a landlord, or to return to the tenant, where nothing more can be recorded after erasing. It refuses nothing. Null without customer:document: the page says nothing about money.
+    rentals_with_money: Option<Vec<PendingRentalDto>>,
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
     properties: Vec<OwnedPropertyDto>,
@@ -431,10 +459,14 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
         let rentals = preview.rentals.into_iter();
         let rentals = rentals.map(|rental| HoldingRentalDto::new(rental, today));
         let rental_files = preview.in_properties.rental_files.into_iter();
+        let pending = preview.in_properties.pending_rentals.into_iter();
         Self {
             data: AnonymizationPreviewDto {
                 rentals: rentals.collect(),
                 erased_rental_files: rental_files.map(Into::into).collect(),
+                rentals_with_money: preview
+                    .reads_documents
+                    .then(|| pending.map(Into::into).collect()),
                 deals_with_other_people,
                 properties: preview.properties.into_iter().map(Into::into).collect(),
                 same_person: same_person.collect(),
@@ -714,6 +746,116 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     rentals: Vec<ExportedDto<ExportedRentalDto>>,
+    /// Every transfer of a rent made to the person, also of a rental that they left.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    rental_transfers: Vec<ExportedDto<ExportedRentalTransferDto>>,
+}
+
+/// month is the one of the rent, and transferred_on the day of the transfer.
+#[derive(Serialize, ToSchema)]
+struct ExportedRentalTransferDto {
+    #[schema(example = "IM-0042")]
+    property_code: String,
+    #[schema(example = "2027-02")]
+    month: String,
+    #[serde(with = "iso_date")]
+    transferred_on: Date,
+    amount_cents: i64,
+}
+
+impl From<ExportedRentalTransfer> for ExportedRentalTransferDto {
+    fn from(transfer: ExportedRentalTransfer) -> Self {
+        Self {
+            property_code: transfer.property_code,
+            month: transfer.month,
+            transferred_on: transfer.transferred_on,
+            amount_cents: transfer.amount_cents,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedTenantReceiptDto {
+    #[serde(with = "iso_date")]
+    received_on: Date,
+    amount_cents: i64,
+    late_charges_cents: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedTenantMonthDto {
+    receipts: Vec<ExportedTenantReceiptDto>,
+    returned_cents: i64,
+}
+
+/// received_cents is without what was returned to the tenant.
+#[derive(Serialize, ToSchema)]
+struct ExportedLandlordMonthDto {
+    received_cents: i64,
+    late_charges_cents: i64,
+    earned_fee_cents: i64,
+    deducted_cents: i64,
+}
+
+/// tenant comes only for a tenant, and landlord only for a landlord: neither reads the part of the other.
+#[derive(Serialize, ToSchema)]
+struct ExportedRentalMonthDto {
+    #[schema(example = "2027-02")]
+    month: String,
+    #[serde(with = "iso_date")]
+    due_on: Date,
+    rent_cents: i64,
+    condominium_fee_cents: Option<i64>,
+    property_tax_cents: Option<i64>,
+    is_dismissed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    tenant: Option<ExportedTenantMonthDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    landlord: Option<ExportedLandlordMonthDto>,
+}
+
+impl From<ExportedRentalMonth> for ExportedRentalMonthDto {
+    fn from(month: ExportedRentalMonth) -> Self {
+        let receipt = |one: ExportedTenantReceipt| ExportedTenantReceiptDto {
+            received_on: one.received_on,
+            amount_cents: one.amount_cents,
+            late_charges_cents: one.late_charges_cents,
+        };
+        Self {
+            month: month.month,
+            due_on: month.due_on,
+            rent_cents: month.rent_cents,
+            condominium_fee_cents: month.condominium_fee_cents,
+            property_tax_cents: month.property_tax_cents,
+            is_dismissed: month.is_dismissed,
+            tenant: month.tenant.map(|tenant| ExportedTenantMonthDto {
+                receipts: tenant.receipts.into_iter().map(receipt).collect(),
+                returned_cents: tenant.returned_cents,
+            }),
+            landlord: month.landlord.map(|landlord| ExportedLandlordMonthDto {
+                received_cents: landlord.received_cents,
+                late_charges_cents: landlord.late_charges_cents,
+                earned_fee_cents: landlord.earned_fee_cents,
+                deducted_cents: landlord.deducted_cents,
+            }),
+        }
+    }
+}
+
+/// The file is read by the person, far from the screen that explains it.
+fn months_note(rental: &ExportedRental) -> Option<&'static str> {
+    if rental.months.is_empty() {
+        return None;
+    }
+    Some(match rental.landlord {
+        Some(_) => {
+            "Recebido nesta locação. Estes valores são da locação inteira e podem não ser só a sua parte."
+        }
+        None => "Recebido nesta locação.",
+    })
 }
 
 #[derive(Serialize, ToSchema)]
@@ -772,10 +914,15 @@ struct ExportedRentalDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     landlord: Option<ExportedLandlordTermsDto>,
+    /// What the values of the months are, for who reads the file. Null without months.
+    months_note: Option<&'static str>,
+    /// Empty while the control of the months is off, and for who is only a guarantor.
+    months: Vec<ExportedRentalMonthDto>,
 }
 
 impl From<ExportedRental> for ExportedRentalDto {
     fn from(rental: ExportedRental) -> Self {
+        let months_note = months_note(&rental);
         let adjustments = rental.adjustments.into_iter();
         let adjustments = adjustments.map(|one| ExportedRentAdjustmentDto {
             starts_on: one.starts_on,
@@ -810,6 +957,8 @@ impl From<ExportedRental> for ExportedRentalDto {
                 transfer_day: terms.transfer_day,
                 brokerage_cents: terms.brokerage_cents,
             }),
+            months_note,
+            months: rental.months.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -1084,6 +1233,7 @@ impl From<ContactExport> for ContactExportResponse {
                     .collect(),
                 property_authorizations: exported(export.property_authorizations, Into::into),
                 rentals: exported(export.rentals, Into::into),
+                rental_transfers: exported(export.rental_transfers, Into::into),
                 previous_contacts: export
                     .previous_contacts
                     .into_iter()

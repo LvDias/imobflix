@@ -31,15 +31,14 @@ impl SumAccountMonthsUseCase {
         let rentals = self
             .desk
             .month_repository
-            .list_ledgers(actor.workspace_id());
-        let sheets: Vec<_> = rentals
-            .await?
+            .list_ledgers(actor.workspace_id())
+            .await?;
+        let sheets = rentals
             .iter()
-            .flat_map(|one| one.ledger.sheets(&one.rental, today))
-            .collect();
+            .flat_map(|one| one.ledger.sheets(&one.rental, today));
         Ok(SumAccountMonthsResponse {
             due_month,
-            sums: MonthSums::of(&sheets, due_month, today),
+            sums: MonthSums::of(sheets, due_month, today),
         })
     }
 }
