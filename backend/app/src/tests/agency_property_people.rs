@@ -481,6 +481,49 @@ async fn the_reference_of_who_is_no_longer_an_owner_finds_nobody(pool: PgPool) {
     assert_eq!(answers[0], answers[1]);
 }
 
+/// The request to erase, the departure, the hold and the removal answer the same to who sent the reference of
+/// an owner they do not see.
+#[sqlx::test(migrations = false)]
+async fn a_refused_reference_never_says_why(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let caio = &team.of_caio;
+    let nina = team.customer(caio, "Nina do Caio").await.to_string();
+    let mut answers = Vec::new();
+    for reason in ["erasure", "hold", "departure", "removal"] {
+        let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+        let property = team.property("agency", team.caio_id, &[rui]).await;
+        let sent = team.reference(property).await;
+        match reason {
+            "erasure" => {
+                let fields = [
+                    ("reason", b"A pessoa pediu".as_slice()),
+                    ("current_password", PASSWORD.as_bytes()),
+                ];
+                let asked = ask_to_erase(&team.router, &team.of_ana, rui, &fields).await;
+                assert_eq!(asked.0, 201, "{}", asked.1);
+            }
+            "hold" => team.retain(rui).await,
+            _ => {
+                let gone = match reason {
+                    "departure" => {
+                        "UPDATE customers.contacts SET transferred_at = now() WHERE id = $1"
+                    }
+                    _ => "UPDATE customers.contacts SET deleted_at = now() WHERE id = $1",
+                };
+                let gone = sqlx::query(gone).bind(rui).execute(&pool).await;
+                gone.unwrap();
+            }
+        }
+        answers.push(team.rent(caio, property, terms(&[&sent], &nina, 5)).await);
+        assert_eq!(team.version(property).await, 1, "{reason}");
+    }
+    refused(&answers[0], 409, "refused");
+    for answer in &answers {
+        assert_eq!(answer, &answers[0]);
+    }
+    assert_eq!(team.landlords().await, Vec::<Uuid>::new());
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_rental_is_refused_in_the_list_of_who_asked_to_be_erased(pool: PgPool) {
     let team = Team::new(&pool).await;
