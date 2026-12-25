@@ -186,18 +186,20 @@ After "Localização". Not designed before the build: texts and choices below ar
 
 ### "Locação" (P4a)
 
-After "Autorização para anunciar", only when the property is for rent or already had a contract. Written before the code, for review: every text here is †. The contract of the API is Forja's and wins; what it has to answer is in "Gaps", 5 to 14.
+After "Autorização para anunciar", only when the property is for rent or already had a contract. Written before the code, for review: every text here is †. The contract of the API is Forja's and wins; what it has to answer is in "Gaps", 6 to 14.
 
 **Words:** "locação" is the contract, "aluguel" the amount. "Locador", "inquilino", "fiador". Never "repasse" for "Aluguel menos a taxa", nor "cobrança" for the penalty.
 
+**Who:** the whole contract needs `customer:document`, and every change needs `customer:document` **and** `property:write` ("both", below) [Cadeado]. An assistant has only the second, so reads what `property:read` gives and has no button.
+
 **Reading**
 
-- **None:** "Nenhuma locação registrada." + "Registrar locação" (`outline`, with `property:write`). For rent only, the header has the same button in place of "Negócios de locação ainda não estão disponíveis."
+- **None:** "Nenhuma locação registrada." + "Registrar locação" (`outline`, with both). For rent only, the header has the same button, also with both, in place of "Negócios de locação ainda não estão disponíveis." Without both, that sentence stays.
 - **With only `property:read`:** "Alugado até 30/11/2028", "Alugado, sem prazo" or, before the start, "Alugado a partir de 01/02/2027, até 31/01/2030". Nothing else is shown or requested.
-- **Whole contract** (gap 5), in `Values`: "Tipo de locação"; "Locador", "Inquilinos", "Fiadores" (names with the link to the record); "Início"; "Fim" or "Sem prazo"; "Aluguel"; "Condomínio", "IPTU"; "Dia do vencimento"; "Garantia" and "Garantia até"; "Índice", "Próximo reajuste"; "Comissão da locação". With "Você administra": "Taxa de administração" ("10% do aluguel", "10% do aluguel, condomínio e IPTU" or "R$ 250,00 por mês"), "Aluguel menos a taxa", "Quem recebe o aluguel" ("Passa pela minha conta" or "O inquilino paga direto ao proprietário") and, only in the first case, "Dia do repasse". What was not filled is left out, except the next adjustment: "Próximo reajuste não informado."
+- **Whole contract,** with `customer:document`, in `Values`: "Tipo de locação"; "Locador", "Inquilinos", "Fiadores" (names with the link to the record); "Início"; "Fim" or "Sem prazo"; "Aluguel"; "Condomínio", "IPTU"; "Dia do vencimento"; "Garantia" and "Garantia até"; "Índice", "Próximo reajuste"; "Comissão da locação". With "Você administra": "Taxa de administração" ("10% do aluguel", "10% do aluguel, condomínio e IPTU" or "R$ 250,00 por mês"), "Aluguel menos a taxa", "Quem recebe o aluguel" ("Passa pela minha conta" or "O inquilino paga direto ao proprietário") and, only in the first case, "Dia do repasse". What was not filled is left out, except the next adjustment: "Próximo reajuste não informado."
 - Under "Aluguel menos a taxa": "É só uma conta. O valor do proprietário também depende de quem paga condomínio e IPTU." Under the amounts: "Nada daqui entra no Financeiro."
 - Badges: "Ainda não começou", "Em vigor", "Prazo terminou", "Encerrada".
-- Buttons, with `property:write`: "Reajustar" (default), "Corrigir", "Encerrar" (`outline`).
+- Buttons, with both, as each "Desfazer" below: "Reajustar" (default), "Corrigir", "Encerrar" (`outline`).
 - "Locações anteriores (n)", closed, as the previous authorizations. "Alterações": adjustments with "R$ 2.500,00 → R$ 2.620,50", "4,82%", date and author; corrections with who, when and the names of the fields only.
 
 **"Registrar locação",** `FormSheet`, in groups with `h3`. The optional ones start closed (`aria-expanded`), and open by themselves when they have an error.
@@ -227,11 +229,11 @@ After "Autorização para anunciar", only when the property is for rent or alrea
 
 **"Corrigir":** the sheet of registering, filled. First line: "Use para consertar um erro. Para mudar o valor combinado, use Reajustar." Changing to "O inquilino paga direto ao proprietário" with a day filled: "Ao salvar, o dia do repasse sai." In an ended contract, a new end date asks for a tick: "Os 5 anos de guarda dos dados passam a contar da nova data." **[confirmar]** + "Confirmo a nova data".
 
-**The end date passed.** `Alert` at the top of the record, with `property:write`: "**O prazo da locação terminou em 30/11/2026.** Ela continua em vigor até você dizer o que aconteceu." Three buttons: "Renovar" (sheet with "Novo fim"; toast "Locação renovada até 30/11/2028."), "Segue sem prazo" (`ConfirmDialog` "A locação segue sem prazo?", "Ela fica em vigor até você encerrar.") and "Encerrar". The alert stays until one of them is saved, then the focus goes to "Locação".
+**The end date passed.** `Alert` at the top of the record, with both: "**O prazo da locação terminou em 30/11/2026.** Ela continua em vigor até você dizer o que aconteceu." Three buttons: "Renovar" (sheet with "Novo fim"; toast "Locação renovada até 30/11/2028."), "Segue sem prazo" (`ConfirmDialog` "A locação segue sem prazo?", "Ela fica em vigor até você encerrar.") and "Encerrar". The alert stays until one of them is saved, then the focus goes to "Locação". Without both, no alert and no button: "Locação" says only "Alugado. O prazo terminou em 30/11/2026."
 
 **"Encerrar",** `FormSheet`:
 
-- "Data do encerramento", today or before, empty. "Motivo (opcional)", only with `customer:document`: "Não escreva dados de saúde nem de dinheiro das pessoas. O texto é apagado junto com os dados delas."
+- "Data do encerramento", today or before, empty. "Motivo (opcional)": "Não escreva dados de saúde nem de dinheiro das pessoas. O texto é apagado junto com os dados delas."
 - Before the end of a contract with a term, a block "Multa proporcional": "Multa combinada (opcional)", then "Multa pelo tempo que falta: R$ 4.500,00", "R$ 7.500,00 × 18 meses que faltam ÷ 30 meses de contrato." and "É só uma conta, não uma cobrança. Nada é enviado nem lançado." **[confirmar]** After a renewal: "Conta feita sobre o prazo da renovação." Without a term, the block is not there.
 - "O imóvel vai para Fora do mercado. Você pode desfazer enquanto não registrar outra locação." Then "Encerrar locação" / "Encerrando…".
 - After it, in "Locação", with the focus: "**Locação encerrada.** O imóvel está Fora do mercado." + "Marcar como Disponível", which saves at once. It leaves on leaving the page; "Mudar situação" does the same later.
@@ -248,7 +250,7 @@ After "Autorização para anunciar", only when the property is for rent or alrea
 | End, 60 days | "Prazo termina em 15/02/2027" / "Prazo terminou em 15/12/2026. Diga o que aconteceu." |
 | Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one or the heading |
 
-Who has only `property:read` gets only the ones of the end. Loading and failing show nothing, as in the other notices.
+Without `customer:document`, only the ones of the end. "Diga o que aconteceu." and "Entendi" need both. Loading and failing show nothing, as in the other notices.
 
 ### "Arquivos" (P2b)
 
@@ -364,11 +366,10 @@ Closed by Prumo in the spec: condominium fee and IPTU in both purposes, fields b
 | 3 | What the record needs in one answer | `missing`, `can_manage`, `title_is_manual`, `monthly_total_cents`, `has_closed_deal`, `is_erased`: the screen does not redo the rules | Forja |
 | 4 | Which reason holds an anonymization for 5 years | Say if it was as a party of the deal or as an owner of the property | Forja |
 
-**Of P4a.** The recommendation is what this file assumes:
+**Of P4a.** The recommendations were accepted by the Maestro and are the rule:
 
 | # | Gap | Recommendation | Who |
 |---|---|---|---|
-| 5 | Who reads the whole contract: 64 only says what `property:read` alone does not | `customer:document` reads all, as in the authorization; changing also needs `property:write` | Prumo, Cadeado |
 | 6 | One landlord, or several when the property has several owners, as a couple | Several, up to 10 | Prumo |
 | 7 | "Renovar" before the end date, when the notice of 60 days is already there | Accepted from that notice on, with the same button in the section | Prumo |
 | 8 | Temporada "Sem prazo" at registering, and whether the first day counts in the 90 | Needs an end at registering; "Segue sem prazo" only after it. The API says the limit in the field | Prumo |
@@ -389,4 +390,4 @@ Closed by Prumo in the spec: condominium fee and IPTU in both purposes, fields b
 - Linking over a typed title shows old and new; a filled value stays.
 - Two tabs edit the same section: 409, nothing overwritten.
 - Address, registry number and owner's name in no URL, tab title, toast or history.
-- P4a: each notice at its limit and one day before; rent of R$ 2.500,00 with 4,82%, with -1% and before one year; penalty of R$ 7.500,00, 30 months, leaving after 12; registering with 10 tenants and 10 guarantors at 320 px; managed through the account and with the tenant paying the owner, with no day of transfer in the second; the same record with only `property:read`, with no request of the contract; ended, undone and ended again; two tabs adjusting the same rent.
+- P4a: each notice at its limit and one day before; rent of R$ 2.500,00 with 4,82%, with -1% and before one year; penalty of R$ 7.500,00, 30 months, leaving after 12; registering with 10 tenants and 10 guarantors at 320 px; managed through the account and with the tenant paying the owner, with no day of transfer in the second; the same record with only `property:read` and as an assistant, with no request of the contract; ended, undone and ended again; two tabs adjusting the same rent.
