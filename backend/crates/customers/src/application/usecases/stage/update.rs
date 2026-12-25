@@ -10,7 +10,8 @@ use crate::enterprise::value_objects::SimpleStage;
 
 pub struct UpdateStageRequest {
     pub id: Uuid,
-    pub name: String,
+    /// None: as it is, also when somebody else has just changed it.
+    pub name: Option<String>,
     /// What the captor of a property reads. None: as it is.
     pub simple: Option<SimpleStage>,
 }
@@ -34,11 +35,17 @@ impl UpdateStageUseCase {
         request: UpdateStageRequest,
     ) -> Result<UpdateStageResponse, UseCaseError> {
         actor.require("workspace:write")?;
+        if request.name.is_none() && request.simple.is_none() {
+            return Err(UseCaseError::validation("name", "Dê um nome à etapa."));
+        }
 
         let workspace_id = actor.workspace_id();
         let stages = self.stage_repository.list(workspace_id).await?;
         let before = Funnel::restore(workspace_id, stages);
-        let mut after = before.renamed(request.id, request.name)?;
+        let mut after = match request.name {
+            Some(name) => before.renamed(request.id, name)?,
+            None => before.clone(),
+        };
         if let Some(simple) = request.simple {
             if actor.agency_member_id().is_none() {
                 return Err(UseCaseError::validation(
@@ -82,7 +89,7 @@ mod tests {
         let documentation = repository.list(workspace_id).await.unwrap()[4].clone();
         let request = || UpdateStageRequest {
             id: documentation.id(),
-            name: "Papelada".into(),
+            name: Some("Papelada".into()),
             simple: None,
         };
 
@@ -116,6 +123,20 @@ mod tests {
             events[1].payload["changes"],
             json!({ "simple_stage": "visit" })
         );
+
+        // The name that another person gave meanwhile stays, and there is something to change.
+        let only_simple = |simple| UpdateStageRequest {
+            name: None,
+            simple,
+            ..request()
+        };
+        let proposal = only_simple(Some(SimpleStage::Proposal));
+        let stage = use_case.handle(&of_agency, proposal).await.unwrap().data;
+        assert_eq!(stage.name(), "Papelada");
+        assert_eq!(stage.simple(), SimpleStage::Proposal);
+        let nothing = use_case.handle(&of_agency, only_simple(None)).await;
+        assert_eq!(nothing.err().unwrap().status(), 422);
+        assert_eq!(repository.events().len(), 3);
 
         let stranger = actor(Uuid::now_v7(), &["workspace:write"]);
         let refused = use_case.handle(&stranger, request()).await;
