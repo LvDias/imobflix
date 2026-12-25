@@ -43,7 +43,7 @@ async fn change(pool: &PgPool, deal: &Deal, data: DealData) -> Deal {
             receivers: &[],
             before: deal,
             after: &after,
-            property: None,
+            linked: None,
             event: &event,
         },
         writer.user_id(),

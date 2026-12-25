@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -375,12 +376,27 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             exported_deals.push(Exported {
                 item: ExportedDeal {
                     deal,
+                    developer: None,
                     stage,
                     is_only_person,
                     checklist,
                 },
                 is_removed,
             });
+        }
+        let development_of =
+            |one: &Exported<ExportedDeal>| one.item.deal.data().property.development_id;
+        let developments: Vec<Uuid> = exported_deals.iter().filter_map(development_of).collect();
+        if !developments.is_empty() {
+            let developers = self
+                .properties
+                .developer_names(&mut tx, workspace_id, &developments)
+                .await?;
+            let developers: HashMap<Uuid, String> = developers.into_iter().collect();
+            for one in &mut exported_deals {
+                let id = development_of(one);
+                one.item.developer = id.and_then(|id| developers.get(&id).cloned());
+            }
         }
 
         let sees = sees_deal_of("t", 4);

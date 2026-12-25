@@ -37,6 +37,14 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<Vec<Exported<ExportedRental>>, UseCaseError>;
 
+    /// Of each development, also of a removed one: a deal of the person names the development.
+    async fn developer_names(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        development_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, String)>, UseCaseError>;
+
     /// Without the removed ones.
     async fn owns_any(
         &self,

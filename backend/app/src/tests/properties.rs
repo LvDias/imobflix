@@ -10,7 +10,11 @@ pub(super) fn turned_off(pool: &PgPool) -> Router {
     switched(pool, false, true)
 }
 
-fn switched(pool: &PgPool, properties_enabled: bool, developments_enabled: bool) -> Router {
+pub(super) fn switched(
+    pool: &PgPool,
+    properties_enabled: bool,
+    developments_enabled: bool,
+) -> Router {
     let auth = AuthContext::new(
         pool.clone(),
         AuthConfig {

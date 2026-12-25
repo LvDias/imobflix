@@ -4,7 +4,9 @@ use time::{Date, OffsetDateTime, Time};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::ports::{Member, RegisteredProperty};
+use crate::application::ports::{
+    Member, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty,
+};
 use crate::application::queries::{
     CardLabel, DealSort, MissingParty, MissingToClose, NextAction, PartyDetail, SourceFilter,
 };
@@ -115,6 +117,8 @@ pub struct DealCardDto {
     /// Only on the web, for who has property:read. Absent without a floor plan, when it or its development was removed, in an agency, and while developments are turned off.
     #[serde(skip_serializing_if = "Option::is_none")]
     linked_floor_plan_id: Option<Uuid>,
+    /// The floor plan that was chosen was removed. False wherever linked_floor_plan_id is absent for another reason.
+    has_removed_floor_plan: bool,
     labels: Vec<CardLabelDto>,
     next_action: Option<NextActionDto>,
     assignees: Vec<AssigneeDto>,
@@ -133,7 +137,7 @@ pub struct DealCardDto {
 
 impl From<CardView> for DealCardDto {
     fn from(view: CardView) -> Self {
-        let card = view.card;
+        let (card, plan) = (view.card, view.floor_plan);
         let (closed_on, loss_reason) = ended(card.ending);
         Self {
             id: card.id,
@@ -148,7 +152,8 @@ impl From<CardView> for DealCardDto {
             closed_on,
             loss_reason,
             due_on: card.due_on,
-            linked_floor_plan_id: None,
+            linked_floor_plan_id: plan.filter(|plan| !plan.is_removed).map(|plan| plan.id),
+            has_removed_floor_plan: plan.is_some_and(|plan| plan.is_removed),
             labels: card.labels.into_iter().map(Into::into).collect(),
             next_action: card.next_action.map(Into::into),
             assignees: view.assignees.into_iter().map(Into::into).collect(),
@@ -349,15 +354,12 @@ impl LinkedPropertyDto {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-// shortcut: only the contract of the link, its rules take each `allow` out
-#[allow(dead_code)]
 enum LinkedDevelopmentPriceStateDto {
     InForce,
     Expired,
 }
 
 #[derive(Serialize, ToSchema)]
-#[allow(dead_code)]
 struct LinkedFloorPlanDto {
     id: Uuid,
     name: String,
@@ -366,7 +368,6 @@ struct LinkedFloorPlanDto {
 
 /// Of the last price list that started. This deal does not follow it.
 #[derive(Serialize, ToSchema)]
-#[allow(dead_code)]
 struct LinkedDevelopmentPriceDto {
     price_cents: i64,
     state: LinkedDevelopmentPriceStateDto,
@@ -376,7 +377,6 @@ struct LinkedDevelopmentPriceDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[allow(dead_code)]
 struct LinkedDevelopmentDto {
     id: Uuid,
     name: String,
@@ -386,6 +386,34 @@ struct LinkedDevelopmentDto {
     floor_plan: Option<LinkedFloorPlanDto>,
     /// Only in an open deal with a floor plan that has a price.
     current_price: Option<LinkedDevelopmentPriceDto>,
+}
+
+impl LinkedDevelopmentDto {
+    fn new(development: RegisteredDevelopment, is_open: bool) -> Self {
+        let is_offered =
+            |plan: &&RegisteredFloorPlan| is_open && !development.is_removed && !plan.is_removed;
+        let plan = development.floor_plan.as_ref();
+        let price = plan.filter(is_offered).and_then(|plan| plan.price);
+        Self {
+            current_price: price.map(|price| LinkedDevelopmentPriceDto {
+                price_cents: price.price_cents,
+                state: match price.is_in_force {
+                    true => LinkedDevelopmentPriceStateDto::InForce,
+                    false => LinkedDevelopmentPriceStateDto::Expired,
+                },
+                ends_on: price.ends_on,
+            }),
+            floor_plan: development.floor_plan.map(|plan| LinkedFloorPlanDto {
+                id: plan.id,
+                name: plan.name,
+                is_removed: plan.is_removed,
+            }),
+            id: development.id,
+            name: development.name,
+            developer_name: development.developer_name,
+            is_removed: development.is_removed,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -463,6 +491,7 @@ impl From<DealView> for DealDto {
             card,
             missing,
             linked_property,
+            linked_development,
             shows_fee,
             shows_contract,
             is_in_agency,
@@ -487,7 +516,8 @@ impl From<DealView> for DealDto {
             stage_id: data.stage_id,
             linked_property: linked_property
                 .map(|property| LinkedPropertyDto::new(property, &data.parties)),
-            linked_development: None,
+            linked_development: linked_development
+                .map(|development| LinkedDevelopmentDto::new(development, data.ending.is_none())),
             property_title: data.property.title,
             development: data.property.development,
             floor_plan: data.property.floor_plan,
@@ -699,7 +729,6 @@ impl TryFrom<CreateDealBody> for RegisterDealRequest {
     type Error = UseCaseError;
 
     fn try_from(body: CreateDealBody) -> Result<Self, Self::Error> {
-        refuse_development(body.development_id, body.floor_plan_id)?;
         let customer = match (body.contact_id, body.name, body.whatsapp) {
             (Some(id), None, None) => CardCustomer::Registered(id),
             (Some(_), _, _) => {
@@ -720,26 +749,12 @@ impl TryFrom<CreateDealBody> for RegisterDealRequest {
             intent: body.intent.map_or(LeadIntent::Buy, Into::into),
             source: body.source.map(Into::into),
             property_id: body.property_id,
+            development_id: body.development_id,
+            floor_plan_id: body.floor_plan_id,
             property_title: body.property_title,
             value_cents: body.value_cents,
         })
     }
-}
-
-/// shortcut: until the rules of the link exist, no development is registered
-pub fn refuse_development(
-    development_id: Option<Uuid>,
-    floor_plan_id: Option<Uuid>,
-) -> Result<(), UseCaseError> {
-    let field = match (development_id, floor_plan_id) {
-        (Some(_), _) => "development_id",
-        (None, Some(_)) => "floor_plan_id",
-        (None, None) => return Ok(()),
-    };
-    Err(UseCaseError::validation(
-        field,
-        "Este empreendimento não está mais cadastrado.",
-    ))
 }
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
@@ -805,13 +820,14 @@ impl TryFrom<UpdateDealBody> for DealChanges {
     type Error = UseCaseError;
 
     fn try_from(body: UpdateDealBody) -> Result<Self, Self::Error> {
-        refuse_development(body.development_id.flatten(), body.floor_plan_id.flatten())?;
         let fee = body
             .fee
             .map(|fee| fee.map(TryInto::try_into).transpose())
             .transpose()?;
         Ok(Self {
             property_id: body.property_id,
+            development_id: body.development_id,
+            floor_plan_id: body.floor_plan_id,
             property_title: body.property_title,
             development: body.development,
             floor_plan: body.floor_plan,

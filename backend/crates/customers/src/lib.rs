@@ -4,11 +4,12 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    ErasureEmail, Limit, Limits, LossEmail, Member, MemberDirectory, OwnerNoticeEmail,
-    OwnerNoticeMailer, PasswordCheck, PropertyDirectory, RegisteredProperty, RequestEmail,
-    SiteFormLimits, WaitingEmail, WaitingMailer,
+    ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LossEmail, Member, MemberDirectory,
+    OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory, RegisteredDevelopment,
+    RegisteredFloorPlan, RegisteredProperty, RequestEmail, SiteFormLimits, WaitingEmail,
+    WaitingMailer,
 };
-pub use application::repositories::traits::LostReason;
+pub use application::repositories::traits::{DevelopmentCopied, LostReason};
 pub use application::repositories::traits::{
     ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordTerms, ExportedProperty,
     ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental,
