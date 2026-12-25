@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import type { DepartedProperty, FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
@@ -14,6 +15,9 @@ import { MemberDeparturesLink, WhoLeftHint } from "./member-departures-link";
 import { MyDeparturePage } from "./my-departure-page";
 import { MyDeparturesCard } from "./my-departures-card";
 import { MyDeparturesPage } from "./my-departures-page";
+
+const noItems: components["schemas"]["ErasureItemsDto"] = { properties: [], erased_property_authorizations: [], erased_rental_files: [], kept_property_authorizations: [], kept_property_files: [], kept_property_photos: [] };
+const noIds = { erased_property_ids: [], erased_authorization_ids: [], erased_rental_file_ids: [] };
 
 const admin = ["customer:read", "customer:write", "customer:manage", "member:write"];
 const mine: MyDeparture = {
@@ -74,6 +78,7 @@ let properties: DepartedProperty[];
 let sent: { path: string; body: unknown }[];
 let refuse: (() => Response) | undefined;
 let found: FoundCustomer[];
+let items: typeof noItems;
 const list = (data: unknown[]) => HttpResponse.json({ data, meta: { page: 1, per_page: 20, total: data.length } });
 const refused = (message: string) =>
   HttpResponse.json({ error: { code: "refused", field: null, message } }, { status: 409 });
@@ -83,11 +88,13 @@ beforeEach(() => {
   properties = [];
   sent = [];
   refuse = undefined;
+  items = noItems;
   found = [{ departure_id: "saida", contact_id: "bia", broker_name: "Caio Teste", left_on: "2026-12-20" }];
   server.use(
     http.get("*/api/departures", () => list([mine])),
     http.get("*/api/departures/:id", () => HttpResponse.json({ data: mine, deals, properties })),
     http.get("*/api/departures/:id/requests", () => HttpResponse.json({ data: [] })),
+    http.get("*/api/contacts/bia/erasure-items", () => HttpResponse.json({ data: items })),
     http.get("*/api/broker-requests", () => HttpResponse.json({ data: [] })),
     http.get("*/api/member-departures", () => list([theirs])),
     http.get("*/api/member-departures/:id", () => HttpResponse.json({ data: theirs, deals, properties })),
@@ -614,17 +621,55 @@ describe("the search of a customer who left", () => {
     await press(/^Registrar pedido/);
     const erase = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
     await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
-    await userEvent.type(erase.getByLabelText("Senha atual"), "antiga");
+    await userEvent.type(await erase.findByLabelText("Senha atual"), "antiga");
     await userEvent.click(erase.getByRole("radio", { name: "Corrigir dados" }));
     await userEvent.click(erase.getByRole("radio", { name: "Apagar dados" }));
-    expect(erase.getByLabelText("Senha atual")).toHaveValue("");
-    await userEvent.type(erase.getByLabelText("Senha atual"), "certa");
+    expect(await erase.findByLabelText("Senha atual")).toHaveValue("");
+    await userEvent.type(await erase.findByLabelText("Senha atual"), "certa");
     await userEvent.click(erase.getByRole("button", { name: "Registrar pedido" }));
     await waitFor(() => expect(screen.getByText(done)).toHaveFocus());
     expect(sent.filter(({ path }) => path !== "search")).toEqual([
       { path: "saida/bia", body: { kind: "correction", note: "O endereço." } },
-      { path: "saida/bia", body: { kind: "erasure", current_password: "certa" } },
+      { path: "saida/bia", body: { kind: "erasure", current_password: "certa", ...noIds } },
     ]);
+  });
+
+  it("shows what leaves of the properties, sends only that, and asks again when it changed", async () => {
+    const owned = (id: string, code: string) => ({ id, code, title: "Casa", is_removed: false, has_other_owners: false });
+    items = { ...noItems, properties: [owned("casa", "IM-0001")] };
+    openSearch();
+    await search();
+    await press(/^Registrar pedido/);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Corrigir dados" }));
+    expect(sheet.queryByText("IM-0001, Casa")).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
+    expect(await sheet.findByText("IM-0001, Casa")).toBeInTheDocument();
+    const send = () => sheet.getByRole("button", { name: "Registrar pedido" });
+    expect(send()).toHaveAccessibleDescription(/Nestes imóveis não há outro proprietário/);
+    items = { ...items, properties: [owned("casa", "IM-0001"), owned("lote", "IM-0003")] };
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    act(() => void window.dispatchEvent(new Event("visibilitychange")));
+    expect(await sheet.findByText("IM-0003, Casa")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Senha atual")).toHaveValue("");
+    refuse = () => {
+      items = { ...items, properties: [...items.properties, owned("sala", "IM-0002")] };
+      return HttpResponse.json({ error: { code: "conflict", field: null, message: "" } }, { status: 409 });
+    };
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(send());
+    expect(await sheet.findByText("IM-0002, Casa")).toBeInTheDocument();
+    // The notice was there already: it is another one, and takes the focus.
+    await waitFor(() =>
+      expect(sheet.getByText("O que será apagado mudou. Confira a lista e confirme de novo.").closest("[tabindex='-1']")).toHaveFocus(),
+    );
+    expect(sheet.getByLabelText("Senha atual")).toHaveValue("");
+    refuse = undefined;
+    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(send());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const ids = sent.slice(1).map(({ body }) => (body as { erased_property_ids: string[] }).erased_property_ids);
+    expect(ids).toEqual([["casa", "lote"], ["casa", "lote", "sala"]]);
   });
 
   it("says that nobody has the number, and what is wrong with a part of one", async () => {
@@ -654,7 +699,7 @@ describe("the search of a customer who left", () => {
     const sheet = within(await screen.findByRole("dialog", { name: "Registrar pedido" }));
     await userEvent.click(sheet.getByRole("radio", { name: kind }));
     expect(sheet.queryAllByText(/O corretor também recebe o pedido, sobre a cópia dele\./)).toHaveLength(kind === "Apagar dados" ? 1 : 0);
-    await userEvent.type(sheet.getByLabelText(label), "x");
+    await userEvent.type(await sheet.findByLabelText(label), "x");
     refuse = () => HttpResponse.error() as Response;
     await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
     expect(await sheet.findByText(`Não deu para confirmar se o pedido foi registrado. ${advice}`)).toBeInTheDocument();
@@ -680,7 +725,7 @@ describe("the search of a customer who left", () => {
     expect(sheet.queryByText(warning)).not.toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Apagar dados" }));
     expect(sheet.getByText(warning)).toBeInTheDocument();
-    await userEvent.type(sheet.getByLabelText("Senha atual"), "certa");
+    await userEvent.type(await sheet.findByLabelText("Senha atual"), "certa");
     await userEvent.click(sheet.getByRole("button", { name: "Registrar pedido" }));
     await waitFor(() => expect(name).toHaveValue(""));
     expect(await field()).toHaveValue("");

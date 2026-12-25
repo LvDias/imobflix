@@ -1305,7 +1305,7 @@
             }
           },
           "409": {
-            "description": "refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held); nothing was erased nor answered, and the page reads it again",
+            "description": "refused, with the message to show: already answered, or a removed customer without an open request of the agency, erased in the list of the removed ones. conflict: the hold started or ended since the page was read (saw_held), or the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was erased nor answered, and the page reads both again, with getErasureItems",
             "content": {
               "application/json": {
                 "schema": {
@@ -3382,7 +3382,7 @@
             }
           },
           "409": {
-            "description": "conflict: something else would leave, so read it again. refused, with the message to show: no open request about the whole customer",
+            "description": "conflict: something else would leave, so read it again. refused, with the message to show: no request about the whole customer is open, or waits to erase the copy of who left",
             "content": {
               "application/json": {
                 "schema": {
@@ -19720,6 +19720,46 @@
         }
       }
     },
+    "/api/member-departures/erasures-to-confirm": {
+      "get": {
+        "tags": [
+          "departure"
+        ],
+        "operationId": "listErasuresToConfirm",
+        "responses": {
+          "200": {
+            "description": "Customers who left, asked to be erased, and wait because more would leave of the properties than was confirmed. The first to leave first. At most 500. A request from before the departure is in listErasureRequests instead",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErasureToConfirmListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only owner and admin of an agency, on the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/member-departures/search": {
       "post": {
         "tags": [
@@ -20003,6 +20043,16 @@
           },
           "404": {
             "description": "Not a customer who left in this departure, or one who already asked to be erased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again",
             "content": {
               "application/json": {
                 "schema": {
@@ -22253,6 +22303,18 @@
             }
           },
           {
+            "name": "arrival",
+            "in": "query",
+            "description": "The ones that arrived from an agency and nobody marked as seen, for the total of the block and of the filter. Then, without status, of any status.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending"
+              ]
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -23673,6 +23735,121 @@
           },
           "422": {
             "description": "Invalid field; on accepts_loss, the change drops data; on purpose, the status has to change first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/arrival": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "getPropertyArrival",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What to check in a property that came with the broker from an agency. data is null when it did not",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyArrivalResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, properties are turned off, or the account is an agency, where none arrives",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/arrival/reviewed": {
+      "post": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "reviewPropertyArrival",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The broker checked it. The first time stays"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No property:write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, it did not arrive from an agency, properties are turned off, or the account is an agency",
             "content": {
               "application/json": {
                 "schema": {
@@ -31652,6 +31829,30 @@
             ],
             "description": "Required when done erases."
           },
+          "erased_authorization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only when done erases: the ids of every line of erased_property_authorizations."
+          },
+          "erased_property_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only when done erases: every one of properties with has_other_owners false, in getErasureItems."
+          },
+          "erased_rental_file_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only when done erases: every one of erased_rental_files."
+          },
           "reason": {
             "type": [
               "string",
@@ -31990,6 +32191,30 @@
             ]
           }
         }
+      },
+      "ArrivedAsDto": {
+        "type": "object",
+        "required": [
+          "property_id",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "IM-0007"
+          },
+          "property_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ArrivedAuthorizationDto": {
+        "type": "string",
+        "enum": [
+          "ended_with_departure",
+          "given_to_captor"
+        ]
       },
       "ArrivedFromDto": {
         "type": "object",
@@ -32631,6 +32856,7 @@
           "customer_name",
           "place",
           "is_copy_erased",
+          "waits_for_property_copy",
           "kind",
           "recorded_on",
           "is_late"
@@ -32688,6 +32914,10 @@
           "recorded_on": {
             "type": "string",
             "format": "date"
+          },
+          "waits_for_property_copy": {
+            "type": "boolean",
+            "description": "done to an erasure would wait: the agency keeps the only copy of a property that left with the broker and names the person. False again once that copy is made, and nothing says that it was."
           }
         }
       },
@@ -38987,6 +39217,7 @@
           "contact_id",
           "is_contact_removed",
           "is_only_agency_copy",
+          "waits_for_property_copy",
           "status",
           "broker_id",
           "requested_by_id",
@@ -39218,6 +39449,10 @@
           "waits_for_answer": {
             "type": "boolean",
             "description": "A deal was closed after the request, and nothing is erased before an owner or admin says whether it keeps the data."
+          },
+          "waits_for_property_copy": {
+            "type": "boolean",
+            "description": "Only for the owner and the admins: false says nothing to the others. Open, it waits until the copy of a property that left with the broker is made, because the agency keeps the only one. Also before its term is over."
           }
         }
       },
@@ -39309,6 +39544,57 @@
           "cancelled",
           "fallen"
         ]
+      },
+      "ErasureToConfirmDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "departure_id",
+          "left_on"
+        ],
+        "properties": {
+          "broker_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who left."
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "For getErasureItems and confirmErasureItems, which take it out of this list."
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null: the agency has no copy of the customer any more."
+          },
+          "departure_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "left_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "ErasureToConfirmListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErasureToConfirmDto"
+            }
+          }
+        }
       },
       "ErrorBody": {
         "type": "object",
@@ -43416,9 +43702,21 @@
         "description": "Apart from the one of the agency, so that what is said here of a copy never reaches it.",
         "required": [
           "code",
-          "has_left"
+          "has_left",
+          "arrived_as"
         ],
         "properties": {
+          "arrived_as": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArrivedAsDto",
+                "description": "In the individual account of this person. Null also for one that will never arrive, without saying so."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "code": {
             "type": "string"
           },
@@ -43438,7 +43736,13 @@
           "held_deals",
           "commissions_to_answer",
           "without_commission",
-          "open_requests"
+          "open_requests",
+          "customers_waiting",
+          "customers_arrived",
+          "properties_total",
+          "properties_arrived",
+          "is_late",
+          "documents_until_customers"
         ],
         "properties": {
           "agency_name": {
@@ -43450,6 +43754,28 @@
           "commissions_to_answer": {
             "type": "integer",
             "format": "int64"
+          },
+          "customers_arrived": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "customers_waiting": {
+            "type": "integer",
+            "format": "int64",
+            "description": "They left the agency, and are not in the individual account."
+          },
+          "documents_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The nearest day until which the documents of a customer wait for an individual account. Null when no term runs. It is never of a property."
+          },
+          "documents_until_customers": {
+            "type": "integer",
+            "description": "The customers with exactly this day.",
+            "minimum": 0
           },
           "held_deals": {
             "type": "integer",
@@ -43467,6 +43793,10 @@
             "type": "string",
             "format": "uuid"
           },
+          "is_late": {
+            "type": "boolean",
+            "description": "There is an individual account, and a customer or a property that was ready is still not there after a day."
+          },
           "left_on": {
             "type": "string",
             "format": "date"
@@ -43475,6 +43805,15 @@
             "type": "integer",
             "format": "int64",
             "description": "Requests of customers that this person has not answered."
+          },
+          "properties_arrived": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "properties_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of the broker, the ones that wait for a held customer included. It never changes."
           },
           "requests_until": {
             "type": [
@@ -43535,7 +43874,7 @@
             "items": {
               "$ref": "#/components/schemas/MyDepartedPropertyDto"
             },
-            "description": "Of the broker, by code. Nothing else is said of them."
+            "description": "Of the broker, by code."
           }
         }
       },
@@ -44061,7 +44400,8 @@
           "kind",
           "left_deal",
           "occurred_at",
-          "is_seen"
+          "is_seen",
+          "waits_in_departures"
         ],
         "properties": {
           "about": {
@@ -44107,6 +44447,10 @@
                 "type": "null"
               }
             ]
+          },
+          "waits_in_departures": {
+            "type": "boolean",
+            "description": "Only in erasure_items: it waits in listErasuresToConfirm, and otherwise in listErasureRequests. false once confirmed."
           }
         }
       },
@@ -44697,6 +45041,31 @@
             "$ref": "#/components/schemas/StatementDto"
           }
         }
+      },
+      "PhotosWaitingDto": {
+        "type": "object",
+        "required": [
+          "count",
+          "reason"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PhotosWaitingReasonDto"
+          }
+        }
+      },
+      "PhotosWaitingReasonDto": {
+        "type": "string",
+        "description": "arriving: they come by themselves. no_space: of the account. too_many: the property already has all it can have.",
+        "enum": [
+          "arriving",
+          "no_space",
+          "too_many"
+        ]
       },
       "PlaceDealBody": {
         "type": "object",
@@ -45409,6 +45778,69 @@
           "square_meter",
           "hectare"
         ]
+      },
+      "PropertyArrivalDto": {
+        "type": "object",
+        "description": "A property that came with the broker from an agency, which is never named.",
+        "required": [
+          "arrived_at",
+          "reviewed_at",
+          "authorization",
+          "missing_files_count",
+          "has_rental_without_party"
+        ],
+        "properties": {
+          "arrived_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "authorization": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ArrivedAuthorizationDto",
+                "description": "What happened to the authorization that was in force: it ended with the departure, because it was given to the agency, or it still runs, because it was given to the captor."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_rental_without_party": {
+            "type": "boolean",
+            "description": "A rental came without the data of one of its people, whatever the reason."
+          },
+          "missing_files_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The files that did not come, without their names."
+          },
+          "reviewed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PropertyArrivalResponse": {
+        "type": "object",
+        "description": "data is null when the property did not arrive from an agency.",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyArrivalDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "PropertyAuthorDto": {
         "type": "object",
@@ -46992,9 +47424,21 @@
       "PropertyPhotoListMeta": {
         "type": "object",
         "required": [
-          "version"
+          "version",
+          "photos_waiting"
         ],
         "properties": {
+          "photos_waiting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotosWaitingDto",
+                "description": "Only of a property that arrived from an agency, until the last one arrives."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "version": {
             "type": "integer",
             "format": "int64",
@@ -49211,7 +49655,8 @@
           "city",
           "district",
           "total_area_unit",
-          "updated_at"
+          "updated_at",
+          "is_new_arrival"
         ],
         "properties": {
           "bedrooms": {
@@ -49248,6 +49693,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_new_arrival": {
+            "type": "boolean",
+            "description": "It arrived from an agency, and nobody marked it as seen."
           },
           "listing": {
             "oneOf": [
@@ -49632,6 +50081,30 @@
               "null"
             ],
             "description": "Required for an erasure."
+          },
+          "erased_authorization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only for an erasure: the ids of every line of erased_property_authorizations."
+          },
+          "erased_property_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only for an erasure: every one of properties with has_other_owners false, in getErasureItems."
+          },
+          "erased_rental_file_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only for an erasure: every one of erased_rental_files."
           },
           "kind": {
             "$ref": "#/components/schemas/CustomerRequestKindDto"

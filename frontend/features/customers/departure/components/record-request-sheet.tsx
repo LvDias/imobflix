@@ -1,10 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ErrorState } from "@/components/shared/error-state";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { requiredField } from "@/components/shared/messages";
@@ -12,13 +15,18 @@ import { PasswordField } from "@/components/shared/password-field";
 import { RadioField } from "@/components/shared/radio-field";
 import { showFieldFailure } from "@/components/shared/save-failure";
 import { Textarea } from "@/components/ui/textarea";
+import { erasedIds } from "@/features/customers/shared/api/use-erasures";
+import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
+import { erasedPropertiesParts, useShownItems } from "@/features/customers/shared/components/use-shown-items";
+import { WhatHappensToProperties } from "@/features/customers/shared/components/what-happens-to-properties";
 import { text } from "@/features/customers/shared/schemas/text";
 import { ApiError } from "@/lib/api/client";
 import type { NewCustomerRequest } from "../api/use-record";
 import { UnsureFailure } from "./unsure-failure";
 
 export type RecordRequestProps = {
+  contactId: string;
   intro: string;
   noteHelp: string;
   // What an erasure does at once. Then it asks for the password.
@@ -49,7 +57,7 @@ export function RecordRequestSheet({ sheet, ...props }: RecordRequestProps & { s
   );
 }
 
-function RecordRequestForm({ intro, noteHelp, erases: effect, erasureNotice, unsureOf, record, onRefused, onDone }: RecordRequestProps) {
+function RecordRequestForm({ contactId, intro, noteHelp, erases: effect, erasureNotice, unsureOf, record, onRefused, onDone }: RecordRequestProps) {
   const id = useId();
   // The words are of what was sent, also after another choice.
   const [failure, setFailure] = useState<{ error: Error; unsure: string }>();
@@ -61,17 +69,25 @@ function RecordRequestForm({ intro, noteHelp, erases: effect, erasureNotice, uns
   const [kind, password] = useWatch({ control: form.control, name: ["kind", "current_password"] });
   const isLate = useLateFailure(unsureOf(kind));
   const erases = Boolean(effect) && kind === "erasure";
+  const { query, shown: items, isEmpty, notice, readWhatChanged } = useShownItems(contactId, erases);
   const said = kind === "erasure" && (effect ?? erasureNotice);
 
+  // Who typed it had read the earlier list: no click confirms the new one before the password is typed again.
+  const { setValue } = form;
+  useLayoutEffect(() => {
+    if (notice) setValue("current_password", "");
+  }, [notice, setValue]);
+
   const submit = form.handleSubmit(async ({ kind, note, current_password }) => {
-    if (!kind) return;
+    if (!kind || (erases && !items)) return;
     setFailure(undefined);
     try {
-      await record(kind === "correction" ? { kind, note } : { kind, ...(effect && { current_password }) });
+      await record(kind === "correction" ? { kind, note } : { kind, ...(effect && items && { current_password, ...erasedIds(items) }) });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) void onRefused?.();
       if (isLate(error)) return;
       form.setValue("current_password", "");
+      if (erases && error instanceof ApiError && error.detail?.code === "conflict") return await readWhatChanged();
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure({ error, unsure: unsureOf(kind) });
       return;
     }
@@ -83,6 +99,11 @@ function RecordRequestForm({ intro, noteHelp, erases: effect, erasureNotice, uns
   return (
     <form id={id} noValidate className="space-y-6" onSubmit={submit}>
       {failure && <UnsureFailure {...failure} />}
+      {erases && notice && (
+        <div key={notice.count} ref={focusOnMount} tabIndex={-1}>
+          <FormAlert>{notice.text}</FormAlert>
+        </div>
+      )}
       <p className="text-sm wrap-anywhere">{intro}</p>
       <Controller
         control={form.control}
@@ -118,7 +139,20 @@ function RecordRequestForm({ intro, noteHelp, erases: effect, erasureNotice, uns
           {said}
         </p>
       )}
-      {erases && (
+      {erases && items && !isEmpty && (
+        <div className="space-y-4 text-sm wrap-anywhere">
+          <WhatHappensToProperties id={`${id}-properties`} preview={items} />
+        </div>
+      )}
+      {erases && !items && !query.isError && <LoadingRows rows={3} />}
+      {erases && !items && query.isError && (
+        <ErrorState
+          description="Não foi possível carregar o que será apagado."
+          retrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {erases && items && (
         <FormField label="Senha atual" error={errors.current_password?.message}>
           {(control) => (
             <PasswordField
@@ -131,15 +165,15 @@ function RecordRequestForm({ intro, noteHelp, erases: effect, erasureNotice, uns
           )}
         </FormField>
       )}
-      <FormSheetFooter
+      {(!erases || items) && <FormSheetFooter
         destructive={erases}
         dirty={isDirty}
         pending={isSubmitting}
         pendingLabel="Registrando…"
-        describedBy={said ? `${id}-effect` : undefined}
+        describedBy={said ? `${id}-effect ${erasedPropertiesParts(`${id}-properties`)}` : undefined}
       >
         Registrar pedido
-      </FormSheetFooter>
+      </FormSheetFooter>}
     </form>
   );
 }

@@ -18,6 +18,7 @@ import { ApiError } from "@/lib/api/client";
 import { departuresPerPage, useMemberDepartures } from "../api/use-record";
 import { BrokerRequests } from "./broker-requests";
 import { DepartedCustomerSearch } from "./departed-customer-search";
+import { ErasuresToConfirm } from "./erasures-to-confirm";
 
 export const useSeesDepartures = () => {
   const canManage = useCanManagePrivacy();
@@ -35,6 +36,7 @@ export function MemberDeparturesPage() {
     <div className="space-y-6">
       <PageHeader title="Quem saiu" before={<BackLink href="/configuracoes/membros">Membros</BackLink>} />
       {forbidden && <ErrorState {...pageForbidden} />}
+      {!forbidden && <ErasuresToConfirm />}
       {!forbidden && <BrokerRequests />}
       {!forbidden && !query.isPending && data?.meta.total !== 0 && <DepartedCustomerSearch />}
       {!forbidden && (
