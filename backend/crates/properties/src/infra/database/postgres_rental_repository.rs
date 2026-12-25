@@ -661,7 +661,7 @@ struct ChangeRow {
     ends_on: Option<Date>,
     ended_on: Option<Date>,
     penalty_cents: Option<i64>,
-    member_id: Uuid,
+    member_id: Option<Uuid>,
     occurred_at: OffsetDateTime,
 }
 

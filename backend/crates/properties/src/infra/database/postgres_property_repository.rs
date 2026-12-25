@@ -95,8 +95,10 @@ impl HistoryRow {
 
     fn event(&self) -> Result<HistoryEvent, UseCaseError> {
         let status = |value: &Option<String>| {
-            let status = value.as_deref().and_then(Status::parse);
-            stored("history.status", status)
+            let status = value.as_deref();
+            status
+                .map(|status| stored("history.status", Status::parse(status)))
+                .transpose()
         };
         if self.price_kind.is_some() {
             return Ok(HistoryEvent::PriceChanged(self.price()?));
@@ -756,10 +758,9 @@ impl PropertyRepository for PostgresPropertyRepository {
             .history_rows(workspace_id, id, "WHERE price_kind IS NOT NULL", page)
             .await?;
         let lines = rows.iter().map(|row| {
-            let member_id = row.changed_by_member_id;
             Ok(PricedLine {
                 price: row.price()?,
-                changed_by_member_id: stored("price_changes.changed_by_member_id", member_id)?,
+                changed_by_member_id: row.changed_by_member_id,
                 changed_at: row.changed_at,
             })
         });

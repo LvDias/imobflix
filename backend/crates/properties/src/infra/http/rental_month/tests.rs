@@ -927,3 +927,60 @@ async fn the_page_of_a_large_account_never_becomes_drastically_slow(pool: PgPool
         assert!(took < std::time::Duration::from_secs(15), "{uri} {took:?}");
     }
 }
+
+/// Of what happened before the property arrived, nobody says who did it. The database only takes it as arrived.
+#[sqlx::test(migrations = false)]
+async fn every_history_reads_what_came_without_its_author(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let month = month_in(-1);
+    let receipt = json!({ "kind": "receipt", "amount_cents": 150_000 });
+    let paid = months.add(month, 0, receipt).await;
+    assert_eq!(paid.0, 200, "{}", paid.1);
+    sqlx::raw_sql(
+        "INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, \
+         is_exclusive, starts_on, registered_by_member_id, created_at) \
+         SELECT id, workspace_id, id, id, 'rent', 'Bia Inventada', false, '2026-01-01', id, now() \
+         FROM properties.properties; \
+         INSERT INTO properties.authorization_events (id, workspace_id, authorization_id, kind, occurred_at, \
+         has_arrived) SELECT id, workspace_id, id, 'registered', now(), true FROM properties.properties; \
+         DELETE FROM properties.price_changes; \
+         INSERT INTO properties.price_changes (id, workspace_id, property_id, kind, changed_at, has_arrived) \
+         SELECT uuidv7(), workspace_id, id, 'rent', now(), true FROM properties.properties; \
+         INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_at, has_arrived) \
+         SELECT uuidv7(), workspace_id, id, unnest(ARRAY['status_changed', 'updated']), '{}', now(), true \
+         FROM properties.properties; \
+         UPDATE properties.history SET has_arrived = true, changed_by_member_id = NULL; \
+         UPDATE properties.rental_events SET has_arrived = true, member_id = NULL; \
+         UPDATE properties.rental_month_records SET has_arrived = true, recorded_by_member_id = NULL; \
+         INSERT INTO properties.rental_month_events (id, workspace_id, rental_id, month, action_id, kind, \
+         old_rent_cents, old_fee_cents, new_rent_cents, new_fee_cents, occurred_at, has_arrived) \
+         SELECT uuidv7(), workspace_id, rental_id, month, uuidv7(), 'amounts_changed', 250000, 0, 240000, 0, now(), \
+         true FROM properties.rental_months",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let scene = &months.scene;
+    let property = scene.flat.rsplit('/').next().unwrap();
+    for uri in [
+        format!("{}/history", scene.flat),
+        format!("{}/price-changes", scene.flat),
+        format!("{}/authorizations/{property}/changes", scene.flat),
+        format!("{}/changes", months.uri),
+        format!("{}/months/{month}/changes", months.uri),
+    ] {
+        let read = scene.read(&scene.owner, &uri).await;
+        let lines = read["data"].as_array().unwrap();
+        assert!(!lines.is_empty(), "{uri}");
+        for line in lines {
+            assert_eq!(line["changed_by"], Value::Null, "{uri}: {line}");
+        }
+    }
+    let history = format!("{}/history", scene.flat);
+    let history = scene.read(&scene.owner, &history).await;
+    let lines = history["data"].as_array().unwrap();
+    let of = |kind: &str| lines.iter().find(|line| line["kind"] == kind).unwrap();
+    assert_eq!(of("status_changed").get("to_status"), None);
+    assert_eq!(of("updated")["sections"], json!([]));
+}

@@ -238,7 +238,7 @@ impl TryFrom<AuthorizationRow> for Authorization {
 struct ChangeRow {
     kind: String,
     fields: Vec<String>,
-    member_id: Uuid,
+    member_id: Option<Uuid>,
     occurred_at: OffsetDateTime,
 }
 

@@ -17,7 +17,8 @@ pub struct AuthorizationEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorizationChange {
     pub event: AuthorizationEvent,
-    pub member_id: Uuid,
+    /// None in what happened before the property arrived.
+    pub member_id: Option<Uuid>,
     pub occurred_at: OffsetDateTime,
 }
 

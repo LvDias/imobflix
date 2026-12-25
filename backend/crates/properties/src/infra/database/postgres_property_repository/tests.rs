@@ -562,14 +562,14 @@ async fn a_dropped_price_and_a_status_are_kept_in_the_history(pool: PgPool) {
             .iter()
             .all(|line| line.price.from_cents.is_none())
     );
-    assert_eq!(prices[0].changed_by_member_id, scene.member_id);
+    assert_eq!(prices[0].changed_by_member_id, Some(scene.member_id));
     let first = PageRequest::new(None, Some(1)).unwrap();
     let newest = scene.repository.list_history(workspace_id, id, first);
     let (newest, total) = newest.await.unwrap();
     assert_eq!((newest.len(), total), (1, 6));
     let status = HistoryEvent::StatusChanged {
-        from: Status::Available,
-        to: Status::Rented,
+        from: Some(Status::Available),
+        to: Some(Status::Rented),
     };
     assert_eq!(newest[0].event, status);
 }
