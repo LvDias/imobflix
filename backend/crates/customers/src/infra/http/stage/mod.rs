@@ -116,8 +116,9 @@ struct StageBody {
 
 #[derive(Deserialize, ToSchema)]
 struct UpdateStageBody {
+    /// Without it, or null, it stays as it is, and then simple_stage has to come.
     #[serde(default)]
-    name: String,
+    name: Option<String>,
     /// Without it, or null, it stays as it is. Only in an agency: in_contact, visit, proposal or
     /// documentation.
     #[serde(default)]
@@ -185,12 +186,12 @@ async fn create_stage(
     params(("id" = Uuid, Path)),
     request_body = UpdateStageBody,
     responses(
-        (status = 200, description = "The renamed stage; its kind never changes", body = StageResponse),
+        (status = 200, description = "The changed stage; its kind never changes", body = StageResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "Someone else changed the funnel meanwhile", body = ErrorBody),
-        (status = 422, description = "Invalid or repeated name, a fixed stage, or a simple_stage that is not of the list or is sent by an individual account", body = ErrorBody),
+        (status = 422, description = "Invalid or repeated name, neither name nor simple_stage, a fixed stage, or a simple_stage that is not of the list or is sent by an individual account", body = ErrorBody),
     )
 )]
 async fn update_stage(
