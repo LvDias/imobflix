@@ -87,7 +87,7 @@ fn photo_ids(ids: Result<Path<(Uuid, Uuid)>, PathRejection>) -> Result<(Uuid, Uu
         .map_err(|_| UseCaseError::NotFound("photo"))
 }
 
-fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
+pub fn unreadable_file(rejection: BytesRejection) -> UseCaseError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         PhotoFile::too_large()
     } else {
