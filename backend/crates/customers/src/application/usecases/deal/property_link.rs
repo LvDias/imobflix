@@ -23,7 +23,7 @@ pub async fn property_to_link(
     let property = properties
         .find(actor, id)
         .await?
-        .filter(|property| !property.is_removed && !property.is_anonymized)
+        .filter(|property| !(property.is_removed || property.is_anonymized || property.is_leaving))
         .ok_or_else(|| refuse("Este imóvel não está mais cadastrado."))?;
     if !property.is_for_sale {
         return Err(refuse(
