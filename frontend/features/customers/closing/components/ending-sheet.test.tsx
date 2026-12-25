@@ -313,6 +313,18 @@ describe("closing", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("says what to do about who left the agency, whom nobody there can complete", async () => {
+    deal = {
+      ...ready,
+      parties: ready.parties.map((party) => (party.contact_id === bia.contact_id ? { ...party, left_on: "2026-12-21" } : party)),
+      missing: { deal: [], contacts: [lacks("restricted")] },
+    };
+    open("close");
+    const block = await screen.findByRole("region", { name: bia.name });
+    expect(block).toHaveTextContent("Este cliente saiu da imobiliária. Para fechar, tire ou troque o participante.");
+    expect(block).not.toHaveTextContent("Fale com quem o atende");
+  });
+
   it("reads the deal again when the button is pressed, for data that a colleague filled in", async () => {
     deal = { ...ready, missing: { deal: [], contacts: [lacks("restricted")] } };
     open("close");
@@ -960,6 +972,21 @@ describe("a held deal", () => {
     await confirm();
     await waitFor(() =>
       expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { text: expect.stringContaining("Negócio fechado"), link }),
+    );
+  });
+
+  it("has no link to a property that may leave with the closing", async () => {
+    const property = { id: "imovel", code: "IM-0042", is_removed: false, lacks_owner_in_deal: false };
+    deal = { ...ready, hold: { ...hold, property_leaves: true }, linked_property: property };
+    server.use(
+      http.get("*/api/properties/imovel/owners", () => HttpResponse.json({ data: { property_version: 1, owners: [] } })),
+    );
+    open("close", "fechado", [...everything, "property:read"], { properties: true });
+    expect(await screen.findByText("O imóvel não tem proprietário informado.")).toBeInTheDocument();
+    await fill("Honorários em %", "2,6");
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", expect.stringContaining("Negócio fechado")),
     );
   });
 

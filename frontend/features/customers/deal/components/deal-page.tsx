@@ -247,6 +247,7 @@ function OpenDeal({
             <MissingSection
               {...sections.missing}
               missing={missing}
+              parties={deal.parties}
               near={isNearClosing(stages, deal.stage_id)}
               onSolve={(field, opener) => {
                 if (field === "buyer") newParty.show(opener);

@@ -175,7 +175,9 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   function finishClosing(values: ClosingValues) {
     const fee = parseMoney(values.fee_typed === "percentage" ? calculatedFee(values) : values.fee_amount_cents) ?? 0;
     const closed = held ? deliveredText("Negócio fechado", held) : "Negócio fechado.";
-    const property = canRead && loaded?.linked_property?.is_removed === false ? loaded.linked_property : undefined;
+    // It may be the one that leaves: the API does not say which.
+    const opens = canRead && !held?.hold.property_leaves && loaded?.linked_property?.is_removed === false;
+    const property = opens ? loaded.linked_property : undefined;
     const development = loaded?.linked_development?.is_removed === false ? loaded.linked_development : undefined;
     const propertyPath = property ? `/imoveis/${property.id}` : development && developmentPath(development.id);
     const seeProperty = propertyPath && {
