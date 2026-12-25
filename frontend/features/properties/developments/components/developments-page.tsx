@@ -5,7 +5,6 @@ import { Building2, Plus, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -64,7 +63,6 @@ export function DevelopmentsPage() {
   }
 
   async function goToRecord({ id }: Development) {
-    toast.success("Empreendimento cadastrado.");
     await address.setAdding(false);
     router.push(`/imoveis/empreendimentos/${id}`);
   }
@@ -210,7 +208,10 @@ export function DevelopmentsPage() {
           opener?.focus();
         }}
       >
-        <NewDevelopmentForm onCreated={(development) => void goToRecord(development)} />
+        <NewDevelopmentForm
+          onCreated={(development) => void goToRecord(development)}
+          onClose={() => void address.setAdding(false)}
+        />
       </FormSheet>
       <FormSheet
         title="Filtros"

@@ -3,9 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
+import { toast } from "sonner";
 import { AddressFields } from "@/components/shared/address-fields";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Input } from "@/components/ui/input";
@@ -16,10 +17,17 @@ import { emptyDevelopment, newDevelopmentSchema, toNewDevelopment, type NewDevel
 import { DeveloperField } from "./developer-field";
 import { useSameName } from "./use-same-name";
 
-export function NewDevelopmentForm({ onCreated }: { onCreated: (development: Development) => void }) {
+export function NewDevelopmentForm({
+  onCreated,
+  onClose,
+}: {
+  onCreated: (development: Development) => void;
+  onClose: () => void;
+}) {
   const actionIdOf = useActionId();
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const afterSuccess = useAfterSuccess();
   const sameName = useSameName();
   const { register: registerDevelopment } = useDevelopmentWrites();
   const form = useForm<NewDevelopmentValues>({
@@ -37,7 +45,9 @@ export function NewDevelopmentForm({ onCreated }: { onCreated: (development: Dev
     const body = toNewDevelopment(values, actionIdOf(values));
     if (!body) return;
     try {
-      onCreated(await sameName.save(values, (accepts) => registerDevelopment({ ...body, ...accepts })));
+      const development = await sameName.save(values, (accepts) => registerDevelopment({ ...body, ...accepts }));
+      toast.success("Empreendimento cadastrado.");
+      afterSuccess(() => onCreated(development), onClose);
     } catch (error) {
       if (saidLate(error) || sameNameOf(error) || showFieldFailure(form, error)) return;
       if (error instanceof Error) setFailure(error);

@@ -229,3 +229,26 @@ test("the new price list fits beside the page at 768 px", async ({ page }) => {
   const [above, below] = [await price.boundingBox(), await down.boundingBox()];
   expect(below!.y).toBeGreaterThan(above!.y + above!.height);
 });
+
+for (const { name, open, field, text } of [
+  { name: "Nova tabela", open: /^Nova tabela/, field: /^Preço/, text: "610.000,00" },
+  { name: "Editar planta", open: "Editar Loja", field: "Nome da planta", text: "Loja da esquina" },
+]) {
+  test(`${name}: what was typed is there after more minutes than the cache keeps`, async ({ page }) => {
+    await page.clock.install();
+    await serve(page);
+    await page.goto("/imoveis/empreendimentos");
+    await page.getByRole("link", { name: longName }).click();
+    await page.getByRole("region", { name: "Plantas e preços" }).getByRole("button", { name: open }).click();
+    const box = page.getByRole("dialog", { name }).getByRole("textbox", { name: field }).first();
+    // The cursor stays in the field: leaving it is part of what must not erase the text.
+    await box.fill(text);
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "Imóveis" })).toBeVisible();
+    await page.clock.runFor(6 * 60_000);
+    await page.goForward();
+    await expect(box).toHaveValue(text);
+    await page.clock.runFor(1_000);
+    await expect(box).toHaveValue(text);
+  });
+}

@@ -97,6 +97,20 @@ describe("record", () => {
     expect(client.getQueryData(developmentKey(inventado.id))).toBeUndefined();
     expect(client.getQueryData([...developmentsKey, "record", "outro"]) !== undefined).toBe(keepsOthers);
   });
+
+  it.each([
+    [404, "not_found", "Não encontramos este empreendimento"],
+    [403, "forbidden", "Acesso não permitido"],
+  ])("closes the sheet after a %i and says once that the text is gone", async (status, code, title) => {
+    const { client } = open();
+    const dialog = await edit("Descrição");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Descrição" }), "Texto digitado");
+    server.use(http.get(at, () => refuse(status, "Não", null, code)));
+    await client.refetchQueries({ queryKey: developmentKey(inventado.id), exact: true });
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(await screen.findAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
 
 describe("editing", () => {

@@ -1,4 +1,4 @@
-import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
@@ -39,7 +39,9 @@ export function useErasedRecord(
   const wasShown = useRef(false);
   const isCleaned = useRef(false);
   const losesText = useRef(false);
-  const [feature, area, id] = queryKey;
+  const feature = queryKey[0];
+  const id = queryKey.at(-1);
+  const isOfRecord = (key: QueryKey) => queryKey.every((part, index) => key[index] === part);
 
   const lookForText = useEffectEvent(() => {
     // The other readings of the record go on answering after its sheets went away with it.
@@ -50,6 +52,10 @@ export function useErasedRecord(
     losesText.current = document.querySelector(sheet) !== null || hasUnsavedText({ ignoresSending: true });
   });
 
+  const hear = useEffectEvent((key: QueryKey) => {
+    if (isOfRecord(key)) lookForText();
+  });
+
   // A page left behind may come back without its record: what it held is asked before it is hidden.
   useLayoutEffect(() => () => lookForText(), []);
 
@@ -57,9 +63,9 @@ export function useErasedRecord(
   useEffect(
     () =>
       queryClient.getQueryCache().subscribe(({ query, type }) => {
-        if (type === "updated" && query.queryKey[1] === area && query.queryKey[2] === id) lookForText();
+        if (type === "updated") hear(query.queryKey);
       }),
-    [area, id, queryClient],
+    [queryClient],
   );
 
   const forgetReadings = useEffectEvent((why: NonNullable<typeof erased>) => {
@@ -75,7 +81,7 @@ export function useErasedRecord(
     if (why === "gone" && (feature === "properties" || !wasEverShown.current)) {
       void queryClient.invalidateQueries({
         queryKey: [feature],
-        predicate: ({ queryKey: key }) => key[1] !== area || key[2] !== id,
+        predicate: ({ queryKey: key }) => !isOfRecord(key),
       });
     } else dropLeftBehind(queryClient, [feature]);
   });

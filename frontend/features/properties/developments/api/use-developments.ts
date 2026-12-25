@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
@@ -61,6 +62,7 @@ export function useDevelopers() {
 
 export function useDevelopment(id: string) {
   return useQuery({
+    ...keptForReturn,
     queryKey: developmentKey(id),
     queryFn: ({ signal }) => answer(api.GET("/api/developments/{id}", { params: { path: { id } }, signal })),
   });

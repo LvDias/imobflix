@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
@@ -12,6 +13,7 @@ const listsKey = (developmentId: string) => [...developmentKey(developmentId), "
 
 export function usePriceLists(id: string) {
   return useInfiniteQuery({
+    ...keptForReturn,
     queryKey: listsKey(id),
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/developments/{id}/price-lists", {

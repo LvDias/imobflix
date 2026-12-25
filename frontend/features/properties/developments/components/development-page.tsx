@@ -7,11 +7,12 @@ import { ErrorState } from "@/components/shared/error-state";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { pageForbidden } from "@/components/shared/messages";
+import { SheetPage } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
 import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { refusalOf } from "@/components/shared/use-refused-record";
+import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/lib/session";
@@ -61,8 +62,9 @@ const missingFields: Partial<Record<MissingField, { label: string; section: Sect
 
 export function DevelopmentPage({ id, deals }: { id: string; deals?: DevelopmentDealSlots }) {
   const query = useDevelopment(id);
-  const refusal = refusalOf(query.error);
+  const refusal = useRefusal(id, query);
   const development = refusal ? undefined : query.data;
+  useErasedRecord(developmentKey(id), Boolean(development), refusal);
   useForgetRefused(developmentKey(id), refusal);
   const refused = refusal && {
     title: refusal === "gone" ? "Não encontramos este empreendimento" : pageForbidden.title,
@@ -76,33 +78,35 @@ export function DevelopmentPage({ id, deals }: { id: string; deals?: Development
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={refused ? refused.title : (development?.name ?? "Empreendimento")}
-        description={refused?.description}
-        before={<BackLink href="/imoveis/empreendimentos">Empreendimentos</BackLink>}
-        details={development && <Details development={development} />}
-      />
-      {refused && (
-        <Button asChild className="h-11 md:h-9">
-          <Link href="/imoveis/empreendimentos">Ver empreendimentos</Link>
-        </Button>
-      )}
-      {!development && !refused && query.isError && (
-        <ErrorState
-          description="Não foi possível carregar este empreendimento."
-          retrying={query.isFetching}
-          onRetry={retry}
+    <SheetPage value={id}>
+      <div className="space-y-6">
+        <PageHeader
+          title={refused ? refused.title : (development?.name ?? "Empreendimento")}
+          description={refused?.description}
+          before={<BackLink href="/imoveis/empreendimentos">Empreendimentos</BackLink>}
+          details={development && <Details development={development} />}
         />
-      )}
-      {development && query.isRefetchError && (
-        <LoadFailure retrying={query.isFetching} onRetry={retry}>
-          Não foi possível atualizar.
-        </LoadFailure>
-      )}
-      {!development && query.isPending && <LoadingRows rows={8} />}
-      {development && <Sections development={development} deals={deals} />}
-    </div>
+        {refused && (
+          <Button asChild className="h-11 md:h-9">
+            <Link href="/imoveis/empreendimentos">Ver empreendimentos</Link>
+          </Button>
+        )}
+        {!development && !refused && query.isError && (
+          <ErrorState
+            description="Não foi possível carregar este empreendimento."
+            retrying={query.isFetching}
+            onRetry={retry}
+          />
+        )}
+        {development && query.isRefetchError && (
+          <LoadFailure retrying={query.isFetching} onRetry={retry}>
+            Não foi possível atualizar.
+          </LoadFailure>
+        )}
+        {!development && query.isPending && <LoadingRows rows={8} />}
+        {development && <Sections development={development} deals={deals} />}
+      </div>
+    </SheetPage>
   );
 }
 
