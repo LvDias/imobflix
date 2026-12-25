@@ -6383,7 +6383,7 @@ export interface components {
             /** Format: date-time */
             sent_at: string;
         };
-        /** @description id when it was asked; the two dates when a closed deal keeps the data */
+        /** @description id when it was asked; the two dates when a closed deal or a rental that ended keeps the data */
         ErasureAttemptDto: {
             /** Format: date */
             allowed_on?: string | null;
@@ -6391,6 +6391,8 @@ export interface components {
             closed_on?: string | null;
             /** Format: uuid */
             id?: string | null;
+            /** @description What keeps the data is a rental that ended, and closed_on is its end. */
+            of_rental: boolean;
         };
         /** @description A deal closed after the request, and not reopened. recorded_at is when it was closed here; closed_on, the date typed */
         ErasureClosingDto: {
@@ -6418,7 +6420,7 @@ export interface components {
         ErasureDocumentResponse: {
             data: components["schemas"]["ErasureDocumentDto"];
         };
-        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
+        /** @description The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id, kept_by and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer */
         ErasureDto: {
             /** @description Attaching now erases soon after, so it takes current_password. */
             attach_needs_password: boolean;
@@ -6467,6 +6469,7 @@ export interface components {
              * @description While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several.
              */
             kept_anyway_until?: string | null;
+            kept_by?: components["schemas"]["KeptByDto"] | null;
             /** @description Nobody of the account can answer: another admin has to be invited. */
             nobody_can_answer: boolean;
             reason?: string | null;
@@ -7117,6 +7120,8 @@ export interface components {
         JoinedWorkspaceResponse: {
             data: components["schemas"]["JoinedWorkspaceDto"];
         };
+        /** @enum {string} */
+        KeptByDto: "deal" | "rental_in_force" | "ended_rental";
         /** @description kind is registry_record, property_tax, floor_plan, other or authorization, which is the signed file. id is the one of the document or of the authorization. is_removed: the property was, and the file only opens after it is restored */
         KeptPropertyFileDto: {
             /** @example IM-0042 */
