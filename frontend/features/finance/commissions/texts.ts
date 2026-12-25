@@ -23,6 +23,10 @@ export function receivedText({ entries: { settled_count, pending_count } }: Comm
 
 export const confirmed = "Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.";
 
+// For who already left the form: no value, day or description.
+export const similarIncomeAsked =
+  "A comissão não foi confirmada: o livro já tem uma receita parecida. Revise a comissão para conferir.";
+
 export function confirmationText({ status, amount, book }: Commission, asked: Confirmation) {
   if (status === "reopened") return "O negócio foi reaberto, e os lançamentos desta comissão passaram para Cancelado.";
   if (status === "issue") return "Comissão confirmada, mas o negócio foi reaberto depois. Veja em Pendências.";

@@ -590,6 +590,123 @@ describe("the review", () => {
     ]);
   });
 
+  describe("when the money may already be in the book", () => {
+    const pix = { id: "pix", amount: 800_000, date: "2026-12-10", description: "Pix Inventado", count: 1 };
+    const ask = (more: Partial<typeof pix> = {}) => () =>
+      HttpResponse.json(
+        { error: { code: "similar_income", message: "Já existe", field: null, similar_income: { ...pix, ...more } } },
+        { status: 409 },
+      );
+    const question = () => screen.findByRole("group", { name: "Este dinheiro já está no livro?" });
+    const inMemory = (client: ReturnType<typeof open>) =>
+      JSON.stringify([
+        client.getQueryCache().getAll().map(({ state }) => state),
+        client.getMutationCache().getAll().map(({ state }) => ({ ...state, error: state.error && { ...state.error } })),
+      ]).includes("Pix Inventado");
+
+    it("asks with what is there, keeps what was typed and confirms with the income that the person saw", async () => {
+      open();
+      await review();
+      fill("Receber em", "2");
+      fill("Valor em reais", "3.900,00", part(2));
+      answer = ask();
+      await confirm();
+      await press("Confirmar assim");
+      const asked = await question();
+      expect(asked).toHaveFocus();
+      expect(asked).toHaveTextContent(
+        "O livro Empresa Exemplo já tem uma receita parecida: Pix Inventado, R$ 8.000,00, em 10/12/2026.",
+      );
+      expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
+      expect(amounts()).toEqual(["4.000,00", "3.900,00"]);
+      expect(sent[0].body).not.toHaveProperty("similar_income_id");
+
+      answer = () => saved();
+      await press("É outro dinheiro");
+      expect(await screen.findByText(/^Comissão confirmada\./)).toBeInTheDocument();
+      expect(sent).toHaveLength(2);
+      expect(sent[1].body).toEqual({ ...sent[0].body, similar_income_id: "pix" });
+      expect(sent[1].body).toMatchObject({ accepts_difference: true });
+    });
+
+    it("asks again about another income, and says how many there are", async () => {
+      open();
+      await review();
+      answer = ask();
+      await confirm();
+      await question();
+      answer = ask({ id: "ted", description: "Ted Inventada", count: 3 });
+      await press("É outro dinheiro");
+      expect(await screen.findByText(/já tem 3 receitas parecidas\. A mais próxima: Ted Inventada/)).toBeInTheDocument();
+      expect(await question()).toHaveFocus();
+      await press("É outro dinheiro");
+      await waitFor(() => expect(sent).toHaveLength(3));
+      expect(sent[2].body).toMatchObject({ similar_income_id: "ted" });
+    });
+
+    it("says how not to count it twice, and sends nothing by itself", async () => {
+      open();
+      await review();
+      answer = ask();
+      await confirm();
+      await question();
+      await press("É esta comissão");
+      const steps = screen.getByRole("group", { name: "Para não contar duas vezes" });
+      expect(steps).toHaveFocus();
+      expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+        "Em Lançamentos, exclua esta receita.",
+        "Volte aqui e confirme a comissão.",
+        "Marque a parcela como Efetivado, com a data em que o dinheiro entrou: 10/12/2026.",
+      ]);
+      expect(within(steps).getByRole("link", { name: "Ver receitas do mês" })).toHaveAttribute(
+        "href",
+        "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12&grupo=receita",
+      );
+      expect(sent).toHaveLength(1);
+    });
+
+    it("leaves the memory with the sheet, with the book on the form and with the lost book", async () => {
+      books = [company, branch, personal];
+      const client = open();
+      await review();
+      answer = ask();
+      await confirm();
+      await question();
+      expect(inMemory(client)).toBe(true);
+      await userEvent.selectOptions(screen.getByLabelText("Livro"), "filial");
+      expect(inMemory(client)).toBe(false);
+
+      await userEvent.selectOptions(screen.getByLabelText("Livro"), "empresa");
+      await waitFor(() => expect(screen.getByLabelText("Categoria")).toHaveValue("diretas"));
+      await confirm();
+      await question();
+      books = [branch, personal];
+      await act(() => client.invalidateQueries({ queryKey: ["finance", "books"] }));
+      await waitFor(() => expect(screen.queryByText(/Pix Inventado/)).not.toBeInTheDocument());
+      await press("Cancelar");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(inMemory(client)).toBe(false);
+    });
+
+    it("tells who closed the sheet that nothing was confirmed, without what the book has", async () => {
+      const client = open();
+      await review();
+      const { held, release } = heldRequest();
+      answer = async () => {
+        await held;
+        return ask()();
+      };
+      await confirm();
+      await waitFor(() => expect(sent).toHaveLength(1));
+      await press("Cancelar");
+      if (screen.queryByRole("button", { name: "Descartar" })) await press("Descartar");
+      release();
+      expect(await screen.findByText(/^A comissão não foi confirmada: o livro já tem uma receita parecida\./)).toBeInTheDocument();
+      expect(screen.queryByText(/Pix Inventado/)).not.toBeInTheDocument();
+      expect(inMemory(client)).toBe(false);
+    });
+  });
+
   it("points each wrong field and sends nothing", async () => {
     open();
     await review();

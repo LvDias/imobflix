@@ -26,6 +26,10 @@ export type Removal<Removed = unknown> = {
   run: () => Promise<Removed>;
 };
 
+// The API asked something before it saves, and the form shows the question: nothing was saved, and nothing failed. It has only
+// the text for who is not at the form any more, because an error stays in the memory and in the notices.
+export class QuestionAsked extends Error {}
+
 export type FieldNames = Record<string, string>;
 
 export const isConflict = (error: Error): error is ApiError => error instanceof ApiError && error.status === 409;
@@ -111,6 +115,14 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     try {
       saved = await save.mutateAsync(values);
     } catch (failure) {
+      if (failure instanceof QuestionAsked) {
+        sending.current = false;
+        save.reset();
+        const place = placeOf();
+        if (place === "shown" || place === "hidden") refused();
+        if (place !== "shown") toast.error(failure.message, { description: describe(place) });
+        return;
+      }
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }

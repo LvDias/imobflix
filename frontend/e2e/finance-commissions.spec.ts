@@ -185,6 +185,43 @@ test("confirms in parts with the keyboard and gives the focus back to the list",
   await expect(page).toHaveURL(new RegExp(`/financeiro/lancamentos\\?livro=empresa&comissao=${id(1)}`));
 });
 
+for (const width of [320, 360, 1280]) {
+  test(`asks whether the money is already in the book, and keeps the form on the way back at ${width}px`, async ({ page }) => {
+    await visit(page, { width });
+    const bodies: Record<string, unknown>[] = [];
+    await page.route("**/api/finance/commissions/*/confirmation", (route) => {
+      bodies.push(route.request().postDataJSON());
+      if (bodies.length > 1) return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed" }) } });
+      const similar_income = { id: id(70), amount: most, date: "2026-12-10", description: `Pix ${"inventado".repeat(8)}`, count: 2 };
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "similar_income", message: "Já existe uma receita deste valor.", field: null, similar_income } },
+      });
+    });
+    await openReview(page, "2");
+    await button(page, "Confirmar comissão").click();
+    const question = sheetOf(page).getByRole("group", { name: "Este dinheiro já está no livro?" });
+    await expect(question).toBeFocused();
+    await expect(question).toContainText("já tem 2 receitas parecidas");
+    await expectAccessible(page, width);
+    expect(await question.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+
+    await question.getByRole("button", { name: "É esta comissão" }).click();
+    const steps = sheetOf(page).getByRole("group", { name: "Para não contar duas vezes" });
+    await expect(steps).toBeFocused();
+    await expectAccessible(page, width);
+    await steps.getByRole("link", { name: "Ver receitas do mês" }).click();
+    await expect(page).toHaveURL(/lancamentos\?livro=empresa&ano=2026&mes=12&grupo=receita/);
+    await page.goBack();
+    await expect(steps).toBeVisible();
+    await expect(sheetOf(page).getByLabel("Receber em")).toHaveValue("2");
+    await button(page, "Confirmar comissão").click();
+    await expect(page.getByText("Comissão confirmada.")).toBeVisible();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+  });
+}
+
 test("the back button of the browser returns to the last list", async ({ page }) => {
   await visit(page);
   await page.getByRole("navigation", { name: "Comissões" }).getByRole("link", { name: "Encerradas" }).click();

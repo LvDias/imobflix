@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useInsertionEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { FormField } from "@/components/shared/form-field";
+import { useSheetPlace } from "@/components/shared/form-sheet";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { Input } from "@/components/ui/input";
@@ -19,17 +21,25 @@ import { CategoriesFailure } from "../../shared/components/categories-failure";
 import { CategoryChoices } from "../../shared/components/choices";
 import { BlockSkeleton } from "../../shared/components/finance-block";
 import { NoCategories } from "../../shared/components/no-categories";
-import { RecordForm } from "../../shared/components/record-form";
+import { QuestionAsked, RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { SelectField } from "../../shared/components/select-field";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { isTooLow } from "../../shared/installments";
-import { confirmCommission, type Commission, type Confirmation } from "../api/commissions";
+import {
+  confirmCommission,
+  similarIncomeKey,
+  similarIncomeOf,
+  useSimilarIncome,
+  type Commission,
+  type Confirmation,
+} from "../api/commissions";
 import { equalParts } from "../parts";
 import { confirmationSchema, differenceOf, readTimes, type ConfirmationInput } from "../schemas/confirmation";
-import { confirmationText, confirmed } from "../texts";
+import { confirmationText, confirmed, similarIncomeAsked } from "../texts";
 import { DifferenceDialog, type Difference } from "./difference-dialog";
 import { PartList, type ReviewFormReturn } from "./part-list";
+import { SimilarIncomeQuestion } from "./similar-income";
 
 const suggestedCategory = "Vendas diretas";
 
@@ -72,6 +82,16 @@ export function ReviewForm({
   const partsRef = useRef<HTMLHeadingElement>(null);
   const agreed = useRef<string>(undefined);
   const [difference, setDifference] = useState<Difference>();
+  const client = useQueryClient();
+  const placeOf = useSheetPlace();
+  const otherIncome = useRef<string>(undefined);
+  const similarIncome = useSimilarIncome(book.id, commission.id);
+  const asksAboutIncome = similarIncome && books.some(({ id }) => id === book.id);
+  // Closing the sheet or choosing another book, and not leaving the page: the steps to follow are on another one.
+  useInsertionEffect(
+    () => () => client.removeQueries({ queryKey: similarIncomeKey(book.id, commission.id) }),
+    [book.id, client, commission.id],
+  );
 
   const count = readTimes(installments);
   const total = parseMoney(amount);
@@ -102,9 +122,19 @@ export function ReviewForm({
   };
 
   const save = async (body: Confirmation) => {
+    const question = similarIncomeKey(body.book, commission.id);
+    // Reset and not removed: the form goes on listening to it, for the next answer.
+    void client.resetQueries({ queryKey: question });
     const saved = await confirmCommission(commission.id, {
       ...body,
       accepts_difference: agreed.current === JSON.stringify(body),
+      ...(otherIncome.current && { similar_income_id: otherIncome.current }),
+    }).catch((error: unknown) => {
+      const income = similarIncomeOf(error);
+      if (!income) throw error;
+      const place = placeOf();
+      if (place === "shown" || place === "hidden") client.setQueryData(question, income);
+      throw new QuestionAsked(similarIncomeAsked);
     });
     return { saved, text: confirmationText(saved, body) };
   };
@@ -121,6 +151,14 @@ export function ReviewForm({
   const confirmDifference = () => {
     agreed.current = JSON.stringify(confirmationSchema.parse(form.getValues()));
     wrapper.current?.querySelector("form")?.requestSubmit();
+  };
+
+  const confirmOtherIncome = () => {
+    otherIncome.current = similarIncome?.id;
+    const button = wrapper.current?.querySelector<HTMLButtonElement>("[type=submit]");
+    // The question leaves with the button that was pressed.
+    button?.focus();
+    button?.form?.requestSubmit();
   };
 
   return (
@@ -140,6 +178,9 @@ export function ReviewForm({
         headingRef={headingRef}
         onClose={onClose}
       >
+        {asksAboutIncome && (
+          <SimilarIncomeQuestion key={similarIncome.id} income={similarIncome} book={book} onOther={confirmOtherIncome} />
+        )}
         <BookPicker
           books={knownBooks}
           book={book}
