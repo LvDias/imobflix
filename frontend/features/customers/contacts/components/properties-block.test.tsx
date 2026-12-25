@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import type { ContactProperty } from "../api/use-record";
 import { ContactPage } from "./contact-page";
 import { bia, list, refuse, serveRecord } from "./test-support";
@@ -39,6 +40,16 @@ const serve = (properties: ContactProperty[]) =>
   );
 const open = (permissions = broker, kind: "individual" | "agency" = "individual", enabled = true) =>
   renderSignedIn(<ContactPage id={bia.id} />, permissions, kind, enabled);
+const allow = (client: ReturnType<typeof open>["client"], permissions: string[]) =>
+  act(async () => {
+    client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) =>
+      user?.workspace
+        ? { ...user, workspace: { ...user.workspace, permissions: permissions as typeof user.workspace.permissions } }
+        : user,
+    );
+    // The cache tells the page in the next task.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
 const block = () => screen.findByRole("region", { name: "Imóveis" });
 
 beforeEach(() => {
@@ -197,6 +208,15 @@ it("says that who owns a property cannot be removed, and why it was refused", as
   expect(await screen.findByText(reason)).toBeInTheDocument();
 });
 
+it("leaves the page that is open, with what was read, when the person does not see properties any more", async () => {
+  serve([property(1)]);
+  const { client } = open();
+  await block();
+  await allow(client, broker.filter((permission) => permission !== "property:read"));
+  expect(screen.queryByRole("region", { name: "Imóveis" })).not.toBeInTheDocument();
+  expect(client.getQueryData(["customers", "contact-properties", bia.id])).toBeUndefined();
+});
+
 describe("the rentals of the customer", () => {
   const rental = (number: number, change: Partial<components["schemas"]["ContactRentalDto"]> = {}) => ({
     rental_id: `locacao-${number}`,
@@ -272,6 +292,24 @@ describe("the rentals of the customer", () => {
     await userEvent.click(within(await rentals()).getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByRole("link", { name: "Casa Exemplo 1" })).toBeInTheDocument();
   });
+
+  it.each(["individual", "agency"] as const)(
+    "leave the page that is open, with what was read, when the person does not see documents any more (%s)",
+    async (kind) => {
+      serveRentals([rental(1)]);
+      const { client } = open(broker, kind);
+      (await within(await rentals()).findByRole("link", { name: "Casa Exemplo 1" })).focus();
+      await allow(client, broker.filter((permission) => permission !== "customer:document"));
+      expect(screen.queryByRole("region", { name: "Locações" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Locações" })).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+      expect(client.getQueryData(["customers", "contact-rentals", bia.id])).toBeUndefined();
+      expect(read).toHaveLength(1);
+      await allow(client, broker);
+      expect(await within(await rentals()).findByRole("link", { name: "Casa Exemplo 1" })).toBeInTheDocument();
+      expect(read).toHaveLength(2);
+    },
+  );
 
   it.each([
     ["with properties turned off", broker, false],
