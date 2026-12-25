@@ -224,8 +224,8 @@ pub async fn waits_for_a_property(
     Ok(!copies.is_empty())
 }
 
-/// What the routine decides by: a property whose owners were all erased by who left is never copied, so it holds
-/// nobody else in it.
+/// What the routine decides by: a property whose owners all left and were erased by who left is never copied, so it
+/// holds nobody else in it. While one of them did not leave yet, the copy still comes with whoever is in it.
 pub async fn is_waiting_for_a_copy(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
@@ -234,11 +234,32 @@ pub async fn is_waiting_for_a_copy(
 ) -> Result<bool, UseCaseError> {
     for property in copies_that_hold(conn, properties, workspace_id, contact_id).await? {
         let people = properties.people_to_copy(conn, &property).await?;
-        if who_goes(conn, &property, &people).await?.is_some() {
+        if has_owner_to_leave(conn, &property, &people).await?
+            || who_goes(conn, &property, &people).await?.is_some()
+        {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+async fn has_owner_to_leave(
+    conn: &mut PgConnection,
+    property: &PropertyToCopy,
+    people: &[(Uuid, bool)],
+) -> Result<bool, UseCaseError> {
+    let owners = people.iter().filter(|(_, is_owner)| *is_owner);
+    let owners: Vec<Uuid> = owners.map(|(id, _)| *id).collect();
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM unnest($3::uuid[]) AS owner (id) \
+         WHERE NOT EXISTS (SELECT FROM customers.departure_contacts l WHERE l.workspace_id = $1 \
+         AND l.departure_id = $2 AND l.contact_id = owner.id AND l.left_at IS NOT NULL))",
+    )
+    .bind(property.workspace_id)
+    .bind(property.departure_id)
+    .bind(owners)
+    .fetch_one(conn)
+    .await?)
 }
 
 async fn copies_that_hold(
