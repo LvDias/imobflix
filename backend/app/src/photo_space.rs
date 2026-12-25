@@ -78,6 +78,19 @@ impl OperatorAlert {
             .await
     }
 
+    /// Only the name: what a routine was doing may be about a customer.
+    pub async fn routine_stopped(&self, name: &str) -> Result<(), UseCaseError> {
+        let subject = "Imobflix: uma rotina do sistema parou";
+        let text = format!(
+            "A rotina \"{name}\" parou por um defeito do sistema. Ela recomeça sozinha um minuto depois.\n\n\
+             Se o defeito se repetir, o que essa rotina faz fica parado até o conserto.\n\n\
+             Procure \"a routine stopped\" nos registros da API para ver se ela continua parando, ou se outra parou \
+             hoje, e veja o que fazer no guia gateways.md. Só um aviso destes sai por dia.\n"
+        );
+        self.send_once_a_day("app.routine_alerts", subject, text)
+            .await
+    }
+
     pub async fn send_once_a_day(
         &self,
         limit: &'static str,

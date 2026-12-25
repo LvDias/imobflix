@@ -115,6 +115,7 @@ pub fn start(
     customers: &CustomersContext,
     properties: &PropertiesContext,
 ) -> [JoinHandle<()>; 4] {
+    let alert = &storage.alert.clone();
     let auth = auth.clone().with_storage(storage.clone());
     let customers = CustomersContext {
         storage: storage.clone(),
@@ -125,15 +126,22 @@ pub fn start(
         ..properties.clone()
     };
     [
-        routines::start("cleanup of profiles", auth, auth::clean_up),
-        routines::start("cleanup of customers", customers, customers::clean_up),
+        routines::start("cleanup of profiles", alert, auth, auth::clean_up),
+        routines::start(
+            "cleanup of customers",
+            alert,
+            customers,
+            customers::clean_up,
+        ),
         routines::start(
             "cleanup of photos",
+            alert,
             properties.clone(),
             properties::clean_up_photos,
         ),
         routines::start(
             "cleanup of files of properties",
+            alert,
             properties,
             properties::clean_up_documents,
         ),
