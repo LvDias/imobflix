@@ -329,6 +329,7 @@ struct PropertyRentalDto {
     can_go_on_without_end: bool,
     can_end: bool,
     can_undo_ending: bool,
+    can_remove: bool,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
 }

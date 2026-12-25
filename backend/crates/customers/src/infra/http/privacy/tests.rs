@@ -289,7 +289,7 @@ async fn a_form_opened_before_the_erasure_cannot_write_the_text_back(pool: PgPoo
     assert_eq!(status, 200);
     assert_eq!(
         preview["data"],
-        json!({ "rentals": [], "deals_with_other_people": [], "properties": [], "kept_property_files": [], "kept_property_photos": [],
+        json!({ "rentals": [], "erased_rental_files": [], "deals_with_other_people": [], "properties": [], "kept_property_files": [], "kept_property_photos": [],
             "kept_property_authorizations": [], "erased_property_authorizations": [],
             "contest_until": null, "same_person": [], "arrived_from": [] })
     );

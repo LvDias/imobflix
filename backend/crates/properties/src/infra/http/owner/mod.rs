@@ -101,7 +101,7 @@ async fn list_property_owners(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved the property first. refused, with the message to show: it takes out a landlord of the rental in force", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved the property first. refused, with the message to show: it takes out a landlord of the rental in force, which the message only says to who has customer:document", body = ErrorBody),
         (status = 422, description = "Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed", body = ErrorBody),
     )
 )]
