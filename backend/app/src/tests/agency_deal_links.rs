@@ -82,12 +82,21 @@ async fn a_property_that_waits_to_leave_is_linked_to_no_other_deal(pool: PgPool)
     let leaving = "UPDATE properties.properties SET leaving_since = now() WHERE id = $1";
     set(&pool, property, leaving).await;
 
-    let missing = deal(&team.router, ana, card(Some(Uuid::now_v7()))).await;
-    refused(&missing, 422, "property_id");
-    assert_eq!(deal(&team.router, ana, card(Some(property))).await, missing);
+    let created = deal(&team.router, ana, card(Some(property))).await;
     let patch = json!({ "version": 1, "property_id": property });
     let changed = change(&team.router, ana, &typed, patch).await;
-    assert_eq!(changed, missing);
+    for answer in [&created, &changed] {
+        refused(answer, 422, "property_id");
+        assert_eq!(
+            answer.1["error"]["message"],
+            "Este imóvel vai sair com o corretor e não pode ser ligado a outro negócio."
+        );
+    }
+    // Who does not see it reads the same as of one that never existed.
+    let missing = deal(&team.router, &team.of_caio, card(Some(Uuid::now_v7()))).await;
+    refused(&missing, 422, "property_id");
+    let hidden = deal(&team.router, &team.of_caio, card(Some(property))).await;
+    assert_eq!(hidden, missing);
     let seen = read(&team.router, ana, &linked).await;
     assert_eq!(
         seen["data"]["linked_property"]["id"],
