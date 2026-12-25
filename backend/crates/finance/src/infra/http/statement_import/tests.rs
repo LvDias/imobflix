@@ -14,7 +14,7 @@ use crate::application::ports::InMemoryFinanceMembers;
 use crate::application::repositories::traits::EntryRepository;
 use crate::context::FinanceContext;
 use crate::enterprise::entities::{Entry, EntryData, MAX_BYTES};
-use crate::enterprise::value_objects::{EntryGroup, EntryStatus};
+use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
 use crate::infra::database::PostgresEntryRepository;
 use crate::test_support::{Catalog, cents, insert_invoice_payment, migrated, owner};
 
@@ -104,7 +104,7 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(status, 422);
     assert_eq!(refused["error"]["field"], "lines[0].category");
     let line = json!({ "number": 1, "situation": "new", "category": category });
-    let done = json!({ "data": { "entries": 1, "newest_on": "2026-12-22" } });
+    let done = json!({ "data": { "entries": 1, "settled_entries": 0, "newest_on": "2026-12-22", "other_amounts": [] } });
     for _ in 0..2 {
         let answer = scene.confirm(id, json!({ "lines": [line] })).await;
         assert_eq!(answer, (200, done.clone()));
@@ -137,6 +137,70 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["situation"], "similar");
     assert_eq!(line["similar"]["date"], "2026-12-01");
     assert_eq!(line["similar"]["kind"], "awaited_commission");
+    let id = &csv["data"]["import"]["id"];
+    let line =
+        json!({ "number": 1, "situation": "similar", "settles_entry_id": line["similar"]["id"] });
+    let done = json!({ "data": { "entries": 0, "settled_entries": 1, "newest_on": "2026-12-22", "other_amounts": [] } });
+    for _ in 0..2 {
+        let answer = scene.confirm(id, json!({ "lines": [line] })).await;
+        assert_eq!(answer, (200, done.clone()));
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_line_settles_the_installment_chosen_in_the_list_with_another_amount(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let entries = [
+        (160_000, EntryStatus::Pending),
+        (170_000, EntryStatus::Settled),
+    ]
+    .map(|(amount, status)| {
+        let data = EntryData {
+            amount: cents(amount),
+            status,
+            origin: EntryOrigin::Commission(Uuid::now_v7()),
+            ..scene.company.entry(EntryGroup::Income)
+        };
+        Entry::new(&scene.company.book, data).unwrap()
+    });
+    let entry_id = entries[0].id();
+    let batch = EntryBatch::new(&scene.ana).create(entries);
+    PostgresEntryRepository::new(pool.clone())
+        .save(&batch)
+        .await
+        .unwrap();
+
+    let uri = format!("/entries?awaited_in={}", scene.company.account);
+    let (status, listed) = scene.send("GET", &uri, "", Body::empty()).await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(listed["meta"]["total"], 1);
+    let installment = &listed["data"][0];
+    assert_eq!(installment["id"], json!(entry_id));
+
+    let (_, sent) = scene.upload("", OFX).await;
+    let id = &sent["data"]["import"]["id"];
+    let line = |expected: Value| {
+        let seen = json!({ "entry_id": entry_id, "expected_amount": expected });
+        json!({ "lines": [{ "number": 1, "situation": "new", "settles_with_other_amount": seen }] })
+    };
+    let (status, refused) = scene.confirm(id, line(json!(159_999))).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("commission_changed"))
+    );
+    let done = json!({ "data": {
+        "entries": 0, "settled_entries": 1, "newest_on": "2026-12-22",
+        "other_amounts": [{
+            "entry_id": entry_id, "description": installment["description"],
+            "expected_amount": 160_000, "amount": 150_000,
+        }],
+    } });
+    for _ in 0..2 {
+        let answer = scene.confirm(id, line(installment["amount"].clone())).await;
+        assert_eq!(answer, (200, done.clone()));
+    }
+    let (_, listed) = scene.send("GET", &uri, "", Body::empty()).await;
+    assert_eq!(listed["meta"]["total"], 0);
 }
 
 #[sqlx::test(migrations = false)]

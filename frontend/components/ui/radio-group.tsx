@@ -5,14 +5,34 @@ import { cn } from "cn"
 import { CircleIcon } from "lucide-react"
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 
+// Radix moves the focus in a timer, and only marks the option when the arrow is still down by then. A quick press, or
+// one that waited for a busy page, is already up: the option had the focus and stayed unmarked.
+function markAfterRelease(event: React.KeyboardEvent<HTMLElement>) {
+  const { key, currentTarget: group, target: from } = event
+  if (!key.startsWith("Arrow") || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  let released = false
+  document.addEventListener("keyup", () => (released = true), { once: true })
+  // Queued after the timer of the option, whose handler runs first.
+  setTimeout(() => {
+    const option = document.activeElement
+    if (!released || option === from || !(option instanceof HTMLElement) || !group.contains(option)) return
+    if (option.getAttribute("aria-checked") === "false") option.click()
+  })
+}
+
 function RadioGroup({
   className,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof RadioGroupPrimitive.Root>) {
   return (
     <RadioGroupPrimitive.Root
       data-slot="radio-group"
       className={cn("grid gap-3", className)}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        markAfterRelease(event)
+      }}
       {...props}
     />
   )

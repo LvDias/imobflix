@@ -34,6 +34,9 @@ macro_rules! filtered_entries {
          AND ($10::uuid IS NULL OR account_id = $10) \
          AND ($11::uuid IS NULL OR card_id = $11) \
          AND ($12::uuid IS NULL OR (origin = 'commission' AND origin_id = $12)) \
+         AND ($15::uuid IS NULL OR (origin = 'commission' AND status = 'pending' \
+              AND entry_group IN ('income', 'redemption', 'contribution') \
+              AND transfer_id IS NULL AND (account_id = $15 OR account_id IS NULL))) \
          AND ($13::text IS NULL OR (finance.search_key($13) <> '' \
               AND strpos(search_text, finance.search_key($13)) > 0 \
               AND NOT EXISTS (SELECT 1 FROM finance.entries AS side \
@@ -70,6 +73,7 @@ fn filtered<'q, O>(
         .bind(filter.commission_id)
         .bind(search.map(|search| search.text.as_str()))
         .bind(search.map_or(&[][..], |search| &search.visible_books))
+        .bind(filter.awaited_in)
 }
 
 #[async_trait]
@@ -88,7 +92,7 @@ impl EntryListRepository for PostgresEntryListRepository {
         let groups: Vec<(String, i64, i64)> = filtered(
             sqlx::query_as(concat!(
                 "SELECT entry_group, count(*), \
-                 coalesce(sum(amount_cents) FILTER (WHERE status <> $15), 0)::bigint",
+                 coalesce(sum(amount_cents) FILTER (WHERE status <> $16), 0)::bigint",
                 filtered_entries!(),
                 "GROUP BY entry_group"
             )),
@@ -104,7 +108,7 @@ impl EntryListRepository for PostgresEntryListRepository {
                 "SELECT ",
                 entry_columns!(),
                 filtered_entries!(),
-                "ORDER BY entry_date DESC, id DESC LIMIT $15 OFFSET $16"
+                "ORDER BY entry_date DESC, id DESC LIMIT $16 OFFSET $17"
             )),
             workspace_id,
             book_id,

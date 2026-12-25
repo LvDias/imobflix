@@ -39,6 +39,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod account_closure;
 mod agency_deal_links;
 mod agency_property_people;
 mod assistant_chat;
@@ -64,6 +65,7 @@ mod old_data;
 mod own_data;
 mod person_record;
 mod photo_space;
+mod plain_logs;
 mod properties;
 mod property_authorizations;
 mod property_files;
@@ -672,6 +674,21 @@ async fn the_charge_email_of_each_account_names_and_links_only_that_account(pool
             assert_eq!(email.text.contains(&link), index == other);
         }
     }
+
+    sqlx::query("UPDATE auth.users SET deleted_at = now() WHERE id = $1")
+        .bind(ana.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let email = finance::ChargeNoticeEmail {
+        id: Uuid::now_v7(),
+        workspace_id: bia.workspace_id,
+        user_id: ana.user_id,
+        charges: Vec::new(),
+    };
+    let refused = finance::ChargeMailer::send(&mailer, &email).await;
+    assert!(matches!(refused, Err(UseCaseError::NotFound(_))));
+    assert_eq!(emails.sent().len(), 2);
 }
 
 #[test]
@@ -1624,9 +1641,11 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
         "SELECT oid::regclass::text FROM pg_class \
          WHERE relkind IN ('r', 'p') AND relname <> '_sqlx_migrations' \
          AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema') \
+         AND oid <> 'auth.account_closures'::regclass \
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
-         AND (has_table_privilege('imobflix_app', oid, 'INSERT') OR oid = 'billing.plans'::regclass))",
+         AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
+         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass)))",
     )
     .fetch_all(&app)
     .await
@@ -1864,6 +1883,7 @@ async fn the_app_role_can_take_the_locks_an_entry_needs(pool: PgPool) {
         "SELECT id FROM finance.transfers FOR UPDATE",
         "SELECT id FROM finance.accounts FOR UPDATE",
         "DELETE FROM finance.statement_imports",
+        "DELETE FROM finance.imported_lines",
         "DELETE FROM finance.book_access",
     ] {
         let allowed = sqlx::raw_sql(statement).execute(&app).await;
@@ -2592,6 +2612,26 @@ async fn two_workers_send_one_charge_email_per_person_per_day_without_amounts(po
     let text = text.replace(&ana.workspace_id.to_string(), "");
     for amount in ["987654", "9.876", "9876", "R$"] {
         assert!(!text.contains(amount), "{text}");
+    }
+
+    // Ana closes their own account: nobody hears about it, and the charge in the one of Bia goes to Bia.
+    sqlx::query("UPDATE auth.users SET deleted_at = now() WHERE id = $1")
+        .bind(ana.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for workspace_id in workers[0].workspaces().await.unwrap() {
+        let request = finance::SendChargeNoticesRequest {
+            workspace_id,
+            now: evening + Duration::from_secs(24 * 60 * 60),
+        };
+        workers[0].handle(request).await.unwrap();
+    }
+    let sent = emails.sent();
+    assert_eq!(sent.len(), 4);
+    assert_eq!(sent[3].to, other.email);
+    for charge in ["- Internet: ", "- Condomínio: "] {
+        assert!(sent[3].text.contains(charge), "{}", sent[3].text);
     }
     app.close().await;
 }

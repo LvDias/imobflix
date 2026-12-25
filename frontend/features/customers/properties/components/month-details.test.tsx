@@ -134,6 +134,15 @@ it("says the amounts of each way", () => {
   expect(screen.getByText("Confirme com o proprietário se o aluguel foi pago.")).toBeInTheDocument();
 });
 
+it.each([
+  ["late", january({ situation: "late", daysLate: 12, missing: 240_000, late: 97_143 }), "R$ 971,43Pelo contrato"],
+  ["with the contract covered", january({ missing: 142_857 }), undefined],
+  ["paid to the landlord", january({ way: "direct", situation: "late", daysLate: 12, late: 5_000 }), undefined],
+])("asks only for what is missing by the contract in a month to check: %s", (_, month, text) => {
+  open({ ...month, isToCheck: true });
+  expect(value(month.way === "direct" ? "Falta pagar" : "Falta receber")).toBe(text);
+});
+
 it("says what somebody who left the rental received", () => {
   const landlords = [
     { id: "bia", name: "Bia Inventada", transferred: 50_000, isLandlord: true },
@@ -156,6 +165,18 @@ it("uses the fee of the contract when only the fee changed", async () => {
   expect(await screen.findByText("Valor do mês alterado.")).toBeInTheDocument();
   expect(writes.useContract).toHaveBeenCalledExactlyOnceWith(month);
   await waitFor(() => expect(screen.getByRole("button", { expanded: true })).toHaveFocus());
+});
+
+it.each<[string, Partial<MonthDetail>, string]>([
+  ["the contract is covered", { missing: 142_857, received: 107_143 }, "Usar este valor"],
+  ["the month is paid whole, with a transfer to do", paid(), "Usar este valor"],
+  ["something is missing also by the contract", { missing: 142_858, received: 107_142 }, "Registrar recebimento"],
+  ["the contract is covered, and the person only records", { missing: 0, toTransfer: 1, actions: ["transfer"] }, "Registrar repasse"],
+])("puts first, in a month to check, what is next: %s", (_, changes, name) => {
+  const byContract = { rent: 107_143, condominium: null, propertyTax: null, fee: 10_714, total: 107_143 };
+  open(january({ ...changes, isToCheck: true, byContract }));
+  const main = within(region()).getAllByRole("button").filter(({ dataset }) => dataset.variant === "default");
+  expect(main.map(({ textContent }) => textContent)).toEqual([expect.stringMatching(new RegExp(`^${name}`))]);
 });
 
 it("asks to leave without rent a month that the contract does not have, with no word of a transfer in the second way", async () => {

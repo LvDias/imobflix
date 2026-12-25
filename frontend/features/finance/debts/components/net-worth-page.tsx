@@ -7,7 +7,7 @@ import { entryGroups } from "../../shared/amounts";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { wholeYear } from "../../shared/periods";
+import { currentPeriod, wholeYear } from "../../shared/periods";
 import { useNetWorth, type NetWorth } from "../api/net-worth";
 import { Assets } from "./assets";
 import { DebtRowsSkeleton } from "./card-debts";
@@ -38,15 +38,19 @@ export function NetWorthPage() {
 
 function Statement({ bookId }: { bookId: string }) {
   const { href } = useFinanceAddress();
+  const today = currentPeriod("month");
+  // The number adds up every year and the list shows one: the link says which. In January the new one is still empty.
+  const year = today.month === 1 ? today.year - 1 : today.year;
   const investments = href("/financeiro/lancamentos", {
+    ano: String(year),
     mes: wholeYear,
     grupo: `${entryGroups.investment.slug},${entryGroups.redemption.slug}`,
     situacao: "efetivado",
   });
   const debts = href("/financeiro/dividas");
-  const lines: { label: string; part: keyof NetWorth; sign: MoneySign; href: string }[] = [
+  const lines: { label: string; part: keyof NetWorth; sign: MoneySign; href: string; link?: string }[] = [
     { label: "Bens", part: "assets", sign: "+", href: "#bens" },
-    { label: "Investimentos acumulados", part: "investments", sign: "+", href: investments },
+    { label: "Investimentos acumulados", part: "investments", sign: "+", href: investments, link: `Ver os de ${year}` },
     { label: "Dívidas de cartão", part: "card_debts", sign: "−", href: debts },
     { label: "Empréstimos", part: "loans", sign: "−", href: debts },
   ];
@@ -63,14 +67,16 @@ function Statement({ bookId }: { bookId: string }) {
         {(parts) => (
           <div className="space-y-2 text-sm">
             <dl>
-              {lines.map(({ label, part, sign, href: path }) => (
+              {lines.map(({ label, part, sign, href: path, link }) => (
                 <div key={label} className="flex items-center justify-between gap-4 large-text:flex-wrap">
-                  <dt className="min-w-0">
+                  <dt className="flex min-w-0 flex-wrap items-center gap-x-2">
+                    {link && label}
                     <Link
                       href={path}
                       className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
                     >
-                      {label}
+                      {link ?? label}
+                      {link && <span className="sr-only">, {label}</span>}
                     </Link>
                   </dt>
                   <dd className="shrink-0 large-text:shrink">

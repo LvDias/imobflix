@@ -106,11 +106,13 @@ const monthOf = (month: string, changes: Partial<Detail> = {}): Detail => ({
   due_on: "2026-12-10",
   days_late: 12,
   missing_cents: 250_000,
+  late_cents: 250_000,
   excess_cents: 0,
   to_transfer_cents: 0,
   transfer_on: null,
   advanced_cents: 0,
   fee_to_receive_cents: 0,
+  is_to_check: false,
   amounts: { rent_cents: 250_000, condominium_fee_cents: null, property_tax_cents: null, fee_cents: 25_000 },
   contract_fee_cents: 25_000,
   parts: [],
@@ -175,6 +177,7 @@ async function serve(
       received_cents: received,
       returned_cents: sum("return"),
       missing_cents: 250_000 - covered,
+      late_cents: covered === 250_000 ? 0 : receiver === "broker" ? 250_000 - covered : 25_000 - sum("fee"),
       excess_cents: Math.max(0, paid - 250_000),
       earned_fee_cents: covered * 0.1,
       transferred_cents: sum("transfer"),
@@ -267,13 +270,13 @@ async function serve(
       } satisfies Schemas["PropertyRentalMonthControlDto"]);
     }
     if (path === months) {
-      const others = ["2026-10", "2026-09"].map((name) => monthOf(name, { situation: "paid", missing_cents: 0, days_late: 0 }));
-      return list([monthOf("2026-12", { situation: "due", days_late: 0, due_on: "2027-01-10" }), november, ...others]);
+      const others = ["2026-10", "2026-09"].map((name) => monthOf(name, { situation: "paid", missing_cents: 0, late_cents: 0, days_late: 0 }));
+      return list([monthOf("2026-12", { situation: "due", late_cents: 0, days_late: 0, due_on: "2027-01-10" }), november, ...others]);
     }
     if (path === `${months}/2026-11/changes`) return list(changes);
     if (path === `${months}/2026-11`) return reply(november);
     if (path === `${months}/2026-11/dismissal`) {
-      november = monthOf("2026-11", { version: 1, situation: "dismissed", missing_cents: 0, days_late: 0, actions: ["undo_dismissal"] });
+      november = monthOf("2026-11", { version: 1, situation: "dismissed", missing_cents: 0, late_cents: 0, days_late: 0, actions: ["undo_dismissal"] });
       return reply(november);
     }
     if (path.startsWith(`${months}/2026-11/records`)) {
@@ -315,11 +318,18 @@ async function serve(
         due_month: url.searchParams.get("due_month")!,
         last_due_month: "2099-01",
         to_receive_cents: 99_999_999_999,
-        late_cents: november.missing_cents,
+        late_cents: november.late_cents,
         to_transfer_cents: november.to_transfer_cents,
         advanced_cents: 1,
         excess_cents: 1,
-        counts: { all: 1, late: november.situation === "late" ? 1 : 0, to_transfer: 0 },
+        fee_to_receive_cents: 99_999_999_999,
+        counts: {
+          all: 1,
+          late: november.situation === "late" ? 1 : 0,
+          to_transfer: 0,
+          fee_to_receive: 1,
+          to_check: november.is_to_check ? 1 : 0,
+        },
       } satisfies Schemas["AccountRentalMonthSummaryDto"]);
     }
     if (path === "properties/rental-months") return list([{ ...about, month: november }]);
@@ -383,6 +393,35 @@ for (const width of [320, 360, 768, 1280]) {
     await expect(page.getByText("Controle mês a mês ligado.")).toBeVisible();
     await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
     await expect(row(page)).toBeVisible();
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`a month to check says so, and what the contract asks, at ${width}px`, async ({ page }) => {
+    await serve(page, {
+      month: {
+        is_to_check: true,
+        received_cents: 10_000,
+        missing_cents: 240_000,
+        late_cents: 97_143,
+        by_contract: {
+          amounts: { rent_cents: 107_143, condominium_fee_cents: null, property_tax_cents: null, fee_cents: 10_714 },
+          total_cents: 107_143,
+          differing: ["rent", "fee"],
+        },
+      },
+    });
+    await open(page, "/imoveis/alugueis?mostrar=conferir", width);
+    await expect(page.getByRole("radio", { name: /^A conferir \(1\)/ })).toBeChecked();
+    await expect(page.getByText(/^De todos os meses\. Dos meses a conferir/)).toBeVisible();
+    const link = page.getByRole("link", { name: /Novembro de 2026 A conferir/ });
+    await expect(link).toContainText("Em atraso há 12 dias. Faltam R$ 971,43");
+    await expectAccessible(page, width);
+    await link.press("Enter");
+    await expect(row(page)).toBeFocused();
+    await expect(row(page)).toContainText("A conferir");
+    await expect(month(page).getByText("Pelo contrato, este mês seria R$ 1.071,43. Aqui está R$ 2.500,00.")).toBeVisible();
+    await expectAccessible(page, width);
   });
 }
 
@@ -529,6 +568,7 @@ test("what was paid in excess is returned to the tenant", async ({ page }) => {
       situation: "paid",
       received_cents: 300_000,
       missing_cents: 0,
+      late_cents: 0,
       excess_cents: 50_000,
       days_late: 0,
       actions: ["receipt", "return", "transfer"],

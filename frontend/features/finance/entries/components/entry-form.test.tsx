@@ -14,6 +14,7 @@ import {
   people,
   press,
   proLabore,
+  sales,
   resetScene,
   scene,
   type,
@@ -44,6 +45,33 @@ const fillQuick = async () => {
   await type("Descrição", "Anúncio");
   await choose("Categoria", "Marketing");
 };
+
+describe("an expense of every month", () => {
+  const link = () => screen.findByRole("link", { name: "Cobranças" });
+  const unfold = () => press(/^Hoje · /);
+
+  it("leads to Cobranças", async () => {
+    openEntries(newEntry);
+    await unfold();
+    expect(await link()).toHaveAttribute("href", "/financeiro/avisos?livro=empresa&ano=2026&mes=12");
+    await userEvent.click(await link());
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/financeiro/avisos?livro=empresa&ano=2026&mes=12"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks first when something was typed", async () => {
+    openEntries(newEntry);
+    await type("Descrição", "Aluguel");
+    await unfold();
+    await userEvent.click(await link());
+    await press("Continuar editando");
+    expect(screen.getByLabelText("Descrição")).toHaveValue("Aluguel");
+    expect(push).not.toHaveBeenCalled();
+    await userEvent.click(await link());
+    await press("Descartar");
+    await waitFor(() => expect(push).toHaveBeenCalledOnce());
+  });
+});
 
 describe("quick entry", () => {
   it("asks only for amount, description and category, with the rest filled", async () => {
@@ -222,6 +250,66 @@ describe("editing", () => {
       path: "books/empresa/entries/a",
       body: { version: 3, description: "Novo nome", category: people, subcategory: proLabore, note: "Nota", status: "settled" },
     });
+  });
+
+  it("asks when a commission is expected again, without the account, once it goes back to waiting", async () => {
+    const account = { id: "conta", name: "Conta errada" };
+    scene.entries = [entryOf("a", { origin: "commission", group: "income", category: { id: sales, name: "Vendas diretas" }, account })];
+    openEntries();
+    await press("Lançamento a");
+    const pick = async (name: string) => userEvent.click(await screen.findByRole("radio", { name }));
+    await pick("Aguardando");
+    expect(screen.getByLabelText("Data")).toHaveValue("");
+    expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Sem conta");
+    expect(
+      screen.getByText("Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair. Se entrou com outro valor, volte o Valor para o que você espera receber."),
+    ).toBeInTheDocument();
+    await press("Salvar");
+    expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
+    expect(scene.sent).toEqual([]);
+
+    // Changing their mind gives both back.
+    await pick("Efetivado");
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-12-10");
+    expect(screen.queryByText("Preencha este campo.")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Conta errada");
+
+    await pick("Aguardando");
+    await type("Data", "2026-12-30");
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent).toHaveLength(1));
+    expect(scene.sent[0].body).toMatchObject({ status: "pending", date: "2026-12-30", account: null });
+  });
+
+  it("settles a waiting commission with the amount and the day that came, in one save", async () => {
+    scene.entries = [
+      entryOf("a", { origin: "commission", group: "income", category: { id: sales, name: "Vendas diretas" }, status: "pending", date: "2026-12-30" }),
+    ];
+    openEntries();
+    await press("Lançamento a");
+    await type("Valor em reais", "940,00");
+    await type("Data", "2026-12-21");
+    await userEvent.click(await screen.findByRole("radio", { name: "Efetivado" }));
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-12-21");
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent).toHaveLength(1));
+    expect(scene.sent[0]).toMatchObject({
+      method: "PUT",
+      path: "books/empresa/entries/a",
+      body: { version: 3, amount: 94_000, date: "2026-12-21", status: "settled" },
+    });
+  });
+
+  it.each([
+    ["an entry that is no commission", { origin: "statement" as const }, "Aguardando"],
+    ["a cancelled commission", { origin: "commission" as const }, "Cancelado"],
+  ])("keeps the date and the account of %s", async (_, more, status) => {
+    scene.entries = [entryOf("a", { ...more, account: { id: "conta", name: "Conta Exemplo" } })];
+    openEntries();
+    await press("Lançamento a");
+    await userEvent.click(await screen.findByRole("radio", { name: status }));
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-12-10");
+    expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Conta Exemplo");
   });
 
   it("keeps a category, a subcategory and an account that left the settings", async () => {

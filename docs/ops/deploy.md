@@ -64,7 +64,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
 | `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
-| `RUST_LOG` | leave out: `info` |
+| `RUST_LOG` | leave out: `info`. Never `debug` or `trace` with real data: nobody checked what the libraries write there |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
 | `ALERT_EMAIL` | required: without it the deploy does not start. Who receives the alerts of the operation: the spending on codes by WhatsApp, the space of the photos, the disk of the server, the queue of events that stopped and files that the cleanup could not erase (`gateways.md`), and, with the departure of a broker on, a notice that did not go out or a file that is missing. A mailbox that somebody reads every day |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
@@ -168,14 +168,21 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
 
 1. Read the PRs since the last deploy for new variables and migrations. Write down the commit that is on the air. For the next one, this is done: follow `next-deploy.md`.
 2. Back up (section 8), and wait until it **finishes**. Never deploy while the database is being copied, nor with somebody using the site: a migration may find a table busy, which keeps the site down for longer or stops the update. The backup also pauses the storage of the files: before the Deploy, wait until `docker inspect -f '{{.State.Health.Status}}' <rustfs container>` answers `healthy`.
-3. Press **Deploy**. The site is unavailable while the containers change: about 1 second when only the API and the site are created again, a few more when Caddy is too, about 30 when all of them are, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
+3. **When this Deploy is because of an error, save the log first.** A container that is created again loses its log, and with it the cause. On the server, for each service that has the error:
+
+   ```
+   (umask 077; docker logs -t <container> > <service>-<date>.log 2>&1)
+   ```
+
+   Delete the file when the cause is found.
+4. Press **Deploy**. The site is unavailable while the containers change: about 1 second when only the API and the site are created again, a few more when Caddy is too, about 30 when all of them are, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
    - `imobflix-migrate` still running, with `attempt N: a table is busy` in the log: wait. It tries again by itself for up to 2 minutes, with one line for each attempt. Nobody presses **Deploy** meanwhile.
    - `imobflix-migrate` stopped with `lock timeout`: the table stayed busy. Press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
    - Any other error: do not try again. Save the log and ask for help.
-   - After `imobflix-migrate` fails, never deploy the previous code by itself: the migrations before the one that failed stay applied, and it refuses the database (`VersionMissing`).
+   - After `imobflix-migrate` fails, never deploy the previous code by itself: the migrations before the one that failed stay applied, and it refuses the database. The log then says `migration <number> was previously applied but is missing in the resolved migrations` (`VersionMissing` in the code).
 
    Rehearsed with `docker compose`. How EasyPanel does it inside was not tested.
-4. Repeat checks 1 to 4, and check 8.
+5. Repeat checks 1 to 4, and check 8.
 
 **When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. **First, do check 8 of section 4. If both are already running, stop nothing and ask for help.** With only one set running, before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 
@@ -202,7 +209,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 18 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 21 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -216,6 +223,9 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | What leaves of the properties with a customer to be erased | `20261228170000` | `customers/migrations/20261228170000_customers_confirmed_erasures.sql` |
 | A request to erase that waits to be confirmed again | `20261228171000` | `customers/migrations/20261228171000_customers_erasure_items.sql` |
 | The same, for a customer who left with a broker | `20261228172000` | `customers/migrations/20261228172000_customers_departure_items.sql` |
+| The files of an account erased whole | `20261229100000` | `customers/migrations/20261229100000_customers_erased_accounts.sql` |
+| An account closed at the request of its owner | `20261229110000` | `auth/migrations/20261229110000_account_closures.sql` |
+| What keeps a deal from being registered twice | `20261229120000` | `customers/migrations/20261229120000_customers_deal_action.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
@@ -332,5 +342,5 @@ Our services and both databases run with a read-only disk, no Linux capability a
 - **Caddy gives 150 seconds for a whole request to arrive**, the body included. The API ends an upload before that (`FILE_UPLOAD_SECONDS`).
 - **A change in the Caddyfile only reaches the air when Caddy is created again,** and a deploy does that because `CADDYFILE_SHA256`, in `compose.prod.yml`, changes with it. The CI refuses one without the other, and says what to write.
 - **Caddy opens a connection to the API for each request.** The API closes the one it answered before reading the whole body, and a POST sent on it at that moment would be a 502. Caddy never sends a POST twice.
-- **Why Caddy answered 502 or 504 is in its log,** in the lines with `http.log.error`, without the address, the headers or the visitor.
+- **Why Caddy answered 502 or 504 is in its log,** in the lines with `http.log.error`, without the address, the headers or the visitor. After a 504 the API may write nothing: it was cut. A query that took more than 1 second and ended is in the log of the API, with its route and without its values.
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.

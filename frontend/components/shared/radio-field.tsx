@@ -6,12 +6,15 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 export function RadioField({
   legend,
+  hidesLegend = false,
   help,
   options,
   error,
   ...props
 }: React.ComponentProps<typeof RadioGroup> & {
   legend: string;
+  // Only for who hears it: what is around already says it to who sees.
+  hidesLegend?: boolean;
   help?: string;
   options: { value: string; label: string; description?: string }[];
   error?: string;
@@ -19,11 +22,11 @@ export function RadioField({
   const id = useId();
   return (
     <FieldSet className="gap-2">
-      <FieldLegend id={`${id}-legend`} variant="label" className="mb-1 wrap-anywhere">
+      <FieldLegend id={`${id}-legend`} variant="label" className={hidesLegend ? "sr-only" : "mb-1 wrap-anywhere"}>
         {legend}
       </FieldLegend>
       {help && (
-        <p id={`${id}-help`} className="text-sm text-muted-foreground">
+        <p id={`${id}-help`} className="text-sm wrap-anywhere text-muted-foreground">
           {help}
         </p>
       )}

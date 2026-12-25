@@ -197,7 +197,8 @@ impl SessionRepository for PostgresSessionRepository {
         let rows = sqlx::query_as::<_, AccountRow>(
             "SELECT s.active_workspace_id, m.id AS member_id, m.workspace_id, m.kind, m.role, m.finance_granted \
              FROM auth.sessions s JOIN auth.users u ON u.id = s.user_id \
-             LEFT JOIN auth.members m ON m.user_id = s.user_id AND m.deleted_at IS NULL \
+             LEFT JOIN (auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL) \
+             ON m.user_id = s.user_id AND m.deleted_at IS NULL \
              WHERE s.user_id = $1 AND s.id = $2 AND s.ended_at IS NULL AND s.last_used_at > $3 \
              AND s.created_at > $4 AND u.deleted_at IS NULL",
         )
@@ -240,8 +241,8 @@ impl SessionRepository for PostgresSessionRepository {
         let switched = sqlx::query(
             "UPDATE auth.sessions SET active_workspace_id = $3 \
              WHERE user_id = $1 AND id = $2 AND ended_at IS NULL AND last_used_at > $4 AND created_at > $5 \
-             AND EXISTS (SELECT 1 FROM auth.members \
-             WHERE user_id = $1 AND workspace_id = $3 AND deleted_at IS NULL)",
+             AND EXISTS (SELECT 1 FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+             WHERE m.user_id = $1 AND m.workspace_id = $3 AND m.deleted_at IS NULL AND w.deleted_at IS NULL)",
         )
         .bind(user.user_id)
         .bind(user.session_id)

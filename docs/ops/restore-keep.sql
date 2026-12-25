@@ -293,6 +293,8 @@ UPDATE auth.members SET deleted_at = now() WHERE deleted_at IS NULL;
 CALL pg_temp.copy_rows('auth.members', '{workspace_id,user_id,kind}');
 UPDATE auth.invitations SET deleted_at = now() WHERE deleted_at IS NULL;
 CALL pg_temp.copy_rows('auth.invitations', '{workspace_id,invited_by}');
+-- Who closed their account since the backup goes on waiting, with the same day and what a withdrawal gives back.
+CALL pg_temp.replace_rows('auth.account_closures');
 UPDATE auth.workspaces t SET hold_days = w.hold_days, deleted_at = w.deleted_at FROM was_auth.workspaces w WHERE w.id = t.id;
 INSERT INTO auth.rule_acceptances
 SELECT w.* FROM was_auth.rule_acceptances w JOIN auth.members m ON m.id = w.member_id ON CONFLICT DO NOTHING;
@@ -363,7 +365,7 @@ UPDATE customers.deals t SET deleted_at = w.deleted_at
   FROM was_customers.deals w WHERE w.id = t.id AND w.deleted_at IS NOT NULL;
 -- The deals that left with a broker, after every other one so that no position repeats. A stage created
 -- after the backup is not here: the deal keeps the one it had.
-CALL pg_temp.copy_rows('customers.deals', '{workspace_id,stage_id,position}', 'w.transferred_at IS NOT NULL');
+CALL pg_temp.copy_rows('customers.deals', '{workspace_id,stage_id,position,action_hash,action_content_hash,action_user_id}', 'w.transferred_at IS NOT NULL');
 UPDATE customers.deals t SET stage_id = w.stage_id, position = w.place
   FROM (SELECT d.id, d.stage_id, (SELECT max(position) FROM customers.deals) + row_number() OVER (ORDER BY d.id) AS place
           FROM was_customers.deals d JOIN customers.stages s ON s.id = d.stage_id WHERE d.transferred_at IS NOT NULL) w
@@ -514,6 +516,8 @@ CALL pg_temp.replace_rows('customers.departure_contests');
 -- What a customer asked for: an erasure already asked for goes on, also of one the backup does not have.
 CALL pg_temp.replace_rows('customers.departure_requests');
 CALL pg_temp.replace_rows('customers.broker_requests');
+-- Accounts erased whole since the backup: the cleanup goes on looking for their files.
+CALL pg_temp.replace_rows('customers.erased_accounts');
 -- What the operation decided to go on without, and what it gave up deciding.
 CALL pg_temp.replace_rows('customers.departure_losses');
 CALL pg_temp.replace_rows('properties.departure_losses');

@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use assistant::{AssistantConfig, AssistantContext};
 use auth::AuthContext;
-use axum::extract::State;
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::{HeaderValue, header};
-use axum::middleware;
+use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -14,6 +14,7 @@ use properties::PhotoSpace;
 use serde::Serialize;
 use shared_kernel::{ErrorBody, UseCaseError};
 use sqlx::PgPool;
+use tracing::Instrument;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::assistant_chat::{ApiTools, Chat, SignedInSessions};
@@ -65,6 +66,7 @@ pub fn router(
             auth::resolve_client_ip,
         ))
         .layer(middleware::map_response(no_store))
+        .layer(middleware::from_fn(name_the_route))
 }
 
 pub fn closed_api(
@@ -186,6 +188,16 @@ fn routes(
         .merge(properties)
         .merge(developments)
         .merge(rental_months)
+}
+
+/// Each line that a request writes in the log says its route. Only the model of it: the address may have an
+/// id, a search or the key of a form.
+async fn name_the_route(request: Request, next: Next) -> Response {
+    let route = request.extensions().get::<MatchedPath>().cloned();
+    let route = route.as_ref().map_or("unknown", MatchedPath::as_str);
+    // At the level of an error, so that no `RUST_LOG` takes it out of the lines that remain.
+    let span = tracing::error_span!("request", method = %request.method(), route);
+    next.run(request).instrument(span).await
 }
 
 async fn no_store(mut response: Response) -> Response {

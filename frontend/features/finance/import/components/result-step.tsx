@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { entryGroups } from "../../shared/amounts";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
-import { wholeYear } from "../../shared/periods";
-import { counted } from "../lines";
+import { shownDate, wholeYear } from "../../shared/periods";
+import { counted, differenceText, doneText } from "../lines";
 import { StepHeading } from "./step-heading";
 import type { ImportResult } from "./use-import-flow";
 
@@ -52,8 +52,38 @@ export function ResultStep({
       </StepHeading>
       <div className="space-y-2 text-sm wrap-anywhere">
         <p>
-          {counted(result.entries, "lançamento importado", "lançamentos importados")} em {result.account}.
+          {doneText(result.entries, result.settled)} em {result.account}.
         </p>
+        {result.otherAmounts.length > 0 && (
+          <div className="tabular-nums">
+            <p>Entrou com outro valor:</p>
+            <ul className="list-disc pl-4">
+              {result.otherAmounts.map(({ entry_id, description, expected_amount, amount }) => (
+                <li key={entry_id}>
+                  {description}: {differenceText(expected_amount, amount)}
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground">
+              Anote o valor esperado: se voltar para Aguardando, ele não volta sozinho e você precisa digitar.
+            </p>
+          </div>
+        )}
+        {result.planned.length > 0 && (
+          <div className="tabular-nums">
+            <p>Data prevista antes:</p>
+            <ul className="list-disc pl-4">
+              {result.planned.map(({ description, date }, index) => (
+                <li key={index}>
+                  {description}: {shownDate(date)}
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground">
+              Se efetivou por engano, abra a comissão em Lançamentos, volte para Aguardando e use a data prevista.
+            </p>
+          </div>
+        )}
         {leftOut && <p className="text-muted-foreground">{leftOut}</p>}
         {awaited.length > 0 && (
           <div>

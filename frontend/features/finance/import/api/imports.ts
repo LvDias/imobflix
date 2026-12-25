@@ -1,8 +1,8 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
-import { answered } from "../../shared/api/answered";
+import { answered, answeredBody } from "../../shared/api/answered";
 import { financeKey } from "../../shared/api/use-books";
 
 type Schemas = components["schemas"];
@@ -21,6 +21,20 @@ export const importQuery = (bookId: string, id: string) =>
         api.GET("/api/finance/books/{book_id}/statement-imports/{id}", { params: { path: { book_id: bookId, id } } }),
       ),
     staleTime: Infinity,
+  });
+
+// Read again each time it opens: it is what an installment is chosen by.
+export const awaitedQuery = (bookId: string, account: string, { text, page }: { text: string; page: number }) =>
+  queryOptions({
+    queryKey: [...financeKey(bookId), "entries", { awaited_in: account, text, page }],
+    queryFn: () =>
+      answeredBody(
+        api.GET("/api/finance/books/{book_id}/entries", {
+          params: { path: { book_id: bookId }, query: { awaited_in: account, text: text || undefined, page, per_page: 20 } },
+        }),
+      ),
+    staleTime: 0,
+    placeholderData: keepPreviousData,
   });
 
 export const sendStatement = (

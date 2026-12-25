@@ -343,6 +343,14 @@ test.describe("the page left behind", () => {
     await expect(page).toHaveURL((url) => url.pathname === path);
   }
   const sheet = (page: Page) => page.getByRole("dialog").filter({ visible: true });
+  // A page hidden with the cursor in the field may never tell it that the person left, and in Safari more often: it stays as
+  // typed, "9100", which is read as the same amount. It is written as an amount when the person leaves the field.
+  async function expectFeeKept(page: Page) {
+    const fee = sheet(page).getByLabel("Honorários em reais");
+    await fee.focus();
+    await fee.blur();
+    await expect(fee).toHaveValue("9.100,00");
+  }
 
   for (const path of [`/negocios/${id}`, "/negocios"]) {
     const askFor = async (page: Page, stage: "Fechado" | "Perdido") => {
@@ -507,12 +515,7 @@ test.describe("the page left behind", () => {
       await expect(page).toHaveURL((url) => url.pathname === `/negocios/${id}`);
       await page.clock.runFor(1_000);
       for (const [label, value] of Object.entries(typed)) await expect(buyer.getByLabel(label, { exact: true })).toHaveValue(value);
-      // The page was hidden with the cursor in it, so it is written as an amount only when the person leaves the field.
-      const fee = sheet(page).getByLabel("Honorários em reais");
-      await expect(fee).toHaveValue("9100");
-      await fee.focus();
-      await fee.blur();
-      await expect(fee).toHaveValue("9.100,00");
+      await expectFeeKept(page);
     });
   }
 
@@ -562,7 +565,7 @@ test.describe("the page left behind", () => {
         await expect(changed(page, { losesText: true })).toHaveCount(1);
         await expect(sheet(page)).toHaveCount(0);
         await expect(path === "/negocios" ? mover(page) : button(page, "Fechar negócio")).toBeFocused();
-        expect(await page.locator("input").evaluateAll((all) => all.some((one) => (one as HTMLInputElement).value === "9.100,00"))).toBe(false);
+        expect(await page.locator("input").evaluateAll((all) => all.some((one) => /^(9100|9\.100,00)$/.test((one as HTMLInputElement).value)))).toBe(false);
         await expect(changed(page, { losesText: true })).not.toContainText(caio.name);
       });
     }
@@ -771,7 +774,7 @@ test.describe("the page left behind", () => {
     await page.goBack();
     await read;
     await page.waitForTimeout(500);
-    await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("9.100,00");
+    await expectFeeKept(page);
     await expect(changed(page)).toHaveCount(0);
   });
 
@@ -903,12 +906,7 @@ test.describe("the page left behind", () => {
         await expect(sheet(page).getByText("O que você digitou continua aqui; os outros campos mostram os valores novos.")).toHaveCount(ending === "close" ? 1 : 0);
         if (ending === "close") {
           await expect(sheet(page).getByLabel("Título do imóvel")).toHaveValue("Casa de outro título");
-          // Safari does not take the focus to a link that is clicked: the page was hidden with the cursor in this field, which is
-          // written as an amount only when the person leaves it.
-          const fee = sheet(page).getByLabel("Honorários em reais");
-          await fee.focus();
-          await fee.blur();
-          await expect(fee).toHaveValue("9.100,00");
+          await expectFeeKept(page);
         } else await expect(sheet(page).getByRole("radio", { name: "Preço" })).toBeChecked();
         expect(sent).toHaveLength(0);
         await leaveAndComeBack(page, state);
@@ -1276,7 +1274,8 @@ test.describe("the page left behind", () => {
         await page.goBack();
         await expect(changedNotice(page)).toBeVisible();
         await expect(sheet(page).getByLabel("Valor de venda em reais")).toHaveValue("400.000,00");
-        await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue(typed ? "9.100,00" : "12.000,00");
+        if (typed) await expectFeeKept(page);
+        else await expect(sheet(page).getByLabel("Honorários em reais")).toHaveValue("12.000,00");
         await expect(sheet(page).getByLabel("Honorários em %")).toHaveValue(typed ? "2,275" : "3");
         await sheet(page).getByRole("button", { name: "Fechar negócio" }).click();
         await expect.poll(() => sent.length).toBe(1);

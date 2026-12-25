@@ -173,6 +173,13 @@ impl Entry {
             && matches!(self.0.data.origin, EntryOrigin::Commission(_))
     }
 
+    /// What a line of this account may be said to pay, whatever its amount.
+    pub fn is_awaited_in(&self, account_id: Uuid) -> bool {
+        self.is_awaited_commission()
+            && self.0.group.brings_money_in()
+            && self.0.data.account_id.is_none_or(|id| id == account_id)
+    }
+
     /// Money that came in without the commission it may be of: neither a transfer nor another commission.
     pub fn may_be_a_commission(&self) -> bool {
         self.0.group == EntryGroup::Income

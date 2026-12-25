@@ -142,7 +142,13 @@ function PaymentForm({
           <DateField {...field} label="Data do pagamento" max={businessDate()} error={errors.date?.message} />
         )}
       />
-      <p className="text-sm">{settledText(seen)}</p>
+      <div className="space-y-2 text-sm">
+        <p>{settledText(seen)}</p>
+        <p>
+          Se este pagamento já entrou pela importação do extrato, exclua antes o lançamento importado em Lançamentos, para
+          não contar duas vezes.
+        </p>
+      </div>
     </RecordForm>
   );
 }

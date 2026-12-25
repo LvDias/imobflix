@@ -375,7 +375,7 @@ test("buttons and radio rows are 44px tall at 360px", async ({ page }) => {
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
-    test(`an invitation that fails after being discarded is said on the screen at ${width}px ${colorScheme}`, async ({ page }) => {
+    test(`an invitation that may have gone after being discarded is said on the screen at ${width}px ${colorScheme}`, async ({ page }) => {
       await mockPeople(page);
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
@@ -393,7 +393,7 @@ for (const width of [360, 1280]) {
       await page.getByRole("button", { name: "Descartar" }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
       release();
-      await expect(page.getByText("O envio de “Convidar pessoa” falhou depois que você fechou.")).toBeVisible();
+      await expect(page.getByText("O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir.")).toBeVisible();
       await expectAccessible(page, width);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/falha-${width}-${colorScheme}.png` });
     });
@@ -401,7 +401,7 @@ for (const width of [360, 1280]) {
 }
 
 for (const status of [500, 201]) {
-  test(`an invitation answered ${status} with the page left behind: ${status === 201 ? "the sheet is closed" : "the failure is there"} on the way back`, async ({ page }) => {
+  test(`an invitation answered ${status} with the page left behind: ${status === 201 ? "the sheet is closed" : "the doubt is there"} on the way back`, async ({ page }) => {
     await mockPeople(page);
     const answer = Promise.withResolvers<void>();
     let sent = 0;
@@ -424,7 +424,7 @@ for (const status of [500, 201]) {
     await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
     answer.resolve();
     await expect(
-      page.getByText(status === 500 ? "O envio de “Convidar pessoa” falhou depois que você saiu da página." : "Convite enviado para bia@exemplo.com."),
+      page.getByText(status === 500 ? "O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir." : "Convite enviado para bia@exemplo.com."),
     ).toHaveCount(1);
     await page.goBack();
     await expect(page).toHaveURL(/membros$/);
@@ -433,6 +433,7 @@ for (const status of [500, 201]) {
     else {
       await expect(sheet.getByLabel("E-mail")).toHaveValue("bia@exemplo.com");
       await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+      await expect(sheet.locator("[data-slot=save-failure]")).toContainText("Não deu para confirmar se o convite foi enviado.");
     }
     expect(sent).toBe(1);
   });
@@ -492,17 +493,32 @@ test("a refusal to change or remove a person comes into view with the focus at 3
   await expect(notice).toBeInViewport({ ratio: 1 });
 });
 
-test("a refusal to invite a person comes into view with the focus at 360px", async ({ page }) => {
-  await mockPeople(page);
-  await page.route("**/api/invitations", (route) => refuse(route, 500));
-  await page.setViewportSize({ width: 360, height: 640 });
-  await page.goto("/configuracoes/membros");
-  await page.getByRole("button", { name: "Convidar pessoa" }).click();
-  const sheet = page.getByRole("dialog", { name: "Convidar pessoa" });
-  await sheet.getByLabel("E-mail").fill("caio@exemplo.com");
-  await sheet.getByRole("radio", { name: /^Assistente/ }).click();
-  await sheet.getByRole("button", { name: "Enviar convite" }).click();
-  const notice = focusedNotice(page);
-  await expect(notice).toContainText("Não foi possível concluir.");
-  await expect(notice).toBeInViewport({ ratio: 1 });
-});
+const inviteDoubt = "Não deu para confirmar se o convite foi enviado.";
+for (const [name, answer, said] of [
+  ["a refusal to invite a person", (route: Route) => refuse(route, 403), "Você não tem permissão para fazer isso."],
+  [
+    "the doubt after an error of the server",
+    (route: Route) => refuse(route, 500),
+    `${inviteDoubt} Toque de novo em Enviar convite: se ele já existir, a tela avisa.`,
+  ],
+  [
+    "the doubt without an answer",
+    (route: Route) => route.abort(),
+    `${inviteDoubt} Verifique sua conexão e toque de novo em Enviar convite: se ele já existir, a tela avisa.`,
+  ],
+] as const) {
+  test(`${name} comes into view with the focus at 360px`, async ({ page }) => {
+    await mockPeople(page);
+    await page.route("**/api/invitations", answer);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto("/configuracoes/membros");
+    await page.getByRole("button", { name: "Convidar pessoa" }).click();
+    const sheet = page.getByRole("dialog", { name: "Convidar pessoa" });
+    await sheet.getByLabel("E-mail").fill("caio@exemplo.com");
+    await sheet.getByRole("radio", { name: /^Assistente/ }).click();
+    await sheet.getByRole("button", { name: "Enviar convite" }).click();
+    const notice = focusedNotice(page);
+    await expect(notice).toHaveText(said);
+    await expect(notice).toBeInViewport({ ratio: 1 });
+  });
+}

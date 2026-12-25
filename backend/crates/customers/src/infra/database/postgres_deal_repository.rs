@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::membership;
 use crate::application::repositories::traits::{
-    DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
-    RequestsToErase,
+    DealAttempt, DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard,
+    PropertyCopied, RequestsToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Deal, HistoryChange};
@@ -78,6 +78,65 @@ impl PostgresDealRepository {
         }
     }
 
+    /// Of the code, and of the content with it. The code is not kept, so the second one cannot be guessed.
+    fn hashes(&self, workspace_id: Uuid, sent: &DealAttempt) -> [Vec<u8>; 2] {
+        let code = sent.attempt.action_id.to_string();
+        let context = format!("customers.new_deal:{workspace_id}");
+        [
+            self.encryption.search_hash(&context, &code),
+            self.encryption
+                .search_hash(&format!("{context}:{code}"), &sent.content),
+        ]
+    }
+
+    async fn first_of(
+        &self,
+        conn: &mut PgConnection,
+        scope: Scope,
+        sent: &DealAttempt,
+    ) -> Result<Option<Deal>, UseCaseError> {
+        let [code, content] = self.hashes(scope.workspace_id(), sent);
+        let first: Option<(Uuid, Uuid, Vec<u8>)> = sqlx::query_as(
+            "SELECT id, action_user_id, action_content_hash FROM customers.deals \
+             WHERE workspace_id = $1 AND action_hash = $2",
+        )
+        .bind(scope.workspace_id())
+        .bind(code)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let gone = || UseCaseError::NotFound("deal");
+        match first {
+            None => Ok(None),
+            Some((_, user_id, _)) if user_id != sent.attempt.user_id => Err(gone()),
+            Some((_, _, first)) if first != content => Err(DealAttempt::another_content()),
+            Some((id, ..)) => {
+                let deal = deals::find(conn, scope, id).await?;
+                Ok(Some(deal.ok_or_else(gone)?))
+            }
+        }
+    }
+
+    async fn keep_attempt(
+        &self,
+        conn: &mut PgConnection,
+        deal: &Deal,
+        sent: &DealAttempt,
+    ) -> Result<(), UseCaseError> {
+        let [code, content] = self.hashes(deal.workspace_id(), sent);
+        sqlx::query(
+            "UPDATE customers.deals SET action_hash = $3, action_content_hash = $4, action_user_id = $5 \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(deal.workspace_id())
+        .bind(deal.id())
+        .bind(code)
+        .bind(content)
+        .bind(sent.attempt.user_id)
+        .execute(conn)
+        .await?;
+        Ok(())
+    }
+
     async fn hold_linked(
         &self,
         conn: &mut PgConnection,
@@ -129,6 +188,22 @@ async fn place(
     deals::update(conn, change, Some(author_id), clock::now()).await
 }
 
+/// The same attempt at this moment waits here, before it writes anything. Nobody waits for another one.
+async fn hold_attempt(
+    conn: &mut PgConnection,
+    scope: Scope,
+    sent: &DealAttempt,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('customers.new_deal:' || $1::text || $2::text, 0))",
+    )
+    .bind(scope.workspace_id())
+    .bind(sent.attempt.action_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 #[async_trait]
 impl DealRepository for PostgresDealRepository {
     async fn find_by_id(&self, scope: Scope, id: Uuid) -> Result<Option<Deal>, UseCaseError> {
@@ -136,13 +211,23 @@ impl DealRepository for PostgresDealRepository {
         deals::find(&mut conn, scope, id).await
     }
 
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: &DealAttempt,
+    ) -> Result<Option<Deal>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        self.first_of(&mut conn, scope, attempt).await
+    }
+
     async fn insert(
         &self,
         scope: Scope,
         card: &NewCard,
         author_id: Uuid,
+        attempt: Option<&DealAttempt>,
         events: &[OutboxEvent],
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<Option<Deal>, UseCaseError> {
         let NewCard {
             contact,
             origin,
@@ -151,6 +236,12 @@ impl DealRepository for PostgresDealRepository {
             linked,
         } = card;
         let mut tx = membership::begin(&self.pool, scope, &[]).await?;
+        if let Some(attempt) = attempt {
+            hold_attempt(&mut tx, scope, attempt).await?;
+            if let Some(first) = self.first_of(&mut tx, scope, attempt).await? {
+                return Ok(Some(first));
+            }
+        }
         if let Some(contact) = contact {
             contacts::insert(&mut tx, &self.encryption, contact, *origin).await?;
         }
@@ -168,13 +259,16 @@ impl DealRepository for PostgresDealRepository {
             clock::now(),
         )
         .await?;
+        if let Some(attempt) = attempt {
+            self.keep_attempt(&mut tx, deal, attempt).await?;
+        }
         self.hold_linked(&mut tx, scope, *linked).await?;
         leads::insert(&mut tx, lead).await?;
         for event in events {
             outbox::publish(&mut tx, event).await?;
         }
         tx.commit().await?;
-        Ok(())
+        Ok(None)
     }
 
     async fn update(

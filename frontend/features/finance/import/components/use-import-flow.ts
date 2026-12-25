@@ -6,7 +6,7 @@ import { z } from "zod";
 import { failureText } from "@/components/shared/failure-text";
 import { submitFailed } from "@/components/shared/messages";
 import { ApiError } from "@/lib/api/client";
-import type { Book } from "../../shared/api/use-books";
+import { financeKey, type Book } from "../../shared/api/use-books";
 import { useCatalog, type Category } from "../../shared/api/use-catalog";
 import {
   confirmStatement,
@@ -14,17 +14,23 @@ import {
   type ColumnsQuery,
   type StatementColumns,
   type StatementImport,
+  type StatementLine,
 } from "../api/imports";
-import { changedNumbers, counted, noChoices, type Choices, type ImportRow } from "../lines";
+import { changedNumbers, commissionOf, counted, doneText, noChoices, withTicks, type Choices, type ImportRow } from "../lines";
 import { suggestedColumns, type ColumnValues } from "../schemas/import";
 
 type Sent = { file: File; account: string; table?: StatementColumns };
-export type Picked = { filter: "sem-categoria" | "mudaram"; label: string; numbers: ReadonlySet<number> };
+export type Picked = { filter: "sem-categoria" | "mesma-comissao" | "mudaram"; label: string; numbers: ReadonlySet<number>; isRefused?: boolean };
 export type ImportResult = {
   id: string;
   account: string;
   steps: number;
   entries: number;
+  settled: number;
+  // What each settled commission was planned for: the date in the book is now the one of the statement.
+  planned: { description: string; date: string }[];
+  // The installments that took another amount: going back to Aguardando does not bring the expected one back.
+  otherAmounts: { entry_id: string; description: string; expected_amount: number; amount: number }[];
   newestOn: string;
   alreadyImported: number;
   withError: number;
@@ -69,6 +75,8 @@ export function useImportFlow(book: Book) {
   const [state, setState] = useState(start);
   const shown = useRef<string>(null);
   const sending = useRef(new Set<string>());
+  // Sent before without an answer. The next answer may be of that first request, with other choices.
+  const unanswered = useRef(new Set<string>());
 
   const id = z.guid().safeParse(address.importacao).success ? address.importacao : null;
   const { sent, result } = state;
@@ -115,6 +123,7 @@ export function useImportFlow(book: Book) {
 
   const settle = async (preview: StatementImport, rows: ImportRow[], failure: unknown) => {
     const query = importQuery(book.id, preview.id);
+    if (!(failure instanceof ApiError) || failure.status >= 500) unanswered.current.add(preview.id);
     if (shown.current !== preview.id) {
       toast.error(failureAway(failure));
       return client.invalidateQueries({ queryKey: query.queryKey });
@@ -139,20 +148,33 @@ export function useImportFlow(book: Book) {
         }));
       }
     }
-    if (failure.status !== 409) return change({ failure: failureText(failure) });
+    // Which one changed is not said: all are chosen again. Out, and not back to how they came: a new line would go in as
+    // money that is already in the book.
+    const isChanged = failure.detail?.code === "commission_changed";
+    const refusedLine = /^lines\[(\d+)\]\.settles_with_other_amount$/.exec(failure.detail?.field ?? "")?.[1];
+    const again = rows.filter((row, index) => row.other && (isChanged || index === Number(refusedLine)));
+    if (again.length > 0) {
+      setState((last) => ({ ...last, choices: { ...last.choices, ...withTicks(last.choices, again, false) } }));
+      void client.invalidateQueries({ queryKey: [...financeKey(book.id), "entries"] });
+    }
+    if (failure.status !== 409 && again.length === 0) return change({ failure: failureText(failure) });
+    // The person sent them ticked: lines that went in meanwhile must not untick the others around them.
+    const kept = rows.filter(({ settles }) => !settles);
+    setState((last) => ({ ...last, choices: { ...last.choices, ...withTicks(last.choices, kept, true) } }));
     try {
       const { lines } = await client.fetchQuery({ ...query, staleTime: 0 });
       if (shown.current !== preview.id) return;
-      const numbers = changedNumbers(preview.lines, lines);
+      const changed = changedNumbers(preview.lines, lines);
+      const numbers = new Set([...changed, ...again.map(({ line }) => line.number)]);
       change({
-        changed: situationsChanged(numbers.length),
-        picked: numbers.length > 0 ? { filter: "mudaram", label: "Mudaram", numbers: new Set(numbers) } : undefined,
+        changed: again.length > 0 ? failure.detail?.message : situationsChanged(changed.length),
+        picked: numbers.size > 0 ? { filter: "mudaram", label: "Mudaram", numbers, isRefused: again.length > 0 } : undefined,
       });
-      show(numbers.length > 0 ? "mudaram" : null);
+      show(numbers.size > 0 ? "mudaram" : null);
     } catch (reading) {
       if (shown.current !== preview.id) return;
       if (reading instanceof ApiError && reading.status === 404) drop(expired);
-      else change({ failure: failure.detail?.code === "refused" ? failure.detail.message : situationsChanged(0) });
+      else change({ failure: again.length > 0 || failure.detail?.code === "refused" ? failure.detail?.message : situationsChanged(0) });
     }
   };
 
@@ -166,11 +188,16 @@ export function useImportFlow(book: Book) {
       changed: undefined,
     }));
     try {
-      const { entries, newest_on } = await confirmStatement(
+      const { entries, settled_entries: settled, newest_on, other_amounts: otherAmounts } = await confirmStatement(
         book.id,
         preview.id,
-        rows.map(({ line: { number, situation }, category }) => ({ number, situation, category })),
+        rows.map(({ line: { number, situation, similar }, settles, other, category }) => {
+          if (other) return { number, situation, settles_with_other_amount: { entry_id: other.id, expected_amount: other.amount } };
+          return settles ? { number, situation, settles_entry_id: similar?.id } : { number, situation, category };
+        }),
       );
+      const commissions = rows.flatMap((row) => commissionOf(row) ?? []);
+      const isSettled = ({ similar }: StatementLine) => commissions.some(({ id }) => id === similar?.id);
       const count = (situation: string) => preview.lines.filter((line) => line.situation === situation).length;
       const [alreadyImported, withError] = [count("already_imported"), count("error")];
       const groups = categories.filter(({ id }) => rows.some(({ category }) => category === id)).map(({ group }) => group);
@@ -189,19 +216,22 @@ export function useImportFlow(book: Book) {
             account: preview.account.name,
             steps: preview.format === "csv" ? 4 : 3,
             entries,
+            settled,
+            planned: unanswered.current.has(preview.id) ? [] : commissions,
+            otherAmounts,
             newestOn: newest_on,
             alreadyImported,
             withError,
-            notSelected: Math.max(0, preview.lines.length - entries - alreadyImported - withError),
+            notSelected: Math.max(0, preview.lines.length - entries - settled - alreadyImported - withError),
             awaited: preview.lines
-              .filter(({ number }) => !rows.some(({ line }) => line.number === number))
+              .filter((line) => !isSettled(line) && !rows.some((row) => row.line.number === line.number))
               .flatMap(({ similar }) => (similar?.kind === "awaited_commission" ? [similar.date] : [])),
             betweenBooks: book.kind === "business" && groups.some((group) => group === "contribution" || group === "withdrawal"),
           },
         }),
       }));
       if (stillShown) openPreview(null, "replace");
-      else toast.success(`${counted(entries, "lançamento importado", "lançamentos importados")} em ${preview.account.name}.`);
+      else toast.success(`${doneText(entries, settled)} em ${preview.account.name}.`);
       client.removeQueries({ queryKey: importQuery(book.id, preview.id).queryKey });
       void client.invalidateQueries({ queryKey: ["finance"] });
     } catch (failure) {
@@ -217,6 +247,8 @@ export function useImportFlow(book: Book) {
     id,
     step,
     choices,
+    // By its address, and not by a file sent now: what was chosen in it before is lost.
+    isReopened: id !== null && state.preview?.id !== id,
     dirty: step !== "result" && !state.confirming.includes(id ?? "") && state.choices.ticks.size + state.choices.categories.size > 0,
     filter: address.situacao,
     page: /^[1-9]\d{0,3}$/.test(address.pagina ?? "") ? Number(address.pagina) : 1,

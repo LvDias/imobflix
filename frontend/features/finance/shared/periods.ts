@@ -40,6 +40,14 @@ export function movePeriod(period: Period, step: 1 | -1): Period {
   return { ...period, year: Math.floor(index / 12), month: (index % 12) + 1 };
 }
 
+// Where else to look when a search finds nothing. January is alone in its year, so the last one comes too.
+export function widerPeriods(period: Period): Period[] {
+  const year = { ...period, wholeYear: true };
+  const last = { ...year, year: period.year - 1 };
+  const wider = period.wholeYear ? [last] : period.month === 1 ? [year, last] : [year];
+  return wider.filter(({ year }) => year >= firstYear);
+}
+
 export function periodLabel({ year, month, wholeYear }: Period) {
   return wholeYear ? String(year) : `${monthName(month)} de ${year}`;
 }

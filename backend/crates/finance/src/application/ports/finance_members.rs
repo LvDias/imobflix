@@ -10,6 +10,8 @@ pub struct FinanceMember {
     pub user_id: Uuid,
     pub name: String,
     pub is_owner: bool,
+    /// Closed their own account. Still listed, so that saving a book does not take it from them.
+    pub is_person_removed: bool,
 }
 
 impl fmt::Debug for FinanceMember {

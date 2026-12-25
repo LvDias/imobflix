@@ -1,0 +1,157 @@
+use std::io;
+use std::sync::LazyLock;
+
+use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
+use tracing::Dispatch;
+use tracing::instrument::WithSubscriber;
+use tracing::subscriber::NoSubscriber;
+use tracing_subscriber::fmt::format::FmtSpan;
+
+use super::*;
+
+/// With only one subscriber, `tracing` remembers for all threads what the first of them wanted.
+static SECOND_DISPATCH: LazyLock<Dispatch> = LazyLock::new(|| Dispatch::new(NoSubscriber::new()));
+
+#[derive(Clone, Default)]
+struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for LogBuffer {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// What production writes, and one line more at the end of each request.
+async fn logs_of<T>(work: impl Future<Output = T>) -> (T, String) {
+    LazyLock::force(&SECOND_DISPATCH);
+    let buffer = LogBuffer::default();
+    let writer = buffer.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_span_events(FmtSpan::CLOSE)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let output = work.with_subscriber(subscriber).await;
+    let logs = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+    (output, logs)
+}
+
+/// With the database closed, whatever reaches it fails and is logged.
+#[sqlx::test(migrations = false)]
+async fn a_line_of_a_request_has_its_route_and_nothing_that_was_sent(pool: PgPool) {
+    let router = bare_router(
+        pool.clone(),
+        Arc::new(InMemoryEmailGateway::default()),
+        Arc::new(InMemoryWhatsAppGateway::default()),
+    );
+    pool.close().await;
+    // The key of a form, the link of an invitation or of a recovery, a code, a password.
+    let secret = Uuid::now_v7().to_string();
+    let body = json!({
+        "token": format!("{secret}.{secret}"), "code": secret, "password": secret,
+        "email": format!("{secret}@example.com"), "name": secret,
+    });
+    let ask = async |method: &str, path: &str| {
+        let request = Request::builder()
+            .method(method)
+            .uri(format!("{path}?search={secret}&token={secret}"))
+            .header("content-type", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .header("origin", format!("https://{secret}.example.com"))
+            .header("cookie", format!("session={secret}; invitation={secret}"))
+            .extension(ConnectInfo(SocketAddr::from(([192, 0, 2, 1], 443))))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let (answer, logs) = logs_of(router.clone().oneshot(request)).await;
+        assert!(!logs.contains(&secret), "{method} {path}: {logs}");
+        (answer.unwrap().status(), logs)
+    };
+
+    let api = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    for (path, methods) in api["paths"].as_object().unwrap() {
+        let sent: String = path
+            .split('/')
+            .skip(1)
+            .map(|part| match part.starts_with('{') {
+                true => format!("/{secret}"),
+                false => format!("/{part}"),
+            })
+            .collect();
+        for method in methods.as_object().unwrap().keys() {
+            let (status, logs) = ask(&method.to_uppercase(), &sent).await;
+            // A route of a key that is off is documented and does not exist.
+            let is_off = status == StatusCode::NOT_FOUND && logs.contains(r#"route="unknown""#);
+            let route = format!("route=\"{path}\"");
+            assert!(is_off || logs.contains(&route), "{method} {path}: {logs}");
+        }
+    }
+
+    for (path, route) in [
+        (
+            format!("/api/public/lead-forms/{secret}/leads"),
+            "/api/public/lead-forms/{key}/leads",
+        ),
+        ("/api/password-resets".into(), "/api/password-resets"),
+    ] {
+        let (status, logs) = ask("POST", &path).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{path}: {logs}");
+        let failed = logs.lines().find(|line| line.contains("request failed"));
+        let failed = failed.unwrap_or_default();
+        assert!(failed.contains("method=POST"), "{logs}");
+        assert!(failed.contains(&format!("route=\"{route}\"")), "{logs}");
+    }
+    for path in [format!("/{secret}"), format!("/api/{secret}/{secret}")] {
+        let (_, logs) = ask("GET", &path).await;
+        assert!(logs.contains(r#"route="unknown""#), "{logs}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPool) {
+    const PERSON: &str = "Lia Inventada, lia@example.com";
+    migrate(&pool).await.unwrap();
+    // A text where each consumer expects an id: the reader of the JSON would repeat it.
+    let payload = json!({
+        "actor_id": PERSON, "deal_id": PERSON, "closing_id": PERSON, "member_id": PERSON,
+        "property_id": PERSON, "kind": PERSON, "name": PERSON,
+    });
+    let types = [
+        AUDIT_RECORDED,
+        DEAL_CLOSED,
+        DEAL_REOPENED,
+        PROPERTY_CAPTOR_TOLD,
+    ];
+    let mut conn = pool.acquire().await.unwrap();
+    for event_type in types {
+        let event = OutboxEvent::new(Uuid::now_v7(), event_type, payload.clone());
+        outbox::publish(&mut conn, &event).await.unwrap();
+    }
+    drop(conn);
+    let consumers = dispatcher::Consumers::new(&pool);
+
+    let mut logs = String::new();
+    for _ in 0..outbox::MAX_ATTEMPTS {
+        sqlx::query("UPDATE kernel.outbox SET next_attempt_at = now()")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (delivered, more) = logs_of(dispatcher::dispatch_once(&pool, &consumers)).await;
+        assert_eq!(delivered.unwrap(), 0);
+        logs += &more;
+    }
+
+    for line in ["outbox delivery failed", "outbox event gave up"] {
+        for event_type in types {
+            let cause = format!("invalid {event_type} payload");
+            let says = |text: &str| text.contains(line) && text.contains(&cause);
+            assert!(logs.lines().any(says), "{line} {event_type}: {logs}");
+        }
+    }
+    assert!(!logs.contains("Lia") && !logs.contains("lia@"), "{logs}");
+}

@@ -4821,7 +4821,11 @@ export interface components {
             /** Format: int64 */
             all: number;
             /** Format: int64 */
+            fee_to_receive: number;
+            /** Format: int64 */
             late: number;
+            /** Format: int64 */
+            to_check: number;
             /** Format: int64 */
             to_transfer: number;
         };
@@ -4840,7 +4844,7 @@ export interface components {
             data: components["schemas"]["AccountRentalMonthDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. counts: how many months each filter has. last_due_month is the last one that has months */
+        /** @description to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. fee_to_receive_cents is the fee already earned and not received, only where the tenant pays the landlord, and null when no rental is like that; part of it may be of a late month, so it is never added to late_cents. Of a month with is_to_check, to_receive_cents and late_cents count only what is missing by the contract. counts: how many months each filter has. last_due_month is the last one that has months */
         AccountRentalMonthSummaryDto: {
             /** Format: int64 */
             advanced_cents: number;
@@ -4849,6 +4853,8 @@ export interface components {
             due_month: string;
             /** Format: int64 */
             excess_cents: number;
+            /** Format: int64 */
+            fee_to_receive_cents: number | null;
             /** @example 2027-03 */
             last_due_month: string;
             /** Format: int64 */
@@ -5696,11 +5702,14 @@ export interface components {
         ChooseAssistantPersonalBooksBody: {
             enabled: boolean;
         };
-        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out */
+        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id */
         ChosenLineBody: {
             /** Format: uuid */
             category?: string | null;
             number: number;
+            /** Format: uuid */
+            settles_entry_id?: string | null;
+            settles_with_other_amount?: components["schemas"]["SeenInstallmentBody"] | null;
             situation: components["schemas"]["LineSituationDto"];
         };
         /** @enum {string} */
@@ -5877,11 +5886,13 @@ export interface components {
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
-        /** @description entries is how many were created, and newest_on the date of the newest one */
+        /** @description entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
         ConfirmedStatementDto: {
             entries: number;
             /** Format: date */
             newest_on: string;
+            other_amounts: components["schemas"]["OtherAmountDto"][];
+            settled_entries: number;
         };
         ConfirmedStatementResponse: {
             data: components["schemas"]["ConfirmedStatementDto"];
@@ -6220,8 +6231,10 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
-        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force */
+        /** @description Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force. action_id is made by the client once per form and content, and repeated until an answer arrives: a repetition by the same person answers the first deal and registers nothing, not even the customer, and 404 when it was removed meanwhile. The same code with another content is 409 refused, and the code of somebody else of the workspace is 404. Without it, every request registers another deal */
         CreateDealBody: {
+            /** Format: uuid */
+            action_id?: string | null;
             /** Format: uuid */
             contact_id?: string | null;
             /** Format: uuid */
@@ -8484,6 +8497,16 @@ export interface components {
              */
             version: number;
         };
+        /** @description An installment settled with another amount, in cents. If it goes back to Aguardando, the expected amount does not come back by itself */
+        OtherAmountDto: {
+            /** Format: int64 */
+            amount: number;
+            description: string;
+            /** Format: uuid */
+            entry_id: string;
+            /** Format: int64 */
+            expected_amount: number;
+        };
         OtherDealDto: {
             /** Format: uuid */
             id: string;
@@ -9677,7 +9700,7 @@ export interface components {
             /** Format: int64 */
             transferred_cents: number;
         };
-        /** @description month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet */
+        /** @description month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. late_cents is what this month puts in the late_cents of the summary, and 0 until it is late: with the receiver landlord only the fee not received yet, and while is_to_check only what the contract still asks. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet. is_to_check: the rental ended and the contract asks less than the amounts of this month, until somebody uses the ones of the contract or changes them; it is then late only while something is missing also by the contract, and the other amounts here are still the ones of the month */
         PropertyRentalMonthDto: {
             /** Format: int64 */
             advanced_cents: number;
@@ -9689,6 +9712,9 @@ export interface components {
             excess_cents: number;
             /** Format: int64 */
             fee_to_receive_cents: number;
+            is_to_check: boolean;
+            /** Format: int64 */
+            late_cents: number;
             /** Format: int64 */
             missing_cents: number;
             /** @example 2027-01 */
@@ -10716,6 +10742,13 @@ export interface components {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /** @description expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line */
+        SeenInstallmentBody: {
+            /** Format: uuid */
+            entry_id: string;
+            /** Format: int64 */
+            expected_amount: number;
+        };
         ServiceAreaBody: {
             cities?: string[];
             neighborhoods?: string[];
@@ -10863,7 +10896,7 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
-        /** @description awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
+        /** @description awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
@@ -15117,7 +15150,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge */
+            /** @description The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge. Or the deal of an earlier request with the same action_id, as it is now */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -15137,6 +15170,24 @@ export interface operations {
             };
             /** @description No permission or no workspace yet */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The deal of this action_id was removed, came from somebody else or is no longer seen */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The action_id already registered a deal with another content */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21854,6 +21905,7 @@ export interface operations {
                 account?: string;
                 card?: string;
                 commission?: string;
+                awaited_in?: string;
                 text?: string;
             };
             header?: never;
@@ -21864,7 +21916,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Newest first. group takes several, separated by commas; status=counted is settled and pending; year alone is the whole year and neither is every date; text looks at the description and the note */
+            /** @description Newest first. group takes several, separated by commas; status=counted is settled and pending; year alone is the whole year and neither is every date; text looks at the description and the note; awaited_in is an account, and gives the installments of a commission still pending that a line of its statement may be, of that account or of none, without the ones linked to a transfer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -23397,7 +23449,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every chosen line is now a settled entry and the preview is gone. Repeating it creates nothing and gives the same answer */
+            /** @description Every chosen line is now a settled entry, new or an awaited commission, and the preview is gone. Repeating it changes nothing and gives the same answer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -23433,7 +23485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved: read the preview again. refused: lines changed their situation. conflict: the book changed during the confirmation */
+            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23442,7 +23494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen */
+            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29008,7 +29060,7 @@ export interface operations {
             query?: {
                 /** @description The month in which they are due, as 2027-02. The current one without it. */
                 due_month?: string;
-                filter?: "all" | "late" | "to_transfer";
+                filter?: "all" | "late" | "to_transfer" | "fee_to_receive" | "to_check";
                 page?: number;
                 per_page?: number;
             };

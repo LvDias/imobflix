@@ -20,11 +20,14 @@ export function FollowUpItem({
   headingRef,
   handOver = false,
   reach = false,
+  removable = true,
 }: {
   followUp: FollowUp;
   handOver?: boolean;
   // Where the customer is not on the page, to write and to call from here.
   reach?: boolean;
+  // Not where the list is only the work of the day.
+  removable?: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
   const reader = useCurrentMember();
@@ -126,18 +129,20 @@ export function FollowUpItem({
         >
           Editar
         </Button>
-        <ConfirmDialog
-          trigger={
-            <Button variant="outline" type="button" className="h-11 md:h-9" aria-label={`Remover: ${action}`}>
-              Remover
-            </Button>
-          }
-          title="Remover este follow-up?"
-          description="Não dá para desfazer."
-          confirmLabel="Remover"
-          onConfirm={() => void confirmRemoval()}
-          headingRef={landingRef}
-        />
+        {removable && (
+          <ConfirmDialog
+            trigger={
+              <Button variant="outline" type="button" className="h-11 md:h-9" aria-label={`Remover: ${action}`}>
+                Remover
+              </Button>
+            }
+            title="Remover este follow-up?"
+            description="Não dá para desfazer."
+            confirmLabel="Remover"
+            onConfirm={() => void confirmRemoval()}
+            headingRef={landingRef}
+          />
+        )}
       </div>
     </li>
   );

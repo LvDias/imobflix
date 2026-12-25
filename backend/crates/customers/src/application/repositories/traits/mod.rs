@@ -45,8 +45,8 @@ pub use contact_repository::{
     ContactTerm, LabelTag, MATCH_LIMIT, OpenOwnershipRequest, RefusalDetail, RepeatedContact,
 };
 pub use deal_repository::{
-    DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard, PropertyCopied,
-    RequestsToErase,
+    DealAttempt, DealEdit, DealOutcome, DealRepository, DevelopmentCopied, LinkCopied, NewCard,
+    PropertyCopied, RequestsToErase,
 };
 pub use departure_notice_repository::{DepartureNoticeRepository, Untold};
 pub use departure_package_repository::{

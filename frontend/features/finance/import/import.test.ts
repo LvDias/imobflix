@@ -20,12 +20,22 @@ describe("lines", () => {
     const lines = [
       line(1),
       line(2, { situation: "similar" }),
-      line(3, { situation: "already_imported" }),
+      line(3, { situation: "already_imported", date: "2026-12-01" }),
       line(4, { situation: "error", amount: null, direction: null }),
     ];
     expect(rowsOf(lines, noChoices, catalog).map(({ ticked }) => ticked)).toEqual([true, false, false, false]);
     const all = withTicks(noChoices, rowsOf(lines, noChoices, catalog), true);
     expect(rowsOf(lines, all, catalog).map(({ ticked }) => ticked)).toEqual([true, true, false, false]);
+  });
+
+  test("among the days that went in before, both included, a new line starts out", () => {
+    const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
+    const days = ["2026-12-04", "2026-12-05", "2026-12-10", "2026-12-15", "2026-12-16"];
+    // Not in the order of the days: a bank may put the newest first.
+    const lines = [before(11, "2026-12-15"), ...days.map((date, index) => line(index + 1, { date })), before(12, "2026-12-05")];
+    const news = rowsOf(lines, noChoices, catalog).filter(({ selectable }) => selectable);
+    expect(news.map(({ held }) => held)).toEqual([false, true, true, true, false]);
+    expect(news.map(({ ticked }) => ticked)).toEqual([true, false, false, false, true]);
   });
 
   test("a tick is forgotten when the situation of its line changes", () => {

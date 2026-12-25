@@ -12,6 +12,10 @@ pub enum MonthPick {
     /// Of every month, as the next ones: an old delay would be hidden otherwise.
     Late,
     ToTransfer,
+    /// Earned in the months that the tenant pays to the landlord, and not received yet.
+    FeeToReceive,
+    /// Of a rental that ended, with more kept than the contract asks by now.
+    ToCheck,
     /// Only of rentals that the person still manages.
     LateNotice,
     /// From the day of the transfer on, and never without one in the contract.
@@ -26,6 +30,8 @@ impl MonthPick {
             Self::DueIn(month) => RentalMonth::of(sheet.due_on) == month,
             Self::Late => sheet.is_late(today),
             Self::ToTransfer => sheet.account.balance().to_transfer_cents > 0,
+            Self::FeeToReceive => sheet.account.balance().fee_to_receive_cents > 0,
+            Self::ToCheck => sheet.is_to_check(),
             Self::LateNotice => is_managed && sheet.is_late(today),
             Self::TransferNotice => {
                 let transfer_on = sheet
@@ -49,9 +55,13 @@ pub struct MonthSums {
     pub to_transfer_cents: Option<i64>,
     pub advanced_cents: i64,
     pub excess_cents: i64,
+    /// Only what was already earned. None when no month is paid to the landlord.
+    pub fee_to_receive_cents: Option<i64>,
     pub due_count: i64,
     pub late_count: i64,
     pub to_transfer_count: i64,
+    pub fee_to_receive_count: i64,
+    pub to_check_count: i64,
 }
 
 impl MonthSums {
@@ -67,9 +77,12 @@ impl MonthSums {
             to_transfer_cents: None,
             advanced_cents: 0,
             excess_cents: 0,
+            fee_to_receive_cents: None,
             due_count: 0,
             late_count: 0,
             to_transfer_count: 0,
+            fee_to_receive_count: 0,
+            to_check_count: 0,
         };
         for sheet in sheets {
             let (due_in, balance) = (RentalMonth::of(sheet.due_on), sheet.account.balance());
@@ -78,16 +91,22 @@ impl MonthSums {
                 sums.due_count += 1;
                 sums.to_receive_cents += sheet.to_receive_cents();
             }
-            if sheet.is_late(today) {
-                sums.late_count += 1;
-                sums.late_cents += sheet.to_receive_cents();
-            }
-            if sheet.account.rent_receiver == RentReceiver::Broker {
-                let before = sums.to_transfer_cents.unwrap_or(0);
-                sums.to_transfer_cents = Some(before + balance.to_transfer_cents);
-                sums.to_transfer_count += i64::from(balance.to_transfer_cents > 0);
-                sums.advanced_cents += balance.advanced_cents;
-                sums.excess_cents += balance.excess_cents;
+            sums.late_count += i64::from(sheet.is_late(today));
+            sums.late_cents += sheet.late_cents(today);
+            sums.to_check_count += i64::from(sheet.is_to_check());
+            match sheet.account.rent_receiver {
+                RentReceiver::Broker => {
+                    let before = sums.to_transfer_cents.unwrap_or(0);
+                    sums.to_transfer_cents = Some(before + balance.to_transfer_cents);
+                    sums.to_transfer_count += i64::from(balance.to_transfer_cents > 0);
+                    sums.advanced_cents += balance.advanced_cents;
+                    sums.excess_cents += balance.excess_cents;
+                }
+                RentReceiver::Landlord => {
+                    let before = sums.fee_to_receive_cents.unwrap_or(0);
+                    sums.fee_to_receive_cents = Some(before + balance.fee_to_receive_cents);
+                    sums.fee_to_receive_count += i64::from(balance.fee_to_receive_cents > 0);
+                }
             }
         }
         sums
@@ -96,12 +115,20 @@ impl MonthSums {
 
 impl MonthSheet {
     pub fn is_late(&self, today: Date) -> bool {
-        self.account.situation(self.due_on, today) == MonthSituation::Late
+        self.situation(today) == MonthSituation::Late
+    }
+
+    /// What this month puts in the sum of the late ones, and 0 while it is not late.
+    pub fn late_cents(&self, today: Date) -> i64 {
+        match self.is_late(today) {
+            true => self.to_receive_cents(),
+            false => 0,
+        }
     }
 
     /// Only the fee when the tenant pays the landlord: the rent never reaches the broker.
     fn to_receive_cents(&self) -> i64 {
-        let account = &self.account;
+        let account = self.surely_owed();
         match account.rent_receiver {
             RentReceiver::Broker => account.balance().missing_cents,
             RentReceiver::Landlord if account.is_dismissed => 0,

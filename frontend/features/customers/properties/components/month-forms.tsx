@@ -34,7 +34,7 @@ import {
   type RecordValues,
 } from "../schemas/month-forms";
 import { ConfirmTick } from "./confirm-tick";
-import { monthText, reais, reasonTexts } from "./month-texts";
+import { contractTexts, monthText, owed, reais, reasonTexts } from "./month-texts";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
 const unconfirmed = "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.";
@@ -151,7 +151,9 @@ function missingText(kind: RecordKind, month: MonthDetail, values: Pick<RecordVa
   }
   switch (kind) {
     case "receipt":
-      return missing > 0 ? `Faltam ${reais(missing)}` : "O aluguel deste mês está pago. Registre só a multa e os juros.";
+      if (owed(month) > 0) return `Faltam ${reais(owed(month))}`;
+      if (missing > 0) return contractTexts(month)[0] ?? `Valor do mês: ${reais(month.total)}`;
+      return "O aluguel deste mês está pago. Registre só a multa e os juros.";
     case "return":
       return `Pago a mais: ${reais(paidInExcess)}`;
     case "fee":
@@ -162,10 +164,10 @@ function missingText(kind: RecordKind, month: MonthDetail, values: Pick<RecordVa
 }
 
 function proposedAmount(kind: RecordKind, month: MonthDetail, values: Pick<RecordValues, "feeKind" | "reason">) {
-  const { brokerage, feeToReceive, missing, paidInExcess, toTransfer } = month;
+  const { brokerage, feeToReceive, paidInExcess, toTransfer } = month;
   if (isBrokerage(kind, values)) return proposal((kind === "deduction" ? brokerage?.fits : brokerage?.missing) ?? 0);
   const amounts: Record<RecordKind, number> = {
-    receipt: missing,
+    receipt: owed(month),
     transfer: toTransfer,
     deduction: 0,
     return: paidInExcess,
@@ -180,6 +182,14 @@ function billsText({ actions, amounts, deducted }: MonthDetail) {
   const bills = [amounts.condominium && "condomínio", amounts.propertyTax && "IPTU"].filter(Boolean);
   if (bills.length === 0) return undefined;
   return `Este mês inclui ${bills.join(" e ")}. Se foi você quem pagou, registre o desconto antes do repasse.`;
+}
+
+// The same money may already be in Financeiro. One text at a time.
+function countedText(kind: RecordKind, values: Pick<RecordValues, "feeKind" | "reason">) {
+  if (isBrokerage(kind, values)) {
+    return "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo no Financeiro.";
+  }
+  return kind === "fee" ? "No Financeiro, lance este valor só se ele não veio pelo extrato." : undefined;
 }
 
 const missesBrokerage = ({ brokerage }: MonthDetail) => Boolean(brokerage && brokerage.missing > 0);
@@ -229,6 +239,8 @@ export function MonthRecordForm({
   const paysOwner = kind === "transfer" || kind === "deduction";
   const billsId = useId();
   const bills = kind === "transfer" ? billsText(month) : undefined;
+  const countedId = useId();
+  const counted = countedText(kind, { feeKind, reason });
 
   // It was given for the amount, the day and the person that were on the screen.
   function clearTick() {
@@ -348,6 +360,11 @@ export function MonthRecordForm({
           )}
         />
       )}
+      {counted && (
+        <p id={countedId} className="text-sm">
+          {counted}
+        </p>
+      )}
       {!onlyCharges && (
         <FormField
           label="Valor"
@@ -357,7 +374,7 @@ export function MonthRecordForm({
           {(field) => (
             <MoneyField
               {...field}
-              aria-describedby={`${field["aria-describedby"]} ${missingId}${bills ? ` ${billsId}` : ""}`}
+              aria-describedby={[field["aria-describedby"], missingId, bills && billsId, counted && countedId].filter(Boolean).join(" ")}
               {...register("amount", { onChange: clearTick })}
               onFocus={selectAll}
             />
@@ -626,7 +643,7 @@ export function RentalControlForm({
         <p className="text-sm">
           {start.way === "account"
             ? "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação."
-            : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá."}
+            : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato."}
         </p>
       )}
     </PropertyForm>

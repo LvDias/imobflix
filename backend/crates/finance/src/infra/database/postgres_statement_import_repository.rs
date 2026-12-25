@@ -354,7 +354,7 @@ impl StatementImportRepository for PostgresStatementImportRepository {
     ) -> Result<Vec<Uuid>, UseCaseError> {
         let (statement, batch) = (confirmation.statement, confirmation.batch);
         let mut tx = self.pool.begin().await?;
-        let ids = batch.created_ids();
+        let ids = batch.saved_ids();
         if let Some(previous) = claim_action(&mut tx, confirmation.action, &ids).await? {
             return Ok(previous);
         }

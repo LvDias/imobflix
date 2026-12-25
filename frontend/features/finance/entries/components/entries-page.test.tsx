@@ -154,11 +154,50 @@ describe("list", () => {
       );
     }
     await userEvent.type(screen.getByRole("searchbox", { name: "Buscar" }), "x{Enter}");
-    expect(await screen.findByText("Nenhum lançamento com esses filtros")).toBeInTheDocument();
+    expect(await screen.findByText("Nada em dezembro de 2026")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Importar extrato" })).not.toBeInTheDocument();
     await press("Limpar filtros");
     expect(await screen.findByText("Nenhum lançamento em dezembro de 2026")).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveFocus();
+  });
+});
+
+describe("a search that finds nothing in the period", () => {
+  const offers = () => screen.queryAllByRole("button", { name: /^Buscar em/ }).map(({ textContent }) => textContent);
+  const inYear = (year: number) => `Buscar em todo o ano de ${year}`;
+
+  it("looks in the whole year with the same search, and then in the one before", async () => {
+    scene.entries = [];
+    openEntries("?livro=empresa&ano=2026&mes=12&busca=luz&pagina=2");
+    expect(await screen.findByText("Nada em dezembro de 2026")).toBeInTheDocument();
+    expect(screen.getByText("A busca olha só o período escolhido.")).toBeInTheDocument();
+    expect(offers()).toEqual([inYear(2026)]);
+    await press(inYear(2026));
+    await waitFor(() => expect(lastSearch()).toEqual({ year: "2026", page: "1", per_page: "20", text: "luz" }));
+    expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveValue("luz");
+    expect(screen.getByRole("heading", { name: "Lista de lançamentos" })).toHaveFocus();
+    expect(await screen.findByText("Nada em 2026")).toBeInTheDocument();
+    expect(offers()).toEqual([inYear(2025)]);
+  });
+
+  it("offers the year before too on 5 January", async () => {
+    vi.setSystemTime(new Date("2027-01-05T15:00:00Z"));
+    scene.entries = [];
+    openEntries("?livro=empresa&busca=luz&situacao=aguardando");
+    expect(await screen.findByText("Nada em janeiro de 2027 com esses filtros")).toBeInTheDocument();
+    expect(offers()).toEqual([inYear(2027), inYear(2026)]);
+    scene.entries = [entryOf("a")];
+    await press(inYear(2026));
+    expect(await screen.findByRole("button", { name: "Lançamento a" })).toBeInTheDocument();
+    expect(lastSearch()).toEqual({ year: "2026", page: "1", per_page: "20", text: "luz", status: "pending" });
+    expect(screen.getByText("1 lançamento.")).toBeInTheDocument();
+  });
+
+  it("offers no other year without a search", async () => {
+    scene.entries = [];
+    openEntries("?livro=empresa&ano=2026&mes=12&situacao=aguardando");
+    expect(await screen.findByText("Nenhum lançamento com esses filtros")).toBeInTheDocument();
+    expect(offers()).toEqual([]);
   });
 });
 

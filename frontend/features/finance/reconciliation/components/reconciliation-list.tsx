@@ -8,12 +8,14 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { Money } from "@/components/shared/money-text";
 import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
 import { bookLabel } from "../../shared/components/book-picker";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { currentPeriod } from "../../shared/periods";
 import { rowsPerPage, useReconciliation, type Reconciled, type Totals } from "../api/reconciliation";
 import { MissingSideForm } from "./missing-side-form";
 import { PairedRow } from "./paired-row";
@@ -27,11 +29,13 @@ export function ReconciliationList({
   personal,
   year,
   paired,
+  contentRef,
 }: {
   company: Book;
   personal: Book;
   year: number;
   paired: boolean;
+  contentRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const { pagina, setAddress, href } = useFinanceAddress();
   const page = /^[1-9]\d{0,5}$/.test(pagina ?? "") ? Number(pagina) : 1;
@@ -78,6 +82,20 @@ export function ReconciliationList({
                 icon={Scale}
                 title={`Nenhuma retirada ou aporte em ${year}`}
                 description="Quando a empresa tiver uma retirada ou um aporte neste ano, ele aparece aqui para você parear."
+                action={
+                  year === currentPeriod("year").year && (
+                    <Button
+                      variant="outline"
+                      className="h-11 md:h-9"
+                      onClick={() => {
+                        void setAddress({ ano: String(year - 1), pagina: null }, { history: "push" });
+                        contentRef.current?.focus();
+                      }}
+                    >
+                      Ver {year - 1}
+                    </Button>
+                  )
+                }
               />
             );
           }

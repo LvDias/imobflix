@@ -62,6 +62,10 @@ export function useReloadPeople() {
 export const isStale = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
+// The API says so itself: the e-mail did not go. Any other failure without a clear answer leaves the doubt.
+export const isEmailNotSent = (error: unknown) =>
+  error instanceof ApiError && error.detail?.code === "external_service_error";
+
 function usePeopleMutation<Variables, Data>(mutationFn: (variables: Variables) => Promise<Data>) {
   const reload = useReloadPeople();
   return useMutation({

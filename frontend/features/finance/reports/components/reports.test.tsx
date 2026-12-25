@@ -319,6 +319,30 @@ describe("income of the month", () => {
     expect(screen.queryByRole("link", { name: yearLink })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["2027-01-01T02:59:00Z", "", null],
+    ["2027-01-01T03:00:00Z", "", "2026"],
+    ["2027-01-05T15:00:00Z", "", "2026"],
+    ["2027-04-01T02:59:00Z", "", "2026"],
+    ["2027-04-01T03:00:00Z", "", null],
+    ["2027-01-05T15:00:00Z", "&ano=2026&mes=12", null],
+  ])("at %s, with '%s', leads to what was left waiting in %s", async (now, search, year) => {
+    vi.setSystemTime(new Date(now));
+    summary.year.statement = zeros;
+    open(<OverviewPage />, `?livro=empresa${search}`);
+    await screen.findByText(/^Ainda a receber em/, { selector: "dt" });
+    const link = screen.queryByRole("link", { name: /^Ver se ficou algo a receber ou a pagar/ });
+    if (!year) return expect(link).not.toBeInTheDocument();
+    expect(link).toHaveTextContent(`Ver se ficou algo a receber ou a pagar em ${year}`);
+    expect(params(link!)).toEqual({
+      pathname: "/financeiro/lancamentos",
+      livro: "empresa",
+      ano: year,
+      mes: "todos",
+      situacao: "aguardando",
+    });
+  });
+
   it("stays out of a book that never had an entry", async () => {
     summary = { ...summary, has_entries: false };
     open(<OverviewPage />);

@@ -304,6 +304,7 @@ impl Desk {
             account_id: None,
             card_id: None,
             commission_id: None,
+            awaited_in: None,
             text: None,
         };
         let use_case = ListEntriesUseCase::new(self.entries());

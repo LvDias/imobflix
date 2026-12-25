@@ -27,6 +27,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |
 | Conflict or stale version (`conflict`) | 409 |
 | The tab shows an account that is no longer the active one (`workspace_changed`): nothing was read or written | 409 |
+| Importing a statement with a commission that is no longer as the person saw it (`commission_changed`): nothing was saved, and the person chooses it again | 409 |
 | The state of the record does not allow it (`refused`): the message says why, in pt-BR and without personal data | 409 |
 | Saving a development with the name of another one in the same city (`same_name`): it comes in `error.development`, and the same request with `accepts_same_name` saves it | 409 |
 | Confirming a commission whose money may already be in the book (`similar_income`): the nearest income comes in `error.similar_income`, and the same request with its id in `similar_income_id` saves it | 409 |
@@ -51,6 +52,8 @@ Every 429 variant, and `server_busy`, takes `retry_after` (`time::Duration`) and
 
 Internal errors return 500 with a generic message; details go to `tracing`, never to the client, and never with personal data.
 
-Event consumers and repositories never put payload or column values into a `UseCaseError` message: those strings reach logs and `kernel.outbox.last_error`. Use the entity name or a fixed code.
+Event consumers and repositories never put payload or column values into a `UseCaseError` message: those strings reach logs and `kernel.outbox.last_error`. Use the entity name or a fixed code. An error of the database becomes one without the value that it refused or could not read (`From<sqlx::Error>`); of the storage, only the status and the code of its answer.
+
+Each line that a request writes has its method and the model of its route (`/api/contacts/{id}`), never the address: it may have an id, a search or the key of a form. A path that is no route is `unknown`. A task that a request starts keeps this with `.in_current_span()`.
 
 Audit `changes` are built with `shared_kernel::AuditChanges`: `value` for ordinary fields, `masked` for CPF, CNPJ, bank data and Pix keys, `changed` for other private profile fields. Passwords, codes, tokens and secrets are left out entirely.

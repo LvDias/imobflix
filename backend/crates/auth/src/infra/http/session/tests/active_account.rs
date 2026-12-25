@@ -55,6 +55,14 @@ async fn leave(pool: &PgPool, user_id: Uuid, workspace_id: Uuid) {
     .unwrap();
 }
 
+async fn remove_account(pool: &PgPool, workspace_id: Uuid) {
+    sqlx::query("UPDATE auth.workspaces SET deleted_at = now() WHERE id = $1")
+        .bind(workspace_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 async fn recorded(pool: &PgPool) -> Vec<Option<Uuid>> {
     sqlx::query_scalar("SELECT active_workspace_id FROM auth.sessions ORDER BY created_at, id")
         .fetch_all(pool)
@@ -237,6 +245,30 @@ async fn losing_the_active_account_never_moves_the_person_to_another(pool: PgPoo
     let refused = browser.get("/business").await;
     assert_eq!(code(&refused), (403, "workspace_required"));
     assert_eq!(code(&browser.switch(accounts.own).await).0, 404);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_removed_account_opens_for_none_of_its_members(pool: PgPool) {
+    let accounts = three_accounts(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    browser.switch(accounts.admin).await;
+    assert_eq!(browser.get("/business").await.status, 200);
+
+    remove_account(&pool, accounts.admin).await;
+    assert_eq!(code(&browser.get("/business").await), CHOICE);
+    assert_eq!(code(&browser.switch(accounts.admin).await).0, 404);
+    let me = browser.get("/me").await.body;
+    assert_eq!(me["data"]["workspace"], Value::Null);
+    let listed = me["data"]["workspaces"].as_array().unwrap();
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().all(|one| one["id"] != json!(accounts.admin)));
+
+    assert_eq!(browser.switch(accounts.own).await.status, 200);
+    assert_eq!(browser.get("/business").await.status, 200);
+    remove_account(&pool, accounts.broker).await;
+    remove_account(&pool, accounts.own).await;
+    let refused = browser.get("/business").await;
+    assert_eq!(code(&refused), (403, "workspace_required"));
 }
 
 #[sqlx::test(migrations = "./migrations")]

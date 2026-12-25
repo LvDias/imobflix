@@ -40,6 +40,7 @@ pub trait ContactDocumentRepository: Send + Sync {
 
     async fn record_reveal(&self, audit: OutboxEvent) -> Result<(), UseCaseError>;
 
+    /// Every account that may have a file, the ones erased whole included.
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError>;
 
     /// Who left an agency: an arrival that failed may leave a file in an account without any customer.

@@ -17,7 +17,7 @@ impl ChargeMailer for EmailChargeMailer {
     async fn send(&self, email: &ChargeNoticeEmail) -> Result<(), UseCaseError> {
         let (to, account): (String, String) = sqlx::query_as(
             "SELECT u.email, w.name FROM auth.users u, auth.workspaces w \
-             WHERE u.id = $1 AND w.id = $2",
+             WHERE u.id = $1 AND w.id = $2 AND u.deleted_at IS NULL",
         )
         .bind(email.user_id)
         .bind(email.workspace_id)

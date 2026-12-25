@@ -58,8 +58,8 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
 
   await test.step("the record says that the owner is missing, and leads there", async () => {
     const missing = page.getByText("Para registrar uma locação, adicione antes um proprietário ao imóvel.");
-    // In the header and in Locação.
-    await expect(missing).toHaveCount(2);
+    // Only in the header: Locação does not repeat it.
+    await expect(missing).toHaveCount(1);
     await button(page, "Ir para Proprietários").first().click();
     await expect(heading(page, "Proprietários", 2)).toBeFocused();
     await button(page, "Adicionar proprietário").click();

@@ -7,6 +7,7 @@ assistant.person_acceptances: accepted_at id member_id text_version workspace_id
 assistant.personal_book_choices: chosen_at enabled id member_id workspace_id
 assistant.spend_warnings: month warned_at
 audit.records: action actor_id changes channel entity entity_id event_id id occurred_at workspace_id
+auth.account_closures: asked_at erase_from erased_at form_ids id member_ids user_id withdrawn_at workspace_id
 auth.broker_profiles: agency bank_account bank_account_type bank_branch bank_details_version bank_name cities city complement contact_version created_at creci_card_key creci_card_workspace_id creci_number creci_state creci_status creci_type creci_version district document document_type experience full_name identification_version languages neighborhoods phones photo_key photo_workspace_id pix_key pix_key_type position presentation presentation_version professional_name service_area_version social_links specialties state street street_number updated_at user_id website zip_code
 auth.contact_changes: address address_normalized channel created_at session_id user_id
 auth.invitations: accepted_at created_at deleted_at email email_normalized expires_at id invited_by role token_hash updated_at workspace_id
@@ -43,7 +44,7 @@ customers.deal_assignees: deal_id position user_id workspace_id
 customers.deal_checklist_items: created_at deal_id deleted_at done id position text updated_at version workspace_id
 customers.deal_labels: deal_id label_id workspace_id
 customers.deal_parties: contact_id deal_id position role workspace_id
-customers.deals: closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id
+customers.deals: action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id
 customers.departure_commissions: amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id
 customers.departure_contacts: contact_id departure_id document_hash items_told_on left_at original_erased_at workspace_id
 customers.departure_contests: amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id
@@ -60,6 +61,7 @@ customers.departure_requests: answer answer_at_most answer_until answered_at blo
 customers.departure_settlements: contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id
 customers.departure_wait_emails: attempts day id next_attempt_at provider_worked sent_at user_id
 customers.departures: ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id
+customers.erased_accounts: workspace_id
 customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id
 customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id
 customers.erasure_requests: agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id items_since items_told_on question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id

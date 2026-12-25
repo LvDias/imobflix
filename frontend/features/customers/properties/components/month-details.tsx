@@ -21,13 +21,14 @@ import {
   dueText,
   isRecord,
   missingTexts,
+  owed,
   monthChangeText,
   monthText,
   monthTitle,
   reais,
   recordAmount,
   recordNoun,
-  situations,
+  statusOf,
 } from "./month-texts";
 
 type Heading = React.RefObject<HTMLElement | null>;
@@ -86,7 +87,7 @@ export function MonthLines({ month }: { month: MonthSummary }) {
   return (
     <>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-semibold">{monthTitle(month.month)}</span> <StatusBadge status={situations[month.situation]} />
+        <span className="font-semibold">{monthTitle(month.month)}</span> <StatusBadge status={statusOf(month)} />
       </span>{" "}
       <span className="block">{dueText(month)}</span>{" "}
       {missingTexts(month).map((text) => (
@@ -110,7 +111,10 @@ const sheetLabels: Record<Exclude<SheetAction, "receipt">, string> = {
 const order: Exclude<MonthAction, "useContract" | "removeRecord">[] = ["receipt", "transfer", "fee", "return", "deduction", "amounts", "dismissal", "undoDismissal"];
 
 // The next thing to do, and none when all is done.
-function nextAction({ actions, feeToReceive, missing, toTransfer }: MonthDetail) {
+function nextAction(month: MonthDetail) {
+  const { actions, byContract, feeToReceive, isToCheck, missing, total, toTransfer } = month;
+  // What was paid covers the contract: another receipt or a transfer now would be of an amount that nobody owes.
+  if (isToCheck && byContract && total - missing >= byContract.total && actions.includes("useContract")) return "useContract";
   if (missing > 0 && actions.includes("receipt")) return "receipt";
   if (toTransfer > 0 && actions.includes("transfer")) return "transfer";
   if (feeToReceive > 0 && actions.includes("fee")) return "fee";
@@ -299,6 +303,7 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
         {month.actions.includes("useContract") && (
           <ConfirmedWrite
             label="Usar este valor"
+            isNext={nextAction(month) === "useContract"}
             about={`em ${monthText(month.month)}`}
             pendingLabel="Salvando…"
             title={question}
@@ -317,7 +322,8 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
 }
 
 function MonthAmountsList({ month }: { month: MonthDetail }) {
-  const { amounts, parts, situation, way } = month;
+  const { amounts, isToCheck, parts, situation, way } = month;
+  const missing = owed(month);
   const isDirect = way === "direct";
   const isDismissed = situation === "dismissed";
   // Only what there is to say: a zero says nothing, but in what the month is worth.
@@ -339,7 +345,15 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
     ["Valor do mês", reais(month.total)],
     ["Vencimento", formatDay(month.dueOn)],
     [isDirect ? "Pago ao proprietário" : "Recebido", some(month.received)],
-    [isDirect ? "Falta pagar" : "Falta receber", some(month.missing)],
+    [
+      isDirect ? "Falta pagar" : "Falta receber",
+      missing > 0 && (
+        <>
+          {reais(missing)}
+          {isToCheck && <span className="block text-muted-foreground">Pelo contrato</span>}
+        </>
+      ),
+    ],
     ["Multa e juros", some(month.lateCharges)],
     [
       "Taxa de administração",

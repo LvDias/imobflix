@@ -13,7 +13,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { shownDate } from "../../shared/periods";
 import { discardCommission, resolveCommission, restoreCommission, type Commission } from "../api/commissions";
-import { closedOnText, dealName, receivedText, shownPercentage } from "../texts";
+import { cameDifferent, closedOnText, dealName, receivedText, shownPercentage } from "../texts";
 import type { ShowFrom } from "./review-sheet";
 import { useReviewStep } from "./use-review-step";
 
@@ -190,6 +190,11 @@ function Amounts({ commission }: { commission: Commission }) {
       <p className="text-base font-semibold md:text-sm">
         <Money cents={amount ?? fee} />
       </p>
+      {(status === "confirmed" || status === "resolved") && cameDifferent(commission) && (
+        <p>
+          Recebido: <Money cents={entries.received} className="font-semibold md:block" />
+        </p>
+      )}
       {status === "to_review" && (
         <p className="text-muted-foreground tabular-nums">
           {shownPercentage(fee_percentage)} de <Money cents={sale_value} />

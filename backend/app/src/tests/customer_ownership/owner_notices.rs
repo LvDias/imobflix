@@ -453,6 +453,16 @@ async fn at_most_one_email_a_day_and_never_with_the_name_of_a_customer(pool: PgP
         before + 2,
         "seen, or no longer in the account"
     );
+
+    // Removed as a person, and still a member.
+    change(of_the_bia, "Goiânia").await;
+    sqlx::query("UPDATE auth.users SET deleted_at = now() WHERE id = $1")
+        .bind(bia.user_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    workers[0].handle(at(96 + 9)).await.unwrap();
+    assert_eq!(emails.sent().len(), before + 2);
 }
 
 #[sqlx::test(migrations = false)]

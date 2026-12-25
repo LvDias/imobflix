@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
@@ -24,13 +25,13 @@ import { sourceLabels } from "@/features/customers/shared/components/lead-source
 import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
 import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
-import { dealMayExist, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { mayBeSaved } from "@/components/shared/text-loss";
-import { ApiError } from "@/lib/api/client";
-import { createDeal, useRefreshDeals } from "../api/use-deals";
+import { useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
+import { earlierDeal, useNewDeal } from "./use-new-deal";
 
 type Customer = { id: string; name: string };
 export type FixedProperty = SeenProperty & { id: string; code: string; title: string; sale_price_cents?: number | null };
@@ -61,12 +62,12 @@ export function NewDealForm({
   onClose: () => void;
 }) {
   const [failure, setFailure] = useState<Error>();
-  const [mayExist, setMayExist] = useState(false);
-  const mayExistId = useId();
   const saidLate = useLateFailure(mayBeSaved("Novo negócio", "Confira em Negócios antes de repetir."));
   const afterSuccess = useAfterSuccess();
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
+  const { create, isAnother, lostTry } = useNewDeal();
+  const earlierId = useId();
   const noOwnership = useOwnershipStart();
   const takesTitle = Boolean(property ?? development);
   const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
@@ -89,6 +90,7 @@ export function NewDealForm({
   const { errors, isDirty, isSubmitting } = formState;
   const [contact, registering] = useWatch({ control, name: ["contact", "registering"] });
   const intent = useWatch({ control, name: "intent" });
+  const mayBeSecond = isAnother(newDealSchema.safeParse(useWatch({ control })).data);
   const { data: owners } = useLinkedOwners(property && seesOwners(property) ? property.id : undefined);
   const buysOwn = intent === "buy" && owners?.some(({ contact_id }) => contact_id === contact?.id);
 
@@ -108,12 +110,14 @@ export function NewDealForm({
   }
 
   const save = (choice?: Customer | "new") =>
-    form.handleSubmit(async ({ contact, name, whatsapp, ownership, intent, source, property_title, value }) => {
+    form.handleSubmit(async (typed) => {
+      const { contact, name, whatsapp, ownership, intent, source, property_title, value } = typed;
       setFailure(undefined);
+      const again = choice ? undefined : lostTry(typed);
       const chosen = typeof choice === "object" ? choice : contact;
       try {
-        if (!chosen && !choice && !(await isNew({ name, whatsapp }))) return;
-        const deal = await createDeal({
+        if (!again && !chosen && !choice && !(await isNew({ name, whatsapp }))) return;
+        const deal = await create(typed, again ?? {
           ...(chosen ? { contact_id: chosen.id } : { name, whatsapp, ownership: toOwnership(ownership) }),
           intent,
           source: source || null,
@@ -131,9 +135,7 @@ export function NewDealForm({
         await refresh();
       } catch (error) {
         if (error instanceof Error && isUnconfirmed(error)) {
-          // The next try looks again for the person, who may have been registered now.
           clear();
-          setMayExist(true);
           void refresh();
         }
         if (!saidLate(error) && !showFieldFailure(form, error, apiFields) && error instanceof Error) setFailure(error);
@@ -152,9 +154,7 @@ export function NewDealForm({
       {failure && (
         <SaveFailure
           error={failure}
-          unconfirmed={`Não deu para confirmar se o negócio foi criado. ${
-            failure instanceof ApiError ? "Feche" : "Verifique sua conexão, feche"
-          } e procure em Negócios. Se não estiver lá, crie de novo.`}
+          unconfirmed={maybeDone(failure, "o negócio foi criado", sendAgain("Salvar", "ele não será criado duas vezes"))}
         />
       )}
       {property && (
@@ -299,21 +299,13 @@ export function NewDealForm({
       <PossibleMatches
         matches={matches}
         pending={isSubmitting}
-        notice={mayExist ? `O negócio também ${dealMayExist}` : undefined}
         onUse={(match) => void save(match)()}
         onCreateAnyway={() => void save("new")()}
       />
-      {/* Nothing asks about a customer who was already registered: saving again creates another deal. */}
-      {mayExist && contact && (
-        <p id={mayExistId} className="text-sm">
-          O negócio {dealMayExist}
-        </p>
-      )}
-      <FormSheetFooter
-        dirty={isDirty}
-        pending={isSubmitting}
-        describedBy={mayExist && contact ? mayExistId : undefined}
-      />
+      <p id={earlierId} role="status" className="text-sm empty:sr-only">
+        {mayBeSecond && earlierDeal("salvar")}
+      </p>
+      <FormSheetFooter dirty={isDirty} pending={isSubmitting} describedBy={mayBeSecond ? earlierId : undefined} />
     </form>
   );
 }

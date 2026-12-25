@@ -1,14 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useRef } from "react";
 import { BellRing } from "lucide-react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { entryGroups } from "../../shared/amounts";
 import { bookLabel } from "../../shared/components/book-picker";
 import { FinanceBlock } from "../../shared/components/finance-block";
 import { FinancePage } from "../../shared/components/finance-page";
+import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { currentPeriod, monthName } from "../../shared/periods";
 import { useCharges, type ChargeList } from "../api/charges";
 import { ChargeLists } from "./charge-lists";
 import { ChargeSheet, useChargeSheet, type ChargeSheetState } from "./charge-sheet";
@@ -63,12 +67,15 @@ function Charges({
     <FinanceBlock query={useCharges(bookId)} errorText={chargesError} skeleton={<ChargesSkeleton />}>
       {({ data, totals }) =>
         data.length === 0 ? (
-          <EmptyState
-            icon={BellRing}
-            title="Nenhuma cobrança cadastrada"
-            description="Cadastre as contas que se repetem e receba um aviso antes do vencimento."
-            action={<NewChargeButton showFrom={showFrom} />}
-          />
+          <>
+            <EmptyState
+              icon={BellRing}
+              title="Nenhuma cobrança cadastrada"
+              description="Cadastre as contas que se repetem e receba um aviso antes do vencimento."
+              action={<NewChargeButton showFrom={showFrom} />}
+            />
+            <WaitingExpenses />
+          </>
         ) : (
           <div className="space-y-6">
             <section aria-labelledby="resumo-das-cobrancas" className="space-y-2">
@@ -76,12 +83,35 @@ function Charges({
                 Resumo
               </h2>
               <Totals totals={totals} />
+              <WaitingExpenses />
             </section>
             <ChargeLists charges={data} show={showFrom} />
           </div>
         )
       }
     </FinanceBlock>
+  );
+}
+
+// A bill registered as an entry has no due date here: only its day, in the list of the month.
+function WaitingExpenses() {
+  const { href } = useFinanceAddress();
+  const { year, month } = currentPeriod("month");
+  return (
+    <p className="text-sm">
+      O que você lançou como Aguardando não aparece aqui.{" "}
+      <Link
+        href={href("/financeiro/lancamentos", {
+          ano: String(year),
+          mes: String(month),
+          grupo: entryGroups.expense.slug,
+          situacao: "aguardando",
+        })}
+        className="inline-flex min-h-11 items-center text-primary underline underline-offset-4 md:min-h-6"
+      >
+        Ver gastos aguardando de {monthName(month)}
+      </Link>
+    </p>
   );
 }
 
