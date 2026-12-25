@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::application::entry_details::EntryDetails;
 use crate::application::usecases::statement_import::StatementPreview;
 use crate::application::usecases::statement_import::confirm::{
-    ChosenLine, ConfirmStatementImportRequest, ConfirmedStatement,
+    ChosenLine, ConfirmStatementImportRequest, ConfirmedStatement, OtherAmount, SeenInstallment,
 };
 use crate::application::usecases::statement_import::register::{
     RegisterStatementImportRequest, RegisteredStatement,
@@ -321,13 +321,23 @@ impl From<RegisteredStatement> for RegisteredStatementResponse {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own"
+    description = "expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line"
+)]
+struct SeenInstallmentBody {
+    entry_id: Uuid,
+    expected_amount: i64,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[schema(
+    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id"
 )]
 struct ChosenLineBody {
     number: usize,
     situation: LineSituationDto,
     category: Option<Uuid>,
     settles_entry_id: Option<Uuid>,
+    settles_with_other_amount: Option<SeenInstallmentBody>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -353,6 +363,10 @@ impl ConfirmStatementImportBody {
                     situation: line.situation.into(),
                     category_id: line.category,
                     settles: line.settles_entry_id,
+                    settles_other: line.settles_with_other_amount.map(|seen| SeenInstallment {
+                        entry_id: seen.entry_id,
+                        expected: seen.expected_amount,
+                    }),
                 })
                 .collect(),
             now,
@@ -362,7 +376,29 @@ impl ConfirmStatementImportBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all"
+    description = "An installment settled with another amount, in cents. If it goes back to Aguardando, the expected amount does not come back by itself"
+)]
+struct OtherAmountDto {
+    entry_id: Uuid,
+    description: String,
+    expected_amount: i64,
+    amount: i64,
+}
+
+impl From<OtherAmount> for OtherAmountDto {
+    fn from(other: OtherAmount) -> Self {
+        Self {
+            entry_id: other.entry_id,
+            description: other.description,
+            expected_amount: other.expected,
+            amount: other.amount,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+#[schema(
+    description = "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed"
 )]
 struct ConfirmedStatementDto {
     entries: usize,
@@ -370,6 +406,7 @@ struct ConfirmedStatementDto {
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
     newest_on: Date,
+    other_amounts: Vec<OtherAmountDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -384,6 +421,11 @@ impl From<ConfirmedStatement> for ConfirmedStatementResponse {
                 entries: confirmed.entries,
                 settled_entries: confirmed.settled,
                 newest_on: confirmed.newest_on,
+                other_amounts: confirmed
+                    .other_amounts
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
             },
         }
     }
