@@ -314,6 +314,7 @@ async fn repeating_the_key_gives_one_photo_only_to_the_same_person_and_property(
         ana: api.ana.clone(),
         pool: api.pool.clone(),
         router: api.router.clone(),
+        context: api.context.clone(),
         members: api.members.clone(),
         storage: api.storage.clone(),
         owners: api.owners.clone(),
