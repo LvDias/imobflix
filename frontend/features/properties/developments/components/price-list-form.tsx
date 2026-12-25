@@ -335,7 +335,7 @@ function PriceListForm({
           onValueChange={(next) => readAs(next as Way)}
         />
       )}
-      <div className="grid items-start gap-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
         <DayField name="starts_on" label="Vale a partir de" />
         <DayField name="ends_on" label="Vale até (opcional)" help="O último dia ainda vale." />
       </div>
@@ -450,7 +450,7 @@ function PlanPrices({
           ))}
         </ul>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <PriceField
           name={`prices.${plan.id}.price`}
           label="Preço"
