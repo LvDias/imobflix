@@ -105,7 +105,7 @@ Buttons: "Nova tabela" (`outline`), "Corrigir tabela", "Todas as tabelas (4)". A
 
 **The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons: "Criar negócio", "Conferi agora", "Editar", "Imagens (2)", "Remover", each with the name of the plan for screen readers. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
 
-- **"Adicionar planta" / "Editar planta",** `FormSheet`: "Nome da planta" (help "Exemplo: 2 quartos com suíte"), "Categoria" (starts at the one of the development), the fields of that category, "Disponibilidade" (radios; a new one starts at "Disponível"). No price here: "O preço fica na tabela." Same name: "Já existe uma planta com este nome." Toasts "Planta adicionada." and "Planta salva."
+- **"Adicionar planta" / "Editar planta",** `FormSheet`: "Nome da planta" (help "Exemplo: 2 quartos com suíte. Use o tipo, não o número da unidade." †), "Categoria" (starts at the one of the development), the fields of that category, "Disponibilidade" (radios; a new one starts at "Disponível"). No price here: "O preço fica na tabela." Same name: "Já existe uma planta com este nome." Toasts "Planta adicionada." and "Planta salva."
 - **"Conferi agora"** saves at once: toast "Conferência de hoje anotada." The focus stays. Changing the availability also renews the day.
 - **"Remover",** for who may remove the development, `ConfirmDialog`: "Remover a planta {nome}?", "Ela sai também da tabela atual, e as imagens dela são apagadas. Os negócios ligados continuam com o texto que já têm. Não é possível restaurar." Toast "Planta removida." Focus on the next one or on the heading.
 - At 100: "Este empreendimento já tem o máximo de plantas."
@@ -163,6 +163,7 @@ One `FormSheet`, wider from lg.
 
 - **Not linked:** "Ligar a um imóvel" and "Ligar a um empreendimento", beside it, and under it at 320 and 360 px.
 - **Linked:** "Empreendimento cadastrado": name as link, developer, floor plan or "Planta não escolhida" + "Escolher planta"; "Trocar" and "Desligar". The sentence of today: "Estes dados são do negócio. Mudar o empreendimento depois não muda aqui."
+- **The unit,** in every deal with a development, under it: "Escreva o número da unidade na descrição, não no título." † Also as the help of "Título" while the deal has one.
 - **The price of today,** only in an open deal with a floor plan: "Na tabela atual: R$ 610.000,00." when it differs from the value of the deal. Expired: "Na última tabela: R$ 596.000,00, vencida em 31/01/2027." Nothing changes by itself.
 - Removed: "O empreendimento ligado foi removido." Only the plan: "A planta ligada foi removida." + "Escolher planta".
 
