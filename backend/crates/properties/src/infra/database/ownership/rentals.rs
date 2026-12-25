@@ -312,15 +312,18 @@ async fn pending_money(
     ])
 }
 
-/// Also of a rental that ended. One that lost somebody takes nothing more, so it stops nothing.
+/// Also of a rental that ended. One that lost somebody, or whose property lost its owner, takes nothing
+/// more, so it stops nothing.
 pub async fn has_pending_money(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     property_id: Uuid,
 ) -> Result<bool, UseCaseError> {
     let rental_ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT r.id FROM properties.rentals r \
+        "SELECT r.id FROM properties.rentals r JOIN properties.properties p \
+         ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
          WHERE r.workspace_id = $1 AND r.property_id = $2 AND r.anonymized_parties = 0 \
+         AND p.anonymized_at IS NULL \
          AND EXISTS (SELECT 1 FROM properties.rental_months m \
          WHERE m.workspace_id = r.workspace_id AND m.rental_id = r.id)",
     )

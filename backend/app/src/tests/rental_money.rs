@@ -305,6 +305,41 @@ async fn a_property_is_not_removed_while_a_rental_of_it_has_money_of_somebody(po
     app.close().await;
 }
 
+/// Nothing more is recorded there, so waiting for a record would keep the property for ever.
+#[sqlx::test(migrations = false)]
+async fn a_property_without_the_data_of_its_owner_is_removed_with_money_of_somebody(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let (one, _) = ended_rental(&router, &session, &ready, managed(), "2020-06-01").await;
+    stored_month(&pool, &one).await;
+    record(&pool, &one, ("receipt", 250_000, None)).await;
+    let property = ready.rentals.trim_end_matches("/rentals");
+    let version = async || read(&router, &session, property).await["data"]["version"].clone();
+    let remove = async || {
+        let uri = format!("{property}?version={}", version().await);
+        call(&router, &session, "DELETE", &uri, Value::Null).await.0
+    };
+
+    // Sold to somebody who is not in the contract.
+    let caio = new_contact(&router, &session, "Caio Inventado").await;
+    let id = property.rsplit('/').next().unwrap();
+    let owners: (i64, &[&str]) = (version().await.as_i64().unwrap(), &[&caio]);
+    let set = set_owners(&router, &session, id, owners).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    assert_eq!(remove().await, 409);
+    let erased = anonymize(&router, &session, &caio, "Caio Inventado").await;
+    assert_eq!(erased.0, 204, "{}", erased.1);
+    let lost: i16 = sqlx::query_scalar("SELECT anonymized_parties FROM properties.rentals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(lost, 0, "the rental itself lost nobody");
+    assert_eq!(remove().await, 204);
+    app.close().await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn each_one_exports_only_their_part_of_the_months(pool: PgPool) {
     let app = app_role_pool(&pool).await;
