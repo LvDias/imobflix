@@ -362,26 +362,34 @@ async fn a_removed_development_keeps_its_lists_as_they_are_and_has_no_notice(poo
         notices.await.unwrap().1
     };
     assert_eq!(noticed().await, 1);
-    let version = lists.version().await;
-    sqlx::query("UPDATE properties.developments SET deleted_at = now(), removed_by_member_id = id")
-        .execute(&pool)
-        .await
-        .unwrap();
+    let set_removed = async |is_removed: bool| {
+        let sql = "UPDATE properties.developments SET deleted_at = CASE WHEN $1 THEN now() END, \
+                   removed_by_member_id = CASE WHEN $1 THEN id END";
+        let done = sqlx::query(sql).bind(is_removed).execute(&pool).await;
+        done.unwrap();
+    };
+    set_removed(true).await;
     assert_eq!(noticed().await, 0);
+    set_removed(false).await;
+    // Without the removal of the development, this one could still be erased.
+    let waiting = lists.save(content(MARCH, &[(plan, 1)])).await.unwrap();
+    let version = lists.version().await;
+    set_removed(true).await;
     let write = || lists.write(id, version);
     let key = Uuid::now_v7();
     let none = Corrections::default();
-    let next = content(MARCH, &[(plan, 1)]);
+    let next = content(date!(2027 - 04 - 01), &[(plan, 1)]);
     let repository = &lists.repository;
     let answers = [
         repository.save(write(), key, &next).await.map(|_| ()),
         repository.correct(write(), &ending, &none).await,
-        repository.remove(write()).await,
+        repository.remove(lists.write(waiting, version)).await,
     ];
     for answer in answers {
         assert_eq!(answer.err().unwrap().body().error.code, "refused");
     }
     assert_eq!(lists.rows(id).await, 1);
+    assert_eq!(lists.rows(waiting).await, 1);
 }
 
 #[sqlx::test(migrations = false)]

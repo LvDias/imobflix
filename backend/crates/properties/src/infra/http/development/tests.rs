@@ -390,4 +390,10 @@ async fn a_price_list_is_saved_corrected_and_removed(pool: PgPool) {
         (status, &refused["error"]["code"]),
         (409, &json!("refused"))
     );
+    // It waits again, but it had already started.
+    let mut later = body(6, "2999-01-01", price(60_000_000, 100));
+    later["ends_on"] = Value::Null;
+    let later = api.ok(&ana, "PUT", &one, later).await;
+    assert_eq!(later["data"]["state"], "waiting");
+    assert_eq!(later["data"]["can_remove"], false);
 }
