@@ -72,6 +72,14 @@ export function InvitationPage() {
             Ir para o Início
           </Button>
         )}
+        {signedOut && (
+          <div className="space-y-3">
+            <p className="text-sm">Já fez seu cadastro? Entre com seu e-mail e senha.</p>
+            <Button asChild className="h-11 w-full">
+              <Link href="/entrar">Entrar</Link>
+            </Button>
+          </div>
+        )}
       </div>
     );
   }

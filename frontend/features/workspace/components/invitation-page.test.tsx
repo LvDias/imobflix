@@ -304,10 +304,12 @@ describe("InvitationPage", () => {
     expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/");
   });
 
-  it("offers no way to Início to who is signed out", async () => {
+  it("leads who is signed out from an invitation that no longer works to the sign-in", async () => {
     server.use(signedOut(), http.get(url, () => fail(404)));
     renderPage(<InvitationPage />);
     expect(await screen.findByRole("heading", { level: 1, name: "Este convite não vale mais" })).toBeInTheDocument();
+    expect(screen.getByText("Já fez seu cadastro? Entre com seu e-mail e senha.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
