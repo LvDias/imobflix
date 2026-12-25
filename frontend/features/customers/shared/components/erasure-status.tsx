@@ -1,4 +1,5 @@
 import { businessDate } from "@/components/shared/business-date";
+import { useCurrentUser } from "@/lib/session";
 import type { ErasureRequest } from "../api/use-erasures";
 import { formatDay, localDateTime } from "./dates";
 import { documentKindLabels } from "./document-upload";
@@ -36,6 +37,8 @@ type Props = { request: ErasureRequest; isBroker: boolean };
 export const isRented = ({ kept_by }: ErasureRequest) => kept_by === "rental_in_force";
 export const whileRented = "Uma locação em vigor guarda estes dados. Nada é apagado enquanto ela durar.";
 
+const keepers = { deal: "Um negócio fechado", ended_rental: "Uma locação encerrada", rental_in_force: "Uma locação em vigor" };
+
 // What happens to an open request, and until when. Every date comes from the API.
 export function ErasureStatus(props: Props) {
   if (!isRented(props.request)) return <Term {...props} />;
@@ -55,16 +58,15 @@ function Term({ request, isBroker }: Props) {
   const contestDay = formatDay(contest_until);
 
   const rented = isRented(request);
-  // Who does not see the customer any more is not told what keeps the data.
-  const isUnseen = !request.contact_name;
+  const manages = useCurrentUser().data?.workspace?.permissions.includes("customer:manage");
+  // The API does not tell the others what keeps the data, not even that something does: no text may promise the erasure.
+  const isToldWhy = manages && !isBroker;
 
   if (retained_until) {
     if (rented) return null;
     return (
       <p>
-        {isUnseen
-          ? "Estes dados precisam ficar guardados."
-          : `${request.kept_by === "ended_rental" ? "Uma locação encerrada" : "Um negócio fechado"} guarda estes dados.`}{" "}
+        {request.kept_by ? `${keepers[request.kept_by]} guarda estes dados.` : "A conta ainda precisa guardar estes dados."}{" "}
         Eles só podem ser apagados a partir de {formatDay(retained_until)}.
       </p>
     );
@@ -74,7 +76,7 @@ function Term({ request, isBroker }: Props) {
     return (
       <p>
         O cliente saiu com {broker}. Este pedido apaga só a cópia que ficou na imobiliária
-        {waits_for_answer || rented || isUnseen ? "." : ", em breve."}
+        {waits_for_answer || rented || !isToldWhy ? "." : ", em breve."}
       </p>
     );
   }
@@ -104,7 +106,7 @@ function Term({ request, isBroker }: Props) {
     return (
       <p>
         O prazo terminou. Os dados{" "}
-        {isUnseen ? "são apagados quando nada mais obrigar a guardá-los." : "serão apagados em breve."}
+        {isToldWhy ? "serão apagados em breve." : "são apagados quando nada mais obrigar a guardá-los."}
       </p>
     );
   }
