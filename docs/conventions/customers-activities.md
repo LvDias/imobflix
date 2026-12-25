@@ -10,7 +10,7 @@ Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/ap
 | `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal. Takes an `action_id`, below |
 | `PUT`, `DELETE /activities/{id}` | the whole record, `PUT` with the `version` that was read (409 `conflict` when it changed or was erased): an omitted text or amount is erased. The author and the contact or deal stay |
 | `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100). `contact.whatsapp`, below |
-| `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased. `POST` takes an `action_id`, below |
+| `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased. `POST` takes an `action_id`, below. `PUT` takes `seen`, below |
 | `POST /follow-ups/{id}/complete` | `{}`, or `kind` and `text`; a text without `kind` is a note |
 
 ## The number of the customer
@@ -56,7 +56,9 @@ Newest first; ties by `id`. The timeline of a contact has what is about it and e
 | 404 | the record, contact or deal of the address is not in this workspace or was removed; an automatic entry cannot be changed |
 | 409 | the follow-up was already completed; the activity changed, or its text was erased by an anonymization, since it was read |
 
-An id inside a body that is not in this workspace is always 422 on its field, never 404, so that 404 and 409 mean "Este follow-up já foi concluído ou removido". The contact must take part in the deal, checked when either of them changes. `due_time` is `HH:MM`.
+`seen` in `PUT /follow-ups/{id}` has the same six fields, as the answer had them when the person started to edit: `assignee_id`, `contact_id` and `deal_id` are the `id` of `assignee`, `contact` and `deal`, null when those are. When the follow-up is no longer so, 409 `refused` with the message to show, and nothing is saved; the same save sent again answers 200. It is optional: without it, the last save wins.
+
+An id inside a body that is not in this workspace is always 422 on its field, never 404, so that 404 and 409 `conflict` mean "Este follow-up já foi concluído ou removido". The contact must take part in the deal, checked when either of them changes. `due_time` is `HH:MM`.
 
 ## Rules for other areas
 

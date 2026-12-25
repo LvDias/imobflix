@@ -4,19 +4,22 @@ use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::{Extension, Router};
 use serde_json::{Value, json};
-use shared_kernel::{Actor, InMemoryStorage, PageRequest, UseCaseError, clock};
+use shared_kernel::{Actor, AuditAction, InMemoryStorage, PageRequest, UseCaseError, clock};
 use sqlx::PgPool;
 use time::macros::{date, datetime, time};
 use time::{Date, Time};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use crate::application::audit::follow_up_event;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
 use crate::application::repositories::traits::{FollowUpFilter, FollowUpRepository, FollowUpWhen};
 use crate::application::scope::Scope;
 use crate::context::CustomersContext;
-use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityData, ActivityTarget, FollowUp, FollowUpData,
+};
 use crate::enterprise::value_objects::RecordKind;
 use crate::infra::database::PostgresFollowUpRepository;
 use crate::test_support::{
@@ -186,6 +189,106 @@ async fn a_follow_up_is_created_changed_and_completed_once(pool: PgPool) {
     for secret in ["reservado", "Atendeu", "Ana"] {
         assert!(audit.iter().all(|(_, text)| !text.contains(secret)));
     }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_page_left_behind_does_not_undo_what_changed_elsewhere(pool: PgPool) {
+    let owner = actor(Uuid::now_v7(), OWNER);
+    let workspace_id = owner.workspace_id();
+    let me = member(owner.user_id(), "Rui Inventado", true);
+    let lia = member(Uuid::now_v7(), "Lia Inventada", true);
+    let app = app(&pool, &[(workspace_id, &me), (workspace_id, &lia)]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let eva = insert_contact(&pool, workspace_id, "Eva Inventada").await;
+    let deal = insert_deal(&pool, &[&ana, &eva]).await;
+    let opened = json!({
+        "action": "Visitar", "due_on": "2026-12-30", "due_time": "14:05",
+        "assignee_id": me.id, "contact_id": ana.id(), "deal_id": deal.id(),
+    });
+    let with = |field: &str, value: Value| {
+        let mut body = opened.clone();
+        body[field] = value;
+        body
+    };
+    for (field, value) in [
+        ("action", json!("Ligar")),
+        ("due_on", json!("2027-01-01")),
+        ("due_time", Value::Null),
+        ("assignee_id", json!(lia.id)),
+        ("contact_id", json!(eva.id())),
+        ("deal_id", Value::Null),
+    ] {
+        let (_, created) = send(&app, &owner, "POST", "/follow-ups", opened.clone()).await;
+        let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+        let mut elsewhere = with(field, value);
+        elsewhere["seen"] = opened.clone();
+        // The second time is the same save sent again: its page did not hear the first answer.
+        let (status, saved) = send(&app, &owner, "PUT", &uri, elsewhere.clone()).await;
+        assert_eq!(status, 200, "{field} {saved}");
+        let before = stored(&pool).await;
+        let again = send(&app, &owner, "PUT", &uri, elsewhere).await;
+        assert_eq!(again, (200, saved.clone()), "{field}");
+
+        let mut late = with("action", json!("Visitar com a chave"));
+        late["seen"] = opened.clone();
+        let (status, refused) = send(&app, &owner, "PUT", &uri, late.clone()).await;
+        assert_eq!(status, 409, "{field}");
+        assert_eq!(refused["error"]["code"], "refused");
+        assert_eq!(
+            refused["error"]["message"],
+            "Este follow-up mudou em outro lugar. Confira e edite de novo."
+        );
+        assert_eq!(stored(&pool).await, before, "{field}");
+
+        // A page from before this field existed still saves over it.
+        late.as_object_mut().unwrap().remove("seen");
+        let (status, over) = send(&app, &owner, "PUT", &uri, late).await;
+        assert_eq!(status, 200, "{field} {over}");
+        assert_eq!(over["data"]["action"], "Visitar com a chave");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_change_between_the_reading_and_the_write_is_refused_only_when_compared(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let scope = Scope::everything_in(workspace_id);
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let due = (date!(2026 - 12 - 30), None);
+    let id = insert(&pool, workspace_id, ana.id(), Uuid::now_v7(), due).await;
+    let repository = PostgresFollowUpRepository::new(pool.clone());
+    let read = async || repository.find(scope, id).await.unwrap().unwrap().follow_up;
+    let moved = |follow_up: &FollowUp, due_on| {
+        let data = FollowUpData {
+            due_on,
+            ..follow_up.data().clone()
+        };
+        follow_up.updated(data).unwrap()
+    };
+    let who = actor(workspace_id, BROKER);
+    let save = async |before: &FollowUp, due_on, is_compared| {
+        let after = moved(before, due_on);
+        let event = follow_up_event(&who, AuditAction::Updated, Some(before), &after).unwrap();
+        repository
+            .update(scope, None, before, &after, is_compared, &event)
+            .await
+    };
+    let read_before = read().await;
+    assert!(
+        save(&read_before, date!(2027 - 01 - 01), true)
+            .await
+            .is_ok()
+    );
+
+    let refused = save(&read_before, date!(2027 - 01 - 02), true).await;
+    assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+    assert_eq!(read().await.data().due_on, date!(2027 - 01 - 01));
+
+    assert!(
+        save(&read_before, date!(2027 - 01 - 03), false)
+            .await
+            .is_ok()
+    );
+    assert_eq!(read().await.data().due_on, date!(2027 - 01 - 03));
 }
 
 async fn stored(pool: &PgPool) -> (i64, i64) {
