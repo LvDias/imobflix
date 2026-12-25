@@ -101,15 +101,17 @@ describe("while the delivery is paused", () => {
   });
 
   it.each([
-    [{ held_deals: 1 }, true],
-    [{ open_requests: 1 }, true],
-    [{ properties_total: 1 }, true],
-    [{ customers_arrived: 3, properties_arrived: 1, properties_total: 1 }, false],
-  ])("the page speaks of the term only to who still has something there: %o", async (more, isSaid) => {
+    [{ customers_waiting: 1 }, paused],
+    [{ held_deals: 1 }, paused],
+    [{ open_requests: 1, requests_until: "2027-01-04" }, paused],
+    [{ properties_total: 1 }, "A entrega está parada no momento."],
+    [{ open_requests: 1, requests_until: null }, undefined],
+    [{ customers_arrived: 3, properties_arrived: 1, properties_total: 1 }, undefined],
+  ])("the page speaks of the term only where silence erases: %o", async (more, said) => {
     departure = { ...nothing, ...more, is_delivery_paused: true };
     open(page);
     expect(await screen.findByRole("heading", { level: 1, name: "Sua saída de Imobiliária Exemplo" })).toBeInTheDocument();
-    expect(screen.queryAllByText(paused)).toHaveLength(isSaid ? 1 : 0);
+    expect(screen.queryByText(/^A entrega está parada/)?.textContent).toBe(said);
   });
 
   it("the page does not leave the term of a hold as if it still ended it", async () => {
@@ -249,26 +251,32 @@ it("reads the page again only while something can arrive", async () => {
   }
 });
 
-it("notices by itself that the delivery is back, and only when something waits for it", async () => {
+it("notices by itself that the delivery is back, and only while the page says that it is paused", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
-    departure = { ...nothing, customers_arrived: 1, held_deals: 1, is_delivery_paused: true };
+    departure = { ...nothing, customers_arrived: 1, open_requests: 1, is_delivery_paused: true };
     const { unmount } = open(page);
     await region("Seus clientes");
     await vi.advanceTimersByTimeAsync(301_000);
     expect(reads).toBe(1);
     unmount();
+    departure = { ...departure, held_deals: 1 };
+    const held = open(page);
+    await region("Seus clientes");
+    await vi.advanceTimersByTimeAsync(301_000);
+    expect(reads).toBe(3);
+    held.unmount();
     departure = { ...departure, customers_waiting: 1 };
     open(page);
     await region("Seus clientes");
     await vi.advanceTimersByTimeAsync(31_000);
-    expect(reads).toBe(2);
+    expect(reads).toBe(4);
     departure = { ...departure, is_delivery_paused: false };
     await vi.advanceTimersByTimeAsync(270_000);
     await waitFor(() => expect(screen.queryByText(/A entrega está parada/)).not.toBeInTheDocument());
-    expect(reads).toBe(3);
+    expect(reads).toBe(5);
     await vi.advanceTimersByTimeAsync(31_000);
-    expect(reads).toBe(4);
+    expect(reads).toBe(6);
   } finally {
     vi.useRealTimers();
   }

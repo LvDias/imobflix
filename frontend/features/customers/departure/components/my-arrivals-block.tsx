@@ -6,13 +6,12 @@ import { HomeBlock } from "@/components/shared/home-block";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCurrentUser } from "@/lib/session";
-import { useMyDepartures, type MyDeparture } from "../api/use-record";
+import { isWaiting, useMyDepartures, type MyDeparture } from "../api/use-record";
 import {
   CreateAccount,
   createText,
   customersOf,
   DocumentsTerm,
-  isWaiting,
   progressText,
   useOwnAccount,
   waitingText,
