@@ -1,6 +1,18 @@
 import { randomInt } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
-import { createBook, createEntry, dialog, expectStatement, october, place, statement, upload, type Book } from "./finance";
+import {
+  closedDeal,
+  commissions,
+  createBook,
+  createEntry,
+  dialog,
+  expectStatement,
+  october,
+  place,
+  statement,
+  upload,
+  type Book,
+} from "./finance";
 import { databaseDump, expirePreview, serviceLogs } from "./stack";
 import { button, call, expect, get, heading, region, send, signUpOwner, test, type Schemas } from "./test";
 
@@ -337,4 +349,79 @@ test("an entry paired in another tab, or by two requests at once, gets one pair"
   const paired = await get<Schemas["ReconciledEntryDto"][]>(context, `/finance/reconciliation?company_book=${company.id}&personal_book=${personal.id}&year=2026&paired=true`);
   expect(paired.map(({ counterpart }) => counterpart?.entry.description).sort()).toEqual(["Outra entrada", "Veio da empresa"]);
   expect([(await entriesOf(context, company)).length, (await entriesOf(context, personal)).length]).toEqual([4, 2]);
+});
+
+test("a commission settled by the statement of the wrong account is undone, and settled by the right one, always as one income", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = async (name: string) =>
+    (await send<Schemas["AccountDto"]>(context, "POST", `/finance/books/${company.id}/accounts`, { name })).id;
+  const wrong = await account("Conta errada");
+  const right = await account("Conta certa");
+  await closedDeal(context, 1_000_000);
+  const [{ id: commission }] = await commissions(context, "to_review");
+  await send(context, "POST", `/finance/commissions/${commission}/confirmation`, {
+    book: company.id,
+    category: company.category("Vendas diretas"),
+    amount: 1_000_000,
+    date: "2026-11-30",
+    installments: 1,
+  });
+  const [{ id, description }] = await entriesOf(context, company);
+  const stored = async () =>
+    (await entriesOf(context, company)).map((entry) => [entry.id, entry.status, entry.date, entry.account?.id ?? null]);
+  const waiting = [[id, "pending", "2026-11-30", null]];
+  expect(await stored()).toEqual(waiting);
+
+  const inWrong: Line = ["20", "10000.00", "P1", "Pix recebido"];
+  const inRight: Line = ["21", "10000.00", "P2", "Pix da venda"];
+  const suggested = async (accountId: string, received: Line) => {
+    const [{ situation, similar }] = (await previewOf(context, company, accountId, ofx([received]))).lines;
+    return [situation, similar?.kind, similar?.id];
+  };
+  const settle = async (name: string, received: Line) => {
+    const [day, , , text] = received;
+    await page.goto(place("/importar", company));
+    await page.getByLabel("Conta bancária").selectOption(name);
+    await choose(page, "outubro.ofx", ofx([received]));
+    const question = page.getByRole("radiogroup", { name: new RegExp(`^O que fazer com .*${text}`) });
+    await expect(question.getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+    await question.getByRole("radio", { name: "É esta comissão" }).click();
+    await expect(page.getByText(`passa a Efetivado em ${day}/10/2026, em ${name}. Nenhuma receita nova é criada.`)).toBeVisible();
+    await button(page, "Efetivar 1 comissão").click();
+    await expect(heading(page, "Importação concluída", 2)).toBeVisible();
+    await expect(page.getByText(`1 comissão efetivada em ${name}.`)).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: `${description}: 30/11/2026` })).toBeVisible();
+  };
+
+  await test.step("the line of the wrong account settles it, and the same file offers it no more", async () => {
+    await settle("Conta errada", inWrong);
+    expect(await stored()).toEqual([[id, "settled", "2026-10-20", wrong]]);
+    expect((await suggested(wrong, inWrong))[0]).toBe("already_imported");
+  });
+
+  await test.step("undone, it waits again with the planned date and no account", async () => {
+    await page.goto(place("/lancamentos", company, october));
+    await button(page, description).click();
+    const form = dialog(page, "Editar lançamento");
+    await expect(form.getByLabel("Conta ou cartão")).toHaveValue(new RegExp(wrong));
+    await form.getByRole("radio", { name: "Aguardando" }).click();
+    await expect(form.getByLabel("Conta ou cartão")).toHaveValue("");
+    await expect(form.getByLabel("Data", { exact: true })).toHaveValue("");
+    await form.getByLabel("Data", { exact: true }).fill("2026-11-30");
+    await form.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(page.getByText("Lançamento salvo em novembro de 2026.")).toBeVisible();
+    expect(await stored()).toEqual(waiting);
+    // The line that had settled it was let go with it.
+    expect(await suggested(wrong, inWrong)).toEqual(["similar", "awaited_commission", id]);
+    expect(await suggested(right, inRight)).toEqual(["similar", "awaited_commission", id]);
+  });
+
+  await test.step("the line of the right account settles the same commission", async () => {
+    await settle("Conta certa", inRight);
+    expect(await stored()).toEqual([[id, "settled", "2026-10-21", right]]);
+    await page.goto(place("", company, october));
+    await expect.poll(async () => (await statement(page, "Outubro de 2026")).Receitas).toEqual(["10.000,00", "10.000,00"]);
+  });
 });
