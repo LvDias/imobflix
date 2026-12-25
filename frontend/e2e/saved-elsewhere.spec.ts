@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
 import { expect, financeBooks, owner, test } from "./test";
 
@@ -74,6 +75,8 @@ const failure = (status: number, code: string) => ({ status, json: { error: { co
 
 function answerOf(path: string) {
   if (path === "me") return { data: { ...owner, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } } };
+  // The record of a property reads the CRECI in it, to send the property to a customer.
+  if (path === "profile") return { data: savedProfile };
   if (path === "finance/books") return { data: financeBooks };
   if (/^finance\/books\/\w+\/catalog$/.test(path)) return { data: catalog };
   if (/^finance\/books\/\w+\/entries$/.test(path)) return { data: [entry], meta: { page: 1, per_page: 20, total: 1 }, totals: none };
