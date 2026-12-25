@@ -209,6 +209,7 @@ These migrations are applied by the deploy, also with Imóveis, Empreendimentos 
 | Locação | `20261228100000` | `properties/migrations/20261228100000_properties_rentals.sql` |
 | Empreendimentos | `20261228110000`, `20261228110100`, `20261228110200` | `properties/migrations/20261228110000_properties_developments.sql`, `properties/migrations/20261228110100_properties_development_photos.sql`, `customers/migrations/20261228110200_customers_deal_development.sql` |
 | Months of the rentals | `20261228120000` | `properties/migrations/20261228120000_properties_rental_months.sql` |
+| Whose each property of an agency is | `20261228130000`, `20261228135000` | `properties/migrations/20261228130000_properties_listing.sql`, `properties/migrations/20261228135000_properties_captor_history.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 

@@ -1051,6 +1051,58 @@ async fn a_registration_and_a_change_of_role_see_each_other(pool: PgPool) {
     assert_eq!(agency.count(broker).await, 1);
 }
 
+/// A property that is back belongs to who captures: either the change is refused, or it stays removed.
+#[sqlx::test(migrations = false)]
+async fn a_restoration_and_a_change_of_role_see_each_other(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    let own = id_in(&agency.register(&agency.of_bia, "captor").await);
+    let removal = format!("/api/properties/{own}?version=1");
+    let removed = call(
+        &agency.router,
+        &agency.of_bia,
+        "DELETE",
+        &removal,
+        Value::Null,
+    );
+    let removed = removed.await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    let restore = async || {
+        let uri = format!("/api/properties/{own}/restoration");
+        call(&agency.router, &agency.of_bia, "POST", &uri, Value::Null).await
+    };
+    let still_removed = "SELECT count(*) FROM properties.properties WHERE deleted_at IS NOT NULL";
+
+    let before = agency.events().await;
+    let late = agency.while_the_role_changes(agency.bia_id, "assistant", restore());
+    let late = late.await;
+    assert_eq!(late.0, 409, "{}", late.1);
+    assert_eq!(late.1["error"]["code"], "refused");
+    assert_eq!(agency.count(still_removed).await, 1);
+    assert_eq!(agency.events().await, before);
+
+    let mut conn = pool.acquire().await.unwrap();
+    set_role(&mut conn, agency.bia_id, "broker").await;
+    drop(conn);
+    let mut held = pool.begin().await.unwrap();
+    let stop = sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE");
+    stop.execute(&mut *held).await.unwrap();
+    let (restored, changed, ()) = tokio::join!(
+        restore(),
+        async {
+            deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
+            agency.stops_capturing(agency.bia_id, "assistant").await
+        },
+        async {
+            deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
+            held.commit().await.unwrap();
+        }
+    );
+    assert_eq!(restored.0, 200, "{}", restored.1);
+    let refused = matches!(changed, Err(UseCaseError::Refused(_)));
+    assert!(refused, "{changed:?}");
+    assert_eq!(agency.count(still_removed).await, 0);
+}
+
 #[sqlx::test(migrations = false)]
 async fn of_two_admins_who_change_each_other_only_the_first_does(pool: PgPool) {
     let agency = Agency::new(&pool).await;
