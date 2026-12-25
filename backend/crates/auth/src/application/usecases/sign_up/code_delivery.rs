@@ -329,7 +329,7 @@ impl CodeDelivery {
         let message = EmailMessage {
             id: Uuid::now_v7(),
             to: to.address().to_string(),
-            subject: "Imobflix: envio de códigos por WhatsApp parado até a meia-noite".to_string(),
+            subject: "Códigos por WhatsApp parados até 0h".to_string(),
             text: format!(
                 "O envio de códigos por WhatsApp chegou ao teto de R$ {},{:02} de hoje e está parado até a meia-noite. \
                  Até lá, ninguém novo termina o cadastro nem troca de celular.\n\n\

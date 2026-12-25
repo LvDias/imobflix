@@ -134,7 +134,7 @@ pub async fn warn_if_stuck(
          de 4 horas e depois sai da fila. O que saiu só volta com o comando de docs/ops/gateways.md, e \
          este aviso se repete todo dia até lá.\n"
     );
-    let subject = "Imobflix: a fila de eventos está parada";
+    let subject = "A fila de eventos está parada";
     alert
         .send_once_a_day("app.stuck_queue_alerts", subject, text)
         .await

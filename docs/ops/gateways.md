@@ -38,7 +38,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The daily ceiling of phone codes was reached
 
-`ALERT_EMAIL` receives "Teto diário de códigos por WhatsApp atingido", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "o disco do servidor está enchendo" when the disk has less than 25% free (see "The disk is filling up", below), and "o espaço das fotos e imagens está acabando" when the photos of properties and the images of developments and floor plans, together, reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "a fila de eventos está parada" also comes at most once a day: see "The queue of events is stuck", below. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
+`ALERT_EMAIL` receives "Códigos por WhatsApp parados até 0h", once a day. Until midnight in São Paulo no other phone code goes out, so new sign-ups and changes of phone wait. Sign-in, recovery by e-mail and everything else go on. It also receives "Disco do servidor enchendo" when the disk has less than 25% free (see "The disk is filling up", below), and "Espaço das fotos e imagens acabando" when the photos of properties and the images of developments and floor plans, together, reach 80% of `PROPERTY_PHOTOS_TOTAL_GB`, each one at most once a day. "A fila de eventos está parada" also comes at most once a day: see "The queue of events is stuck", below. With less than 20% free no file can be sent; the one of a request to erase a customer still enters until 10%.
 
 1. **See where the codes went.** On the server:
 
@@ -59,7 +59,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The queue of events is stuck
 
-`ALERT_EMAIL` receives "a fila de eventos está parada", once a day, while an event waits for more than 1 hour or has left the queue without being delivered. A failing event is tried for about 4 hours, and then nobody tries it again. Until it is delivered, its record of the audit, commission or subscription is missing.
+`ALERT_EMAIL` receives "A fila de eventos está parada", once a day, while an event waits for more than 1 hour or has left the queue without being delivered. A failing event is tried for about 4 hours, and then nobody tries it again. Until it is delivered, its record of the audit, commission or subscription is missing.
 
 1. **Find the cause and fix it.** Search the log of the API for `outbox`: each line has the `event_id` and the cause, in `error`. An event that only waits is then delivered by itself, within 1 hour.
 2. **See which ones left the queue:**
@@ -79,7 +79,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## The disk is filling up
 
-`ALERT_EMAIL` receives "o disco do servidor está enchendo", at most once a day, with less than 25% free. Below 20% nobody can send a file. **The server is shared with other projects, so nothing here cleans more than Imobflix.** One of the team does it, with Luan's yes, never as part of a deploy.
+`ALERT_EMAIL` receives "Disco do servidor enchendo", at most once a day, with less than 25% free. Below 20% nobody can send a file. **The server is shared with other projects, so nothing here cleans more than Imobflix.** One of the team does it, with Luan's yes, never as part of a deploy.
 
 1. **See if it is the backup.** While `backup.sh` runs, the disk has one more copy of everything, and the script deletes it at the end. When the e-mail came at that hour and `df -h /` now shows room, read `PROPERTY_PHOTOS_TOTAL_GB` in `deploy.md`: the disk is small for the copy.
 2. **List the images of Imobflix.** Each deploy builds the API, the migrations and the site again, and the images of before stay. `<project>` is the Compose project, as in `backup.md`:
@@ -110,7 +110,7 @@ To switch modes, change `WHATSAPP_GATEWAY`, `EVOLUTION_INSTANCE` and `EVOLUTION_
 
 ## Files that should have gone were not erased
 
-`ALERT_EMAIL` receives "arquivos que deviam sair não foram apagados", at most once a day, when the cleanup fails on the same file or folder in two rounds in a row. The rounds are an hour apart for the files of properties, and 6 hours apart for the files of customers, of who left an agency and of the profiles. The first time is not told, because the backup of each day pauses the storage for some minutes. Until it is fixed, the database says that the data was erased and the file is still on the server.
+`ALERT_EMAIL` receives "Não apagados: arquivos que deviam sair", at most once a day, when the cleanup fails on the same file or folder in two rounds in a row. The rounds are an hour apart for the files of properties, and 6 hours apart for the files of customers, of who left an agency and of the profiles. The first time is not told, because the backup of each day pauses the storage for some minutes. Until it is fixed, the database says that the data was erased and the file is still on the server.
 
 1. **Find the cause.** Search the log of the API for `the cleanup could not erase a file`: each line has the folder, which is the id of an account or of a departure, and the error of the storage.
 2. **Fix the storage:** the container of the files stopped, its disk is full or read only, or its key changed (`S3_ACCESS_KEY`, `S3_SECRET_KEY`).
@@ -120,7 +120,7 @@ What was failing is kept in memory: after the API starts again, two more rounds 
 
 **An error of the database sends no e-mail.** When a cleanup stops before it reaches the files, only the log says so, in a line that ends in `will run again`: `contact documents were not cleaned`, `files of departures were not cleaned`, `photo files were not cleaned`, `files of properties were not cleaned` or, for the profiles, `cleanup failed`. The files stay on the server until a round works.
 
-**When a defect of the code ends a routine,** the cleanups and every other one of the API, it starts again after a minute. If it stops again, it waits twice as long each time, up to an hour, and goes back to a minute after an hour running. The queue of events always waits a minute. The log has two lines: `the code panicked`, with the `file` and the `line` of the code, and `a routine stopped, will start again`, with its name in `routine` and the wait in `wait_seconds`. `ALERT_EMAIL` receives "uma rotina do sistema parou" with that name, at most once a day. Send both lines to whoever fixes the code. A message of the defect is never written, because it may repeat what a person typed.
+**When a defect of the code ends a routine,** the cleanups and every other one of the API, it starts again after a minute. If it stops again, it waits twice as long each time, up to an hour, and goes back to a minute after an hour running. The queue of events always waits a minute. The log has two lines: `the code panicked`, with the `file` and the `line` of the code, and `a routine stopped, will start again`, with its name in `routine` and the wait in `wait_seconds`. `ALERT_EMAIL` receives "Uma rotina do sistema parou" with that name, at most once a day. Send both lines to whoever fixes the code. A message of the defect is never written, because it may repeat what a person typed.
 
 **Known limit:** if the same file or customer ends the routine every time, the two lines repeat, at the end every hour, and what comes after it waits for the fix. A routine that does a part of its work in each round, such as the one that erases at most 200 originals an hour, may do up to six of those parts in the first hour, and then one an hour again. The e-mail of the day names only the first routine that stopped: look in the log for others. An event does not: the defect counts as a failure of that event alone, `outbox delivery failed` with `the consumer panicked`, and the queue goes on.
 

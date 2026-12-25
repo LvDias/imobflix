@@ -510,7 +510,7 @@ Each line has the id of a file, its kind and its two states, as above. `outside 
 docker exec <api> /usr/local/bin/app lost-property-files undo <decision_id>
 ```
 
-**The e-mail `dados de quem saiu com o corretor não foram apagados` also goes out when erasing fails,** with no file missing. The log then says `the copy of the agency was kept:` and what was not erased: `the property`, `the customer`, `the files of who left`, or `the run ended before its end`, with the error. What failed is still in the agency: it is an error of the system to fix, and there is nothing to decide with these commands.
+**The e-mail `Não apagado: dados de quem saiu` also goes out when erasing fails,** with no file missing. The log then says `the copy of the agency was kept:` and what was not erased: `the property`, `the customer`, `the files of who left`, or `the run ended before its end`, with the error. What failed is still in the agency: it is an error of the system to fix, and there is nothing to decide with these commands.
 
 **Do not leave it for later.** After three customers in a row that fail, the routine leaves the other customers for the next hour, and the same goes for the properties. It always starts from the same ones, so three that always fail at the start of the queue stop the term of **everybody after them** until somebody solves it: the data of who left stays in the agency after the 30 days. The e-mail comes every day while it lasts.
 

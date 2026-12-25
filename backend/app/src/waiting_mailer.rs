@@ -156,7 +156,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: Uuid::now_v7(),
             to,
-            subject: "Imobflix: aviso sobre clientes que esperam não foi enviado".into(),
+            subject: "Não enviado: aviso de clientes à espera".into(),
             text: format!(
                 "O aviso de que há clientes esperando não saiu hoje. Pessoas sem aviso: {people}.\n\n\
                  Os documentos desses clientes têm prazo e são apagados mesmo sem o aviso, no máximo \
@@ -177,7 +177,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
             to,
-            subject: "Imobflix: aviso de pedido de cliente não foi enviado".into(),
+            subject: "Não enviado: aviso de pedido de cliente".into(),
             text: "Há pedidos de clientes para corrigir ou apagar dados, e o corretor que saiu da \
                    imobiliária está sem aviso há 3 dias ou mais.\n\n\
                    Um pedido para apagar vale mesmo sem o aviso, depois do 15º dia. Procure \
@@ -196,7 +196,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
             to,
-            subject: "Imobflix: dados de quem saiu com o corretor não foram apagados".into(),
+            subject: "Não apagado: dados de quem saiu".into(),
             text: "O prazo acabou, mas dados de um cliente ou de um imóvel que saiu com o corretor não foram \
                    apagados da imobiliária. Falta um arquivo da cópia, um arquivo não pôde ser lido ou houve um erro.\n\n\
                    O que falhou continua na imobiliária. O sistema tenta de novo sozinho, mas não deixe para depois: \
@@ -252,9 +252,9 @@ impl WaitingMailer for EmailWaitingMailer {
         }
         text += "Nada foi apagado na imobiliária, e o corretor não recebe o que falta enquanto isso não for resolvido.\n";
         let subject = if shown.iter().any(|one| one.by == StuckBy::File) {
-            "Imobflix: falta arquivo de imóvel que saiu com o corretor"
+            "Falta arquivo de imóvel que saiu"
         } else {
-            "Imobflix: imóvel que saiu com o corretor parou por um erro do sistema"
+            "Erro do sistema: imóvel que saiu parou"
         };
         let message = EmailMessage {
             id: id_of(&format!("departed-prp {day} {subject} {text}")),
@@ -280,7 +280,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: email.loss_ids.first().copied().unwrap_or_else(Uuid::now_v7),
             to,
-            subject: "Imobflix: decisão de seguir sem arquivo de quem saiu".into(),
+            subject: "Decisão: seguir sem arquivo de quem saiu".into(),
             text: format!(
                 "Alguém da operação decidiu seguir sem arquivos de {what} com o corretor.\n\n\
                  Saída: {}\n{label}: {id}\nDecisões: {}\n\n\
