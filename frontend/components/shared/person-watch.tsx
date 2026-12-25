@@ -23,7 +23,8 @@ function addressWithoutSheet() {
 
 function openDocument({ path = "/", notice, signedOut, lostAccount }: Leaving) {
   if (signedOut) {
-    return replaceDocument(signInPath({ notice: "sessao-encerrada", returnTo: pageAddress() }));
+    const signIn = signInPath({ notice: "sessao-encerrada", returnTo: pageAddress() });
+    return notice ? replaceDocument(signIn, notice) : replaceDocument(signIn);
   }
   if (!lostAccount?.name) return notice ? replaceDocument(path, notice) : replaceDocument(path);
   if (!lostAccount.choosing) {
@@ -48,9 +49,14 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
     hasUnsavedText({ onlyTyped: true, into: typed });
     return lossOf([...typed]);
   });
+  const lossNow = useEffectEvent(() => (stopped.current ? lossAtStop.current : typedLoss()));
+  const ofSignedOut = useEffectEvent((next: Leaving): Leaving => {
+    const loss = lossNow();
+    return { ...next, notice: loss ? { warning: loss } : undefined };
+  });
   const ofSuspended = useEffectEvent(({ path = addressWithoutSheet(), notice }: Leaving): Leaving => {
     const said = typeof notice === "object" ? notice.warning : undefined;
-    const loss = stopped.current ? lossAtStop.current : typedLoss();
+    const loss = lossNow();
     const warning = [said, loss].filter(Boolean).join(" ");
     return { path, notice: warning ? { warning } : undefined };
   });
@@ -59,7 +65,7 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
     () =>
       watchPage({
         leave: (next) => {
-          const leaving = next.suspended ? ofSuspended(next) : next;
+          const leaving = next.suspended ? ofSuspended(next) : next.signedOut ? ofSignedOut(next) : next;
           setLeaving((current) => current ?? leaving);
         },
         stop: (accountName) => {
