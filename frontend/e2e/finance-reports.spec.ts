@@ -166,7 +166,7 @@ test("without the file of the chart the page opens with its numbers, and the cha
   await page.route("**/_next/static/chunks/**", (route) => route.abort());
   await link.click();
   await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
-  await expect(page.getByText("Recebido em dezembro de 2026")).toBeVisible();
+  await expect(page.getByText("Recebido em dezembro de 2026", { exact: true })).toBeVisible();
   const failure = page.getByRole("alert").filter({ hasText: "Não foi possível abrir o gráfico." });
   await expect(failure).toBeVisible();
   await expectAccessible(page, 360);
