@@ -945,7 +945,8 @@ async fn who_asked_to_be_erased_enters_no_rental_and_stays_in_the_one_they_were(
     };
     let is_refused = |(status, answer): (u16, Value)| {
         let message = answer["error"]["message"].as_str().unwrap_or_default();
-        assert_eq!(status, 409, "{answer}");
+        assert_eq!(status, 422, "{answer}");
+        assert_eq!(answer["error"]["field"], "tenant_ids", "{answer}");
         assert!(message.starts_with("Há um pedido aberto"), "{message}");
     };
     ask(&caio).await;
