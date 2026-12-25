@@ -64,6 +64,18 @@ pub struct BrokerRequest {
     pub recorded_at: OffsetDateTime,
 }
 
+/// Of who left: more would leave of the properties than was confirmed, and nothing goes before that.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnconfirmedErasure {
+    pub contact_id: Uuid,
+    /// None: the agency has no copy of the customer any more.
+    pub customer_name: Option<String>,
+    pub departure_id: Uuid,
+    /// Who left.
+    pub user_id: Uuid,
+    pub left_at: OffsetDateTime,
+}
+
 pub enum BrokerRequestAnswer {
     /// `saw_held`: whether the page said that everything is erased. Required to erase. `shown` only counts then.
     Done {
@@ -99,6 +111,12 @@ pub trait BrokerRequestRepository: Send + Sync {
 
     /// The open ones, the oldest first.
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<BrokerRequest>, UseCaseError>;
+
+    /// The first to leave first.
+    async fn list_to_confirm(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<UnconfirmedErasure>, UseCaseError>;
 
     /// None: not an open request of the account.
     async fn kind_of(

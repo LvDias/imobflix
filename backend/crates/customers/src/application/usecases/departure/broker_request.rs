@@ -8,7 +8,7 @@ use super::request::{authorize, note_of, searched};
 use crate::application::ports::{AccountPeople, Limit, Limits, MemberDirectory, PasswordCheck};
 use crate::application::repositories::traits::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerRequestKind, DueRequest,
-    KnownCustomer, NewBrokerRequest, OwnDeparture,
+    KnownCustomer, NewBrokerRequest, OwnDeparture, UnconfirmedErasure,
 };
 use crate::application::usecases::contact_document::delete_file;
 use crate::enterprise::value_objects::text;
@@ -109,6 +109,21 @@ impl BrokerRequestUseCase {
             }
         });
         Ok(listed.collect())
+    }
+
+    /// With the name of who left.
+    pub async fn list_to_confirm(
+        &self,
+        actor: &Actor,
+    ) -> Result<Vec<(UnconfirmedErasure, Option<String>)>, UseCaseError> {
+        authorize(actor)?;
+        let waiting = self.requests.list_to_confirm(actor.workspace_id()).await?;
+        let members = self.members.list(actor.workspace_id()).await?;
+        let named = waiting.into_iter().map(|one| {
+            let broker = members.iter().find(|member| member.user_id == one.user_id);
+            (one, broker.map(|broker| broker.name.clone()))
+        });
+        Ok(named.collect())
     }
 
     pub async fn answer(

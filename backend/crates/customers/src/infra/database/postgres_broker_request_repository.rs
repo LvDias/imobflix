@@ -22,7 +22,7 @@ use crate::application::ports::AccountPeople;
 use crate::application::repositories::traits::{
     BrokerRequest, BrokerRequestAnswer, BrokerRequestRepository, CustomerPlace,
     CustomerRequestKind, Departed, DueRequest, ErasureChange, KnownCustomer, NewBrokerRequest,
-    OwnDeparture, SearchedNumber, ShownToErase,
+    OwnDeparture, SearchedNumber, ShownToErase, UnconfirmedErasure,
 };
 use crate::enterprise::entities::{
     DataBlock, ErasureTarget, OwnerNoticeKind, reminds_questions_told_until,
@@ -439,6 +439,35 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
                 })
             })
             .collect()
+    }
+
+    async fn list_to_confirm(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<UnconfirmedErasure>, UseCaseError> {
+        // shortcut: the first 500; page them if there are ever more.
+        let rows: Vec<(Uuid, Option<String>, Uuid, Uuid, OffsetDateTime)> = sqlx::query_as(
+            "SELECT l.contact_id, c.name, l.departure_id, e.user_id, e.left_at \
+             FROM customers.departure_contacts l JOIN customers.departures e ON e.id = l.departure_id \
+             LEFT JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
+             AND c.anonymized_at IS NULL \
+             WHERE l.workspace_id = $1 AND l.items_told_on IS NOT NULL \
+             ORDER BY e.left_at, l.departure_id, l.contact_id LIMIT 500",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.pool)
+        .await?;
+        let rows = rows.into_iter();
+        let waiting = rows.map(
+            |(contact_id, customer_name, departure_id, user_id, left_at)| UnconfirmedErasure {
+                contact_id,
+                customer_name,
+                departure_id,
+                user_id,
+                left_at,
+            },
+        );
+        Ok(waiting.collect())
     }
 
     async fn kind_of(

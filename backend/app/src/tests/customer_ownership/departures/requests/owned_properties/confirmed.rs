@@ -4,6 +4,8 @@ use super::super::by_the_broker::held;
 use super::super::on_leaving::fields;
 use super::*;
 
+const TO_CONFIRM: &str = "/api/member-departures/erasures-to-confirm";
+
 const LISTS: [&str; 3] = [
     "erased_property_ids",
     "erased_authorization_ids",
@@ -75,6 +77,17 @@ impl Asked {
             .fetch_all(&self.pool)
             .await
             .unwrap()
+    }
+
+    /// What Ana reads: who waits, and whether each notice leads there.
+    async fn waiting(&self) -> (Value, Vec<Value>) {
+        let (status, waiting) = get_as(&self.router, &self.of_ana, TO_CONFIRM).await;
+        assert_eq!(status, StatusCode::OK, "{waiting}");
+        let (_, notices) = get_as(&self.router, &self.of_ana, "/api/owner-notices").await;
+        let notices = notices["data"].as_array().unwrap().iter();
+        let notices = notices.filter(|notice| notice["kind"] == "erasure_items");
+        let leads = notices.map(|notice| notice["waits_in_departures"].clone());
+        (waiting["data"].clone(), leads.collect())
     }
 
     async fn ana(&self) -> Uuid {
@@ -315,10 +328,11 @@ async fn confirming_twice_at_once_leaves_one_list(pool: PgPool) {
 }
 
 /// The routine finds one more property, tells who can answer, and erases only after they confirm it.
-async fn waits_until_it_is_confirmed(asked: Asked, who: Asks) {
+async fn waits_until_it_is_confirmed(asked: Asked, who: Asks, name: Option<&str>) {
     let ana = asked.ana().await;
     let bia = &asked.people[1];
     asked.owns_another().await;
+    assert_eq!(asked.waiting().await, (json!([]), Vec::new()));
     let (page, before) = (asked.page_of(bia).await, asked.data().await);
     for (days, times) in [(0, 1), (0, 1), (4, 1), (5, 2)] {
         who.runs(&asked, days).await;
@@ -328,7 +342,22 @@ async fn waits_until_it_is_confirmed(asked: Asked, who: Asks) {
     }
     assert_eq!(asked.page_of(bia).await, page);
 
+    let departure = "SELECT id::text FROM customers.departures";
+    let row = json!({
+        "contact_id": asked.who_left().await,
+        "customer_name": name,
+        "departure_id": text(&asked.pool, departure).await,
+        "broker_name": text(&asked.pool, "SELECT name FROM auth.users WHERE email = 'bia@example.com'").await,
+        "left_on": clock::business_date(clock::now()).to_string(),
+    });
+    let leads = vec![json!(true); 2];
+    assert_eq!(asked.waiting().await, (json!([row]), leads));
+    let caio = asked.people[2].sign_in(&asked.router).await;
+    let (status, answer) = get_as(&asked.router, &caio, TO_CONFIRM).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+
     assert_eq!(asked.confirms(json!({})).await, SENT);
+    assert_eq!(asked.waiting().await, (json!([]), vec![json!(false); 2]));
     who.runs(&asked, 5).await;
     assert_eq!(asked.property().await, EMPTIED);
     assert_eq!(asked.confirmed().await, "");
@@ -341,7 +370,7 @@ async fn waits_with_the_copy(pool: PgPool, who: Asks) {
     let asked = who.begins(pool).await;
     who.asks(&asked).await;
     asked.copy().await;
-    waits_until_it_is_confirmed(asked, who).await;
+    waits_until_it_is_confirmed(asked, who, Some("Cliente Inventada")).await;
 }
 
 #[sqlx::test(migrations = false)]
@@ -363,7 +392,7 @@ async fn waits_after_the_term(pool: PgPool, who: Asks) {
         .await;
     who.asks(&asked).await;
     asked.sold_it_6_years_ago().await;
-    waits_until_it_is_confirmed(asked, who).await;
+    waits_until_it_is_confirmed(asked, who, None).await;
 }
 
 #[sqlx::test(migrations = false)]
@@ -395,6 +424,8 @@ async fn a_shared_property_becomes_theirs(left: Left, confirms: impl AsyncFn(&As
     assert_eq!(asked.data().await, before);
     assert!(left.status().await.contains("open"));
     assert_eq!(asked.told().await, [asked.ana().await]);
+    let in_the_requests = (json!([]), vec![json!(false)]);
+    assert_eq!(asked.waiting().await, in_the_requests);
 
     let uri = format!("/api/contacts/{}/erasure-items", left.contact);
     let body = json!({ "current_password": PASSWORD });

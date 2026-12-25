@@ -387,6 +387,15 @@ async fn another_agency_neither_reads_nor_answers_what_who_left_recorded(pool: P
     let of_dora = dora.sign_in(&asked.router).await;
     let (status, listed) = get_as(&asked.router, &of_dora, OF_THE_AGENCY).await;
     assert_eq!((status, &listed["data"]), (StatusCode::OK, &json!([])));
+    asked
+        .run("UPDATE customers.departure_contacts SET items_told_on = now()")
+        .await;
+    for (session, waiting) in [(&asked.of_ana, 1), (&of_dora, 0)] {
+        let uri = "/api/member-departures/erasures-to-confirm";
+        let (status, listed) = get_as(&asked.router, session, uri).await;
+        assert_eq!(status, StatusCode::OK, "{listed}");
+        assert_eq!(listed["data"].as_array().unwrap().len(), waiting);
+    }
     let id = asked.passed_on().await[0]["id"].clone();
     let uri = format!("{OF_THE_AGENCY}/{}/answer", id.as_str().unwrap());
     let (status, answer) = call(&asked.router, &of_dora, "POST", &uri, yes()).await;
