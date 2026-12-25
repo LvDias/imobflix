@@ -20,7 +20,7 @@ import { usePropertyPermissions } from "../../shared/api/use-properties";
 import { useDevelopmentWrites, type Development, type PriceList, type PriceListChange } from "../api/use-developments";
 import { usePriceList, usePriceListChanges, usePriceLists, usePriceListWrites } from "../api/use-price-lists";
 import { daysText, termsText } from "../format";
-import { expiredList } from "./development-cards";
+import { expiredList } from "../expired-list";
 import { PriceListSheet, usePriceListEditor, type PriceListEditor } from "./price-list-form";
 
 export function AllPriceLists({
