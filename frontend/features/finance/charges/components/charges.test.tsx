@@ -492,6 +492,37 @@ describe("a payment", () => {
     await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
   });
 
+  it("asks to reload when “Pago até” is changed after someone else paid, and then opens the charge of now", async () => {
+    const versions: unknown[] = [];
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, () => {
+        charges = [charge("Aluguel", { ...late, version: 4, paid_until: "2026-10-10", next_due_date: "2026-11-10" })];
+        return refuse(409, "refused", "Este vencimento já foi pago. Confira os últimos pagamentos.");
+      }),
+      http.put(`${inBook}/charges/Aluguel`, async ({ request }) => {
+        const { version } = (await request.json()) as { version: number };
+        versions.push(version);
+        return version === charges[0]!.version ? HttpResponse.json({ data: charges[0] }) : refuse(409, "conflict");
+      }),
+    );
+    const sheet = await openPayment();
+    await press("Registrar pagamento");
+    await within(sheet).findByText(/Este vencimento já foi pago/);
+    await press("Mudar “Pago até”");
+    const paidUntil = await screen.findByLabelText("Pago até (opcional)");
+    await userEvent.clear(paidUntil);
+    await userEvent.type(paidUntil, "2026-10-10");
+    await press("Salvar");
+    expect(await screen.findByText(/^Estes dados foram alterados em outro lugar\. Recarregue/)).toBeVisible();
+    expect(screen.queryByText("Cobrança salva.")).not.toBeInTheDocument();
+    expect(versions).toEqual([3]);
+    await press("Recarregar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await press("Aluguel");
+    expect(await screen.findByText("Próximo vencimento: 10/11/2026")).toBeVisible();
+    expect(screen.getByText("Pago até 10/10/2026")).toBeVisible();
+  });
+
   it("keeps the due date after a lost answer that was saved, while the list shows the next one", async () => {
     const dueDates: unknown[] = [];
     server.use(
