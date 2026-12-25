@@ -29,7 +29,7 @@ import {
   type ErasureRequest,
   type ErasureTarget,
 } from "../api/use-erasures";
-import { refusalOf } from "../api/use-refused-record";
+import { refusalOf } from "@/components/shared/use-refused-record";
 import { text } from "../schemas/text";
 import { formatDay } from "./dates";
 import { erasureHeadingId } from "./erasure-status";

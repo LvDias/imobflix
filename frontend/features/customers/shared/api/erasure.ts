@@ -3,7 +3,7 @@ import type { components } from "@/lib/api/schema";
 import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
-import { dropLeftBehind } from "./drop-left-behind";
+import { dropLeftBehind } from "@/components/shared/drop-left-behind";
 import { textLost } from "./use-lost-participants";
 
 const channel = typeof window === "undefined" ? undefined : new BroadcastChannel("customer-erasure");

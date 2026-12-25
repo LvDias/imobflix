@@ -14,7 +14,7 @@ import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, useLeavi
 import { deliveredText, departureText } from "@/features/customers/shared/components/hold-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { afterSending, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
-import { useRefusal } from "@/features/customers/shared/api/use-refused-record";
+import { useRefusal } from "@/components/shared/use-refused-record";
 import { useClosingWrites, useDealToEnd } from "../api/use-closing";
 import { useReadOnReturn } from "../api/use-read-on-return";
 import { useRefusedDeal } from "../api/use-refused-deal";

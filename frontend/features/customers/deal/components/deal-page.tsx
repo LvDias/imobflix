@@ -15,7 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { afterSending, openSheet, sayParticipantChanged, useLostParticipants } from "@/features/customers/shared/api/use-lost-participants";
-import { useErasedRecord, useRefusal } from "@/features/customers/shared/api/use-refused-record";
+import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { FollowUpsBlock } from "@/features/customers/shared/components/follow-ups-block";

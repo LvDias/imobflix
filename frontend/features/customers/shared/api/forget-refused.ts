@@ -1,6 +1,6 @@
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
-import { dropLeftBehind } from "./drop-left-behind";
-import { refusalOf } from "./use-refused-record";
+import { dropLeftBehind } from "@/components/shared/drop-left-behind";
+import { refusalOf } from "@/components/shared/use-refused-record";
 
 // The properties of an owner are not here: they answer it also when the account has no properties.
 // The readings that answer "not found" only when the record is gone, and the reading of that record.

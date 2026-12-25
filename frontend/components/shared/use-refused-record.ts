@@ -39,9 +39,11 @@ export function useErasedRecord(
   const wasShown = useRef(false);
   const isCleaned = useRef(false);
   const losesText = useRef(false);
-  const [, area, id] = queryKey;
+  const [feature, area, id] = queryKey;
 
   const lookForText = useEffectEvent(() => {
+    // The other readings of the record go on answering after its sheets went away with it.
+    if (!isShown) return;
     // Only of the sheets of this page: not the draft of the assistant, nor a sheet of the page that comes after it.
     // One that is sending has its own notice of what came of it.
     const sheet = `[data-slot=form-sheet-footer][data-page="${id}"][data-dirty]:not([data-pending])`;
@@ -68,13 +70,14 @@ export function useErasedRecord(
     }
     if (isCleaned.current) return;
     isCleaned.current = true;
-    if (why === "gone" && !wasEverShown.current) {
-      // An old link: nothing of the record was on this page, and the lists may still name it.
+    // A property that is gone says nothing about the others. An old link: nothing of the record was on this page. The
+    // lists may still name it.
+    if (why === "gone" && (feature === "properties" || !wasEverShown.current)) {
       void queryClient.invalidateQueries({
-        queryKey: ["customers"],
+        queryKey: [feature],
         predicate: ({ queryKey: key }) => key[1] !== area || key[2] !== id,
       });
-    } else dropLeftBehind(queryClient, ["customers"]);
+    } else dropLeftBehind(queryClient, [feature]);
   });
 
   useEffect(() => {
