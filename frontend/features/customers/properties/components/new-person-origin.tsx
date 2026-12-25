@@ -20,11 +20,18 @@ export function useNewPersonOrigin({ listing }: Pick<Property, "listing">) {
 
 export type NewPersonOrigin = ReturnType<typeof useNewPersonOrigin>;
 
-export function CaptorsOnly({ origin: { captorsOnly } }: { origin: NewPersonOrigin }) {
+// What only the captor does: include an owner, or register somebody new where the search still includes a customer.
+export function CaptorsOnly({
+  origin: { captorsOnly },
+  action,
+}: {
+  origin: NewPersonOrigin;
+  action: "incluir" | "cadastrar";
+}) {
   if (!captorsOnly) return null;
   return (
     <p className="text-sm text-muted-foreground wrap-anywhere">
-      Neste imóvel só entram clientes trazidos por {captorsOnly}. Para incluir alguém novo, peça a essa pessoa.
+      Neste imóvel só entram clientes trazidos por {captorsOnly}. Para {action} alguém novo, peça a essa pessoa.
     </p>
   );
 }

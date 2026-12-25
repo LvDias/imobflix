@@ -20,7 +20,7 @@ import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { registerOwner, type Property } from "../api/use-property";
 import { newOwnerSchema, type Customer } from "../schemas/property";
-import { CaptorsOnly, OriginField, useNewPersonOrigin } from "./new-person-origin";
+import { OriginField, useNewPersonOrigin } from "./new-person-origin";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
 const sources = Object.entries(sourceLabels).filter(([source]) => source !== "site");
@@ -173,7 +173,6 @@ export function NewOwnerForm({
           )}
         />
       )}
-      {!contact && !registering && <CaptorsOnly origin={origin} />}
       {!contact && registering && (
         <>
           <FormField label="Nome" error={errors.name?.message}>

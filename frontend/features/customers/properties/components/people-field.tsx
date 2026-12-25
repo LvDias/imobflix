@@ -120,7 +120,7 @@ export function PeopleField({
           }
         />
       )}
-      {showsSearch && <CaptorsOnly origin={origin} />}
+      {showsSearch && <CaptorsOnly origin={origin} action="cadastrar" />}
       {isNew && (
         <NewPerson
           origin={origin}

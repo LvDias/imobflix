@@ -255,12 +255,26 @@ describe("owners", () => {
     ]);
   });
 
-  it("offers no new customer to who is not the captor of a broker's own property", async () => {
+  it("are changed only by the captor in a broker's own property, and the others read whom to ask", async () => {
     openIn({ ...agency, belongs_to: "captor", is_captor: false, captor: { name: "Caio Exemplo" } });
-    await press("Adicionar proprietário");
-    expect(within(await sheet()).getByText(/só entram clientes trazidos por Caio Exemplo\./)).toBeInTheDocument();
-    expect(within(await sheet()).getByLabelText("Buscar cliente")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Cadastrar novo cliente" })).not.toBeInTheDocument();
+    const people = within(await section("Proprietários"));
+    expect(await people.findByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+    expect(people.getByText("Neste imóvel só entram clientes trazidos por Caio Exemplo. Para incluir alguém novo, peça a essa pessoa.")).toBeInTheDocument();
+    expect(people.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("are not said to be missing to who cannot add one", async () => {
+    owners = [];
+    const onMissing = vi.fn();
+    const property = { id: "imovel", version: 3, listing: { ...agency, belongs_to: "captor" as const, is_captor: false } };
+    renderSignedIn(
+      <OwnersSection id="proprietarios" title="Proprietários" property={property} onMissing={onMissing} />,
+      broker,
+      "agency",
+      true,
+    );
+    expect(await screen.findByText("Nenhum proprietário informado.")).toBeInTheDocument();
+    expect(onMissing).not.toHaveBeenCalled();
   });
 
   it("asks whether the new one is a customer who is already there", async () => {

@@ -19,6 +19,7 @@ import { useCurrentUser } from "@/lib/session";
 import { maxOwners, usePropertyOwners, usePropertyWrites, type Property, type PropertyOwner, type PropertyOwners } from "../api/use-property";
 import type { Customer } from "../schemas/property";
 import { NewOwnerForm } from "./new-owner-form";
+import { CaptorsOnly, useNewPersonOrigin } from "./new-person-origin";
 import { PropertySheet } from "./property-form";
 import { personId } from "./person-name";
 
@@ -40,7 +41,10 @@ export function OwnersSection(section: Section) {
 function Owners({ property, onMissing, ...section }: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = usePropertyOwners(property);
-  const canEdit = useCanChangeProperty(property);
+  const canChange = useCanChangeProperty(property);
+  const origin = useNewPersonOrigin(property);
+  // Who manages the agency changes everything else in a broker's own property.
+  const canEdit = canChange && !origin.captorsOnly;
   const addRef = useRef<HTMLButtonElement>(null);
   const isMissing = canEdit && !query.isError && query.data?.owners.length === 0;
   const { id } = section;
@@ -65,6 +69,7 @@ function Owners({ property, onMissing, ...section }: Section) {
           />
         )}
       </RecordBlock>
+      {canChange && <CaptorsOnly origin={origin} action="incluir" />}
     </RecordSection>
   );
 }

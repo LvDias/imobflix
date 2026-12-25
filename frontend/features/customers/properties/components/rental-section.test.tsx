@@ -579,6 +579,16 @@ describe("the rental of a property", () => {
     ]);
   });
 
+  it("lets who is not the captor of a broker's own property choose a tenant, but not register one", async () => {
+    open(everything, {
+      belongs_to: "captor", is_captor: false, captor: { name: "Caio Exemplo" }, sees_everything: true, can_edit: true, can_change_captor: false,
+    });
+    const tenants = within((await openSheet()).getByRole("group", { name: "Inquilinos" }));
+    expect(tenants.getByLabelText("Buscar cliente")).toBeInTheDocument();
+    expect(tenants.getByText(/trazidos por Caio Exemplo\. Para cadastrar alguém novo, peça a essa pessoa\./)).toBeInTheDocument();
+    expect(tenants.queryByRole("button", { name: "Cadastrar novo cliente" })).not.toBeInTheDocument();
+  });
+
   it("keeps the person half registered through the search and through closing the group", async () => {
     open();
     const sheet = await openSheet();
