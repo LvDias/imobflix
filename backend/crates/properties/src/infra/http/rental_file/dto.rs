@@ -3,19 +3,16 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::usecases::rental_file::list::ListRentalFilesResponse;
+use crate::application::usecases::rental_file::send::SendRentalFileResponse;
+use crate::enterprise::entities::RentalFile;
+use crate::infra::http::options::PropertyRentalFileKindDto;
 use crate::infra::http::property::dto::PropertyAuthorDto;
-
-#[derive(Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PropertyRentalFileKindDto {
-    Contract,
-    Inspection,
-}
 
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SendPropertyRentalFileQuery {
-    kind: PropertyRentalFileKindDto,
+    pub kind: PropertyRentalFileKindDto,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -31,9 +28,32 @@ pub struct PropertyRentalFileDto {
     created_at: OffsetDateTime,
 }
 
+impl From<(RentalFile, Option<String>)> for PropertyRentalFileDto {
+    fn from((file, name): (RentalFile, Option<String>)) -> Self {
+        let record = file.record();
+        Self {
+            id: record.id,
+            kind: record.kind.into(),
+            file_name: record.file_name.clone(),
+            content_type: record.file_type.as_str(),
+            size_bytes: record.size_bytes,
+            sent_by: name.map(|name| PropertyAuthorDto { name }),
+            created_at: record.created_at,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct PropertyRentalFileResponse {
     data: PropertyRentalFileDto,
+}
+
+impl From<SendRentalFileResponse> for PropertyRentalFileResponse {
+    fn from(sent: SendRentalFileResponse) -> Self {
+        Self {
+            data: (sent.data, sent.sent_by).into(),
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -44,4 +64,14 @@ pub struct PropertyRentalFileListResponse {
     data: Vec<PropertyRentalFileDto>,
     can_send: bool,
     can_remove: bool,
+}
+
+impl From<ListRentalFilesResponse> for PropertyRentalFileListResponse {
+    fn from(listed: ListRentalFilesResponse) -> Self {
+        Self {
+            data: listed.data.into_iter().map(Into::into).collect(),
+            can_send: listed.can_send,
+            can_remove: listed.can_remove,
+        }
+    }
 }

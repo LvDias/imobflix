@@ -6,7 +6,7 @@ use crate::enterprise::entities::{Missing, RentalNoticeKind, RentalState, Standi
 use crate::enterprise::value_objects::{
     AreaUnit, AuthorizationEventKind, AuthorizationField, Category, DocumentKind, Guarantee,
     PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
-    RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod,
+    RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod,
 };
 
 macro_rules! option_dtos {
@@ -61,6 +61,7 @@ option_dtos! {
     impl shown PropertyAuthorizationStandingDto = Standing { Scheduled, InForce, Expiring, Expired, Ended, Replaced }
     impl shown PropertyAuthorizationFieldDto = AuthorizationField { Signers, GivenTo, Purpose, Exclusivity, Start, End, Fee }
     impl shown PropertyAuthorizationEventKindDto = AuthorizationEventKind { Registered, Corrected, FileSent, FileReplaced, Ended }
+    impl both PropertyRentalFileKindDto = RentalFileKind { Contract, Inspection }
     impl both PropertyRentalKindDto = RentalKind { Residential, Commercial, Vacation }
     /// `none`: the parties agreed on no guarantee. One that was not informed is null.
     impl both PropertyRentalGuaranteeDto = RentalGuarantee { None, Deposit, Guarantor, RentInsurance, CapitalizationBond, InvestmentFundShares }

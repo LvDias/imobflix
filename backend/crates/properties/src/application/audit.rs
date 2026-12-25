@@ -1,7 +1,9 @@
 use serde_json::json;
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 
-use crate::enterprise::entities::{Authorization, Document, Photo, Property, PropertyData, Rental};
+use crate::enterprise::entities::{
+    Authorization, Document, Photo, Property, PropertyData, Rental, RentalFile,
+};
 
 pub fn property_event(
     actor: &Actor,
@@ -64,6 +66,21 @@ pub fn rental_event(
     let record = rental.record();
     let changes = changes.value("property_id", json!(record.property_id));
     AuditEntry::new(actor, action, "property_rental", record.id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// Without the name of the file, which may be the one of a person.
+pub fn rental_file_event(
+    actor: &Actor,
+    action: AuditAction,
+    file: &RentalFile,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = file.record();
+    let changes = AuditChanges::new()
+        .value("kind", record.kind.as_str())
+        .value("property_id", json!(record.property_id))
+        .value("rental_id", json!(record.rental_id));
+    AuditEntry::new(actor, action, "property_rental_file", record.id, changes)
         .into_event(actor.workspace_id())
 }
 

@@ -1,10 +1,13 @@
-// shortcut: read only by the rules of the files, which come next
-#[allow(dead_code)]
 mod dto;
+#[cfg(test)]
+mod tests;
 
+use std::sync::Arc;
+
+use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, Path, Query};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, MAX_FILE_BYTES, UseCaseError, file_name_of_headers};
@@ -15,7 +18,24 @@ use self::dto::{
     PropertyRentalFileListResponse, PropertyRentalFileResponse, SendPropertyRentalFileQuery,
 };
 use super::document::dto::PropertyFileLinkResponse;
+use super::document::unreadable_file;
+use super::property::desk;
 use crate::application::usecases::property::{WRITE, require_documents};
+use crate::application::usecases::rental_file::RentalFileDesk;
+use crate::application::usecases::rental_file::list::{
+    ListRentalFilesRequest, ListRentalFilesUseCase,
+};
+use crate::application::usecases::rental_file::remove::{
+    RemoveRentalFileRequest, RemoveRentalFileUseCase,
+};
+use crate::application::usecases::rental_file::reveal::{
+    RevealRentalFileRequest, RevealRentalFileUseCase,
+};
+use crate::application::usecases::rental_file::send::{
+    SendRentalFileRequest, SendRentalFileUseCase,
+};
+use crate::context::PropertiesContext;
+use crate::infra::database::{PostgresRentalFileRepository, PostgresRentalRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -26,7 +46,32 @@ use crate::application::usecases::property::{WRITE, require_documents};
 ))]
 pub struct ApiDoc;
 
-pub fn router() -> Router {
+#[derive(Clone)]
+struct RentalFileState {
+    list: Arc<ListRentalFilesUseCase>,
+    send: Arc<SendRentalFileUseCase>,
+    remove: Arc<RemoveRentalFileUseCase>,
+    reveal: Arc<RevealRentalFileUseCase>,
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let pool = &context.pool;
+    let desk = RentalFileDesk {
+        property_desk: desk(context),
+        rental_repository: Arc::new(PostgresRentalRepository::new(
+            pool.clone(),
+            context.owner_lock.clone(),
+        )),
+        rental_file_repository: Arc::new(PostgresRentalFileRepository::new(pool.clone())),
+        storage: context.storage.clone(),
+    };
+    let limit = context.reveal_limit.clone();
+    let state = RentalFileState {
+        list: Arc::new(ListRentalFilesUseCase::new(desk.clone())),
+        send: Arc::new(SendRentalFileUseCase::new(desk.clone())),
+        remove: Arc::new(RemoveRentalFileUseCase::new(desk.clone())),
+        reveal: Arc::new(RevealRentalFileUseCase::new(desk, limit)),
+    };
     Router::new()
         .route(
             "/properties/{id}/rentals/{rental_id}/files",
@@ -42,13 +87,12 @@ pub fn router() -> Router {
             "/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals",
             post(reveal_property_rental_file),
         )
+        .with_state(state)
 }
 
-/// shortcut: until the rules of the files are here, none exists, and every answer is this one
-fn no_file<T, P>(ids: Result<Path<P>, PathRejection>) -> Result<T, UseCaseError> {
-    let missing = || UseCaseError::NotFound("property rental file");
-    let _ = ids.map_err(|_| missing())?;
-    Err(missing())
+fn in_path<T>(ids: Result<Path<T>, PathRejection>) -> Result<T, UseCaseError> {
+    ids.map(|Path(ids)| ids)
+        .map_err(|_| UseCaseError::NotFound("property rental file"))
 }
 
 #[utoipa::path(
@@ -65,11 +109,17 @@ fn no_file<T, P>(ids: Result<Path<P>, PathRejection>) -> Result<T, UseCaseError>
     )
 )]
 async fn list_property_rental_files(
+    State(state): State<RentalFileState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyRentalFileListResponse>, UseCaseError> {
-    require_documents(&actor)?;
-    no_file(ids)
+    let (property_id, rental_id) = in_path(ids)?;
+    let request = ListRentalFilesRequest {
+        property_id,
+        rental_id,
+    };
+    let listed = state.list.handle(&actor, request).await?;
+    Ok(Json(listed.into()))
 }
 
 #[utoipa::path(
@@ -96,16 +146,29 @@ async fn list_property_rental_files(
     )
 )]
 async fn send_property_rental_file(
+    State(state): State<RentalFileState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<SendPropertyRentalFileQuery>, QueryRejection>,
-    headers: HeaderMap,
+    request: Request,
 ) -> Result<(StatusCode, Json<PropertyRentalFileResponse>), UseCaseError> {
     require_documents(&actor)?;
     actor.require(WRITE)?;
-    let _ = query?;
-    file_name_of_headers(&headers)?;
-    no_file(ids)
+    let (property_id, rental_id) = in_path(ids)?;
+    let Query(query) = query?;
+    let file_name = file_name_of_headers(request.headers())?;
+    let bytes = Bytes::from_request(request, &state)
+        .await
+        .map_err(unreadable_file)?;
+    let request = SendRentalFileRequest {
+        property_id,
+        rental_id,
+        kind: query.kind.into(),
+        file_name,
+        bytes: bytes.into(),
+    };
+    let sent = state.send.handle(&actor, request).await?;
+    Ok((StatusCode::CREATED, Json(sent.into())))
 }
 
 #[utoipa::path(
@@ -122,12 +185,18 @@ async fn send_property_rental_file(
     )
 )]
 async fn remove_property_rental_file(
+    State(state): State<RentalFileState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid, Uuid)>, PathRejection>,
 ) -> Result<StatusCode, UseCaseError> {
-    require_documents(&actor)?;
-    actor.require(WRITE)?;
-    no_file(ids)
+    let (property_id, rental_id, id) = in_path(ids)?;
+    let request = RemoveRentalFileRequest {
+        property_id,
+        rental_id,
+        id,
+    };
+    state.remove.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -146,9 +215,16 @@ async fn remove_property_rental_file(
     )
 )]
 async fn reveal_property_rental_file(
+    State(state): State<RentalFileState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyFileLinkResponse>, UseCaseError> {
-    require_documents(&actor)?;
-    no_file(ids)
+    let (property_id, rental_id, id) = in_path(ids)?;
+    let request = RevealRentalFileRequest {
+        property_id,
+        rental_id,
+        id,
+    };
+    let response = state.reveal.handle(&actor, request).await?;
+    Ok(Json(PropertyFileLinkResponse::new(response.data)))
 }

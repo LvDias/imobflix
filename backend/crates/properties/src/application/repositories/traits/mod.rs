@@ -4,6 +4,7 @@ mod owner_repository;
 mod photo_repository;
 mod property_repository;
 mod registry_number_repository;
+mod rental_file_repository;
 mod rental_repository;
 
 pub use authorization_repository::{
@@ -19,6 +20,7 @@ pub use property_repository::{
     StoredProperty,
 };
 pub use registry_number_repository::{RegistryNumberRepository, RegistryNumberUpdate};
+pub use rental_file_repository::{MAX_RENTAL_FILES, RentalFileRepository};
 pub use rental_repository::{
     AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
     RentedProperty,

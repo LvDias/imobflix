@@ -69,7 +69,8 @@ pub struct PartyRentalData {
     /// Before any adjustment.
     pub rent_cents: i64,
     pub adjustments: Vec<PartyAdjustment>,
-    pub adjustment_index: Option<String>,
+    /// Written by hand, as the reason of the ending: it may speak of another party.
+    pub has_adjustment_index: bool,
     pub next_adjustment_on: Option<Date>,
     pub condominium_fee_cents: Option<i64>,
     pub property_tax_cents: Option<i64>,
@@ -228,7 +229,7 @@ pub async fn export_party_rentals(
             ended_on: ending.map(|ending| ending.ended_on),
             rent_cents: terms.rent_cents,
             adjustments: adjustments.collect(),
-            adjustment_index: terms.adjustment_index.clone(),
+            has_adjustment_index: terms.adjustment_index.is_some(),
             next_adjustment_on: terms.next_adjustment_on,
             condominium_fee_cents: terms.condominium_fee_cents,
             property_tax_cents: terms.property_tax_cents,
