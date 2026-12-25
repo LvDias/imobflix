@@ -15,7 +15,7 @@ Title: "Fechar negócio de {cliente}".
 | property title | "Título do imóvel" | filled if known |
 | sale value | "Valor de venda" | `MoneyField`, starts with the deal's value. Zero or empty: "Informe o valor de venda." |
 | fee | "Honorários em reais" and "Honorários em %" | below |
-| close date | "Data de fechamento" | today by default; future: "A data não pode ser futura." |
+| close date | "Data de fechamento" | today by default; closed again by who reopened it, in the same visit, the date of the closing that was undone, with "Esta data veio do fechamento anterior. Troque se mudou." † (kept only in memory, for up to an hour, and forgotten when the deal closes); future: "A data não pode ser futura." |
 
 **Honorários, two linked fields** in a `<fieldset>`:
 
@@ -57,7 +57,7 @@ Button "Marcar como perdido". Text: "O negócio sai das etapas abertas. Você po
 
 ## Reabrir negócio (`deal:close`)
 
-Title "Reabrir negócio de {cliente}". "Motivo" (textarea, required: "Conte por que está reabrindo."), "Voltar para a etapa" (`native-select` of the open stages; from a drop, the column it was dropped on; otherwise the last one before Fechado). Text: "O fechamento de 22/12/2026 deixa de valer. Para concluir, será preciso fechar de novo.".
+Title "Reabrir negócio de {cliente}". "Motivo" (textarea, required: "Conte por que está reabrindo."), "Voltar para a etapa" (`native-select` of the open stages; from a drop, the column it was dropped on; otherwise the last one before Fechado). Text: "O fechamento de 22/12/2026 deixa de valer. Para concluir, será preciso fechar de novo. Ao fechar, confira a data: ela pode vir com o dia de hoje." †. Only for who has `finance:access`: "Se a comissão já entrou, ela continua no livro. Confira em Comissões antes de confirmar a nova." † It never says whether there is one, nor how much.
 
 Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the history.
 

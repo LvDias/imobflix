@@ -241,7 +241,13 @@ describe("the lists", () => {
     lists.issues = [commission("c", { status: "issue" })];
     open();
     expect(await screen.findByRole("link", { name: name("a") })).toHaveAttribute("href", "/negocios/negocio-a");
-    expect(screen.getByText("Este negócio tem outra comissão com pendência.")).toBeInTheDocument();
+    const again =
+      "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Pendências e confirme aqui só o que falta receber.";
+    expect(screen.getByText(again)).toBeInTheDocument();
+    await review();
+    expect(within(screen.getByRole("dialog")).getByText(again)).toBeInTheDocument();
+    await press("Cancelar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByText(/^2,6% de/)).toHaveTextContent("2,6% de R$ 350.000,00");
     const picker = screen.getByRole("combobox", { name: "Mostrar" });
     await waitFor(() =>

@@ -17,6 +17,7 @@ export type ContactChange = Omit<Schemas["UpdateContactBody"], "version">;
 
 const dealKey = (id: string) => ["customers", "deal", id];
 const contactKey = (id: string) => ["customers", "contact", id];
+const closedBefore = ["customers", "closed-before"];
 
 const readDeal = (id: string, signal?: AbortSignal) =>
   answer(api.GET("/api/deals/{id}", { params: { path: { id } }, signal }));
@@ -77,9 +78,20 @@ export function useClosingWrites(dealId: string) {
 
   return {
     refresh,
-    close: (body: Schemas["CloseDealBody"]) => closeDeal(dealId, body),
+    async close(body: Schemas["CloseDealBody"]) {
+      const answer = await closeDeal(dealId, body);
+      if (!answer.missing) queryClient.removeQueries({ queryKey: [...closedBefore, dealId] });
+      return answer;
+    },
     lose: (body: Schemas["LoseDealBody"]) => answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
-    reopen: (body: Schemas["ReopenDealBody"]) => answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
+    // The API forgets the day of the closing that is undone: it stays here, for who closes again in the same visit.
+    async reopen(body: Schemas["ReopenDealBody"], closedOn?: string | null) {
+      const deal = await answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body }));
+      queryClient.setQueryDefaults(closedBefore, keptForReturn);
+      if (closedOn) queryClient.setQueryData([...closedBefore, dealId], closedOn);
+      return deal;
+    },
+    closedBefore: () => queryClient.getQueryData<string>([...closedBefore, dealId]),
     async changeParties(version: number, parties: Parties) {
       const deal = await answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } }));
       rememberOwnParticipants(dealId);
