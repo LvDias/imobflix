@@ -5,7 +5,7 @@ use super::terms::{ANNOUNCED, auth_sending};
 use super::*;
 
 pub(super) const KEEP: &str = include_str!("../../../../docs/ops/restore-keep.sql");
-const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
+pub(super) const GUIDE: &str = include_str!("../../../../docs/ops/restore-after-changes.md");
 pub(super) const BACKUP: &str = include_str!("../../../../docs/ops/backup.md");
 const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
