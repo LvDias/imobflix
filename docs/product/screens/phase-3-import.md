@@ -61,6 +61,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 ## 4. Result
 
 - `h2` "Importação concluída", focused. "98 lançamentos importados em {conta bancária}." and, when it applies, "20 linhas ficaram de fora: 15 já importadas, 3 não selecionadas, 2 com erro."
+- **A line that may be an awaited commission stayed out:** "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado." † or "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado." †, never saying that it is the same money. Link "Ver lançamentos aguardando" † to the income in Aguardando of the month they were planned for, or of the whole year when there is more than one month. It has its own name because the button below opens another month.
 - Buttons "Ver lançamentos" (the month of the newest entry) and "Importar outro arquivo". In a PJ book with a contribution or withdrawal: link "Conciliar com o livro pessoal", with the year of the newest entry.
 
 ## States

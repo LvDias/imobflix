@@ -277,6 +277,7 @@ test("only new lines start ticked, and the missing categories are pointed out", 
   expect(screen.getByText("3 linhas ficaram de fora: 1 já importada, 1 não selecionada, 1 com erro.")).toBeInTheDocument();
   const address = screen.getByRole("link", { name: "Ver lançamentos" }).getAttribute("href");
   expect(address).toBe("/financeiro/lancamentos?livro=empresa&ano=2026&mes=11");
+  expect(screen.queryByRole("link", { name: "Ver lançamentos aguardando" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Conciliar com o livro pessoal" })).not.toBeInTheDocument();
 });
 
@@ -304,6 +305,44 @@ test("a commission that is still awaited starts out and says what to do", async 
     ),
   ).toBeInTheDocument();
   expect(screen.queryByText(/^Parecida com/)).not.toBeInTheDocument();
+});
+
+test.each([
+  [
+    "one commission",
+    ["2026-11-10"],
+    "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado.",
+    "11",
+  ],
+  [
+    "commissions of two months",
+    ["2026-11-10", "2026-12-05"],
+    "2 linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.",
+    "todos",
+  ],
+])("the result reminds of %s left out, and leads to where they wait", async (_, days, text, month) => {
+  const awaits = (number: number, date: string) =>
+    line(number, { situation: "similar", similar: { ...similar, date, is_awaited_commission: true } });
+  // The last one was ticked: it went in, and there is nothing to remind of.
+  scene.lines = [line(1), ...days.map((date, index) => awaits(3 + 2 * index, date)), awaits(9, "2025-01-05")];
+  openPreview();
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  await userEvent.click(await row(9));
+  await choose(/^Categoria de Linha 9,/, "Vendas");
+  await press("Importar 2 lançamentos");
+  await heading("Importação concluída");
+  expect(screen.getByText((content) => content.trim() === text)).toBeInTheDocument();
+  const { searchParams } = new URL(
+    screen.getByRole("link", { name: "Ver lançamentos aguardando" }).getAttribute("href") ?? "",
+    "http://localhost",
+  );
+  expect(Object.fromEntries(searchParams)).toEqual({
+    livro: "empresa",
+    ano: "2026",
+    mes: month,
+    grupo: "receita",
+    situacao: "aguardando",
+  });
 });
 
 test("a single line has no shortcut to explain", async () => {

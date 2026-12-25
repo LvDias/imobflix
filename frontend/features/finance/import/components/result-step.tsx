@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { entryGroups } from "../../shared/amounts";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { wholeYear } from "../../shared/periods";
 import { counted } from "../lines";
 import { StepHeading } from "./step-heading";
 import type { ImportResult } from "./use-import-flow";
@@ -19,6 +21,13 @@ function leftOutText({ alreadyImported, notSelected, withError }: ImportResult) 
   return `${counted(total, "linha ficou", "linhas ficaram")} de fora: ${parts.join(", ")}.`;
 }
 
+// The month they were planned for, or the whole year when there is more than one.
+function monthsOf(days: string[]) {
+  const [year, month] = days[0].split("-");
+  const isOneMonth = days.every((day) => day.startsWith(`${year}-${month}`));
+  return { ano: year, mes: isOneMonth ? String(Number(month)) : wholeYear, grupo: entryGroups.income.slug, situacao: "aguardando" };
+}
+
 export function ResultStep({
   result,
   onRestart,
@@ -32,6 +41,7 @@ export function ResultStep({
   const [year, month] = result.newestOn.split("-");
   const newest = { ano: year, mes: String(Number(month)) };
   const leftOut = leftOutText(result);
+  const { awaited } = result;
   return (
     <div className="max-w-xl space-y-6">
       <StepHeading name="Resultado" steps={result.steps} headingRef={headingRef}>
@@ -42,6 +52,19 @@ export function ResultStep({
           {counted(result.entries, "lançamento importado", "lançamentos importados")} em {result.account}.
         </p>
         {leftOut && <p className="text-muted-foreground">{leftOut}</p>}
+        {awaited.length > 0 && (
+          <p>
+            {awaited.length === 1
+              ? "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, marque a comissão como Efetivado."
+              : `${awaited.length} linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, marque as comissões como Efetivado.`}{" "}
+            <Link
+              href={href("/financeiro/lancamentos", monthsOf(awaited))}
+              className="inline-flex min-h-11 items-center text-primary underline underline-offset-4 md:min-h-6"
+            >
+              Ver lançamentos aguardando
+            </Link>
+          </p>
+        )}
         {result.betweenBooks && (
           <p>
             <Link
