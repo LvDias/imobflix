@@ -482,6 +482,32 @@ describe("the editing", () => {
     expect(screen.queryByRole("heading", { name: "Editar painel" })).not.toBeInTheDocument();
   });
 
+  it("makes the panel again when it was erased in another place, and never a second one", async () => {
+    const mine: Card = { id: "income", kind: "numbers", title: "Receitas", width: 1, height: 1, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } };
+    const other = { ...panelOf([{ ...mine, title: "Do outro aparelho" }]), id: "outro" };
+    panels = [panelOf([mine, { ...mine, id: "expense", title: "Gastos", measures: ["expense"] }], 3)];
+    await edit();
+    await press("Tirar Gastos");
+    const gone = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
+    // Erased, and another one was made there: this one does not go beside it.
+    panels = [other];
+    refusal = gone;
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo: este painel mudou em outro lugar.");
+    expect(saved.map(({ method }) => method)).toEqual(["PUT"]);
+    // Only erased.
+    panels = [];
+    refusal = () => {
+      refusal = undefined;
+      return gone();
+    };
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved.map(({ method }) => method)).toEqual(["PUT", "PUT", "POST"]);
+    expect(saved[2].body.cards).toEqual([mine]);
+    expect(titles()).toEqual(["Receitas"]);
+  });
+
   it("sent again after a lost answer, makes no second panel", async () => {
     await edit();
     await press("Tirar Gastos");
@@ -764,6 +790,34 @@ describe("the editing", () => {
       expect(closed[3]).toHaveTextContent("Porcentagem (%)");
       expect(screen.getByLabelText("Título")).toBeVisible();
       expect(screen.getByLabelText("Título")).toHaveValue("Quanto sobra de cada receita");
+    });
+
+    it("gives back the formula that an example replaced, and keeps the title that the person wrote", async () => {
+      await create();
+      const title = screen.getByLabelText("Título");
+      await userEvent.click(screen.getByText("Exemplos prontos"));
+      const examples = within(screen.getByRole("dialog"));
+      const example = (name: RegExp) => userEvent.click(examples.getByRole("button", { name }));
+      // Nothing written yet: nothing to give back, and the title follows the example.
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=[[Receitas]*2");
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(field()).toHaveValue("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+      expect(examples.getByText("O exemplo entrou no lugar da sua fórmula.")).toBeInTheDocument();
+      await press("Desfazer");
+      expect(field()).toHaveValue("=[Receitas]*2");
+      expect(field()).toHaveFocus();
+      expect(title).toHaveValue("Quanto sobra de cada receita");
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+      await userEvent.clear(title);
+      await userEvent.type(title, "Meu dobro");
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(title).toHaveValue("Meu dobro");
+      // Who goes on writing keeps the example.
+      await userEvent.type(field(), "*2");
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
     });
 
     it("is changed by the names of now, and refuses to depend on itself", async () => {
