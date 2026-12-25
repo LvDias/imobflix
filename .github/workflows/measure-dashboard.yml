@@ -1,0 +1,42 @@
+# Throwaway branch: measures the numbers of a dashboard over large books. Never joined.
+name: Measure the dashboard
+on:
+  workflow_dispatch:
+  push:
+    branches: ["local/measure-dashboard"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the API built as in production, with its limits
+        run: |
+          cp .env.example .env
+          cat > "$RUNNER_TEMP/limits.yml" <<'YAML'
+          services:
+            postgres:
+              # auto_explain stays off until the pages were timed.
+              command:
+                - -cmax_connections=300
+                - -clog_error_verbosity=terse
+                - -csession_preload_libraries=auto_explain
+                - -cauto_explain.log_analyze=on
+                - -cauto_explain.log_buffers=on
+            api:
+              mem_limit: 1536m
+              cpus: 2
+              environment:
+                MALLOC_ARENA_MAX: "2"
+          YAML
+          docker compose --env-file .env -f deploy/compose.dev.yml -f "$RUNNER_TEMP/limits.yml" \
+            up -d --build --wait --wait-timeout 300 api mailpit
+      - name: Measure
+        run: python3 -u .github/workflows/measure_dashboard.py
+      - name: Say what failed
+        if: failure()
+        run: docker logs --tail 50 imobflix-api
