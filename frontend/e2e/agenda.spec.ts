@@ -185,7 +185,8 @@ for (const width of [360, 1280]) {
     test(`Início has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page, { contacts: 0 });
       await open(page, "/", width, colorScheme);
-      await expect(region(page, "Para hoje (2)")).toBeVisible();
+      await expect(region(page, "Para hoje (2)").getByRole("button", { name: /^Editar/ })).toHaveCount(2);
+      await expect(region(page, "Para hoje (2)").getByRole("button", { name: /^Remover/ })).toHaveCount(0);
       await expect(region(page, "Negócios parados (7)")).toBeVisible();
       await expect(region(page, "Aniversários de hoje (1)")).toBeVisible();
       await expect(page.getByText("Comece pelo primeiro cliente")).toBeVisible();
