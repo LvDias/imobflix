@@ -48,6 +48,8 @@ const entityLabels: Record<string, string> = {
   development: "Empreendimento",
   developer: "Construtora",
   floor_plan: "Planta",
+  price_list: "Tabela de preços",
+  development_photo: "Imagem de empreendimento",
   assistant_consultation: "Consulta a clientes e negócios",
   "assistant.settings": "Ajuda com IA",
   "assistant.acceptance": "Aceite da Ajuda com IA",

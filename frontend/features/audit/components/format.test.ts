@@ -27,6 +27,16 @@ describe("audit format", () => {
     ]);
   });
 
+  it("labels the records of developments", () => {
+    expect(["development", "developer", "floor_plan", "price_list", "development_photo"].map(entityLabel)).toEqual([
+      "Empreendimento",
+      "Construtora",
+      "Planta",
+      "Tabela de preços",
+      "Imagem de empreendimento",
+    ]);
+  });
+
   it("labels the finance records and keeps the name of the others", () => {
     expect(entityLabel("finance.book_access")).toBe("Acesso ao livro");
     expect(entityLabel("finance.reserve_goal")).toBe("Meta de reserva");
