@@ -5,7 +5,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
-import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
+import { askCaptorOfOwner, useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { reais } from "@/features/customers/shared/components/history-text";
 import type { FoundProperty, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
@@ -37,6 +37,7 @@ export function PropertyLink({
         <div className="space-y-1">
           <h3 className="font-semibold">Imóvel cadastrado</h3>
           {linked.is_removed ? <p>O imóvel ligado foi removido.</p> : <Linked id={linked.id} code={linked.code} />}
+          {!closed_on && !linked.is_removed && linked.lacks_owner_in_deal === null && <p>{askCaptorOfOwner}</p>}
         </div>
       )}
       {!closed_on && (

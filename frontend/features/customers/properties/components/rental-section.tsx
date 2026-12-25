@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
@@ -32,6 +31,7 @@ import { RentalFiles } from "./rental-files";
 import { RentalMonths, useMonthSheetControls } from "./rental-months";
 import { useRentalSheetControls, useRentalSheets, type RentalSheet } from "./rental-sheets";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
+import { PersonName, personId } from "./person-name";
 
 type Section = { id: string; title: string; property: RentalProperty };
 type Heading = React.RefObject<HTMLHeadingElement | null>;
@@ -84,7 +84,7 @@ function Rentals({
 }) {
   const query = useRentals(property.id);
   const owners = usePropertyOwners(property);
-  const canChange = useCanChangeRentals();
+  const canChange = useCanChangeRentals(property);
   const { open, sheets } = useRentalSheets(property, controls);
   const listRef = useRef<HTMLUListElement>(null);
   const [choice, setChoice] = useState<boolean>();
@@ -171,7 +171,7 @@ function Rentals({
 }
 
 function NoOwner({ property }: { property: RentalProperty }) {
-  const canChange = useCanChangeRentals();
+  const canChange = useCanChangeRentals(property);
   const { data, isError } = usePropertyOwners(property);
   if (!canChange) return null;
   if (isError && !data) {
@@ -193,15 +193,9 @@ function NoOwner({ property }: { property: RentalProperty }) {
 }
 
 function People({ people }: { people: Rental["tenants"] }) {
-  return people.map(({ contact_id, is_removed, name }) => (
-    <span key={contact_id} className="block">
-      {is_removed ? (
-        `${name} (cliente removido)`
-      ) : (
-        <Link href={`/clientes/${contact_id}`} className="text-primary underline">
-          {name}
-        </Link>
-      )}
+  return people.map((person) => (
+    <span key={personId(person)} className="block">
+      <PersonName person={person} />
     </span>
   ));
 }

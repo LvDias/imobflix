@@ -45,6 +45,7 @@ export function PropertiesBlock({
       <RecordBlock query={query} headingRef={headingRef} what="os imóveis deste cliente">
         {({ rows, total }) => (
           <>
+            {rows.length === 0 && <p className="text-sm text-muted-foreground">Nenhum imóvel para mostrar.</p>}
             {rows.length > 0 && (
               <ul ref={listRef} className="divide-y">
                 {(all ? rows : rows.slice(0, shownAtFirst)).map((property) => (

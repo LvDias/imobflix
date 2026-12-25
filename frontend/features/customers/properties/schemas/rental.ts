@@ -5,6 +5,7 @@ import { formatPercentage, parsePercentage, savedPercentage } from "@/features/c
 import { text } from "@/features/customers/shared/schemas/text";
 import type { Rental, RentalProperty, RentalTerms } from "../api/use-rentals";
 import type { Customer } from "./property";
+import { personId } from "../components/person-name";
 
 type Management = NonNullable<RentalTerms["management"]>;
 
@@ -163,7 +164,10 @@ export function newRental(property: RentalProperty, owners: string[]): RentalVal
 }
 
 const customers = (people: Rental["tenants"]): Customer[] =>
-  people.map(({ contact_id, is_removed, name }) => ({ id: contact_id, name: is_removed ? `${name} (cliente removido)` : name }));
+  people.map((person) => ({
+    id: personId(person),
+    name: person.is_removed ? `${person.name} (cliente removido)` : person.name,
+  }));
 
 export function savedRental(rental: Rental): RentalValues {
   const { fee_base, fee_cents, fee_percentage, rent_receiver, transfer_day } = rental.management?.terms ?? {};
@@ -173,7 +177,7 @@ export function savedRental(rental: Rental): RentalValues {
     starts_on: rental.starts_on,
     term: rental.ends_on ? "date" : "no_end",
     ends_on: rental.ends_on ?? "",
-    landlord_ids: rental.landlords.map(({ contact_id }) => contact_id),
+    landlord_ids: rental.landlords.map(personId),
     tenant_ids: customers(rental.tenants),
     guarantor_ids: customers(rental.guarantors),
     new_tenant: noDraft,

@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
 import { usePropertyOwners } from "../api/use-property";
@@ -11,9 +11,9 @@ import { PropertySheet } from "./property-form";
 import { RentalForm } from "./rental-form";
 import { rentalSection } from "./rental-places";
 
-export function useCanChangeRentals() {
+export function useCanChangeRentals(property: Pick<RentalProperty, "listing">) {
   const canSeeDocuments = useCanSeeDocuments();
-  return usePropertyAccess().canWrite && canSeeDocuments;
+  return useCanChangeProperty(property) && canSeeDocuments;
 }
 
 // In the section of the rentals and, for a property only for rent, in the header. `otherwise` is for who cannot register now.
@@ -29,7 +29,7 @@ export function RegisterRental({
   control?: DocumentSheet;
   otherwise?: React.ReactNode;
 }) {
-  const canChange = useCanChangeRentals();
+  const canChange = useCanChangeRentals(property);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const own = useDocumentSheet(buttonRef);
   if (!canChange) return otherwise;

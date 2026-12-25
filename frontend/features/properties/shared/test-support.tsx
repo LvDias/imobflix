@@ -65,6 +65,7 @@ export const teamListing: Schemas["PropertyListingDto"] = {
   belongs_to: "agency",
   captor: { name: "Caio Exemplo" },
   is_captor: false,
+  sees_everything: false,
   can_edit: false,
   can_change_captor: false,
 };

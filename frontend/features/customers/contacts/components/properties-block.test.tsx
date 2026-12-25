@@ -93,6 +93,7 @@ it.each([
   const text = "Aqui aparecem só os imóveis cujo proprietário você pode ver.";
   await waitFor(async () => expect(within(await block()).queryAllByRole("listitem")).toHaveLength(properties.length));
   expect(await block()).toHaveTextContent(text);
+  expect(within(await block()).queryAllByText("Nenhum imóvel para mostrar.")).toHaveLength(properties.length ? 0 : 1);
   expect(within(screen.getByLabelText("Ir para")).getByRole("option", { name: "Imóveis" })).toBeInTheDocument();
 });
 

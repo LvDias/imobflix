@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
-import { usePropertyPermissions, type Property } from "../../shared/api/use-properties";
+import { useCanEditProperty, type Property } from "../../shared/api/use-properties";
 import { tooLong } from "../../shared/text";
 import { capitalized, propertyAlbum, type PhotoAlbum } from "../api/photo-album";
 import { photoFailure } from "../api/use-photo-uploads";
@@ -34,14 +34,23 @@ const captionSchema = z.object({
 });
 
 export function PhotosSection({ property, ...section }: { id: string; title: string; property: Property }) {
-  return <AlbumSection {...section} album={propertyAlbum(property.id)} />;
+  return <AlbumSection {...section} album={propertyAlbum(property.id)} canWrite={useCanEditProperty(property)} />;
 }
 
-export function AlbumSection({ album, ...section }: { id: string; title: string; album: PhotoAlbum }) {
+export function AlbumSection({
+  album,
+  canWrite,
+  ...section
+}: {
+  id: string;
+  title: string;
+  album: PhotoAlbum;
+  canWrite: boolean;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
     <RecordSection {...section} headingRef={headingRef}>
-      <AlbumPhotos album={album} headingRef={headingRef} />
+      <AlbumPhotos album={album} canWrite={canWrite} headingRef={headingRef} />
     </RecordSection>
   );
 }
@@ -49,12 +58,13 @@ export function AlbumSection({ album, ...section }: { id: string; title: string;
 // `headingRef` takes the focus when the photo that had it is gone.
 export function AlbumPhotos({
   album,
+  canWrite,
   headingRef,
 }: {
   album: PhotoAlbum;
+  canWrite: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
-  const { canWrite } = usePropertyPermissions();
   const query = usePhotos(album);
   const { reorder } = usePhotoWrites(album);
   const editorOf = useEditors();

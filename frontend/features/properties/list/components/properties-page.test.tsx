@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
-import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary } from "../../shared/test-support";
+import { broker, flat, list, refuse, renderSignedIn, servePlaces, summary, teamListing } from "../../shared/test-support";
 import { PropertiesPage } from "./properties-page";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
@@ -192,6 +192,80 @@ it("searches by the code", async () => {
   await screen.findByRole("table");
   await userEvent.type(screen.getByRole("searchbox"), "IM-0042");
   await waitFor(() => expect(lastAsked()).toMatchObject({ text: "IM-0042" }));
+});
+
+describe("in an agency", () => {
+  const caio = "0193e0a0-0000-7000-8000-0000000000c1";
+  const openIn = (searchParams = "", permissions = broker) =>
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams={searchParams} hasMemory>
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      permissions,
+      true,
+      false,
+      "agency",
+    );
+  const manager = [...broker, "property:manage"];
+
+  beforeEach(() => {
+    server.use(
+      http.get("*/api/properties/captors", () => HttpResponse.json({ data: [{ member_id: caio, name: "Caio Exemplo" }] })),
+    );
+  });
+
+  it.each([
+    ["Captador: Caio Exemplo", {}],
+    ["Captador: Ninguém", { captor: null }],
+    ["Captador: Ana Exemplo (você)", { captor: { name: "Ana Exemplo" }, is_captor: true }],
+    ["De Caio Exemplo, como captador", { belongs_to: "captor" as const }],
+    ["Seu. Só você, o titular e os administradores veem.", { belongs_to: "captor" as const, is_captor: true }],
+  ])("says in each line: %s", async (text, listing) => {
+    server.use(http.get("*/api/properties", () => list([summary({ listing: { ...teamListing, ...listing } })])));
+    openIn();
+    expect(within(await screen.findByRole("table", { name: "Imóveis" })).getByText(text)).toBeInTheDocument();
+    expect(screen.queryByText("Pode ser repetido")).not.toBeInTheDocument();
+  });
+
+  it("marks the one that may be repeated", async () => {
+    server.use(http.get("*/api/properties", () => list([summary({ listing: teamListing, may_be_repeated: true })])));
+    openIn("", manager);
+    expect(within(await screen.findByRole("table")).getByText("Pode ser repetido")).toBeInTheDocument();
+  });
+
+  it("filters by whose it is, by the captor and by what may be repeated", async () => {
+    openIn("", manager);
+    await screen.findByRole("table");
+    const filters = within(await openFilters());
+    await userEvent.selectOptions(filters.getByLabelText("De quem"), "Dos corretores");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ belongs_to: "captors" }));
+    await userEvent.selectOptions(filters.getByLabelText("Captador"), "Caio Exemplo");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ belongs_to: "captors", captor: caio }));
+    await userEvent.selectOptions(filters.getByLabelText("Pode ser repetido"), "Só os que podem ser repetidos");
+    await waitFor(() => expect(lastAsked()).toMatchObject({ captor: caio, may_be_repeated: "true" }));
+  });
+
+  it("offers a broker only what may find something, and ignores the rest in the address", async () => {
+    openIn(`?de_quem=dos-corretores&repetido=sim&captador=0193e0a0-0000-7000-8000-0000000000ff`);
+    await screen.findByRole("table");
+    await waitFor(() => expect(lastAsked()).toEqual({ page: "1", per_page: "20" }));
+    const filters = within(await openFilters());
+    const sides = within(filters.getByLabelText("De quem")).getAllByRole("option");
+    expect(sides.map(({ textContent }) => textContent)).toEqual(["Todos", "Da imobiliária", "Meus"]);
+    expect(filters.queryByLabelText("Pode ser repetido")).not.toBeInTheDocument();
+  });
+
+  it("asks nothing of it in an individual account", async () => {
+    const captors = vi.fn();
+    server.use(http.get("*/api/properties/captors", () => void captors()));
+    open(`?de_quem=meus&captador=${caio}&repetido=sim`, manager);
+    await screen.findByRole("table");
+    expect(asked[0]).toEqual({ page: "1", per_page: "20" });
+    const filters = within(await openFilters());
+    expect(filters.queryByLabelText("De quem")).not.toBeInTheDocument();
+    expect(filters.queryByLabelText("Captador")).not.toBeInTheDocument();
+    expect(captors).not.toHaveBeenCalled();
+  });
 });
 
 describe("removed properties", () => {

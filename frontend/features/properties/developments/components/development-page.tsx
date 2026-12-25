@@ -185,7 +185,7 @@ function Sections({ development, deals }: { development: Development; deals: Dev
       <SectionJump sections={[...(hasMissing ? [sections.missing] : []), ...shown.map((name) => sections[name])]} />
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
       <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} CreateDeal={deals?.Create} />
-      <AlbumSection {...sections.photos} album={developmentAlbum(development)} />
+      <AlbumSection {...sections.photos} album={developmentAlbum(development)} canWrite={canWrite} />
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />
       <DescriptionSection {...editable("description")} />

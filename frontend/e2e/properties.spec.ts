@@ -237,7 +237,7 @@ for (const width of [320, 360, 1280]) {
         );
         const hidden = { street: undefined, number: undefined, zip_code: undefined, reference_points: undefined, private_notes: undefined };
         const captor = { name: "Caio Exemplo de Nome Bastante Comprido" };
-        const listing = { belongs_to: "agency", captor, is_captor: false, can_edit: false, can_change_captor: false };
+        const listing = { belongs_to: "agency", captor, is_captor: false, sees_everything: false, can_edit: false, can_change_captor: false };
         const asked: string[] = [];
         await page.route(new RegExp(`/api/properties/${id(1)}(/|$)`), (route) => {
           const path = new URL(route.request().url()).pathname.split(id(1))[1] ?? "";
@@ -356,6 +356,37 @@ for (const width of [320, 360, 1280]) {
 }
 
 for (const width of [320, 1280]) {
+  test(`shows and filters by the captor in an agency, at ${width}px`, async ({ page }) => {
+    const captor = { name: "Caio Exemplo de Nome Bastante Comprido" };
+    const team = { belongs_to: "agency" as const, captor, is_captor: false, sees_everything: true, can_edit: false, can_change_captor: false };
+    const { asked } = await serve(page, {
+      list: [
+        { ...rows[0], listing: team, may_be_repeated: true },
+        { ...rows[1], listing: { ...team, belongs_to: "captor", is_captor: true }, may_be_repeated: false },
+      ],
+    });
+    const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions: [...permissions, "property:manage"], role: "admin" };
+    const workspaces = [{ id: workspace.id, name: "Imobiliária Exemplo", kind: "agency", role: "admin" }];
+    await page.route("**/api/me", (route) =>
+      route.fulfill({ json: { data: { ...owner, properties_enabled: true, can_register_properties: false, workspaces, workspace } } }),
+    );
+    await page.route("**/api/properties/captors", (route) =>
+      route.fulfill({ json: { data: [{ member_id: id(9), name: captor.name }] } }),
+    );
+    await open(page, "/imoveis", width, "light");
+    await expect(main(page).getByText(`Captador: ${captor.name}`).filter({ visible: true })).toBeVisible();
+    await expect(main(page).getByText("Pode ser repetido").filter({ visible: true })).toBeVisible();
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Filtros" }).click();
+    const filters = sheet(page, "Filtros");
+    await filters.getByLabel("De quem").selectOption("Dos corretores");
+    await filters.getByLabel("Captador").selectOption(captor.name);
+    await filters.getByLabel("Pode ser repetido").selectOption("Só os que podem ser repetidos");
+    await expect.poll(() => asked.at(-1)?.searchParams.toString()).toContain("may_be_repeated=true");
+    expect(asked.at(-1)?.searchParams.get("captor")).toBe(id(9));
+    await expectAccessible(page, width);
+  });
+
   test(`asks who the owner authorized when registering in an agency, at ${width}px`, async ({ page }) => {
     const { sent } = await serve(page);
     const workspace = { ...owner.workspace, id: owner.workspace!.id, permissions, role: "broker" };

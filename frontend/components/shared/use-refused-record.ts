@@ -35,6 +35,8 @@ export function useErasedRecord(
   erased: ReturnType<typeof refusalOf> | "anonymized",
   // Why it left, when the person may know.
   reason?: string,
+  // Still finding out why: what is said waits for it.
+  isAskingWhy = false,
 ) {
   const queryClient = useQueryClient();
   const hasUnsavedText = useUnsavedText();
@@ -42,6 +44,7 @@ export function useErasedRecord(
   const wasShown = useRef(false);
   const isCleaned = useRef(false);
   const losesText = useRef(false);
+  const toSay = useRef<{ losesNow: boolean }>(undefined);
   const feature = queryKey[0];
   const id = queryKey.at(-1);
   const isOfRecord = (key: QueryKey) => queryKey.every((part, index) => key[index] === part);
@@ -80,7 +83,10 @@ export function useErasedRecord(
     [queryClient],
   );
 
-  const sayWhatHappened = useEffectEvent((losesNow: boolean) => {
+  const sayWhatHappened = useEffectEvent(() => {
+    if (!toSay.current || isAskingWhy) return;
+    const { losesNow } = toSay.current;
+    toSay.current = undefined;
     const said = [reason, losesNow && "O que você digitou não foi salvo."].filter(Boolean).join(" ");
     if (said) toast.warning(said, lastingNotice);
   });
@@ -114,10 +120,15 @@ export function useErasedRecord(
     if (erased) forgetReadings(erased);
     if (!wasShown.current) return;
     wasShown.current = false;
-    sayWhatHappened(losesNow);
+    toSay.current = { losesNow };
+    sayWhatHappened();
     if (!erased) return;
     // After the sheets that closed say where they leave the focus.
     const timer = setTimeout(() => shownTitle()?.focus());
     return () => clearTimeout(timer);
   }, [erased, isShown]);
+
+  useEffect(() => {
+    if (!isAskingWhy) sayWhatHappened();
+  }, [isAskingWhy]);
 }

@@ -34,8 +34,8 @@ function noticeText({ date, is_past, kind, until }: RentalNotice["notice"], canC
 export function RentalNoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const permissions = useCurrentUser().data?.workspace?.permissions;
-  const canChange = Boolean(permissions?.includes("property:write") && permissions.includes("customer:document"));
+  const { data: user } = useCurrentUser();
+  const canChange = Boolean(user?.can_register_properties && user.workspace?.permissions.includes("customer:document"));
   const query = useRentalNotices();
   // Here, because the row leaves, and with the last one so does the whole block.
   const afterRedraw = useAfterRedraw();

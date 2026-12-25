@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
+import { askCaptorOfOwner, canEnterDeal, useLinkedOwners } from "@/features/customers/shared/api/use-linked-owners";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
 import type { Deal, Parties } from "../api/use-closing";
@@ -20,8 +20,9 @@ export function OwnerNotice({
   onParties: (parties: Parties) => Promise<boolean>;
   onIncluded: () => void;
 }) {
-  const query = useLinkedOwners(linked && !linked.is_removed ? linked.id : undefined);
-  const owners = query.data?.filter(({ is_removed }) => !is_removed);
+  const isUnseen = linked?.lacks_owner_in_deal === null && !linked.is_removed;
+  const query = useLinkedOwners(linked && !linked.is_removed && !isUnseen ? linked.id : undefined);
+  const owners = query.data?.filter(canEnterDeal);
   const onlyOwner = owners?.length === 1 ? owners[0] : undefined;
   const includeRef = useRef<HTMLButtonElement>(null);
   const afterRedraw = useAfterRedraw();
@@ -97,6 +98,12 @@ export function OwnerNotice({
               </Button>
             )}
           </AlertDescription>
+        </Alert>
+      )}
+      {isUnseen && (
+        <Alert role="presentation">
+          <Info aria-hidden />
+          <AlertDescription className="text-foreground">{askCaptorOfOwner}</AlertDescription>
         </Alert>
       )}
       {linked && hasNoOwner && (

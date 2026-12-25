@@ -2,7 +2,7 @@
 
 import { EditButton } from "@/components/shared/edit-button";
 import { RecordSection } from "@/components/shared/record-section";
-import { usePropertyPermissions, type Property } from "../../shared/api/use-properties";
+import { useCanEditProperty, type Property } from "../../shared/api/use-properties";
 import { PropertySheet, type PropertyFormProps } from "./property-form";
 import type { Editor } from "./use-editors";
 
@@ -15,8 +15,7 @@ export function EditableSection({
   children,
   ...section
 }: SectionProps & { Form: React.ComponentType<PropertyFormProps>; children: React.ReactNode }) {
-  const { canWrite } = usePropertyPermissions();
-  const canEdit = canWrite && !property.anonymized_at;
+  const canEdit = useCanEditProperty(property) && !property.anonymized_at;
   return (
     <RecordSection
       {...section}
