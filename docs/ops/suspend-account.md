@@ -4,7 +4,9 @@ Only by decision of Imobflix, and only an individual account: an agency is refus
 
 **What stops, at once and for everybody in the account:** every screen and route of it, the chat, its invitations, its site forms and the reminders of its charges. A request already being saved at that moment still ends. A link to a file that is already open works until it ends, 15 minutes at most.
 
-**What goes on:** signing in and out, security, "Baixar meus dados" and the accounts of others where the person takes part. The e-mail, the phone and the document stay taken, and the owner cannot create another account. The terms of the requests of the customers of that account also go on: while it is suspended, we answer them together with the owner, who cannot open the customers.
+**What goes on:** signing in and out, security, "Baixar meus dados" and the accounts of others where the person takes part. The e-mail, the phone and the document stay taken, and the owner cannot create another account. The terms of the requests to erase that are already open also go on, and may erase the customer.
+
+**Nobody can answer a customer from inside a suspended account, and we have no tool for it.** Answer the open requests before suspending. One that arrives later: write down the day it arrived, tell the customer that it was received, and, if it cannot wait, lift the suspension for as long as the owner needs to answer it, unless an order or an abuse forbids that: then ask for help. Never change the data of a customer by hand in the database.
 
 ## Before the first one
 
@@ -28,7 +30,7 @@ Copy `docs/ops/suspend-account.sql` to an empty folder on the server and work fr
 grep -qx 'COMMIT;' suspend-account.sql && sed -e 's/^COMMIT;$/ROLLBACK;/' suspend-account.sql | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -v step=suspend -v account=<id> -U imobflix -d imobflix
 ```
 
-Nothing at all means that the file was changed while being copied: copy it again. It shows how many `people` lose the account, how many requests of customers to be erased are open and the nearest term of them. **With an open request, decide before suspending who answers it and when.** An `ERROR` changed nothing. With `lock timeout`, run it again.
+Nothing at all means that the file was changed while being copied: copy it again. It shows how many `people` lose the account, how many requests of customers to be erased are open and the nearest term of them. It only counts the requests recorded in the system: ask the owner about the ones that came by e-mail or WhatsApp, unless an order forbids telling them. **Have the open ones answered before suspending.** An `ERROR` changed nothing. With `lock timeout`, run it again.
 
 ## 3. Suspend
 
@@ -56,4 +58,4 @@ Steps 2 and 3 with `step=lift` in place of `step=suspend`; then update the list 
 
 After the **complete** restore (`restore-after-changes.md`) there is nothing to do: the accounts stay as they were just before it. It refuses to go back to a version that cannot keep an account suspended, with `an account is suspended`: follow "An account is suspended", in that guide.
 
-After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the restored version has no `auth.workspaces.suspended_at`, the script fails: keep the site closed until it is on a version that has it.
+After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, before the site opens, repeat for each account of the list the last step written there. `already suspended` and `not suspended` mean that there is nothing to repeat. If the account is also in the list of closed accounts, follow both lists in the order of their days. If the copy has no `auth.workspaces.suspended_at`, the script fails. When the version going on the air has it, follow items 4 and 5 of "An account is suspended", in `restore-after-changes.md`, at the Deploy. When it does not, the account opens with the site: only Luan decides that, and it is suspended again as soon as a version that has it is on the air.
