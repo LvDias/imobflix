@@ -126,7 +126,7 @@ describe("the rents of a month", () => {
     open();
     expect(await screen.findByText("Nenhum aluguel vence em fevereiro de 2027.")).toBeInTheDocument();
     // Also for who has no rental yet, or said that nobody manages it.
-    expect(screen.getByText(/Se respondeu Não, mude em Corrigir\./)).toBeInTheDocument();
+    expect(screen.getByText(/Se respondeu Não, mude em Mais ações, Corrigir\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis?situacao=todas");
   });
 

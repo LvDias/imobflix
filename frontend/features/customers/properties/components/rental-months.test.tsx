@@ -328,7 +328,8 @@ it("says in the question why a rental with a record stays, with only a way out",
     ),
   );
   open([...everything, "property:manage"]);
-  const button = await screen.findByRole("button", { name: /^Excluir registro/ });
+  await userEvent.click(await screen.findByRole("button", { name: /^Mais ações ?da locação/ }));
+  const button = screen.getByRole("button", { name: /^Excluir registro/ });
   await userEvent.click(button);
   const question = within(await screen.findByRole("alertdialog", { name: "Excluir o registro desta locação?" }));
   await userEvent.click(question.getByRole("button", { name: "Excluir registro" }));
@@ -341,7 +342,8 @@ it("says in the question why a rental with a record stays, with only a way out",
 it("says in the correction that the months with a record stay, once something of them changes", async () => {
   const text = "Os meses que já têm registro não mudam.";
   open();
-  await userEvent.click(await screen.findByRole("button", { name: /^Corrigir/ }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Mais ações ?da locação/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^Corrigir/ }));
   const sheet = within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
   const day = sheet.getByLabelText("Dia do vencimento");
   expect(sheet.queryByText(text)).not.toBeInTheDocument();

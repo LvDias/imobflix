@@ -32,11 +32,13 @@ export function GoOnWithoutEnd({ propertyId, rental, about, headingRef }: Props)
   );
 }
 
+export function useCanRemoveRental(rental: Rental) {
+  const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
+  return rental.can_remove && ["property:manage", "customer:document"].every((one) => permissions.includes(one));
+}
+
 export function RemoveRental({ propertyId, rental, about, headingRef }: Props) {
   const { remove } = useRentalWrites(propertyId);
-  const permissions = useCurrentUser().data?.workspace?.permissions;
-  const canRemove = permissions?.includes("property:manage") && permissions.includes("customer:document");
-  if (!canRemove || !rental.can_remove) return null;
   return (
     <ConfirmedRemoval
       label="Excluir registro"

@@ -340,6 +340,7 @@ test("the script to see everything works step by step, on the computer and on th
       await expect(question).toBeHidden();
       await expect(remove).toHaveCount(0);
     }
+    await rental.getByRole("button", { name: /^Mais ações da locação/ }).click();
     await rental.getByRole("button", { name: /^Excluir registro/ }).click();
     await question.getByRole("button", { name: "Excluir registro" }).click();
     await said("Registro da locação excluído.");
