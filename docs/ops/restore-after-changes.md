@@ -2,7 +2,7 @@
 
 For Luan, with help. Use it when a deploy has to be undone and people changed things since the backup. A plain restore (`backup.md`) would bring back old e-mails and passwords, cancelled invitations, people who left, erased customers and messages already sent.
 
-**The version to go back to is `343ee25b` or a newer one, never an older one:** it would connect the former volumes again (`deploy.md`, section 7). If the commit that was on the air before the deploy is older, do not follow this page: ask for help.
+**The version to go back to has `postgres-data-3` in its `deploy/compose.prod.yml`.** An older one would connect the volumes of the test again (`deploy.md`, section 7). If the commit that was on the air before the deploy is older, do not follow this page: ask for help.
 
 `<postgres>`, `<api>` and `<caddy>` are the container names in `docker ps`.
 
@@ -294,7 +294,7 @@ To go on, always with the site closed:
 
    ```
    umask 077
-   docker stop <rustfs container> && docker run --rm --network none -v <project>_rustfs-data-2:/data:ro postgres:18.7 tar c -C /data . > files-<date>.tar && echo SAVED
+   docker stop <rustfs container> && docker run --rm --network none -v <project>_rustfs-data-3:/data:ro postgres:18.7 tar c -C /data . > files-<date>.tar && echo SAVED
    docker start <rustfs container>
    ```
 

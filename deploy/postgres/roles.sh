@@ -14,7 +14,8 @@ ALTER ROLE imobflix_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATIO
 ALTER ROLE imobflix_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'app_password';
 
 REVOKE ALL ON DATABASE :"DBNAME" FROM PUBLIC;
-GRANT CONNECT, CREATE ON DATABASE :"DBNAME" TO imobflix_owner;
+-- TEMPORARY is for erase-account.sql and suspend-account.sql, which keep what was asked in a temporary table.
+GRANT CONNECT, CREATE, TEMPORARY ON DATABASE :"DBNAME" TO imobflix_owner;
 GRANT CONNECT ON DATABASE :"DBNAME" TO imobflix_app;
 
 SELECT format('ALTER SCHEMA %I OWNER TO imobflix_owner', nspname) FROM pg_namespace

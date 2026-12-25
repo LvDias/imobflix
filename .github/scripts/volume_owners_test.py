@@ -19,6 +19,16 @@ COMMON = "services: {common: {image: postgres, volumes: ['data:/data']}}\nvolume
 EXTENDS = "{extends: {file: common.yml, service: common}}"
 
 
+TWO = """
+name: site
+services:
+  database: {image: postgres, volumes: ["postgres-data-2:/var/lib/postgresql"]}
+  files: {image: files, volumes: ["rustfs-data-2:/data"]}
+  other: {image: other, volumes: ["other-data-2:/data"]}
+volumes: {postgres-data-2: , rustfs-data-2: , other-data-2: }
+"""
+
+
 def write(folder, content):
     os.makedirs(os.path.join(folder, "deploy"))
     for name, text in [(FILE, content), ("deploy/common.yml", COMMON)]:
@@ -32,6 +42,9 @@ def changed(old, new):
     return BASE.replace(old, new)
 
 
+STARTED = TWO.replace("postgres-data-2", "postgres-data-3").replace("rustfs-data-2", "rustfs-data-3")
+MOVED = "service {} has the volume site_{} instead of site_{} in {}. " + EMPTY
+DATABASE = MOVED.format("database", "postgres-data-3", "postgres-data-2", "/var/lib/postgresql")
 GONE = [f"service database, which uses the volume site_data, was renamed or removed. {TWICE}"]
 SHARED = [f"volume site_data would pass between services or be shared: database, web. {TWICE}"]
 MANY = ["service database has a volume and may run more than once: the copies would use the same volume."]
@@ -117,6 +130,27 @@ for case, base, head, expected in [
             "{data: }", "{data: , cache: }"
         ),
         [],
+    ),
+    ("the start from empty", TWO, STARTED, []),
+    ("only the database starts from empty", TWO, TWO.replace("postgres-data-2", "postgres-data-3"), [DATABASE]),
+    (
+        "one more starts from empty",
+        TWO,
+        STARTED.replace("other-data-2", "other-data-3"),
+        [
+            DATABASE,
+            MOVED.format("files", "rustfs-data-3", "rustfs-data-2", "/data"),
+            MOVED.format("other", "other-data-3", "other-data-2", "/data"),
+        ],
+    ),
+    (
+        "back to the volumes of before",
+        STARTED,
+        TWO,
+        [
+            MOVED.format("database", "postgres-data-2", "postgres-data-3", "/var/lib/postgresql"),
+            MOVED.format("files", "rustfs-data-2", "rustfs-data-3", "/data"),
+        ],
     ),
     ("a change without volumes", BASE, changed("image: web", "image: other"), []),
     ("a service without volumes was renamed", BASE, changed("  web:", "  site:"), []),

@@ -1,11 +1,12 @@
 use sqlx::Row;
 use sqlx::types::time::Date;
 
-use super::account_closure::{everything, preview, run};
+use super::account_closure::{everything, preview, run, script as closure};
 use super::customer_ownership::{agency, wait_for_locks};
 use super::*;
 
 const SCRIPT: &str = include_str!("../../../../docs/ops/suspend-account.sql");
+const ROLES: &str = include_str!("../../../../deploy/postgres/roles.sh");
 const GUIDE: &str = include_str!("../../../../docs/ops/suspend-account.md");
 
 /// The script as psql sends it, with the values of the command line in their places.
@@ -272,4 +273,75 @@ async fn a_suspended_account_sends_no_reminder_of_charges(pool: PgPool) {
         assert_eq!(matches!(answer, Err(UseCaseError::NotFound(_))), sent == 0);
         assert_eq!(emails.sent().len(), sent);
     }
+}
+
+/// The database as roles.sh leaves it, with the tables of the owner, and connections that are the owner.
+async fn owner_pool(pool: &PgPool) -> PgPool {
+    let database: String = sqlx::query_scalar("SELECT quote_ident(current_database())")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    create_app_role(pool).await;
+    let of_the_database: Vec<String> = ROLES
+        .lines()
+        .filter(|line| line.contains("ON DATABASE"))
+        .map(|line| line.replace(":\"DBNAME\"", &database))
+        .collect();
+    assert_eq!(of_the_database.len(), 3);
+    let sql = format!(
+        "DO $$ BEGIN CREATE ROLE imobflix_owner; \
+         EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$; \
+         {} \
+         DO $$ DECLARE one record; BEGIN \
+         FOR one IN SELECT oid::regnamespace AS name FROM pg_namespace \
+             WHERE nspname NOT LIKE 'pg\\_%' AND nspname NOT IN ('information_schema', 'public') LOOP \
+             EXECUTE format('ALTER SCHEMA %s OWNER TO imobflix_owner', one.name); END LOOP; \
+         FOR one IN SELECT c.oid::regclass AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+             WHERE c.relkind IN ('r', 'p') AND n.nspname NOT LIKE 'pg\\_%' AND n.nspname <> 'information_schema' LOOP \
+             EXECUTE format('ALTER TABLE %s OWNER TO imobflix_owner', one.name); END LOOP; \
+         END $$;",
+        of_the_database.join(" ")
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(pool)
+        .await
+        .unwrap();
+    let options = (*pool.connect_options())
+        .clone()
+        .options([("role", "imobflix_owner")]);
+    PgPoolOptions::new().connect_with(options).await.unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_owner_of_the_tables_closes_erases_and_suspends_without_the_superuser(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let owner = owner_pool(&pool).await;
+    let is_superuser: bool =
+        sqlx::query_scalar("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    assert!(!is_superuser);
+
+    for step in ["suspend", "lift"] {
+        let whole = script(step, ana.workspace_id);
+        assert_eq!(run(&owner, preview(&whole)).await, Ok(1), "{step}");
+        assert_eq!(run(&owner, whole).await, Ok(1), "{step}");
+    }
+    for step in ["close", "reopen", "close", "erase"] {
+        let whole = closure(step, &ana, "2020-01-10 09:00-03");
+        let shown = run(&owner, preview(&whole)).await;
+        assert!(shown.is_ok(), "{step}: {shown:?}");
+        let done = run(&owner, whole).await;
+        assert!(done.is_ok(), "{step}: {done:?}");
+    }
+    let is_erased: bool = sqlx::query_scalar(
+        "SELECT erased_at IS NOT NULL FROM auth.account_closures WHERE withdrawn_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(is_erased);
+    owner.close().await;
 }
