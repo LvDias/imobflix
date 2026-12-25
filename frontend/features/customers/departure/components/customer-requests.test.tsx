@@ -236,12 +236,12 @@ describe("the requests of customers who left", () => {
     says(0, "A contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.");
     says(1, "Você tinha removido este cliente. Os dados ficaram na imobiliária, que vê a sua resposta.");
     says(2, "A imobiliária já apagou estes dados. Eles não vão mais para a sua conta.");
-    says(3, "O prazo terminou. Os dados serão apagados em breve.");
+    says(3, "O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.");
     says(4, "Encerrado em 23/12/2026. Nada foi apagado por este pedido.");
     says(5, "Encerrado em 23/12/2026, sem uma resposta sua. Os dados foram apagados.");
     says(6, "Você contestou em 23/12/2026.Ainda atendo.A imobiliária já apagou estes dados.");
     says(7, "A imobiliária apaga em seguida, menos os dados que ficam guardados por causa de um negócio fechado.");
-    says(8, "Os dados serão apagados em breve, menos os dados que ficam guardados por causa de um negócio fechado.");
+    says(8, "O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.");
     for (const index of [2, 3, 4, 5, 6, 7, 8]) {
       expect(within(items[index] as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
     }

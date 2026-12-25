@@ -172,12 +172,7 @@ function OpenErasure({ request, onAct }: { request: CustomerRequest; onAct: Act 
   const label = (text: string) => `${text}: ${whatIsErased(request)} de ${whoAsked(request)}`;
   if (was_applied) return <Applied request={request} />;
   if (isOver) {
-    return (
-      <p>
-        O prazo terminou. Os dados serão apagados em breve
-        {isInAgency(request) && ", menos os dados que ficam guardados por causa de um negócio fechado"}.
-      </p>
-    );
+    return <p>O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.</p>;
   }
   // Who arrived whole is erased in the record itself.
   const canErase = !has_arrived || isOneItem(request);

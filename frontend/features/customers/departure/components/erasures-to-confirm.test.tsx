@@ -29,6 +29,7 @@ const refuse = (status: number, code: string) =>
   HttpResponse.json({ error: { code, field: null, message: "x" } }, { status });
 
 let rows: ErasureToConfirm[];
+let copies: ErasureToConfirm[];
 let reads: number;
 let sent: { id: unknown; body: unknown }[];
 let read: () => Response;
@@ -36,9 +37,10 @@ let answer: (id: unknown) => Response;
 
 beforeEach(() => {
   rows = [bia, gone];
+  copies = [];
   reads = 0;
   sent = [];
-  read = () => HttpResponse.json({ data: rows });
+  read = () => HttpResponse.json({ data: rows, waits_for_property_copy: copies });
   answer = (id) => {
     rows = rows.filter(({ contact_id }) => contact_id !== id);
     return new HttpResponse(null, { status: 204 });
@@ -109,7 +111,7 @@ it("offers another try when the list does not load", async () => {
   open();
   const list = await region();
   expect(await list.findByText("Não foi possível carregar o que espera a sua conferência.")).toBeInTheDocument();
-  read = () => HttpResponse.json({ data: rows });
+  read = () => HttpResponse.json({ data: rows, waits_for_property_copy: copies });
   await userEvent.click(list.getByRole("button", { name: "Tentar novamente" }));
   expect(await screen.findByRole("heading", { name: "Apagar os dados de Bia Inventada" })).toBeInTheDocument();
 });
@@ -121,4 +123,18 @@ it.each([
   open(permissions, kind);
   expect(await screen.findByText("Acesso não permitido")).toBeInTheDocument();
   expect(reads).toBe(0);
+});
+
+it("only says which ones wait for the copy of a property, with nothing to confirm", async () => {
+  rows = [];
+  copies = [bia, { ...gone, broker_name: null }];
+  open();
+  const shown = within(await screen.findByRole("region", { name: "Esperam a cópia de um imóvel" }));
+  expect(shown.getByText(/Pode demorar se o imóvel tiver uma locação em vigor\. Você não precisa fazer nada\.$/)).toBeInTheDocument();
+  expect(shown.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
+    "Apagar os dados de Bia Inventadasaiu com Caio Teste em 20/12/2026.",
+    "Apagar os dados de um clientesaiu com um corretor em 20/12/2026.O cadastro dele já foi apagado, porque o prazo acabou.",
+  ]);
+  expect(shown.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Esperam a sua conferência" })).not.toBeInTheDocument();
 });
