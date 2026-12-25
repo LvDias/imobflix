@@ -74,4 +74,11 @@ if [ "$(date +%u)" -eq 1 ]; then
   copies=$(restic snapshots --json | grep -o '"time":"[0-9-]*' | cut -d'"' -f4 | tail -n 7 | tr '\n' ' ')
   email 'Imobflix: resumo semanal do backup' "Últimas cópias, a mais nova no fim: $copies"
 fi
+# Docker calls a container unhealthy from the pause until the next check, and a Deploy right then stops.
+tries=0
+until [ "$(docker inspect -f '{{.State.Health.Status}}' "$rustfs" 2>/dev/null)" = healthy ]; do
+  tries=$((tries + 1))
+  [ $tries -lt 60 ] || { echo "the copy was made, but imobflix-rustfs is not healthy" >&2; exit 1; }
+  sleep 1
+done
 echo "backup finished: $(date)"
