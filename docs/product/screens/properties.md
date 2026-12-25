@@ -216,7 +216,7 @@ After "Localização". Not designed before the build: texts and choices below ar
 - **"Encerrar":** "Último dia", between the start and the end. Also for one that expired, which ends the notice. After it, "Mudar último dia". The record says "Último dia" until that day passes, then "Encerrada, com último dia em".
 - **"Trocar arquivo":** has to check "Apagar o arquivo atual e guardar o novo no lugar". Not checked: "Confirme para trocar o arquivo."
 
-**Início (P2b),** after "Avisos novos", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis" opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
+**Início (P2b),** after "Negócios parados", only when there is one: "Autorizações vencendo ou vencidas" (n) †, the first 5: title with the link, code, purpose, "Vence em 28/12/2026" with "Últimos dias" † in the last 7, or "Venceu em 20/12/2026" with "Vencida". "Ver imóveis", or "Ver imóveis (mais 4)" †, opens the list with the filter. The block counts authorizations and the list counts properties, so the numbers may differ. Loading and failing show nothing, as in the other notices.
 
 ### "Locação" (P4a)
 
@@ -279,7 +279,7 @@ After "Autorização para anunciar", only when the property is for rent. **Limit
 
 **While a contract is in force:** "Mudar situação" has only Alugado and, when it is also for sale, Vendido: "Há uma locação em vigor. Para voltar ao mercado, encerre a locação." The purpose cannot leave rent, and removing is refused: the message of the API. No "Ver locação": the API does not say, apart from the text, that the reason is the contract.
 
-**Início (P4a),** after the authorizations, only when there is one: "Locações para acompanhar" (n), the first 5, those past the date first, then the nearest one; "Carregar mais". Title with the link, code and one line. Never a name or an amount:
+**Início (P4a),** after the authorizations, only when there is one: "Locações para acompanhar" (n), the first 5, those past the date first, then the nearest one; "Carregar mais". Title with the link, and one line that starts with the code. Never a name or an amount:
 
 | Notice | Text |
 |---|---|

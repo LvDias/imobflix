@@ -185,12 +185,12 @@ Third link at the top of Imóveis, after "Empreendimentos", only for who may rea
 
 ## 6. Início
 
-After "Locações para acompanhar", each only when it has something, only with `customer:document`. The first 5 of each, and the number in the title:
+After "Para hoje", each only when it has something, only with `customer:document`. The first 5 of each, and the number in the title:
 
 | Block | Row | Link at the bottom |
 |---|---|---|
-| "Aluguéis em atraso (2)" | title, code, "Janeiro de 2027 · venceu em 10/02/2027, há 12 dias" | "Ver aluguéis em atraso" → `?mostrar=atraso` |
-| "Repasses para fazer (3)" | title, code, "Janeiro de 2027 · desde 15/02/2027", or "para hoje" on the day | "Ver repasses" → `?mostrar=repassar` |
+| "Aluguéis em atraso (2)" | title, "IM-0042 · Janeiro de 2027 · venceu em 10/02/2027, há 12 dias" | "Ver aluguéis em atraso", or "(mais 4)" † after it, → `?mostrar=atraso` |
+| "Repasses para fazer (3)" | title, "IM-0042 · Janeiro de 2027 · desde 15/02/2027", or "para hoje" on the day | "Ver repasses", the same way, → `?mostrar=repassar` |
 
 No amount and no name in the rows. The row opens the month in the property. Loading or failing shows nothing. No button to hide them: they leave when it is recorded or dismissed.
 

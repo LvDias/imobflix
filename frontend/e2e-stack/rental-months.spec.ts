@@ -276,7 +276,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
   await test.step("Início says what is late, and leads to all of it", async () => {
     await page.goto("/");
     await expect(heading(page, /^Aluguéis em atraso \(2\)/, 2)).toBeVisible();
-    await expect(late.getByText(new RegExp(`^${name} · venceu em 10/`))).toHaveCount(2);
+    await expect(late.getByText(new RegExp(`· ${name} · venceu em 10/`))).toHaveCount(2);
     await expect(toTransfer).toHaveCount(0);
     await late.getByRole("link", { name: "Ver aluguéis em atraso" }).click();
     await expect(heading(page, "Aluguéis do mês")).toBeVisible();
@@ -300,7 +300,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await page.goto("/");
     await expect(heading(page, /^Aluguéis em atraso \(1\)/, 2)).toBeVisible();
     await expect(heading(page, /^Repasses para fazer \(1\)/, 2)).toBeVisible();
-    await expect(toTransfer.getByText(new RegExp(`^${name} · desde 15/`))).toBeVisible();
+    await expect(toTransfer.getByText(new RegExp(`· ${name} · desde 15/`))).toBeVisible();
     await toTransfer.getByRole("link", { name: "Ver repasses" }).click();
     await expect(page.getByRole("radio", { name: /^A repassar \(1\)/ })).toBeChecked();
     await expect(sum("De proprietários com você")).toContainText("R$ 2.250,00");
