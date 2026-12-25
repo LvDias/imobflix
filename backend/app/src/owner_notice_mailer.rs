@@ -75,12 +75,12 @@ impl OwnerNoticeMailer for EmailOwnerNoticeMailer {
         let until = email.contest_until;
         let (day, month) = (until.day(), u8::from(until.month()));
         let until = format!("{day:02}/{month:02}/{}", until.year());
-        let subject = "Pedido para apagar dados de um cliente";
-        self.deliver(&email.to, subject, "/clientes/apagamentos", |account, link| {
+        let subject = format!("Conteste até {day:02}/{month:02}: dados de um cliente");
+        self.deliver(&email.to, &subject, "/clientes/apagamentos", |account, link| {
             format!(
                 "Na conta {account}, pediram para apagar dados de um cliente que você trouxe.\n\n\
                  Você pode contestar até o fim do dia {until}. Se não contestar, os dados são \
-                 apagados depois dessa data, e não dá para desfazer.\n\n\
+                 apagados depois dessa data, quando nada mais obrigar a guardá-los, e não dá para desfazer.\n\n\
                  Veja em:\n{link}\n"
             )
         })

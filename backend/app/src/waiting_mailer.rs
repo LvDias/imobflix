@@ -21,7 +21,6 @@ pub struct EmailWaitingMailer {
 const NEVER_ASKS: &str = "\nO Imobflix nunca pede sua senha ou código por e-mail.\n";
 /// With the kind: without it, who has another account goes to Início.
 const NEW_ACCOUNT: &str = "/criar-conta?tipo=individual";
-const SUBJECT: &str = "Clientes esperam por você no Imobflix";
 
 const MOST_PROPERTIES: usize = 20;
 
@@ -83,7 +82,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: id_of(&format!("{id} {to} {text}")),
             to,
-            subject: SUBJECT.into(),
+            subject: "Sua saída da imobiliária: falta um passo".into(),
             text,
         };
         self.email_gateway.send(&message).await
@@ -91,9 +90,24 @@ impl WaitingMailer for EmailWaitingMailer {
 
     async fn tell_of_request(&self, email: &RequestEmail) -> Result<(), UseCaseError> {
         let agency = email.agency_name.as_deref().unwrap_or("uma imobiliária");
-        let answer = match email.answer_until {
-            Some(day) => format!("Responda até o fim do dia {} em", written(day)),
-            None => "Veja em".into(),
+        // A closed deal or a rental may still keep the data after that day.
+        let (subject, answer) = match email.answer_until {
+            Some(day) => (
+                format!(
+                    "Responda até {:02}/{:02}: pedido de um cliente",
+                    day.day(),
+                    u8::from(day.month())
+                ),
+                format!(
+                    "Responda até o fim do dia {}. Sem resposta até lá, os dados do pedido são apagados \
+                     quando nada mais obrigar a guardá-los, e não dá para desfazer.\n\nResponda em",
+                    written(day)
+                ),
+            ),
+            None => (
+                "Pedido de um cliente que você trouxe".into(),
+                "Veja em".into(),
+            ),
         };
         let again = if email.contested_before {
             "\nA contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.\n"
@@ -103,7 +117,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: email.id,
             to: self.address_of(email.user_id).await?,
-            subject: "Um cliente pediu para corrigir ou apagar dados".into(),
+            subject,
             text: format!(
                 "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\
                  {}/configuracoes/seguranca/saidas/{}\n{again}{NEVER_ASKS}",
@@ -129,7 +143,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: id_of(&format!("{} {to} {text}", email.id)),
             to,
-            subject: SUBJECT.into(),
+            subject: format!("Sua saída: receba tudo até {day}"),
             text,
         };
         self.email_gateway.send(&message).await
