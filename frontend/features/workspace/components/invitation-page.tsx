@@ -22,7 +22,6 @@ import {
 } from "../api/use-opened-invitation";
 import { ruleChanged } from "../api/use-agency-rule";
 import { AccountReady } from "./account-ready";
-import { profilePath } from "./profile-path";
 import { roles } from "./roles";
 import { RuleConsent, ruleChangedText, useRuleConsent } from "./rule-consent";
 
@@ -197,9 +196,9 @@ function Recipient({ invitation, onChanged, onUndone }: ContentProps) {
     dismiss.reset();
     setNotDone(undefined);
     accept.mutate({ invitation_id: invitation.id, rule: answer }, {
-      onSuccess: ({ name, role }) => {
+      onSuccess: ({ name }) => {
         if (hasOtherAccounts) return void refetch();
-        replaceDocument(role === "broker" ? profilePath : "/", `Agora você participa da conta ${name}.`);
+        replaceDocument("/", `Agora você participa da conta ${name}.`);
       },
       onError: async (failure) => {
         if (conflictCode(failure) === "invitation_changed") {
