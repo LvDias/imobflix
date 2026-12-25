@@ -227,10 +227,19 @@ It only gives a property to the same e-mail, in the same account, and only when 
 
 ## 7. Open again
 
-1. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Leave `DEPARTURE_WAIT_TERM_ENABLED` off until whoever left an agency and lost their individual account in this restore has created it again. Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED` off until every file that step 6 listed is back. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down), **never one from before `343ee25b`**, and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
-2. Do the checks of `deploy.md`, section 4.
-3. Work through the list, and tell the people affected what was lost.
-4. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
+1. **Save the files first.** As soon as the API starts, it erases every file that no row of the restored database points to: the documents of customers and the profile photos sent after the backup, and everything of a property registered after it. In the folder of step 4, with free disk for one more copy of every file (`df -h /`):
+
+   ```
+   umask 077
+   docker stop <rustfs container> && docker run --rm --network none -v <project>_rustfs-data-2:/data:ro postgres:18.7 tar c -C /data . > files-<date>.tar && echo SAVED
+   docker start <rustfs container>
+   ```
+
+   Go on only if it said `SAVED`. **Never put this copy back on the server:** it has files of customers erased later. To give a file back to its account, open the copy in a storage of its own, on another machine: "Test a backup", in `backup.md`, with `files-<date>.tar` in the place of `rustfs.tar` and the dump of step 4 in the place of `imobflix.dump`, which says whose each file is. It holds personal data, and is deleted on the day of step 4.
+2. If the chat with Claude is on, keep it off first: "The chat with Claude after a restore", in `backup.md`. Its key only goes back after the Anthropic Console was read. Leave `DEPARTURE_WAIT_TERM_ENABLED` off until whoever left an agency and lost their individual account in this restore has created it again. Leave `DEPARTURE_PACKAGES_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED` off until every file that step 6 listed is back. Then, in EasyPanel, choose as the Git ref the commit that was on the air before the deploy (`next-deploy.md` has you write it down), **never one from before `343ee25b`**, and press **Deploy**. It starts the site. **If `SIGN_UP_OPEN=false` closed the sign-ups, a version that does not know the variable, such as `07fa991c`, opens them again,** and nothing closes them until a newer version is on the air.
+3. Do the checks of `deploy.md`, section 4.
+4. Work through the list, and tell the people affected what was lost.
+5. On the day written down, and never before the site was checked, Luan deletes by hand the folder of step 4, with every dump and `files-<date>.tar` in it, the open copy (`rm -r /opt/imobflix-backup/restored`), which also has the files, and every database put aside. List the databases: the site uses `imobflix`, which stays. For each of the others (`imobflix_before`, `imobflix_failed_…`, `imobflix_broken`), `docker exec <postgres> psql -U imobflix -d postgres -c 'DROP DATABASE <name>'`.
 
 ## When the current database cannot be read
 

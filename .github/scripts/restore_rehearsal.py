@@ -7,7 +7,7 @@ All the data is invented.
 
 `agency`: first with nobody out of the agency, and then with a broker who left it after the copy. In both ways back a
 broker who entered after the copy loses the membership, and gets a property back only when the same person is invited
-again.
+again. The full way back also saves the files that the API erases when it opens, and opens that copy in a storage of its own.
 
 Limits: the version does not change on the way back, and one without the tables of an agency is only imitated, by taking
 them out of the restored database. The days to
@@ -57,6 +57,7 @@ LOST_FILE = "A file of a property"
 CLOSE, COPY = "1. Close the site", "4. Copy the current database"
 BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot go back", "7. Open again"
 CHECK = "4. Check"
+TEST = "Test a backup"
 AGENCIES = "Before turning on the properties of agencies"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
@@ -78,6 +79,7 @@ NOT_NEEDED = {
         "pg_terminate_backend",
         "DELETE FROM properties.authorizations",
     ],
+    (AFTER, OPEN): [],
 }
 USED = {
     (PLAIN, ON): ["curl -fsSL -o backup.sh", "RESTIC_REPOSITORY=", "./backup.sh init"],
@@ -115,6 +117,8 @@ USED = {
         "ALTER DATABASE imobflix_before RENAME TO imobflix'",
         "> signed-authorization",
     ],
+    (AFTER, OPEN): ["> files-<date>.tar"],
+    (PLAIN, TEST): ["--name restore-pg", "docker rm -fv restore-pg"],
     (DEPLOY, CHECK): ["AS rewrites_audit"],
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
 }
@@ -389,6 +393,28 @@ def bucket():
     return {os.path.dirname(path) for path in listed.split()}
 
 
+def in_storage(name, *command):
+    """Runs `rc` in the container of a storage, as the guide does. `r` is that storage."""
+    script = """encode() { jq -rn --arg value "$1" '$value | @uri'; }
+        export RC_CONFIG_DIR=/tmp RC_HOST_r="http://$(encode "$RUSTFS_ACCESS_KEY"):$(encode "$RUSTFS_SECRET_KEY")@localhost:9000"
+        rc "$@"
+    """
+    return subprocess.run(["docker", "exec", name, "sh", "-c", script, "sh", *command], check=True, stdout=subprocess.PIPE).stdout
+
+
+def sent_a_day_ago(table, id):
+    """The cleanup reads the age of a file in its name, so the file gets an older one. The answer is where it is."""
+    workspace, key_now = psql(f"SELECT workspace_id, storage_key FROM {table} WHERE id = '{id}'").split("|")
+    folder, name = key_now.rsplit("/", 1)
+    moment = int((time.time() - 25 * 3600) * 1000)
+    older = uuid.UUID(int=moment << 80 | 7 << 76 | random.getrandbits(12) << 64 | 2 << 62 | random.getrandbits(62))
+    key_then = f"{folder}/{older}.{name.split('.')[1]}"
+    at = f"r/imobflix-private/{workspace}"
+    in_storage(container("imobflix-rustfs"), "object", "copy", f"{at}/{key_now}", f"{at}/{key_then}")
+    psql(f"UPDATE {table} SET storage_key = '{key_then}' WHERE id = '{id}'")
+    return f"{workspace}/{key_then}"
+
+
 def expect_erased(files, what):
     for _ in range(30):
         left = files & bucket()
@@ -633,6 +659,15 @@ class Account:
         self.send_photo(self.albums["photos of a property"], 50)
         self.images_now = {**self.images, "photos of a property": self.photos(self.albums["photos of a property"])}
         expect(len(self.images_now["photos of a property"]), 2, "a second photo was sent after the copy")
+        # Nothing in the copy points to these two.
+        income, record = pdf("renda"), pdf("matricula")
+        document = self.ana.upload(f"/contact-documents?kind=income_proof&contact_id={self.lia}", "renda.pdf", income)["id"]
+        house = self.ana.property(self.olga)
+        paper = self.ana.upload(f"{house}/documents?kind=registry_record", "matricula.pdf", record)["id"]
+        self.sent_late = {sent_a_day_ago("customers.contact_documents", document): income,
+                          sent_a_day_ago("properties.documents", paper): record}
+        opened = [self.opened(f"/contact-documents/{document}"), self.opened(f"{house}/documents/{paper}")]
+        expect(opened, [hashlib.sha256(content).hexdigest() for content in (income, record)], "two files sent after the copy open")
 
 
 class Agency:
@@ -962,6 +997,41 @@ def take_one_file_out(terminal, account):
            "the guide shows the path, and the same size twice")
 
 
+def save_the_files(terminal, account):
+    late = {f"/data/imobflix-private/{path}" for path in account.sent_late}
+    expect(late - bucket(), set(), "the files sent after the copy are still in the storage")
+    expect_that("SAVED" in terminal.run(AFTER, OPEN, "> files-<date>.tar").split(), "the files were saved")
+    [saved] = glob.glob(f"{terminal.folder}/files-*.tar")
+    expect(os.stat(saved).st_mode & 0o777, 0o600, "only root reads the copy of the files")
+    return saved
+
+
+def open_the_saved_files(account, folder, saved):
+    """The other machine of the guide: a storage and a database of their own."""
+    late = {f"/data/imobflix-private/{path}" for path in account.sent_late}
+    expect_erased(late, "the API erased the files sent after the copy")
+    machine = Terminal()
+    machine.folder = f"{WORK}/another-machine/restored"
+    os.makedirs(machine.folder)
+    [dump] = glob.glob(f"{folder}/current-*.dump")
+    shutil.copy(dump, f"{machine.folder}/imobflix.dump")
+    shutil.copy(saved, f"{machine.folder}/rustfs.tar")
+    with open(f"{WORK}/panel.env", encoding="utf-8") as panel, open(f"{machine.folder}/rustfs.env", "w", encoding="utf-8") as file:
+        file.writelines(line for line in panel if line.startswith(("RUSTFS_ACCESS_KEY=", "RUSTFS_SECRET_KEY=")))
+    with open(f"{WORK}/another-machine/backup.env", "w", encoding="utf-8"):
+        pass
+    machine.run(PLAIN, TEST, "--name restore-pg")
+    for path, content in account.sent_late.items():
+        found = in_storage("restore-rustfs", "object", "show", f"r/imobflix-private/{path}")
+        expect_that(found == content, f"the copy gives back {path.split('/')[1]}, the same as it was sent")
+        key_there = path.split("/", 1)[1]
+        rows = shell("docker", "exec", "restore-pg", "psql", "-U", "imobflix", "-Atc",
+                     f"SELECT file_name FROM customers.contact_documents WHERE storage_key = '{key_there}' "
+                     f"UNION ALL SELECT file_name FROM properties.documents WHERE storage_key = '{key_there}'")
+        expect_that(rows.strip(), "and the database of step 4 says whose it is")
+    machine.run(PLAIN, TEST, "docker rm -fv restore-pg")
+
+
 def restore_beside(terminal, copy, name):
     """Steps 1 to 5 of the guide, in a new folder."""
     folder = terminal.folder = f"{WORK}/{name}"
@@ -1005,7 +1075,9 @@ def go_back_after_changes(terminal, account, agency, copy):
     terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
     put_one_file_back(terminal, account)
     terminal.folder = folder
+    saved = save_the_files(terminal, account)
     open_again(terminal, account)
+    open_the_saved_files(account, folder, saved)
     take_one_file_out(terminal, account)
 
     when = "after going back"
