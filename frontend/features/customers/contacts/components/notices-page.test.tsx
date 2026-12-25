@@ -1,9 +1,10 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { Activity } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
@@ -282,6 +283,21 @@ describe("seen", () => {
     expect(marked).toEqual([]);
     visibility.mockReturnValue("visible");
     act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await waitFor(() => expect(marked).toEqual([["1"]]));
+  });
+
+  it("waits for the network, and goes by itself", async () => {
+    onTestFinished(() => onlineManager.setOnline(true));
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    notices = [notice("1", { is_seen: false })];
+    open();
+    await screen.findByText("Novo");
+    onlineManager.setOnline(false);
+    visibility.mockReturnValue("visible");
+    act(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(marked).toEqual([]);
+    act(() => onlineManager.setOnline(true));
     await waitFor(() => expect(marked).toEqual([["1"]]));
   });
 

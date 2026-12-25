@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { QueryClient } from "@tanstack/react-query";
+import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
@@ -1833,4 +1833,12 @@ describe("a record the API does not give any more", () => {
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
     expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
   });
+});
+
+it("shows that it is loading while the first reading waits for the network", async () => {
+  onTestFinished(() => onlineManager.setOnline(true));
+  onlineManager.setOnline(false);
+  open();
+  expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+  expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
 });
