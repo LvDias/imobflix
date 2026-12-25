@@ -27,6 +27,8 @@ The numbers of the work of a person on one page. This first part is the **ready 
 
 - One request for all the cards, when the page opens and with "Atualizar" †. Nothing by itself: no interval, and nothing on the way back to the tab.
 - **Nothing outlives the page or a refusal.** When the reading as a whole fails, the older numbers leave the screen: it may have failed because they are not of the person any more. The key of the reading holds the cards, so a permission that is lost takes its numbers with it.
+- **When the role or a permission changes**, the numbers on the screen leave at once and are read again (`DashboardsWatch`), also when the person still opens the same areas.
+- Without network, "Atualizar" fails like any other reading: the numbers leave and the page says so.
 - A formula uses only the last answer (`lib/formula/panel.ts`). A card without access or that failed makes the formula say the same, and never a number.
 
 ## States of a card

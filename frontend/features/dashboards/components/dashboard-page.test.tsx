@@ -1,13 +1,15 @@
-import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Asked, Numbers } from "../api/use-dashboard";
 import { DashboardPage } from "./dashboard-page";
+import { DashboardsWatch } from "./dashboards-watch";
 
 const month = { from: "2026-12-01", to: "2026-12-31" };
 const year = { from: "2026-01-01", to: "2026-12-31" };
@@ -21,15 +23,19 @@ const part = (label: string, value: number) => ({ key: label, label, values: [va
 
 let answers: Numbers[];
 let permissions: string[];
+let role: string;
 let books: { id: string; name: string }[];
 let asked: Asked[][];
 let status: number;
+let answered: Promise<void> | undefined;
 
 beforeEach(() => {
   permissions = ["finance:access", "customer:read"];
   books = [{ id: "empresa", name: "Empresa Exemplo" }];
   asked = [];
+  role = "owner";
   status = 200;
+  answered = undefined;
   answers = [
     money("income", "Receitas", 1_000_000, 320_000),
     money("expense", "Gastos", 575_000),
@@ -43,28 +49,34 @@ beforeEach(() => {
 
 function open(address = "") {
   server.use(
-    http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role: "owner", permissions } } })),
+    http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
     http.post("*/api/dashboard-numbers", async ({ request }) => {
       const { cards } = (await request.json()) as { cards: Asked[] };
       asked.push(cards);
+      await answered;
       if (status !== 200) return HttpResponse.json({ error: { code: "refused", message: "Não" } }, { status });
       return HttpResponse.json({ data: answers.filter(({ id }) => cards.some((card) => card.id === id)) });
     }),
   );
+  const client = createQueryClient();
   render(
     <NuqsTestingAdapter hasMemory searchParams={address}>
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={client}>
+        <DashboardsWatch />
         <DashboardPage />
       </QueryClientProvider>
     </NuqsTestingAdapter>,
   );
+  return client;
 }
 
 const card = (name: string) => screen.findByRole("region", { name });
 const replace = (id: string, change: Partial<Numbers>) => {
   answers = answers.map((each) => (each.id === id ? { ...each, ...change } : each));
 };
+
+afterEach(() => onlineManager.setOnline(true));
 
 describe("the ready panel", () => {
   it("shows the eight cards from one reading, with their numbers written", async () => {
@@ -121,6 +133,31 @@ describe("the ready panel", () => {
     status = 200;
     await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByText("R$ 10.000,00")).toBeInTheDocument();
+  });
+
+  it("lets go of the numbers and reads them again when only the role changes", async () => {
+    const client = open();
+    await screen.findByText("R$ 10.000,00");
+    role = "broker";
+    let answer = () => {};
+    answered = new Promise((resolve) => (answer = resolve));
+    replace("income", { columns: [{ label: "Receitas", total: 700_000 }] });
+    await act(() => client.refetchQueries({ queryKey: currentUserKey }));
+    // Before the new answer comes.
+    await waitFor(() => expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText("R$ 7.000,00")).toBeInTheDocument();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("without network, says that it failed and takes the numbers away", async () => {
+    open();
+    await screen.findByText("R$ 10.000,00");
+    onlineManager.setOnline(false);
+    server.use(http.post("*/api/dashboard-numbers", () => HttpResponse.error()));
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(await screen.findByRole("alert", undefined, { timeout: 5_000 })).toHaveTextContent("Não foi possível ler os números do painel.");
+    expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument();
   });
 
   it.each([

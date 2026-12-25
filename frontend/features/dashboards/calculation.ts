@@ -10,6 +10,7 @@ function sourceOf(numbers: Numbers | undefined, isReading: boolean): Source {
   const unit: Unit = numbers.unit === "cents" ? "money" : "number";
   const single = { state: "ready", isPartial: !numbers.covers_everything, unit, value: main.total ?? null } as const;
   if (!numbers.rows || !numbers.group_label) return single;
+  // No card groups by person, so no column names one. If one ever does, the mark has to come from the server.
   return {
     ...single,
     main: main.label,
