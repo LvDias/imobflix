@@ -13,6 +13,7 @@ import { useArrival, useMarkArrival, type Arrival } from "@/features/customers/s
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
+import { WhatsappLink } from "@/features/customers/shared/components/reach-links";
 import { useCurrentUser } from "@/lib/session";
 import type { Contact } from "../api/use-contacts";
 import { dataName } from "./changed-by-others";
@@ -96,16 +97,7 @@ function Arrived({ contact, arrival, onMerge }: Props & { arrival: Arrival }) {
             {!told_at && (
               <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
                 {text && contact.whatsapp && (
-                  <Button asChild className={buttonClass}>
-                    <a
-                      href={`https://wa.me/${contact.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Escrever no WhatsApp
-                      <span className="sr-only"> (abre em nova aba)</span>
-                    </a>
-                  </Button>
+                  <WhatsappLink phone={contact.whatsapp} text={text} className={buttonClass} />
                 )}
                 {text && <CopyButton text={text}>Copiar texto</CopyButton>}
                 {canWrite && (

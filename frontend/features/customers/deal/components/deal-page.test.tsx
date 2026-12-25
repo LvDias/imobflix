@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { QueryClient } from "@tanstack/react-query";
+import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
@@ -190,6 +190,21 @@ describe("a possible duplicate", () => {
     const { name } = deal.parties.find(({ is_main }) => !is_main)!;
     await userEvent.click(within(parties).getByRole("button", { name: `Remover do negócio : ${name}` }));
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(text);
+  });
+
+  it.each([
+    ["is open", null, {}, 2],
+    ["is closed", "2026-12-20", {}, 2],
+    ["has somebody who left", "2026-12-20", { left_on: "2026-12-21" }, 0],
+    ["has somebody whose data was erased", null, { name: "Pessoa removida" }, 0],
+    ["has somebody without a number to read", null, { whatsapp: null }, 0],
+  ])("offers to write and to call only who can be reached, when the deal %s", async (_, closed_on, change, links) => {
+    deal = { ...deal, closed_on, parties: deal.parties.map((party) => (party.is_main ? { ...party, ...change } : party)) };
+    show(owner);
+    const [row] = within(await section("Participantes")).getAllByRole("listitem");
+    const reach = within(row).queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / });
+    expect(reach).toHaveLength(links);
+    for (const link of reach) expect(link).toHaveAccessibleName(expect.stringContaining(bia.name));
   });
 
   it("tells the others whom to ask, and takes the mark away", async () => {
@@ -619,7 +634,7 @@ describe("what is missing", () => {
     const parties = await section("Participantes");
     expect(parties).toHaveTextContent(text);
     expect(within(parties).getByRole("link", { name: caio.name })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: new RegExp(bia.name) })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: bia.name })).not.toBeInTheDocument();
     for (const block of [missing, parties]) expect(block).not.toHaveTextContent(/CPF|CNPJ|RG/);
   });
 
@@ -1833,4 +1848,12 @@ describe("a record the API does not give any more", () => {
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
     expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
   });
+});
+
+it("shows that it is loading while the first reading waits for the network", async () => {
+  onTestFinished(() => onlineManager.setOnline(true));
+  onlineManager.setOnline(false);
+  open();
+  expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+  expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
 });

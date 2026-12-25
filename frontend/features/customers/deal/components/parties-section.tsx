@@ -12,6 +12,7 @@ import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { isAnonymized } from "@/features/customers/shared/api/use-lost-participants";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
+import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
 import { useDealWrites, type Deal, type DealParty } from "../api/use-deal";
@@ -186,6 +187,7 @@ function PartyRow({
         {isRestricted(missing) && <RestrictedData party={party} />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
+      {whatsapp && !left_on && !isAnonymized(party) && <ReachLinks name={name} phone={whatsapp} />}
       {!deal.closed_on && (
         <div className="flex flex-wrap gap-2">
           <EditButton label="Alterar papel" of={`de ${name}`} onClick={(event) => onChangeRole(event.currentTarget)} />

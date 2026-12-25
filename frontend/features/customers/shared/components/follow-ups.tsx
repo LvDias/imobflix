@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import Link from "next/link";
 import { createContext, use, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
@@ -123,6 +124,7 @@ export function FollowUpProvider({
         title={titles[step.kind]}
         description={step.kind === "complete" || step.kind === "handOver" ? step.followUp.action : undefined}
         open={open}
+        startsAtTitle={step.kind === "edit"}
         onOpenChange={(next) => {
           if (!next) close();
         }}
@@ -149,10 +151,11 @@ export function FollowUpProvider({
           <CompletionForm
             onComplete={(result) => source.complete(step.followUp.id, result)}
             onCompleted={(another) => {
-              toast.success("Follow-up concluído.");
-              const { contact, deal, assignee } = step.followUp;
+              const { action, contact, deal, assignee } = step.followUp;
+              // Not over the next follow-up, nor in the page of that deal.
+              toast.success("Follow-up concluído.", deal && !another && !fixed?.deal ? toDeal(deal.id) : undefined);
               finish(step, () => {
-                if (another) show({ kind: "create", start: { contact, deal, assignee } });
+                if (another) show({ kind: "create", start: { action, contact, deal, assignee } });
                 else close();
               });
             }}
@@ -179,6 +182,7 @@ export function FollowUpProvider({
             fixed={fixed}
             start={step.followUp}
             keepsNobody={!step.followUp.assignee}
+            startsInText={false}
             onSave={(values) => source.update(step.followUp.id, values)}
             onSaved={() => {
               toast.success("Follow-up salvo.");
@@ -194,6 +198,19 @@ export function FollowUpProvider({
     </FollowUpContext>
   );
 }
+
+const toDeal = (id: string) => {
+  const notice = `follow-up-of-${id}`;
+  return {
+    id: notice,
+    duration: 10_000,
+    action: (
+      <Link data-button href={`/negocios/${id}`} onClick={() => toast.dismiss(notice)}>
+        Abrir negócio
+      </Link>
+    ),
+  };
+};
 
 function NewFollowUpForm({
   source,

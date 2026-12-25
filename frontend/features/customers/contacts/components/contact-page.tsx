@@ -27,7 +27,7 @@ import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
-import { RefreshNotice } from "@/features/customers/shared/components/refresh-notice";
+import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
 import { contactKey, useContact, useContactWrites, type Contact } from "../api/use-contacts";
@@ -44,6 +44,7 @@ import { RepeatedNotice } from "./repeated-notice";
 
 export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions?: PrivacyActionsType }) {
   const query = useContact(id);
+  const isWaiting = useIsWaitingForNetwork(query.isPaused);
   const inAgency = useIsInAgency();
   const refusal = useRefusal(id, query);
   const anonymizedOn = (!refusal && query.data?.anonymized_on) || undefined;
@@ -90,7 +91,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
         {contact && <RefreshNotice query={query} onRetry={retry} />}
         {query.isPending &&
           !refusal &&
-          (query.isPaused ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
+          (query.isPaused && !isWaiting ? <RefreshNotice query={query} onRetry={retry} /> : <LoadingRows rows={8} />)}
         {anonymizedOn && <DealsBlock id="negocios" title="Negócios" contactId={id} readOnly />}
         {contact && <Record contact={contact} PrivacyActions={PrivacyActions} />}
       </div>

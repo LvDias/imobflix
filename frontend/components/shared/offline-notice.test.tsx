@@ -1,10 +1,13 @@
-import { onlineManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { OfflineNotice } from "./offline-notice";
 
-afterEach(() => act(() => onlineManager.setOnline(true)));
+afterEach(() => {
+  focusManager.setFocused(undefined);
+  act(() => onlineManager.setOnline(true));
+});
 
 const text = "Sem conexão. Os dados são atualizados quando a internet voltar.";
 
@@ -53,5 +56,17 @@ it("goes away with the page that was waiting", async () => {
   open(<Page />);
   await screen.findByText(text);
   await hidePage(true);
+  expect(screen.queryByText(text)).not.toBeInTheDocument();
+});
+
+it("does not blame the network for a reading that waits for the page to have the focus", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+  function Failing() {
+    const { isPaused } = useQuery({ queryKey: ["page"], queryFn: () => Promise.reject(new Error("500")) });
+    return isPaused && <p>Parada</p>;
+  }
+  focusManager.setFocused(false);
+  open(<Failing />, client);
+  expect(await screen.findByText("Parada")).toBeInTheDocument();
   expect(screen.queryByText(text)).not.toBeInTheDocument();
 });
