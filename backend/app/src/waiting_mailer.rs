@@ -181,10 +181,15 @@ impl WaitingMailer for EmailWaitingMailer {
         let message = EmailMessage {
             id: Uuid::from_bytes(id),
             to,
-            subject: "Imobflix: falta arquivo do que saiu com o corretor".into(),
-            text: "Um cliente ou um imóvel saiu da imobiliária com o corretor, e algum arquivo da cópia falta ou não pôde ser lido, ou houve erro ao apagar.\n\n\
-                   O que falhou continua na imobiliária. Procure \"the copy of the agency was kept\" nos registros \
-                   da API para ver qual é e o motivo. Se falta um arquivo, recupere-o como diz o guia restore-after-changes.md, no fim.\n"
+            subject: "Imobflix: dados de quem saiu com o corretor não foram apagados".into(),
+            text: "O prazo acabou, mas dados de um cliente ou de um imóvel que saiu com o corretor não foram \
+                   apagados da imobiliária. Falta um arquivo da cópia, um arquivo não pôde ser lido ou houve um erro.\n\n\
+                   O que falhou continua na imobiliária. O sistema tenta de novo sozinho, mas não deixe para depois: \
+                   se o problema se repetir, os dados de outros clientes também podem não ser apagados no prazo.\n\n\
+                   Procure \"the copy of the agency was kept\" nos registros da API para ver qual é e o motivo. \
+                   Se falta um arquivo, siga \"A file that nobody can read\" ou, para um imóvel, \
+                   \"A file of a property\", no guia restore-after-changes.md. Se foi um erro, mande o registro a \
+                   quem cuida do sistema.\n"
                 .into(),
         };
         self.email_gateway.send(&message).await
