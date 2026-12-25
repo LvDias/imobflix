@@ -6,13 +6,15 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import type { AccountKind } from "@/components/shared/account-kind";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
-import { useInvite } from "../api/use-people";
+import { isEmailNotSent, useInvite } from "../api/use-people";
 import { ActionFailure } from "./action-failure";
 import { assignableRoles, roleOptions } from "./roles";
 
@@ -26,6 +28,9 @@ const schema = z.object({
 
 const formFields = schema.keyof();
 const alreadyInvited = "Já existe um convite pendente para este e-mail.";
+
+const check = "confira nos convites pendentes antes de repetir";
+const maybeInvitedLate = mayBeSaved("Convidar pessoa", "Confira nos convites pendentes antes de repetir.");
 
 type InviteProps = { kind: AccountKind; isOwner: boolean };
 
@@ -59,7 +64,7 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
     try {
       await mutateAsync(values);
     } catch (failure) {
-      if (saidLate(failure)) return;
+      if (saidLate(failure, isEmailNotSent(failure) ? undefined : maybeInvitedLate)) return;
       const detail = failure instanceof ApiError ? failure.detail : undefined;
       const refused = formFields.safeParse(detail?.field);
       const hint = detail?.message === alreadyInvited ? " Use “Reenviar” na lista de convites." : "";
@@ -73,7 +78,13 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
 
   return (
     <form noValidate method="post" onSubmit={(event) => void submit(event)} className="space-y-6">
-      {error && !field && <ActionFailure error={error} onReload={onDone} />}
+      {error && !field && (
+        <ActionFailure
+          error={error}
+          unconfirmed={isEmailNotSent(error) ? undefined : maybeDone(error, "o convite foi enviado", check)}
+          onReload={onDone}
+        />
+      )}
       <FormField label="E-mail" error={errors.email?.message}>
         {(props) => (
           <Input
