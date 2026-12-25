@@ -56,7 +56,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 ### Access and safety
 
 1. Same module and schema, `properties`. Every read and write is filtered by the `workspace_id` of the `Actor`. Tests for each new record: account B gets 404 by id, 422 inside a body, and nothing in lists, counts and suggestions.
-2. **`DEVELOPMENTS_ENABLED`** [M], missing or invalid is off, and it only counts with `PROPERTIES_ENABLED` on. Off: the routes answer 404, "Empreendimentos" does not appear, and the deal is the one of today. What was already stored is still erased and restored by the rules below. **Editing a deal meanwhile never drops its development in silence:** the link and the floor plan stay as they were, and linking that deal to a property is refused (409), without the name of the development. Test: edit the deal with it off, turn it on, and the link is there.
+2. **`DEVELOPMENTS_ENABLED`** [M], missing or empty is off, and a value that is not `true` or `false` stops the API at startup. It only counts with `PROPERTIES_ENABLED` on. Off: the routes answer 404, "Empreendimentos" does not appear, and the deal is the one of today. What was already stored is still erased and restored by the rules below. **Editing a deal meanwhile never drops its development in silence:** the link and the floor plan stay as they were, and linking that deal to a property is refused (409), without the name of the development. Test: edit the deal with it off, turn it on, and the link is there.
 3. Every edit carries the version seen, and a conflict answers 409. Registering twice with the same key, after a lost answer, gives one record.
 
 ### Development and developer

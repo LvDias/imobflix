@@ -256,7 +256,7 @@ Asked by the Maestro; the values were chosen by the developer of the task, and a
 
 Taken by the developer of the task; reversible:
 
-- **`PROPERTIES_ENABLED` is off for any value other than `true`,** and never stops the API from starting. Off, or in an agency, every route answers 404.
+- **`PROPERTIES_ENABLED` is off when missing, empty or `false`.** Since 2026-12-25 (Maestro) any other value but `true` stops the API at startup, with the name of the variable in the log, as the other switches do: a `True` typed by mistake was off without a word. The same for `DEVELOPMENTS_ENABLED` and `RENTAL_MONTHS_ENABLED`. Off, or in an agency, every route answers 404.
 - **`POST /properties` takes an `action_id`:** a double click answers the first property and takes no code. If that property was removed meanwhile, the answer is 404.
 - **A price sent when registering is also a line of the price history,** so who set each price is always known.
 - **A text equal to the automatic title is not a manual title.** It keeps following the fields.
