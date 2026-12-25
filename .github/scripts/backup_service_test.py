@@ -1,17 +1,23 @@
 """Run from the root of the repository: python3 -B .github/scripts/backup_service_test.py"""
 import datetime
+import hashlib
 import http.server
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import types
+import urllib.error
 import urllib.parse
 
 sys.path.insert(0, "deploy/backup")
 import backup  # noqa: E402
+import restore  # noqa: E402
 
 FULL = {**{name: f"invented-{name}" for name in [*backup.NEEDED, "POSTGRES_BACKUP_PASSWORD"]},
         "BACKUP_REPOSITORY": "s3:https://s3.example.com/copies"}
@@ -158,6 +164,16 @@ class Storage(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_PUT(self):
+        content = self.rfile.read(int(self.headers["Content-Length"]))
+        name = urllib.parse.unquote(self.path).removeprefix("/imobflix-private/")
+        refused = answers.get(name, 200) != 200 or self.headers["x-amz-content-sha256"] != hashlib.sha256(content).hexdigest()
+        if not refused:
+            FILES[name] = content, self.headers["Content-Type"]
+        self.send_response(500 if refused else 200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def log_message(self, *_):
         pass
 
@@ -190,9 +206,64 @@ for case, answer, code in [("the storage fails", 500, 0), ("no permission", 403,
         continue
     raise AssertionError(f"{case}: a copy like this must not exist")
 
+# The way back: the copy becomes two files, and the files go to the storage.
+answers.clear()
+whole, copied = io.BytesIO(), dict(FILES)
+backup.stream(whole, [sys.executable, "-c", "import sys; sys.stdout.buffer.write(bytes(range(256)) * 10)"])
+root, folder = os.getcwd(), tempfile.mkdtemp()
+os.chdir(folder)
+os.environ.update(S3_ENDPOINT=os.environ["FILES_URL"], S3_ACCESS_KEY="invented", S3_SECRET_KEY="invented")
+
+
+def take(content, code=0):
+    with open("copy.tar", "wb") as file:
+        file.write(content)
+    program = f"import shutil, sys; shutil.copyfileobj(open('copy.tar', 'rb'), sys.stdout.buffer); sys.stdout.flush(); sys.exit({code})"
+    restore.restic = lambda *_, **options: subprocess.Popen([sys.executable, "-c", program], **options)
+    restore.get("latest")
+
+
+def refuses(work, *arguments):
+    try:
+        work(*arguments)
+    except (backup.Failed, urllib.error.URLError):
+        return True
+    return False
+
+
+take(whole.getvalue())
+with open("restored/imobflix.dump", "rb") as file:
+    assert file.read() == DUMP
+before = os.stat("restored/files.tar").st_mtime_ns
+old = io.BytesIO()
+tarfile.open(mode="w", fileobj=old).close()
+for case, content, code in [("cut", whole.getvalue()[:50_000], 0), ("restic fails", whole.getvalue(), 1), ("empty", b"", 0), ("without a database", old.getvalue(), 0)]:
+    assert refuses(take, content, code), case
+    assert os.stat("restored/files.tar").st_mtime_ns == before, case
+os.chdir("restored")
+late = {"b/late": (b"sent after the copy", "text/plain"), "many/0001": (b"another", "image/png")}
+FILES.clear()
+FILES.update(late)
+answers["many/0010"] = 500
+assert refuses(restore.put)
+answers.clear()
+restore.put()
+assert FILES == {**copied, **late}
+# The ones of a list go back also over what is there, and only they.
+FILES.clear()
+FILES.update(late)
+with open("list.txt", "w", encoding="utf-8") as file:
+    file.write("many/0001\na/ação + 100%.pdf\nnot/there\n")
+restore.put("list.txt")
+assert FILES == {**late, **{name: copied[name] for name in ("many/0001", "a/ação + 100%.pdf")}}
+open("list.txt", "w").close()
+assert refuses(restore.put, "list.txt")
+os.chdir(root)
+shutil.rmtree(folder)
+
 shown = io.StringIO()
 sys.stdout, screen = shown, sys.stdout
 backup.say(" ".join(FULL.values()))
 sys.stdout = screen
 assert shown.getvalue() == " ".join("***" if name != "BACKUP_REPOSITORY" else value for name, value in FULL.items()) + "\n"
-print("backup.py: every case is right")
+print("backup.py and restore.py: every case is right")

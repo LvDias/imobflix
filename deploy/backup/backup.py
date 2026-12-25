@@ -23,6 +23,8 @@ NEEDED = ["BACKUP_REPOSITORY", "BACKUP_PASSWORD", "BACKUP_KEY_ID", "BACKUP_KEY_S
 BRASILIA = datetime.timezone(datetime.timedelta(hours=-3))
 DAY = datetime.timedelta(days=1)
 PIECE = 32 * 1024 * 1024
+# How a tar carries the type that the storage gives to a file.
+TYPE = "SCHILY.xattr.user.mime_type"
 NOTHING = hashlib.sha256(b"").hexdigest()
 RESEND = "https://api.resend.com/emails"
 NO_REPOSITORY, LOCKED = 10, 11
@@ -64,13 +66,13 @@ def email(subject, text):
 
 # The stream
 
-def signed(url, key, secret, now):
-    """AWS Signature Version 4, for a GET without a body."""
+def signed(url, key, secret, now, method="GET", content=NOTHING):
+    """AWS Signature Version 4. `content` is the SHA-256 of the body, and the storage refuses another one."""
     parts, stamp = urllib.parse.urlsplit(url), now.strftime("%Y%m%dT%H%M%SZ")
-    headers = {"host": parts.netloc, "x-amz-content-sha256": NOTHING, "x-amz-date": stamp}
+    headers = {"host": parts.netloc, "x-amz-content-sha256": content, "x-amz-date": stamp}
     names, scope = ";".join(headers), f"{stamp[:8]}/us-east-1/s3/aws4_request"
     lines = "".join(f"{name}:{value}\n" for name, value in headers.items())
-    request = f"GET\n{parts.path}\n{parts.query}\n{lines}\n{names}\n{NOTHING}"
+    request = f"{method}\n{parts.path}\n{parts.query}\n{lines}\n{names}\n{content}"
     text = f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(request.encode()).hexdigest()}"
     mac = f"AWS4{secret}".encode()
     for part in [*scope.split("/"), text]:
@@ -78,15 +80,22 @@ def signed(url, key, secret, now):
     return {**headers, "Authorization": f"AWS4-HMAC-SHA256 Credential={key}/{scope}, SignedHeaders={names}, Signature={mac.hex()}"}
 
 
-def get(path, query=()):
+def ask(storage, key, secret, path, query=(), body=None, kind=None):
+    """A GET, or a PUT when there is a body."""
     encoded = "&".join(f"{urllib.parse.quote(name, '')}={urllib.parse.quote(value, '')}" for name, value in sorted(query))
-    url = f"{os.environ['FILES_URL']}{urllib.parse.quote(path, '/')}" + (f"?{encoded}" if encoded else "")
-    now = datetime.datetime.now(datetime.timezone.utc)
-    return urllib.request.urlopen(
-        urllib.request.Request(url, headers=signed(url, "imobflix-backup", os.environ["BACKUP_FILES_SECRET"], now)), timeout=60)
+    url = f"{storage}{urllib.parse.quote(path, '/')}" + (f"?{encoded}" if encoded else "")
+    now, method = datetime.datetime.now(datetime.timezone.utc), "GET" if body is None else "PUT"
+    headers = signed(url, key, secret, now, method, hashlib.sha256(body or b"").hexdigest())
+    if body is not None:
+        headers["Content-Type"] = kind or "application/octet-stream"
+    return urllib.request.urlopen(urllib.request.Request(url, body, headers, method=method), timeout=60)
 
 
-def names_of_files():
+def get(path, query=()):
+    return ask(os.environ["FILES_URL"], "imobflix-backup", os.environ["BACKUP_FILES_SECRET"], path, query)
+
+
+def names_of_files(get=get):
     after = None
     while True:
         query = [("list-type", "2")] + ([("continuation-token", after)] if after else [])
@@ -104,7 +113,7 @@ def add(tar, name, size, content, kind=None):
     entry = tarfile.TarInfo(name)
     entry.size, entry.mode = size, 0o600
     if kind:
-        entry.pax_headers = {"SCHILY.xattr.user.mime_type": kind}
+        entry.pax_headers = {TYPE: kind}
     tar.addfile(entry, content)
 
 
