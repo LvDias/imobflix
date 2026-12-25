@@ -3,6 +3,7 @@ import { businessDate } from "../components/shared/business-date";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
 import { legalVersions } from "../lib/legal";
+import { expectAccessible } from "./axe";
 import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
@@ -537,6 +538,32 @@ for (const [path, button, last] of sheets) {
     // Some forms read before they are drawn: until then only their skeleton would be measured.
     await expect(end).toBeVisible();
     await expectNothingLost(page, end);
+  });
+}
+
+for (const [path, name, route, doubt] of [
+  ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e confira em Clientes"],
+  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão e confira em Negócios"],
+]) {
+  test(`large text loses nothing when nobody knows whether ${name} was saved`, async ({ page }) => {
+    await open(page, path);
+    await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [] } }));
+    // The lists are read from the same address.
+    await page.route(`**/api/${route}`, (request) => (request.request().method() === "POST" ? request.abort() : request.fallback()));
+    await page.getByRole("button", { name, exact: true }).first().click();
+    const sheet = page.getByRole("dialog", { name });
+    const register = sheet.getByRole("button", { name: "Cadastrar novo cliente" });
+    if (route === "deals") await register.click();
+    await sheet.getByLabel("Nome", { exact: true }).fill(longName);
+    await sheet.getByLabel("WhatsApp", { exact: true }).fill("62999990000");
+    const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
+    await save.click();
+    const notice = sheet.getByRole("alert");
+    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt} antes de repetir.`);
+    await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+    await expect(notice).toBeInViewport({ ratio: 0.99 });
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
   });
 }
 
