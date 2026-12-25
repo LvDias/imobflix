@@ -236,10 +236,12 @@ def main():
     dora, caio = fill_agency()
     people = {"Ana": ana, "Dora": dora, "Caio": caio}
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer opens")
-    before = {name: read(person) for name, person in people.items()}
 
     print("\n=== Only the migration", flush=True)
     tables, had = columns(), versions()
+    # The audit of what they did is written a moment later: the pages are read when nothing more comes.
+    rows_at_rest(tables)
+    before = {name: read(person) for name, person in people.items()}
     rows = rows_at_rest(tables)
     empty = {table for table, row in rows.items() if row.startswith("0|")}
     print(f"EMPTY, so nothing is proved about their rows: {', '.join(sorted(empty))}", flush=True)
