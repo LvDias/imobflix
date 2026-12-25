@@ -368,10 +368,11 @@ Our services and both databases run with a read-only disk, no Linux capability a
 | `BACKUP_KEEP_DAYS` | optional: 7 or more. Empty deletes nothing |
 | `BACKUP_NOW` | optional: any new word asks for one more copy, now. See "A copy before a new version", below |
 
+- **To turn it on,** fill in `COMPOSE_PROFILES` and the six variables, and press **Deploy**. **It is only on when `imobflix-backup` shows up in EasyPanel and its log says `backup finished`.** Without `COMPOSE_PROFILES`, or with another word in it, the service does not exist and nothing warns you. From then on, a Monday without the e-mail "Resumo semanal do backup" means that the backup stopped.
 - **A copy before a new version: ask for it before the PR enters `main`.** A Deploy takes the newest `main`, and the copy waits for the migration: asked for after the merge, it comes out already in the new version, and does not take you back.
   1. Before the merge, write a new word in `BACKUP_NOW` and press **Deploy**.
   2. Wait for `backup finished`, with that word, in the log.
-  3. Only then merge the PR, and press **Deploy** again.
+  3. Only then merge the PR, and press **Deploy** again. Publish soon after the copy: what is saved in between is not in it.
 - **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made.
 - **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying.
 - **It needs a database created with `POSTGRES_BACKUP_PASSWORD`.** In an older one it ends with `ERRO` and says why.

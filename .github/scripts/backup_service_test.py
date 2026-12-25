@@ -113,7 +113,7 @@ except backup.Failed:
 moment = at("2027-01-04T12:00:00Z")
 broken["forget"], os.environ["BACKUP_NOW"] = 1, ""
 backup.run(moment)
-assert [subject for subject, _ in sent] == ["Imobflix: resumo semanal do backup", "Imobflix: a cópia foi feita, a limpeza não"], sent
+assert [subject for subject, _ in sent] == ["Resumo semanal do backup", "A cópia foi feita, a limpeza não"], sent
 # With one dated ahead the day is copied all the same, and nothing old is taken out.
 sent.clear()
 moment = at("2027-01-05T12:00:00Z")
@@ -121,13 +121,13 @@ kept.append(copy("2099-01-01T00:00:00Z"))
 made, before = did.count("backup"), did.count("forget")
 backup.run(moment)
 assert (did.count("backup") - made, did.count("forget") - before) == (1, 0)
-assert [subject for subject, _ in sent] == ["Imobflix: a cópia foi feita, a limpeza não"], sent
+assert [subject for subject, _ in sent] == ["A cópia foi feita, a limpeza não"], sent
 (backup.restic, backup.email, backup.time), sys.stdout, backup.datetime = real, screen, datetime
 kept, sent = kept[:10], mondays
 del os.environ["BACKUP_NOW"], os.environ["BACKUP_KEEP_DAYS"]
 assert [one["time"][8:16] for one in kept] == ["21T05:00", *(f"{day}T06:30" for day in range(21, 29)), "28T12:00"], kept
 assert (did.count("init"), cleaned, kept[-1]["tags"]) == (1, 1, ["now-v185"])
-assert [subject for subject, _ in sent] == ["Imobflix: a cópia de segurança está ligada", *["Imobflix: resumo semanal do backup"] * 2], sent
+assert [subject for subject, _ in sent] == ["A cópia de segurança está ligada", *["Resumo semanal do backup"] * 2], sent
 assert sent[-1][1].endswith("22/12/2026, 23/12/2026, 24/12/2026, 25/12/2026, 26/12/2026, 27/12/2026, 28/12/2026"), sent
 
 FILES = {"a/foto.webp": (b"photo", "image/webp"), "a/ação + 100%.pdf": (b"x" * 70_000, "application/pdf"), "a/empty": (b"", "text/plain"),

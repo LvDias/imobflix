@@ -10,7 +10,7 @@ copy asked for before a new version takes the site back to the version of before
 `cut`: killed halfway, replaced halfway, and two at the same time.
 `away`: the storage, the database and the password fail, and a file fails once. One e-mail each, none for the file, and it goes on.
 
-NOT PROVED here: B2 itself, how EasyPanel shows the log and passes COMPOSE_PROFILES, that Resend delivers, the hour of 03:30 and
+NOT PROVED here: B2 itself, how EasyPanel shows the log and passes COMPOSE_PROFILES, taking COMPOSE_PROFILES out with the service running, that Resend delivers, the hour of 03:30 and
 the Mondays (backup_service_test.py does it, with a clock of its own), three years of photos, and the way back into production:
 here the copy is only opened next to it. Of the files, the ones that the copied database is asked about are in the columns
 `storage_key`; the content is compared for the customer files that the rehearsal sent.
@@ -413,7 +413,7 @@ def limits():
     print("\n=== What it may reach", flush=True)
     copy_now("first", **VALUES, BACKUP_KEEP_DAYS="")
     subjects = [message["subject"] for message in zero.MESSAGES]
-    expect(subjects.count("Imobflix: a cópia de segurança está ligada"), 1, "the first copy sends one e-mail")
+    expect(subjects.count("A cópia de segurança está ligada"), 1, "the first copy sends one e-mail")
     found = json.loads(shell("docker", "inspect", container(SERVICE)))[0]
     expect([one["Destination"] for one in found["Mounts"]], ["/rehearsal/ca.pem"], "it has no volume and no socket of Docker, only the certificate of the rehearsal")
     expect((found["Config"]["User"], found["HostConfig"]["Privileged"], found["HostConfig"]["PortBindings"] or {}, list(found["NetworkSettings"]["Networks"])),
@@ -595,7 +595,7 @@ def expect_one_failure():
     time.sleep(2)
     [message, *more] = zero.MESSAGES or [None]
     expect(more, [], "one e-mail goes out")
-    expect((message["subject"], message["key"]), ("Imobflix: o backup falhou", VALUES["BACKUP_RESEND_KEY"]), "it says that the backup failed")
+    expect((message["subject"], message["key"]), ("O backup falhou", VALUES["BACKUP_RESEND_KEY"]), "it says that the backup failed")
     expect([name for name, value in VALUES.items() if value in message["text"]], [], "with no secret in it")
     zero.MESSAGES.clear()
 

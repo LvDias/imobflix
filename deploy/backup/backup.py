@@ -201,12 +201,12 @@ def run(now):
             "--stdin-filename", "imobflix.tar", "--stdin-from-command", "--", sys.executable, os.path.abspath(__file__), "stream")
     say(f"backup finished: {datetime.datetime.now(BRASILIA):%d/%m/%Y %H:%M}" + (f" ({asked})" if is_asked else ""))
     if not copies:
-        email("Imobflix: a cópia de segurança está ligada", "A primeira cópia terminou.")
+        email("A cópia de segurança está ligada", "A primeira cópia terminou.")
     try:
         after_the_copy(is_missing and last_due(now).weekday() == 0)
     except Exception as error:
         say(f"AVISO: a cópia foi feita, mas o que vem depois dela falhou: {type(error).__name__} {error}")
-        email("Imobflix: a cópia foi feita, a limpeza não",
+        email("A cópia foi feita, a limpeza não",
               "A cópia de hoje está guardada. O resumo ou a limpeza das antigas falhou: veja no painel o log de imobflix-backup.")
 
 
@@ -216,7 +216,7 @@ def after_the_copy(has_summary):
     # On Mondays, with the copy of the day. If it does not arrive, the backup or the server stopped.
     if has_summary:
         days = sorted(datetime.datetime.fromisoformat(copy["time"]) for copy in copies)[-7:]
-        email("Imobflix: resumo semanal do backup", "Últimas cópias, a mais nova no fim: "
+        email("Resumo semanal do backup", "Últimas cópias, a mais nova no fim: "
               + ", ".join(f"{day.astimezone(BRASILIA):%d/%m/%Y}" for day in days))
     # Empty deletes nothing. The days count back from the newest copy, so a stopped backup expires nothing, and one dated
     # ahead would expire all the others.
@@ -230,7 +230,7 @@ def after_the_copy(has_summary):
 def fail(cause):
     say(f"ERRO: a cópia de segurança não foi feita. {cause}")
     if os.environ.get("BACKUP_RESEND_KEY"):
-        email("Imobflix: o backup falhou", "Veja no painel o log de imobflix-backup.")
+        email("O backup falhou", "Veja no painel o log de imobflix-backup.")
 
 
 def main():
