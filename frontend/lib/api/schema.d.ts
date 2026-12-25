@@ -3703,6 +3703,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/{id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertyOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/owners": {
         parameters: {
             query?: never;
@@ -6012,6 +6028,7 @@ export interface components {
         };
         CurrentUserDto: {
             agency_creation_enabled: boolean;
+            can_register_properties: boolean;
             departures_enabled: boolean;
             developments_enabled: boolean;
             email: string;
@@ -8511,6 +8528,8 @@ export interface components {
             starts_on: string;
         };
         /** @enum {string} */
+        PropertyBelongsToDto: "agency" | "captor";
+        /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
         PropertyDocumentDto: {
             content_type: string;
@@ -8569,6 +8588,7 @@ export interface components {
             has_price_history: boolean;
             /** Format: uuid */
             id: string;
+            listing?: components["schemas"]["PropertyListingDto"] | null;
             missing: components["schemas"]["PropertyMissingDto"][];
             /** Format: int64 */
             monthly_total_cents?: number | null;
@@ -8634,6 +8654,14 @@ export interface components {
             data: components["schemas"]["PropertySummaryDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /** @description Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. can_change_captor is of the owner and the admins, for a property of the agency */
+        PropertyListingDto: {
+            belongs_to: components["schemas"]["PropertyBelongsToDto"];
+            can_change_captor: boolean;
+            can_edit: boolean;
+            captor?: components["schemas"]["PropertyAuthorDto"] | null;
+            is_captor: boolean;
+        };
         PropertyMatchDto: {
             code: string;
             district: string;
@@ -8659,6 +8687,63 @@ export interface components {
         };
         /** @enum {string} */
         PropertyMissingDto: "price" | "area" | "bedrooms" | "address" | "description";
+        /** @description What the whole team of an agency reads of a property. It says nothing of the owner, the exact address, the private notes, the registry number, the files, the history and the rental. Areas as in PropertyDto */
+        PropertyOverviewDto: {
+            accepts_exchange?: boolean | null;
+            accepts_financing?: boolean | null;
+            /** Format: date */
+            available_from?: string | null;
+            /** Format: int32 */
+            bathrooms?: number | null;
+            /** Format: int32 */
+            bedrooms?: number | null;
+            /** Format: int32 */
+            built_in?: number | null;
+            category: components["schemas"]["PropertyCategoryDto"];
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            /** Format: int64 */
+            condominium_fee_cents?: number | null;
+            condominium_name?: string | null;
+            description?: string | null;
+            district: string;
+            /** Format: int32 */
+            floor?: number | null;
+            /** Format: int32 */
+            floors?: number | null;
+            furnished?: boolean | null;
+            guarantees: components["schemas"]["PropertyGuaranteeDto"][];
+            /** Format: uuid */
+            id: string;
+            listing: components["schemas"]["PropertyListingDto"];
+            /** Format: int64 */
+            monthly_total_cents?: number | null;
+            /** Format: int32 */
+            parking_spaces?: number | null;
+            private_area?: string | null;
+            private_bathroom?: boolean | null;
+            /** Format: int64 */
+            property_tax_cents?: number | null;
+            property_tax_period?: components["schemas"]["PropertyTaxPeriodDto"] | null;
+            purpose: components["schemas"]["PropertyPurposeDto"];
+            /** Format: int64 */
+            rent_cents?: number | null;
+            /** Format: int32 */
+            rooms?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            status: components["schemas"]["PropertyStatusDto"];
+            /** Format: int32 */
+            suites?: number | null;
+            title: string;
+            total_area?: string | null;
+            total_area_unit: components["schemas"]["PropertyAreaUnitDto"];
+        };
+        PropertyOverviewResponse: {
+            data: components["schemas"]["PropertyOverviewDto"];
+        };
         /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
         PropertyOwnerDto: {
             /** Format: uuid */
@@ -9628,7 +9713,7 @@ export interface components {
             file?: string | null;
             terms: components["schemas"]["PropertyAuthorizationTerms"];
         };
-        /** @description Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused */
+        /** @description Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. belongs_to says who the owner authorized: required in an agency and refused in an individual account. A field that the category or the purpose does not have is refused */
         RegisterPropertyBody: {
             accepts_exchange?: boolean | null;
             accepts_financing?: boolean | null;
@@ -9640,6 +9725,7 @@ export interface components {
             bathrooms?: number | null;
             /** Format: int64 */
             bedrooms?: number | null;
+            belongs_to?: components["schemas"]["PropertyBelongsToDto"] | null;
             block?: string | null;
             /** Format: int64 */
             built_in?: number | null;
@@ -25087,7 +25173,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -29287,6 +29373,55 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertyOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description For the team of an agency. Who sees only this reads getProperty and every other route of the property as 404 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyOverviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, of another broker, or the account is not an agency */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

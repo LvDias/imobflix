@@ -19003,7 +19003,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, never in an agency; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -24465,6 +24465,67 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/overview": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "getPropertyOverview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "For the team of an agency. Who sees only this reads getProperty and every other route of the property as 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyOverviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, of another broker, or the account is not an agency",
             "content": {
               "application/json": {
                 "schema": {
@@ -35291,10 +35352,14 @@
           "departures_enabled",
           "properties_enabled",
           "developments_enabled",
-          "rental_months_enabled"
+          "rental_months_enabled",
+          "can_register_properties"
         ],
         "properties": {
           "agency_creation_enabled": {
+            "type": "boolean"
+          },
+          "can_register_properties": {
             "type": "boolean"
           },
           "departures_enabled": {
@@ -44375,6 +44440,13 @@
           }
         }
       },
+      "PropertyBelongsToDto": {
+        "type": "string",
+        "enum": [
+          "agency",
+          "captor"
+        ]
+      },
       "PropertyCategoryDto": {
         "type": "string",
         "enum": [
@@ -44624,6 +44696,17 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "listing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyListingDto",
+                "description": "Left out in an individual account."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "missing": {
             "type": "array",
@@ -44917,6 +45000,40 @@
           }
         }
       },
+      "PropertyListingDto": {
+        "type": "object",
+        "description": "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. can_change_captor is of the owner and the admins, for a property of the agency",
+        "required": [
+          "belongs_to",
+          "is_captor",
+          "can_edit",
+          "can_change_captor"
+        ],
+        "properties": {
+          "belongs_to": {
+            "$ref": "#/components/schemas/PropertyBelongsToDto"
+          },
+          "can_change_captor": {
+            "type": "boolean"
+          },
+          "can_edit": {
+            "type": "boolean"
+          },
+          "captor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyAuthorDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_captor": {
+            "type": "boolean"
+          }
+        }
+      },
       "PropertyMatchDto": {
         "type": "object",
         "required": [
@@ -45017,6 +45134,234 @@
           "address",
           "description"
         ]
+      },
+      "PropertyOverviewDto": {
+        "type": "object",
+        "description": "What the whole team of an agency reads of a property. It says nothing of the owner, the exact address, the private notes, the registry number, the files, the history and the rental. Areas as in PropertyDto",
+        "required": [
+          "id",
+          "code",
+          "status",
+          "title",
+          "purpose",
+          "category",
+          "guarantees",
+          "total_area_unit",
+          "state",
+          "city",
+          "district",
+          "listing"
+        ],
+        "properties": {
+          "accepts_exchange": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "accepts_financing": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "available_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "bathrooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "bedrooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "built_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "category": {
+            "$ref": "#/components/schemas/PropertyCategoryDto"
+          },
+          "city": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "condominium_fee_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "condominium_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "district": {
+            "type": "string"
+          },
+          "floor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "floors": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "furnished": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "guarantees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyGuaranteeDto"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/PropertyListingDto"
+          },
+          "monthly_total_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "parking_spaces": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "private_area": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "private_bathroom": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "property_tax_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "property_tax_period": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyTaxPeriodDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/PropertyPurposeDto"
+          },
+          "rent_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "rooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "sale_price_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PropertyStatusDto"
+          },
+          "suites": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total_area": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_area_unit": {
+            "$ref": "#/components/schemas/PropertyAreaUnitDto"
+          }
+        }
+      },
+      "PropertyOverviewResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PropertyOverviewDto"
+          }
+        }
       },
       "PropertyOwnerDto": {
         "type": "object",
@@ -48615,7 +48960,7 @@
       },
       "RegisterPropertyBody": {
         "type": "object",
-        "description": "Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. A field that the category or the purpose does not have is refused",
+        "description": "Only action_id, purpose, category, state, city and district are required. action_id is made once per form: a repetition answers the first property. belongs_to says who the owner authorized: required in an agency and refused in an individual account. A field that the category or the purpose does not have is refused",
         "required": [
           "action_id",
           "purpose",
@@ -48661,6 +49006,16 @@
               "null"
             ],
             "format": "int64"
+          },
+          "belongs_to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyBelongsToDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "block": {
             "type": [
