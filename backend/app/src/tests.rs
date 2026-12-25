@@ -57,6 +57,7 @@ mod customer_privacy;
 mod deal_developments;
 mod deal_properties;
 mod followed_deals;
+mod grants;
 mod old_data;
 mod own_data;
 mod person_record;
