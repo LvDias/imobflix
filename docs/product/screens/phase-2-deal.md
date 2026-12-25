@@ -9,7 +9,7 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 ## Layout
 
 - **360 px:** one column, in the order below. Below the header, "Ir para" (`native-select`) jumps to a section.
-- **≥ lg:** two columns: main (`1fr`) with what is missing, description, checklist, comments and timeline; side (320 px) with next action, people, data, parties, interest and files.
+- **≥ lg:** two columns: main (`1fr`) with what is missing, description, checklist, comments and timeline; side (320 px, 400 px from 1280 px on) with next action, people, data, parties, interest and files.
 - DOM order is the same at every width: header, missing, side blocks, main blocks. Focus follows it.
 
 ## Header

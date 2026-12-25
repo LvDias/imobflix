@@ -21,6 +21,19 @@ export async function expectNothingLost(page: Page, save?: Locator) {
   if (save) await expectInReach(save);
 }
 
+// The two columns of a record, on a computer: neither squeezes what is in it.
+export async function expectColumnsFit(page: Page) {
+  await settled(page);
+  const [columns, squeezed] = await page.evaluate(() => {
+    const grid = [...document.querySelectorAll("main .grid")].find((each) => each.checkVisibility() && getComputedStyle(each).gridTemplateColumns.endsWith(" 400px"));
+    const boxes = grid ? [...grid.querySelectorAll("section, dl, ol, ul, [data-slot=table-container]")] : [];
+    const wide = boxes.filter((box) => box.checkVisibility() && box.clientWidth > 1 && box.scrollWidth > box.clientWidth + 2);
+    return [Boolean(grid), wide.map((box) => (box.textContent ?? "").trim().slice(0, 50))] as const;
+  });
+  expect(columns).toBe(true);
+  expect(squeezed).toEqual([]);
+}
+
 export async function settled(page: Page) {
   await page.evaluate(() => document.fonts.ready.then(() => {}));
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));

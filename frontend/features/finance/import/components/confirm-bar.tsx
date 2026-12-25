@@ -16,6 +16,7 @@ function actionText(entries: number, settled: number) {
 }
 
 export function ConfirmBar({
+  buttonId,
   summary: { imported, settled, twice, missing, similar, incoming, outgoing },
   asked,
   failure,
@@ -25,6 +26,7 @@ export function ConfirmBar({
   onShowTwice,
   onShowSimilar,
 }: {
+  buttonId: string;
   summary: ReturnType<typeof summaryOf>;
   asked: boolean;
   failure?: string;
@@ -89,6 +91,7 @@ export function ConfirmBar({
           )}
         </div>
         <Button
+          id={buttonId}
           type="button"
           className="h-auto min-h-11 whitespace-normal aria-disabled:opacity-50 md:max-w-1/2"
           aria-disabled={pending}

@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectColumnsFit } from "./large-text";
 import { asAgency, expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -151,6 +152,16 @@ async function open(page: Page, width: number, colorScheme: "light" | "dark" = "
 }
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+for (const width of [1280, 1440]) {
+  test(`the wider side column leaves the values and the history whole at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, width);
+    await expect(region(page, "Arquivos").getByText("1,5 MB")).toBeVisible();
+    await expect(region(page, "Comentários e histórico").getByText("Etapa: Novo → Documentação")).toBeVisible();
+    await expectColumnsFit(page);
+  });
+}
 
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {

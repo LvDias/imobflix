@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
+import { expectColumnsFit, expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
@@ -475,6 +475,15 @@ for (const width of [320, 1280]) {
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect.poll(() => sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ belongs_to: "agency" });
+  });
+}
+
+for (const width of [1280, 1440]) {
+  test(`the wider side column leaves the values and the history whole at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, `/imoveis/${id(1)}`, width);
+    await expect(page.getByText("Localização alterada")).toBeVisible();
+    await expectColumnsFit(page);
   });
 }
 

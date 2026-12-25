@@ -274,7 +274,7 @@ function PropertyDetails({ property, children }: { property: Property | Property
 }
 
 const grid = "grid gap-6";
-const withSide = "lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start";
+const withSide = "lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:items-start";
 const sideClass = "min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1";
 const mainClass = "min-w-0 space-y-6 lg:col-start-1";
 

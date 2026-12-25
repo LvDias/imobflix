@@ -32,7 +32,7 @@ export function ErasureNotices({ contactId }: { contactId: string }) {
       {rows.map((request) => (
         <Alert key={request.id} role="note">
           <CalendarClock className={request.can_contest || request.can_attach || request.can_answer_closing || request.items_waiting_since ? "text-warning!" : undefined} aria-hidden />
-          <AlertDescription className="w-full min-w-0 justify-items-stretch gap-3 text-foreground">
+          <AlertDescription className="w-full max-w-none min-w-0 justify-items-stretch gap-3 text-foreground">
             <h2 id={erasureHeadingId(request.id)} tabIndex={-1} className="font-semibold wrap-anywhere">
               Pedido para apagar {erasedItem(request)}
             </h2>

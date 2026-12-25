@@ -22,7 +22,7 @@ function Block({ warning, children }: { warning?: boolean; children: React.React
   return (
     <Alert role="presentation">
       <CircleHelp className={warning ? "text-warning!" : undefined} aria-hidden />
-      <AlertDescription className="w-full min-w-0 justify-items-stretch gap-3 text-foreground">{children}</AlertDescription>
+      <AlertDescription className="w-full max-w-none min-w-0 justify-items-stretch gap-3 text-foreground">{children}</AlertDescription>
     </Alert>
   );
 }

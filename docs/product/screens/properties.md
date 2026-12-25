@@ -137,7 +137,7 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 
 ## 3. Record (`/imoveis/{id}`)
 
-**Layout.** 360 px: one column, in the order below, "Ir para" (`native-select`) under the header. ≥ lg: main (`1fr`) with missing, prices, features, location, description, notes and history; side (320 px) with owners and deals. DOM order: header, missing, side, main.
+**Layout.** 360 px: one column, in the order below, "Ir para" (`native-select`) under the header. ≥ lg: main (`1fr`) with missing, prices, features, location, description, notes and history; side (320 px, 400 px from 1280 px on) with owners and deals. DOM order: header, missing, side, main.
 
 ### Header
 

@@ -195,6 +195,34 @@ test("a file imported before, in part, says what starts unticked, at 320 px with
   await expectAccessible(page, 320);
 });
 
+test("the keyboard skips the lines and imports", async ({ page }) => {
+  await visit(page, { search: inPreview, shown: [line(1), line(2)] });
+  await page.getByLabel(/^Categoria de Linha 1,/).selectOption(sales);
+  await page.getByLabel(/^Categoria de Linha 2,/).selectOption(sales);
+  const skip = page.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" });
+  await skip.focus();
+  await expect(skip).toBeInViewport({ ratio: 1 });
+  await expectAccessible(page, 1280);
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Importar 2 lançamentos")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(step(page, "Importação concluída")).toBeFocused();
+});
+
+for (const width of [1280, 1440]) {
+  test(`the notice has lines short enough to read, in a box as wide as the page, at ${width}px`, async ({ page }) => {
+    await visit(page, { width, search: inPreview });
+    const note = page.getByRole("note").first();
+    await note.getByText("Ver o que deixar de fora").click();
+    const [box, ...texts] = await note.evaluate((alert) =>
+      [alert, ...alert.querySelectorAll("p, li")].map((each) => each.getBoundingClientRect().width),
+    );
+    expect(box).toBeGreaterThan(800);
+    expect(texts.length).toBeGreaterThan(2);
+    expect(Math.max(...texts)).toBeLessThanOrEqual(640);
+  });
+}
+
 // Everything the notice can say at once. Its height goes to the log of the run, and from there to the screen spec.
 for (const isLarge of [false, true]) {
   test(`the longest notice loses nothing ${isLarge ? "at 320 px with large text" : "at 360px"}`, async ({ page }) => {

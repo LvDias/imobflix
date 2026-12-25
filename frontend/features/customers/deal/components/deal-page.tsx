@@ -247,7 +247,7 @@ function OpenDeal({
         <DuplicateNotice dealId={id} customer={{ ...main, whatsapp: main.whatsapp }} MergeSheet={MergeSheet} />
       )}
       <SectionJump sections={shown.map(([, section]) => section)} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:items-start">
         {missing && (
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
             <MissingSection

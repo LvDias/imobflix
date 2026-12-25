@@ -246,12 +246,12 @@ test("each broker sees only their own customers, in lists, counts, searches and 
   await test.step("on the screens, a broker finds their customer and not the other", async () => {
     const page = await caio.context.newPage();
     await page.goto("/clientes");
-    await expect(page.getByRole("link", { name: "Cliente do Caio" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Cliente do Caio", exact: true })).toBeVisible();
     await expect(page.getByText("Cliente do Bruno")).toHaveCount(0);
     await page.getByRole("searchbox").fill("do Bruno");
     await expect(status(page, "Nenhum cliente encontrado.")).toHaveCount(1);
     await page.goto("/negocios");
-    await expect(region(page, "Novo").getByRole("link", { name: "Cliente do Caio" })).toBeVisible();
+    await expect(region(page, "Novo").getByRole("link", { name: "Cliente do Caio", exact: true })).toBeVisible();
     await expect(page.getByText("Cliente do Bruno")).toHaveCount(0);
     await page.goto("/agenda?responsavel=todos");
     await expect(page.getByText("Ligar para Cliente do Caio")).toBeVisible();
@@ -270,8 +270,8 @@ test("each broker sees only their own customers, in lists, counts, searches and 
     for (const member of [ana, davi]) {
       const page = await member.context.newPage();
       await page.goto("/clientes");
-      await expect(page.getByRole("link", { name: "Cliente do Caio" })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Cliente do Bruno" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Cliente do Caio", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Cliente do Bruno", exact: true })).toBeVisible();
       await page.goto("/agenda?responsavel=todos");
       await expect(heading(page, "Hoje (2)", 2)).toBeVisible();
     }
@@ -670,7 +670,7 @@ test("a broker says who brought each new customer, and the owner reviews what th
     }
     await expect(review.getByText("Nada para revisar")).toBeVisible();
     await review.goto("/clientes");
-    await expect(review.getByRole("link", { name: "Pelo cadastro" })).toBeVisible();
+    await expect(review.getByRole("link", { name: "Pelo cadastro", exact: true })).toBeVisible();
     await expect(review.getByRole("link", { name: /^Revisar quem trouxe/ })).toHaveCount(0);
 
     await page.goto("/clientes/revisar");
@@ -750,7 +750,7 @@ test("an individual account sees no ownership, and its broker sees every custome
   for (const member of [context, broker]) {
     const page = await member.newPage();
     await page.goto("/clientes");
-    await page.getByRole("link", { name: "Bia Inventada" }).click();
+    await page.getByRole("link", { name: "Bia Inventada", exact: true }).click();
     await expect(region(page, "Contato")).toBeVisible();
     await expect(region(page, "Atendimento")).toHaveCount(0);
     const asked: string[] = [];

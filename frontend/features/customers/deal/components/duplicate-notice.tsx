@@ -50,7 +50,7 @@ export function DuplicateNotice({
   return (
     <Alert role="note">
       <Users aria-hidden />
-      <AlertDescription className="w-full min-w-0 justify-items-stretch gap-3 text-foreground">
+      <AlertDescription className="w-full max-w-none min-w-0 justify-items-stretch gap-3 text-foreground">
         <p ref={textRef} tabIndex={-1}>
           Há outros clientes com este WhatsApp. Veja se é a mesma pessoa.
         </p>

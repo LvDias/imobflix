@@ -444,6 +444,21 @@ test("Mover stays in view in the table at 1280px, and the initials tell the name
   await expect(names).toBeVisible();
 });
 
+for (const [who, width] of [["alone", 1280], ["alone", 1440], ["in a team", 1440]] as const) {
+  test(`the table of who works ${who} does not scroll to the side at ${width}px`, async ({ page }) => {
+    const deals = firstDeals();
+    const mine = [{ id: owner.id, name: owner.name }];
+    await serve(page, who === "alone" ? deals.map((each) => ({ ...each, assignees: mine })) : deals);
+    await open(page, "/negocios?ver=lista", width);
+    await expect(card(page, 1)).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: "Responsáveis" })).toHaveCount(who === "alone" ? 0 : 1);
+    await expect(page.getByRole("columnheader", { name: "Última mudança" })).toBeHidden();
+    await expect(page.getByLabel("Ordenar por")).toHaveValue("last_change");
+    const extra = await page.locator("[data-slot=table-container]").evaluate((box) => box.scrollWidth - box.clientWidth);
+    expect(extra).toBeLessThanOrEqual(0);
+  });
+}
+
 test("at 360px the result is announced only after the filters close", async ({ page }) => {
   await serve(page);
   await open(page, "/negocios", 360);

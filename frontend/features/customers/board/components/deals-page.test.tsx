@@ -1000,6 +1000,21 @@ describe("DealsPage", () => {
     expect(await screen.findByText("Não foi possível carregar seus negócios.")).toBeInTheDocument();
   });
 
+  it("lists who is responsible only when some deal is not only of who reads", async () => {
+    const ana = { id: "pessoa-ana", name: "Ana Exemplo" };
+    columns = [column("novo", "new", [deal("a", "novo", { assignees: [ana] }), deal("b", "novo", { assignees: [ana] })], "Novo")];
+    const alone = open("?ver=lista");
+    const heads = async () => within(await screen.findByRole("table")).getAllByRole("columnheader").map(({ textContent }) => textContent);
+    expect(await heads()).toEqual(["Cliente", "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Última mudança", "Ações"]);
+    alone.unmount();
+    for (const assignees of [[], [{ id: "caio", name: "Caio Teste" }], [ana, { id: "caio", name: "Caio Teste" }]]) {
+      columns[0]!.deals[1] = deal("b", "novo", { assignees });
+      const { unmount } = open("?ver=lista");
+      expect(await heads()).toContain("Responsáveis");
+      unmount();
+    }
+  });
+
   it.each([
     ["who may close", ["customer:read", "customer:write", "deal:close"], true],
     ["nobody else", ["customer:read", "customer:write"], false],
