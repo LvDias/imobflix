@@ -97,6 +97,13 @@ pub struct PropertyAddress {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapturedProperty {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddressMatch {
     pub id: Uuid,
     pub code: String,
@@ -187,6 +194,9 @@ pub trait PropertyRepository: Send + Sync {
         seen: SeenBy,
         ids: &[Uuid],
     ) -> Result<Vec<(Uuid, AddressMatch)>, UseCaseError>;
+
+    /// Without the removed ones, in no order.
+    async fn list_captured(&self, seen: SeenBy) -> Result<Vec<CapturedProperty>, UseCaseError>;
 
     /// Each one once, in no order.
     async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError>;

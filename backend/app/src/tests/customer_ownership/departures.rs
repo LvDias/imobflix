@@ -1887,6 +1887,8 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
         "application/pdf",
     );
     kept.await.unwrap();
+    let since = "UPDATE customers.deals SET simple_stage_since = '2026-12-01 12:00Z'";
+    sqlx::query(since).execute(&pool).await.unwrap();
     let mine = preview(&router, &of_bia, "").await;
     leave(&app, agency_id, &bia, bia_id, version(&mine))
         .await
@@ -1962,6 +1964,11 @@ async fn a_customer_who_left_arrives_once_and_whole_in_the_individual_account(po
             ("Casa-Perdida", "lost", None, 1)
         ]
     );
+    let dated = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM customers.deals WHERE workspace_id = $1 \
+         AND simple_stage_since = '2026-12-01 12:00Z'",
+    );
+    assert_eq!(dated.bind(own_id).fetch_one(&pool).await.unwrap(), 2);
     for uri in [
         format!("/api/contacts/{buyer_there}"),
         format!("/api/contacts/{buyer_there}/timeline"),

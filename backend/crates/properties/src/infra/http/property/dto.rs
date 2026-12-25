@@ -569,6 +569,8 @@ impl From<PropertyDetails> for PropertyDto {
 struct PropertyListingDto {
     belongs_to: PropertyBelongsToDto,
     captor: Option<PropertyAuthorDto>,
+    /// The captor as a member, with the id that the assignees of a deal have. They follow the stage of a deal linked to this property, unless they are an assignee of it. Null when they see every deal of the agency.
+    following_captor_id: Option<Uuid>,
     is_captor: bool,
     sees_everything: bool,
     can_edit: bool,
@@ -580,6 +582,7 @@ impl From<ListingDetails> for PropertyListingDto {
         Self {
             belongs_to: listing.belongs_to.into(),
             captor: listing.captor.map(|name| PropertyAuthorDto { name }),
+            following_captor_id: listing.following_captor_id,
             is_captor: listing.is_captor,
             sees_everything: listing.sees_everything,
             can_edit: listing.can_edit,

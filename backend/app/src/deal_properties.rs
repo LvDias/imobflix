@@ -47,6 +47,7 @@ impl PropertyDirectory for PropertiesOfDeals {
             property_type: property.category.into(),
             sale_price_cents: property.sale_price_cents,
             owner_ids: property.owner_ids,
+            captor_member_id: property.captor_member_id,
         }))
     }
 

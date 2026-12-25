@@ -251,8 +251,12 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 ### The captor follows the stage
 
 53. The captor of a property sees the open deals linked to it by others, with the simplified stage, the date it entered the stage, and the customer as first name and last initial. [L: item 4] The people in charge of the deal see that the captor follows it. The captor loses this when they leave or stop being the captor. An ending, Fechado or Não avançou, shows for 30 days. [R]
+    - Only the captor of now reads them, in the property and, the last 5 that moved, in "Início"; a colleague and who manages the account do not. A captor who sees every deal of the agency gets an empty list.
+    - Only deals in which the captor is not in charge, not removed nor gone with a broker. The date changes only when the simplified stage does, and the 30 days count from it, not from the typed date of the closing. A deal without the date shows none, and one that ended without it does not show.
+    - The name is the buyer's, never another party's; without a buyer whom the account still shows, there is none.
+    - The deal says who follows it, by name. When its property is not available to who reads the deal, a fixed sentence says that the captor may follow it, without the name.
 54. They never see telephone, e-mail, documents, value, fee, notes, loss reason, nor who else is in the deal. This is an exception to criterion 22 of `accounts-and-team.md`, on its own route with its own answer, and a test checks its fields one by one.
-55. The simplified stages are the brief's: Recebida, Em contato, Visita, Proposta, Documentação, Fechado, Não avançou. Each stage of the funnel points to one, also after the funnel is edited.
+55. The simplified stages are the brief's: Recebida, Em contato, Visita, Proposta, Documentação, Fechado, Não avançou. Each stage of the funnel points to one, also after the funnel is edited. Novo, Fechado and Perdido are fixed; the agency chooses among the other four for the rest, and a new stage starts with the one of the stage before it. An individual account neither sees nor sends it.
 
 ### Departure
 

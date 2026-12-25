@@ -5,11 +5,11 @@ mod infra;
 
 pub use application::people::Entering;
 pub use application::ports::{
-    Disk, DiskSpace, Member, MemberDirectory, OwnerContact, OwnerDirectory, PhotoSpace,
-    RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
+    Disk, DiskSpace, FollowedDeal, FollowedDeals, Member, MemberDirectory, OwnerContact,
+    OwnerDirectory, PhotoSpace, RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
 };
 pub use context::PropertiesContext;
-pub use enterprise::value_objects::BuildingUse;
+pub use enterprise::value_objects::{BuildingUse, FollowedStage};
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, AuthorizationsGiven, CaptorLeaving, CapturedProperty, ErasedProperties,
     GivenAuthorization, KeptFile, KeptPhotos, LandlordMonth, LandlordTerms, OwnedDocument,

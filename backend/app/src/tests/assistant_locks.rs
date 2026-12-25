@@ -62,9 +62,14 @@ pub(super) fn operations() -> Vec<(String, String)> {
 }
 
 pub(super) fn of_properties(path: &str) -> bool {
-    ["/api/properties", "/api/developments", "/api/developers"]
-        .iter()
-        .any(|prefix| path.starts_with(prefix))
+    [
+        "/api/properties",
+        "/api/developments",
+        "/api/developers",
+        "/api/followed-deals",
+    ]
+    .iter()
+    .any(|prefix| path.starts_with(prefix))
 }
 
 pub(super) fn with_ids(path: &str) -> String {

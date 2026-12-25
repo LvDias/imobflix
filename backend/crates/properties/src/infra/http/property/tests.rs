@@ -10,7 +10,7 @@ use super::*;
 use crate::PropertiesContext;
 use crate::application::ports::Member;
 use crate::application::ports::fakes::{
-    InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
+    InMemoryFollowedDeals, InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
 use crate::test_support::{NoCustomers, SteadyMembers, actor, ample_space, migrated};
@@ -31,6 +31,7 @@ impl Api {
             photo_space: ample_space(),
             agency_properties_enabled: false,
             owners: Arc::new(InMemoryOwnerDirectory::default()),
+            followed_deals: Arc::new(InMemoryFollowedDeals::default()),
             owner_lock: Arc::new(NoCustomers),
             member_lock: Arc::new(SteadyMembers),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
@@ -487,6 +488,7 @@ fn the_overview_says_nothing_of_the_owner_the_address_and_the_notes() {
         listing: ListingDetails {
             belongs_to: BelongsTo::Agency,
             captor: Some("Captadora Inventada".into()),
+            following_captor_id: None,
             is_captor: false,
             sees_everything: false,
             can_edit: false,
@@ -512,6 +514,6 @@ fn the_overview_says_nothing_of_the_owner_the_address_and_the_notes() {
     assert_eq!(
         answer["data"]["listing"],
         json!({ "belongs_to": "agency", "captor": { "name": "Captadora Inventada" },
-            "is_captor": false, "sees_everything": false, "can_edit": false, "can_change_captor": false })
+            "following_captor_id": null, "is_captor": false, "sees_everything": false, "can_edit": false, "can_change_captor": false })
     );
 }

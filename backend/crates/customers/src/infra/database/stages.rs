@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::stored;
 use crate::enterprise::entities::{Funnel, Stage};
-use crate::enterprise::value_objects::StageKind;
+use crate::enterprise::value_objects::{SimpleStage, StageKind};
 
 const NAME_UNIQUE: &str = "stages_name_unique";
 
@@ -13,6 +13,7 @@ struct StageRow {
     id: Uuid,
     workspace_id: Uuid,
     kind: String,
+    simple_stage: String,
     name: String,
     position: i32,
 }
@@ -22,10 +23,12 @@ impl TryFrom<StageRow> for Stage {
 
     fn try_from(row: StageRow) -> Result<Self, Self::Error> {
         let kind = stored("stages.kind", StageKind::parse(&row.kind))?;
+        let simple = SimpleStage::parse(&row.simple_stage);
         Ok(Stage::restore(
             row.id,
             row.workspace_id,
             kind,
+            stored("stages.simple_stage", simple)?,
             row.name,
             row.position,
         ))
@@ -115,9 +118,10 @@ async fn remove(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseErr
 
 async fn write(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseError> {
     let written = sqlx::query(
-        "INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, now(), now()) \
+        "INSERT INTO customers.stages (id, workspace_id, kind, name, position, simple_stage, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, now(), now()) \
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, position = excluded.position, \
+         simple_stage = excluded.simple_stage, \
          updated_at = excluded.updated_at WHERE customers.stages.workspace_id = excluded.workspace_id",
     )
     .bind(stage.id())
@@ -125,6 +129,7 @@ async fn write(conn: &mut PgConnection, stage: &Stage) -> Result<(), UseCaseErro
     .bind(stage.kind().as_str())
     .bind(stage.name())
     .bind(stage.position())
+    .bind(stage.simple().as_str())
     .execute(conn)
     .await
     .map_err(name_taken)?;
@@ -145,7 +150,7 @@ fn name_taken(error: sqlx::Error) -> UseCaseError {
 
 async fn select(conn: &mut PgConnection, workspace_id: Uuid) -> Result<Vec<Stage>, UseCaseError> {
     sqlx::query_as::<_, StageRow>(
-        "SELECT id, workspace_id, kind, name, position FROM customers.stages \
+        "SELECT id, workspace_id, kind, simple_stage, name, position FROM customers.stages \
          WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY position, id",
     )
     .bind(workspace_id)
@@ -226,10 +231,74 @@ mod tests {
             "UPDATE customers.stages SET position = 1002 WHERE kind = 'open'",
             "UPDATE customers.stages SET position = 5 WHERE kind = 'closed'",
             "UPDATE customers.stages SET name = 'pápelada' WHERE kind = 'new'",
+            "UPDATE customers.stages SET simple_stage = 'visit' WHERE kind = 'closed'",
+            "UPDATE customers.stages SET simple_stage = 'closed' WHERE kind = 'open'",
         ] {
             assert!(
                 sqlx::query(statement).execute(&pool).await.is_err(),
                 "{statement}"
+            );
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn the_stages_of_before_are_read_by_their_name_or_as_the_one_before(pool: PgPool) {
+        let mut migrator = sqlx::migrate!("./migrations");
+        migrator.create_schema("customers");
+        migrator.run_to(20261228110200, &pool).await.unwrap();
+        let [ana, bia] = [Uuid::now_v7(), Uuid::now_v7()];
+        for (workspace_id, kind, name, position, is_removed) in [
+            (ana, "new", "Novo", 0, false),
+            (ana, "open", "Triagem", 1, false),
+            (ana, "open", "EM CONTATO", 2, false),
+            (ana, "open", "Visíta", 3, false),
+            (ana, "open", "Segunda ida", 4, false),
+            (ana, "open", "Mais uma", 5, false),
+            (ana, "open", "Proposta", 4, true),
+            (ana, "open", "Antiga", 6, true),
+            (ana, "documentation", "Papelada", 6, false),
+            (ana, "open", "Cartório", 7, false),
+            (ana, "closed", "Fechado", 1000, false),
+            (ana, "lost", "Perdido", 1001, false),
+            (bia, "open", "Só dela", 5, false),
+        ] {
+            sqlx::query(
+                "INSERT INTO customers.stages (id, workspace_id, kind, name, position, created_at, updated_at, deleted_at) \
+                 VALUES (gen_random_uuid(), $1, $2, $3, $4, now(), now(), CASE WHEN $5 THEN now() END)",
+            )
+            .bind(workspace_id)
+            .bind(kind)
+            .bind(name)
+            .bind(position)
+            .bind(is_removed)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        migrator.run(&pool).await.unwrap();
+        let read: Vec<(String, String)> =
+            sqlx::query_as("SELECT name, simple_stage FROM customers.stages ORDER BY name")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        for (name, simple) in [
+            ("Novo", "received"),
+            ("Triagem", "in_contact"),
+            ("EM CONTATO", "in_contact"),
+            ("Visíta", "visit"),
+            ("Segunda ida", "visit"),
+            ("Mais uma", "visit"),
+            ("Proposta", "proposal"),
+            ("Antiga", "visit"),
+            ("Papelada", "documentation"),
+            ("Cartório", "documentation"),
+            ("Fechado", "closed"),
+            ("Perdido", "not_advanced"),
+            ("Só dela", "in_contact"),
+        ] {
+            assert!(
+                read.contains(&(name.into(), simple.into())),
+                "{name} {read:?}"
             );
         }
     }
@@ -293,6 +362,7 @@ mod tests {
         let mut ids: Vec<Uuid> = shorter.stages()[1..5].iter().map(Stage::id).collect();
         ids.reverse();
         let reordered = shorter.reordered(&ids).unwrap();
+        let reordered = reordered.shown_as(ids[0], SimpleStage::Visit).unwrap();
         repository
             .save(
                 Scope::everything_in(shorter.workspace_id()),
@@ -309,6 +379,7 @@ mod tests {
             stolen.id(),
             workspace_id,
             StageKind::Open,
+            SimpleStage::Visit,
             "Tomada".into(),
             5,
         );

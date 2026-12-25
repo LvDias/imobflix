@@ -1,10 +1,13 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, PageRequest, UseCaseError};
 use uuid::Uuid;
 
-use super::{Member, MemberDirectory, OwnerContact, OwnerDirectory, RevealLimit, UnseenPerson};
+use super::{
+    FollowedDeal, FollowedDeals, Member, MemberDirectory, OwnerContact, OwnerDirectory,
+    RevealLimit, UnseenPerson,
+};
 
 #[derive(Default)]
 pub struct InMemoryMemberDirectory {
@@ -55,6 +58,34 @@ impl MemberDirectory for InMemoryMemberDirectory {
             }
         }
         Ok(ids)
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryFollowedDeals {
+    deals: Mutex<Vec<FollowedDeal>>,
+}
+
+impl InMemoryFollowedDeals {
+    pub fn add(&self, deal: FollowedDeal) {
+        self.deals.lock().unwrap().push(deal);
+    }
+}
+
+#[async_trait]
+impl FollowedDeals for InMemoryFollowedDeals {
+    async fn list(
+        &self,
+        _actor: &Actor,
+        property_ids: &[Uuid],
+        page: PageRequest,
+    ) -> Result<(Vec<FollowedDeal>, u64), UseCaseError> {
+        let mut deals = self.deals.lock().unwrap().clone();
+        deals.retain(|deal| property_ids.contains(&deal.property_id));
+        let total = deals.len() as u64;
+        let from = usize::try_from(page.offset()).unwrap();
+        let shown = deals.into_iter().skip(from).take(page.per_page as usize);
+        Ok((shown.collect(), total))
     }
 }
 

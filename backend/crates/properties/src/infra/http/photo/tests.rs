@@ -15,7 +15,7 @@ use uuid::{NoContext, Timestamp};
 use super::*;
 use crate::PropertiesContext;
 use crate::application::ports::fakes::{
-    InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
+    InMemoryFollowedDeals, InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::ports::{
     Member, PhotoPreparer, PhotoSpace, PreparedVersion, SpaceAlert, SpaceWarning, UnreadablePhoto,
@@ -66,6 +66,7 @@ impl Api {
             pool: pool.clone(),
             members: members.clone(),
             owners: owners.clone(),
+            followed_deals: Arc::new(InMemoryFollowedDeals::default()),
             owner_lock: Arc::new(CustomersOf(owners.clone())),
             member_lock: Arc::new(SteadyMembers),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
