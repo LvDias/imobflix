@@ -6,6 +6,7 @@ import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { isFocusAround } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { lastingNotice } from "@/components/shared/lasting-notice";
+import { useRowNote } from "@/components/shared/record-rows";
 import { DocumentUpload, uploadFailure, type UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -49,12 +50,24 @@ function focusRefusal(node: HTMLElement | null) {
   if (isFocusAround(node) || node?.closest("[role=group]")?.contains(document.activeElement)) focusOnMount(node);
 }
 
-export function RentalFiles({ propertyId, rentalId, hidden }: { propertyId: string; rentalId: string; hidden?: boolean }) {
+export function RentalFiles({
+  propertyId,
+  rentalId,
+  hidden,
+  hasEnded = false,
+}: {
+  propertyId: string;
+  rentalId: string;
+  hidden?: boolean;
+  hasEnded?: boolean;
+}) {
   const titleId = useId();
   const groupRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { query, upload, gone, remove, addressOf } = useRentalFiles(propertyId, rentalId);
   const [refusal, setRefusal] = useState<string>();
+  const hasNoContract = query.data?.data.every(({ kind }) => kind !== "contract");
+  useRowNote(!hasEnded && hasNoContract && "Falta o contrato assinado", true);
 
   // The refusal may take the sending away, and what it said must stay.
   const send: UploadDocument<RentalFileKind> = async (document, options) => {
@@ -83,7 +96,7 @@ export function RentalFiles({ propertyId, rentalId, hidden }: { propertyId: stri
       <RecordBlock query={query} headingRef={headingRef} what="os arquivos da locação">
         {({ can_remove, can_send, data: files }) => (
           <>
-            {files.every(({ kind }) => kind !== "contract") && <p className="text-sm">Falta o contrato assinado.</p>}
+            {hasNoContract && <p className="text-sm">Falta o contrato assinado.</p>}
             <FileList
               files={files}
               kinds={kinds}
