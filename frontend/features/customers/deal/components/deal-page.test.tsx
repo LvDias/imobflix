@@ -205,6 +205,12 @@ describe("a possible duplicate", () => {
     const reach = within(row).queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / });
     expect(reach).toHaveLength(links);
     for (const link of reach) expect(link).toHaveAccessibleName(expect.stringContaining(bia.name));
+    // And the same at the top, before any section.
+    const top = within(screen.getByRole("heading", { level: 1 }).closest("header")!);
+    expect(top.queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / }).map((link) => link.getAttribute("href"))).toEqual(
+      reach.map((link) => link.getAttribute("href")),
+    );
+    expect(top.queryAllByText(/^\(\d\d\) /)).toHaveLength(links / 2);
   });
 
   it("tells the others whom to ask, and takes the mark away", async () => {

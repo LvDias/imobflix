@@ -545,6 +545,19 @@ for (const large of [true, false]) {
   });
 }
 
+test("large text keeps the main customer's number, to write and to call, at the top of the deal", async ({ page }) => {
+  await open(page, pages["a ficha do negócio"]);
+  const top = page.getByRole("main").locator("header").filter({ visible: true });
+  await expect(top.getByText("(62) 99999-0000", { exact: true })).toBeVisible();
+  for (const [name, address] of [[`Escrever no WhatsApp: ${longName} (abre em nova aba)`, "https://wa.me/5562999990000"], [`Ligar: ${longName}`, "tel:+5562999990000"]] as const) {
+    const link = top.getByRole("link", { name, exact: true });
+    await expect(link).toHaveAttribute("href", address);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
+});
+
 const inLongStage = { ...cards[0], stage_id: stages[1].id };
 const longStage: typeof answers = [
   [/^deals$/, listed([inLongStage], { counts: dealCounts([inLongStage]) })],
