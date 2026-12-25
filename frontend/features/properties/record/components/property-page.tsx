@@ -109,6 +109,7 @@ export function PropertyPage({
   deals,
   Notice,
   Captor,
+  Send,
 }: {
   id: string;
   extra?: ExtraSection[];
@@ -116,6 +117,8 @@ export function PropertyPage({
   // Of another feature, above every section.
   Notice?: React.ComponentType<{ property: Property }>;
   Captor?: CaptorSlot;
+  // Gives an available property to a customer. Only for who sees the whole record.
+  Send?: React.ComponentType<{ property: Property }>;
 }) {
   const inAgency = useInAgency();
   const overviewQuery = usePropertyOverview(id, inAgency);
@@ -180,7 +183,13 @@ export function PropertyPage({
           title={refused ? refused.title : (shown?.title ?? "Imóvel")}
           description={refused?.description}
           before={<BackLink href="/imoveis">Imóveis</BackLink>}
-          details={shown && <PropertyDetails property={shown} />}
+          details={
+            shown && (
+              <PropertyDetails property={shown}>
+                {Send && property?.status === "available" && !property.anonymized_at && <Send property={property} />}
+              </PropertyDetails>
+            )
+          }
           actions={
             property && !property.anonymized_at ? (
               <>
@@ -236,7 +245,7 @@ export function PropertyPage({
   );
 }
 
-function PropertyDetails({ property }: { property: Property | PropertyOverview }) {
+function PropertyDetails({ property, children }: { property: Property | PropertyOverview; children: React.ReactNode }) {
   const { category, code, purpose, status } = property;
   return (
     <div className="space-y-2">
@@ -251,6 +260,7 @@ function PropertyDetails({ property }: { property: Property | PropertyOverview }
       <div className="text-xl">
         <PriceText property={property} charges={property} />
       </div>
+      {children}
     </div>
   );
 }
