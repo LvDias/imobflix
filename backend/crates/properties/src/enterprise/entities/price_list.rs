@@ -198,7 +198,7 @@ pub fn first_day_taken(starts_on: Date) -> UseCaseError {
     let day = starts_on.format(format_description!("[day]/[month]/[year]"));
     let day = day.unwrap_or_else(|_| starts_on.to_string());
     let message = format!("Já existe uma tabela que começa em {day}. Corrija aquela.");
-    UseCaseError::validation("starts_on", message)
+    UseCaseError::validation("starts_on", &message)
 }
 
 /// The last one that started, in force or expired, and the next to start. The ones before the
