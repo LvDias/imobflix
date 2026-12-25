@@ -4,9 +4,12 @@ import { delay, http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { Invitation, Member } from "../api/use-people";
 import { MembersPage } from "./members-page";
+import { PeopleWatch } from "./people-watch";
+import { createQueryClient } from "@/components/shared/providers";
 import { fail, renderPage, signedIn } from "./test-support";
 
 vi.mock("@/lib/api/send", async (original) => ({
@@ -582,4 +585,63 @@ describe("in an agency", () => {
     expect(await screen.findByText("Convide os corretores da sua equipe.")).toBeInTheDocument();
     expect(screen.getByText("Sua equipe e o que cada pessoa pode fazer.")).toBeInTheDocument();
   });
+});
+
+describe("the page left behind", () => {
+  const lost = "O que você digitou não foi salvo.";
+  const leaveChoosing = async () => {
+    const client = createQueryClient();
+    renderPage(<><PeopleWatch /><PageLeftBehind><MembersPage /></PageLeftBehind></>, "", client);
+    await userEvent.click(within(await manage("Bia Exemplo")).getByRole("radio", { name: /^Assistente/ }));
+    await hidePage(true);
+    return client;
+  };
+
+  it("comes back with the sheet and the role that was chosen", async () => {
+    await leaveChoosing();
+    await hidePage(false);
+    const sheet = await screen.findByRole("dialog", { name: "Bia Exemplo" });
+    expect(within(sheet).getByRole("radio", { name: /^Assistente/ })).toBeChecked();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(screen.queryByText(lost)).not.toBeInTheDocument();
+  });
+
+  it("says that it is gone when the person left the team meanwhile", async () => {
+    await leaveChoosing();
+    members = [ana, caio];
+    await hidePage(false);
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("keeps the members for 1 hour and the invitations for the time of before, and drops both with the role", async () => {
+    invitations = [pending];
+    const client = await leaveChoosing();
+    const read = (list: string) => client.getQueryCache().find({ queryKey: ["workspace-people", list, 1] });
+    expect(read("members")?.gcTime).toBe(60 * 60_000);
+    expect(read("invitations")?.gcTime).toBe(5 * 60_000);
+    server.use(as("admin"));
+    await act(() => client.refetchQueries({ queryKey: ["current-user"] }));
+    await waitFor(() => expect(read("members")).toBeUndefined());
+    expect(read("invitations")).toBeUndefined();
+  });
+});
+
+it.each([
+  ["when a member is removed", () => HttpResponse.json({ data: bia }), true],
+  ["when the answer is lost", () => HttpResponse.error(), true],
+  ["and not when it is refused", () => fail(409, null, "Não dá", "refused"), false],
+] as const)("tells every tab %s", async (_when, answer, isTold) => {
+  const channel = new BroadcastChannel("customer-erasure");
+  onTestFinished(() => channel.close());
+  const told = vi.fn();
+  channel.onmessage = ({ data }) => told(data);
+  server.use(http.delete("*/api/members/m-bia", answer));
+  renderPage(<MembersPage />);
+  await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Remover da conta" }));
+  await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remover membro" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  if (isTold) expect(told).toHaveBeenCalledWith({ id: "", reason: "departed" });
+  else expect(told).not.toHaveBeenCalled();
 });

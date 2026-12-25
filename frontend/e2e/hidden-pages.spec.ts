@@ -1932,6 +1932,25 @@ test.describe("a property left behind", () => {
   });
 });
 
+test("the role chosen for a member is there after more minutes than the cache keeps", async ({ page }) => {
+  await page.clock.install();
+  await serve(page, { reader: ana });
+  await page.goto("/configuracoes");
+  await page.getByRole("link", { name: /^Membros/ }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: /^Gerenciar Caio/ }).filter({ visible: true }).click();
+  const sheet = page.getByRole("dialog").filter({ visible: true });
+  const role = sheet.getByRole("radio", { checked: false }).first();
+  const name = await role.getAttribute("value");
+  await role.click();
+  await page.goBack();
+  await expect(title(page, "Configurações")).toBeVisible();
+  await page.clock.runFor(6 * 60_000);
+  await page.goForward();
+  await page.clock.runFor(1_000);
+  await expect(sheet.getByRole("radio", { checked: true })).toHaveAttribute("value", name ?? "");
+  await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+});
+
 test.describe("Financeiro left behind", () => {
   const books = [
     { id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1, member_ids: [] },

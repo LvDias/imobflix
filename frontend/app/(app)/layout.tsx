@@ -7,6 +7,7 @@ import { FinanceMenuCount } from "@/features/finance/shared/components/finance-m
 import { FinanceWatch } from "@/features/finance/shared/components/finance-watch";
 import { PropertiesWatch } from "@/features/properties/shared/components/properties-watch";
 import { SessionGuard } from "@/features/session/components/session-guard";
+import { PeopleWatch } from "@/features/workspace/components/people-watch";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -24,6 +25,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <SessionGuard>
             <PropertiesWatch />
             <FinanceWatch />
+            <PeopleWatch />
             <PagePermission>
               <ErasureWatch>{children}</ErasureWatch>
             </PagePermission>

@@ -140,8 +140,9 @@ export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reas
   }
   if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });
   if (reason !== "departed") return;
-  // Who left is not in the list of who may see a book any more.
-  const members = ["finance", "members"];
-  dropLeftBehind(queryClient, members);
-  void queryClient.invalidateQueries({ queryKey: members });
+  // Who left is not in the team any more, nor in the list of who may see a book.
+  for (const queryKey of [["workspace-people"], ["finance", "members"]]) {
+    dropLeftBehind(queryClient, queryKey);
+    void queryClient.invalidateQueries({ queryKey });
+  }
 }

@@ -1,4 +1,7 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { dropLeftBehind } from "@/components/shared/drop-left-behind";
+import { keptForReturn } from "@/components/shared/kept-for-return";
+import { tellMemberIsGone } from "@/components/shared/member-is-gone";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -8,10 +11,13 @@ export type Invitation = components["schemas"]["InvitationDto"];
 export const peoplePerPage = 20;
 
 const peopleKey = ["workspace-people"];
+export const isOfPeople = ([feature]: QueryKey) => feature === peopleKey[0];
+export const dropPeopleLeftBehind = (queryClient: QueryClient) => dropLeftBehind(queryClient, peopleKey);
 
 export function useMembers(page: number) {
   return useQuery({
     queryKey: [...peopleKey, "members", page],
+    ...keptForReturn,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/members", {
         params: { query: { page, per_page: peoplePerPage } },
@@ -65,8 +71,15 @@ export function useUpdateMember(id: string) {
 
 export function useRemoveMember(id: string) {
   return usePeopleMutation(async () => {
-    const { data, error, response } = await api.DELETE("/api/members/{id}", { params: { path: { id } } });
-    if (!data) throw new ApiError(response, error);
+    try {
+      const { data, error, response } = await api.DELETE("/api/members/{id}", { params: { path: { id } } });
+      if (!data) throw new ApiError(response, error);
+    } catch (error) {
+      // Without an answer the member may be gone.
+      if (!(error instanceof ApiError) || error.status === 404 || error.status >= 500) tellMemberIsGone();
+      throw error;
+    }
+    tellMemberIsGone();
   });
 }
 
