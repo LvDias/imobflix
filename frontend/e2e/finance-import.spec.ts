@@ -195,6 +195,20 @@ test("a file imported before, in part, says what starts unticked, at 320 px with
   await expectAccessible(page, 320);
 });
 
+test("the keyboard skips the lines and imports", async ({ page }) => {
+  await visit(page, { search: inPreview, shown: [line(1), line(2)] });
+  await page.getByLabel(/^Categoria de Linha 1,/).selectOption(sales);
+  await page.getByLabel(/^Categoria de Linha 2,/).selectOption(sales);
+  const skip = page.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" });
+  await skip.focus();
+  await expect(skip).toBeInViewport({ ratio: 1 });
+  await expectAccessible(page, 1280);
+  await page.keyboard.press("Enter");
+  await expect(button(page, "Importar 2 lançamentos")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(step(page, "Importação concluída")).toBeFocused();
+});
+
 for (const width of [1280, 1440]) {
   test(`the notice has lines short enough to read, in a box as wide as the page, at ${width}px`, async ({ page }) => {
     await visit(page, { width, search: inPreview });

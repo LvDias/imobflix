@@ -22,6 +22,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { RowsSkeleton } from "../../shared/components/rows";
 import { importQuery, type StatementImport } from "../api/imports";
 import {
+  counted,
   askedFilter,
   fitsFilter,
   formatCount,
@@ -291,6 +292,18 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
           <h3 ref={listRef} tabIndex={-1} className="sr-only">
             Linhas do arquivo
           </h3>
+          {canImport && filtered.length > 0 && (
+            <a
+              href={`#${id}-import`}
+              className="sr-only rounded-md bg-background px-3 py-2 text-sm focus:not-sr-only"
+              onClick={(event) => {
+                event.preventDefault();
+                document.getElementById(`${id}-import`)?.focus();
+              }}
+            >
+              Pular para Importar ({counted(summary.ticked.length, "linha marcada", "linhas marcadas")})
+            </a>
+          )}
           {filtered.length === 0 ? (
             <EmptyState icon={SearchX} title="Nenhuma linha neste filtro" description="Escolha outra opção em Mostrar." />
           ) : (
@@ -317,6 +330,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
       </fieldset>
       {canImport && (
         <ConfirmBar
+          buttonId={`${id}-import`}
           summary={summary}
           asked={asked}
           failure={flow.failure}

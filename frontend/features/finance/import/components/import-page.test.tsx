@@ -512,6 +512,14 @@ test("settles a commission beside the new lines, counts it apart and remembers w
   expect(screen.queryByText(/de fora/)).not.toBeInTheDocument();
 });
 
+test("a link takes the keyboard past the lines to the button, and counts every ticked one", async () => {
+  scene.lines = [line(1), line(2), awaits(3)];
+  openPreview();
+  await answer(3, "É esta comissão");
+  await userEvent.click(screen.getByRole("link", { name: "Pular para Importar (3 linhas marcadas)" }));
+  expect(screen.getByRole("button", { name: "Importar 2 lançamentos e efetivar 1 comissão" })).toHaveFocus();
+});
+
 test("a statement with only a commission settles it and speaks of no entry", async () => {
   scene.lines = [awaits(3)];
   openPreview();
