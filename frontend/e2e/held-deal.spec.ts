@@ -386,7 +386,7 @@ for (const width of [360, 1280]) {
           await expect(page).toHaveURL(/perfil$/);
           answered.resolve();
           await expectForgotten(page, before);
-          await expect(page.getByText(/não foi salvo|pode não ter sido salvo/)).toHaveCount(0);
+          await expect(page.getByText(/não foi salvo|pode (não )?ter sido salvo/)).toHaveCount(0);
           await page.goBack();
           await expect(page).toHaveURL(dealPath);
           await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible();

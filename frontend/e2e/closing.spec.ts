@@ -109,6 +109,8 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
   await page.goto(path);
 }
 
+// After a failure of ours, nobody knows whether it was saved.
+const mayBeSaved = (name: string) => `O envio de “${name}” pode ter sido salvo. Confira antes de repetir.`;
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const mover = (page: Page) => button(page, `Mover negócio de ${bia.name}`);
 
@@ -1107,7 +1109,9 @@ test.describe("the page left behind", () => {
           await expect(notice).toHaveCount(0);
           answer.resolve();
           if (what === "somebody ended the deal") {
-            await expect(page.getByText("alterado por outra pessoa. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
+            const name = ending === "close" ? "Fechar negócio" : "Marcar negócio como perdido";
+            await expect(page.getByText(`alterado por outra pessoa. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
+            await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
             await expect(sheet(page)).toHaveCount(0);
             return;
           }
@@ -1144,7 +1148,7 @@ test.describe("the page left behind", () => {
         await expect(sheet(page)).toHaveCount(0);
         await expect(page.getByText(bia.name)).toHaveCount(0);
         // The sending says by itself what came of it.
-        await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+        await expect(page.getByText(/não foi salvo|pode ter sido salvo/)).toHaveCount(0);
         answer.resolve();
         if (isSaved) await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
         else await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
@@ -1197,7 +1201,7 @@ test.describe("the page left behind", () => {
             await expect(sheet(page)).toHaveCount(0);
             await page.waitForTimeout(300);
             if (isSaved) await expect(notice).toHaveCount(0);
-            else await expect(notice).toContainText("O que você digitou não foi salvo.");
+            else await expect(notice).toContainText(mayBeSaved("Fechar negócio"));
             expect(sent).toBe(1);
           });
         }
