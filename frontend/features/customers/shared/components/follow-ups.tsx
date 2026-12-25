@@ -33,7 +33,8 @@ export type FollowUpSource = {
   openDeals: (contactId: string, signal: AbortSignal) => Promise<DealRef[]>;
   // `actionId` repeats when the same form sends the same content again: the API then answers the first follow-up.
   create: (values: FollowUpValues, actionId: string) => Promise<unknown>;
-  update: (id: string, values: FollowUpValues) => Promise<unknown>;
+  // `seen`: as it was when the sheet opened, never as the list reads it again behind.
+  update: (id: string, values: FollowUpValues, seen: FollowUpValues) => Promise<unknown>;
   complete: (id: string, result: FollowUpResult | null) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
   reload: () => Promise<unknown>;
@@ -100,16 +101,8 @@ export function FollowUpProvider({
 
   // A new follow-up, equal to the one removed: with the same code, trying again never makes two.
   async function restore(followUp: FollowUp & { assignee: { id: string } }, actionId: string) {
-    const { action, due_on, due_time, assignee, contact, deal } = followUp;
     giveFocusBack();
-    const values = {
-      action,
-      due_on,
-      due_time: due_time?.slice(0, 5) ?? null,
-      assignee_id: assignee.id,
-      contact_id: contact.id,
-      deal_id: deal?.id ?? null,
-    };
+    const values = valuesOf(followUp);
     try {
       await source.create(values, actionId);
       toast.success("O follow-up voltou para a lista.");
@@ -171,7 +164,8 @@ export function FollowUpProvider({
         {step.kind === "handOver" && (
           <HandOverForm
             followUp={step.followUp}
-            onSave={(values) => source.update(step.followUp.id, values)}
+            onSave={(values) => source.update(step.followUp.id, values, valuesOf(step.followUp))}
+            onKept={readAgain}
             onSaved={(name) => {
               toast.success(`Follow-up passado para ${name}.`);
               finish(step, close);
@@ -220,7 +214,7 @@ export function FollowUpProvider({
             start={step.followUp}
             keepsNobody={!step.followUp.assignee}
             startsInText={false}
-            onSave={(values) => source.update(step.followUp.id, values)}
+            onSave={(values) => source.update(step.followUp.id, values, valuesOf(step.followUp))}
             onKept={readAgain}
             onSaved={(said) => {
               toast.success(said);
@@ -236,6 +230,15 @@ export function FollowUpProvider({
     </FollowUpContext>
   );
 }
+
+const valuesOf = ({ action, due_on, due_time, assignee, contact, deal }: FollowUp): FollowUpValues => ({
+  action,
+  due_on,
+  due_time: due_time?.slice(0, 5) ?? null,
+  assignee_id: assignee?.id ?? null,
+  contact_id: contact.id,
+  deal_id: deal?.id ?? null,
+});
 
 const toDeal = (id: string) => {
   const notice = `follow-up-of-${id}`;

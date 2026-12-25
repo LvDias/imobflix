@@ -10,6 +10,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { FollowUpItem } from "./follow-up-item";
 import { FollowUpProvider, NewFollowUpButton, type FollowUp, type FollowUpSource } from "./follow-ups";
+import { ApiError } from "@/lib/api/client";
 import { ana, bia, member, refusal, renderSignedIn, serveMembers } from "./test-support";
 
 const late: FollowUp = {
@@ -483,7 +484,7 @@ describe("follow-ups", () => {
     await userEvent.type(screen.getByLabelText("O que fazer?"), " baixa");
     await press("Salvar");
     await closed();
-    expect(update).toHaveBeenCalledWith("enviar", expect.objectContaining({ action: "Enviar a planta baixa", assignee_id: null }));
+    expect(update).toHaveBeenCalledWith("enviar", expect.objectContaining({ action: "Enviar a planta baixa", assignee_id: null }), expect.objectContaining({ assignee_id: null }));
   });
 
   it("asks for the person in charge in the next one, and takes the focus there", async () => {
@@ -519,14 +520,15 @@ describe("follow-ups", () => {
     await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
     await press("Salvar");
     await closed();
-    expect(update).toHaveBeenCalledWith("enviar", {
-      action: "Enviar a planta baixa",
+    const seen = {
+      action: next.action,
       due_on: next.due_on,
       due_time: "14:00",
       assignee_id: "membro-ana",
       contact_id: "bia",
       deal_id: null,
-    });
+    };
+    expect(update).toHaveBeenCalledWith("enviar", { ...seen, action: "Enviar a planta baixa" }, seen);
     await waitFor(() => expect(screen.getByRole("button", { name: `Editar: ${next.action}` })).toHaveFocus());
   });
 
@@ -648,6 +650,43 @@ describe("follow-ups", () => {
     // Closing asks first: it is the only copy.
     await userEvent.click(sheet.getByRole("button", { name: "Cancelar" }));
     expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
+  });
+
+  const changedElsewhere = "Este follow-up mudou em outro lugar. Confira e edite de novo.";
+  const refuseChanged = () =>
+    Promise.reject(
+      new ApiError(new Response(null, { status: 409 }), { error: { code: "refused", field: null, message: changedElsewhere } }),
+    );
+
+  it.each([
+    ["with a change", " Quer varanda", `${changedElsewhere}O que você digitou não foi salvo. Se precisar do texto, copie antes de fechar.`],
+    ["without one", "", changedElsewhere],
+  ])("does not save over what changed on the other device, and sends what was seen both times: %s", async (_, typed, said) => {
+    const reload = vi.fn(async () => {});
+    const update = vi.fn<FollowUpSource["update"]>(refuseChanged);
+    renderSignedIn(<Example change={{ reload, update }} />);
+    await press(`Editar: ${next.action}`);
+    const sheet = within(await screen.findByRole("dialog"));
+    if (typed) await userEvent.type(sheet.getByLabelText("O que fazer?"), typed);
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sheet.getByRole("alert")).toHaveTextContent(said));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(sheet.getByLabelText("O que fazer?")).toHaveValue(next.action + typed);
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update.mock.calls[1]?.[2]).toEqual(update.mock.calls[0]?.[2]);
+    expect(update.mock.calls[0]?.[2]).toMatchObject({ action: next.action, due_time: "14:00" });
+  });
+
+  it("does not hand over what changed on the other device", async () => {
+    const reload = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ reload, update: refuseChanged }} handOver />);
+    await press(new RegExp(`^Passar.*: ${late.action}`));
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.click(await sheet.findByRole("radio", { name: /Ana Exemplo/ }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByRole("alert")).toHaveTextContent(changedElsewhere);
+    expect(reload).toHaveBeenCalledOnce();
   });
 
   it.each([

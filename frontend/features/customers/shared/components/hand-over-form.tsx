@@ -10,18 +10,21 @@ import { useIsInAgency } from "../api/use-ownership";
 import { followUpSchema } from "../schemas/follow-up";
 import type { FollowUpValues } from "./follow-up-form";
 import type { FollowUp } from "./follow-ups";
-import { isGone } from "./is-gone";
+import { isChanged, isGone } from "./is-gone";
 import { MemberPicker } from "./member-picker";
 
 export function HandOverForm({
   followUp: { action, due_on, due_time, contact, deal },
   onSave,
   onSaved,
+  onKept,
   onGone,
 }: {
   followUp: FollowUp;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: (name: string) => void;
+  // As in `CompletionForm`.
+  onKept: () => Promise<unknown>;
   onGone: (error: unknown) => Promise<void>;
 }) {
   const { data: members = [] } = useAllMembers();
@@ -49,6 +52,7 @@ export function HandOverForm({
         deal_id: deal?.id ?? null,
       });
     } catch (error) {
+      if (isChanged(error)) void onKept();
       if (isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;

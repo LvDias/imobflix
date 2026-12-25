@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { businessDate, formatDay } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
+import { followUpsKey } from "@/features/customers/shared/api/follow-ups-key";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
@@ -296,6 +297,34 @@ describe("AgendaPage", () => {
     expect(await screen.findByText("2 follow-ups.")).toBeInTheDocument();
   });
 
+  it("sends what the sheet had when it opened, after the list was read again behind it", async () => {
+    rows = [followUp("hoje", 0, { due_time: "14:30" })];
+    serveFollowUps(() => rows);
+    const saved = vi.fn();
+    server.use(
+      http.put("*/api/follow-ups/:id", async ({ request }) => {
+        saved(await request.json());
+        return HttpResponse.json({ data: rows[0] });
+      }),
+    );
+    const { client } = open();
+    await group("Hoje (1)");
+    await press("Editar: Ação hoje");
+    const sheet = within(await screen.findByRole("dialog", { name: "Editar follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), " cedo");
+    rows = [{ ...rows[0]!, action: "Mudou no celular", due_time: "09:00" }];
+    await act(() => client.invalidateQueries({ queryKey: followUpsKey }));
+    // The list behind did change; the sheet did not.
+    expect(await screen.findByText("Mudou no celular")).toBeInTheDocument();
+    expect(sheet.getByLabelText("O que fazer?")).toHaveValue("Ação hoje cedo");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(saved.mock.calls[0]?.[0]).toMatchObject({
+      action: "Ação hoje cedo",
+      seen: { action: "Ação hoje", due_time: "14:30", assignee_id: ana },
+    });
+  });
+
   it("hands over what was left by who is gone", async () => {
     rows = [followUp("sobrou", -1, { assignee: null, due_time: "14:30", deal: { id: "negocio" } })];
     serveFollowUps(() => rows);
@@ -317,14 +346,15 @@ describe("AgendaPage", () => {
     await userEvent.click(within(sheet).getByRole("radio", { name: "Caio Teste" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Follow-up passado para Caio Teste.")).toBeInTheDocument();
-    expect(saved).toHaveBeenCalledWith({
+    const seen = {
       action: "Ação sobrou",
       due_on: businessDate(-1),
       due_time: "14:30",
-      assignee_id: caio,
+      assignee_id: null,
       contact_id: "bia",
       deal_id: "negocio",
-    });
+    };
+    expect(saved).toHaveBeenCalledWith({ ...seen, assignee_id: caio, seen });
     await waitFor(() => expect(screen.getByRole("region", { name: "Follow-ups" })).toHaveFocus());
     await press("Limpar filtros");
     expect(screen.getByRole("combobox", { name: "De quem" })).toHaveFocus();

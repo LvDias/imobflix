@@ -24,7 +24,7 @@ import { ContactSearch } from "./contact-search";
 import { isLate, type DueDate } from "./dates";
 import type { DealRef } from "./deal-link";
 import type { FollowUpSource } from "./follow-ups";
-import { GoneAlert, isGone } from "./is-gone";
+import { GoneAlert, isChanged, isGone } from "./is-gone";
 import { LoadFailure } from "./load-failure";
 import { MemberPicker } from "./member-picker";
 import { timeInput } from "./time-value";
@@ -127,9 +127,11 @@ export function FollowUpForm({
     try {
       await onSave({ ...values, assignee_id: assignee_id || null, due_time: due_time || null, deal_id: deal_id || null });
     } catch (error) {
-      if (onKept && isDirty && isGone(error)) {
+      if (onKept && error instanceof Error && (isChanged(error) || (isDirty && isGone(error)))) {
         void onKept();
-        if (!saidLate(error)) setGone(error);
+        if (saidLate(error)) return;
+        if (isDirty) setGone(error);
+        else setFailure(error);
       } else if (onGone && isGone(error)) await onGone(error);
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
