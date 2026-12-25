@@ -398,16 +398,12 @@ async fn a_version_without_the_owners_of_a_closing_says_which_deals_were_closed(
     drop_copy(&pool, restored).await;
 }
 
-/// Rented in 2018. The answer is the id of the rental, in version 1.
-async fn rent(
-    (router, session): (&Router, &str),
-    property_id: &str,
-    [landlord, tenant]: [&str; 2],
-) -> String {
+/// Rented in 2018, by the first one to the others. The answer is the id of the rental, in version 1.
+async fn rent((router, session): (&Router, &str), property_id: &str, people: &[&str]) -> String {
     let uri = format!("/api/properties/{property_id}");
     let (_, property) = get_as(router, session, &uri).await;
     let body = json!({ "property_version": property["data"]["version"], "terms": {
-        "kind": "residential", "landlord_ids": [landlord], "tenant_ids": [tenant],
+        "kind": "residential", "landlord_ids": people[..1], "tenant_ids": people[1..],
         "starts_on": "2018-01-01", "has_no_end": true, "rent_cents": 250_000, "due_day": 5,
         "adjustment_index": "O que a Lia pediu" } });
     let uri = format!("{uri}/rentals?action_id={}", Uuid::now_v7());
@@ -440,18 +436,19 @@ async fn the_rentals_come_back_as_they_are_now_and_hold_whoever_was_in_them(pool
     }
     let [rui, lia, caio, twin] = people.try_into().unwrap();
     let mut flats = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..6 {
         let id = property(&old, &session, json!({ "purpose": "sale_and_rent" })).await;
         let set = set_owners(&old, &session, &id, (1, &[&rui])).await;
         assert_eq!(set.0, 200, "{}", set.1);
         flats.push(id);
     }
-    let [erased, ended, new, of_twin, of_both] = flats.try_into().unwrap();
+    let [erased, ended, new, of_twin, of_both, together] = flats.try_into().unwrap();
     let who = (&old, session.as_str());
-    let of_lia = rent(who, &erased, [&rui, &lia]).await;
+    let of_lia = rent(who, &erased, &[&rui, &lia]).await;
     end(who, [&erased, &of_lia], 1).await;
-    let of_caio = rent(who, &ended, [&rui, &caio]).await;
-    rent(who, &of_twin, [&rui, &twin]).await;
+    let of_caio = rent(who, &ended, &[&rui, &caio]).await;
+    rent(who, &of_twin, &[&rui, &twin]).await;
+    rent(who, &together, &[&rui, &caio, &twin]).await;
 
     let (pool, restored) = copy(pool).await;
     // The purpose was changed after the backup.
@@ -463,12 +460,12 @@ async fn the_rentals_come_back_as_they_are_now_and_hold_whoever_was_in_them(pool
     assert_eq!(anonymize(&current, &session, &lia, "Lia").await, 204);
     end(who, [&ended, &of_caio], 1).await;
     let newer = contact(&current, &session, person("Nova Inquilina")).await;
-    let left_alone = rent(who, &new, [&rui, &newer]).await;
-    let guessed = rent(who, &of_both, [&rui, &twin]).await;
+    let left_alone = rent(who, &new, &[&rui, &newer]).await;
+    let guessed = rent(who, &of_both, &[&rui, &twin]).await;
     let lost_flat = property(&current, &session, json!({ "purpose": "rent" })).await;
     let set = set_owners(&current, &session, &lost_flat, (1, &[&rui])).await;
     assert_eq!(set.0, 200, "{}", set.1);
-    let lost = rent(who, &lost_flat, [&rui, &newer]).await;
+    let lost = rent(who, &lost_flat, &[&rui, &newer]).await;
     let merge = json!({ "version": 1, "other_id": twin, "other_version": 1 });
     let uri = format!("/api/contacts/{caio}/merge");
     let merged = call(&current, &session, "POST", &uri, merge).await;
@@ -501,9 +498,10 @@ async fn the_rentals_come_back_as_they_are_now_and_hold_whoever_was_in_them(pool
     for (id, state, status, expected) in [
         (&erased, "ended", "off_market", vec![]),
         (&ended, "ended", "off_market", vec![&caio]),
-        (&new, "in_force", "available", vec![]),
+        (&new, "in_force", "rented", vec![]),
         (&of_twin, "in_force", "rented", vec![&twin]),
         (&of_both, "in_force", "rented", vec![&caio, &twin]),
+        (&together, "in_force", "rented", vec![&caio, &twin]),
     ] {
         let uri = format!("/api/properties/{id}");
         let (_, flat) = get_as(&back, &session, &uri).await;
@@ -540,7 +538,7 @@ async fn after_a_plain_restore_a_rental_ends_again_before_its_people_are_erased(
     let id = property(&old, &session, json!({ "purpose": "rent" })).await;
     let set = set_owners(&old, &session, &id, (1, &[&rui])).await;
     assert_eq!(set.0, 200, "{}", set.1);
-    let rental = rent((&old, &session), &id, [&rui, &lia]).await;
+    let rental = rent((&old, &session), &id, &[&rui, &lia]).await;
 
     let (pool, restored) = copy(pool).await;
     let current = router(pool.clone());

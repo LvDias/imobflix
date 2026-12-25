@@ -310,13 +310,14 @@ async fn the_first_person_erased_takes_what_may_speak_of_them_and_the_rental_sta
     assert_eq!(of_lia[0]["roles"], json!(["tenant"]));
     assert_eq!(of_lia[0]["ended_on"], "2020-06-01");
     assert_eq!(of_lia[0]["has_ending_reason"], true);
-    for hidden in ["landlord", "Rui", "cidade", "Contrato", &ready.rui] {
+    assert_eq!(of_lia[0]["has_adjustment_index"], true);
+    for hidden in ["landlord", "Rui", "cidade", "IGP-M", "Contrato", &ready.rui] {
         assert!(!of_lia.to_string().contains(hidden), "{hidden}: {of_lia}");
     }
     let of_rui = export(&ready.rui).await;
     assert_eq!(of_rui[0]["roles"], json!(["landlord"]));
     assert_eq!(of_rui[0]["landlord"]["brokerage_cents"], 250_000);
-    assert!(!of_rui.to_string().contains("Lia mudou"), "{of_rui}");
+    assert!(!of_rui.to_string().contains("Lia"), "{of_rui}");
 
     let uri = format!("/api/contacts/{}/anonymize", ready.lia);
     let preview = read(&router, &session, &uri).await["data"].clone();
@@ -441,8 +442,12 @@ async fn erasing_the_next_owner_leaves_the_rental_of_the_others_whole(pool: PgPo
     let erased = anonymize(&router, &session, &caio, "Caio Inventado").await;
     assert_eq!(erased.0, 204, "{}", erased.1);
     let mut after = read(&router, &session, &ready.rentals).await;
-    // The property lost its data, and nobody undoes an ending there.
+    // The property lost its data: nobody registers another one there, nor undoes an ending.
     let mut expected = rentals.clone();
+    assert_eq!(
+        (&rentals["can_register"], &after["can_register"]),
+        (&json!(true), &json!(false))
+    );
     for list in [&mut after, &mut expected] {
         for (field, value) in list["data"][0].as_object_mut().unwrap() {
             if field.starts_with("can_") {
@@ -450,7 +455,7 @@ async fn erasing_the_next_owner_leaves_the_rental_of_the_others_whole(pool: PgPo
             }
         }
     }
-    assert_eq!(after, expected);
+    assert_eq!(after["data"], expected["data"]);
     assert_eq!(read(&router, &session, &history).await, changes);
     app.close().await;
 }
@@ -565,29 +570,22 @@ async fn an_erasure_and_a_merge_in_the_same_two_properties_never_stop_each_other
     let router = router(app.clone());
     let session = Person::ana(&pool).await.sign_in(&router).await;
     for erasure_is_first in [true, false] {
-        let person = async |name: &str| {
-            let body = json!({ "name": name, "whatsapp": "62900000006" });
-            contact(&router, &session, body).await
-        };
-        let mut one = ready(&router, &session).await;
+        // Each one owns a property and rented the one of the other: locking what is owned and then
+        // what is rented would take the two properties in opposite orders.
+        let one = ready(&router, &session).await;
         let two = ready(&router, &session).await;
-        let (caio, twin) = (
-            person("Caio Inventado").await,
-            person("Caio Inventado").await,
-        );
-        let tenants = json!([one.lia, caio]);
-        let mut changes = long_ago();
-        changes["tenant_ids"] = tenants;
-        ended_rental(&router, &session, &one, changes.clone(), "2020-06-01").await;
-        // The same two people, in the other property.
-        changes["landlord_ids"] = json!([two.rui]);
-        one.rentals = two.rentals;
-        ended_rental(&router, &session, &one, changes, "2020-06-01").await;
+        let twin = json!({ "name": "Rui Repetido", "whatsapp": "62900000006" });
+        let twin = contact(&router, &session, twin).await;
+        for (ready, tenant) in [(&one, &two.rui), (&two, &one.rui)] {
+            let mut changes = long_ago();
+            changes["tenant_ids"] = json!([tenant]);
+            ended_rental(&router, &session, ready, changes, "2020-06-01").await;
+        }
 
-        let shown = shown_to_go(&router, &session, &one.lia, "Lia Inventada").await;
-        let erase = format!("/api/contacts/{}/anonymize", one.lia);
+        let shown = shown_to_go(&router, &session, &two.rui, "Rui Inventado").await;
+        let erase = format!("/api/contacts/{}/anonymize", two.rui);
         let merge = format!("/api/contacts/{twin}/merge");
-        let body = json!({ "version": 1, "other_id": caio, "other_version": 1 });
+        let body = json!({ "version": 1, "other_id": one.rui, "other_version": 1 });
         let (mut requests, mut expected) =
             ([("POST", erase, shown), ("POST", merge, body)], [204, 200]);
         if !erasure_is_first {
@@ -596,10 +594,43 @@ async fn an_erasure_and_a_merge_in_the_same_two_properties_never_stop_each_other
         }
         let answers = one_after_the_other(&pool, (&router, &session), requests).await;
         assert_eq!([answers[0].0, answers[1].0], expected, "{answers:?}");
-        let listed = read(&router, &session, &one.rentals).await;
-        let tenants = &listed["data"][0]["tenants"];
-        assert_eq!(tenants.as_array().unwrap().len(), 1, "{tenants}");
-        assert_eq!(tenants[0]["contact_id"], *twin);
+        for (rentals, still, left) in [
+            (&one.rentals, "landlords", "tenants"),
+            (&two.rentals, "tenants", "landlords"),
+        ] {
+            let listed = read(&router, &session, rentals).await;
+            let rental = &listed["data"][0];
+            assert_eq!(rental[still][0]["contact_id"], *twin, "{rental}");
+            assert_eq!(rental[left], json!([]), "{rental}");
+            assert_eq!(rental["removed_parties"], 1);
+        }
     }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_merge_of_two_tenants_of_the_same_rental_leaves_one(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let twin = json!({ "name": "Lia Repetida", "whatsapp": "62900000006" });
+    let twin = contact(&router, &session, twin).await;
+    let mut body = ready.registration.clone();
+    body["terms"]["tenant_ids"] = json!([ready.lia, twin]);
+    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+    let (status, saved) = call(&router, &session, "POST", &uri, body).await;
+    assert_eq!(status, 201, "{saved}");
+
+    let merge = json!({ "version": 1, "other_id": twin, "other_version": 1 });
+    let uri = format!("/api/contacts/{}/merge", ready.lia);
+    let merged = call(&router, &session, "POST", &uri, merge).await;
+    assert_eq!(merged.0, 200, "{}", merged.1);
+    let listed = read(&router, &session, &ready.rentals).await;
+    let rental = &listed["data"][0];
+    let tenants = rental["tenants"].as_array().unwrap();
+    assert_eq!(tenants.len(), 1, "{rental}");
+    assert_eq!(tenants[0]["contact_id"], *ready.lia);
+    assert_eq!(rental["version"], 2);
     app.close().await;
 }

@@ -672,14 +672,17 @@ DO $$ BEGIN
              WHERE NOT EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)
                AND NOT EXISTS (SELECT 1 FROM undone_merges u JOIN properties.rental_parties t ON t.contact_id = u.merged_id
                                 WHERE u.kept_id = w.contact_id AND t.rental_id = w.rental_id AND t.role = w.role);
-            UPDATE properties.properties p SET status = 'rented'
-             WHERE p.status NOT IN ('rented', 'sold') AND p.purpose <> 'sale' AND EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
-            UPDATE properties.properties p SET status = 'off_market'
-             WHERE p.status = 'rented' AND p.id IN (SELECT property_id FROM backup_rented)
-               AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
+            -- The purpose of the backup: a rental in force needs one that has rent, and the product does not change it while one is.
             INSERT INTO sale_only_rentals
             SELECT p.id FROM properties.properties p JOIN properties.rentals r ON r.property_id = p.id
              WHERE r.ended_on IS NULL AND p.purpose = 'sale';
+            UPDATE properties.properties p SET purpose = 'sale_and_rent'
+             WHERE p.purpose = 'sale' AND EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
+            UPDATE properties.properties p SET status = 'rented'
+             WHERE p.status NOT IN ('rented', 'sold') AND EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
+            UPDATE properties.properties p SET status = 'off_market'
+             WHERE p.status = 'rented' AND p.id IN (SELECT property_id FROM backup_rented)
+               AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
         END IF;
         INSERT INTO properties.code_counters AS t (workspace_id, last_number)
         SELECT w.workspace_id, w.last_number FROM was_properties.code_counters w JOIN auth.workspaces a ON a.id = w.workspace_id
