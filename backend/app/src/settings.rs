@@ -20,6 +20,9 @@ pub struct Database {
     /// Of the last hour, so that the ones from before a change in the proxy do not hide that it broke.
     /// The hash of an address changes with the limit, so only the ones of one limit are counted together.
     pub visitor_addresses: i64,
+    /// Who confirmed the e-mail and the phone, in any order. Without who was removed, as in the next one.
+    pub people_ready: i64,
+    pub people_unfinished: i64,
 }
 
 impl Server {
@@ -32,7 +35,11 @@ impl Server {
              current_setting('log_error_verbosity') AS log_verbosity, \
              (SELECT coalesce(max(addresses), 0) FROM (SELECT count(*) AS addresses FROM auth.rate_limits \
              WHERE scope LIKE '%\\_per\\_ip' \
-             AND EXISTS (SELECT FROM unnest(hits) AS hit WHERE hit > now() - interval '1 hour') GROUP BY scope) AS of_each_limit) AS visitor_addresses \
+             AND EXISTS (SELECT FROM unnest(hits) AS hit WHERE hit > now() - interval '1 hour') GROUP BY scope) AS of_each_limit) AS visitor_addresses, \
+             (SELECT count(*) FROM auth.users WHERE deleted_at IS NULL \
+             AND email_verified_at IS NOT NULL AND phone_verified_at IS NOT NULL) AS people_ready, \
+             (SELECT count(*) FROM auth.users WHERE deleted_at IS NULL \
+             AND (email_verified_at IS NULL OR phone_verified_at IS NULL)) AS people_unfinished \
              FROM pg_roles WHERE rolname = current_user",
         )
         .fetch_one(pool)
@@ -91,6 +98,8 @@ pub fn log(
         database_role_rewrites_audit = database.map(|database| database.rewrites_audit),
         database_log = database.map(|database| database.log_verbosity.as_str()),
         visitor_addresses = database.map(|database| database.visitor_addresses),
+        people_ready = database.map(|database| database.people_ready),
+        people_unfinished = database.map(|database| database.people_unfinished),
         open_files = server.open_files.as_deref(),
         "settings in force"
     );

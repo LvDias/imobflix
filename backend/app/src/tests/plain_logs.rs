@@ -246,7 +246,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_addresses_came(pool: PgPool) {
+async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     // The same two people in two limits, where each address has another hash.
     sqlx::query(
@@ -260,6 +260,30 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_addresses_c
     .execute(&pool)
     .await
     .unwrap();
+    // One ready; three who did not finish, each with something else missing; and two who were removed.
+    for (name, email, phone, removed) in [
+        ("lia", true, true, false),
+        ("bia", true, false, false),
+        ("ana", false, true, false),
+        ("rui", false, false, false),
+        ("davi", true, true, true),
+        ("nina", false, false, true),
+    ] {
+        sqlx::query(
+            "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, created_at, updated_at, \
+             email_verified_at, phone_verified_at, deleted_at) \
+             SELECT $1, 'Inventada', $2, $2, '+55' || $2, 'hash-h', now(), now(), \
+             CASE WHEN $3 THEN now() END, CASE WHEN $4 THEN now() END, CASE WHEN $5 THEN now() END",
+        )
+        .bind(Uuid::now_v7())
+        .bind(format!("{name}@example.com"))
+        .bind(email)
+        .bind(phone)
+        .bind(removed)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
     let line = async |pool: &PgPool| {
         let server = settings::Server::read(pool).await;
         let departures = DepartureSwitches::default();
@@ -276,10 +300,14 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_addresses_c
         "database_role_rewrites_audit=false",
         "database_log=",
         "visitor_addresses=2",
+        "people_ready=1",
+        "people_unfinished=3",
     ] {
         assert!(logs.contains(part), "{part}: {logs}");
     }
-    assert!(!logs.contains("hash-"), "{logs}");
+    for secret in ["hash-", "example.com", "Inventada", "+55"] {
+        assert!(!logs.contains(secret), "{secret}: {logs}");
+    }
 
     // Two of yesterday and one of now: the proxy may have broken in between.
     sqlx::query(

@@ -194,13 +194,20 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    1. Create the domain `app.` (`deploy.md`, section 2).
    2. Create your account in `/cadastro` right away, and confirm the e-mail and the phone. If a code does not arrive, take the domain out before looking for the cause.
    3. Change it to `SIGN_UP_OPEN=false` and press **Deploy**. Then open `/cadastro` in a private window: it has to say "O cadastro está fechado no momento". If the form shows up, the value is still `true` or the Deploy did not end: check both. It is the line `SIGN_UP_OPEN` itself that has to say `false`: another one next to it, with the name misspelled, is ignored.
-   4. Only now see who signed up. Before that Deploy somebody could still enter after you looked:
+   4. Only now see how many signed up. Before that Deploy somebody could still enter after you looked. Sign in once, to see that your account is there, and read `people_ready` and `people_unfinished` in the line `settings in force` of the log of the API that this last Deploy started:
+
+      | `people_ready` | `people_unfinished` | What to do |
+      |---|---|---|
+      | 1 | 0 | only you are in: go on |
+      | 2 or more | any | somebody else is in. **Put nothing real in:** take the domain `app.` out and ask for help |
+      | 1 | 1 or more | somebody started and can still finish, and the number does not say who. See it with the command below |
+      | 0, or missing | any | your sign-up did not end, or the database did not answer. Put nothing real in, and ask for help |
 
       ```
       docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT email, created_at, phone_verified_at IS NOT NULL FROM auth.users ORDER BY created_at"
       ```
 
-      One line, with your e-mail and `t` at the end. Who started and did not finish is there too, with `f`, and can still finish. **If there is an e-mail that is not yours, put nothing real in:** take the domain `app.` out and start again from step 3. Nothing is lost, because nothing real is in yet.
+      One line for each person. Yours has `t` at the end; `f` is who did not confirm the phone. **If there is an e-mail that is not yours, put nothing real in:** take the domain `app.` out and start again from step 3. Nothing is lost, because nothing real is in yet.
 
    5. If `TERMS_VERSIONS` is on your list, see that it is on: in the line `settings in force` of the log of the API ("After every Deploy, read what counts", in `deploy.md`, section 3), `terms` has the number and the day of each version, also before that day. `/termos` alone proves nothing before the day, because it announces the version with or without the variable. If `terms` says `none`, write the variable again and deploy.
 

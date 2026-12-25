@@ -99,7 +99,9 @@ docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
 - Each switch is `on` or `off`. The ones of Imóveis already count what they depend on: `developments`, `rental_months` and `agency_properties` are `off` while `properties` is. The ones of the departure of a broker show each its own variable.
 - `person_events_kept_days`: `all`, or the days. `photos_gb_per_account` and `photos_gb_total`: the limits of the photos.
 
-- What the API sees of the server, for the checks of section 4: `database_role`, `database_role_is_superuser`, `database_role_rewrites_audit`, `database_log`, `visitor_addresses` and `open_files`. If the database does not answer this question, the first five are missing and the line before says so. The API starts all the same.
+- What the API sees of the server, for the checks of section 4: `database_role`, `database_role_is_superuser`, `database_role_rewrites_audit`, `database_log`, `visitor_addresses` and `open_files`.
+- `people_ready` and `people_unfinished`: how many people confirmed the e-mail and the phone, and how many started and did not finish. Without who was removed. Only the numbers of when the API started.
+- If the database does not answer, all of these but `open_files` are missing and the line before says so. The API starts all the same.
 
 If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.
 

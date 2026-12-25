@@ -289,7 +289,7 @@ def misspell_the_sign_ups(panel):
     panel.save()
 
 
-def expect_what_counts(terminal, sign_up):
+def expect_what_counts(terminal, sign_up, people):
     line = json.loads(terminal.run(DEPLOY, INSTANCE, "settings in force", api_container=container("imobflix-api")))
     fields = line["fields"]
     expect([fields[name] for name in ("sign_up", "terms", "properties", "chat")], [sign_up, "none", "off", "off"],
@@ -297,13 +297,14 @@ def expect_what_counts(terminal, sign_up):
     names = ("database_role", "database_role_is_superuser", "database_role_rewrites_audit", "database_log")
     expect([fields[name] for name in names], ["imobflix_app", False, False, "terse"], "and what the API may do in the database")
     expect_that(int(fields["open_files"]) > 0 and fields["visitor_addresses"] >= 0, "with the limit of files and the count of addresses")
+    expect((fields["people_ready"], fields["people_unfinished"]), people, "and how many people signed up, and how many did not finish")
 
 
-def close_the_sign_ups(terminal, panel, owner):
-    expect_what_counts(terminal, "open")
+def close_the_sign_ups(terminal, panel, owner, people):
+    expect_what_counts(terminal, "open", (0, 0))
     panel.save(SIGN_UP_OPEN="false")
     deploy(panel)
-    expect_what_counts(terminal, "closed")
+    expect_what_counts(terminal, "closed", people)
     owner.sign_in()
     _, status, answer = register("Nina")
     expect((status, answer["error"]["code"]), (403, "sign_up_closed"), "nobody else signs up, and the owner still enters")
@@ -389,7 +390,7 @@ def main():
     early = open_an_account("Dora", panel)
     stranger, status, _ = register("Rui")
     expect(status, 201, "somebody else signs up in the meantime")
-    close_the_sign_ups(terminal, panel, early)
+    close_the_sign_ups(terminal, panel, early, (1, 1))
     expect(who_signed_up(terminal), [(early.email, "t"), (stranger, "f")], "the guide shows who is not the owner")
 
     print("\n=== From zero again", flush=True)
@@ -397,7 +398,7 @@ def main():
     put_on_the_air(terminal, panel)
     owner = open_an_account("Dora", panel)
     misspell_the_sign_ups(panel)
-    close_the_sign_ups(terminal, panel, owner)
+    close_the_sign_ups(terminal, panel, owner, (1, 0))
     expect(who_signed_up(terminal), [(owner.email, "t")], "only the owner is in")
     expect_production(terminal)
 
