@@ -34,9 +34,10 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
 
 ## 3. Preview
 
-- **Warning** (`Alert`) above everything, "Deixe de fora:" and a list of three:
+- **Warning** (`Alert`) above everything, "Deixe de fora:" and a list of four:
   - "Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em Lançamentos, toque em Marcar como efetivado no que já está lá." †
-  - "Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes. O pagamento da fatura se registra em Cartões." †
+  - "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto." †
+  - "Movimentos entre contas do mesmo livro. Eles contariam duas vezes."
   - "Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez."
   The system does not recognize these lines: the person unticks them. An entry in Aguardando already counts in the totals, and the line of the bank only becomes "Parece repetida" with the same amount and up to 3 days apart: a commission received later than its date comes as Nova, already ticked. A redemption left out comes back as Nova, already ticked, because no entry has its amount.
 

@@ -132,9 +132,10 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                   Lançamentos, toque em Marcar como efetivado no que já está lá.
                 </li>
                 <li>
-                  Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes. O
-                  pagamento da fatura se registra em Cartões.
+                  Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe
+                  a linha como Gasto.
                 </li>
+                <li>Movimentos entre contas do mesmo livro. Eles contariam duas vezes.</li>
                 <li>
                   Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que
                   rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.

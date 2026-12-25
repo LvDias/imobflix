@@ -288,7 +288,9 @@ test("says what to leave out and how to choose the categories", async () => {
   expect(items[0]).toHaveTextContent(
     "Comissões e outros valores que já estão no livro como Aguardando. Eles contariam duas vezes. Em Lançamentos, toque em Marcar como efetivado no que já está lá.",
   );
-  expect(items[1]).toHaveTextContent("O pagamento da fatura se registra em Cartões.");
+  expect(items[1]).toHaveTextContent(
+    "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
+  );
 });
 
 test("a single line has no shortcut to explain", async () => {
