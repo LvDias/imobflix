@@ -45,9 +45,10 @@ export function useMyDepartures(page: number, enabled = true) {
   });
 }
 
-// The ones that a hold keeps in the agency do not move by themselves.
+// The ones that a hold keeps in the agency do not move by themselves, and none does while the delivery is paused.
 const isOnTheWay = ({ data, properties }: Schemas["MyDepartureResponse"]) =>
-  data.customers_waiting > 0 || properties.some(({ has_left, arrived_as }) => has_left && !arrived_as);
+  !data.is_delivery_paused &&
+  (data.customers_waiting > 0 || properties.some(({ has_left, arrived_as }) => has_left && !arrived_as));
 
 // Without an individual account nothing arrives.
 export function useMyDeparture(id: string, hasAccount: boolean) {

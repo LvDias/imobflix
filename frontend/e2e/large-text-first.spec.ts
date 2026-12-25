@@ -1162,6 +1162,7 @@ const preview: Schemas["DeparturePreviewDto"] = {
   held_until: "2099-03-23",
   hold_days: 90,
   documents_kept_until: null,
+  is_delivery_paused: false,
   properties: {
     goes: { data: [{ id: id(144), code: "IM-0007", title, city: "Goiânia", has_rental_in_force: true }], total: 130 },
     held: { data: [{ id: id(145), code: "IM-0003", title, city: "Goiânia", has_rental_in_force: true }], total: 1 },
@@ -1255,6 +1256,7 @@ const mine: Schemas["MyDepartureDto"] = {
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 2,
+  is_delivery_paused: false,
   is_late: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {

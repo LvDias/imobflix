@@ -146,6 +146,7 @@ function Waiting({ count, reason, max }: PhotosWaiting & { max: number }) {
   const missing = one ? "Falta 1 foto deste imóvel" : `Faltam ${count} fotos deste imóvel`;
   const texts: Record<PhotosWaiting["reason"], string> = {
     arriving: `${missing}. ${one ? "Ela chega sozinha" : "Elas chegam sozinhas"}.`,
+    paused: `${missing}.`,
     no_space: `${missing}. Libere espaço para ${one ? "recebê-la" : "recebê-las"}.`,
     too_many: `${missing}, que já tem ${max}. ${one ? "Remova uma para recebê-la" : "Remova alguma para receber as que faltam"}.`,
   };

@@ -178,7 +178,7 @@ Only in the individual account of who left it. Loading or failing shows nothing.
 - **"Já conferi"** (`property:write`) leaves only the title and the date, with the focus on the title.
 - **List:** badge "Chegou agora" until then, and `/imoveis?chegada=pendentes`, of any situation, with "Ver todos os imóveis". Nobody left: "Você já conferiu todos."
 - **Início,** after "Clientes que chegaram": "Imóveis que chegaram ({N})", "Confira cada um.", "Ver imóveis".
-- **Fotos,** for everybody who reads the property, until none is missing: "Faltam {n} fotos deste imóvel." and "Elas chegam sozinhas.", "Libere espaço para recebê-las." or ", que já tem 40. Remova alguma para receber as que faltam." While they arrive by themselves the photos are read again every 30 seconds.
+- **Fotos,** for everybody who reads the property, until none is missing: "Faltam {n} fotos deste imóvel." and "Elas chegam sozinhas.", "Libere espaço para recebê-las." or ", que já tem 40. Remova alguma para receber as que faltam." While the delivery is paused, only how many are missing †. While they arrive by themselves the photos are read again every 30 seconds.
 - **Histórico:** "Imóvel chegou de uma imobiliária", with the date only. What was changed before by somebody else says that it changed, and not from what to what: "Situação alterada", "Preço alterado".
 - **Known limit:** a list does not say which file did not come, only the card says how many.
 
