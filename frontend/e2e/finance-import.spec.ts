@@ -40,7 +40,7 @@ const lines = [
   line(2),
   line(3, {
     situation: "similar",
-    similar: { id: "e", date: "2026-12-09", description: longText, amount: most, kind: "other", status: "pending" },
+    similar: { id: "e", date: "2026-12-09", description: longText, amount: most, kind: "other", status: "pending", can_settle: false },
   }),
   line(4, { situation: "already_imported", date: "2026-12-01" }),
   line(5, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
@@ -147,7 +147,7 @@ for (const width of [360, 1280]) {
 
 for (const width of [320, 768, 1280]) {
   test(`a commission is settled from its line, only with the keyboard, at ${width}px`, async ({ page }) => {
-    const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const, status: "pending" as const };
+    const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const, status: "pending" as const, can_settle: true };
     await visit(page, { width, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
     const question = page.getByRole("radiogroup", { name: /^O que fazer com Linha 1,.*Confira$/ });
     await expect(question.getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
@@ -166,8 +166,32 @@ for (const width of [320, 768, 1280]) {
   });
 }
 
+for (const isLarge of [false, true]) {
+  test(`a line settles an entry of money out that still waited, only with the keyboard, at ${isLarge ? "320px with large text" : "1280px"}`, async ({ page }) => {
+    const width = isLarge ? 320 : 1280;
+    if (isLarge) await largeText(page);
+    const similar = { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "other" as const, status: "pending" as const, can_settle: true };
+    await visit(page, { width, search: inPreview, shown: [line(2, { situation: "similar", similar }), line(3)] });
+    const question = page.getByRole("radiogroup", { name: /^O que fazer com Linha 2,.*Confira$/ });
+    await question.getByRole("radio", { name: "Deixar de fora" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(question.getByRole("radio", { name: "É este lançamento" })).toBeChecked();
+    await expect(page.getByText(/passa a Efetivado em 10\/12\/2026, em Banco com um nome/)).toBeVisible();
+    await expect(page.getByLabel(/^Categoria de Linha 2,/)).toHaveCount(0);
+    await page.getByLabel(/^Categoria de Linha 3,/).selectOption(sales);
+    const confirm = button(page, "Importar 1 lançamento e efetivar 1 lançamento");
+    if (isLarge) await expectNothingLost(page, confirm);
+    await expectAccessible(page, width);
+    await confirm.press("Enter");
+    await expect(step(page, "Importação concluída")).toBeFocused();
+    await expect(page.getByText(/^1 lançamento importado e 1 lançamento efetivado em/)).toBeVisible();
+    if (isLarge) await expectNothingLost(page);
+    await expectAccessible(page, width);
+  });
+}
+
 test("the notice opens the lines to answer and the folded rules, at 320 px with large text", async ({ page }) => {
-  const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const, status: "pending" as const };
+  const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const, status: "pending" as const, can_settle: true };
   await largeText(page);
   await visit(page, { width: 320, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
   const note = page.getByRole("note");
@@ -237,8 +261,8 @@ for (const isLarge of [false, true]) {
       line(2),
       before(12, "2026-12-15"),
       line(3, { date: "2026-12-16" }),
-      line(4, { situation: "similar", similar: { ...similar, kind: "other" } }),
-      line(5, { situation: "similar", similar: { ...similar, kind: "awaited_commission" } }),
+      line(4, { situation: "similar", similar: { ...similar, kind: "other", can_settle: false } }),
+      line(5, { situation: "similar", similar: { ...similar, kind: "awaited_commission", can_settle: true } }),
     ];
     await visit(page, { width, search: inPreview, shown });
     const note = page.getByRole("note");
@@ -248,7 +272,7 @@ for (const isLarge of [false, true]) {
       /^As outras Novas começam marcadas/,
       /^Comissão que caiu com outro valor/,
       /^Desmarque os aluguéis/,
-      /^Uma linha pode ser a comissão/,
+      /^Uma linha pode ser um valor que já está no livro/,
       /^Uma linha parece repetida/,
     ];
     for (const text of inSight) await expect(note.getByText(text)).toBeVisible();

@@ -8,7 +8,7 @@ import type { StatementLine } from "./api/imports";
 
 export type Situation = StatementLine["situation"];
 export type Direction = NonNullable<StatementLine["direction"]>;
-// An installment as the person saw it in the list.
+// An entry of the book as the person saw it: an installment in the list, or what is beside the line.
 export type Commission = { id: string; description: string; date: string; amount: number };
 type Tick = { situation: Situation; similar?: string; ticked: boolean; settles: boolean; other?: Commission };
 export type Choices = {
@@ -21,10 +21,10 @@ export type ImportRow = {
   selectable: boolean;
   // New, in days of this file that went in before: the person may have left it out, and nothing remembers that.
   held: boolean;
-  // It may be the awaited commission: the person answers in the line, never for many at once.
+  // It may be an entry still Aguardando: the person answers in the line, never for many at once.
   asks: boolean;
   ticked: boolean;
-  // Ticked to settle a commission, and to create no entry: the one beside it, or `other`.
+  // Ticked to settle an entry, and to create none: the one beside it, or `other`.
   settles: boolean;
   // Chosen by the person in the list, whatever its amount.
   other?: Commission;
@@ -47,9 +47,10 @@ const lineStatuses: Record<Situation, Status> = {
   error: { label: "Com erro", icon: CircleAlert, tone: "destructive" },
 };
 
-const isAwaited = ({ situation, similar }: StatementLine) => situation === "similar" && similar?.kind === "awaited_commission";
+const isAwaited = ({ situation, similar }: StatementLine) => situation === "similar" && similar?.can_settle === true;
+export const isCommission = ({ similar }: StatementLine) => similar?.kind === "awaited_commission";
 
-// The money of an awaited commission is not in the book as received yet: it is not a repeated line.
+// The money of an entry still Aguardando did not move in the book yet: it is not a repeated line.
 export const statusOf = (line: StatementLine): Status =>
   isAwaited(line) ? { label: "Confira", icon: TriangleAlert, tone: "warning" } : lineStatuses[line.situation];
 
@@ -83,9 +84,10 @@ export function rowsOf(lines: StatementLine[], { ticks, categories }: Choices, c
     const selectable = Boolean(direction) && (situation === "new" || situation === "similar");
     const held = selectable && situation === "new" && Boolean(days && date && date >= days.first && date <= days.last);
     const asks = selectable && isAwaited(line);
-    // Forgotten when the line changed, or when what looks like it is now another entry.
+    // Forgotten when the line changed, when what looks like it is now another entry, or when that one was settled
+    // meanwhile: the tick would bring in as new what the person said that is already in the book.
     const last = ticks.get(number);
-    const decided = last?.situation === situation && last.similar === similar?.id ? last : undefined;
+    const decided = last?.situation === situation && last.similar === similar?.id && (asks || !last.settles) ? last : undefined;
     const ticked = selectable && (decided ? decided.ticked : situation === "new" && !held);
     const category = categories.get(number) ?? "";
     const group = groups.get(category);
@@ -112,7 +114,7 @@ export function withOther(choices: Choices, { line }: ImportRow, other?: Commiss
   return { ...choices, ticks };
 }
 
-export const commissionOf = ({ line, settles, other }: ImportRow): Commission | undefined =>
+export const settledBy = ({ line, settles, other }: ImportRow): Commission | undefined =>
   other ?? (settles ? (line.similar ?? undefined) : undefined);
 
 export const answerOf = ({ ticked, settles }: ImportRow): Answer => (settles ? "settle" : ticked ? "import" : "out");
@@ -129,20 +131,23 @@ export function summaryOf(rows: ImportRow[]) {
   const ticked = rows.filter((row) => row.ticked);
   const imported = ticked.filter(({ settles }) => !settles);
   const settled = ticked.filter(({ settles }) => settles);
-  const isOf = (row: ImportRow) => (other: ImportRow) => row !== other && commissionOf(row)?.id === commissionOf(other)?.id;
-  const total = (direction: Direction) =>
-    imported.reduce((sum, { line }) => sum + (line.direction === direction ? (line.amount ?? 0) : 0), 0);
+  const isOf = (row: ImportRow) => (other: ImportRow) => row !== other && settledBy(row)?.id === settledBy(other)?.id;
+  const total = (direction: Direction, among = imported) =>
+    among.reduce((sum, { line }) => sum + (line.direction === direction ? (line.amount ?? 0) : 0), 0);
   return {
     // Everything that goes in the request, in the order of the file.
     ticked,
     imported,
     settled,
-    // The same commission in more than one line.
+    // The same entry in more than one line.
     twice: settled.filter((row) => settled.some(isOf(row))),
     missing: imported.filter(({ category }) => !category),
     similar: imported.filter(({ line, asks }) => line.situation === "similar" && !asks).length,
     incoming: total("in"),
     outgoing: total("out"),
+    areCommissions: areCommissions(settled),
+    settledIn: total("in", settled),
+    settledOut: total("out", settled),
   };
 }
 
@@ -155,23 +160,32 @@ export function heldText(count: number, { first, last }: { first: string; last: 
 
 export const changedNumbers = (before: StatementLine[], after: StatementLine[]) =>
   after
-    .filter(({ situation, similar }, index) => situation !== before[index]?.situation || similar?.id !== before[index].similar?.id)
+    .filter((line, index) => {
+      const last = before[index];
+      return line.situation !== last?.situation || line.similar?.id !== last.similar?.id || isAwaited(line) !== isAwaited(last);
+    })
     .map(({ number }) => number);
 
-export const commissions = (count: number) => counted(count, "comissão", "comissões");
+// A commission has its own name only when nothing else is settled with it.
+export const areCommissions = (rows: ImportRow[]) => rows.every(({ line, other }) => Boolean(other) || isCommission(line));
+export const settledCount = (count: number, ofCommissions: boolean) =>
+  ofCommissions ? counted(count, "comissão", "comissões") : counted(count, "lançamento", "lançamentos");
 
-// Of what was done. An import that only settled does not speak of entries.
-export function doneText(entries: number, settled: number) {
+// Of what was done. An import that only settled does not speak of new entries.
+export function doneText(entries: number, settled: number, ofCommissions: boolean) {
   const parts = [
     (entries > 0 || settled === 0) && counted(entries, "lançamento importado", "lançamentos importados"),
-    settled > 0 && counted(settled, "comissão efetivada", "comissões efetivadas"),
+    settled > 0 &&
+      (ofCommissions
+        ? counted(settled, "comissão efetivada", "comissões efetivadas")
+        : counted(settled, "lançamento efetivado", "lançamentos efetivados")),
   ];
   return parts.filter(Boolean).join(" e ");
 }
 
 export const settlesText = (line: StatementLine, account: string) =>
   line.similar &&
-  `${line.similar.description}, prevista para ${shownDate(line.similar.date)}, passa a Efetivado em ${dateText(line)}, em ${account}. Nenhuma receita nova é criada.`;
+  `${line.similar.description}, ${isCommission(line) ? "prevista" : "previsto"} para ${shownDate(line.similar.date)}, passa a Efetivado em ${dateText(line)}, em ${account}. ${isCommission(line) ? "Nenhuma receita nova é criada." : "A categoria continua a mesma, e nenhum lançamento novo é criado."}`;
 
 export function differenceText(expected: number, amount: number) {
   const money = (cents: number) => `R$\u00a0${formatMoney(cents)}`;
@@ -187,10 +201,13 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (situation === "already_imported") return "Importada antes nesta conta bancária.";
   if (situation === "error") return reason ?? undefined;
   if (situation !== "similar" || !similar) return undefined;
-  const { amount, description, kind, status } = similar;
+  const { amount, description, kind, status, can_settle: canSettle } = similar;
   const date = shownDate(similar.date);
-  // The import settles only commissions: left out, this entry would wait forever. `kind` does not tell a transfer apart.
-  if (status === "pending" && kind !== "awaited_commission") {
+  if (canSettle && kind !== "awaited_commission") {
+    return `Pode ser um lançamento que ainda está em Aguardando: ${description}, previsto para ${date}.`;
+  }
+  // It has a record of its own, and the line does not settle it: left out, it would wait forever. `kind` does not tell a transfer apart.
+  if (status === "pending" && !canSettle) {
     return `Parecida com ${description}, ${date}, R$\u00a0${formatMoney(amount)}, que ainda está em Aguardando. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos, toque em Marcar como efetivado. Em transferência, abra o lançamento e mude a situação por lá.`;
   }
   switch (kind) {

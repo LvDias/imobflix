@@ -34,7 +34,7 @@ const line = (number: number, more: Partial<Line> = {}): Line => ({
   situation: "new",
   ...more,
 });
-const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, kind: "other" as const, status: "settled" as const };
+const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, kind: "other" as const, status: "settled" as const, can_settle: false };
 const someLines = [
   line(1),
   line(2),
@@ -192,7 +192,7 @@ const row = (number: number) => screen.findByRole("checkbox", { name: new RegExp
 const awaits = (number: number, id = `parcela-${number}`, date = "2026-11-10") =>
   line(number, {
     situation: "similar",
-    similar: { id, date, description: `Comissão ${id}`, amount: 1_000 * number, kind: "awaited_commission", status: "pending" },
+    similar: { id, date, description: `Comissão ${id}`, amount: 1_000 * number, kind: "awaited_commission", status: "pending", can_settle: true },
   });
 const ask = (number: number) => screen.findByRole("radiogroup", { name: new RegExp(`^O que fazer com Linha ${number},`) });
 const answer = async (number: number, name: string) =>
@@ -419,7 +419,7 @@ test("says what to leave out and how to choose the categories", async () => {
 });
 
 test("the lines to answer have a filter of their own, which the notice opens", async () => {
-  const commission = { ...similar, kind: "awaited_commission" as const, status: "pending" as const };
+  const commission = { ...similar, kind: "awaited_commission" as const, status: "pending" as const, can_settle: true };
   scene.lines = [...someLines.filter(({ number }) => number !== 6), line(6, { situation: "similar", similar: commission }), line(7, { situation: "similar", similar: { ...commission, id: "f" } })];
   openPreview();
   await ask(6);
@@ -465,7 +465,7 @@ test.each([
   const media = Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList;
   vi.spyOn(window, "matchMedia").mockReturnValue(media);
   onTestFinished(() => void vi.mocked(window.matchMedia).mockRestore());
-  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const, status: "pending" as const };
+  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const, status: "pending" as const, can_settle: true };
   scene.lines = [line(1, { situation: "similar", similar: commission })];
   openPreview();
   const question = await ask(1);
@@ -528,6 +528,78 @@ test("a statement with only a commission settles it and speaks of no entry", asy
   await answer(3, "É esta comissão");
   await press("Efetivar 1 comissão");
   expect(await screen.findByText("1 comissão efetivada em Banco Exemplo.")).toBeInTheDocument();
+});
+
+const awaitsPlain = (number: number, more: Partial<NonNullable<Line["similar"]>> = {}) =>
+  line(number, {
+    situation: "similar",
+    similar: { ...similar, id: `lancamento-${number}`, description: `Conta ${number}`, amount: 1_000 * number, status: "pending", can_settle: true, ...more },
+  });
+
+test("settles entries still in Aguardando by their lines, of money in and out, without a category", async () => {
+  scene.lines = [line(1), awaitsPlain(3), awaitsPlain(4), awaitsPlain(6)];
+  openPreview();
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  expect(screen.getByText(/^3 linhas podem ser valores que já estão no livro como Aguardando e começam de fora\./)).toBeInTheDocument();
+  const question = await ask(3);
+  expect(question).toHaveAccessibleDescription("Pode ser um lançamento que ainda está em Aguardando: Conta 3, previsto para 09/12/2026.");
+  expect(within(question).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+  await answer(3, "É outro dinheiro");
+  await choose(/^Categoria de Linha 3,/, "Vendas");
+  await answer(3, "É este lançamento");
+  expect(screen.queryByLabelText(/^Categoria de Linha 3,/)).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Conta 3, previsto para 09/12/2026, passa a Efetivado em 10/12/2026, em Banco Exemplo. A categoria continua a mesma, e nenhum lançamento novo é criado.",
+    ),
+  ).toBeInTheDocument();
+  await answer(4, "É este lançamento");
+  // Money in and money out are not added together.
+  expect(screen.getByText(/^2 lançamentos a efetivar:/)).toHaveTextContent("2 lançamentos a efetivar: entradas R$ 30,00, saídas R$ 40,00");
+  await press("Importar 1 lançamento e efetivar 2 lançamentos");
+  await heading("Importação concluída");
+  expect(scene.confirmations).toEqual([
+    {
+      lines: [
+        { number: 1, situation: "new", category: sales },
+        { number: 3, situation: "similar", settles_entry_id: "lancamento-3" },
+        { number: 4, situation: "similar", settles_entry_id: "lancamento-4" },
+      ],
+    },
+  ]);
+  expect(screen.getByText("1 lançamento importado e 2 lançamentos efetivados em Banco Exemplo.")).toBeInTheDocument();
+  expect(screen.getByText("Conta 4: 09/12/2026")).toBeInTheDocument();
+  expect(screen.getByText(/^Uma linha parecida com um lançamento em Aguardando ficou de fora\./)).toBeInTheDocument();
+  const { searchParams } = new URL(screen.getByRole("link", { name: "Ver lançamentos aguardando" }).getAttribute("href")!, "http://localhost");
+  expect(Object.fromEntries(searchParams)).toEqual({ livro: "empresa", ano: "2026", mes: "12", situacao: "aguardando" });
+});
+
+test("a commission and another entry together are counted as entries, and one entry in two lines is pointed out", async () => {
+  scene.lines = [awaits(3), awaitsPlain(5, { id: "o-mesmo" }), awaitsPlain(7, { id: "o-mesmo" })];
+  openPreview();
+  await answer(3, "É esta comissão");
+  await answer(5, "É este lançamento");
+  await answer(7, "É este lançamento");
+  await press("Efetivar 3 lançamentos");
+  expect(await screen.findByText("O mesmo lançamento está em mais de uma linha. Deixe em uma só.")).toBeInTheDocument();
+  await press("Mostrar essas linhas");
+  expect(screen.getAllByRole("radiogroup", { name: /^O que fazer com/ })).toHaveLength(2);
+  expect(scene.confirmations).toEqual([]);
+});
+
+test("an entry settled in another tab meanwhile is not imported as new, and its line is shown", async () => {
+  scene.lines = [awaitsPlain(3)];
+  openPreview();
+  await answer(3, "É outro dinheiro");
+  await choose(/^Categoria de Linha 3,/, "Vendas");
+  await answer(3, "É este lançamento");
+  scene.lines = [awaitsPlain(3, { status: "settled", can_settle: false })];
+  scene.confirm = () => problem(409, "refused", "1 linha mudou de situação. Confira e importe de novo.");
+  await press("Efetivar 1 lançamento");
+  expect(await screen.findByText("1 linha mudou de situação. Confira e importe de novo.")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Mudaram 1" })).toBeChecked();
+  expect(await row(3)).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Importar lançamentos" })).toBeInTheDocument();
 });
 
 test("choosing many lines at once never answers for a commission", async () => {

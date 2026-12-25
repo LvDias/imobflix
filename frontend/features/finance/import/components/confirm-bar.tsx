@@ -1,23 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { Money } from "@/components/shared/money-text";
 import { formatMoney } from "@/components/shared/money";
 import { Button } from "@/components/ui/button";
-import { commissions, counted, type summaryOf } from "../lines";
+import { counted, settledCount, type summaryOf } from "../lines";
 
 const linkClass = "h-11 px-0 underline md:h-9";
 
-function actionText(entries: number, settled: number) {
+function actionText(entries: number, settled: number, ofCommissions: boolean) {
   if (settled === 0) return entries === 0 ? "Importar lançamentos" : `Importar ${counted(entries, "lançamento", "lançamentos")}`;
-  if (entries === 0) return `Efetivar ${commissions(settled)}`;
-  return `Importar ${counted(entries, "lançamento", "lançamentos")} e efetivar ${commissions(settled)}`;
+  if (entries === 0) return `Efetivar ${settledCount(settled, ofCommissions)}`;
+  return `Importar ${counted(entries, "lançamento", "lançamentos")} e efetivar ${settledCount(settled, ofCommissions)}`;
 }
 
 export function ConfirmBar({
   buttonId,
-  summary: { imported, settled, twice, missing, similar, incoming, outgoing },
+  summary: { imported, settled, twice, missing, similar, incoming, outgoing, areCommissions, settledIn, settledOut },
   asked,
   failure,
   pending,
@@ -37,8 +37,14 @@ export function ConfirmBar({
   onShowSimilar: () => void;
 }) {
   const { length } = imported;
-  const awaited = settled.reduce((sum, { line }) => sum + (line.amount ?? 0), 0);
-  const toSettle = settled.length > 0 && `${commissions(settled.length)} a efetivar`;
+  const toSettle = settled.length > 0 && `${settledCount(settled.length, areCommissions)} a efetivar`;
+  // A commission is always money in. Of the others, what comes in and what goes out are never added together.
+  const awaited = areCommissions
+    ? [{ label: "", cents: settledIn }]
+    : [
+        { label: "entradas ", cents: settledIn },
+        { label: "saídas ", cents: settledOut },
+      ].filter(({ cents }) => cents > 0);
   const selected = counted(length, "selecionada", "selecionadas");
   const problem = failure ?? (asked && length + settled.length === 0 ? "Selecione ao menos uma linha." : undefined);
   return (
@@ -58,7 +64,7 @@ export function ConfirmBar({
         )}
         {asked && twice.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-2">
-            <Problem>A mesma comissão está em mais de uma linha. Deixe em uma só.</Problem>
+            <Problem>{areCommissions ? "A mesma comissão" : "O mesmo lançamento"} está em mais de uma linha. Deixe em uma só.</Problem>
             <Button type="button" variant="link" className={linkClass} onClick={onShowTwice}>
               Mostrar essas linhas
             </Button>
@@ -78,7 +84,14 @@ export function ConfirmBar({
           </p>
           {toSettle && (
             <p className="tabular-nums">
-              {toSettle}: <Money cents={awaited} />
+              {toSettle}:{" "}
+              {awaited.map(({ label, cents }, index) => (
+                <Fragment key={label}>
+                  {index > 0 && ", "}
+                  {label}
+                  <Money cents={cents} />
+                </Fragment>
+              ))}
             </p>
           )}
           {similar > 0 && (
@@ -97,10 +110,10 @@ export function ConfirmBar({
           aria-disabled={pending}
           onClick={() => !pending && onConfirm()}
         >
-          {pending ? (length === 0 ? "Efetivando…" : "Importando…") : actionText(length, settled.length)}
+          {pending ? (length === 0 ? "Efetivando…" : "Importando…") : actionText(length, settled.length, areCommissions)}
         </Button>
       </div>
-      <Announced text={`${selected}, entradas R$ ${formatMoney(incoming)}, saídas R$ ${formatMoney(outgoing)}${toSettle ? `, ${toSettle}, R$ ${formatMoney(awaited)}` : ""}`} />
+      <Announced text={`${selected}, entradas R$ ${formatMoney(incoming)}, saídas R$ ${formatMoney(outgoing)}${toSettle ? `, ${toSettle}, ${awaited.map(({ label, cents }) => `${label}R$ ${formatMoney(cents)}`).join(", ")}` : ""}`} />
     </section>
   );
 }
