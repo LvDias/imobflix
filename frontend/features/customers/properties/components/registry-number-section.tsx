@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { SensitiveField } from "@/components/shared/sensitive-field";
+import { useLostReading } from "@/components/shared/use-lost-reading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +47,7 @@ function RegistryNumberBlock({
   ...section
 }: Section & { headingRef: React.RefObject<HTMLHeadingElement | null>; editing: DocumentSheet }) {
   const query = useRegistryNumber(property);
+  useLostReading(editing, Boolean(query.data), headingRef);
   const canEdit = usePropertyAccess().canWrite;
   return (
     <RecordSection {...section} headingRef={headingRef}>

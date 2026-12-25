@@ -2,6 +2,7 @@ import { File as NodeFile } from "node:buffer";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn, sendFilesNatively } from "@/features/customers/shared/components/test-support";
@@ -432,5 +433,39 @@ describe("without the documents any more", () => {
     expect(await screen.findByText(`${noAccess} O que você digitou não foi salvo.`)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Em vigor")).toBeInTheDocument();
+  });
+});
+
+describe("back to the page after the reading left the cache", () => {
+  const lost = "O que você digitou não foi salvo.";
+  const page = (mode: "visible" | "hidden") => (
+    <>
+      <Activity mode={mode}>
+        <AuthorizationSection id="autorizacao" title="Autorização para anunciar" property={{ id: "imovel", version: 1, purpose: "sale" }} />
+      </Activity>
+      <Toaster />
+    </>
+  );
+  async function leaveAndComeBack(isTyped: boolean) {
+    const { client, rerender } = renderSignedIn(page("visible"), everything, "individual", true);
+    await press(/^Encerrar/);
+    if (isTyped) day("Último dia", "2026-10-10");
+    rerender(page("hidden"));
+    // As the cache does by itself after 5 minutes.
+    client.removeQueries({ queryKey: ["customers", "property-authorizations"], type: "inactive" });
+    rerender(page("visible"));
+    expect(await screen.findByRole("button", { name: /^Encerrar/ })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
+
+  it("closes the sheet and says that the text is gone", async () => {
+    await leaveAndComeBack(true);
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Autorização para anunciar" })).toHaveFocus());
+  });
+
+  it("closes an untouched one in silence", async () => {
+    await leaveAndComeBack(false);
+    expect(screen.queryByText(lost)).not.toBeInTheDocument();
   });
 });

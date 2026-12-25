@@ -333,6 +333,27 @@ describe("photos of a property", () => {
     expect(saved).toEqual([{ caption: "Varanda" }]);
   });
 
+  it("closes the caption, and says that the text is gone, when the photos left the cache with the page hidden", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <>
+        <Activity mode={mode}>
+          <PhotosSection id="fotos" title="Fotos" property={flat} />
+        </Activity>
+        <Toaster />
+      </>
+    );
+    const { client, rerender } = renderSignedIn(page("visible"), broker);
+    await press(1, "Legenda da");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Legenda" }), "Varanda");
+    rerender(page("hidden"));
+    // As the cache does by itself after 5 minutes.
+    client.removeQueries({ type: "inactive", predicate: ({ queryKey }) => queryKey.includes(flat.id) });
+    rerender(page("visible"));
+    expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+    expect(await card(1)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("removes a photo only after asking, and goes to the next one", async () => {
     server.use(
       http.delete(`${at}/a`, () => {

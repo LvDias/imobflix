@@ -12,6 +12,7 @@ import { FormField } from "@/components/shared/form-field";
 import { RecordBlock } from "@/components/shared/record-block";
 import { RecordSection } from "@/components/shared/record-section";
 import { shownElement } from "@/components/shared/shown-element";
+import { useLostReading, useTyped, type OnTyped } from "@/components/shared/use-lost-reading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +58,9 @@ export function AlbumPhotos({
   const query = usePhotos(album);
   const { reorder } = usePhotoWrites(album);
   const editorOf = useEditors();
+  const [captioned, setCaptioned] = useState("");
+  const [isTyped, setTyped] = useState(false);
+  useLostReading({ ...editorOf(captioned), isTyped }, Boolean(query.data), headingRef);
   const afterRedraw = useAfterRedraw();
   const [moving, setMoving] = useState(false);
   const [moved, setMoved] = useState("");
@@ -105,6 +109,8 @@ export function AlbumPhotos({
                   canWrite={canWrite}
                   moving={moving}
                   editor={editorOf(photo.id)}
+                  onCaption={setCaptioned}
+                  onTyped={setTyped}
                   headingRef={headingRef}
                   onMove={(label, to) => void move(photo.id, label, to)}
                 />
@@ -128,6 +134,8 @@ function PhotoCard({
   canWrite,
   moving,
   editor,
+  onCaption,
+  onTyped,
   headingRef,
   onMove,
 }: {
@@ -138,6 +146,8 @@ function PhotoCard({
   canWrite: boolean;
   moving: boolean;
   editor: Editor;
+  onCaption: (id: string) => void;
+  onTyped: OnTyped;
   headingRef: React.RefObject<HTMLElement | null>;
   onMove: (label: string, to: number) => void;
 }) {
@@ -223,7 +233,10 @@ function PhotoCard({
             variant="outline"
             className="h-11 md:h-9"
             aria-label={`Legenda da ${name}`}
-            onClick={(event) => editor.show(event.currentTarget)}
+            onClick={(event) => {
+              onCaption(id);
+              editor.show(event.currentTarget);
+            }}
           >
             Legenda
           </Button>
@@ -250,7 +263,7 @@ function PhotoCard({
             reload={async () => (await reload())?.data.find((other) => other.id === id)}
             editor={editor}
           >
-            {(props) => <CaptionForm {...props} album={album} />}
+            {(props) => <CaptionForm {...props} album={album} onTyped={onTyped} />}
           </RecordSheet>
         </div>
       )}
@@ -289,9 +302,15 @@ function PhotoImage({ photo, position, album }: { photo: Photo; position: number
   );
 }
 
-function CaptionForm({ record: photo, album, ...props }: RecordFormProps<Photo> & { album: PhotoAlbum }) {
+function CaptionForm({
+  record: photo,
+  album,
+  onTyped,
+  ...props
+}: RecordFormProps<Photo> & { album: PhotoAlbum; onTyped: OnTyped }) {
   const { readRecord, saveCaption } = usePhotoWrites(album);
   const form = useForm({ resolver: zodResolver(captionSchema), defaultValues: { caption: photo.caption ?? "" } });
+  useTyped(form.formState, onTyped);
   return (
     <RecordForm
       {...props}

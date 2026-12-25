@@ -1,20 +1,27 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import type { FormState } from "react-hook-form";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { focusNext } from "@/components/shared/focus-next";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
+import type { OnTyped } from "@/components/shared/use-lost-reading";
 import { useCanSeeDocuments } from "./identity-fields";
 import { useSheet } from "./use-sheet";
 
-export type OnTyped = (isTyped: boolean) => void;
+export { useTyped, type OnTyped } from "@/components/shared/use-lost-reading";
+
+type OpenSheet = { open: boolean; onOpenChange: (open: boolean) => void };
 
 // For a component that stays on the page when the person does not see documents any more, and whose sheet does not. The answer
 // is for the form in that sheet to say, with `useTyped`, whether it holds something.
-export function useLostDocuments(sheet: { open: boolean; onOpenChange: (open: boolean) => void }): OnTyped {
+export function useLostDocuments(sheet: OpenSheet): OnTyped {
+  const [isTyped, setTyped] = useState(false);
+  useCloseWithoutDocuments(sheet, isTyped);
+  return setTyped;
+}
+
+function useCloseWithoutDocuments(sheet: OpenSheet, isTyped: boolean) {
   const canSee = useCanSeeDocuments();
   const couldSee = useRef(false);
-  const [isTyped, setTyped] = useState(false);
   const lose = useEffectEvent(() => {
     // A sheet that is closing may still say that it holds something.
     if (!sheet.open) return;
@@ -33,18 +40,14 @@ export function useLostDocuments(sheet: { open: boolean; onOpenChange: (open: bo
     });
     return () => clearTimeout(timer);
   }, [canSee]);
-  return setTyped;
 }
 
 // The control of a sheet that needs the documents, for the component that stays without them.
 export function useDocumentSheet(headingRef: React.RefObject<HTMLElement | null>) {
   const control = useSheet(headingRef);
-  return { ...control, onTyped: useLostDocuments(control.sheet) };
+  const [isTyped, onTyped] = useState(false);
+  useCloseWithoutDocuments(control.sheet, isTyped);
+  return { ...control, isTyped, onTyped };
 }
 
 export type DocumentSheet = ReturnType<typeof useDocumentSheet>;
-
-// What would be lost if the sheet went away now. What is being sent says by itself what came of it.
-export function useTyped({ isDirty, isSubmitting }: Pick<FormState<object>, "isDirty" | "isSubmitting">, onTyped: OnTyped) {
-  useLayoutEffect(() => onTyped(isDirty && !isSubmitting), [isDirty, isSubmitting, onTyped]);
-}

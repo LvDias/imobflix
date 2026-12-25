@@ -8,6 +8,7 @@ import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
+import { useLostReading } from "@/components/shared/use-lost-reading";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
@@ -125,6 +126,11 @@ function Authorizations({
   // The sheets are out of the list: what is typed stays when a new reading moves the authorization, or takes its buttons.
   const [chosen, setChosen] = useState<Authorization>();
   const [showsEarlier, setShowsEarlier] = useState(false);
+  const isRead = Boolean(query.data && owners.data);
+  useLostReading(registering, isRead, headingRef);
+  useLostReading(correcting, isRead, headingRef);
+  useLostReading(ending, isRead, headingRef);
+  useLostReading(sending, isRead, headingRef);
 
   async function reload(id?: string): Promise<AuthorizationStart | undefined> {
     const [list, people] = await Promise.all([
