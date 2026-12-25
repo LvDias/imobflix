@@ -238,6 +238,11 @@ impl DepartureSwitches {
     pub fn agency_copy_days(self) -> Option<i64> {
         (self.packages && self.originals).then_some(original_term::DAYS_KEPT)
     }
+
+    /// Nothing is copied nor arrives until it is on again, so no page may say that it comes by itself.
+    pub fn is_delivery_paused(self) -> bool {
+        !self.packages
+    }
 }
 
 struct Deliveries {

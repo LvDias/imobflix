@@ -273,6 +273,8 @@ async fn the_term_of_the_copy_of_the_agency_is_told_only_when_it_is_on(pool: PgP
             let shown = preview(&router, &session, path).await;
             assert_eq!(shown.get("agency_copy_days"), Some(&days), "{path} {shown}");
         }
+        let shown = preview(&router, &session, "").await;
+        assert_eq!(shown["is_delivery_paused"], !packages, "{shown}");
     }
 }
 

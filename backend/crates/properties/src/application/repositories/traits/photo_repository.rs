@@ -27,6 +27,8 @@ pub struct PhotosWaiting {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitingReason {
     Arriving,
+    /// Nothing arrives from an agency for now. The repository does not know it.
+    Paused,
     /// Of the account.
     NoSpace,
     TooMany,

@@ -96,11 +96,12 @@ struct PhotosWaitingDto {
     reason: PhotosWaitingReasonDto,
 }
 
-/// arriving: they come by themselves. no_space: of the account. too_many: the property already has all it can have.
+/// arriving: they come by themselves. paused: they come by themselves later, and nothing arrives for now. no_space: of the account. too_many: the property already has all it can have.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum PhotosWaitingReasonDto {
     Arriving,
+    Paused,
     NoSpace,
     TooMany,
 }
@@ -111,6 +112,7 @@ impl From<PhotosWaiting> for PhotosWaitingDto {
             count: waiting.count,
             reason: match waiting.reason {
                 WaitingReason::Arriving => PhotosWaitingReasonDto::Arriving,
+                WaitingReason::Paused => PhotosWaitingReasonDto::Paused,
                 WaitingReason::NoSpace => PhotosWaitingReasonDto::NoSpace,
                 WaitingReason::TooMany => PhotosWaitingReasonDto::TooMany,
             },

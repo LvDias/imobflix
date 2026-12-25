@@ -435,12 +435,18 @@ async fn the_album_says_why_a_photo_has_not_arrived(pool: PgPool) {
     asked.with_space(1);
     asked.arrive_properties().await;
     let session = asked.people[1].sign_in(&asked.router).await;
-    let with_space = |account_bytes| {
+    let served = |account_bytes, packages| {
         let auth = auth_context(asked.app.clone(), asked.emails.clone(), Arc::default());
         let router = http::router(
             asked.app.clone(),
             auth,
-            asked.context.clone(),
+            CustomersContext {
+                departures: customers::DepartureSwitches {
+                    packages,
+                    ..customers::DepartureSwitches::default()
+                },
+                ..asked.context.clone()
+            },
             assistant_on(),
             PhotoSpace {
                 account_bytes,
@@ -459,9 +465,14 @@ async fn the_album_says_why_a_photo_has_not_arrived(pool: PgPool) {
         album["meta"]["photos_waiting"].clone()
     };
     let says = |reason: &str| json!({ "count": 1, "reason": reason });
-    assert_eq!(waiting(&asked.router).await, says("arriving"));
-    let full = with_space(1);
-    assert_eq!(waiting(&full).await, says("no_space"));
+    let ample = roomy().account_bytes;
+    assert_eq!(waiting(&served(ample, true)).await, says("arriving"));
+    assert_eq!(waiting(&served(ample, false)).await, says("paused"));
+    for is_on in [true, false] {
+        let full = served(1, is_on);
+        assert_eq!(waiting(&full).await, says("no_space"), "{is_on}");
+    }
+    let full = served(1, false);
     // 40 there already: what the person can act on, also without space.
     asked
         .run(
@@ -546,8 +557,43 @@ async fn who_left_reads_what_waits_and_what_arrived_and_the_agency_does_not(pool
     let (status, of_agency) = get_as(&asked.router, &asked.of_ana, uri).await;
     assert_eq!(status, StatusCode::OK, "{of_agency}");
     let said = of_agency.to_string();
-    for never in ["arrived", "waiting", "is_late", "documents_until", id] {
+    for never in [
+        "arrived",
+        "waiting",
+        "is_late",
+        "documents_until",
+        "paused",
+        id,
+    ] {
         assert!(!said.contains(never), "{never}: {said}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_left_reads_that_nothing_is_delivered_for_now(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let uri = asked.departure_of(&asked.people[1]).await;
+    let uri = uri.trim_end_matches("/requests");
+    for packages in [true, false] {
+        let auth = auth_context(asked.app.clone(), Arc::default(), Arc::default());
+        let mut context = customers_context(&asked.app, &auth);
+        context.departures.packages = packages;
+        let router = http::router(
+            asked.app.clone(),
+            auth,
+            context,
+            assistant_on(),
+            roomy(),
+            UploadLimits::default(),
+            BodyLimits::default(),
+        );
+        let router = showing_the_active_account(router);
+        let session = asked.people[1].sign_in(&router).await;
+        let (_, listed) = get_as(&router, &session, "/api/departures").await;
+        let (_, page) = get_as(&router, &session, uri).await;
+        for shown in [&listed["data"][0], &page["data"]] {
+            assert_eq!(shown["is_delivery_paused"], !packages, "{shown}");
+        }
     }
 }
 
