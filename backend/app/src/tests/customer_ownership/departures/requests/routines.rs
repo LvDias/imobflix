@@ -87,9 +87,9 @@ async fn the_operation_is_told_once_a_day_of_a_property_that_waits_for_a_file(po
 #[sqlx::test(migrations = false)]
 async fn the_operation_is_told_of_a_property_stopped_by_an_error_that_repeats(pool: PgPool) {
     let asked = Asked::with_a_whole_property(pool).await;
-    asked
-        .run("ALTER TABLE properties.departure_packages ADD CONSTRAINT broken CHECK (content IS NULL)")
-        .await;
+    let breaks =
+        "ALTER TABLE properties.departure_packages ADD CONSTRAINT broken CHECK (content IS NULL)";
+    sqlx::query(breaks).execute(&asked.pool).await.unwrap();
     let context = CustomersContext {
         departures: DepartureSwitches {
             packages: true,
@@ -129,9 +129,8 @@ async fn the_operation_is_told_of_a_property_stopped_by_an_error_that_repeats(po
     routines.handle(tomorrow).await;
     assert_eq!(told().len(), 3);
     assert_ne!(told()[2].id, email.id);
-    asked
-        .run("ALTER TABLE properties.departure_packages DROP CONSTRAINT broken")
-        .await;
+    let mends = "ALTER TABLE properties.departure_packages DROP CONSTRAINT broken";
+    sqlx::query(mends).execute(&asked.pool).await.unwrap();
     routines.handle(tomorrow).await;
     assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
     assert_eq!(told().len(), 3, "it waits no more");

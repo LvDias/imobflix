@@ -824,6 +824,31 @@ async fn who_a_rental_on_the_way_keeps_still_waits_for_the_copy(pool: PgPool) {
     assert_eq!(who_waits(&asked).await.len(), 0);
 }
 
+const SIGNS: &str = "INSERT INTO properties.authorization_signers SELECT workspace_id, id, $1 FROM properties.authorizations";
+const LEAVES: [&str; 2] = [
+    "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = e.member_id, transferred_at = now() \
+     FROM customers.departures e WHERE customers.contacts.id = $1",
+    "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+     SELECT workspace_id, id, $1, now() FROM customers.departures \
+     ON CONFLICT (departure_id, contact_id) DO UPDATE SET left_at = excluded.left_at",
+];
+
+impl Asked {
+    /// Changes one row, by the only id in it.
+    async fn about(&self, sql: &'static str, id: Uuid) {
+        let changed = sqlx::query(sql).bind(id).execute(&self.pool).await;
+        assert_eq!(changed.unwrap().rows_affected(), 1, "{sql}");
+    }
+}
+
+async fn leaves_too(asked: &Asked, name: &str) -> Uuid {
+    let contact = register(&asked.router, &asked.of_ana, name, Some("agency")).await;
+    for sql in LEAVES {
+        asked.about(sql, contact).await;
+    }
+    contact
+}
+
 /// Lia left with Bia too, and only signed the authorization. A deal keeps the only owner, whom Bia erased: the
 /// property is never copied.
 async fn signed_with_an_owner_who_never_goes(
@@ -834,18 +859,8 @@ async fn signed_with_an_owner_who_never_goes(
     asked
         .run("UPDATE customers.activities SET occurred_at = now() - interval '4 years' WHERE kind = 'deal_closed'")
         .await;
-    let name = "Lia Inventada";
-    let lia = register(&asked.router, &asked.of_ana, name, Some("agency")).await;
-    for sql in [
-        "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = e.member_id, transferred_at = now() \
-         FROM customers.departures e WHERE customers.contacts.id = $1",
-        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
-         SELECT workspace_id, id, $1, now() FROM customers.departures",
-        "INSERT INTO properties.authorization_signers SELECT workspace_id, id, $1 FROM properties.authorizations",
-    ] {
-        let added = sqlx::query(sql).bind(lia).execute(&asked.pool).await;
-        assert_eq!(added.unwrap().rows_affected(), 1);
-    }
+    let lia = leaves_too(&asked, "Lia Inventada").await;
+    asked.about(SIGNS, lia).await;
     asked.copy().await;
     meanwhile(&asked, lia).await;
     asked.is_erased_by_who_left().await;
@@ -961,4 +976,115 @@ async fn a_request_from_before_leaving_waits_for_a_copy_of_the_property(pool: Pg
     assert_eq!(left.status().await, "applied");
     let emptied = "SELECT bool_and(anonymized_at IS NOT NULL)::text FROM properties.properties";
     assert_eq!(text(&asked.pool, emptied).await, "true");
+}
+
+/// Bia erased the owner who left, and the other one is still held: the copy comes later, with what Lia signed alone.
+#[sqlx::test(migrations = false)]
+async fn who_signed_stays_in_a_property_that_waits_for_another_owner(pool: PgPool) {
+    let asked = with_the_only_copy(pool, true).await;
+    asked
+        .run("UPDATE customers.activities SET occurred_at = now() - interval '4 years' WHERE kind = 'deal_closed'")
+        .await;
+    asked
+        .run("DELETE FROM properties.authorization_signers")
+        .await;
+    let lia = leaves_too(&asked, "Lia Inventada").await;
+    asked.about(SIGNS, lia).await;
+    let name = "Zeca Inventado";
+    let zeca = register(&asked.router, &asked.of_ana, name, Some("agency")).await;
+    for sql in [
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+         SELECT workspace_id, id, $1, NULL FROM customers.departures",
+        "INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at) \
+         SELECT workspace_id, id, $1, registered_by_member_id, now() FROM properties.properties",
+    ] {
+        asked.about(sql, zeca).await;
+    }
+    asked.copy().await;
+    let contact = lia.to_string();
+    let sent = asked.passes_on(&asked.people[1], &contact, erasure());
+    assert_eq!(sent.await, SENT);
+    asked.is_erased_by_who_left().await;
+    assert_eq!(asked.decides(yes()).await, SENT);
+    let erased = async || {
+        let erased = "SELECT coalesce(string_agg(id::text, ' '), 'nobody') FROM customers.contacts WHERE anonymized_at IS NOT NULL";
+        text(&asked.pool, erased).await
+    };
+    let before = text(&asked.pool, STORED).await;
+    asked.settle(0).await;
+    asked.broker_requests(0).await;
+    assert_eq!(erased().await, "nobody");
+    assert_eq!(text(&asked.pool, STORED).await, before);
+
+    for sql in LEAVES {
+        asked.about(sql, zeca).await;
+    }
+    for sql in [
+        "UPDATE properties.properties SET transferred_at = now()",
+        "UPDATE properties.departure_properties SET left_at = now()",
+    ] {
+        asked.run(sql).await;
+    }
+    asked.broker_requests(0).await;
+    assert_eq!(erased().await, "nobody", "not before the copy");
+    asked.copy().await;
+    asked.copy_properties().await;
+    let copied = asked.packaged().await;
+    assert_eq!(copied, "1 1 0 owner,signer");
+    asked.broker_requests(0).await;
+    assert_eq!(erased().await, contact);
+    assert_eq!(asked.packaged().await, copied);
+}
+
+/// The routine of the agency erases who asked before leaving, and what it reads only changes then.
+#[sqlx::test(migrations = false)]
+async fn a_property_that_is_never_copied_holds_no_request_from_before_leaving(pool: PgPool) {
+    let left = Left::begin(pool, Before::default()).await;
+    let (asked, lia) = (&left.asked, left.contact);
+    let owner = leaves_too(asked, "Rui Inventado").await;
+    erasure_requests::property_of(&asked.pool, asked.agency().await, &[owner]).await;
+    leaves_with_bia(asked, false).await;
+    asked
+        .run(
+            "INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, given_to, \
+             is_exclusive, starts_on, registered_by_member_id, created_at) SELECT uuidv7(), workspace_id, id, id, \
+             'sale', 'Corretora Inventada', false, '2026-01-01', registered_by_member_id, now() \
+             FROM properties.properties",
+        )
+        .await;
+    asked.about(SIGNS, owner).await;
+    asked.about(SIGNS, lia).await;
+    asked
+        .sold_a_property(&asked.of_ana, Some("me"), owner)
+        .await;
+    asked.copy().await;
+    asked
+        .about(
+            "INSERT INTO customers.departure_requests (id, workspace_id, departure_id, contact_id, kind, \
+             recorded_by_member_id, recorded_by_user_id, created_at, answer_until) SELECT uuidv7(), workspace_id, \
+             departure_id, contact_id, 'erasure', contact_id, contact_id, now(), current_date + 10 \
+             FROM customers.departure_contacts WHERE contact_id = $1",
+            owner,
+        )
+        .await;
+    let waits = async || says_it_waits(asked, "/api/erasure-requests?status=open").await;
+    assert_eq!(waits().await, true);
+    left.agency_settles(12).await;
+    assert_eq!(left.status().await, "open");
+
+    let request: Uuid =
+        sqlx::query_scalar("SELECT id FROM customers.departure_requests WHERE contact_id = $1")
+            .bind(owner)
+            .fetch_one(&asked.pool)
+            .await
+            .unwrap();
+    let session = left.bia().sign_in(&asked.router).await;
+    let uri = format!("{}/{request}/answer", asked.departure_of(left.bia()).await);
+    let done = json!({ "answer": "done", "current_password": PASSWORD });
+    let (status, answer) = call(&asked.router, &session, "POST", &uri, done).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(waits().await, true, "until the routine");
+    left.agency_settles(12).await;
+    assert_eq!(left.status().await, "applied");
+    only_the_signer_was_erased(asked, lia).await;
 }
