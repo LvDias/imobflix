@@ -281,7 +281,7 @@ async fn rows(pool: &PgPool) -> i64 {
 async fn a_rental_registered_by_mistake_leaves_nothing_but_the_audit(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let (one, files) = rented(&scene).await;
-    sent(&scene, &files, "contract").await;
+    let file = sent(&scene, &files, "contract").await;
     let adjustment = json!({ "version": 1, "agreed_rent_cents": 300_000,
         "starts_on": in_days(-5), "from_rent_cents": 250_000, "confirms_early_adjustment": true });
     let uri = format!("{one}/adjustments");
@@ -327,7 +327,9 @@ async fn a_rental_registered_by_mistake_leaves_nothing_but_the_audit(pool: PgPoo
     let changes = &audit["changes"];
     assert_eq!(changes["removed_tenant_ids"].as_array().unwrap().len(), 1);
     assert_eq!(changes["removed_landlord_ids"].as_array().unwrap().len(), 1);
+    assert_eq!(changes["rental_file_ids"], json!([file]));
     assert!(!audit.to_string().contains("Inventado"), "{audit}");
+    assert!(!audit.to_string().contains("Lia"), "{audit}");
 
     // The right one is registered in its place. The one that ended does not move the property.
     let (first, _) = rented(&scene).await;
@@ -342,20 +344,4 @@ async fn a_rental_registered_by_mistake_leaves_nothing_but_the_audit(pool: PgPoo
     let left = scene.read(&scene.owner, &listed).await;
     assert_eq!(left["data"].as_array().unwrap().len(), 1);
     assert!(second.ends_with(left["data"][0]["id"].as_str().unwrap()));
-}
-
-#[sqlx::test(migrations = false)]
-async fn a_file_sent_while_the_rental_is_removed_leaves_nothing(pool: PgPool) {
-    let scene = Scene::new(&pool).await;
-    let (one, files) = rented(&scene).await;
-    let named = ("contract", Some("a.pdf"));
-    let uri = format!("{one}?version=1");
-    let (sent, removed) = tokio::join!(
-        send(&scene, &scene.owner, &files, named, PDF),
-        scene.call("DELETE", &uri, Value::Null)
-    );
-    assert!(matches!(sent.0, 201 | 404), "{}", sent.1);
-    assert_eq!(removed.0, 204, "{}", removed.1);
-    assert_eq!(rows(&pool).await, 0);
-    assert!(stored(&scene).await.is_empty());
 }

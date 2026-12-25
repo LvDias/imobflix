@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, Storage, UseCaseError};
+use shared_kernel::{Actor, AuditChanges, Storage, UseCaseError};
 use uuid::Uuid;
 
 use super::change::of_role;
 use super::{RentalDesk, property_move};
-use crate::application::audit::rental_event;
 use crate::application::usecases::document::erase_file;
 use crate::application::usecases::property::{MANAGE, require_documents};
 use crate::enterprise::value_objects::{RentalRole, Status};
@@ -64,13 +63,12 @@ impl RemoveRentalUseCase {
                 changes = changes.value(&format!("removed_{}_ids", role.as_str()), ids);
             }
         }
-        let audit = rental_event(actor, AuditAction::Deleted, &rental, changes)?;
         let property = property_move(actor, property, after)?;
         let member_id = property_desk.member_id(actor).await?;
         let keys = self
             .desk
             .rental_repository
-            .remove(&rental, property, member_id, audit)
+            .remove(actor, &rental, property, member_id, changes)
             .await?;
         for key in &keys {
             erase_file(self.storage.as_ref(), workspace_id, key).await;

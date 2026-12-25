@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use rust_decimal::Decimal;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use shared_kernel::{Actor, AuditAction, AuditChanges, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::OwnerLock;
 use super::postgres_property_repository::insert_event;
 use super::property_row::stored;
+use crate::application::audit::rental_event;
 use crate::application::repositories::traits::{
     AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
     RentedProperty,
@@ -759,10 +760,11 @@ impl RentalRepository for PostgresRentalRepository {
 
     async fn remove(
         &self,
+        actor: &Actor,
         rental: &Rental,
         property: PropertyMove,
         member_id: Uuid,
-        audit: OutboxEvent,
+        mut changes: AuditChanges,
     ) -> Result<Vec<String>, UseCaseError> {
         let record = rental.record();
         let mut tx = self.pool.begin().await?;
@@ -776,8 +778,9 @@ impl RentalRepository for PostgresRentalRepository {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(UseCaseError::NotFound("property"))?;
-        let keys = sqlx::query_scalar(
-            "SELECT storage_key FROM properties.rental_files WHERE workspace_id = $1 AND rental_id = $2",
+        let files: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT id, storage_key FROM properties.rental_files WHERE workspace_id = $1 AND rental_id = $2 \
+             ORDER BY id",
         )
         .bind(record.workspace_id)
         .bind(record.id)
@@ -796,6 +799,12 @@ impl RentalRepository for PostgresRentalRepository {
             return Err(UseCaseError::Conflict("property rental".into()));
         }
         move_property(&mut tx, &property, member_id).await?;
+        let (ids, keys): (Vec<_>, Vec<_>) = files.into_iter().unzip();
+        if !ids.is_empty() {
+            let ids: Vec<_> = ids.iter().map(Uuid::to_string).collect();
+            changes = changes.value("rental_file_ids", ids);
+        }
+        let audit = rental_event(actor, AuditAction::Deleted, rental, changes)?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(keys)

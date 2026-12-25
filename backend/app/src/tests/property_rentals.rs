@@ -1,7 +1,7 @@
 use super::customer_ownership::wait_for_locks;
 use super::deal_properties::{read, spawn};
 use super::property_owners::{
-    AnonymizesMeanwhile, contact, property, set_owners, shown_to_go, takes_the_role,
+    Act, ActsMeanwhile, contact, property, set_owners, shown_to_go, takes_the_role,
 };
 use super::uploads::{JPG, upload};
 use super::*;
@@ -453,8 +453,12 @@ async fn a_rental_registered_by_mistake_does_not_hold_its_people(pool: PgPool) {
     app.close().await;
 }
 
-#[sqlx::test(migrations = false)]
-async fn a_file_on_its_way_while_the_tenant_is_anonymized_leaves_nothing(pool: PgPool) {
+/// It is sent to a rental that ended, and `act` happens before it is recorded.
+async fn nothing_is_left_of_a_file_when(
+    pool: PgPool,
+    act: fn(String, String) -> Act,
+    (status, code): (u16, &str),
+) {
     let app = app_role_pool(&pool).await;
     let ana = Person::ana(&pool).await;
     let (auth, mut customers) = assistant_locks::contexts(&app);
@@ -483,15 +487,15 @@ async fn a_file_on_its_way_while_the_tenant_is_anonymized_leaves_nothing(pool: P
     let earlier = upload(&router, &session, ("POST", &uri), JPG.to_vec()).await;
     assert_eq!(earlier.0, 201);
 
-    customers.storage = Arc::new(AnonymizesMeanwhile {
+    customers.storage = Arc::new(ActsMeanwhile {
         storage: storage.clone(),
         router,
         session: session.clone(),
-        contact_id: tenant,
+        act: act(tenant, one),
     });
     let sending = router_with(customers);
     let refused = upload(&sending, &session, ("POST", &uri), JPG.to_vec()).await;
-    assert_eq!(refused, (409, json!("refused"), false));
+    assert_eq!(refused, (status, json!(code), false));
     let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.rental_files")
         .fetch_one(&pool)
         .await
@@ -500,6 +504,18 @@ async fn a_file_on_its_way_while_the_tenant_is_anonymized_leaves_nothing(pool: P
     let files = storage.list(ana.workspace_id, "property-rentals").await;
     assert_eq!(files.unwrap(), Vec::<String>::new());
     app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_on_its_way_while_the_tenant_is_anonymized_leaves_nothing(pool: PgPool) {
+    let anonymized = |tenant: String, _: String| Act::Anonymize(tenant);
+    nothing_is_left_of_a_file_when(pool, anonymized, (409, "refused")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_file_on_its_way_while_the_rental_is_removed_leaves_nothing(pool: PgPool) {
+    let removed = |_: String, rental: String| Act::Delete(format!("{rental}?version=2"));
+    nothing_is_left_of_a_file_when(pool, removed, (404, "not_found")).await;
 }
 
 #[sqlx::test(migrations = false)]
@@ -562,6 +578,13 @@ async fn erasing_the_next_owner_leaves_the_rental_of_the_others_whole(pool: PgPo
     }
     assert_eq!(after["data"], expected["data"]);
     assert_eq!(read(&router, &session, &history).await, changes);
+
+    // A mistake holds nobody, also in a property that takes no other change.
+    let uri = format!("{one}?version={}", after["data"][0]["version"]);
+    let removed = call(&router, &session, "DELETE", &uri, Value::Null).await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    let left = read(&router, &session, &ready.rentals).await;
+    assert_eq!(left["data"], json!([]));
     app.close().await;
 }
 
@@ -634,6 +657,35 @@ async fn one_after_the_other(
         answers.push(one.await.unwrap());
     }
     answers
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_removal_and_an_ending_of_the_same_version_are_never_both_saved(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for (removal_is_first, expected) in [(true, [204, 409]), (false, [200, 409])] {
+        let ready = ready(&router, &session).await;
+        let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+        let saved = call(&router, &session, "POST", &uri, ready.registration.clone()).await;
+        assert_eq!(saved.0, 201, "{}", saved.1);
+        let id = saved.1["data"]["id"].as_str().unwrap();
+        let one = format!("{}/{id}", ready.rentals);
+        let ending = json!({ "version": 1, "ended_on": "2026-01-15" });
+        let mut requests = [
+            ("DELETE", format!("{one}?version=1"), Value::Null),
+            ("POST", format!("{one}/ending"), ending),
+        ];
+        if !removal_is_first {
+            requests.reverse();
+        }
+        let answers = one_after_the_other(&pool, (&router, &session), requests).await;
+        assert_eq!([answers[0].0, answers[1].0], expected, "{answers:?}");
+        let left = read(&router, &session, &ready.rentals).await;
+        let left = left["data"].as_array().unwrap().len();
+        assert_eq!(left, usize::from(!removal_is_first));
+    }
+    app.close().await;
 }
 
 #[sqlx::test(migrations = false)]

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{Actor, AuditChanges, OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -95,13 +95,14 @@ pub trait RentalRepository: Send + Sync {
         adjustment: Option<AdjustmentChange>,
     ) -> Result<(), UseCaseError>;
     /// It, its history and its files. The answer is the keys of the files, for the storage. `Conflict`
-    /// when it is not in that version any more.
+    /// when it is not in that version any more. The audit gains the ids of the files.
     async fn remove(
         &self,
+        actor: &Actor,
         rental: &Rental,
         property: PropertyMove,
         member_id: Uuid,
-        audit: OutboxEvent,
+        changes: AuditChanges,
     ) -> Result<Vec<String>, UseCaseError>;
     /// The newest first.
     async fn list_changes(

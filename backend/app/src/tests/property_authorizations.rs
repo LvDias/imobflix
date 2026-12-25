@@ -1,7 +1,7 @@
 use super::customer_ownership::erasure_requests::send_bytes;
 use super::property_files::PDF;
 use super::property_owners::{
-    AnonymizesMeanwhile, anonymize, contact, property, set_owners, shown_to_go, takes_the_role,
+    Act, ActsMeanwhile, anonymize, contact, property, set_owners, shown_to_go, takes_the_role,
 };
 use super::uploads::{JPG, upload};
 use super::*;
@@ -550,11 +550,11 @@ async fn a_signed_file_on_its_way_while_who_gave_it_is_anonymized_leaves_nothing
                 "/api/properties/{id}/authorizations/{one}/file?version=1"
             ));
         }
-        customers.storage = Arc::new(AnonymizesMeanwhile {
+        customers.storage = Arc::new(ActsMeanwhile {
             storage: storage.clone(),
             router,
             session: session.clone(),
-            contact_id: rui.clone(),
+            act: Act::Anonymize(rui.clone()),
         });
         let sending = router_with(customers);
         if let Some(uri) = file_uri {
