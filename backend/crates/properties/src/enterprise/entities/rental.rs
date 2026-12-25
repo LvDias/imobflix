@@ -298,6 +298,12 @@ pub struct RentalNotice {
 pub struct Rental(RentalRecord);
 
 impl Rental {
+    /// Whether the person follows it month by month: they manage it, and it is not paid at once.
+    pub fn has_new_months(&self) -> bool {
+        let terms = &self.0.terms;
+        terms.management.is_some() && terms.kind != RentalKind::Vacation
+    }
+
     pub fn new(record: RentalRecord) -> Result<Self, UseCaseError> {
         let terms = record.terms.checked()?;
         if terms.kind == RentalKind::Vacation && terms.ends_on.is_none() {

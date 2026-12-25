@@ -1,9 +1,18 @@
 use serde::{Deserialize, Serialize};
-use shared_kernel::PageMeta;
-use time::OffsetDateTime;
+use shared_kernel::{PageMeta, UseCaseError};
+use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::ports::OwnerContact;
+use crate::application::usecases::rental_month::get::MonthView;
+use crate::application::usecases::rental_month::get_control::MonthControlView;
+use crate::application::usecases::rental_month::list::ListMonthsResponse;
+use crate::application::usecases::rental_month::set_control::SetMonthControlRequest;
+use crate::enterprise::entities::{
+    MonthAmounts, MonthControl, MonthPart, MonthRefusal, MonthSheet, MonthSituation, RentalMonth,
+    days_late,
+};
 use crate::infra::http::options::{
     PropertyRentReceiverDto, PropertyRentalChargePayerDto, PropertyRentalChargedMonthDto,
     PropertyRentalDeductionReasonDto, PropertyRentalMonthFeeKindDto,
@@ -47,6 +56,51 @@ pub struct PropertyRentalMonthControlResponse {
     data: PropertyRentalMonthControlDto,
 }
 
+impl From<MonthControlView> for PropertyRentalMonthControlResponse {
+    fn from(view: MonthControlView) -> Self {
+        let record = view.rental.record();
+        let terms = &record.terms;
+        let control = view.ledger.as_ref().map(|ledger| ledger.control);
+        let paid_cents = view
+            .ledger
+            .as_ref()
+            .map_or(0, |ledger| ledger.brokerage_paid_cents);
+        let [earliest, latest] = view.bounds.map(|month| month.to_string());
+        let [has_condominium_fee, has_property_tax] =
+            [terms.condominium_fee_cents, terms.property_tax_cents].map(|cents| cents.is_some());
+        // The choice of an amount that left the contract would be refused back.
+        let condominium_fee = control.and_then(|control| control.condominium_fee);
+        let property_tax = control.and_then(|control| control.property_tax);
+        Self {
+            data: PropertyRentalMonthControlDto {
+                rental_version: record.version,
+                is_on: control.is_some(),
+                is_managed: terms.management.is_some(),
+                has_removed_party: record.anonymized_parties > 0,
+                can_change: view.can_change,
+                rent_receiver: terms
+                    .management
+                    .as_ref()
+                    .map(|one| one.rent_receiver.into()),
+                first_month: view.first_month.to_string(),
+                earliest_month: earliest,
+                latest_month: latest,
+                charged_month: control.map(|control| control.charged_month.into()),
+                is_charged_month_fixed: view.ledger.is_some_and(|ledger| ledger.has_records),
+                has_condominium_fee,
+                condominium_fee: condominium_fee
+                    .filter(|_| has_condominium_fee)
+                    .map(Into::into),
+                has_property_tax,
+                property_tax: property_tax.filter(|_| has_property_tax).map(Into::into),
+                brokerage_missing_cents: terms
+                    .brokerage_cents
+                    .map(|total| (total - paid_cents).max(0)),
+            },
+        }
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 #[schema(
     description = "Every choice, also the ones that do not change. first_month: never before the month of the start, at most 120 months before the current one, and never after the oldest month already stored. condominium_fee and property_tax are required when the contract has the amount, and refused without it"
@@ -58,6 +112,27 @@ pub struct SetPropertyRentalMonthControlBody {
     charged_month: PropertyRentalChargedMonthDto,
     condominium_fee: Option<PropertyRentalChargePayerDto>,
     property_tax: Option<PropertyRentalChargePayerDto>,
+}
+
+impl SetPropertyRentalMonthControlBody {
+    pub fn into_request(
+        self,
+        (property_id, rental_id): (Uuid, Uuid),
+    ) -> Result<SetMonthControlRequest, UseCaseError> {
+        let first_month = RentalMonth::parse(&self.first_month)
+            .ok_or_else(|| UseCaseError::validation("first_month", "Informe o mês."))?;
+        Ok(SetMonthControlRequest {
+            property_id,
+            rental_id,
+            rental_version: self.rental_version,
+            control: MonthControl {
+                first_month,
+                charged_month: self.charged_month.into(),
+                condominium_fee: self.condominium_fee.map(Into::into),
+                property_tax: self.property_tax.map(Into::into),
+            },
+        })
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -83,10 +158,48 @@ struct PropertyRentalMonthDto {
     fee_to_receive_cents: i64,
 }
 
+impl PropertyRentalMonthDto {
+    fn new(sheet: &MonthSheet, today: Date) -> Self {
+        let (account, balance) = (&sheet.account, sheet.account.balance());
+        let situation = account.situation(sheet.due_on, today);
+        let is_late = situation == MonthSituation::Late;
+        let transfer_on = account.next_transfer_on(sheet.due_on, sheet.transfer_day);
+        Self {
+            month: sheet.month.to_string(),
+            version: sheet.version,
+            situation: situation.into(),
+            rent_receiver: account.rent_receiver.into(),
+            total_cents: account.amounts.total_cents(),
+            due_on: sheet.due_on.to_string(),
+            days_late: if is_late {
+                days_late(sheet.due_on, today)
+            } else {
+                0
+            },
+            missing_cents: balance.missing_cents,
+            excess_cents: balance.excess_cents,
+            to_transfer_cents: balance.to_transfer_cents,
+            transfer_on: transfer_on.map(|day| day.to_string()),
+            advanced_cents: balance.advanced_cents,
+            fee_to_receive_cents: balance.fee_to_receive_cents,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct PropertyRentalMonthListResponse {
     data: Vec<PropertyRentalMonthDto>,
     meta: PageMeta,
+}
+
+impl From<ListMonthsResponse> for PropertyRentalMonthListResponse {
+    fn from(listed: ListMonthsResponse) -> Self {
+        let dto = |sheet: &MonthSheet| PropertyRentalMonthDto::new(sheet, listed.today);
+        Self {
+            data: listed.data.iter().map(dto).collect(),
+            meta: listed.meta,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -100,6 +213,17 @@ struct PropertyRentalMonthAmountsDto {
     #[schema(required)]
     property_tax_cents: Option<i64>,
     fee_cents: i64,
+}
+
+impl From<&MonthAmounts> for PropertyRentalMonthAmountsDto {
+    fn from(amounts: &MonthAmounts) -> Self {
+        Self {
+            rent_cents: amounts.rent_cents,
+            condominium_fee_cents: amounts.condominium_fee_cents,
+            property_tax_cents: amounts.property_tax_cents,
+            fee_cents: amounts.fee_cents,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -129,11 +253,45 @@ struct PropertyRentalMonthByContractDto {
     differing: Vec<PropertyRentalMonthAmountDto>,
 }
 
+impl PropertyRentalMonthByContractDto {
+    fn new(month: &MonthAmounts, contract: &MonthAmounts) -> Self {
+        let differing = [
+            (
+                PropertyRentalMonthAmountDto::Rent,
+                month.rent_cents != contract.rent_cents,
+            ),
+            (
+                PropertyRentalMonthAmountDto::CondominiumFee,
+                month.condominium_fee_cents != contract.condominium_fee_cents,
+            ),
+            (
+                PropertyRentalMonthAmountDto::PropertyTax,
+                month.property_tax_cents != contract.property_tax_cents,
+            ),
+            (
+                PropertyRentalMonthAmountDto::Fee,
+                month.fee_cents != contract.fee_cents,
+            ),
+        ];
+        Self {
+            amounts: contract.into(),
+            total_cents: contract.total_cents(),
+            differing: differing
+                .into_iter()
+                .filter_map(|(amount, differs)| differs.then_some(amount))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
-#[schema(description = "A landlord of the rental of today, and what this month passed on to them")]
+#[schema(
+    description = "Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them"
+)]
 struct PropertyRentalMonthLandlordDto {
     contact_id: Uuid,
     name: String,
+    is_landlord: bool,
     transferred_cents: i64,
 }
 
@@ -164,7 +322,7 @@ enum PropertyRentalMonthActionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord. brokerage is null when nothing of it is missing"
+    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing"
 )]
 struct PropertyRentalMonthDetailDto {
     #[serde(flatten)]
@@ -191,6 +349,66 @@ struct PropertyRentalMonthDetailDto {
 #[derive(Serialize, ToSchema)]
 pub struct PropertyRentalMonthResponse {
     data: PropertyRentalMonthDetailDto,
+}
+
+impl From<MonthView> for PropertyRentalMonthResponse {
+    fn from(view: MonthView) -> Self {
+        let (sheet, rental, ledger) = (&view.sheet, &view.rental, &view.ledger);
+        let (account, amounts) = (&sheet.account, &sheet.account.amounts);
+        let (records, balance) = (&account.records, account.balance());
+        let received = records.receipts.iter();
+        let part = |part: MonthPart| PropertyRentalMonthPartDto {
+            days: part.days,
+            days_of_month: sheet.month.days_count(),
+            rent_cents: part.rent_cents,
+        };
+        let landlord_ids = &rental.record().terms.landlord_ids;
+        let landlord = |contact: OwnerContact| PropertyRentalMonthLandlordDto {
+            is_landlord: landlord_ids.contains(&contact.id),
+            transferred_cents: records
+                .transfers
+                .iter()
+                .filter_map(|(id, cents)| (*id == contact.id).then_some(cents))
+                .sum(),
+            contact_id: contact.id,
+            name: contact.name,
+        };
+        let by_contract = sheet.by_contract(rental, &ledger.control);
+        let brokerage = ledger.brokerage(rental, account);
+        Self {
+            data: PropertyRentalMonthDetailDto {
+                summary: PropertyRentalMonthDto::new(sheet, view.today),
+                rental_version: rental.record().version,
+                amounts: amounts.into(),
+                contract_fee_cents: amounts.fee_by_contract(rental, sheet.month),
+                parts: sheet
+                    .parts(rental, &ledger.control)
+                    .into_iter()
+                    .map(part)
+                    .collect(),
+                received_cents: received.clone().map(|one| one.amount_cents).sum(),
+                late_charges_cents: received.map(|one| one.late_charges_cents).sum(),
+                returned_cents: records.returned_cents,
+                earned_fee_cents: balance.earned_fee_cents,
+                received_fee_cents: records.administration_fee_cents,
+                deducted_cents: records.deducted_cents,
+                transferred_cents: records.transferred_cents,
+                by_contract: by_contract
+                    .map(|contract| PropertyRentalMonthByContractDto::new(amounts, &contract)),
+                landlords: view.landlords.into_iter().map(landlord).collect(),
+                brokerage: brokerage
+                    .filter(|[missing_cents, _]| *missing_cents > 0)
+                    .map(
+                        |[missing_cents, fits_cents]| PropertyRentalMonthBrokerageDto {
+                            missing_cents,
+                            fits_cents,
+                        },
+                    ),
+                // shortcut: always empty, each action enters with its route
+                actions: vec![],
+            },
+        }
+    }
 }
 
 /// What a line of the history of the month says.
@@ -457,4 +675,35 @@ struct PropertyRentalMonthErrorDetail {
 #[derive(Serialize, ToSchema)]
 pub struct PropertyRentalMonthErrorBody {
     error: PropertyRentalMonthErrorDetail,
+}
+
+impl From<MonthRefusal> for PropertyRentalMonthErrorBody {
+    fn from(refusal: MonthRefusal) -> Self {
+        let refused = |message: &str| UseCaseError::Refused(message.into());
+        let (reason, error) = match refusal {
+            MonthRefusal::MonthChanged => (
+                PropertyRentalMonthRefusalDto::MonthChanged,
+                UseCaseError::Conflict("property rental month".into()),
+            ),
+            MonthRefusal::PersonErased => (
+                PropertyRentalMonthRefusalDto::PersonErased,
+                refused("Uma pessoa desta locação foi anonimizada, e nada mais é registrado nela."),
+            ),
+            MonthRefusal::HasRecords => (
+                PropertyRentalMonthRefusalDto::HasRecords,
+                refused(
+                    "Já há registros nesta locação, então o mês que o vencimento cobra não muda mais.",
+                ),
+            ),
+        };
+        let error = error.body().error;
+        Self {
+            error: PropertyRentalMonthErrorDetail {
+                code: error.code,
+                message: error.message,
+                field: error.field,
+                reason,
+            },
+        }
+    }
 }

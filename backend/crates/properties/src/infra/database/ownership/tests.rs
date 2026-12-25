@@ -310,6 +310,10 @@ async fn every_column_was_looked_at_by_the_export_of_an_owner(pool: PgPool) {
 /// They have ids, dates, prices, status and names of sections, never a text of a person. The
 /// photos, with their captions, and the files are erased with the property, and an authorization with
 /// the last person who gave it.
+///
+/// The months of a rental have amounts, dates and ids. Only `rental_month_records.contact_id` is of a person: the
+/// landlord of a transfer, who leaves it when they are anonymized. That, the merge, the export and the 5 years come
+/// before `RENTAL_MONTHS_ENABLED` is accepted outside development.
 #[sqlx::test(migrations = false)]
 async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool) {
     migrated(&pool).await;
@@ -335,8 +339,12 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "photos: action_id attempts batch_id batch_place caption content_type created_at file_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id",
             "price_changes: changed_at changed_by_member_id from_cents id kind property_id to_cents workspace_id",
             "rental_adjustments: created_at id new_rent_cents old_rent_cents percentage previous_adjustment_on rental_id starts_on undone_at workspace_id",
+            "rental_controls: charged_month condominium_fee created_at first_month property_tax rental_id turned_on_by_member_id updated_at workspace_id",
             "rental_events: adjustment_id ended_on ends_on fields id kind member_id occurred_at penalty_cents rental_id workspace_id",
             "rental_files: content_type created_at file_name id kind rental_id sent_by_member_id size_bytes storage_key workspace_id",
+            "rental_month_events: action_id id kind member_id month new_condominium_fee_cents new_fee_cents new_property_tax_cents new_rent_cents occurred_at old_condominium_fee_cents old_fee_cents old_property_tax_cents old_rent_cents rental_id workspace_id",
+            "rental_month_records: action_id amount_cents contact_id created_at happened_on id kind late_charges_cents month reason recorded_by_member_id removed_at removed_by_member_id rental_id workspace_id",
+            "rental_months: condominium_fee_cents contract_condominium_fee_cents contract_fee_cents contract_property_tax_cents contract_rent_cents created_at due_on fee_cents is_dismissed month property_tax_cents rent_cents rent_receiver rental_id transfer_day version workspace_id",
             "rental_parties: contact_id rental_id role workspace_id",
             "rentals: action_id adjustment_index agreed_penalty_cents anonymized_parties brokerage_cents condominium_fee_cents created_at due_day ended_on ending_reason ends_on fee_base fee_cents fee_percentage guarantee guarantee_ends_on id is_renewal_dismissed kind next_adjustment_on penalty_cents property_id property_tax_cents registered_by_member_id rent_cents rent_receiver starts_on term_started_on transfer_day version workspace_id",
         ],

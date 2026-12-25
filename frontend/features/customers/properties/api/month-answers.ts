@@ -57,9 +57,6 @@ const actions: Record<Schemas["PropertyRentalMonthActionDto"], MonthAction> = {
   remove_record: "removeRecord",
 };
 
-// shortcut: `is_landlord` is not in the types yet, and without it everybody is one. Take the `?` out when they bring it.
-type Landlord = Schemas["PropertyRentalMonthLandlordDto"] & { is_landlord?: boolean };
-
 export const toDetail = (rentalId: string, month: Schemas["PropertyRentalMonthDetailDto"]): MonthDetail => ({
   ...toSummary(rentalId, month),
   version: month.version,
@@ -75,7 +72,7 @@ export const toDetail = (rentalId: string, month: Schemas["PropertyRentalMonthDe
   deducted: month.deducted_cents,
   transferred: month.transferred_cents,
   byContract: month.by_contract && { ...toAmounts(month.by_contract.amounts), total: month.by_contract.total_cents },
-  landlords: month.landlords.map(({ contact_id, is_landlord = true, name, transferred_cents }: Landlord) => ({
+  landlords: month.landlords.map(({ contact_id, is_landlord, name, transferred_cents }) => ({
     id: contact_id,
     name,
     transferred: transferred_cents,
