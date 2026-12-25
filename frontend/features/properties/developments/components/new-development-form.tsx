@@ -7,6 +7,7 @@ import { AddressFields } from "@/components/shared/address-fields";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { useActionId } from "@/components/shared/use-action-id";
 import { Input } from "@/components/ui/input";
 import { CategorySelect } from "../../shared/components/category-select";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
@@ -16,7 +17,7 @@ import { DeveloperField } from "./developer-field";
 import { useSameName } from "./use-same-name";
 
 export function NewDevelopmentForm({ onCreated }: { onCreated: (development: Development) => void }) {
-  const [actionId] = useState(() => crypto.randomUUID());
+  const actionIdOf = useActionId();
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
   const sameName = useSameName();
@@ -33,7 +34,7 @@ export function NewDevelopmentForm({ onCreated }: { onCreated: (development: Dev
 
   const submit = form.handleSubmit(async (values) => {
     setFailure(undefined);
-    const body = toNewDevelopment(values, actionId);
+    const body = toNewDevelopment(values, actionIdOf(values));
     if (!body) return;
     try {
       onCreated(await sameName.save(values, (accepts) => registerDevelopment({ ...body, ...accepts })));

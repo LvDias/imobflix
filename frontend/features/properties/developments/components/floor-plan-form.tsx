@@ -1,10 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
 import { RadioField } from "@/components/shared/radio-field";
+import { useActionId } from "@/components/shared/use-action-id";
 import { Input } from "@/components/ui/input";
 import { RecordForm, type RecordFormProps } from "../../record/components/record-form";
 import { CategorySelect } from "../../shared/components/category-select";
@@ -36,7 +36,7 @@ export function FloorPlanForm({
   onPlanSaved,
   ...props
 }: RecordFormProps<PlanRecord> & { onPlanSaved: (id: string) => void }) {
-  const [actionId] = useState(() => crypto.randomUUID());
+  const actionIdOf = useActionId();
   const { refresh } = useDevelopmentWrites();
   const { add, update } = useFloorPlanWrites(id);
   const form = useForm<FloorPlanValues>({
@@ -51,12 +51,13 @@ export function FloorPlanForm({
     <RecordForm
       {...props}
       form={form}
+      goneText="Esta planta não existe mais. O que você digitou não foi salvo."
       done={plan ? "Planta salva." : "Planta adicionada."}
       fieldNames={{ total_area: totalAreaField(category) }}
       onGone={() => void refresh(id)}
       save={async (values) => {
         const terms = toFloorPlanTerms(values);
-        onPlanSaved((await (plan ? update(plan, terms) : add(actionId, terms))).id);
+        onPlanSaved((await (plan ? update(plan, terms) : add(actionIdOf(terms), terms))).id);
       }}
     >
       <FormField

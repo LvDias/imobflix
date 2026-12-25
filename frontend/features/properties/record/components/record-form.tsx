@@ -3,7 +3,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FormProvider, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
+import { focusOnMount } from "@/components/shared/failure-text";
+import { FormAlert } from "@/components/shared/form-alert";
 import { FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { recordGone } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import type { Editor } from "./use-editors";
@@ -14,7 +17,8 @@ export type RecordFormProps<Item> = {
   record: Item;
   field: string | undefined;
   onSaved: () => void;
-  onReload: () => Promise<unknown>;
+  // False when the record is not there any more.
+  onReload: () => Promise<boolean>;
 };
 
 export function RecordSheet<Item extends { id: string }>({
@@ -58,6 +62,7 @@ function Snapshot<Item extends { id: string }>({
   async function onReload() {
     const current = await reload(record.id);
     if (current) setStart(({ reloads }) => ({ record: current, reloads: reloads + 1 }));
+    return current !== undefined;
   }
 
   // A save that ends after the sheet was discarded and opened again must not close the new one.
@@ -87,6 +92,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
   onReload,
   keepsTyped = false,
   unconfirmed,
+  goneText,
   children,
 }: Omit<RecordFormProps<unknown>, "record"> & {
   form: UseFormReturn<Values>;
@@ -105,9 +111,12 @@ export function RecordForm<Values extends FieldValues, Saved>({
   keepsTyped?: boolean;
   // Said when the answer was lost with the sheet already closed.
   unconfirmed?: string;
+  // Said when "Recarregar" does not find it. The sheet stays open, so that the text can be copied.
+  goneText?: string;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
+  const [isGone, setIsGone] = useState(false);
   const saidLate = useLateFailure(unconfirmed);
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
@@ -132,6 +141,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
 
   async function submit(values: Values) {
     setFailure(undefined);
+    setIsGone(false);
     let saved: Saved;
     try {
       if (isReady && !(await isReady(values))) return;
@@ -163,10 +173,16 @@ export function RecordForm<Values extends FieldValues, Saved>({
             error={failure}
             keepsTyped={keepsTyped}
             onReload={async () => {
-              await onReload();
-              if (keepsTyped) setFailure(undefined);
+              const isThere = await onReload();
+              if (keepsTyped || !isThere) setFailure(undefined);
+              if (!isThere) setIsGone(true);
             }}
           />
+        )}
+        {isGone && (
+          <div ref={focusOnMount} tabIndex={-1}>
+            <FormAlert>{goneText ?? recordGone}</FormAlert>
+          </div>
         )}
         {children}
         {notice}

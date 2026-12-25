@@ -8,16 +8,38 @@ type Schemas = components["schemas"];
 
 const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
 const longName = "Residencial Inventado das Palmeiras Imperiais do Setor Bueno";
+const longPlan = "Planta com nome comprido ".repeat(5).slice(0, 120).trim();
+const priceList: Schemas["PriceListDetailDto"] = {
+  id: "0193e0a0-0000-7000-8000-0000000000b1",
+  starts_on: "2026-11-01",
+  ends_on: "2026-11-30",
+  state: "expired",
+  saved_at: "2026-11-01T15:00:00Z",
+  saved_by: null,
+  catalog_version: 1,
+  prices: [
+    {
+      floor_plan_id: twoBedrooms.id,
+      floor_plan_name: longPlan,
+      is_floor_plan_removed: false,
+      price_cents: 99_999_999_999,
+      down_payment_cents: 9_999_999_999,
+      installment_cents: 999_999_999,
+    },
+  ],
+};
 const record: Schemas["DevelopmentDto"] = {
   ...inventado,
   name: longName,
   registration_number: null,
   is_delivery_overdue: true,
   floor_plans: [
-    { ...twoBedrooms, name: "2 quartos com suíte, varanda gourmet e lavabo" },
+    { ...twoBedrooms, name: longPlan, price: priceList.prices[0] },
     { ...twoBedrooms, id: "0193e0a0-0000-7000-8000-0000000000a2", name: "Loja", category: "store", availability: "few_units", price: null },
   ],
-  missing: ["price_list", "registration", "address", "photos", "description"],
+  price_list: priceList,
+  price_lists_count: 1,
+  missing: ["registration", "address", "photos", "description"],
 };
 const list = [
   developmentSummary({ name: longName, price_list_state: "expired" }),
@@ -47,6 +69,9 @@ async function serve(page: Page, enabled = true) {
     ]),
     "/api/developers": rows([record.developer]),
     [`/api/developments/${record.id}`]: { data: record },
+    [`/api/developments/${record.id}/price-lists`]: rows([priceList]),
+    [`/api/developments/${record.id}/price-lists/${priceList.id}`]: { data: priceList },
+    [`/api/developments/${record.id}/price-lists/${priceList.id}/changes`]: rows([]),
     [`/api/developments/${record.id}/history`]: rows([
       { kind: "registered", changed_at: record.created_at, changed_by: { name: "Ana Exemplo" } },
     ]),
@@ -99,6 +124,24 @@ for (const width of [320, 360, 1280]) {
       await expect(page.getByRole("dialog", { name: "Editar planta" }).getByLabel("Salas")).toBeVisible();
       await expectAccessible(page, width);
 
+      await page.keyboard.press("Escape");
+
+      const plans = page.getByRole("region", { name: "Plantas e preços" });
+      await plans.getByRole("button", { name: "Nova tabela" }).click();
+      const newList = page.getByRole("dialog", { name: "Nova tabela" });
+      await newList.getByLabel("Preço").first().fill("610000");
+      await newList.getByRole("button", { name: "Salvar tabela" }).click();
+      await expect(newList.getByText("Informe a partir de quando a tabela vale.")).toBeVisible();
+      await expectAccessible(page, width);
+      await newList.getByRole("button", { name: "Cancelar" }).click();
+      await page.getByRole("button", { name: "Descartar" }).click();
+      await expect(newList).toBeHidden();
+      await plans.getByRole("button", { name: "Todas as tabelas (1)" }).click();
+      const all = page.getByRole("dialog", { name: "Todas as tabelas" });
+      await all.getByRole("button", { name: "Preços da tabela de 01/11/2026" }).click();
+      await expect(all.getByText("R$ 999.999.999,99")).toBeVisible();
+      await expectAccessible(page, width);
+
       await page.goto("/imoveis/empreendimentos/removidos");
       await expect(page.getByText(longName).first()).toBeVisible();
       await expectAccessible(page, width);
@@ -111,4 +154,34 @@ test("without the key the address shows nothing and asks for nothing", async ({ 
   await page.goto("/imoveis/empreendimentos");
   await expect(page.getByRole("heading", { level: 1, name: "Página não encontrada" })).toBeVisible();
   expect(asked).toEqual([]);
+});
+
+test("a floor plan is added and removed with the keyboard alone", async ({ page }) => {
+  await serve(page);
+  const plan = { ...twoBedrooms, name: "Studio" };
+  let plans: Schemas["FloorPlanDto"][] = [];
+  await page.route(`**/api/developments/${record.id}`, (route) =>
+    route.fulfill({ json: { data: { ...record, floor_plans: plans, price_list: null, price_lists_count: 0 } } }),
+  );
+  await page.route(`**/api/developments/${record.id}/floor-plans**`, (route) => {
+    plans = [plan];
+    return route.fulfill({ status: 201, json: { data: plan } });
+  });
+  await page.route(`**/api/developments/${record.id}/floor-plans/${plan.id}?*`, (route) => {
+    plans = [];
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  const add = page.getByRole("button", { name: "Adicionar planta" });
+  await add.press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Adicionar planta" });
+  await sheet.getByLabel("Nome da planta").press("S");
+  await page.keyboard.type("tudio");
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("heading", { level: 3, name: "Studio" })).toBeFocused();
+  await page.getByRole("button", { name: "Remover Studio" }).press("Enter");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
+  await expect(page.getByText("Nenhuma planta ainda.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Plantas e preços" })).toBeFocused();
 });

@@ -175,6 +175,26 @@ describe("registering", () => {
     ]);
   });
 
+  it("registers another one only when something changed after a lost answer", async () => {
+    server.use(
+      http.post("*/api/developments", async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return refuse(500);
+      }),
+    );
+    open("novo=1");
+    const dialog = await fill();
+    for (const count of [1, 2, 3]) {
+      if (count === 3) await userEvent.type(within(dialog).getByLabelText("Bairro"), " 2");
+      await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(sent).toHaveLength(count));
+      await within(dialog).findByRole("alert");
+    }
+    const ids = sent.map(({ action_id }) => action_id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
   it("asks before registering the same name in the same city, and again when the name changes", async () => {
     server.use(
       http.post("*/api/developments", async ({ request }) => {

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDay } from "@/components/shared/dates";
 import { failureText } from "@/components/shared/failure-text";
-import { focusNext, rowAfter } from "@/components/shared/focus-next";
+import { useLandingAfterRow } from "@/components/shared/focus-next";
 import { changeNotSaved } from "@/components/shared/messages";
 import { formatMoney } from "@/components/shared/money";
 import { RecordSection } from "@/components/shared/record-section";
@@ -163,6 +163,8 @@ function PlanRow({
   const [pending, setPending] = useState<"checking" | "removing">();
   const rowRef = useRef<HTMLLIElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Removed here, or found to be removed by somebody else.
+  useLandingAfterRow(rowRef, sectionRef);
   const { availability, checked_on, name } = plan;
   const features = mainFeatures(plan);
   const ofPlan = <span className="sr-only"> {name}</span>;
@@ -172,23 +174,13 @@ function PlanRow({
     try {
       await call();
       toast.success(done);
-      return true;
     } catch (error) {
       const status = error instanceof ApiError ? error.status : undefined;
       if (status === 404 || status === 409) await refresh(developmentId);
       if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
-      return false;
     } finally {
       setPending(undefined);
     }
-  }
-
-  async function confirmRemoval() {
-    const row = rowRef.current;
-    const next = row && rowAfter(row)?.querySelector("h3");
-    // The row leaves with the answer, and the focus with it.
-    const removed = await run("removing", () => remove(plan), "Planta removida.");
-    if (removed && row) setTimeout(() => focusNext(row, next?.isConnected ? next : sectionRef.current));
   }
 
   const buttonProps = {
@@ -199,7 +191,7 @@ function PlanRow({
   } as const;
 
   return (
-    <li ref={rowRef} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row">
+    <li ref={rowRef} tabIndex={-1} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row">
       <Cover plan={plan} />
       <div className="min-w-0 flex-1 space-y-2 text-sm">
         <h3
@@ -256,7 +248,7 @@ function PlanRow({
                 title={`Remover a planta ${name}?`}
                 description="Ela sai também da tabela atual, e as imagens dela são apagadas. Os negócios ligados continuam com o texto que já têm. Não é possível restaurar."
                 confirmLabel="Remover"
-                onConfirm={() => void confirmRemoval()}
+                onConfirm={() => void run("removing", () => remove(plan), "Planta removida.")}
                 headingRef={headingRef}
               />
             )}

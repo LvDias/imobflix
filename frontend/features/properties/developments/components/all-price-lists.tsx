@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDay } from "@/components/shared/dates";
 import { failureText } from "@/components/shared/failure-text";
-import { focusNext, rowAfter } from "@/components/shared/focus-next";
+import { useLandingAfterRow } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { LoadMore } from "@/components/shared/load-more";
 import { changeNotSaved } from "@/components/shared/messages";
@@ -87,18 +87,15 @@ function ListRow({
   const [removing, setRemoving] = useState(false);
   const rowRef = useRef<HTMLLIElement>(null);
   const pricesId = useId();
+  useLandingAfterRow(rowRef, contentRef);
   const { id, saved_at, saved_by, starts_on, state } = list;
   const ofList = <span className="sr-only"> da tabela de {formatDay(starts_on)}</span>;
 
   async function confirmRemoval() {
-    const row = rowRef.current;
-    const next = row && rowAfter(row);
     setRemoving(true);
     try {
       await remove(id, catalog_version);
       toast.success("Tabela removida.");
-      // The row leaves with the answer, and the focus with it.
-      if (row) setTimeout(() => focusNext(row, next?.isConnected ? next : contentRef.current));
     } catch (error) {
       await refresh(developmentId);
       const isStale = error instanceof ApiError && error.detail?.code === "conflict";

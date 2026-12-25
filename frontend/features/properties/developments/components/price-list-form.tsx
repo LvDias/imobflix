@@ -11,6 +11,7 @@ import { LoadingRows } from "@/components/shared/loading-rows";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { shownElement } from "@/components/shared/shown-element";
+import { useActionId } from "@/components/shared/use-action-id";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
 import { RecordForm, RecordSheet, type RecordFormProps } from "../../record/components/record-form";
@@ -137,7 +138,7 @@ function PriceListForm({
   source: firstSource,
   ...props
 }: FormProps & { source: PriceListDetail | null }) {
-  const [actionId] = useState(() => crypto.randomUUID());
+  const actionIdOf = useActionId();
   const { refresh, reload } = useDevelopmentWrites();
   const { add, correct } = usePriceListWrites(id);
   const [{ plans, source, version }, setRead] = useState(() => ({
@@ -155,7 +156,13 @@ function PriceListForm({
     const development = await reload(id);
     if (!development) throw new Error("The development was not read");
     const sourceId = sourceOf(development, listId);
-    const current = sourceId ? await readPriceList(id, sourceId) : null;
+    let current: PriceListDetail | null = null;
+    try {
+      if (sourceId) current = await readPriceList(id, sourceId);
+    } catch (error) {
+      if (listId && error instanceof ApiError && error.status === 404) return false;
+      throw error;
+    }
     const now = toPriceList(development.floor_plans, current, Boolean(listId));
     const kept = keepTyped(now, before, form.getValues());
     setRead({
@@ -167,6 +174,7 @@ function PriceListForm({
     form.reset(kept, { keepDefaultValues: true });
     // Before the notice leaves, with the focus inside.
     form.setFocus("starts_on");
+    return true;
   }
 
   function showInField(error: unknown) {
@@ -183,6 +191,7 @@ function PriceListForm({
       form={form}
       keepsTyped
       onReload={readAgain}
+      goneText="Esta tabela não existe mais. O que você digitou não foi salvo."
       onGone={() => void refresh(id)}
       isHandled={showInField}
       unconfirmed="Não deu para confirmar se a tabela foi salva. Confira em Plantas e preços antes de digitar de novo."
@@ -190,7 +199,7 @@ function PriceListForm({
       done={(_, saved: PriceListDetail) => savedText(saved)}
       save={async (values) => {
         const body = { ...toPriceListTerms(values, planIds), catalog_version: version };
-        const saved = await (listId ? correct(listId, body) : add({ ...body, action_id: actionId }));
+        const saved = await (listId ? correct(listId, body) : add({ ...body, action_id: actionIdOf(body) }));
         onListSaved();
         return saved;
       }}

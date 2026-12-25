@@ -176,8 +176,71 @@ it("removes for good, and goes to the next one", async () => {
   expect(question).toHaveTextContent("Não é possível restaurar.");
   await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
   expect(await screen.findByText("Planta removida.")).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Loja" })).toHaveFocus());
+  await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: "Loja" }).closest("li")).toHaveFocus());
   expect(screen.queryByRole("heading", { level: 3, name: twoBedrooms.name })).not.toBeInTheDocument();
+});
+
+it("goes to the heading after the last one, also when somebody else had removed it", async () => {
+  server.use(
+    http.delete(`${at}/floor-plans/${store.id}`, () => {
+      saved = { ...saved, floor_plans: [] };
+      return refuse(404, "Não encontrado", null, "not_found");
+    }),
+  );
+  open({ floor_plans: [store] });
+  await userEvent.click(await button("Remover Loja"));
+  const question = await screen.findByRole("alertdialog", { name: "Remover a planta Loja?" });
+  await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
+  expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Plantas e preços" })).toHaveFocus());
+});
+
+it("reads a floor plan again after a conflict, and says when it is not there any more", async () => {
+  server.use(http.put(`${at}/floor-plans/${store.id}`, () => refuse(409, "Conflito", null, "conflict")));
+  open();
+  await userEvent.click(await button("Editar Loja"));
+  const dialog = await screen.findByRole("dialog", { name: "Editar planta" });
+  const saveAndReload = async () => {
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Recarregar" }));
+  };
+  saved = { ...saved, floor_plans: [twoBedrooms, { ...store, name: "Loja térrea", version: 8 }] };
+  await saveAndReload();
+  await waitFor(() => expect(within(dialog).getByLabelText("Nome da planta")).toHaveValue("Loja térrea"));
+  await userEvent.type(within(dialog).getByLabelText("Nome da planta"), " A");
+  saved = { ...saved, floor_plans: [twoBedrooms] };
+  await saveAndReload();
+  expect(
+    await within(dialog).findByText("Esta planta não existe mais. O que você digitou não foi salvo."),
+  ).toBeInTheDocument();
+  expect(within(dialog).queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
+  expect(within(dialog).getByLabelText("Nome da planta")).toHaveValue("Loja térrea A");
+});
+
+it("shows the limit that the API says, and adds another one only when something changed after a lost answer", async () => {
+  const limit = "Este empreendimento já tem o máximo de plantas.";
+  server.use(
+    http.post(`${at}/floor-plans`, async ({ request }) => {
+      await record(request);
+      return sent.length < 3 ? refuse(500) : refuse(409, limit, null, "refused");
+    }),
+  );
+  open();
+  await userEvent.click(await button("Adicionar planta"));
+  const dialog = await screen.findByRole("dialog", { name: "Adicionar planta" });
+  const save = () => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await userEvent.type(within(dialog).getByLabelText("Nome da planta"), "Cobertura");
+  for (const count of [1, 2]) {
+    await save();
+    await waitFor(() => expect(sent).toHaveLength(count));
+    await within(dialog).findByRole("alert");
+  }
+  await userEvent.type(within(dialog).getByLabelText("Quartos"), "3");
+  await save();
+  expect(await within(dialog).findByText(limit)).toBeInTheDocument();
+  const ids = sent.map(({ body }) => (body as { action_id: string }).action_id);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
 });
 
 it("does not offer to remove to who did not register the development", async () => {
