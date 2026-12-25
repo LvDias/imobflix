@@ -36,11 +36,8 @@ use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
 use crate::enterprise::value_objects::retention;
 
-const HIDDEN_DEAL: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
-
-/// To who may not see the property, so the answer never says that there is one.
-const CANNOT_MERGE_NOW: &str =
-    "Estes cadastros não podem ser unidos agora. Fale com o titular ou um administrador.";
+/// To who may not see the deal or the property that stops it. The same for both, or the answer would say which.
+const HIDDEN_REASON: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
 
 const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para apagar, abra um pedido: ela tem alguns dias para contestar.";
 
@@ -231,7 +228,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             };
             let Some(merged) = deal.with_merged_contact(kept_id, removed_id)? else {
                 if deals::find(&mut tx, scope, deal_id).await?.is_none() {
-                    return Err(UseCaseError::Refused(HIDDEN_DEAL.into()));
+                    return Err(UseCaseError::Refused(HIDDEN_REASON.into()));
                 }
                 return Ok(MergeResult::OppositeSides {
                     deal_id,
@@ -250,7 +247,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             if matches!(saved, Err(UseCaseError::Refused(_)))
                 && deals::find(&mut tx, scope, deal_id).await?.is_none()
             {
-                return Err(UseCaseError::Refused(HIDDEN_DEAL.into()));
+                return Err(UseCaseError::Refused(HIDDEN_REASON.into()));
             }
             saved?;
             outbox::publish(&mut tx, &deal_audit(&deal, &merged)?).await?;
@@ -284,7 +281,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);
         moved.await.map_err(|error| match error {
             UseCaseError::Refused(_) if scope.only_member().is_some() => {
-                UseCaseError::Refused(CANNOT_MERGE_NOW.into())
+                UseCaseError::Refused(HIDDEN_REASON.into())
             }
             error => error,
         })?;
