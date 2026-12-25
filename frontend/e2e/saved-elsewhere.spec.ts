@@ -418,7 +418,8 @@ for (const isSlow of [false, true]) {
     }
     removed.push("empresa");
     answer.resolve({ json: { data: null } });
-    await expect(page).toHaveURL((now) => !now.searchParams.has("livro"));
+    if (!isSlow) await expect(page).toHaveURL((now) => !now.searchParams.has("livro"));
+    else await expect(page.getByRole("button", { name: "Gerenciar Pessoal" })).toHaveCount(1);
     await go(page, "/financeiro/lancamentos");
     await expect(page).toHaveURL(/lancamentos/);
     await page.waitForTimeout(500);
@@ -428,6 +429,28 @@ for (const isSlow of [false, true]) {
     await expect(page.getByText("Livro não encontrado").filter({ visible: true })).toHaveCount(0);
   });
 }
+
+test("a book created in another tab stays in the address while the list is read again", async ({ page }) => {
+  await serve(page);
+  let books = financeBooks;
+  await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: books } }));
+  await page.goto("/financeiro/ajustes?secao=livros");
+  await expect(page.getByRole("button", { name: "Gerenciar Pessoal" })).toBeVisible();
+  const reading = Promise.withResolvers<void>();
+  books = [...financeBooks, { ...financeBooks[0], id: "novo", name: "Livro da outra aba" }];
+  await page.route("**/api/finance/books", async (route) => {
+    await reading.promise;
+    return route.fallback();
+  });
+  await go(page, "/configuracoes/perfil");
+  await expect(page).toHaveURL(/perfil$/);
+  await go(page, "/financeiro/ajustes?secao=livros&livro=novo");
+  await expect(page.getByRole("button", { name: "Gerenciar Pessoal" }).filter({ visible: true })).toHaveCount(1);
+  await page.waitForTimeout(500);
+  reading.resolve();
+  await expect(page.getByRole("button", { name: "Gerenciar Livro da outra aba" })).toBeVisible();
+  await expect(page).toHaveURL(/livro=novo$/);
+});
 
 test("a customer that could not be removed is said on another page, and on the record on the way back", async ({ page }) => {
   const { sent, answer } = await serve(page);
