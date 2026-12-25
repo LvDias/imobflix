@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -78,6 +79,19 @@ describe("data", () => {
     expect(screen.getByText("Anúncio")).toBeInTheDocument();
     const [newDeal] = screen.getAllByRole("link", { name: "Novo negócio" });
     expect(newDeal).toHaveAttribute("href", `/negocios?novo=1&cliente=${bia.id}`);
+  });
+
+  it.each([
+    ["+5562999990000", "https://wa.me/5562999990000"],
+    ["+351912345678", "https://wa.me/351912345678"],
+  ])("writes to %s and calls it, saying to whom", async (whatsapp, address) => {
+    contact = { ...bia, whatsapp };
+    open();
+    const data = within(await section("Contato"));
+    const write = data.getByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
+    expect(write).toHaveAttribute("href", address);
+    expect(write).toHaveAttribute("rel", "noopener noreferrer");
+    expect(data.getByRole("link", { name: `Ligar: ${bia.name}` })).toHaveAttribute("href", `tel:${whatsapp}`);
   });
 
   it("asks a company for a CNPJ, and not for RG or birth date", async () => {
@@ -215,6 +229,20 @@ describe("data", () => {
     expect(await within(dialog).findByText("Não foi possível carregar.")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(sent).toEqual([{ add: [vip.id, launch.id], remove: [] }]));
+  });
+
+  it("says once that a section has no data, and still lists every field with only one filled", async () => {
+    const noAddress = { zip_code: null, street: null, number: null, complement: null, district: null, city: null, state: null };
+    contact = { ...bia, ...noAddress, birth_date: null, age: null, marital_status: null };
+    open();
+    const address = within(await section("Endereço"));
+    expect(address.getByText("Nada informado.")).toBeInTheDocument();
+    expect(address.queryByText(/^(CEP|Rua|Não informado)$/)).not.toBeInTheDocument();
+    const about = within(await section("Sobre a pessoa"));
+    expect(about.getByText("Arquiteta")).toBeInTheDocument();
+    expect(about.getAllByText("Não informado")).toHaveLength(2);
+    await press("Editar Endereço");
+    expect(await screen.findByRole("dialog", { name: "Editar Endereço" })).toBeInTheDocument();
   });
 
   it("goes to the section of the address, as the links of a deal ask", async () => {
@@ -923,4 +951,12 @@ describe("a record the API does not give any more", () => {
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryByText(unsaved)).not.toBeInTheDocument();
   });
+});
+
+it("shows that it is loading while the first reading waits for the network", async () => {
+  onTestFinished(() => onlineManager.setOnline(true));
+  onlineManager.setOnline(false);
+  open();
+  expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+  expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
 });

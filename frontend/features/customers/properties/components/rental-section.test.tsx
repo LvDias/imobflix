@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { bia, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
+import type { MonthControl } from "../api/month-answers";
 import type { PropertyOwner } from "../api/use-property";
 import type { Rental, RentalChange, RentalProperty, RentalSituation } from "../api/use-rentals";
 import { OwnersSection } from "./owners-section";
@@ -121,10 +122,10 @@ beforeEach(() => {
   );
 });
 
-const open = (permissions = everything, listing?: RentalProperty["listing"]) =>
+const open = (permissions = everything, listing?: RentalProperty["listing"], purpose = property.purpose) =>
   renderSignedIn(
     <main tabIndex={-1}>
-      <RentalSection id="locacao" title="Locação" property={{ ...property, listing }} />
+      <RentalSection id="locacao" title="Locação" property={{ ...property, listing, purpose }} />
       <Toaster />
     </main>,
     permissions,
@@ -132,6 +133,12 @@ const open = (permissions = everything, listing?: RentalProperty["listing"]) =>
     true,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+// The next step is at sight, and the others behind this button.
+async function pressMore(name: RegExp) {
+  const more = await screen.findByRole("button", { name: /^Mais ações/ });
+  if (more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
+  await press(name);
+}
 const day = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 async function openSheet() {
@@ -168,7 +175,7 @@ describe("without the documents any more", () => {
   it("closes the sheet of a rental and says that the text is gone", async () => {
     rentals = [rental];
     const { client } = open();
-    await press(/^Encerrar/);
+    await pressMore(/^Encerrar/);
     await userEvent.type(screen.getByLabelText(/^Motivo/), "Texto digitado");
     await lose(client);
     expect(await screen.findByText(`${noAccess} O que você digitou não foi salvo.`)).toBeInTheDocument();
@@ -187,7 +194,7 @@ describe("without the documents any more", () => {
   it("says nothing with no sheet open", async () => {
     rentals = [rental];
     const { client } = open();
-    await screen.findByRole("button", { name: /^Encerrar/ });
+    await screen.findByRole("button", { name: /^Mais ações/ });
     await lose(client);
     expect(await screen.findByText("Nenhuma locação em vigor.")).toBeInTheDocument();
     expect(screen.queryByText(noAccess)).not.toBeInTheDocument();
@@ -219,14 +226,14 @@ describe("a file on its way when its place leaves the screen", () => {
 
   it("goes on with the files closed, says that it failed, and still says it when they open", async () => {
     const { fail } = await sendAndHold();
-    await press(/^Arquivos/);
+    await pressMore(/^Arquivos/);
     expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
-    await press(/^Arquivos/);
+    await pressMore(/^Arquivos/);
     expect(screen.getByRole("button", { name: "Cancelar envio" })).toBeInTheDocument();
-    await press(/^Arquivos/);
+    await pressMore(/^Arquivos/);
     fail();
     expect(await screen.findByText(notSent)).toBeInTheDocument();
-    await press(/^Arquivos/);
+    await pressMore(/^Arquivos/);
     const files = within(screen.getByRole("group", { name: "Arquivos da locação" }));
     expect(files.getByText("O envio falhou. Tente de novo.")).toBeInTheDocument();
   });
@@ -280,6 +287,8 @@ describe("the rental of a property", () => {
     expect(screen.getByText(/^R\$ 2\.250,00 por mês/)).toBeInTheDocument();
     expect(screen.getByText("Passa pela minha conta")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
+    // Only two buttons: none in front of them.
+    expect(screen.queryByRole("button", { name: /^Mais ações/ })).not.toBeInTheDocument();
     await press(/^Alterações/);
     expect(
       await screen.findByText("Aluguel reajustado: de R$ 2.500,00 para R$ 2.620,50 · 4,82% · a partir de 01/01/2027"),
@@ -287,12 +296,28 @@ describe("the rental of a property", () => {
     expect(screen.getByText("Corrigido: dia do vencimento, fim")).toBeInTheDocument();
   });
 
-  it("asks for an owner first", async () => {
+  it("asks for an owner first when it is also for sale: the header offers a deal", async () => {
     owners = [];
-    open();
+    open(everything, undefined, "sale_and_rent");
     expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
     expect(await screen.findByText("Para registrar uma locação, adicione antes um proprietário ao imóvel.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
+  });
+
+  it("leaves it to the header when it is only for rent", async () => {
+    owners = [];
+    renderSignedIn(
+      <>
+        <RegisterRental property={property} otherwise={<RentalStep property={property} />} />
+        <RentalSection id="locacao" title="Locação" property={property} />
+      </>,
+      everything,
+      "individual",
+      true,
+    );
+    expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
+    expect(await screen.findAllByText(/adicione antes um proprietário/)).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Ir para Proprietários" })).toHaveLength(1);
   });
 
   it("offers to register with the first owner, and stops with the last one", async () => {
@@ -306,7 +331,7 @@ describe("the rental of a property", () => {
     renderSignedIn(
       <>
         <OwnersSection id="proprietarios" title="Proprietários" property={property} />
-        <RentalSection id="locacao" title="Locação" property={property} />
+        <RentalSection id="locacao" title="Locação" property={{ ...property, purpose: "sale_and_rent" }} />
       </>,
       everything,
       "individual",
@@ -579,6 +604,22 @@ describe("the rental of a property", () => {
     ]);
   });
 
+  it("says which button to press again when the answer about a new tenant is lost", async () => {
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/contacts", () => HttpResponse.error()),
+    );
+    open();
+    const group = within((await openSheet()).getByRole("group", { name: "Inquilinos" }));
+    await userEvent.click(group.getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(group.getByLabelText("Nome"), "Davi Modelo");
+    await userEvent.type(group.getByLabelText("WhatsApp"), "62999990002");
+    await userEvent.click(group.getByRole("button", { name: "Cadastrar e incluir" }));
+    expect(await group.findByRole("alert")).toHaveTextContent(
+      /Verifique sua conexão e toque de novo em Cadastrar e incluir: se ele já estiver em Clientes, você verá o cadastro antes\.$/,
+    );
+  });
+
   it("lets who is not the captor of a broker's own property choose a tenant, but not register one", async () => {
     open(everything, {
       belongs_to: "captor", is_captor: false, captor: { name: "Caio Exemplo" }, sees_everything: true, can_edit: true, can_change_captor: false,
@@ -799,7 +840,7 @@ describe("the adjustment of a rental", () => {
       return HttpResponse.json({ error: { code: "conflict", field: null, message: "Mudou." } }, { status: 409 });
     };
     open();
-    await press(/^Alterações/);
+    await pressMore(/^Alterações/);
     await press("Desfazer reajuste");
     await press("Desfazer");
     await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
@@ -847,7 +888,7 @@ describe("the adjustment of a rental", () => {
       }),
     );
     open();
-    await press(/^Alterações/);
+    await pressMore(/^Alterações/);
     await press("Desfazer reajuste");
     await press("Desfazer");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -869,7 +910,7 @@ describe("the adjustment of a rental", () => {
       return HttpResponse.json({ data: rental });
     };
     open();
-    await press(/^Alterações/);
+    await pressMore(/^Alterações/);
     await press("Desfazer reajuste");
     const dialog = within(await screen.findByRole("alertdialog", { name: "Desfazer este reajuste?" }));
     expect(dialog.getByText("O aluguel volta para R$ 2.500,00. O histórico guarda os dois.")).toBeInTheDocument();
@@ -885,7 +926,7 @@ describe("the correction of a rental", () => {
   async function openCorrection() {
     open();
     if (rentals[0]?.state === "ended") await press("Locações anteriores (1)");
-    await press(/^Corrigir/);
+    await pressMore(/^Corrigir/);
     return within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
   }
   const saveIt = (sheet: Sheet) => userEvent.click(sheet.getByRole("button", { name: "Salvar correção" }));
@@ -1023,7 +1064,7 @@ describe("a rental registered by mistake", () => {
       return new HttpResponse(null, { status: 204 });
     };
     open([...everything, "property:manage"]);
-    await press(/^Excluir registro/);
+    await pressMore(/^Excluir registro/);
     const dialog = within(await screen.findByRole("alertdialog", { name: "Excluir o registro desta locação?" }));
     expect(dialog.getByText(/O imóvel vai para Fora do mercado.*Não dá para desfazer\.$/)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Excluir registro" }));
@@ -1050,13 +1091,13 @@ describe("a rental registered by mistake", () => {
     expect(await screen.findByText("Falta o contrato assinado.")).toBeInTheDocument();
     // Sent in another tab.
     answer = () => HttpResponse.json({ data: [contract], can_send: true, can_remove: true });
-    await press(/^Excluir registro/);
+    await pressMore(/^Excluir registro/);
     const dialog = within(await screen.findByRole("alertdialog"));
     expect(await dialog.findByText("Contrato: contrato-inventado.pdf")).toBeInTheDocument();
     expect(dialog.getByRole("status")).toHaveTextContent(/^Arquivos que serão apagados \(1\):$/);
     await userEvent.click(dialog.getByRole("button", { name: "Cancelar" }));
     answer = () => new HttpResponse(null, { status: 400 });
-    await press(/^Excluir registro/);
+    await pressMore(/^Excluir registro/);
     const again = within(await screen.findByRole("alertdialog"));
     expect(await again.findByText(/^Não foi possível conferir os arquivos\./)).toBeInTheDocument();
     expect(again.queryByText("Contrato: contrato-inventado.pdf")).not.toBeInTheDocument();
@@ -1066,7 +1107,8 @@ describe("a rental registered by mistake", () => {
   it("is not offered without the permission to manage", async () => {
     rentals = [rental];
     open();
-    expect(await screen.findByRole("button", { name: /^Encerrar/ })).toBeInTheDocument();
+    await press(/^Mais ações/);
+    expect(screen.getByRole("button", { name: /^Encerrar/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Excluir registro/ })).not.toBeInTheDocument();
   });
 });
@@ -1124,6 +1166,37 @@ describe("the end of a rental", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
   });
 
+  it("asks it only there: the section keeps the others behind one button", async () => {
+    rentals = [passed];
+    openPage("rented", [...everything, "property:manage"]);
+    await alert();
+    await press(/^Mais ações/);
+    const section = within(screen.getByRole("region", { name: "Locação" }));
+    expect(section.queryByRole("button", { name: /^(Renovar|Encerrar|Segue)/ })).not.toBeInTheDocument();
+    for (const name of [/^Reajustar/, /^Corrigir/, /^Arquivos/, /^Alterações/, /^Excluir registro/]) {
+      expect(section.getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
+
+  it.each([
+    [false, /^Reajustar/, /^Renovar/],
+    [true, /^Renovar/, /^Reajustar/],
+  ])("has at sight only the next step, and gives the focus back to the button behind the other: renews %s", async (can_renew, next, other) => {
+    rentals = [{ ...rental, ends_on: "2099-11-30", can_renew }];
+    openPage("rented", [...everything, "property:manage"]);
+    const more = await screen.findByRole("button", { name: /^Mais ações/ });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: next })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: other })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Encerrar|Corrigir|Excluir registro)/ })).not.toBeInTheDocument();
+    for (const [name, role] of [[/^Encerrar/, "dialog"], [/^Excluir registro/, "alertdialog"]] as const) {
+      await pressMore(name);
+      await screen.findByRole(role);
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+    }
+  });
+
   it("lands on the section when another tab answered while the sheet was open", async () => {
     rentals = [passed];
     const { client } = openPage();
@@ -1175,7 +1248,7 @@ describe("the end of a rental", () => {
       return HttpResponse.json({ data: ended });
     };
     openPage("off_market");
-    await press(/^Encerrar/);
+    await pressMore(/^Encerrar/);
     const sheet = within(await screen.findByRole("dialog", { name: "Encerrar locação" }));
     for (const refused of ["2025-12-31", "2099-10-30"]) {
       day("Data do encerramento", refused);
@@ -1205,7 +1278,7 @@ describe("the end of a rental", () => {
   it("does not take a day to come, nor one before the start", async () => {
     rentals = [rental];
     openPage();
-    await press(/^Encerrar/);
+    await pressMore(/^Encerrar/);
     const sheet = within(await screen.findByRole("dialog", { name: "Encerrar locação" }));
     const send = () => userEvent.click(sheet.getByRole("button", { name: "Encerrar locação" }));
     day("Data do encerramento", "2099-01-01");
@@ -1246,6 +1319,122 @@ describe("the end of a rental", () => {
     expect(await screen.findByText("Locação encerrada em 20/12/2026.")).toBeInTheDocument();
     expect(screen.queryByText(/Fora do mercado/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Marcar como Disponível" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the monthly control right after registering", () => {
+  const control: MonthControl = {
+    rental_version: 3,
+    is_on: false,
+    is_managed: true,
+    has_removed_party: false,
+    can_change: true,
+    rent_receiver: "broker",
+    first_month: "2027-01",
+    earliest_month: "2026-01",
+    latest_month: "2028-02",
+    charged_month: null,
+    is_charged_month_fixed: false,
+    has_condominium_fee: false,
+    condominium_fee: null,
+    has_property_tax: false,
+    property_tax: null,
+    brokerage_missing_cents: null,
+  };
+  const title = "Controlar o mês a mês";
+  const months = () => screen.findByRole("heading", { name: /^Meses/ });
+
+  async function register(answers: string[], { fromHeader = false, hasMonths = true, now = control } = {}) {
+    let current = now;
+    const read = () => {
+      reads.push("month-control");
+      return HttpResponse.json({ data: current });
+    };
+    server.use(
+      http.get(`${path}/locacao/month-control`, read),
+      http.put(`${path}/locacao/month-control`, () => {
+        current = { ...control, is_on: true, charged_month: "previous" };
+        return HttpResponse.json({ data: current });
+      }),
+      http.get(`${path}/locacao/months`, () => HttpResponse.json(page([]))),
+    );
+    renderSignedIn(
+      <main tabIndex={-1}>
+        {fromHeader && (
+          <header>
+            <RegisterRental property={property} />
+          </header>
+        )}
+        <RentalSection id="locacao" title="Locação" property={property} />
+        <Toaster />
+      </main>,
+      everything,
+      "individual",
+      true,
+      false,
+      hasMonths,
+    );
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Registrar locação" })).toHaveLength(fromHeader ? 2 : 1));
+    await userEvent.click(screen.getAllByRole("button", { name: "Registrar locação" })[0]!);
+    const sheet = within(await screen.findByRole("dialog", { name: "Registrar locação" }));
+    await fillRequired(sheet);
+    for (const name of answers) await choose(sheet, name);
+    await save(sheet);
+    expect(await screen.findByText("Locação registrada.")).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  }
+  const managed = ["Sim", "Passa pela minha conta"];
+
+  it.each([false, true])("opens it, and saves it, with the focus on the months (from the header: %s)", async (fromHeader) => {
+    await register(managed, { fromHeader });
+    const sheet = within(await screen.findByRole("dialog", { name: title }));
+    const why = "Com o controle, você acompanha o que recebeu, o que está atrasado e o que falta repassar.";
+    expect(sheet.getByText(`A locação já está salva. ${why} Se preferir, feche e ligue depois, em Meses.`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Registrar locação" })).not.toBeInTheDocument();
+    await userEvent.click(sheet.getByRole("radio", { name: /^O mês que terminou/ }));
+    await userEvent.click(sheet.getByRole("button", { name: "Começar controle" }));
+    expect(await screen.findByText("Controle mês a mês ligado.")).toBeInTheDocument();
+    const heading = await months();
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("promises nothing of receiving nor of transferring when the tenant pays the landlord", async () => {
+    await register(["Sim", "O inquilino paga direto ao proprietário"], { now: { ...control, rent_receiver: "landlord" } });
+    const sheet = within(await screen.findByRole("dialog", { name: title }));
+    const why = "Com o controle, você acompanha cada mês e o que está atrasado.";
+    expect(sheet.getByText(`A locação já está salva. ${why} Se preferir, feche e ligue depois, em Meses.`)).toBeInTheDocument();
+  });
+
+  it("keeps the rental of who closes it, lands on the months, and does not ask again", async () => {
+    await register(managed);
+    await screen.findByRole("dialog", { name: title });
+    await userEvent.keyboard("{Escape}");
+    const heading = await months();
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.getByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: title })).toBeInTheDocument();
+    screen.getByRole("heading", { name: "Locação" }).focus();
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { why: "nobody manages it", answers: [], registered: { management: null } },
+    { why: "it is of a vacation", answers: managed, registered: { kind: "vacation" as const } },
+    { why: "the account has no monthly control", answers: managed, hasMonths: false },
+    { why: "the API does not let it be turned on", answers: managed, now: { ...control, can_change: false } },
+  ])("does not open it when $why", async ({ answers, registered, hasMonths, now }) => {
+    answerToRegister = () => {
+      const saved = { ...rental, ...registered };
+      rentals = [saved];
+      return HttpResponse.json({ data: saved }, { status: 201 });
+    };
+    await register(answers, { hasMonths, now });
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Locação" })).toHaveFocus());
+    if (now) await screen.findByText("O controle mês a mês não está ligado.");
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

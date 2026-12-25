@@ -68,7 +68,9 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 - Success: the card enters at the top, the form empties and keeps focus on "Nome" for the next one. Polite: "Negócio de {nome} criado em {etapa}.".
 - If the active filters hide the new card: toast "Negócio criado. Os filtros atuais escondem este cartão." with "Limpar filtros".
 
-**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). Quick creation assumes "Comprar"; it changes in the open card.
+**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). After saving, the page stays, and "Negócio criado." has "Abrir negócio" † for 10 seconds. Quick creation assumes "Comprar"; it changes in the open card.
+
+**Lost answer (none, or an error of the server), in both:** "Não deu para confirmar se o negócio foi criado. Toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. In the column the button is "Adicionar". The board and the list are read again and what was typed stays. The same content goes again with the same code, without "Esta pessoa já está cadastrada?", and the API answers the deal that it had made. Anything changed is another deal, with another code, and a new customer is looked for again. Until what was typed is the same as before, a line above the button, which is also its description, says "O negócio de antes pode já ter sido criado. Confira em Negócios antes de salvar este." †, or "… antes de adicionar este." † in the column. "Novo negócio" discarded meanwhile: "O envio de “Novo negócio” pode ter sido salvo. Confira em Negócios antes de repetir." † "Adicionar negócio" left during the sending says the same of "Adicionar negócio" †, or the reason of a refusal; left while the person is still being looked for, it creates nothing.
 
 ## Moving
 
@@ -138,7 +140,7 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 
 - **Loading:** board: 4 columns with 3 skeleton cards (1 column at 360 px); list: 10 rows.
 - **No deals at all:** the columns still show; Novo has "Nenhum negócio ainda", "Adicione o primeiro com nome e WhatsApp.". The list uses the shared empty state with "Novo negócio".
-- **Empty column:** "Nenhum negócio nesta etapa." It still accepts cards.
+- **Empty column:** "Nenhum negócio nesta etapa." It still accepts cards. In Fechado, for who has `deal:close`, also "Para fechar um negócio, você vai precisar do CPF ou CNPJ, do RG e do endereço de quem compra." †. Limit: with a card there it is not shown, and "Mover para" does not say it before the sheet of the closing.
 - **Nothing with the filters:** shared text above the board.
 - **Error:** shared error state: "Não foi possível carregar seus negócios." "Carregar mais" failing affects only its column: "Não foi possível carregar mais." + "Tentar novamente".
 

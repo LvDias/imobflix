@@ -15,9 +15,17 @@ import { EntrySheet } from "./entry-sheet";
 
 type Props = { book: Book; entries: Entry[]; headingRef: HeadingRef };
 
-export function InvoiceEntries({ entries, ...props }: Props) {
+export function InvoiceEntries({ isOpen, entries, ...props }: Props & { isOpen: boolean }) {
   const wide = useMediaQuery("(min-width: 768px)");
-  if (entries.length === 0) return <p className="py-8 text-center text-sm">Nenhuma compra nesta fatura.</p>;
+  if (entries.length === 0) {
+    return (
+      <p className="py-8 text-center text-sm">
+        Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão.{" "}
+        {isOpen && "Depois do fechamento, o botão Registrar pagamento aparece aqui. "}
+        Se você já importou o pagamento como Gasto, não lance as compras de novo.
+      </p>
+    );
+  }
   return (
     <section aria-labelledby="fatura-lancamentos" className="space-y-2">
       <h3 id="fatura-lancamentos" className="text-base font-semibold">

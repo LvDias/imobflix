@@ -248,6 +248,80 @@ async fn a_commission_is_reviewed_confirmed_and_read_back(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_income_like_an_installment_is_asked_about_only_to_who_reads_the_book(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let income = async |catalog: &Catalog, description: &str| {
+        let entry = json!({
+            "action_id": Uuid::now_v7(),
+            "date": "2026-12-20",
+            "description": description,
+            "category": catalog.category(EntryGroup::Income),
+            "payment_method": "pix",
+            "amount": 455_000,
+            "status": "settled",
+            "frequency": "once",
+        });
+        let uri = format!("/books/{}/entries", catalog.book.book_id);
+        let (status, body) = scene.send(&scene.ana, "POST", &uri, entry).await;
+        assert_eq!(status, 201, "{body}");
+        body["data"][0]["id"].clone()
+    };
+    income(&scene.personal, "Pix Secreto").await;
+    let (_, first) = scene.new_commission().await;
+    let (status, confirmed) = scene.confirm(&scene.bia, &first).await;
+    assert_eq!(status, 200, "{confirmed}");
+
+    let id = income(&scene.company, "Pix Inventado").await;
+    let (_, uri) = scene.new_commission().await;
+    let before = scene.entries().await;
+    let (status, asked) = scene.confirm(&scene.bia, &uri).await;
+    assert_eq!(status, 409);
+    let message = "Já existe uma receita deste valor no livro. \
+                   Confira se é o dinheiro desta comissão antes de confirmar.";
+    assert_eq!(
+        asked["error"],
+        json!({
+            "code": "similar_income",
+            "message": message,
+            "field": null,
+            "similar_income": {
+                "id": id,
+                "amount": 455_000,
+                "date": "2026-12-20",
+                "description": "Pix Inventado",
+                "status": "settled",
+                "count": 1,
+            },
+        })
+    );
+    let awaited = "UPDATE finance.entries SET status = 'pending' WHERE description = $1";
+    sqlx::query(awaited)
+        .bind("Pix Inventado")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, asked) = scene.confirm(&scene.bia, &uri).await;
+    assert_eq!(status, 409);
+    let similar = &asked["error"]["similar_income"];
+    assert_eq!(
+        (&similar["id"], &similar["status"]),
+        (&id, &json!("pending"))
+    );
+    let (status, refused) = scene.confirm(&scene.caio, &uri).await;
+    assert_eq!(status, 404);
+    assert_eq!(refused["error"]["similar_income"], Value::Null);
+    assert_eq!(scene.entries().await, before);
+
+    let mut body = scene.confirmation();
+    body["similar_income_id"] = id;
+    let confirm = format!("{uri}/confirmation");
+    let (status, done) = scene.send(&scene.bia, "POST", &confirm, body).await;
+    assert_eq!(status, 200, "{done}");
+    assert_eq!(scene.confirm(&scene.bia, &uri).await, (200, done));
+    assert_eq!(scene.entries().await.len(), before.len() + 2);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_review_after_the_deal_was_reopened_says_so_and_saves_nothing(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     for before in ["", "discard", "confirmation"] {

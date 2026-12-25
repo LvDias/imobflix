@@ -4,7 +4,7 @@ import { CircleAlert, Clock } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 import { formatDay } from "@/components/shared/dates";
-import { HomeBlock } from "@/components/shared/home-block";
+import { HomeBlock, NoticeWait, withMore } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { priceKindLabels } from "../../shared/options";
@@ -20,7 +20,7 @@ export function AuthorizationNoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useAuthorizationNotices();
   const total = query.data?.meta.total;
-  if (!query.data || !total) return null;
+  if (!query.data || !total) return <NoticeWait query={query} />;
   return (
     <HomeBlock
       title="Autorizações vencendo ou vencidas"
@@ -30,7 +30,9 @@ export function AuthorizationNoticesBlock() {
       headingRef={headingRef}
       action={
         <Button asChild variant="outline" className="h-11 md:h-9">
-          <Link href="/imoveis?autorizacao=vencendo-ou-vencida">Ver imóveis</Link>
+          <Link href="/imoveis?autorizacao=vencendo-ou-vencida">
+            {withMore("Ver imóveis", total - query.data.data.length)}
+          </Link>
         </Button>
       }
     >

@@ -1,14 +1,14 @@
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
-use sqlx::postgres::PgQueryResult;
-use sqlx::{PgConnection, PgPool, Postgres, QueryBuilder};
+use sqlx::postgres::{PgArguments, PgQueryResult};
+use sqlx::{Arguments, PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::activities;
 use super::hold_facts;
 use super::membership;
-use super::scope::{push_sees_target, shown_name};
+use super::scope::{push_sees_target, sees_contact, shown_name};
 use super::targets::{self, visible};
 use crate::application::attempt::Attempt;
 use crate::application::repositories::traits::{
@@ -18,14 +18,21 @@ use crate::application::scope::Scope;
 use crate::application::usecases::follow_up::assignee_without_access;
 use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, business_minute};
 
-fn select(scope: Scope) -> String {
+/// `member` is the parameter with `scope.only_member()`. The number is of who the person may write to now: a
+/// customer still registered whose record they see, or who still takes part in this same deal.
+fn select(scope: Scope, member: u8) -> String {
     let name = shown_name("c", "d.closed_on IS NOT NULL", scope);
+    let sees = sees_contact("c", member);
     format!(
         "SELECT t.id, t.workspace_id, t.contact_id, t.deal_id, t.assignee_id, t.action, \
      t.due_on, t.due_time, t.completed_at, \
      (SELECT {name} FROM customers.contacts c \
       LEFT JOIN customers.deals d ON d.workspace_id = t.workspace_id AND d.id = t.deal_id \
       WHERE c.workspace_id = t.workspace_id AND c.id = t.contact_id) AS contact_name, \
+     (SELECT c.whatsapp FROM customers.contacts c WHERE c.workspace_id = t.workspace_id \
+      AND c.id = t.contact_id AND c.deleted_at IS NULL AND c.transferred_at IS NULL \
+      AND ({sees} OR EXISTS (SELECT 1 FROM customers.deal_parties p WHERE p.workspace_id = t.workspace_id \
+      AND p.deal_id = t.deal_id AND p.contact_id = t.contact_id))) AS contact_whatsapp, \
      (SELECT d.property_title FROM customers.deals d \
       WHERE d.workspace_id = t.workspace_id AND d.id = t.deal_id) AS property_title, \
      (SELECT array_remove(ARRAY[c.owner_member_id, c.assignee_member_id], NULL) FROM customers.contacts c \
@@ -59,6 +66,7 @@ struct FollowUpRow {
     due_time: Option<Time>,
     completed_at: Option<OffsetDateTime>,
     contact_name: String,
+    contact_whatsapp: Option<String>,
     property_title: Option<String>,
     contact_members: Vec<Uuid>,
     contact_has_left: bool,
@@ -78,6 +86,7 @@ impl From<FollowUpRow> for FollowUpRecord {
         Self {
             follow_up: FollowUp::restore(row.id, row.workspace_id, row.completed_at, data),
             contact_name: row.contact_name,
+            contact_whatsapp: row.contact_whatsapp,
             property_title: row.property_title,
             contact_members: row.contact_members,
             contact_has_left: row.contact_has_left,
@@ -91,7 +100,7 @@ async fn find(
     scope: Scope,
     id: Uuid,
 ) -> Result<Option<FollowUpRecord>, UseCaseError> {
-    let (select, visible) = (select(scope), visible(3, 4));
+    let (select, visible) = (select(scope, 3), visible(3, 4));
     let row: Option<FollowUpRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{select} FROM customers.follow_ups t \
          WHERE t.workspace_id = $1 AND t.id = $2 AND t.deleted_at IS NULL AND {visible}"
@@ -246,7 +255,11 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         push_matching(&mut count, scope, filter);
         let total: i64 = count.build_query_scalar().fetch_one(&mut *conn).await?;
 
-        let mut query = QueryBuilder::new(select(scope));
+        let mut arguments = PgArguments::default();
+        arguments
+            .add(scope.only_member())
+            .map_err(sqlx::Error::Encode)?;
+        let mut query = QueryBuilder::with_arguments(select(scope, 1), arguments);
         push_matching(&mut query, scope, filter);
         query
             .push(" ORDER BY t.due_on, t.due_time, t.id LIMIT ")

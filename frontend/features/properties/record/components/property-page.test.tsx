@@ -26,13 +26,24 @@ function open(property: Partial<Property> = {}, permissions = broker, extra?: Ex
   saved = { ...flat, ...property };
   return renderSignedIn(
     <>
-      <PropertyPage id={flat.id} extra={extra} />
+      <PropertyPage id={flat.id} extra={extra} Send={Send} />
       <Toaster />
     </>,
     permissions,
   );
 }
 
+const Send = ({ property }: { property: Property }) => <button>Enviar {property.code}</button>;
+const sendName = `Enviar ${flat.code}`;
+
+const photo: components["schemas"]["PropertyPhotoDto"] = {
+  id: "foto-1",
+  is_cover: true,
+  status: "ready",
+  caption: null,
+  created_at: flat.created_at,
+  versions: [],
+};
 const notFound = () => refuse(404, "Não encontrado", null, "not_found");
 const section = (name: string) => screen.findByRole("region", { name });
 
@@ -57,7 +68,7 @@ beforeEach(() => {
   servePlaces();
   server.use(
     http.get(at, () => HttpResponse.json({ data: saved })),
-    http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })),
+    http.get(`${at}/photos`, () => HttpResponse.json({ data: [photo], meta: { version: 1 } })),
     http.get(`${at}/rentals/situation`, () => HttpResponse.json({ data: { is_rented: false } })),
     http.get(`${at}/history`, () => list([{ kind: "registered", changed_at: flat.created_at, changed_by: { name: "Ana Exemplo" } }])),
     http.patch(at, async ({ request }) => {
@@ -99,6 +110,19 @@ describe("record", () => {
     expect(within(await section("Características")).getByText("Térreo")).toBeInTheDocument();
     expect(within(await section("Localização")).getByText("74000-000")).toBeInTheDocument();
     expect(screen.queryByText(/negócio|proprietário|matrícula|em breve/i)).not.toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<Property>, number]>([
+    ["without a price", { sale_price_cents: null }, 1],
+    ["reserved", { status: "reserved" }, 0],
+    ["sold", { status: "sold" }, 0],
+    ["rented", { status: "rented", purpose: "rent" }, 0],
+    ["off the market", { status: "off_market" }, 0],
+    ["whose data was erased", { anonymized_at: "2026-12-20T15:00:00Z" }, 0],
+  ])("offers to send only what is available: %s", async (_, change, links) => {
+    open(change);
+    expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: sendName })).toHaveLength(links);
   });
 
   it("only reads without property:write", async () => {
@@ -155,7 +179,7 @@ describe("in an agency", () => {
     saved = { ...flat, listing: to };
     return renderSignedIn(
       <>
-        <PropertyPage id={flat.id} />
+        <PropertyPage id={flat.id} Send={Send} />
         <Toaster />
       </>,
       permissions,
@@ -213,6 +237,18 @@ describe("in an agency", () => {
     expect(await screen.findByRole("heading", { level: 2, name: "Negócios" })).toBeInTheDocument();
     expect(titles().slice(0, 3)).toEqual(["Captação", "Negócios", "Preços"]);
     expect(screen.queryAllByRole("button", { name: `Criar negócio de ${flat.code}` })).toHaveLength(buttons);
+  });
+
+  it.each([
+    ["the whole record", captor, 1],
+    ["only the overview", teamListing, 0],
+  ])("offers to send the property to who sees %s", async (_, to, links) => {
+    openIn(to);
+    await screen.findByRole("heading", { level: 1, name: flat.title });
+    await waitFor(() => expect(asked).toContain("overview"));
+    if (links) await screen.findByRole("button", { name: sendName });
+    else await screen.findByText(flat.description!.split("\n")[0], { exact: false });
+    expect(screen.queryAllByRole("button", { name: sendName })).toHaveLength(links);
   });
 
   it("sends a colleague to the titular when nobody is the captor", async () => {
@@ -480,6 +516,27 @@ describe("what is missing", () => {
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
       await waitFor(() => expect(opener).toHaveFocus());
     }
+  });
+
+  it("leads to where photos are added while there is none", async () => {
+    server.use(http.get(`${at}/photos`, () => HttpResponse.json({ data: [], meta: { version: 1 } })));
+    open({ missing: ["description"], description: null });
+    await userEvent.click(await screen.findByRole("button", { name: "Faltam 2 dados" }));
+    const items = within(await section("Falta preencher")).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual(["Fotos", "Descrição"]);
+    await userEvent.click(screen.getByRole("button", { name: "Fotos" }));
+    expect(screen.getByRole("button", { name: "Adicionar fotos" })).toHaveFocus();
+  });
+
+  it.each([
+    ["while they arrive by themselves", { data: [], meta: { version: 1, photos_waiting: { count: 3, reason: "arriving" } } }],
+    ["when there is one", { data: [photo], meta: { version: 1 } }],
+  ])("does not ask for photos %s", async (_, photos) => {
+    server.use(http.get(`${at}/photos`, () => HttpResponse.json(photos)));
+    open({ missing: ["description"], description: null });
+    expect(await screen.findByRole("button", { name: "Falta 1 dado" })).toBeInTheDocument();
+    await within(await section("Fotos")).findByText(photos.data.length ? "Capa" : "Nenhuma foto.");
+    expect(screen.getByRole("button", { name: "Falta 1 dado" })).toBeInTheDocument();
   });
 
   it("counts one, and lands on the section when nothing is missing any more", async () => {

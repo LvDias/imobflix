@@ -4,11 +4,11 @@ Criteria 9 to 15 of `../legal-and-own-account.md`. API: `GET /api/me` (`pending_
 
 ## Before turning a version on
 
-`newTermsVersions` in `frontend/lib/legal.ts` needs the version, its date and what changed, and the texts have to be published. A version that this list does not have is never offered for acceptance: the page says "Não foi possível carregar os textos."
+`legalVersions` in `frontend/lib/legal.ts` needs the version, its date and what changed, and `frontend/lib/legal-texts.ts` its two texts: `legal.test.ts` compares the two lists. They may be published before the date (`legal-pages.md`). A version that this list does not have is never offered for acceptance: the page says "Não foi possível carregar os textos."
 
 ## Page
 
-The brand on top, no menu, `max-w-2xl`. "Novos Termos e Política de privacidade", the date, "O que mudou" (every version since the last one accepted, newest first), the two texts in a new tab, the box, not ticked, and "Aceitar e continuar". It sends the version it drew. Afterwards it opens the page the person wanted (`?voltar=`), with "Aceite registrado."
+The brand on top, no menu, `max-w-2xl`. "Novos Termos e Política de privacidade", the date, "O que mudou" (every version since the last one accepted, newest first), the two texts of the version asked in a new tab (`/termos/{versão}`), the box, not ticked, and "Aceitar e continuar". It sends the version it drew. Afterwards it opens the page the person wanted (`?voltar=`), with "Aceite registrado."
 
 - Before the date: "Voltar". From it: "Se você não quiser aceitar", with "Suas conversas", "Abrir Segurança" and "Sair"; an owner (`owns_an_account`) also reads that the others go on using. Downloading and deleting one's own data enter there with L3 and L4.
 - A newer version came meanwhile: "Os textos mudaram de novo. Leia antes de aceitar.", the box unticked and with the focus.
@@ -40,7 +40,7 @@ Above everything, neutral. A version that asks for acceptance: "Os Termos de uso
 
 ## Segurança
 
-Card "Termos e privacidade", from the first new version on: the last version accepted, "Ver meus aceites" (version, date and time) and, while one waits, "Uma versão nova espera o seu aceite." Only the text in force has a page, so only it is linked.
+Card "Termos e privacidade", always with the links "Termos de uso" and "Política de privacidade", in a new tab. From the first new version on, also the last version accepted, "Ver meus aceites" (version, date and time) and, while one waits, "Uma versão nova espera o seu aceite." Each version accepted links to its own texts.
 
 ## In the browser tests
 

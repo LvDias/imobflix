@@ -30,7 +30,7 @@ import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { installmentsText, readInstallments } from "../../shared/installments";
 import { periodLabel, shownDate, type Period } from "../../shared/periods";
 import { entryStatuses } from "../../shared/statuses";
-import { registerEntry, removeEntry, updateEntry, type RemovalScope } from "../api/entries";
+import { registerEntry, removeEntry, updateEntry, type EntryStatus, type RemovalScope } from "../api/entries";
 import { lastSource, rememberAccount } from "../last-account";
 import {
   cardIn,
@@ -58,6 +58,8 @@ const fieldNames = { account: "source", card: "source" };
 const foldedFields = ["source", "date", "status", "subcategory", "payment_method", "installments", "frequency", "note"] as const;
 const cardHelp = "O gasto conta no mês da compra, mesmo que a fatura vença depois.";
 const cardStatusHelp = "Fica aguardando até você registrar o pagamento da fatura.";
+const plannedHelp =
+  "Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair.";
 const frequencyHelp = "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças.";
 
 function defaultsOf(entry: Entry | undefined, draft: EntryDraft | undefined, startingSource: string): EntryInput {
@@ -384,6 +386,21 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
     name: ["type", "category", "source", "date", "status"],
   });
   const card = cardIn(source);
+  // Settling put in it the day and the account of the money, and the planned date is no longer in the entry. With the account
+  // of a wrong statement, the right one would not find the commission.
+  const isUndone = entry?.origin === "commission" && entry.status === "settled" && status === "pending";
+  const changeStatus = (next: EntryStatus) => {
+    form.setValue("status", next, { shouldDirty: true });
+    if (entry?.origin !== "commission" || entry.status !== "settled") return;
+    const settledIn = sourceOf(entry);
+    if (next === "pending") {
+      if (date === entry.date) form.setValue("date", "", { shouldDirty: true });
+      if (source === settledIn) form.setValue("source", "", { shouldDirty: true });
+    } else if (status === "pending") {
+      if (!date) form.setValue("date", entry.date, { shouldDirty: true, shouldValidate: true });
+      if (!source) form.setValue("source", settledIn, { shouldDirty: true });
+    }
+  };
   const subcategories = withCurrent(
     category ? subcategoriesOf(catalog, category) : [],
     category === entry?.category.id ? entry?.subcategory : undefined,
@@ -397,12 +414,12 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
           cards={type === "expense" ? withCurrent(catalog.cards, entry?.card) : []}
         />
       </SelectField>
-      <EntryDateField control={form.control} help={card ? cardHelp : undefined} />
+      <EntryDateField control={form.control} help={card ? cardHelp : isUndone ? "O dia em que você espera receber." : undefined} />
       <StatusField
         value={statusFor({ status, date, source })}
-        onChange={(next) => form.setValue("status", next, { shouldDirty: true })}
+        onChange={changeStatus}
         options={card ? cardStatusOptions : statusOptions}
-        help={card ? cardStatusHelp : undefined}
+        help={card ? cardStatusHelp : isUndone ? plannedHelp : undefined}
         error={form.formState.errors.status?.message}
       />
       {subcategories.length > 0 && (

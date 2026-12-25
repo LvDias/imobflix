@@ -59,6 +59,21 @@ describe("Início", () => {
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
   });
 
+  it("does not offer to remove a follow-up, which cannot be undone", async () => {
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (2)" });
+    expect(within(today).getAllByRole("button", { name: /^Editar/ })).toHaveLength(2);
+    expect(within(today).queryByRole("button", { name: /^Remover/ })).not.toBeInTheDocument();
+  });
+
+  it("calls who is for today without opening the record", async () => {
+    const contact = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" };
+    serveFollowUps(() => [followUp("hoje", 0, { contact })]);
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (1)" });
+    expect(within(today).getByRole("link", { name: "Ligar: Bia Inventada" })).toHaveAttribute("href", "tel:+5562999990000");
+  });
+
   it("counts every late one and today's, and the next one takes the place of who was completed", async () => {
     let rows = [...Array.from({ length: 105 }, (_, index) => followUp(`velho-${index}`, -2)), followUp("hoje", 0)];
     serveFollowUps(() => rows);
@@ -70,12 +85,30 @@ describe("Início", () => {
     );
     open();
     const today = await screen.findByRole("region", { name: "Para hoje (106)" });
-    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
+    const shown = () => within(today).getAllByRole("listitem").map((row) => row.textContent?.match(/^Ação (hoje|velho-\d+)/)?.[1]);
+    expect(shown()).toEqual(["hoje", "velho-0", "velho-1", "velho-2"]);
+    expect(within(today).getByRole("link", { name: "Ver agenda (mais 102)" })).toHaveAttribute("href", "/agenda");
     await userEvent.click(within(today).getByRole("button", { name: "Concluir: Ação velho-0" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Concluir" }));
     expect(await screen.findByRole("region", { name: "Para hoje (105)" })).toBe(today);
-    expect(within(today).getAllByRole("listitem")).toHaveLength(5);
-    expect(within(today).getByText("Ação velho-5")).toBeInTheDocument();
+    expect(shown()).toEqual(["hoje", "velho-1", "velho-2", "velho-3"]);
+  });
+
+  it("keeps the visit of today before the old ones, also once its hour has passed", async () => {
+    // It is 12:00 in São Paulo.
+    const today = [
+      followUp("visita", 0, { due_time: "10:00" }),
+      ...Array.from({ length: 6 }, (_, index) => followUp(`tarde-${index}`, 0)),
+    ];
+    serveFollowUps(() => [...Array.from({ length: 5 }, (_, index) => followUp(`velho-${index}`, -3)), ...today]);
+    open();
+    const block = await screen.findByRole("region", { name: "Para hoje (12)" });
+    const rows = within(block).getAllByRole("listitem");
+    expect(rows).toHaveLength(8);
+    expect(rows[0]).toHaveTextContent("Ação visitaAtrasado");
+    expect(rows[4]).toHaveTextContent("Ação tarde-3");
+    expect(rows[5]).toHaveTextContent("Ação velho-0");
+    expect(within(block).getByRole("link", { name: "Ver agenda (mais 4)" })).toBeInTheDocument();
   });
 
   it("shows who arrived only when there is somebody, and never asks in an agency", async () => {
@@ -408,7 +441,7 @@ describe("Início", () => {
     );
     open([permission, "customer:write"]);
     const start = within(await screen.findByRole("region", { name: "Comece pelo primeiro cliente" }));
-    expect(start.getByRole("link", { name: "Novo negócio" })).toHaveAttribute("href", "/negocios?novo=1");
+    expect(start.getByRole("link", { name: "Cadastrar cliente e negócio" })).toHaveAttribute("href", "/negocios?novo=1");
     for (const name of [/^Para hoje/, /^Negócios parados/, /^Aniversários/]) {
       expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
     }
@@ -429,8 +462,46 @@ describe("Início", () => {
     await waitFor(() => expect(screen.queryAllByRole("region", { name: "Próximos passos" })).toHaveLength(cards));
   });
 
+  it("invites who has no follow-up to the first one, and then says that all is done", async () => {
+    let rows: ReturnType<typeof followUp>[] = [];
+    serveFollowUps(() => rows);
+    server.use(
+      http.post("*/api/follow-ups", () => {
+        rows = [followUp("amanha", 1)];
+        return HttpResponse.json({ data: rows[0] }, { status: 201 });
+      }),
+      http.get("*/api/deals", ({ request }) => pageOf(request, [])),
+      http.get("*/api/contacts", ({ request }) =>
+        pageOf(request, [{ id: "bia", name: "Bia Inventada", whatsapp: "+5511900000001", profiles: [] }]),
+      ),
+    );
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (0)" });
+    expect(today).toHaveTextContent("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.");
+    expect(today).not.toHaveTextContent("Tudo em dia");
+    await userEvent.click(within(today).getByRole("button", { name: "Novo follow-up" }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), "Ligar");
+    await userEvent.click(sheet.getByRole("button", { name: "Amanhã" }));
+    await userEvent.type(sheet.getByLabelText("Buscar cliente"), "Bia");
+    await userEvent.click(await sheet.findByRole("button", { name: /Bia Inventada/ }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await within(today).findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Para hoje (0)" })).toHaveFocus());
+  });
+
+  it("says that nothing is for today when it cannot know of the other days", async () => {
+    server.use(
+      http.get("*/api/follow-ups", ({ request }) =>
+        new URL(request.url).searchParams.has("when") ? pageOf(request, []) : HttpResponse.json({}, { status: 404 }),
+      ),
+    );
+    open();
+    expect(await screen.findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+  });
+
   it("says that all is done only after knowing that there are customers", async () => {
-    serveFollowUps(() => []);
+    serveFollowUps(() => [followUp("amanha", 1)]);
     const { held, release } = heldRequest();
     server.use(http.get("*/api/contacts", ({ request }) => held.then(() => pageOf(request, contacts))));
     open();
@@ -444,7 +515,7 @@ describe("Início", () => {
     contacts = [];
     open();
     expect(await screen.findByRole("region", { name: "Nenhum cliente ainda" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Novo negócio" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Cadastrar cliente e negócio" })).not.toBeInTheDocument();
   });
 
   it("asks for nothing when the role has no block", () => {

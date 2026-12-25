@@ -2539,6 +2539,65 @@ async fn nobody_else_removes_the_customer_of_a_broker_nor_moves_a_deal_to_anothe
 }
 
 #[sqlx::test(migrations = false)]
+async fn who_sees_only_the_deal_has_the_number_while_the_customer_is_in_it(pool: PgPool) {
+    const NUMBER: &str = "+5562987654321";
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (_, [ana, bia, caio]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
+    let customer = register(&router, &of_bia, "Cliente", Some("agency")).await;
+    let other = register(&router, &of_ana, "Outro cliente", Some("agency")).await;
+    let deal = json!({ "contact_id": customer });
+    let deal = create(&router, &of_bia, "/api/deals", deal).await;
+    let uri = format!("/api/deals/{deal}");
+    let change = async |parties: &[Uuid]| {
+        let party = |id: &Uuid| json!({ "contact_id": id, "role": "buyer" });
+        let parties: Vec<_> = parties.iter().map(party).collect();
+        let body = json!({ "assignee_ids": [bia_id, caio_id], "parties": parties });
+        let body = with_version(&router, &of_ana, &uri, body).await;
+        let (status, answer) = call(&router, &of_ana, "PATCH", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+    };
+    change(&[customer, other]).await;
+    let task = json!({
+        "action": "Ligar", "due_on": "2027-01-10", "assignee_id": caio_id, "contact_id": customer, "deal_id": deal,
+    });
+    create(&router, &of_caio, "/api/follow-ups", task).await;
+    let numbers = async || {
+        let mut numbers = Vec::new();
+        for session in [&of_ana, &of_bia, &of_caio] {
+            let (_, listed) = get_as(&router, session, "/api/follow-ups").await;
+            assert_eq!(listed["meta"]["total"], 1, "{listed}");
+            let contact = &listed["data"][0]["contact"];
+            assert_eq!(contact["id"], json!(customer));
+            numbers.push(contact["whatsapp"].clone());
+        }
+        numbers
+    };
+    assert_eq!(numbers().await, [NUMBER, NUMBER, NUMBER]);
+
+    change(&[other]).await;
+    assert_eq!(numbers().await, [json!(NUMBER), json!(NUMBER), Value::Null]);
+    // The follow-up of the deal outlives the customer who left it and was then removed.
+    let customer = format!("/api/contacts/{customer}");
+    let removed = call(&router, &of_ana, "DELETE", &customer, Value::Null).await;
+    assert_eq!(removed.0, 200, "{}", removed.1);
+    assert_eq!(numbers().await, [Value::Null, Value::Null, Value::Null]);
+
+    let recorded: Vec<String> = sqlx::query_scalar(
+        "SELECT payload::text FROM kernel.outbox WHERE payload->>'entity' = 'follow_up'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(!recorded.is_empty());
+    assert!(!recorded.iter().any(|event| event.contains(&NUMBER[3..])));
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_merge_never_makes_the_deal_follow_a_customer_of_another_owner(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());

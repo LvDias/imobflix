@@ -23,11 +23,13 @@ export const toSummary = (rentalId: string, month: Schemas["PropertyRentalMonthD
   dueOn: month.due_on,
   daysLate: month.days_late,
   missing: month.missing_cents,
+  late: month.late_cents,
   toTransfer: month.to_transfer_cents,
   transferOn: month.transfer_on ?? null,
   feeToReceive: month.fee_to_receive_cents,
   advanced: month.advanced_cents,
   paidInExcess: month.excess_cents,
+  isToCheck: month.is_to_check,
 });
 
 const toAmounts = (amounts: Schemas["PropertyRentalMonthAmountsDto"]): MonthAmounts => ({
@@ -77,6 +79,12 @@ export const toDetail = (rentalId: string, month: Schemas["PropertyRentalMonthDe
     name,
     transferred: transferred_cents,
     isLandlord: is_landlord,
+  })),
+  lateTenants: (month.late_tenants ?? []).map(({ contact_id, contact_type, name, whatsapp }) => ({
+    id: contact_id,
+    type: contact_type,
+    name,
+    phone: whatsapp,
   })),
   brokerage: month.brokerage && { missing: month.brokerage.missing_cents, fits: month.brokerage.fits_cents },
   actions: month.actions.map((action) => actions[action]),

@@ -858,6 +858,10 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - "Já importada" looks at what the bank sent, so it holds after the person edits the entry. After the entry is removed, the line comes back as Nova. When the bank repeats identifier, date and amount, each imported entry explains one line.
 - "Parece repetida" takes the nearest entry first. An entry Aguardando counts, a cancelled one does not.
 - Known limit: taking the nearest first may leave without a pair a line that another arrangement would explain. Lines of the same amount on the 10th and 13th, with entries on the 8th and 11th: the 10th takes the 11th and the 13th comes as Nova. Explaining the most lines and still preferring the nearest needs a matching algorithm; the screen already warns that repeated amounts may be marked wrong.
+- A confirmed commission waits as Aguardando on the planned day, and the money comes on another: a line up to 60 days apart, with the same amount, looks repeated and starts unticked. Before, it entered as a second income. What it does not recognize is in `finance-import.md`.
+- A line that is an awaited commission settles it in the import itself, instead of being left out and settled by hand (2026-12-25). The installment takes the date and the account of the statement and keeps the rest. Only the commission suggested for the line at that moment is accepted.
+- The same for what goes out: the payment of a charge or of a loan looks repeated up to 10 days apart, and the payment of a card invoice up to 3 days, by the sum of its purchases. The import used to compare the line of the invoice with nothing, and a purchase on the card with any line of the account. All start unticked and none is refused. One field of the contract, `similar.kind`, says what the line looks like. What still counts twice is in `finance-import.md`.
+- The other way around, the money entered before the commission was confirmed: the confirmation asks about an income of the same amount in the chosen book, up to 60 days from an installment. It asks and does not refuse, because two equal incomes may both be real. The answer carries the id of the income the person saw, so a nearer one that appears meanwhile is asked about too. Nothing links the income to the commission: the person removes one of the two.
 - The day of an OFX line is the one written in the file, whatever its time zone. Converting would change the day of files that write midnight GMT only to say the day.
 - `TRNTYPE` of an OFX file is ignored: the sign of `TRNAMT` gives the direction, and the preview shows it. Known limit: a `DEBIT` with a positive amount enters as money received.
 - The entries have the form of payment "Outro", because the statement does not say it in a safe way, and no external reference. Without a description, the line says "Sem descrição"; a long one is cut at 200 characters.
@@ -1165,3 +1169,16 @@ Decided by the Maestro:
 Taken by the developer of the task; reversible:
 
 - **At most 100 authorizations per property.**
+
+## 2026-12-25 — Search of properties by neighborhood and city
+
+- **No index and no new column.** The neighborhood and the city are compared inside the query of the list. `search_text`, which has an index, stays as it was, so there is no migration.
+- **Measured** with invented rows, one query in Postgres 18: 500 properties of an account take 2 ms, the same as before; 5,000 take 16 ms (2 ms before); 20,000 take 62 ms (5 ms before). The list makes two of them, the page and the count.
+- **Look at it again** when one account passes 20,000 properties: then the two fields need an index of their own.
+
+## 2026-12-25 — Início starts with what is of today
+
+Decided by the Maestro; the product owner may review it:
+
+- **"Para hoje" shows the follow-ups of today first, up to 5, and then up to 3 late ones.** Before, the five oldest came first, and five late ones hid a visit of the same day. The number in the title is still of all of them, and "Ver agenda (mais 4)" says how many are not in the block.
+- **The blocks go by what cannot wait:** today, late rents, transfers, charges, birthdays, stopped deals, and last the authorizations, rentals and price lists of the next weeks. The notices of properties were above "Para hoje" before.

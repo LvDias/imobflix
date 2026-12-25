@@ -32,4 +32,4 @@ pub use monthly_rate::{MonthlyRate, interest_on};
 pub use opening_source::OpeningSource;
 pub use percentage::cut_percentage;
 pub use starting_categories::{StartingCategory, starting_categories};
-pub use statement_options::{LineSituation, StatementFormat};
+pub use statement_options::{LineSituation, SimilarKind, StatementFormat};

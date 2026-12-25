@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { formatDay } from "@/components/shared/dates";
-import { HomeBlock } from "@/components/shared/home-block";
+import { HomeBlock, NoticeWait, withMore } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
 import { expiredList } from "../../developments/expired-list";
 import { usePriceListNotices } from "../api/use-price-list-notices";
 
@@ -13,7 +14,7 @@ export function PriceListNoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = usePriceListNotices();
   const total = query.data?.meta.total;
-  if (!query.data || !total) return null;
+  if (!query.data || !total) return <NoticeWait query={query} />;
   return (
     <HomeBlock
       title="Tabelas de preços vencendo ou vencidas"
@@ -21,6 +22,11 @@ export function PriceListNoticesBlock() {
       empty=""
       query={query}
       headingRef={headingRef}
+      action={
+        <Button asChild variant="outline" className="h-11 md:h-9">
+          <Link href="/imoveis/empreendimentos">{withMore("Ver empreendimentos", total - query.data.data.length)}</Link>
+        </Button>
+      }
     >
       <ul className="divide-y">
         {query.data.data.map(({ development_id, development_name, ends_on, state }) => (

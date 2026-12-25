@@ -12,6 +12,7 @@ import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { ChargesPage } from "./charges-page";
 import { FirstStepsBook } from "../../shared/components/first-steps-book";
+import { saveUnanswered } from "../../shared/messages";
 import { ChargesBlock } from "./home-block";
 
 type Schemas = components["schemas"];
@@ -377,7 +378,12 @@ describe("a payment", () => {
     const sheet = await openPayment();
     expect(sheet).toHaveTextContent("Vencimento de 10/10/2026É o mais antigo em aberto.");
     expect(sheet).toHaveTextContent("Cria um gasto de R$ 150,00 em Escritório e passa ao próximo vencimento.");
-    expect(within(sheet).getByLabelText("Data do pagamento")).toHaveValue("2026-12-22");
+    expect(sheet).toHaveTextContent(
+      "Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago até” para 10/10/2026.",
+    );
+    const date = within(sheet).getByLabelText("Data do pagamento");
+    expect(date).toHaveValue("2026-12-22");
+    expect(date).toHaveAccessibleDescription("O dia em que o dinheiro saiu da conta.");
     await type("Valor pago em reais", "160");
     await press("Registrar pagamento");
     expect(await screen.findByText("Pagamento registrado. Ainda há 2 em atraso.")).toBeInTheDocument();
@@ -396,6 +402,8 @@ describe("a payment", () => {
     const sheet = await openPayment();
     expect(sheet).not.toHaveTextContent("É o mais antigo em aberto.");
     expect(sheet).toHaveTextContent("Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento.");
+    expect(sheet).not.toHaveTextContent("O dia em que o dinheiro saiu da conta.");
+    expect(sheet).not.toHaveTextContent("extrato");
     await press("Registrar pagamento");
     expect(await screen.findByText("Pagamento registrado. Próximo vencimento: 10/01/2027.")).toBeInTheDocument();
   });
@@ -413,6 +421,26 @@ describe("a payment", () => {
     await press("Registrar pagamento");
     expect(await within(sheet).findByText(/Este vencimento já foi pago/)).toBeInTheDocument();
     expect(await within(sheet).findByText("Vencimento de 10/09/2026")).toBeInTheDocument();
+    await press("Registrar pagamento");
+    await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
+  });
+
+  it("keeps the due date after a lost answer that was saved, while the list shows the next one", async () => {
+    const dueDates: unknown[] = [];
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, async ({ request }) => {
+        dueDates.push(((await request.json()) as { due_date: string }).due_date);
+        charges = [charge("Aluguel atualizado", { ...late, id: "Aluguel", version: 4, next_due_date: "2026-11-10" })];
+        return HttpResponse.error();
+      }),
+    );
+    const sheet = await openPayment();
+    await type("Valor pago em reais", "160");
+    await press("Registrar pagamento");
+    expect(await within(sheet).findByText(saveUnanswered)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText("Aluguel atualizado")).not.toHaveLength(0));
+    expect(sheet).toHaveTextContent("Vencimento de 10/10/2026");
+    expect(within(sheet).getByLabelText("Valor pago em reais")).toHaveValue("160,00");
     await press("Registrar pagamento");
     await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
   });

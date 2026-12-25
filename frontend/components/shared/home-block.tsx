@@ -7,6 +7,15 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Delayed } from "./delayed";
 
+// In the place of a notice until it is known if there is something to say: the blocks after it wait for that, so that it
+// does not push them from under a finger. Only for the first answer: a failure must not hold them.
+export function NoticeWait({ query }: { query: { isLoading: boolean; failureCount: number } }) {
+  return query.isLoading && query.failureCount === 0 ? <span data-loading hidden /> : null;
+}
+
+// Of a link to the whole list: how many are not in the block.
+export const withMore = (text: string, more: number) => (more > 0 ? `${text} (mais ${more})` : text);
+
 export function HomeBlock({
   title,
   count,
@@ -21,7 +30,7 @@ export function HomeBlock({
   count: number | undefined;
   // Not when there may be more than the ones shown.
   showsCount?: boolean;
-  empty: string;
+  empty: React.ReactNode;
   query: { isLoadingError: boolean; refetch: () => unknown };
   headingRef: React.RefObject<HTMLHeadingElement | null>;
   action?: React.ReactNode;
@@ -53,7 +62,7 @@ export function HomeBlock({
             </Button>
           </div>
         )}
-        {count === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
+        {count === 0 && (typeof empty === "string" ? <p className="text-sm text-muted-foreground">{empty}</p> : empty)}
         {Boolean(count) && children}
         {action && <div className="mt-auto">{action}</div>}
       </Card>

@@ -1,11 +1,13 @@
 use shared_kernel::{Actor, UseCaseError};
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{CommissionDesk, CommissionDetails};
 use crate::application::action::Action;
 use crate::application::entry_batch::EntryBatch;
-use crate::enterprise::entities::{Commission, Entry, EntryData, InstallmentPart};
+use crate::enterprise::entities::{
+    AWAITED_COMMISSION_DAYS, Commission, Entry, EntryData, InstallmentPart, SimilarIncome,
+};
 use crate::enterprise::value_objects::{
     Amount, BookKind, EntryGroup, EntryOrigin, EntryStatus, Frequency, Month, PaymentMethod,
 };
@@ -25,11 +27,15 @@ pub struct ConfirmCommissionRequest {
     pub amount: Amount,
     pub installments: Installments,
     pub accepts_difference: bool,
+    /// The income the person saw and said that is other money.
+    pub similar_income_id: Option<Uuid>,
     pub now: OffsetDateTime,
 }
 
-pub struct ConfirmCommissionResponse {
-    pub data: CommissionDetails,
+pub enum ConfirmCommissionResponse {
+    Confirmed(Box<CommissionDetails>),
+    /// Nothing was saved: the money may already be in the book.
+    SimilarIncome(SimilarIncome),
 }
 
 pub struct ConfirmCommissionUseCase {
@@ -55,15 +61,17 @@ impl ConfirmCommissionUseCase {
         }
         let action = Action::new(actor, "commission.confirm", request.id);
         let registered = || self.desk.entry_list_repository.registered_by(&action);
-        if registered().await?.is_none()
-            && let Err(error) = self.confirm(actor, &request, &action).await
-            && registered().await?.is_none()
-        {
-            return Err(error);
+        if registered().await?.is_none() {
+            let similar = self.confirm(actor, &request, &action).await;
+            if !matches!(similar, Ok(None))
+                && registered().await?.is_none()
+                && let Some(similar) = similar?
+            {
+                return Ok(ConfirmCommissionResponse::SimilarIncome(similar));
+            }
         }
-        Ok(ConfirmCommissionResponse {
-            data: self.desk.read(actor, request.id).await?,
-        })
+        let details = self.desk.read(actor, request.id).await?;
+        Ok(ConfirmCommissionResponse::Confirmed(Box::new(details)))
     }
 
     async fn confirm(
@@ -71,7 +79,7 @@ impl ConfirmCommissionUseCase {
         actor: &Actor,
         request: &ConfirmCommissionRequest,
         action: &Action,
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<Option<SimilarIncome>, UseCaseError> {
         let (before, _) = self.desk.find(actor, request.id).await?;
         let after = before.confirmed(request.book_id, request.amount, request.now)?;
         let parts = parts(request)?;
@@ -107,10 +115,41 @@ impl ConfirmCommissionUseCase {
                 "Escolha uma categoria de Receita.",
             ));
         }
+        if let Some(similar) = self.similar_income(actor, request.book_id, &parts).await?
+            && request.similar_income_id != Some(similar.id)
+        {
+            return Ok(Some(similar));
+        }
         let batch = EntryBatch::new(actor).create(entries);
         self.desk
             .save(actor, &before, &after, &batch, Some(action))
-            .await
+            .await?;
+        Ok(None)
+    }
+
+    async fn similar_income(
+        &self,
+        actor: &Actor,
+        book_id: Uuid,
+        parts: &[InstallmentPart],
+    ) -> Result<Option<SimilarIncome>, UseCaseError> {
+        let days = || parts.iter().map(|part| part.date);
+        let (Some(first), Some(last)) = (days().min(), days().max()) else {
+            return Ok(None);
+        };
+        let margin = Duration::days(AWAITED_COMMISSION_DAYS);
+        let cents: Vec<i64> = parts.iter().map(|part| part.amount.cents()).collect();
+        let entries = self
+            .desk
+            .commission_repository
+            .income_like(
+                actor.workspace_id(),
+                book_id,
+                &cents,
+                (first.saturating_sub(margin), last.saturating_add(margin)),
+            )
+            .await?;
+        Ok(SimilarIncome::find(parts, &entries))
     }
 
     async fn description(&self, actor: &Actor, commission: &Commission) -> String {
@@ -169,14 +208,49 @@ mod tests {
     use time::macros::date;
 
     use super::*;
-    use crate::application::usecases::commission::scene::{Scene, closed_deal, field, status};
+    use crate::application::repositories::traits::EntryRepository;
+    use crate::application::usecases::commission::scene::{
+        Scene, closed_deal, confirmed, field, status,
+    };
+    use crate::enterprise::entities::ClosedDeal;
     use crate::enterprise::value_objects::CommissionStatus;
-    use crate::test_support::cents;
+    use crate::test_support::{Catalog, cents};
 
     fn part(date: Date, amount: i64) -> InstallmentPart {
         InstallmentPart {
             date,
             amount: cents(amount),
+        }
+    }
+
+    /// Settled on this day, with the amount of the commissions of these tests.
+    fn income(catalog: &Catalog, date: Date) -> EntryData {
+        EntryData {
+            date,
+            amount: cents(800_000),
+            status: EntryStatus::Settled,
+            ..catalog.entry(EntryGroup::Income)
+        }
+    }
+
+    async fn stored(scene: &Scene, catalog: &Catalog, data: EntryData) -> Uuid {
+        let entry = Entry::new(&catalog.book, data).unwrap();
+        let batch = EntryBatch::new(&scene.owner).create([entry.clone()]);
+        scene.entries.save(&batch).await.unwrap();
+        entry.id()
+    }
+
+    async fn asked(scene: &Scene, id: Uuid, seen: Option<Uuid>) -> Option<(Uuid, usize)> {
+        let request = ConfirmCommissionRequest {
+            similar_income_id: seen,
+            ..scene.confirmation(id, 1)
+        };
+        let answer = ConfirmCommissionUseCase::new(scene.desk.clone())
+            .handle(&scene.owner, request)
+            .await;
+        match answer.unwrap() {
+            ConfirmCommissionResponse::Confirmed(_) => None,
+            ConfirmCommissionResponse::SimilarIncome(found) => Some((found.id, found.count)),
         }
     }
 
@@ -244,9 +318,10 @@ mod tests {
         assert_eq!(field(refused).as_deref(), Some("accepts_difference"));
         assert!(scene.entries.entries().is_empty());
         let done = use_case.handle(&scene.owner, request(true)).await.unwrap();
-        assert_eq!(done.data.commission.record().amount, Some(cents(800_000)));
-        assert_eq!(done.data.commission.record().deal.fee, 800_000);
-        assert_eq!(done.data.totals.pending, 790_000);
+        let done = confirmed(done);
+        assert_eq!(done.commission.record().amount, Some(cents(800_000)));
+        assert_eq!(done.commission.record().deal.fee, 800_000);
+        assert_eq!(done.totals.pending, 790_000);
         assert_eq!(
             created(&scene),
             [
@@ -254,6 +329,120 @@ mod tests {
                 (date!(2027 - 03 - 05), 290_000)
             ]
         );
+    }
+
+    // The installment is of 31/10/2026.
+    #[tokio::test]
+    async fn an_income_like_an_installment_is_asked_about_until_the_nearest_was_seen() {
+        let scene = Scene::new();
+        let id = scene.close(&closed_deal(800_000)).await;
+        let far = income(&scene.catalog, date!(2026 - 12 - 30));
+        let far = stored(&scene, &scene.catalog, far).await;
+        assert_eq!(asked(&scene, id, None).await, Some((far, 1)));
+        assert_eq!(
+            asked(&scene, id, Some(Uuid::now_v7())).await,
+            Some((far, 1))
+        );
+        let near = EntryData {
+            status: EntryStatus::Pending,
+            ..income(&scene.catalog, date!(2026 - 09 - 02))
+        };
+        let near = stored(&scene, &scene.catalog, near).await;
+        assert_eq!(asked(&scene, id, Some(far)).await, Some((near, 2)));
+        assert_eq!(scene.entries.entries().len(), 2);
+        assert!(scene.commissions.events().is_empty());
+        assert_eq!(scene.commission(id).record().version, 1);
+
+        assert_eq!(asked(&scene, id, Some(near)).await, None);
+        assert_eq!(asked(&scene, id, None).await, None);
+        assert_eq!(scene.entries.entries().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn each_closing_of_a_deal_asks_again_and_takes_the_same_answer() {
+        let scene = Scene::new();
+        let similar = income(&scene.catalog, date!(2026 - 10 - 31));
+        let similar = stored(&scene, &scene.catalog, similar).await;
+        let deal = closed_deal(800_000);
+        let id = scene.close(&deal).await;
+        assert_eq!(asked(&scene, id, None).await, Some((similar, 1)));
+        scene.reopen(&deal).await.unwrap();
+        assert_eq!(status(scene.confirm(id, 1).await), 409);
+
+        for _ in 0..2 {
+            let deal = ClosedDeal {
+                closing_id: Uuid::now_v7(),
+                ..deal.clone()
+            };
+            let id = scene.close(&deal).await;
+            assert_eq!(asked(&scene, id, None).await, Some((similar, 1)));
+            assert_eq!(asked(&scene, id, Some(similar)).await, None);
+            assert_eq!(
+                scene.commission(id).record().status,
+                CommissionStatus::Confirmed
+            );
+            scene.reopen(&deal).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn what_cannot_be_the_commission_is_not_asked_about() {
+        let scene = Scene::new();
+        let base = || income(&scene.catalog, date!(2026 - 10 - 31));
+        let other_commission = EntryOrigin::Commission(Uuid::now_v7());
+        for data in [
+            income(&scene.catalog, date!(2026 - 12 - 31)),
+            income(&scene.catalog, date!(2026 - 08 - 31)),
+            EntryData {
+                amount: cents(799_999),
+                ..base()
+            },
+            EntryData {
+                status: EntryStatus::Cancelled,
+                ..base()
+            },
+            EntryData {
+                transfer_id: Some(Uuid::now_v7()),
+                ..base()
+            },
+            EntryData {
+                origin: other_commission,
+                ..base()
+            },
+            EntryData {
+                category_id: scene.catalog.category(EntryGroup::Expense),
+                ..base()
+            },
+        ] {
+            stored(&scene, &scene.catalog, data).await;
+        }
+        let of_another_book = income(&scene.personal, date!(2026 - 10 - 31));
+        stored(&scene, &scene.personal, of_another_book).await;
+        let id = scene.close(&closed_deal(800_000)).await;
+        assert_eq!(asked(&scene, id, None).await, None);
+    }
+
+    #[tokio::test]
+    async fn who_cannot_open_the_book_is_refused_before_any_question() {
+        let scene = Scene::new();
+        let use_case = ConfirmCommissionUseCase::new(scene.desk.clone());
+        let id = scene.close(&closed_deal(800_000)).await;
+        let similar = income(&scene.catalog, date!(2026 - 10 - 31));
+        stored(&scene, &scene.catalog, similar).await;
+        for visitor in scene.visitors() {
+            let answer = use_case
+                .handle(&visitor.actor, scene.confirmation(id, 1))
+                .await;
+            if visitor.confirms == 200 {
+                let answer = answer.unwrap();
+                assert!(matches!(
+                    answer,
+                    ConfirmCommissionResponse::SimilarIncome(_)
+                ));
+            } else {
+                assert_eq!(status(answer), visitor.confirms);
+            }
+        }
     }
 
     #[tokio::test]

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink, Info } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
@@ -18,14 +18,16 @@ import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { SupportContact } from "@/components/shared/support-contact";
+import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
+import { useTermsInForce } from "@/components/shared/use-terms-in-force";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
-import { legalVersion, marketingConsentText, marketingConsentVersion } from "@/lib/legal";
+import { legalVersions, marketingConsentText, marketingConsentVersion, versionText } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
-import { useCreateSignUp, useCurrentSignUp, useSignUpAccess, useTermsInForce } from "../api/use-sign-up";
+import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
 import { FreshOnReturn } from "./fresh-on-return";
 import { linkClass } from "./link-class";
 import { phoneSchema } from "./phone-schema";
@@ -149,28 +151,43 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
   });
   const { errors, isSubmitting } = formState;
   const password = useWatch({ control, name: "password" });
+  const inForce = legalVersions.find(({ number }) => number === terms.data);
+  const isUnknown = terms.data !== undefined && !inForce;
+  // A tick holds only for the version it was given to: another one may start with the page open. Given before the version was
+  // read, it holds only when the site has a single one: with more, nobody knows which text the person opened.
+  const [tickedOn, setTickedOn] = useState<string>();
+  const isTicked = useWatch({ control, name: "terms" });
+  const holdsFor = (version: string) => (tickedOn ? tickedOn === version : legalVersions.length === 1);
+  const isStale = Boolean(isTicked && inForce && !holdsFor(inForce.number));
+  const ofVersion = inForce ? `/${inForce.number}` : "";
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
   const retryTerms = async () => {
-    if ((await terms.refetch()).data === legalVersion.number) setFocus("terms");
+    const { data } = await terms.refetch();
+    if (data && legalVersions.some(({ number }) => number === data) && (!isTicked || holdsFor(data))) setFocus("terms");
     else termsProblem.current?.focus();
   };
 
   const submit = async (values: z.output<typeof schema>) => {
-    const inForce = terms.data ?? (await terms.refetch()).data;
-    if (inForce !== legalVersion.number) {
+    const version = terms.data ?? (await terms.refetch()).data;
+    if (!version || !holdsFor(version) || !legalVersions.some(({ number }) => number === version)) {
       termsProblem.current?.focus();
       return;
     }
+    setTickedOn(version);
     try {
       await mutateAsync({
         ...values,
-        terms_version: inForce,
+        terms_version: version,
         marketing_consent_version: marketingConsentVersion,
       });
     } catch (failure) {
       const detail = failure instanceof ApiError ? failure.detail : undefined;
       const refused = formFields.safeParse(detail?.field);
+      if (refused.data === "terms" && (await terms.refetch()).data !== version) {
+        termsProblem.current?.focus();
+        return;
+      }
       if (refused.success) setError(refused.data, { message: detail?.message }, { shouldFocus: true });
       return;
     }
@@ -231,19 +248,20 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
             render={({ field: { value, onChange, ...props } }) => (
               <CheckboxRow
                 {...props}
-                checked={value}
-                onCheckedChange={(checked) => onChange(checked === true)}
+                checked={value && !isStale}
+                onCheckedChange={(checked) => {
+                  onChange(checked === true);
+                  setTickedOn(terms.data);
+                }}
                 label="Li e aceito os Termos de uso e a Política de privacidade."
                 error={errors.terms?.message}
               />
             )}
           />
           <div className="flex flex-wrap items-center gap-x-4 pl-7 text-sm">
-            <LegalLink href="/termos" label="Termos de uso" />
-            <LegalLink href="/privacidade" label="Política de privacidade" />
-            <p className="text-muted-foreground">
-              Versão {legalVersion.number}, de {legalVersion.date}.
-            </p>
+            <LegalLink href={`/termos${ofVersion}`} label="Termos de uso" />
+            <LegalLink href={`/privacidade${ofVersion}`} label="Política de privacidade" />
+            {inForce && <p className="text-muted-foreground">{versionText(inForce)}</p>}
           </div>
           <div ref={termsProblem} tabIndex={-1}>
             {terms.data === undefined && terms.errorUpdateCount > 0 && (
@@ -260,7 +278,15 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
                 </Button>
               </FormAlert>
             )}
-            {terms.data !== undefined && terms.data !== legalVersion.number && (
+            {isStale && (
+              <FormAlert>
+                {tickedOn
+                  ? "Os termos mudaram. Leia de novo e aceite."
+                  : "Só agora foi possível conferir a versão dos termos. Leia esta versão e aceite."}{" "}
+                O que você digitou continua aqui.
+              </FormAlert>
+            )}
+            {isUnknown && (
               <FormAlert>
                 Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo.
               </FormAlert>

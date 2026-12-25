@@ -173,9 +173,13 @@ struct FollowUpPersonDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "whatsapp is null when the person may not write to this customer any more, and the answer does not say why"
+)]
 struct FollowUpContactDto {
     id: Uuid,
     name: String,
+    whatsapp: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     access: Option<PartyAccessDto>,
 }
@@ -210,6 +214,7 @@ impl From<FollowUpView> for FollowUpDto {
             contact: FollowUpContactDto {
                 id: data.contact_id,
                 name: record.contact_name,
+                whatsapp: record.contact_whatsapp,
                 access: view.has_full_access.map(Into::into),
             },
             deal: data.deal_id.map(|id| DealLinkDto {

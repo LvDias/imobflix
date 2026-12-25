@@ -33,7 +33,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   await test.step("the first customer comes from Início", async () => {
     const first = region(page, "Comece pelo primeiro cliente");
     await expect(nextSteps).toHaveCount(0);
-    await first.getByRole("link", { name: "Novo negócio" }).click();
+    await first.getByRole("link", { name: "Cadastrar cliente e negócio" }).click();
     const form = dialog("Novo negócio");
     await form.getByLabel("Nome", { exact: true }).fill(customer);
     await form.getByLabel("WhatsApp", { exact: true }).fill(newPhone());
@@ -58,8 +58,8 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
 
   await test.step("the record says that the owner is missing, and leads there", async () => {
     const missing = page.getByText("Para registrar uma locação, adicione antes um proprietário ao imóvel.");
-    // In the header and in Locação.
-    await expect(missing).toHaveCount(2);
+    // Only in the header: Locação does not repeat it.
+    await expect(missing).toHaveCount(1);
     await button(page, "Ir para Proprietários").first().click();
     await expect(heading(page, "Proprietários", 2)).toBeFocused();
     await button(page, "Adicionar proprietário").click();
@@ -96,7 +96,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   });
 
   await test.step("the control is turned on and the first month is received", async () => {
-    await section.getByRole("button", { name: "Controlar o mês a mês" }).click();
+    // It opens by itself after the rental.
     const control = dialog("Controlar o mês a mês");
     await control.getByLabel("Mês", { exact: true }).selectOption(number);
     await control.getByLabel("Ano", { exact: true }).selectOption(year);

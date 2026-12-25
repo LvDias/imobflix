@@ -4,7 +4,7 @@ Uses `phase-2-shared.md`. Criteria 26, 50 to 55.
 
 ## Follow-up, in every screen
 
-**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" and "Remover" follow, always visible, with the action in the accessible name.
+**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" and "Remover" follow, always visible, with the action in the accessible name. In "Para hoje", of Início, there is no "Remover": it cannot be undone, and it stays in the agenda, in the customer and in the deal.
 
 It is a button and not a checkbox, because it opens a step.
 
@@ -19,11 +19,15 @@ It is a button and not a checkbox, because it opens a step.
 | "Cliente" | `ContactSearch`; fixed when opened from a customer or a deal |
 | "Negócio (opcional)" | the open deals of that customer |
 
+A new one starts in "O que fazer?"; editing starts at the title, so a phone does not open the keyboard over what is there.
+
 A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo.".
 
-† A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same.
+† A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same. With the form in sight, both say "Não deu para confirmar se foi salvo. Toque de novo em Salvar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †: the same content repeats its code.
 
-**Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with customer, deal and person already filled. The item leaves the list: toast "Follow-up concluído.". Closing the second sheet does not undo the first.
+**Concluir** (`FormSheet`): "Como foi? (opcional)", radios for the kind of record ("Ligação", "Mensagem", "Visita", "Anotação", the last by default) shown once something is typed, and the checkbox "Criar o próximo follow-up". "Concluir" saves; ticked, the new follow-up sheet opens with the text, customer, deal and person already filled, and the text selected, so typing takes its place. The item leaves the list: toast "Follow-up concluído.", with "Abrir negócio" for 10 seconds when it has a deal, except in the page of that deal and when the next one opens. Closing the second sheet does not undo the first.
+
+**To write and to call** †, in "Para hoje" and in the agenda, right after "Concluir", which stays where it was: "WhatsApp" (read as "Escrever no WhatsApp: {nome} (abre em nova aba)") and "Ligar" ("Ligar: {nome}"). The conversation opens empty, because the text of the follow-up is a note of who made it. Neither completes the follow-up nor records a conversation: the system does not know if anybody answered. They show only when the API gives the number (`contact.whatsapp`): to who has full access, or access through the deal of this follow-up while the customer takes part in it; never of who was removed, anonymized or left with a broker. The screen looks only at the number, never at the access, and does not say why it is missing. Not in the record nor in the deal, which have the same buttons.
 
 **Remover:** `ConfirmDialog` "Remover este follow-up?". 404 (someone already completed or removed it): "Este follow-up já foi concluído ou removido." 409 (someone changed it or handed it over in the meantime): "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo." In both, in every action, the list reloads.
 
@@ -48,20 +52,23 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 Replaces the placeholder. `h1` "Início", with today's date as the description ("terça-feira, 22 de dezembro").
 
-**Blocks.** Each is a `Card` with `h2`, up to 5 items, and its own request, loading, empty and error. They share only the frame, `HomeBlock` (title, number, content, link), and a list with order and permission; a new module adds one entry. **Phase 3 adds "Cobranças a vencer" there, between 1 and 2.** One block failing never affects another.
+**Blocks.** Each is a `Card` with `h2`, up to 5 items, and its own request, loading, empty and error. They share only the frame, `HomeBlock` (title, number, content, link), and a list with order and permission; a new module adds one entry. **The order is by what cannot wait:** "Para hoje", "Aluguéis em atraso", "Repasses para fazer", "Cobranças a vencer", "Aniversários de hoje", "Negócios parados", and then what is of the next weeks: authorizations, rentals, price lists, and the deals of others in the properties of the reader. The same on the phone, on the computer and for who hears the page. One block failing never affects another.
 
 | Order | Block | Items | Link | Empty |
 |---|---|---|---|---|
-| 1 | "Para hoje" | the reader's late and today's follow-ups, late first, as `FollowUpItem` | "Ver agenda" → `/agenda` | "Tudo em dia. Nada para hoje." |
-| 2 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
-| 3 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
+| 1 | "Para hoje" | the reader's follow-ups: up to 5 of today, then up to 3 of the days before, the oldest first, as `FollowUpItem`. The number is of all of them | "Ver agenda" → `/agenda`, or "Ver agenda (mais 4)" † with how many are not there | "Tudo em dia. Nada para hoje.", or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
+| 2 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
+| 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
 
 - Follow-ups can be completed right here.
+- **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Atrasado". The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right.
+- **Nothing jumps.** A block that shows only when it has something may arrive late. Until its first answer, the blocks after it wait; a failure does not hold them.
+- **How many are not there.** The link to the whole list says it: "Ver imóveis (mais 4)" †.
 - **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar novamente", small, inside the card.
-- **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp ele já entra no quadro.", "Novo negócio" → `/negocios?novo=1`, which opens the form. Below, as lines with a link, only what is still missing:
-  - for who can create books and sees none: "Organize as contas da empresa e as pessoais" → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
+- **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp, você cadastra o cliente e abre o primeiro negócio dele." †, "Cadastrar cliente e negócio" † → `/negocios?novo=1`, which opens the form. Limit: the sheet is still called "Novo negócio", because other places open it too. Below, as lines with a link, only what is still missing:
+  - for who can create books and sees none: "Para receber as suas comissões e controlar o dinheiro" † → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
   - "Complete seu perfil quando puder" → `/configuracoes/perfil`, while there are items missing.
   **After the first customer,** below the blocks of the day, a card "Próximos passos" † with only what is still missing, and no card when nothing is. It shows when all the blocks of the day are there, so that they do not move it. The notices at the top, which show only when they have something, can still push the page down when they arrive. Limit: it cannot be dismissed; it goes when each step is done. The profile is not here: it has its own reminder.
   - with properties turned on, for who has `property:write`, until the first property or development of the account: "Imóvel para vender, para alugar ou já alugado" † → "Cadastrar imóvel" (`/imoveis?novo=1`) and, with developments turned on, "Lançamento de uma construtora, com plantas e preços" † → "Cadastrar empreendimento" (`/imoveis/empreendimentos?novo=1`);

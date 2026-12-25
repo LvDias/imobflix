@@ -37,6 +37,7 @@ pub struct OwnerContact {
     pub id: Uuid,
     pub name: String,
     pub whatsapp: String,
+    pub is_company: bool,
     pub is_removed: bool,
     /// In place of the id, which is never answered, for a customer that the actor does not see.
     pub reference: Option<Uuid>,

@@ -3,11 +3,11 @@ import { dropLeftBehind } from "@/components/shared/drop-left-behind";
 import { propertiesKey } from "./use-properties";
 
 // The feature of customers reads some of it too: the owners, the registry number, the files and the authorizations, in the
-// families ["customers", "property-…"], and the owners again in a deal, by the id of the property; and the properties of a
-// customer, by the id of the customer. The notices to a captor have the code and the title.
+// families ["customers", "property-…"], and the owners again in a deal, by the id of the property; and the properties and the
+// rentals of a customer, by the id of the customer. The notices to a captor have the code and the title.
 export const isOfProperties = ([feature, area]: QueryKey) =>
   feature === propertiesKey[0] ||
-  (feature === "customers" && /^(property-.*|linked-owners|contact-properties|owner-notices)$/.test(String(area)));
+  (feature === "customers" && /^(property-.*|linked-owners|contact-properties|contact-rentals|owner-notices)$/.test(String(area)));
 
 // What is in the families of customers is read again with them.
 export const readPropertiesAgain = (queryClient: QueryClient) =>

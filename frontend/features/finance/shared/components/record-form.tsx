@@ -7,13 +7,22 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { FormSheetFooter, useAfterSuccess, useLateDescription, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
+import {
+  FormSheetFooter,
+  isUnconfirmed,
+  useAfterSuccess,
+  useLateDescription,
+  useSheetPlace,
+  useSheetRefused,
+  useUnconfirmedText,
+} from "@/components/shared/form-sheet";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { onTextLossSaid } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
-import { changeNotRemoved, nothingRemoved, nothingSaved, recordGone } from "../messages";
+import { changeNotRemoved, nothingRemoved, nothingSaved, recordGone, saveUnanswered, saveUnconfirmed } from "../messages";
 import type { HeadingRef } from "./record-sheet";
 
 export type Removal<Removed = unknown> = {
@@ -25,6 +34,13 @@ export type Removal<Removed = unknown> = {
   done: string | ((removed: Removed) => string);
   run: () => Promise<Removed>;
 };
+
+// The API asked something before it saves, and the form shows the question: nothing was saved, and nothing failed. It has only
+// the text for who is not at the form any more, because an error stays in the memory and in the notices.
+export class QuestionAsked extends Error {}
+
+// Longer than a page takes to draw what it read and to say which text went away with it (useLostSheets).
+const pageHasSpoken = 200;
 
 export type FieldNames = Record<string, string>;
 
@@ -81,6 +97,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
 
   const placeOf = useSheetPlace();
   const describe = useLateDescription();
+  const mayBeSaved = useUnconfirmedText();
   const refused = useSheetRefused();
 
   // `sent`: the failure again, when what failed was saving what is typed.
@@ -89,18 +106,29 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     const gone = failure instanceof ApiError && failure.status === 404;
     const place = placeOf();
     if (place === "shown" || place === "hidden") refused(sent);
+    // Without an answer the lists are read too: whoever goes to check must see what was saved.
+    const unsure = sent instanceof Error && isUnconfirmed(sent);
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);
+    else if (late && unsure) toast.error(mayBeSaved);
     else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
-    if ((place === "shown" || place === "hidden") && (!(failure instanceof ApiError) || isStale(failure))) return;
+    const needsReading = unsure || (failure instanceof ApiError && !isStale(failure));
+    if ((place === "shown" || place === "hidden") && !needsReading) return;
+    let lossWasSaid = false;
+    const stop = onTextLossSaid(() => {
+      lossWasSaid = true;
+    });
     await reload();
+    if (unsure) await new Promise((resolve) => setTimeout(resolve, pageHasSpoken));
+    stop();
     if (gone) afterSuccess(onClose, onClose);
     // What was read again may have taken the form away.
     const placeNow = placeOf();
-    if (!gone && !late && placeNow !== "shown" && failure instanceof Error) {
-      toast.error(failureMessage(failure), { description: describe(placeNow) });
-    }
+    if (gone || late || placeNow === "shown" || !(failure instanceof Error)) return;
+    if (!unsure) toast.error(failureMessage(failure), { description: describe(placeNow) });
+    // Another try may have been sent during the reading, and says by itself what came of it.
+    else if (placeNow === "gone" && !lossWasSaid && !sending.current) toast.error(mayBeSaved);
   };
 
   const send = async (values: Output) => {
@@ -111,6 +139,14 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     try {
       saved = await save.mutateAsync(values);
     } catch (failure) {
+      if (failure instanceof QuestionAsked) {
+        sending.current = false;
+        save.reset();
+        const place = placeOf();
+        if (place === "shown" || place === "hidden") refused();
+        if (place !== "shown") toast.error(failure.message, { description: describe(place) });
+        return;
+      }
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
@@ -145,6 +181,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       {error && (
         <WriteFailure
           error={error}
+          unconfirmed={save.error ? (save.error instanceof ApiError ? saveUnconfirmed : saveUnanswered) : undefined}
           onReload={() => {
             void reload();
             onClose();
@@ -177,10 +214,18 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   );
 }
 
-export function WriteFailure({ error, onReload }: { error: Error; onReload: () => void }) {
+export function WriteFailure({
+  error,
+  unconfirmed,
+  onReload,
+}: {
+  error: Error;
+  unconfirmed?: string;
+  onReload: () => void;
+}) {
   // The toast already says that the record is gone, and the sheet closes.
   if (error instanceof ApiError && error.status === 404) return null;
-  if (!isConflict(error)) return <SaveFailure error={error} />;
+  if (!isConflict(error)) return <SaveFailure error={error} unconfirmed={unconfirmed} />;
   return (
     <div ref={focusOnMount} data-slot="save-failure" tabIndex={-1}>
       <FormAlert>

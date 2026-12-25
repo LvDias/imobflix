@@ -26,7 +26,7 @@ Party roles: `buyer` "Comprador", `co_buyer` "Outro comprador", `seller` "Vended
 | Date | "22/12/2026", in `<time>`; near dates in lists: "Hoje", "Amanhã", "Ontem" |
 | Date and time | "22/12/2026 14:05", `America/Sao_Paulo` |
 | Brazilian phone | "(62) 99999-0000" with no country code; others: "+351 912 345 678" |
-| Empty value | "Não informado", `text-muted-foreground`, never a dash alone |
+| Empty value | "Não informado", `text-muted-foreground`, never a dash alone. A whole section of the customer without data: `phase-2-contacts.md` |
 
 Names wrap; they are never cut in a page heading. In cards and tables they are cut after 2 lines, and the full text stays available to screen readers.
 
@@ -71,6 +71,7 @@ Shown when a new person looks like someone registered (C5), inside the form, bet
 - Below: "É outra pessoa: cadastrar mesmo assim" (`variant="outline"`).
 - It appears on the first submit, not while typing. Focus goes to the heading. Changing name, WhatsApp or e-mail removes the list, and the next submit checks again.
 - No match: the form saves at once, with no extra step.
+- After a lost answer of a new deal, a line under the heading says that the deal may have been created too (`phase-2-board.md`).
 - If the check fails, nothing is saved: form alert with the shared network text.
 
 ### Timeline
@@ -99,7 +100,7 @@ Shown when a new person looks like someone registered (C5), inside the form, bet
 
 - Loading, empty and error belong to each block; one failing block never takes the page down. Lists say when a filter hides everything: "Nada encontrado com estes filtros" + "Limpar filtros".
 - **404 of a record:** title "Não encontramos este cliente" / "Não encontramos este negócio", text "Ele pode ter sido removido ou unido a outro cadastro." for a customer and "Ele pode ter sido removido." for a deal, button back to the list.
-- **Refresh that fails** on the page of a customer or of a deal: what was read and what was typed stay, with "Não foi possível atualizar." and "Tentar novamente". Without network there is no button: "Sem conexão. Os dados são atualizados quando a internet voltar." (†, new text). With nothing kept, the same notice takes the place of the loading. A page left behind is kept for at most 1 hour.
+- **Refresh that fails** on the page of a customer or of a deal: what was read and what was typed stay, with "Não foi possível atualizar." and "Tentar novamente". Without network there is no button: the notice of `app-shell.md` says it, above the page, over the loading when nothing was kept. A page left behind is kept for at most 1 hour.
 - **Everything read of customers and deals, and the commissions,** leaves at once from the pages left behind when the person loses a permission or changes role in the same account, when a reading is forbidden, or when the account is gone from this tab. After a change of access, what is on the screen is read again, and so is what is of Imóveis and Financeiro. Known limit: if that reading fails without a refusal, the page on the screen keeps what it had, with "Não foi possível atualizar.".
 - **The page of a property** follows the same hour, only for the property, its owners, its rentals and the months of them, and so does **the page of a development**, for the development, its floor plans and its price lists. The registry number, the files, the authorizations, the photos and the images leave after 5 minutes, as before: a sheet of the authorizations, of the registry number or of a caption that was open closes when the person comes back, with "O que você digitou não foi salvo." if there was text. Everything read of properties leaves at once, also what is in pages left behind, when a reading is forbidden, or when the person loses a permission or changes role in the same account, or when the account is gone from this tab: "O que você digitou não foi salvo.", if there was text.
 - **Financeiro** follows the same hour: the books, the catalog, who may see a book, the starting categories and opening balances, and the list or the record that a sheet hangs from (entries, charges, debts, assets, budgets, reserve, card and invoice). The sheet comes back with its book and its period, whatever page was open meanwhile. A transfer, the commissions, an imported statement, the reports and the notices keep the time of before. Everything read of Financeiro leaves at once, also what is in pages left behind, when a reading is forbidden, or when the person loses a permission or changes role in the same account, or when the account is gone from this tab. A book that is not found, or that the new list does not bring, leaves by itself. "O que você digitou não foi salvo.", if there was text.

@@ -737,10 +737,87 @@ async fn with_the_rent_paid_to_the_landlord_only_the_fee_is_received(pool: PgPoo
         (&json!(0), &json!(12_500))
     );
     assert_eq!(shown["landlords"], json!([]));
+    let old = months.get(&format!("months/{}", month_in(-2))).await;
+    assert_eq!(
+        (&old["situation"], &old["late_tenants"]),
+        (&json!("late"), &Value::Null)
+    );
     let lines = months.get(&format!("months/{month}/changes")).await;
     assert_eq!(lines[0]["content"]["fee_kind"], "administration");
     assert_eq!(lines[1]["content"]["fee_kind"], "brokerage");
     assert_eq!(lines[1]["content"]["reason"], Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_a_late_month_paid_to_the_broker_says_how_to_write_to_the_tenant(pool: PgPool) {
+    const WHATSAPP: &str = "+5562900000001";
+    let months = Months::on(&pool).await;
+    let owners = &months.scene.api.owners;
+    let (account, lia) = (months.scene.owner.workspace_id(), months.scene.lia);
+    let caio = owners.add(account, "Caio Inquilino");
+    let add = "INSERT INTO properties.rental_parties (workspace_id, rental_id, contact_id, role) \
+               VALUES ($1, $2, $3, 'tenant')";
+    let add = sqlx::query(add).bind(account).bind(months.id).bind(caio);
+    add.execute(&pool).await.unwrap();
+    let late = format!("months/{}", month_in(-2));
+    let tenants = async || months.get(&late).await["late_tenants"].clone();
+    owners.make_company(lia);
+    let shown = |id: Uuid, kind: &str, name: &str| json!({ "contact_id": id, "contact_type": kind, "name": name, "whatsapp": WHATSAPP });
+    let both = json!([
+        shown(caio, "person", "Caio Inquilino"),
+        shown(lia, "company", "Lia Vizinha")
+    ]);
+    assert_eq!(tenants().await, both);
+
+    // In no other reading, and never in what is kept.
+    let read = async |uri: &str| months.scene.read(&months.scene.owner, uri).await;
+    for uri in [
+        format!("{}/months", months.uri),
+        format!("{}/{late}/changes", months.uri),
+        "/properties/rental-months?filter=late".into(),
+        "/properties/rental-months/summary".into(),
+        "/properties/rental-month-notices?kind=late".into(),
+        format!("{}/rentals", months.scene.flat),
+    ] {
+        let answer = read(&uri).await.to_string();
+        assert!(!answer.contains(WHATSAPP), "{uri} {answer}");
+    }
+    let half = json!({ "kind": "receipt", "amount_cents": 125_000 });
+    let paid = months.add(month_in(-2), 0, half).await;
+    assert_eq!(paid.1["data"]["late_tenants"], both, "{}", paid.1);
+    let kept: Vec<String> = sqlx::query_scalar("SELECT payload::text FROM kernel.outbox")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(!kept.is_empty() && !kept.iter().any(|one| one.contains(WHATSAPP)));
+
+    owners.remove(caio);
+    assert_eq!(
+        tenants().await,
+        json!([shown(lia, "company", "Lia Vizinha")])
+    );
+    owners.hide(lia);
+    assert_eq!(tenants().await, Value::Null);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_month_that_is_not_late_does_not_say_how_to_write_to_the_tenant(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let late = month_in(-2);
+    let tenants = async |month: RentalMonth| {
+        let shown = months.get(&format!("months/{month}")).await;
+        shown["late_tenants"].is_null()
+    };
+    assert!(!tenants(late).await);
+    let next = month_in(1);
+    let advance = json!({ "kind": "receipt", "amount_cents": 1 });
+    let early = months.add(next, 0, advance).await;
+    assert_eq!(early.1["data"]["situation"], "due", "{}", early.1);
+    assert!(tenants(next).await);
+    let whole = json!({ "kind": "receipt", "amount_cents": 250_000 });
+    let paid = months.add(late, 0, whole).await;
+    assert_eq!(paid.1["data"]["situation"], "paid", "{}", paid.1);
+    assert!(tenants(late).await);
 }
 
 #[sqlx::test(migrations = false)]
@@ -821,8 +898,9 @@ async fn the_page_the_sums_and_the_notices_show_the_whole_account(pool: PgPool) 
         sums["data"],
         json!({ "due_month": old, "last_due_month": month_in(1).to_string(),
             "to_receive_cents": 275_000, "late_cents": 300_000, "to_transfer_cents": 225_000,
-            "advanced_cents": 0, "excess_cents": 0,
-            "counts": { "all": 2, "late": 3, "to_transfer": 1 } })
+            "advanced_cents": 0, "excess_cents": 0, "fee_to_receive_cents": 0,
+            "counts": { "all": 2, "late": 3, "to_transfer": 1, "fee_to_receive": 0,
+                "to_check": 0 } })
     );
     let current = read("rental-months/summary").await;
     assert_eq!(current["data"]["due_month"], month_in(0).to_string());
@@ -862,8 +940,101 @@ async fn the_page_the_sums_and_the_notices_show_the_whole_account(pool: PgPool) 
     assert_eq!(sums["data"]["to_transfer_cents"], Value::Null);
     assert_eq!(
         sums["data"]["counts"],
-        json!({ "all": 1, "late": 2, "to_transfer": 0 })
+        json!({ "all": 1, "late": 2, "to_transfer": 0, "fee_to_receive": 0, "to_check": 0 })
     );
+}
+
+impl Months {
+    async fn account(&self, path: &str) -> Value {
+        let uri = format!("/properties/rental-months{path}");
+        self.scene.read(&self.scene.owner, &uri).await
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_fee_earned_and_not_received_has_a_filter_and_a_sum(pool: PgPool) {
+    let direct = json!({ "management": { "rent_receiver": "landlord", "fee_cents": 25_000,
+        "fee_percentage": null, "fee_base": null, "transfer_day": null } });
+    let months = Months::new(&pool, direct).await;
+    assert_eq!(months.set(1, -2, "current").await.0, 200);
+    let paid = month_in(-1);
+    let whole = json!({ "kind": "receipt", "amount_cents": 250_000 });
+    assert_eq!(months.add(paid, 0, whole).await.0, 200);
+
+    let found = months.account("?filter=fee_to_receive").await;
+    assert_eq!(found["meta"]["total"], 1);
+    assert_eq!(found["data"][0]["month"]["month"], paid.to_string());
+    assert_eq!(found["data"][0]["month"]["situation"], "paid");
+    let sums = months.account("/summary").await["data"].clone();
+    assert_eq!(sums["fee_to_receive_cents"], 25_000);
+    assert_eq!(sums["counts"]["fee_to_receive"], 1);
+    assert_eq!(sums["to_transfer_cents"], Value::Null);
+
+    let fee = json!({ "kind": "fee", "amount_cents": 25_000, "fee_kind": "administration" });
+    assert_eq!(months.add(paid, 1, fee).await.0, 200);
+    let found = months.account("?filter=fee_to_receive").await;
+    assert_eq!(found["data"], json!([]));
+    let sums = months.account("/summary").await["data"].clone();
+    assert_eq!(sums["fee_to_receive_cents"], 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_whole_month_of_a_rental_that_ended_waits_to_be_checked(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let (old, path) = (month_in(-2), format!("months/{}", month_in(-2)));
+    let little = json!({ "kind": "receipt", "amount_cents": 1_000 });
+    assert_eq!(months.add(old, 0, little).await.0, 200);
+    let count = async |name: &str| {
+        let sums = months.account("/summary").await;
+        sums["data"]["counts"][name].as_i64().unwrap()
+    };
+    assert_eq!(count("to_check").await, 0);
+
+    // On the first day of the month kept: the contract asks one day of it.
+    months
+        .run(
+            "UPDATE properties.rentals SET ended_on = (SELECT min(month) \
+             FROM properties.rental_months WHERE rental_id = $2) WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    let shown = months.get(&path).await;
+    let asked = shown["by_contract"]["total_cents"].as_i64().unwrap();
+    assert!((8_000..9_000).contains(&asked), "{asked}");
+    // Something is missing also by the contract: it is late, for that amount only.
+    assert_eq!(
+        (&shown["situation"], &shown["is_to_check"]),
+        (&json!("late"), &json!(true))
+    );
+    let sums = months.account("/summary").await["data"].clone();
+    assert_eq!(sums["late_cents"], asked - 1_000);
+    // The month says the same as the sum. What may still be recorded in it is another number.
+    assert_eq!(shown["late_cents"], sums["late_cents"]);
+    assert_eq!(shown["missing_cents"], 249_000);
+    assert_eq!(sums["counts"]["late"], 1);
+    let found = months.account("?filter=to_check").await;
+    assert_eq!(found["meta"]["total"], 1);
+    assert_eq!(found["data"][0]["month"]["month"], old.to_string());
+    let stranger = months.scene.api.person(Uuid::now_v7(), &WHOLE);
+    let uri = "/properties/rental-months?filter=to_check";
+    let theirs = months.scene.read(&stranger, uri).await;
+    assert_eq!(theirs["data"], json!([]));
+
+    // Paid up to what the contract asks: not late any more, and still to be checked.
+    let rest = json!({ "kind": "receipt", "amount_cents": asked - 1_000 });
+    let paid = months.add(old, 1, rest).await;
+    assert_eq!(paid.1["data"]["situation"], "due", "{}", paid.1);
+    assert_eq!(paid.1["data"]["days_late"], 0);
+    assert_eq!(paid.1["data"]["late_cents"], 0);
+    assert_eq!(paid.1["data"]["late_tenants"], Value::Null);
+    assert_eq!([count("late").await, count("to_check").await], [0, 1]);
+
+    let amounts = paid.1["data"]["by_contract"]["amounts"].clone();
+    let used = months
+        .send(("POST", &format!("{old}/contract-amounts")), 2, amounts)
+        .await;
+    assert_eq!(used.1["data"]["situation"], "paid", "{}", used.1);
+    assert_eq!(used.1["data"]["is_to_check"], false);
+    assert_eq!([count("late").await, count("to_check").await], [0, 0]);
 }
 
 /// 500 rentals, a fifth of them with the most months that a control may have, and 4 records in each of the

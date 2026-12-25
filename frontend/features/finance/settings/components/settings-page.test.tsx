@@ -163,7 +163,9 @@ describe("books", () => {
         return HttpResponse.json({ data: { id: "novo", name: "Empresa", kind: "business", version: 1 } });
       }),
     );
-    await sheet("Criar livro");
+    expect(await sheet("Criar livro")).toHaveAccessibleDescription(
+      "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.",
+    );
     const submit = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar livro" }));
     await submit();
     expect(await screen.findAllByText("Preencha este campo.")).toHaveLength(2);
@@ -174,7 +176,7 @@ describe("books", () => {
     await press("Ver as 2 categorias");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
     await submit();
-    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
     await submit();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/financeiro?livro=novo"));
     expect(bodies[0]).toMatchObject({ kind: "business", name: "Empresa", left_out_categories: ["Marketing"] });
@@ -194,6 +196,27 @@ describe("books", () => {
     expect(within(dialog).getByText("Não dá para mudar o tipo depois.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["back to the commissions, with the kind already chosen", undefined, "Empresa", "/financeiro/comissoes?livro=novo"],
+    ["to the book, when another kind is chosen", /^Pessoal \(PF\)/, "Pessoal", "/financeiro?livro=novo"],
+  ])("takes who came from the commissions %s", async (_, other, name, address) => {
+    open("?secao=livros&novo=comissoes");
+    const bodies: Schemas["RegisterBookBody"][] = [];
+    server.use(
+      http.post(base, async ({ request }) => {
+        bodies.push((await request.json()) as Schemas["RegisterBookBody"]);
+        return HttpResponse.json({ data: { id: "novo" } });
+      }),
+    );
+    const dialog = await sheet("Criar livro");
+    expect(within(dialog).getByRole("radio", { name: /^Empresa \(PJ\)/ })).toBeChecked();
+    if (other) await userEvent.click(within(dialog).getByRole("radio", { name: other }));
+    expect(within(dialog).getByLabelText("Nome do livro")).toHaveValue(name);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
+    await waitFor(() => expect(replace).toHaveBeenLastCalledWith(address));
+    expect(bodies).toMatchObject([{ kind: other ? "personal" : "business", name, left_out_categories: [] }]);
+  });
+
   it("asks for another book when the content changes after a lost answer", async () => {
     open("?secao=livros&novo=1");
     const bodies: Schemas["RegisterBookBody"][] = [];
@@ -210,7 +233,7 @@ describe("books", () => {
       await userEvent.click(within(dialog).getByRole("radio", { name: kind }));
       await submit();
       await waitFor(() => expect(bodies).toHaveLength(sentBefore + 1));
-      await within(dialog).findByText(/Verifique sua conexão/);
+      await within(dialog).findByText(/^Não deu para confirmar se foi salvo/);
     }
     expect(bodies[1].action_id).not.toBe(bodies[0].action_id);
     expect(bodies[2]).toEqual(bodies[0]);

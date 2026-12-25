@@ -9,8 +9,7 @@ use super::InMemoryEntryRepository;
 use crate::application::repositories::traits::{
     EntryRepository, OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
-use crate::enterprise::entities::{ImportedLine, StatementHistory, StatementImport};
-use crate::enterprise::value_objects::EntryStatus;
+use crate::enterprise::entities::{ImportedLine, StatementHistory, StatementImport, days_searched};
 
 pub struct InMemoryStatementImportRepository {
     entries: Arc<InMemoryEntryRepository>,
@@ -93,9 +92,6 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
     }
 
     async fn history(&self, statement: &StatementImport) -> Result<StatementHistory, UseCaseError> {
-        let Some((first_day, last_day)) = statement.period() else {
-            return Ok(StatementHistory::default());
-        };
         let entries: Vec<_> = self
             .entries
             .entries()
@@ -119,11 +115,13 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
                 .into_iter()
                 .filter(|entry| {
                     let data = entry.data();
-                    data.status != EntryStatus::Cancelled
-                        && data.account_id.is_none_or(|id| id == statement.account_id)
-                        && (first_day..=last_day).contains(&data.date)
+                    let period = days_searched(entry).and_then(|days| statement.period(days));
+                    data.account_id.is_none_or(|id| id == statement.account_id)
+                        && period.is_some_and(|(first, last)| (first..=last).contains(&data.date))
                 })
                 .collect(),
+            // The entries know the payment of their invoice, not its account.
+            invoices: Vec::new(),
         })
     }
 
@@ -138,10 +136,9 @@ impl StatementImportRepository for InMemoryStatementImportRepository {
         if self.history(statement).await? != *confirmation.known_history {
             return Err(UseCaseError::Conflict("statement import".into()));
         }
-        let ids = self
-            .entries
-            .create(confirmation.batch, confirmation.action)
-            .await?;
+        self.entries.save(confirmation.batch).await?;
+        let ids = confirmation.batch.saved_ids();
+        self.entries.record_action(confirmation.action, ids.clone());
         let mut statements = self.statements.lock().unwrap();
         statements.retain(|stored| stored.id != statement.id);
         let imported = confirmation.imported.iter().cloned();

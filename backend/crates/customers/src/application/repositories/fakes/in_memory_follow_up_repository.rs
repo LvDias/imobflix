@@ -23,6 +23,7 @@ fn record(follow_up: FollowUp) -> FollowUpRecord {
     FollowUpRecord {
         follow_up,
         contact_name: "Ana Inventada".into(),
+        contact_whatsapp: None,
         property_title: None,
         contact_members: Vec::new(),
         contact_has_left: false,

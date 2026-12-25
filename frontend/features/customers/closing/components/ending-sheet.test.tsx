@@ -287,6 +287,7 @@ describe("closing", () => {
     deal = { ...ready, missing: { deal: ["fee"], contacts: [lacks("document", "rg")] } };
     open("close");
     await screen.findByLabelText("CPF");
+    expect(screen.getByText("Ainda não tem tudo? Volte quando tiver: o negócio continua aberto.")).toBeVisible();
     await confirm();
     expect(await screen.findByText("Faltam 3 itens para fechar.")).toBeInTheDocument();
     expect(screen.getByLabelText("Honorários em reais")).toHaveFocus();

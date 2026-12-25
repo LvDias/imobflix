@@ -25,16 +25,18 @@ const row: Schemas["AccountRentalMonthDto"] = {
     due_on: "2027-02-10",
     days_late: 12,
     missing_cents: 250_000,
+    late_cents: 250_000,
     excess_cents: 0,
     to_transfer_cents: 0,
     transfer_on: null,
     advanced_cents: 0,
     fee_to_receive_cents: 0,
+    is_to_check: false,
   },
 };
 const toTransfer = (transfer_on: string) => ({
   ...row,
-  month: { ...row.month, situation: "paid" as const, missing_cents: 0, to_transfer_cents: 225_000, transfer_on },
+  month: { ...row.month, situation: "paid" as const, missing_cents: 0, late_cents: 0, to_transfer_cents: 225_000, transfer_on },
 });
 const summary: Schemas["AccountRentalMonthSummaryDto"] = {
   due_month: "2027-02",
@@ -44,7 +46,8 @@ const summary: Schemas["AccountRentalMonthSummaryDto"] = {
   to_transfer_cents: 225_000,
   advanced_cents: 0,
   excess_cents: 0,
-  counts: { all: 8, late: 2, to_transfer: 3 },
+  fee_to_receive_cents: 25_000,
+  counts: { all: 8, late: 2, to_transfer: 3, fee_to_receive: 1, to_check: 4 },
 };
 const documents = ["customer:read", "customer:document", "property:read"];
 
@@ -108,13 +111,23 @@ describe("the rents of a month", () => {
     await waitFor(() => expect(asked.at(-1)).toMatchObject({ filter: "late", page: "1" }));
   });
 
+  it.each([
+    ["taxa", "fee_to_receive", /^Taxa a receber \(1\)/],
+    ["conferir", "to_check", /^A conferir \(4\)/],
+  ])("opens %s of the address, of every month", async (shown, filter, name) => {
+    open(`?mostrar=${shown}`);
+    await waitFor(() => expect(asked[0]).toMatchObject({ filter }));
+    expect(await screen.findByRole("radio", { name })).toBeChecked();
+    expect(screen.getByText("Taxa a receber", { selector: "dt" }).nextElementSibling).toHaveTextContent("R$ 250,00");
+  });
+
   it("says how to turn the control on when nothing is due", async () => {
     rows = [];
     total = 0;
     open();
     expect(await screen.findByText("Nenhum aluguel vence em fevereiro de 2027.")).toBeInTheDocument();
     // Also for who has no rental yet, or said that nobody manages it.
-    expect(screen.getByText(/Se respondeu Não, mude em Corrigir\./)).toBeInTheDocument();
+    expect(screen.getByText(/Se respondeu Não, mude em Mais ações, Corrigir\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis?situacao=todas");
   });
 
@@ -150,7 +163,8 @@ describe("on Início", () => {
     total = 7;
     show(kind);
     const block = await screen.findByRole("region", { name: title });
-    expect(within(block).getByText(text)).toBeInTheDocument();
+    expect(within(block).getByRole("listitem")).toHaveTextContent(`${notice.code} · ${text}`);
+    expect(within(block).getByRole("link", { name: /^Ver .* \(mais 6\)$/ })).toBeInTheDocument();
     expect(block).not.toHaveTextContent("R$");
     expect(asked).toEqual([{ kind, per_page: "5" }]);
   });

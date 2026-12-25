@@ -27,6 +27,7 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 List grouped by person, then by deal: "Ana Souza: CPF, RG, endereço", "Negócio: valor de venda, título do imóvel". Each item is a link or button to the field that solves it. Honorários appear only with `deal:close`.
 
 - Before Documentação: collapsed, "Faltam 5 itens para fechar" (`aria-expanded`). From Documentação on, or always if that stage was removed: open, with a `warning` left border and the icon `ListTodo`.
+- Before Documentação, above the button and always in sight, while data of who buys is missing: "Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra. Peça quando a proposta for aceita." †. Only what is missing is named; "CPF ou CNPJ" † when somebody without a document may be a company. Not for a participant whose data the reader may not know.
 - Complete: `CircleCheck` "Tudo pronto para fechar.". Closed or lost deal: not rendered.
 - To someone without `customer:document`, CPF and RG are listed with "Peça a quem tem acesso aos documentos.", with no link.
 
@@ -48,7 +49,8 @@ For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first c
 ### Participantes
 
 - `<ul>`: name (link to the record), role, WhatsApp, and what is missing: "Falta: CPF, endereço". The main customer has the `Badge` "Principal".
-- "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked.
+- Under each number, "Escrever no WhatsApp" (new tab) and "Ligar" †, with the name of the person in the accessible name, also in a closed deal. Not for who left with a broker, was erased, or whose number the reader does not see.
+- "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked. When the registration of the new customer fails, the next "Salvar" looks for a repeated one again, also after "cadastrar mesmo assim"; after a lost answer, with the sentence of "Novo cliente" (`phase-2-contacts.md`).
 - Each row: "Alterar papel" and "Remover do negócio" (`ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †). The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
 - When the main customer changes, polite: "{nome} agora é o cliente principal.".
 - 20 in the same role: "Este papel já tem o máximo de pessoas.".
@@ -72,7 +74,7 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 
 ### Comentários e histórico
 
-- "Escreva um comentário" (textarea) + "Comentar", always visible at the top. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
+- "Escreva um comentário" (textarea) + "Comentar", always visible at the top. After a lost answer: "Não deu para confirmar se foi salvo. Toque de novo em Comentar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
 - Below, the `Timeline`, with radios "Tudo" (default), "Comentários e contatos", "Mudanças".
 
 ### Arquivos (only with `customer:document`)

@@ -14,6 +14,9 @@ import { DealsPage, type EndingRequest } from "./deals-page";
 import { findSpot, moveCard } from "./moves";
 import { column, deal } from "./test-support";
 
+const push = vi.fn();
+vi.mock("next/navigation", async (original) => ({ ...(await original()), useRouter: () => ({ push }) }));
+
 const labelId = "0193e0a0-0000-7000-8000-0000000000e1";
 let columns: Column[];
 let placed: Record<string, unknown>[];
@@ -424,7 +427,177 @@ describe("DealsPage", () => {
     const sheet = await screen.findByRole("dialog", { name: "Novo negócio" });
     await within(sheet).findByText("Bia Inventada");
     await userEvent.click(within(sheet).getByRole("radio", { name: "Vender" }));
-    await expectFailureAfterDiscarding(sheet, { title: "Novo negócio", release });
+    const unconfirmed = "O envio de “Novo negócio” pode ter sido salvo. Confira em Negócios antes de repetir.";
+    await expectFailureAfterDiscarding(sheet, { title: "Novo negócio", release, unconfirmed });
+  });
+
+  it("says that a new deal may have been created after a lost answer, and reads the board again", async () => {
+    server.use(
+      http.get("*/api/contacts/:id", ({ params }) => HttpResponse.json({ data: { id: params.id, name: "Bia Inventada" } })),
+      http.post("*/api/deals", () => HttpResponse.error()),
+    );
+    open("?novo=1&cliente=0193e0a0-0000-7000-8000-0000000000b1");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    await sheet.findByText("Bia Inventada");
+    await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
+    const before = asked.length;
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o negócio foi criado\. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes\.$/,
+    );
+    await waitFor(() => expect(asked.length).toBeGreaterThan(before));
+
+    // Nothing asks about a customer who was already registered.
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    expect(save).not.toHaveAccessibleDescription();
+    await userEvent.type(sheet.getByLabelText(/^Valor/), "1");
+    expect(save).toHaveAccessibleDescription(
+      "O negócio de antes pode já ter sido criado. Confira em Negócios antes de salvar este.",
+    );
+    await userEvent.clear(sheet.getByLabelText(/^Valor/));
+    expect(save).not.toHaveAccessibleDescription();
+  });
+
+  describe("a new deal sent again", () => {
+    type Sent = { action_id: string; name?: string; contact_id?: string };
+    let sent: Sent[];
+    let searches: number;
+    let refusals: (() => Response)[];
+    const lost = () => HttpResponse.error();
+    const bia = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] };
+
+    beforeEach(() => {
+      sent = [];
+      searches = 0;
+      server.use(
+        http.post("*/api/contacts/matches", () => {
+          searches += 1;
+          // The first try registered her.
+          return HttpResponse.json({ data: searches === 1 ? [] : [bia] });
+        }),
+        http.get("*/api/contacts", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 5, total: 0 } })),
+        http.post("*/api/deals", async ({ request }) => {
+          sent.push((await request.json()) as Sent);
+          const refuse = refusals.shift();
+          return refuse?.() ?? HttpResponse.json({ data: { id: "n", version: 1, stage_id: "visita" } }, { status: 201 });
+        }),
+      );
+    });
+
+    async function quick() {
+      open();
+      const region = within(await stageRegion("Visita"));
+      await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+      await fill(region.getByLabelText("Nome"), "Bia Inventada");
+      await fill(region.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.keyboard("{Enter}");
+      return region;
+    }
+
+    it("goes as it was after a lost answer, without asking about the person, and the next one has another code", async () => {
+      refusals = [() => error({ status: 500, code: "internal", message: "x" }), lost];
+      const region = await quick();
+      expect(await region.findByRole("alert")).toHaveTextContent(
+        /^Não deu para confirmar se o negócio foi criado\. Toque de novo em Adicionar, sem mudar nada: ele não será criado duas vezes\.$/,
+      );
+      await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+      await waitFor(() => expect(sent).toHaveLength(2));
+      await region.findByText(/Verifique sua conexão/);
+      await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+      expect(await region.findByText("Negócio de Bia Inventada criado em Visita.")).toBeInTheDocument();
+      expect(searches).toBe(1);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(sent[2]).toEqual(sent[0]);
+
+      await fill(region.getByLabelText("Nome"), "Bia Inventada");
+      await fill(region.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.keyboard("{Enter}");
+      await userEvent.click(await region.findByRole("button", { name: "É outra pessoa: cadastrar mesmo assim" }));
+      await waitFor(() => expect(sent).toHaveLength(4));
+      expect(sent[3]).toEqual({ ...sent[0], action_id: expect.any(String) });
+      expect(sent[3]!.action_id).not.toBe(sent[0]!.action_id);
+    });
+
+    it("is another one once something changed, and asks about the person again", async () => {
+      refusals = [lost];
+      const region = await quick();
+      await region.findByRole("alert");
+      await userEvent.type(region.getByLabelText("Nome"), " Souza{Enter}");
+      await userEvent.click(await region.findByRole("button", { name: "Usar este cadastro: Bia Inventada" }));
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent[1]).toMatchObject({ contact_id: "bia" });
+      expect(sent[1]!.action_id).not.toBe(sent[0]!.action_id);
+    });
+
+    it("is still the same one when what was changed was refused and is typed back", async () => {
+      server.use(http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })));
+      refusals = [lost, () => error({ status: 422, code: "validation", message: "Recusado." })];
+      const region = await quick();
+      await region.findByRole("alert");
+      const name = region.getByLabelText("Nome");
+      const add = region.getByRole("button", { name: "Adicionar" });
+      expect(add).not.toHaveAccessibleDescription();
+      await userEvent.type(name, "s");
+      const earlier = "O negócio de antes pode já ter sido criado. Confira em Negócios antes de adicionar este.";
+      expect(region.getByText(earlier)).toHaveRole("status");
+      expect(add).toHaveAccessibleDescription(earlier);
+      await userEvent.type(name, "{Enter}");
+      await region.findByText("Recusado.");
+      expect(add).toHaveAccessibleDescription(earlier);
+      await userEvent.type(name, "{Backspace}");
+      expect(add).not.toHaveAccessibleDescription();
+      expect(region.queryByText(earlier)).not.toBeInTheDocument();
+      await userEvent.type(name, "{Enter}");
+      await waitFor(() => expect(sent).toHaveLength(3));
+      expect(sent[1]!.action_id).not.toBe(sent[0]!.action_id);
+      expect(sent[2]).toEqual(sent[0]);
+    });
+
+    it("repeats the person chosen in the list, and not what was typed", async () => {
+      searches = 1;
+      refusals = [lost];
+      const region = await quick();
+      await userEvent.click(await region.findByRole("button", { name: "Usar este cadastro: Bia Inventada" }));
+      await region.findByRole("alert");
+      await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+      await waitFor(() => expect(sent).toHaveLength(2));
+      expect(sent[0]).toMatchObject({ contact_id: "bia" });
+      expect(sent[1]).toEqual(sent[0]);
+    });
+
+    it("takes a new code after the deal of the first one was removed", async () => {
+      refusals = [lost, () => error({ status: 404, code: "not_found", message: "x" })];
+      const region = await quick();
+      await region.findByText(/Verifique sua conexão/);
+      await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+      await waitFor(() => expect(region.queryByText(/Verifique sua conexão/)).not.toBeInTheDocument());
+      await region.findByRole("alert");
+      await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+      await userEvent.click(await region.findByRole("button", { name: "Usar este cadastro: Bia Inventada" }));
+      await waitFor(() => expect(sent).toHaveLength(3));
+      expect(sent[1]!.action_id).toBe(sent[0]!.action_id);
+      expect(sent[2]!.action_id).not.toBe(sent[0]!.action_id);
+    });
+
+    it("does the same in the sheet, which shows why the API refused it", async () => {
+      const message = "Este envio já criou um negócio com outros dados. Confira os negócios antes de repetir.";
+      refusals = [lost, () => error({ status: 409, code: "refused", message })];
+      open();
+      await stageRegion("Visita");
+      await userEvent.click(button("Novo negócio"));
+      const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+      await userEvent.type(await sheet.findByRole("searchbox"), "Bia");
+      await userEvent.click(await sheet.findByRole("button", { name: /Cadastrar novo cliente/ }));
+      await fill(sheet.getByLabelText("Nome"), " Inventada");
+      await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      await sheet.findByRole("alert");
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      expect(await sheet.findByText(message)).toBeInTheDocument();
+      expect(searches).toBe(1);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(sheet.getByLabelText("Nome")).toHaveValue("Bia Inventada");
+    });
   });
 
   it("hands closing, losing and reopening to who mounts them", async () => {
@@ -463,7 +636,7 @@ describe("DealsPage", () => {
     await fill(region.getByLabelText("WhatsApp"), "62999990000");
     await userEvent.keyboard("{Enter}");
     expect(await region.findByText("Negócio de Bia Inventada criado em Visita.")).toBeInTheDocument();
-    expect(body).toEqual({ name: "Bia Inventada", whatsapp: "+5562999990000", stage_id: "visita", intent: "buy" });
+    expect(body).toEqual({ name: "Bia Inventada", whatsapp: "+5562999990000", stage_id: "visita", intent: "buy", action_id: expect.any(String) });
     await waitFor(() => expect(region.getByLabelText("Nome")).toHaveFocus());
     expect(region.getByLabelText("Nome")).toHaveValue("");
     expect(region.getByLabelText("WhatsApp")).toHaveValue("");
@@ -483,6 +656,66 @@ describe("DealsPage", () => {
     await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
     await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(region.getByRole("button", { name: "Adicionar negócio em Visita" })).toHaveFocus());
+  });
+
+  it.each([
+    ["may have been created, after a lost answer", () => HttpResponse.error(), "O envio de “Adicionar negócio” pode ter sido salvo. Confira em Negócios antes de repetir."],
+    ["was refused", () => error({ status: 409, code: "refused", message: "Esta etapa não recebe negócios." }), "Esta etapa não recebe negócios."],
+  ])("says that the quick creation left during the sending %s", async (_, answer, text) => {
+    const { held, release } = heldRequest();
+    const sent = vi.fn();
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/deals", async () => {
+        sent();
+        await held;
+        return answer();
+      }),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(region.queryByLabelText("Nome")).not.toBeInTheDocument());
+    release();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("creates nothing when the quick creation was left during the search for the person", async () => {
+    const { held, release } = heldRequest();
+    const searched = vi.fn();
+    const answered = vi.fn();
+    const sent = vi.fn();
+    server.use(
+      http.post("*/api/contacts/matches", async () => {
+        searched();
+        await held;
+        answered();
+        return HttpResponse.json({ data: [] });
+      }),
+      http.post("*/api/deals", () => {
+        sent();
+        return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "visita" } }, { status: 201 });
+      }),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(searched).toHaveBeenCalledOnce());
+    await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    release();
+    await waitFor(() => expect(answered).toHaveBeenCalledOnce());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it("in an agency, asks who brought the customer each time one is registered", async () => {
@@ -514,7 +747,7 @@ describe("DealsPage", () => {
     await register();
     await userEvent.click(await region.findByRole("button", { name: /Usar este cadastro/ }));
     await waitFor(() => expect(bodies).toHaveLength(2));
-    expect(bodies[1]).toEqual({ contact_id: "bia", stage_id: "visita", intent: "buy" });
+    expect(bodies[1]).toEqual({ contact_id: "bia", stage_id: "visita", intent: "buy", action_id: expect.any(String) });
     await userEvent.keyboard("{Escape}");
 
     matches = [];
@@ -581,7 +814,7 @@ describe("DealsPage", () => {
     await userEvent.keyboard("{Enter}");
     await userEvent.click(await screen.findByRole("button", { name: /Usar este cadastro/ }));
     expect(await screen.findByText("Negócio criado. Os filtros atuais escondem este cartão.")).toBeInTheDocument();
-    expect(body).toEqual({ contact_id: "bia", stage_id: "novo", intent: "buy" });
+    expect(body).toEqual({ contact_id: "bia", stage_id: "novo", intent: "buy", action_id: expect.any(String) });
   });
 
   it("registers the whole deal from the header, with the customer of the address", async () => {
@@ -601,7 +834,9 @@ describe("DealsPage", () => {
     await userEvent.type(sheet.getByLabelText("Valor em reais (opcional)"), "350.000");
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
-    expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000 });
+    await userEvent.click(screen.getByRole("button", { name: "Abrir negócio" }));
+    expect(push).toHaveBeenCalledWith("/negocios/n");
+    expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000, action_id: expect.any(String) });
   });
 
   it("keeps the filters in the address and never a document", async () => {
@@ -699,6 +934,20 @@ describe("DealsPage", () => {
     server.use(http.get("*/api/deals/board", () => error({ status: 422, code: "x", message: "x" })));
     open();
     expect(await screen.findByText("Não foi possível carregar seus negócios.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["who may close", ["customer:read", "customer:write", "deal:close"], true],
+    ["nobody else", ["customer:read", "customer:write"], false],
+  ])("says in an empty Fechado what closing asks for, to %s", async (_, permissions, says) => {
+    const text = "Para fechar um negócio, você vai precisar do CPF ou CNPJ, do RG e do endereço de quem compra.";
+    const withCard = open();
+    expect(within(await stageRegion("Fechado")).queryByText(text)).not.toBeInTheDocument();
+    withCard.unmount();
+    columns = columns.map((item) => ({ ...item, deals: [], total: 0 }));
+    open("", { permissions });
+    expect(await within(await stageRegion("Fechado")).findByText("Nenhum negócio nesta etapa.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryAllByText(text)).toHaveLength(says ? 1 : 0));
   });
 
   it("invites to the first deal, and says when the filters find nothing", async () => {

@@ -10,6 +10,7 @@ import { useOwnAddress } from "@/components/shared/use-own-address";
 import { Button } from "@/components/ui/button";
 import { booksKey, useBooks, type Book } from "../../shared/api/use-books";
 import { bookKinds } from "../../shared/components/book-picker";
+import { whatIsBook } from "../../shared/components/book-states";
 import { focusHeadingIfLost, RecordSheet, type HeadingRef } from "../../shared/components/record-sheet";
 import { ManageBookForm } from "./manage-book-form";
 import { NewBookForm } from "./new-book-form";
@@ -32,6 +33,8 @@ export function BooksSection({
 }) {
   const [asksNew, setCreating] = useQueryState("novo", parseAsString);
   const creating = useOwnAddress(asksNew);
+  // Who comes from the commissions, which only enter a book of this kind, goes back to them.
+  const forCommissions = creating === "comissoes";
   const client = useQueryClient();
   const closeNew = () => void setCreating(null);
   const { livro, setAddress } = useFinanceAddress();
@@ -49,18 +52,19 @@ export function BooksSection({
         <FormSheet
           trigger={<NewButton>Criar livro</NewButton>}
           title="Criar livro"
-          open={creating === "1"}
+          description={whatIsBook}
+          open={creating === "1" || forCommissions}
           onOpenChange={(open) => void setCreating(open ? "1" : null)}
           onCloseAutoFocus={() => focusHeadingIfLost(headingRef)}
         >
-          <NewBookForm headingRef={headingRef} onClose={closeNew} />
+          <NewBookForm forCommissions={forCommissions} headingRef={headingRef} onClose={closeNew} />
         </FormSheet>
       )}
       {books.length === 0 && (
         <EmptyState
           icon={Wallet}
           title="Comece criando um livro"
-          description="Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um."
+          description={whatIsBook}
         />
       )}
       {books.length > 0 && (

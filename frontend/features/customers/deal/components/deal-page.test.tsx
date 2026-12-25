@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { QueryClient } from "@tanstack/react-query";
+import { onlineManager, type QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
@@ -16,9 +16,11 @@ import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { EndingRequest } from "./deal-actions";
 import { DealPage } from "./deal-page";
+import { askBefore } from "./missing";
 import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./test-support";
 
 type Schemas = components["schemas"];
+type Contacts = Schemas["MissingToCloseDto"]["contacts"];
 
 const { replace, push } = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 const replaceDocument = vi.hoisted(() => vi.fn());
@@ -188,6 +190,21 @@ describe("a possible duplicate", () => {
     const { name } = deal.parties.find(({ is_main }) => !is_main)!;
     await userEvent.click(within(parties).getByRole("button", { name: `Remover do negócio : ${name}` }));
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(text);
+  });
+
+  it.each([
+    ["is open", null, {}, 2],
+    ["is closed", "2026-12-20", {}, 2],
+    ["has somebody who left", "2026-12-20", { left_on: "2026-12-21" }, 0],
+    ["has somebody whose data was erased", null, { name: "Pessoa removida" }, 0],
+    ["has somebody without a number to read", null, { whatsapp: null }, 0],
+  ])("offers to write and to call only who can be reached, when the deal %s", async (_, closed_on, change, links) => {
+    deal = { ...deal, closed_on, parties: deal.parties.map((party) => (party.is_main ? { ...party, ...change } : party)) };
+    show(owner);
+    const [row] = within(await section("Participantes")).getAllByRole("listitem");
+    const reach = within(row).queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / });
+    expect(reach).toHaveLength(links);
+    for (const link of reach) expect(link).toHaveAccessibleName(expect.stringContaining(bia.name));
   });
 
   it("tells the others whom to ask, and takes the mark away", async () => {
@@ -617,7 +634,7 @@ describe("what is missing", () => {
     const parties = await section("Participantes");
     expect(parties).toHaveTextContent(text);
     expect(within(parties).getByRole("link", { name: caio.name })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: new RegExp(bia.name) })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: bia.name })).not.toBeInTheDocument();
     for (const block of [missing, parties]) expect(block).not.toHaveTextContent(/CPF|CNPJ|RG/);
   });
 
@@ -680,11 +697,34 @@ describe("what is missing", () => {
     expect(await screen.findByLabelText("Honorários em reais")).toHaveFocus();
   });
 
+  it("says before Documentação what to ask of who buys, without a click", async () => {
+    open();
+    expect(await screen.findByText(
+      "Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra. Peça quando a proposta for aceita.",
+    )).toBeVisible();
+  });
+
+  it.each<[string, Contacts, string | undefined]>([
+    ["only what is missing", [{ ...bia, fields: ["address"] }], "do endereço de quem"],
+    ["who may be a company", [{ ...bia, fields: ["document", "address"] }], "do CPF ou CNPJ e do endereço de quem"],
+    [
+      "a person and who may be a company",
+      [{ ...bia, fields: ["document", "rg"] }, { ...caio, fields: ["document"] }],
+      "do CPF ou CNPJ e do RG de quem",
+    ],
+    ["nothing to who may not know what", [{ ...bia, fields: ["restricted"] }], undefined],
+    ["nothing when the people are complete", [], undefined],
+  ])("asks before for %s", (_, contacts, text) => {
+    if (text) expect(askBefore(contacts)).toContain(`precisar ${text} compra`);
+    else expect(askBefore(contacts)).toBeUndefined();
+  });
+
   it("is open from Documentação on, or when that stage was removed", async () => {
     deal = { ...openDeal, stage_id: "documentacao" };
     const { unmount } = open();
     const link = { name: `CPF de ${bia.name}` };
     expect(await screen.findByRole("link", link)).toBeVisible();
+    expect(screen.queryByText(/você vai precisar/)).not.toBeInTheDocument();
     unmount();
     deal = { ...openDeal, stage_id: "novo" };
     server.use(
@@ -955,6 +995,54 @@ describe("parties", () => {
       ],
     });
     await waitFor(() => expect(document.getElementById(`participante-${dora.contact_id}`)).toHaveFocus());
+  });
+
+  it("asks again who the new customer is after a lost answer, instead of registering twice", async () => {
+    let registered = 0;
+    server.use(
+      http.post("*/api/contacts/matches", () =>
+        HttpResponse.json({ data: [{ id: dora.contact_id, name: dora.name, whatsapp: "+5562999990001", reasons: ["name"] }] }),
+      ),
+      http.post("*/api/contacts", () => {
+        registered++;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await add();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await save(dialog);
+    await userEvent.click(await within(dialog).findByRole("button", { name: /cadastrar mesmo assim/ }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se o cliente foi cadastrado\. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes\.$/,
+    );
+    expect(within(dialog).queryByRole("button", { name: /^Usar este cadastro/ })).not.toBeInTheDocument();
+    await save(dialog);
+    expect(await within(dialog).findByRole("button", { name: /^Usar este cadastro/ })).toBeInTheDocument();
+    expect(registered).toBe(1);
+  });
+
+  it("says where to check when the sheet was discarded before the lost answer", async () => {
+    const { held, release } = heldRequest();
+    server.use(
+      http.post("*/api/contacts/matches", () => list([])),
+      http.post("*/api/contacts", () => held.then(() => HttpResponse.error())),
+    );
+    open();
+    const dialog = await add();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cadastrar novo cliente" }));
+    await userEvent.type(within(dialog).getByLabelText("Nome"), dora.name);
+    await userEvent.type(within(dialog).getByLabelText("WhatsApp"), "62999990001");
+    await save(dialog);
+    await within(dialog).findByRole("button", { name: "Salvando…" });
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    release();
+    expect(
+      await screen.findByText("O envio de “Novo cliente” pode ter sido salvo. Confira em Clientes antes de repetir."),
+    ).toBeInTheDocument();
   });
 
   it("keeps the person typed for a new participant after a look at the search", async () => {
@@ -1384,7 +1472,9 @@ describe("comments and history", () => {
     const field = await screen.findByLabelText("Escreva um comentário");
     await userEvent.type(field, "Cliente gostou.");
     await press("Comentar");
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se foi salvo\. Verifique sua conexão e toque de novo em Comentar, sem mudar nada: não vai repetir\.$/,
+    );
     await press("Comentar");
     await waitFor(() => expect(field).toHaveValue(""));
     await userEvent.type(field, "Cliente gostou.");
@@ -1808,4 +1898,12 @@ describe("a record the API does not give any more", () => {
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
     expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
   });
+});
+
+it("shows that it is loading while the first reading waits for the network", async () => {
+  onTestFinished(() => onlineManager.setOnline(true));
+  onlineManager.setOnline(false);
+  open();
+  expect(await screen.findByText("Carregando…")).toBeInTheDocument();
+  expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
 });

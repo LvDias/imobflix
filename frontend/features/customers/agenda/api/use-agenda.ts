@@ -106,7 +106,17 @@ export function useNextFollowUps(assignee: string | undefined, enabled: boolean)
 export function useFollowUpsForHome() {
   return useQuery({
     queryKey: [...followUpsKey, "home"],
-    queryFn: ({ signal }) => readFollowUps({ when: "until_today", assignee: "me", per_page: homeItems }, signal),
+    // Whole: the oldest come first, so the ones of today are at the end.
+    queryFn: ({ signal }) =>
+      readWhole((page) => readFollowUps({ when: "until_today", assignee: "me", page, per_page: wholePage }, signal)),
+  });
+}
+
+export function useHasNoFollowUps(enabled: boolean) {
+  return useQuery({
+    queryKey: [...followUpsKey, "has-none"],
+    queryFn: async ({ signal }) => (await readFollowUps({ assignee: "me", per_page: 1 }, signal)).meta.total === 0,
+    enabled,
   });
 }
 

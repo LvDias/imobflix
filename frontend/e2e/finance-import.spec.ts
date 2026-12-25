@@ -39,7 +39,7 @@ const lines = [
   line(2),
   line(3, {
     situation: "similar",
-    similar: { id: "e", date: "2026-12-09", description: longText, amount: most },
+    similar: { id: "e", date: "2026-12-09", description: longText, amount: most, kind: "other" },
   }),
   line(4, { situation: "already_imported" }),
   line(5, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
@@ -76,8 +76,10 @@ async function visit(
     const request = route.request();
     const { pathname, searchParams } = new URL(request.url());
     if (pathname.endsWith("/confirmation")) {
-      const { length } = request.postDataJSON().lines;
-      return route.fulfill({ json: { data: { entries: length, newest_on: "2026-12-10" } } });
+      const chosen: Schemas["ChosenLineBody"][] = request.postDataJSON().lines;
+      const { length } = chosen;
+      const settled = chosen.filter(({ settles_entry_id }) => settles_entry_id).length;
+      return route.fulfill({ json: { data: { entries: length - settled, settled_entries: settled, newest_on: "2026-12-10" } } });
     }
     if (request.method() === "GET") return route.fulfill({ json: { data: { ...preview("csv"), id: pathname.split("/").at(-1) } } });
     if (request.postData()?.startsWith("Data") && !searchParams.has("date_column")) {
@@ -139,6 +141,27 @@ for (const width of [360, 1280]) {
       await expect(page).not.toHaveURL(/importacao/);
     });
   }
+}
+
+for (const width of [320, 768, 1280]) {
+  test(`a commission is settled from its line, only with the keyboard, at ${width}px`, async ({ page }) => {
+    const similar = { id: id(80), date: "2026-11-10", description: longText, amount: most, kind: "awaited_commission" as const };
+    await visit(page, { width, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
+    const question = page.getByRole("radiogroup", { name: /^O que fazer com Linha 1,.*Confira$/ });
+    await expect(question.getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+    await question.getByRole("radio", { name: "Deixar de fora" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(question.getByRole("radio", { name: "É esta comissão" })).toBeChecked();
+    await expect(page.getByText(/passa a Efetivado em 10\/12\/2026, em Banco com um nome/)).toBeVisible();
+    await expect(page.getByLabel(/^Categoria de Linha 1,/)).toHaveCount(0);
+    await page.getByLabel(/^Categoria de Linha 3,/).selectOption(sales);
+    await expectAccessible(page, width);
+    await button(page, "Importar 1 lançamento e efetivar 1 comissão").press("Enter");
+    await expect(step(page, "Importação concluída")).toBeFocused();
+    await expect(page.getByText(/^1 lançamento importado e 1 comissão efetivada em/)).toBeVisible();
+    await expect(page.getByText(/^PIX RECEBIDO.*: 10\/11\/2026$/)).toBeVisible();
+    await expectAccessible(page, width);
+  });
 }
 
 for (const width of [360, 768, 1024, 1280]) {

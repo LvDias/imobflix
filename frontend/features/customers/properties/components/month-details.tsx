@@ -4,12 +4,15 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { focusNext } from "@/components/shared/focus-next";
+import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Value, Values } from "@/components/shared/values";
+import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { useCurrentUser } from "@/lib/session";
 import type { MonthAction, MonthChange, MonthDetail, MonthRecord, MonthSummary } from "../schemas/month";
 import { ConfirmedRemoval, ConfirmedWrite, useReportedWrite, WriteButton } from "./confirmed-write";
 import {
@@ -18,13 +21,14 @@ import {
   dueText,
   isRecord,
   missingTexts,
+  owed,
   monthChangeText,
   monthText,
   monthTitle,
   reais,
   recordAmount,
   recordNoun,
-  situations,
+  statusOf,
 } from "./month-texts";
 
 type Heading = React.RefObject<HTMLElement | null>;
@@ -83,7 +87,7 @@ export function MonthLines({ month }: { month: MonthSummary }) {
   return (
     <>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-semibold">{monthTitle(month.month)}</span> <StatusBadge status={situations[month.situation]} />
+        <span className="font-semibold">{monthTitle(month.month)}</span> <StatusBadge status={statusOf(month)} />
       </span>{" "}
       <span className="block">{dueText(month)}</span>{" "}
       {missingTexts(month).map((text) => (
@@ -107,7 +111,10 @@ const sheetLabels: Record<Exclude<SheetAction, "receipt">, string> = {
 const order: Exclude<MonthAction, "useContract" | "removeRecord">[] = ["receipt", "transfer", "fee", "return", "deduction", "amounts", "dismissal", "undoDismissal"];
 
 // The next thing to do, and none when all is done.
-function nextAction({ actions, feeToReceive, missing, toTransfer }: MonthDetail) {
+function nextAction(month: MonthDetail) {
+  const { actions, byContract, feeToReceive, isToCheck, missing, total, toTransfer } = month;
+  // What was paid covers the contract: another receipt or a transfer now would be of an amount that nobody owes.
+  if (isToCheck && byContract && total - missing >= byContract.total && actions.includes("useContract")) return "useContract";
   if (missing > 0 && actions.includes("receipt")) return "receipt";
   if (toTransfer > 0 && actions.includes("transfer")) return "transfer";
   if (feeToReceive > 0 && actions.includes("fee")) return "fee";
@@ -171,7 +178,48 @@ export function MonthDetails({
           {actions.slice(count).map(draw)}
         </div>
       )}
+      <LateTenants month={month} />
     </>
+  );
+}
+
+// An initial alone, as in "J. Modelo", is not a name to call somebody by.
+function greeting(type: "person" | "company", name: string) {
+  const first = name.trim().split(/\s+/)[0]!;
+  const isName = type === "person" && (first.match(/\p{L}/gu)?.length ?? 0) > 1;
+  return isName ? `Olá, ${first}!` : "Olá!";
+}
+
+// Asks, and never says that the rent is late nor how much it is: somebody else may read it. It also has to be true for
+// who paid only a part.
+function LateTenants({ month: { lateTenants, month } }: { month: MonthDetail }) {
+  const noticeId = useId();
+  const broker = useCurrentUser().data?.name;
+  if (!broker || lateTenants.length === 0) return null;
+  const rest = `Aqui é ${broker}. Podemos conferir o pagamento do aluguel de ${monthText(month)}? Se já pagou, me mande o comprovante, por favor.`;
+  return (
+    <div className="space-y-3 text-sm">
+      <ul className="space-y-3">
+        {lateTenants.map(({ id, type, name, phone }) => (
+          <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p className="min-w-0 wrap-anywhere">
+              {name} <span className="block text-muted-foreground tabular-nums">{formatInternationalPhone(phone)}</span>
+            </p>
+            <WhatsappLink
+              phone={phone}
+              name={name}
+              text={`${greeting(type, name)} ${rest}`}
+              aria-describedby={noticeId}
+              variant="outline"
+              className="h-11 md:h-9"
+            />
+          </li>
+        ))}
+      </ul>
+      <p id={noticeId} className="text-muted-foreground">
+        A conversa abre com o texto pronto: leia antes de enviar. Evite mandar à noite, aos domingos e em feriados.
+      </p>
+    </div>
   );
 }
 
@@ -255,6 +303,7 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
         {month.actions.includes("useContract") && (
           <ConfirmedWrite
             label="Usar este valor"
+            isNext={nextAction(month) === "useContract"}
             about={`em ${monthText(month.month)}`}
             pendingLabel="Salvando…"
             title={question}
@@ -273,7 +322,8 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
 }
 
 function MonthAmountsList({ month }: { month: MonthDetail }) {
-  const { amounts, parts, situation, way } = month;
+  const { amounts, isToCheck, parts, situation, way } = month;
+  const missing = owed(month);
   const isDirect = way === "direct";
   const isDismissed = situation === "dismissed";
   // Only what there is to say: a zero says nothing, but in what the month is worth.
@@ -295,7 +345,15 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
     ["Valor do mês", reais(month.total)],
     ["Vencimento", formatDay(month.dueOn)],
     [isDirect ? "Pago ao proprietário" : "Recebido", some(month.received)],
-    [isDirect ? "Falta pagar" : "Falta receber", some(month.missing)],
+    [
+      isDirect ? "Falta pagar" : "Falta receber",
+      missing > 0 && (
+        <>
+          {reais(missing)}
+          {isToCheck && <span className="block text-muted-foreground">Pelo contrato</span>}
+        </>
+      ),
+    ],
     ["Multa e juros", some(month.lateCharges)],
     [
       "Taxa de administração",

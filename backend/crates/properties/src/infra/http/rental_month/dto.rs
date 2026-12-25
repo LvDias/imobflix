@@ -145,7 +145,7 @@ impl SetPropertyRentalMonthControlBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet"
+    description = "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. late_cents is what this month puts in the late_cents of the summary, and 0 until it is late: with the receiver landlord only the fee not received yet, and while is_to_check only what the contract still asks. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet. is_to_check: the rental ended and the contract asks less than the amounts of this month, until somebody uses the ones of the contract or changes them; it is then late only while something is missing also by the contract, and the other amounts here are still the ones of the month"
 )]
 struct PropertyRentalMonthDto {
     #[schema(example = "2027-01")]
@@ -157,6 +157,7 @@ struct PropertyRentalMonthDto {
     #[schema(format = Date)]
     due_on: String,
     days_late: i64,
+    late_cents: i64,
     missing_cents: i64,
     excess_cents: i64,
     to_transfer_cents: i64,
@@ -164,12 +165,13 @@ struct PropertyRentalMonthDto {
     transfer_on: Option<String>,
     advanced_cents: i64,
     fee_to_receive_cents: i64,
+    is_to_check: bool,
 }
 
 impl PropertyRentalMonthDto {
     fn new(sheet: &MonthSheet, today: Date) -> Self {
         let (account, balance) = (&sheet.account, sheet.account.balance());
-        let situation = account.situation(sheet.due_on, today);
+        let situation = sheet.situation(today);
         let is_late = situation == MonthSituation::Late;
         let transfer_on = account.next_transfer_on(sheet.due_on, sheet.transfer_day);
         Self {
@@ -184,12 +186,14 @@ impl PropertyRentalMonthDto {
             } else {
                 0
             },
+            late_cents: sheet.late_cents(today),
             missing_cents: balance.missing_cents,
             excess_cents: balance.excess_cents,
             to_transfer_cents: balance.to_transfer_cents,
             transfer_on: transfer_on.map(|day| day.to_string()),
             advanced_cents: balance.advanced_cents,
             fee_to_receive_cents: balance.fee_to_receive_cents,
+            is_to_check: sheet.is_to_check(),
         }
     }
 }
@@ -303,6 +307,22 @@ struct PropertyRentalMonthLandlordDto {
     transferred_cents: i64,
 }
 
+/// The `contact_type` of the customer.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum PropertyContactTypeDto {
+    Person,
+    Company,
+}
+
+#[derive(Serialize, ToSchema)]
+struct PropertyRentalMonthLateTenantDto {
+    contact_id: Uuid,
+    contact_type: PropertyContactTypeDto,
+    name: String,
+    whatsapp: String,
+}
+
 #[derive(Serialize, ToSchema)]
 #[schema(
     description = "missing_cents is of the whole rental, and fits_cents what may be recorded in this month"
@@ -347,7 +367,7 @@ impl From<MonthAction> for PropertyRentalMonthActionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
+    description = "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
 )]
 struct PropertyRentalMonthDetailDto {
     #[serde(flatten)]
@@ -366,6 +386,8 @@ struct PropertyRentalMonthDetailDto {
     #[schema(required)]
     by_contract: Option<PropertyRentalMonthByContractDto>,
     landlords: Vec<PropertyRentalMonthLandlordDto>,
+    #[schema(required)]
+    late_tenants: Option<Vec<PropertyRentalMonthLateTenantDto>>,
     #[schema(required)]
     brokerage: Option<PropertyRentalMonthBrokerageDto>,
     actions: Vec<PropertyRentalMonthActionDto>,
@@ -398,6 +420,16 @@ impl From<MonthView> for PropertyRentalMonthResponse {
             contact_id: contact.id,
             name: contact.name,
         };
+        let late_tenant = |contact: OwnerContact| PropertyRentalMonthLateTenantDto {
+            contact_id: contact.id,
+            contact_type: match contact.is_company {
+                true => PropertyContactTypeDto::Company,
+                false => PropertyContactTypeDto::Person,
+            },
+            name: contact.name,
+            whatsapp: contact.whatsapp,
+        };
+        let late_tenants: Vec<_> = view.late_tenants.into_iter().map(late_tenant).collect();
         let by_contract = sheet.by_contract(rental, &ledger.control);
         let brokerage = ledger.brokerage(rental, account);
         Self {
@@ -421,6 +453,7 @@ impl From<MonthView> for PropertyRentalMonthResponse {
                 by_contract: by_contract
                     .map(|contract| PropertyRentalMonthByContractDto::new(amounts, &contract)),
                 landlords: view.landlords.into_iter().map(landlord).collect(),
+                late_tenants: (!late_tenants.is_empty()).then_some(late_tenants),
                 brokerage: brokerage
                     .filter(|[missing_cents, _]| *missing_cents > 0)
                     .map(
@@ -742,7 +775,7 @@ impl UsePropertyRentalContractAmountsBody {
     }
 }
 
-/// `late` and `to_transfer` are of every month, and not only of the one of `due_month`.
+/// Only `all` is of the month of `due_month`: the others are of every month. `fee_to_receive`: the tenant paid the landlord, and the fee already earned was not all received. `to_check`: `is_to_check` is true.
 #[derive(Clone, Copy, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PropertyRentalMonthFilterDto {
@@ -750,6 +783,8 @@ pub enum PropertyRentalMonthFilterDto {
     All,
     Late,
     ToTransfer,
+    FeeToReceive,
+    ToCheck,
 }
 
 impl PropertyRentalMonthFilterDto {
@@ -758,6 +793,8 @@ impl PropertyRentalMonthFilterDto {
             Self::All => AccountMonthsFilter::DueIn(due_month),
             Self::Late => AccountMonthsFilter::Every(MonthPick::Late),
             Self::ToTransfer => AccountMonthsFilter::Every(MonthPick::ToTransfer),
+            Self::FeeToReceive => AccountMonthsFilter::Every(MonthPick::FeeToReceive),
+            Self::ToCheck => AccountMonthsFilter::Every(MonthPick::ToCheck),
         }
     }
 }
@@ -845,11 +882,13 @@ struct AccountRentalMonthCountsDto {
     all: i64,
     late: i64,
     to_transfer: i64,
+    fee_to_receive: i64,
+    to_check: i64,
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. counts: how many months each filter has. last_due_month is the last one that has months"
+    description = "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. fee_to_receive_cents is the fee already earned and not received, only where the tenant pays the landlord, and null when no rental is like that; part of it may be of a late month, so it is never added to late_cents. Of a month with is_to_check, to_receive_cents and late_cents count only what is missing by the contract. counts: how many months each filter has. last_due_month is the last one that has months"
 )]
 struct AccountRentalMonthSummaryDto {
     #[schema(example = "2027-02")]
@@ -862,6 +901,8 @@ struct AccountRentalMonthSummaryDto {
     to_transfer_cents: Option<i64>,
     advanced_cents: i64,
     excess_cents: i64,
+    #[schema(required)]
+    fee_to_receive_cents: Option<i64>,
     counts: AccountRentalMonthCountsDto,
 }
 
@@ -882,10 +923,13 @@ impl From<SumAccountMonthsResponse> for AccountRentalMonthSummaryResponse {
                 to_transfer_cents: sums.to_transfer_cents,
                 advanced_cents: sums.advanced_cents,
                 excess_cents: sums.excess_cents,
+                fee_to_receive_cents: sums.fee_to_receive_cents,
                 counts: AccountRentalMonthCountsDto {
                     all: sums.due_count,
                     late: sums.late_count,
                     to_transfer: sums.to_transfer_count,
+                    fee_to_receive: sums.fee_to_receive_count,
+                    to_check: sums.to_check_count,
                 },
             },
         }

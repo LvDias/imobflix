@@ -2,7 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
-import { legalVersion } from "../lib/legal";
+import { legalVersions } from "../lib/legal";
+import { expectAccessible } from "./axe";
 import { dealCounts } from "./deal-counts";
 import { expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
@@ -490,6 +491,27 @@ for (const [name, path] of Object.entries(pages)) {
   });
 }
 
+for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages["a ficha do negócio"], "Participantes"]]) {
+  test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {
+    await open(page, path);
+    const area = page.getByRole("region", { name: section, exact: true });
+    for (const [name, address] of [[/^Escrever no WhatsApp: /, "https://wa.me/5562999990000"], [/^Ligar: /, "tel:+5562999990000"]] as const) {
+      const link = area.getByRole("link", { name }).first();
+      await expect(link).toHaveAttribute("href", address);
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectNothingLost(page);
+  });
+}
+
+// Near its end the card of what is missing says it in another way.
+test("large text loses nothing in a deal that says early what closing asks for", async ({ page }) => {
+  const early = { ...deal, stage_id: stages[0].id } satisfies Schemas["DealDto"];
+  await open(page, `/negocios/${deal.id}`, [[new RegExp(`^deals/${deal.id}$`), { data: early }]]);
+  await expect(page.getByText(/^Para fechar, você vai precisar do CPF, do RG e do endereço de quem compra\./)).toBeVisible();
+  await expectNothingLost(page);
+});
+
 // The filters of Clientes and Negócios apply at once, and have no footer.
 const showResults = "Ver resultados";
 // The page, the button, which is also the name of the sheet, and what ends the sheet when it is not the button of its footer.
@@ -516,6 +538,53 @@ for (const [path, button, last] of sheets) {
     // Some forms read before they are drawn: until then only their skeleton would be measured.
     await expect(end).toBeVisible();
     await expectNothingLost(page, end);
+  });
+}
+
+for (const [path, name, route, doubt] of [
+  ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes."],
+  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão e toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes."],
+]) {
+  test(`large text loses nothing when nobody knows whether ${name} was saved`, async ({ page }) => {
+    await open(page, path);
+    await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [] } }));
+    // The lists are read from the same address.
+    const sent: { action_id?: string }[] = [];
+    await page.route(`**/api/${route}`, (request) => {
+      if (request.request().method() !== "POST") return request.fallback();
+      sent.push(request.request().postDataJSON());
+      return request.abort();
+    });
+    await page.getByRole("button", { name, exact: true }).first().click();
+    const sheet = page.getByRole("dialog", { name });
+    const register = sheet.getByRole("button", { name: "Cadastrar novo cliente" });
+    if (route === "deals") await register.click();
+    await sheet.getByLabel("Nome", { exact: true }).fill(longName);
+    await sheet.getByLabel("WhatsApp", { exact: true }).fill("62999990000");
+    const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
+    await save.click();
+    const notice = sheet.getByRole("alert");
+    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt}`);
+    await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
+    await expect(notice).toBeInViewport({ ratio: 0.99 });
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
+    if (route !== "deals") return;
+
+    // The person may have been registered with the deal: the same try goes again, and nothing asks about them.
+    const found = { id: id(33), name: longName, whatsapp: "+5562999990000", reasons: ["whatsapp"] };
+    await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [found] } }));
+    await save.click();
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[0]?.action_id).toBeTruthy();
+    expect(sent[1]).toEqual(sent[0]);
+    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt}`);
+    await expect(sheet.getByRole("heading", { name: "Esta pessoa já está cadastrada?" })).toHaveCount(0);
+
+    await sheet.getByLabel("Nome", { exact: true }).fill(`${longName} Filho`);
+    await expect(save).toHaveAccessibleDescription(/^O negócio de antes pode já ter sido criado\./);
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
   });
 }
 
@@ -745,11 +814,13 @@ const lateMonth: Schemas["AccountRentalMonthDto"] = {
     due_on: "2026-11-10",
     days_late: 12,
     missing_cents: 250_000,
+    late_cents: 250_000,
     excess_cents: 0,
     to_transfer_cents: 0,
     transfer_on: null,
     advanced_cents: 0,
     fee_to_receive_cents: 0,
+    is_to_check: false,
   },
 };
 const asAdmin = { ...owner.workspace!, role: "admin" };
@@ -920,6 +991,8 @@ test("large text loses nothing while two records are merged", async ({ page }) =
 
 // Not the step of the columns: its table scrolls to the side, inside a region of its own.
 test("large text loses nothing while a statement is imported", async ({ page }) => {
+  // With the longest warning: the one of the rents too.
+  await signIn(page, "individual", true, { rental_months_enabled: true });
   await open(page, "/financeiro/importar?livro=empresa");
   const line = (number: number, more: Partial<Schemas["StatementLineDto"]> = {}): Schemas["StatementLineDto"] => ({
     number,
@@ -932,14 +1005,14 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   });
   const lines = [
     line(1),
-    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most } }),
+    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission" } }),
     line(3, { situation: "already_imported" }),
     line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   ];
   const statement = { id: id(110), format: "ofx", account, expires_at: "2099-12-24T12:00:00Z", lines };
   await page.route(/\/statement-imports(\/.*)?(\?.*)?$/, (route) => {
     if (route.request().url().includes("/confirmation")) {
-      return route.fulfill({ json: { data: { entries: 1, newest_on: "2026-12-10" } } });
+      return route.fulfill({ json: { data: { entries: 1, settled_entries: 0, newest_on: "2026-12-10" } } });
     }
     if (route.request().method() === "GET") return route.fulfill({ json: { data: statement } });
     return route.fulfill({ status: 201, json: { data: { import: statement } } });
@@ -950,7 +1023,11 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await expectNothingLost(page, button(page, "Continuar"));
   await button(page, "Continuar").click();
   await expect(step(page, "Confira o que vai entrar")).toBeVisible();
-  await expectNothingLost(page, button(page, "Importar 1 lançamento"));
+  await expect(page.getByText(/^Desmarque os aluguéis de imóveis de outras pessoas/)).toBeVisible();
+  await page.getByRole("radio", { name: "É esta comissão" }).click();
+  await expect(page.getByText(/passa a Efetivado em/)).toBeVisible();
+  await expectNothingLost(page, button(page, "Importar 1 lançamento e efetivar 1 comissão"));
+  await page.getByRole("radio", { name: "Deixar de fora" }).click();
   await button(page, "Importar 1 lançamento").click();
   await button(page, "Definir categoria").click();
   const sheet = page.getByRole("dialog", { name: "Definir categoria" });
@@ -960,6 +1037,21 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await button(page, "Importar 1 lançamento").click();
   await expect(step(page, "Importação concluída")).toBeVisible();
   await expectNothingLost(page);
+});
+
+test("large text loses nothing while the money of a commission may already be in the book", async ({ page }) => {
+  await open(page, "/financeiro/comissoes");
+  const similar_income = { id: id(80), amount: most, date: "2026-12-10", description: longText, count: 2, status: "settled" };
+  await page.route("**/api/finance/commissions/*/confirmation", (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "similar_income", message: "Já existe.", field: null, similar_income } } }),
+  );
+  await button(page, /^Revisar /).click();
+  await submitOf(page).click();
+  await expect(page.getByRole("group", { name: "Este dinheiro já está no livro?" })).toBeFocused();
+  await expectNothingLost(page, button(page, "É outro dinheiro"));
+  await button(page, "É esta comissão").click();
+  await expect(page.getByRole("group", { name: "Para não contar duas vezes" })).toBeFocused();
+  await expectNothingLost(page, button(page, "Voltar à pergunta"));
 });
 
 test("large text loses nothing while the cell phone is changed", async ({ page }) => {
@@ -1056,7 +1148,7 @@ const sent = (address: string): Schemas["ChannelStatusDto"] => ({
 });
 const ofAccess: typeof answers = [
   [/^sign-ups$/, { data: { open: true } }],
-  [/^terms$/, { data: { version: legalVersion.number } }],
+  [/^terms$/, { data: { version: legalVersions[legalVersions.length - 1].number } }],
   [/^sign-ups\/current$/, {
     data: { email: sent(contact.email ?? ""), phone: sent("+5562999990000"), completed: false } satisfies Schemas["SignUpDto"],
   }],
@@ -1068,6 +1160,7 @@ const accessPages = {
   "Criar conta": "/cadastro",
   "a verificação de Criar conta": "/cadastro/verificacao",
   "os Termos de uso": "/termos",
+  "uma versão dos Termos de uso": "/termos/0.1",
   "a Política de privacidade": "/privacidade",
   "um link de senha que não vale mais": "/redefinir-senha",
   "um convite que não vale mais": "/convite",

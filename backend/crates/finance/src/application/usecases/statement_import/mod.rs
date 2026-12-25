@@ -17,13 +17,14 @@ use crate::application::entry_details::EntryDetails;
 use crate::application::repositories::traits::{
     EntryListRepository, EntryRepository, StatementImportRepository,
 };
-use crate::enterprise::entities::{CheckedLine, StatementImport};
+use crate::enterprise::entities::{CheckedLine, PaidInvoice, StatementImport};
 
 pub struct StatementPreview {
     pub statement: StatementImport,
     pub account: String,
     pub checked: Vec<CheckedLine>,
     pub similar: HashMap<Uuid, EntryDetails>,
+    pub invoices: Vec<PaidInvoice>,
 }
 
 #[derive(Clone)]
@@ -107,6 +108,7 @@ impl StatementImportDesk {
             account,
             checked,
             similar,
+            invoices: history.invoices,
         })
     }
 }

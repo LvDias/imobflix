@@ -34,11 +34,13 @@ function Example({
   fixed,
   items = [late, next],
   handOver,
+  reach,
 }: {
   change?: Partial<FollowUpSource>;
   fixed?: React.ComponentProps<typeof FollowUpProvider>["fixed"];
   items?: FollowUp[];
   handOver?: boolean;
+  reach?: boolean;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [shown, setShown] = useState(items);
@@ -67,7 +69,7 @@ function Example({
       <NewFollowUpButton />
       <ul>
         {shown.map((followUp) => (
-          <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} handOver={handOver} />
+          <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} handOver={handOver} reach={reach} />
         ))}
       </ul>
       <Toaster />
@@ -107,6 +109,31 @@ describe("follow-ups", () => {
     expect(screen.getByRole("link", { name: "Apartamento Exemplo" })).toHaveAttribute("href", "/negocios/negocio");
   });
 
+  it("writes to the customer and calls them, after Concluir, only where it is asked for and the number came", async () => {
+    const whatsapp = "+5562999990000";
+    const items: FollowUp[] = [
+      { ...late, contact: { ...late.contact, whatsapp } },
+      { ...next, contact: { id: "caio", name: "Caio Inventado", whatsapp: null } },
+    ];
+    const { unmount } = renderSignedIn(<Example items={items} reach />);
+    await screen.findByText("Responsável: Caio Teste");
+    const row = within(item(late.action)!);
+    const write = row.getByRole("link", { name: "Escrever no WhatsApp: Bia Inventada (abre em nova aba)" });
+    expect(write).toHaveTextContent(/^WhatsApp$/);
+    // The text of the follow-up is for who writes it: it does not go in the message.
+    expect(write).toHaveAttribute("href", "https://wa.me/5562999990000");
+    const call = row.getByRole("link", { name: "Ligar: Bia Inventada" });
+    expect(call).toHaveAttribute("href", `tel:${whatsapp}`);
+    const actions = ["Concluir", "WhatsApp", "Ligar", "Editar", "Remover"];
+    expect([...write.parentElement!.children].map(({ textContent }) => textContent)).toEqual(actions);
+    expect(screen.getAllByRole("link", { name: /WhatsApp|Ligar/ })).toEqual([write, call]);
+    unmount();
+
+    renderSignedIn(<Example items={items} />);
+    await screen.findByText("Responsável: Caio Teste");
+    expect(screen.queryByRole("link", { name: /WhatsApp|Ligar/ })).not.toBeInTheDocument();
+  });
+
   it("completes with a result and moves the focus to the next one", async () => {
     const complete = vi.fn(async () => {});
     renderSignedIn(<Example change={{ complete }} />);
@@ -126,21 +153,58 @@ describe("follow-ups", () => {
   it("opens the next follow-up already filled, and giving it up does not undo the first", async () => {
     const create = vi.fn(async () => {});
     const complete = vi.fn(async () => {});
+    const select = vi.spyOn(HTMLInputElement.prototype, "select");
     renderSignedIn(<Example change={{ create, complete }} items={[late]} />);
     await press(`Concluir: ${late.action}`);
     await userEvent.click(await screen.findByRole("checkbox", { name: "Criar o próximo follow-up" }));
     await press("Concluir");
     const sheet = await screen.findByRole("dialog", { name: "Novo follow-up" });
     expect(complete).toHaveBeenCalledWith("ligar", null);
-    expect(within(sheet).getByLabelText("O que fazer?")).toHaveFocus();
+    const text = within(sheet).getByLabelText<HTMLInputElement>("O que fazer?");
+    expect(text).toHaveFocus();
+    expect(text).toHaveValue(late.action);
+    // user-event loses the selection when the form writes the same value again: e2e/agenda.spec.ts types over it.
+    expect(select.mock.contexts).toEqual([text]);
+    expect(screen.queryByRole("link", { name: "Abrir negócio" })).not.toBeInTheDocument();
     expect(within(sheet).getByText("Bia Inventada")).toBeInTheDocument();
     expect(within(sheet).getByLabelText("Negócio (opcional)")).toHaveValue("negocio");
     expect(await within(sheet).findByRole("radio", { name: "Caio Teste" })).toBeChecked();
+    select.mockRestore();
     await press("Cancelar");
     await closed();
     expect(create).not.toHaveBeenCalled();
     expect(screen.queryByText(late.action)).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Follow-ups" })).toHaveFocus());
+  });
+
+  it("creates the next one with the same text", async () => {
+    const create = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ create }} items={[late]} />);
+    await press(`Concluir: ${late.action}`);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Criar o próximo follow-up" }));
+    await press("Concluir");
+    await screen.findByRole("dialog", { name: "Novo follow-up" });
+    await press("Amanhã");
+    await screen.findByRole("radio", { name: "Caio Teste" });
+    await press("Salvar");
+    await closed();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ action: late.action, due_on: businessDate(1) }), expect.any(String));
+  });
+
+  it.each([
+    ["with a deal", late, undefined, 1],
+    ["without a deal", next, undefined, 0],
+    ["in the page of the deal", late, { deal: late.deal }, 0],
+  ])("leads to the deal from the notice of a completed one: %s", async (_, followUp, fixed, links) => {
+    renderSignedIn(<Example items={[followUp]} fixed={fixed} />);
+    await press(`Concluir: ${followUp.action}`);
+    await screen.findByRole("dialog", { name: "Concluir follow-up" });
+    await press("Concluir");
+    await closed();
+    expect(await screen.findByText("Follow-up concluído.")).toBeInTheDocument();
+    const way = screen.queryAllByRole("link", { name: "Abrir negócio" });
+    expect(way).toHaveLength(links);
+    for (const link of way) expect(link).toHaveAttribute("href", "/negocios/negocio");
   });
 
   it("creates one for a customer found by search", async () => {
@@ -416,6 +480,7 @@ describe("follow-ups", () => {
     renderSignedIn(<Example change={{ update }} />);
     await press(`Editar: ${next.action}`);
     const sheet = await screen.findByRole("dialog", { name: "Editar follow-up" });
+    await waitFor(() => expect(within(sheet).getByRole("heading", { name: "Editar follow-up" })).toHaveFocus());
     expect(within(sheet).getByLabelText("Horário (opcional)")).toHaveValue("14:00");
     await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
     await press("Salvar");
@@ -483,6 +548,21 @@ describe("follow-ups", () => {
     const unconfirmed = "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.";
     await expectFailureAfterDiscarding(sheet, { title: "Novo follow-up", release, unconfirmed });
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("says with the form in sight that a new one may have been saved", async () => {
+    const create = vi.fn<FollowUpSource["create"]>(() => Promise.reject(refusal(503)));
+    renderSignedIn(<Example change={{ create }} fixed={{ contact: bia }} />);
+    const sheet = await fillNew();
+    await press("Salvar");
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent(
+      /^Não deu para confirmar se foi salvo\. Toque de novo em Salvar, sem mudar nada: não vai repetir\.$/,
+    );
+    await press("Salvar");
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    const [[, first], [, second]] = create.mock.calls;
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
   });
 
   it("gives the reason when a discarded new one was refused", async () => {

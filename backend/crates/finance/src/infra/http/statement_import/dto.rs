@@ -4,6 +4,7 @@ use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::entry_details::EntryDetails;
 use crate::application::usecases::statement_import::StatementPreview;
 use crate::application::usecases::statement_import::confirm::{
     ChosenLine, ConfirmStatementImportRequest, ConfirmedStatement,
@@ -12,10 +13,14 @@ use crate::application::usecases::statement_import::register::{
     RegisterStatementImportRequest, RegisteredStatement,
 };
 use crate::enterprise::entities::{
-    AmountColumns, CsvColumns, CsvSuggestion, CsvTable, StatementLine, clean, read_cents, read_date,
+    AmountColumns, CsvColumns, CsvSuggestion, CsvTable, PaidInvoice, StatementLine, clean,
+    read_cents, read_date,
 };
+use crate::enterprise::value_objects::SimilarKind;
 use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
-use crate::infra::http::dto::{LineSituationDto, StatementFormatDto, business_date};
+use crate::infra::http::dto::{
+    LineSituationDto, SimilarKindDto, StatementFormatDto, business_date,
+};
 use crate::infra::http::entry_dto::EntryReferenceDto;
 
 #[derive(Deserialize, IntoParams)]
@@ -163,6 +168,9 @@ enum DirectionDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
+)]
 struct SimilarEntryDto {
     id: Uuid,
     #[serde(with = "business_date")]
@@ -170,11 +178,37 @@ struct SimilarEntryDto {
     date: Date,
     description: String,
     amount: i64,
+    kind: SimilarKindDto,
+}
+
+impl From<&EntryDetails> for SimilarEntryDto {
+    fn from(details: &EntryDetails) -> Self {
+        let data = details.entry.data();
+        Self {
+            id: details.entry.id(),
+            date: data.date,
+            description: data.description.clone(),
+            amount: data.amount.cents(),
+            kind: SimilarKind::of(&details.entry).into(),
+        }
+    }
+}
+
+impl From<&PaidInvoice> for SimilarEntryDto {
+    fn from(invoice: &PaidInvoice) -> Self {
+        Self {
+            id: invoice.payment_id,
+            date: invoice.paid_on,
+            description: invoice.card.clone(),
+            amount: invoice.total,
+            kind: SimilarKindDto::Invoice,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same"
+    description = "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same"
 )]
 struct StatementLineDto {
     number: usize,
@@ -206,6 +240,7 @@ impl From<StatementPreview> for StatementImportDto {
             account,
             checked,
             similar,
+            invoices,
         } = preview;
         let line = |line: StatementLine, situation, similar| StatementLineDto {
             number: line.number,
@@ -233,15 +268,10 @@ impl From<StatementPreview> for StatementImportDto {
                 .into_iter()
                 .zip(checked)
                 .map(|(read, checked)| {
-                    let similar = checked.similar.and_then(|id| similar.get(&id));
-                    let similar = similar.map(|details| {
-                        let data = details.entry.data();
-                        SimilarEntryDto {
-                            id: details.entry.id(),
-                            date: data.date,
-                            description: data.description.clone(),
-                            amount: data.amount.cents(),
-                        }
+                    let similar = checked.similar.and_then(|id| {
+                        let invoice = || invoices.iter().find(|invoice| invoice.payment_id == id);
+                        let entry = similar.get(&id).map(SimilarEntryDto::from);
+                        entry.or_else(|| invoice().map(SimilarEntryDto::from))
                     });
                     line(read, checked.situation.into(), similar)
                 })
@@ -280,7 +310,7 @@ pub struct RegisteredStatementResponse {
 impl From<RegisteredStatement> for RegisteredStatementResponse {
     fn from(registered: RegisteredStatement) -> Self {
         let (import, columns) = match registered {
-            RegisteredStatement::Preview(preview) => (Some(preview.into()), None),
+            RegisteredStatement::Preview(preview) => (Some((*preview).into()), None),
             RegisteredStatement::ColumnsToChoose(table) => (None, Some(table.into())),
         };
         Self {
@@ -291,12 +321,13 @@ impl From<RegisteredStatement> for RegisteredStatementResponse {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out"
+    description = "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own"
 )]
 struct ChosenLineBody {
     number: usize,
     situation: LineSituationDto,
     category: Option<Uuid>,
+    settles_entry_id: Option<Uuid>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -321,6 +352,7 @@ impl ConfirmStatementImportBody {
                     number: line.number,
                     situation: line.situation.into(),
                     category_id: line.category,
+                    settles: line.settles_entry_id,
                 })
                 .collect(),
             now,
@@ -330,10 +362,11 @@ impl ConfirmStatementImportBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "entries is how many were created, and newest_on the date of the newest one"
+    description = "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all"
 )]
 struct ConfirmedStatementDto {
     entries: usize,
+    settled_entries: usize,
     #[serde(with = "business_date")]
     #[schema(value_type = String, format = Date)]
     newest_on: Date,
@@ -349,6 +382,7 @@ impl From<ConfirmedStatement> for ConfirmedStatementResponse {
         Self {
             data: ConfirmedStatementDto {
                 entries: confirmed.entries,
+                settled_entries: confirmed.settled,
                 newest_on: confirmed.newest_on,
             },
         }

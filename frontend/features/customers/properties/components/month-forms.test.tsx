@@ -54,6 +54,16 @@ const changed = "Este mês mudou. Confira o que falta antes de salvar.";
 const holder = (text: string) => screen.getByText(text).closest("[tabindex]");
 
 describe("recording", () => {
+  it.each([
+    ["late", { situation: "late" as const, late: 97_143 }, "971,43", /Faltam R\$ 971,43/],
+    ["covered", {}, "", /Pelo contrato, este mês seria R\$ 1\.071,43\. Aqui está R\$ 2\.500,00\./],
+  ])("never proposes more than the contract asks in a month to check: %s", (_, changes, proposed, text) => {
+    const byContract = { rent: 107_143, condominium: null, propertyTax: null, fee: 10_714, total: 107_143 };
+    record("receipt", january({ isToCheck: true, missing: 142_857, byContract, ...changes }));
+    expect(amount()).toHaveValue(proposed);
+    expect(amount()).toHaveAccessibleDescription(text);
+  });
+
   it("proposes what is missing, today, and tells it with the amount", async () => {
     record("receipt", january({ missing: 100_000 }));
     expect(screen.getByLabelText("Dia do recebimento")).toHaveValue("2027-02-22");
@@ -99,6 +109,26 @@ describe("recording", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
+  it.each([
+    { has: { condominium: 48_000, propertyTax: 12_000 }, bills: "condomínio e IPTU" },
+    { has: { condominium: 48_000, propertyTax: null }, bills: "condomínio" },
+    { has: { condominium: null, propertyTax: 12_000 }, bills: "IPTU" },
+  ])("says before the transfer that the month has $bills", ({ has, bills }) => {
+    record("transfer", paid({ amounts: { ...paid().amounts, ...has } }));
+    expect(amount()).toHaveAccessibleDescription(
+      new RegExp(`Este mês inclui ${bills}\\. Se foi você quem pagou, registre o desconto antes do repasse\\.$`),
+    );
+  });
+
+  it.each([
+    { why: "the month has no bill", kind: "transfer" as const, month: paid() },
+    { why: "there is a deduction", kind: "transfer" as const, month: paid({ amounts: { ...paid().amounts, condominium: 48_000 }, deducted: 48_000 }) },
+    { why: "it is the deduction", kind: "deduction" as const, month: paid({ amounts: { ...paid().amounts, condominium: 48_000 } }) },
+  ])("says nothing of the bills when $why", ({ kind, month }) => {
+    record(kind, month);
+    expect(screen.queryByText(/^Este mês inclui/)).not.toBeInTheDocument();
+  });
+
   it("asks for whom when there are several landlords", async () => {
     const landlords = [
       { id: "bia", name: "Bia Inventada", transferred: 100_000, isLandlord: true },
@@ -140,7 +170,7 @@ describe("recording", () => {
     record("deduction", paid({ brokerage: { missing: 250_000, fits: 225_000 } }));
     const reason = screen.getByLabelText("Motivo do desconto");
     expect(amount()).toHaveValue("");
-    await userEvent.selectOptions(reason, "Corretagem da locação");
+    await userEvent.selectOptions(reason, "Comissão da locação");
     expect(amount()).toHaveValue("2.250,00");
     expect(
       screen.getByText("Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00."),
@@ -148,13 +178,32 @@ describe("recording", () => {
     await userEvent.selectOptions(reason, "Conserto");
     expect(amount()).toHaveValue("");
     await userEvent.type(amount(), "80");
-    await userEvent.selectOptions(reason, "Corretagem da locação");
+    await userEvent.selectOptions(reason, "Comissão da locação");
     expect(amount()).toHaveValue("80,00");
+  });
+
+  it("says where the same money may already be, one text at a time", async () => {
+    const statement = "No Financeiro, lance este valor só se ele não veio pelo extrato.";
+    const deal = "Se você fechou esta locação em Negócios, a comissão já está em Comissões: não lance de novo.";
+    const { unmount } = record("fee", paid({ way: "direct", feeToReceive: 25_000, brokerage: { missing: 250_000, fits: 0 } }));
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(statement));
+    expect(screen.queryByText(deal)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Comissão da locação" }));
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(deal));
+    expect(screen.queryByText(statement)).not.toBeInTheDocument();
+    unmount();
+
+    record("deduction", paid({ brokerage: { missing: 250_000, fits: 225_000 } }));
+    const reason = screen.getByLabelText("Motivo do desconto");
+    await userEvent.selectOptions(reason, "Conserto");
+    expect(screen.queryByText(/Financeiro|Comissões/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(reason, "Comissão da locação");
+    expect(amount()).toHaveAccessibleDescription(expect.stringContaining(deal));
   });
 
   it("starts with the brokerage when it is all that is missing", () => {
     record("fee", paid({ way: "direct", feeToReceive: 0, brokerage: { missing: 250_000, fits: 0 } }));
-    expect(screen.getByRole("radio", { name: "Corretagem da locação" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Comissão da locação" })).toBeChecked();
     expect(amount()).toHaveValue("2.500,00");
   });
 
@@ -313,6 +362,20 @@ describe("turning the control on", () => {
         propertyTax: null,
       }),
     );
+  });
+
+  it.each([
+    {
+      way: "account" as const,
+      text: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação.",
+    },
+    {
+      way: "direct" as const,
+      text: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato.",
+    },
+  ])("says what goes to Financeiro ($way)", ({ way, text }) => {
+    show(<RentalControlForm {...shared} start={{ ...start, way }} save={save} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   it("says why the month that is charged does not change now", () => {

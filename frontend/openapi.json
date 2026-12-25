@@ -4503,7 +4503,7 @@
         },
         "responses": {
           "201": {
-            "description": "The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge",
+            "description": "The card at the top of the stage, which is the first one when stage_id is omitted; the caller is in charge. Or the deal of an earlier request with the same action_id, as it is now",
             "content": {
               "application/json": {
                 "schema": {
@@ -4524,6 +4524,26 @@
           },
           "403": {
             "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The deal of this action_id was removed, came from somebody else or is no longer seen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The action_id already registered a deal with another content",
             "content": {
               "application/json": {
                 "schema": {
@@ -15900,7 +15920,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every chosen line is now a settled entry and the preview is gone. Repeating it creates nothing and gives the same answer",
+            "description": "Every chosen line is now a settled entry, new or the awaited commission of settles_entry_id, and the preview is gone. Repeating it changes nothing and gives the same answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -15940,7 +15960,7 @@
             }
           },
           "409": {
-            "description": "Nothing was saved: read the preview again. refused: lines changed their situation. conflict: the book changed during the confirmation",
+            "description": "Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. conflict: the book changed during the confirmation",
             "content": {
               "application/json": {
                 "schema": {
@@ -15950,7 +15970,7 @@
             }
           },
           "422": {
-            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen",
+            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with settles_entry_id, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen",
             "content": {
               "application/json": {
                 "schema": {
@@ -16549,11 +16569,11 @@
             }
           },
           "409": {
-            "description": "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed",
+            "description": "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed. similar_income: the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/ConfirmCommissionErrorBody"
                 }
               }
             }
@@ -23082,11 +23102,13 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "`late` and `to_transfer` are of every month, and not only of the one of `due_month`.",
+              "description": "Only `all` is of the month of `due_month`: the others are of every month. `fee_to_receive`: the tenant paid the landlord, and the fee already earned was not all received. `to_check`: `is_to_check` is true.",
               "enum": [
                 "all",
                 "late",
-                "to_transfer"
+                "to_transfer",
+                "fee_to_receive",
+                "to_check"
               ]
             }
           },
@@ -31300,14 +31322,24 @@
         "required": [
           "all",
           "late",
-          "to_transfer"
+          "to_transfer",
+          "fee_to_receive",
+          "to_check"
         ],
         "properties": {
           "all": {
             "type": "integer",
             "format": "int64"
           },
+          "fee_to_receive": {
+            "type": "integer",
+            "format": "int64"
+          },
           "late": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to_check": {
             "type": "integer",
             "format": "int64"
           },
@@ -31368,7 +31400,7 @@
       },
       "AccountRentalMonthSummaryDto": {
         "type": "object",
-        "description": "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. counts: how many months each filter has. last_due_month is the last one that has months",
+        "description": "to_receive_cents is of due_month, and the others of every month. Of a rental with the receiver landlord, to_receive_cents and late_cents have only the fee. to_transfer_cents is the money received and not transferred yet, never reduced by advanced_cents, and null when no rental passes through the broker. excess_cents was paid by tenants above their months, only where the rent passes through the broker. fee_to_receive_cents is the fee already earned and not received, only where the tenant pays the landlord, and null when no rental is like that; part of it may be of a late month, so it is never added to late_cents. Of a month with is_to_check, to_receive_cents and late_cents count only what is missing by the contract. counts: how many months each filter has. last_due_month is the last one that has months",
         "required": [
           "due_month",
           "last_due_month",
@@ -31377,6 +31409,7 @@
           "to_transfer_cents",
           "advanced_cents",
           "excess_cents",
+          "fee_to_receive_cents",
           "counts"
         ],
         "properties": {
@@ -31393,6 +31426,13 @@
           },
           "excess_cents": {
             "type": "integer",
+            "format": "int64"
+          },
+          "fee_to_receive_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "last_due_month": {
@@ -34338,7 +34378,7 @@
       },
       "ChosenLineBody": {
         "type": "object",
-        "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out",
+        "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own",
         "required": [
           "number",
           "situation"
@@ -34354,6 +34394,13 @@
           "number": {
             "type": "integer",
             "minimum": 0
+          },
+          "settles_entry_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "situation": {
             "$ref": "#/components/schemas/LineSituationDto"
@@ -34856,6 +34903,51 @@
               "$ref": "#/components/schemas/CommissionPartBody"
             },
             "maxItems": 120
+          },
+          "similar_income_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again."
+          }
+        }
+      },
+      "ConfirmCommissionErrorBody": {
+        "type": "object",
+        "description": "similar_income comes only with the code similar_income; every other 409 has the usual shape",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ConfirmCommissionErrorDetail"
+          }
+        }
+      },
+      "ConfirmCommissionErrorDetail": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "similar_income"
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "similar_income": {
+            "$ref": "#/components/schemas/SimilarIncomeDto"
           }
         }
       },
@@ -34919,9 +35011,10 @@
       },
       "ConfirmedStatementDto": {
         "type": "object",
-        "description": "entries is how many were created, and newest_on the date of the newest one",
+        "description": "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all",
         "required": [
           "entries",
+          "settled_entries",
           "newest_on"
         ],
         "properties": {
@@ -34932,6 +35025,10 @@
           "newest_on": {
             "type": "string",
             "format": "date"
+          },
+          "settled_entries": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -36327,8 +36424,15 @@
       },
       "CreateDealBody": {
         "type": "object",
-        "description": "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force",
+        "description": "Either contact_id, for someone already registered, or name and whatsapp, which register a new contact. property_id copies title, use, type and price of a registered property; property_title and value_cents, when sent, win over the copy. development_id, never together with property_id, copies title, development, floor plan, use and type; floor_plan_id is one of its floor plans, and its price is copied only when value_cents is not sent and the price list is in force. action_id is made by the client once per form and content, and repeated until an answer arrives: a repetition by the same person answers the first deal and registers nothing, not even the customer, and 404 when it was removed meanwhile. The same code with another content is 409 refused, and the code of somebody else of the workspace is 404. Without it, every request registers another deal",
         "properties": {
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "contact_id": {
             "type": [
               "string",
@@ -40527,7 +40631,7 @@
         "allOf": [
           {
             "type": "object",
-            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property",
+            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. files are all the ones of the rental, and are opened in the property",
             "required": [
               "property_code",
               "roles",
@@ -40538,7 +40642,8 @@
               "has_adjustment_index",
               "due_day",
               "has_ending_reason",
-              "months"
+              "months",
+              "files"
             ],
             "properties": {
               "adjustments": {
@@ -40578,6 +40683,12 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExportedRentalFileDto"
+                }
               },
               "guarantee": {
                 "type": [
@@ -41138,6 +41249,23 @@
           }
         }
       },
+      "ExportedRentalFileDto": {
+        "type": "object",
+        "description": "kind is contract or inspection. The name of the file is left out because it may have the one of somebody else",
+        "required": [
+          "kind",
+          "sent_at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ExportedRentalMonthDto": {
         "type": "object",
         "description": "tenant comes only for a tenant, and landlord only for a landlord: neither reads the part of the other.",
@@ -41626,6 +41754,7 @@
       },
       "FollowUpContactDto": {
         "type": "object",
+        "description": "whatsapp is null when the person may not write to this customer any more, and the answer does not say why",
         "required": [
           "id",
           "name"
@@ -41647,6 +41776,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -46565,6 +46700,14 @@
           "farm"
         ]
       },
+      "PropertyContactTypeDto": {
+        "type": "string",
+        "description": "The `contact_type` of the customer.",
+        "enum": [
+          "person",
+          "company"
+        ]
+      },
       "PropertyDocumentDto": {
         "type": "object",
         "required": [
@@ -48870,6 +49013,7 @@
               "transferred_cents",
               "by_contract",
               "landlords",
+              "late_tenants",
               "brokerage",
               "actions"
             ],
@@ -48925,6 +49069,15 @@
                 "type": "integer",
                 "format": "int64"
               },
+              "late_tenants": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/PropertyRentalMonthLateTenantDto"
+                }
+              },
               "parts": {
                 "type": "array",
                 "items": {
@@ -48954,11 +49107,11 @@
             }
           }
         ],
-        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
+        "description": "parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized"
       },
       "PropertyRentalMonthDto": {
         "type": "object",
-        "description": "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet",
+        "description": "month is the calendar month in which the property was used. version is 0 while nothing was recorded in it. total_cents is what the tenant owes. missing_cents is 0 in a dismissed month. days_late counts from the due date and is 0 until it is late: one due on a weekend waits for the Monday. late_cents is what this month puts in the late_cents of the summary, and 0 until it is late: with the receiver landlord only the fee not received yet, and while is_to_check only what the contract still asks. to_transfer_cents, transfer_on and advanced_cents only with the receiver broker, and transfer_on only with something to transfer and a day in the contract. fee_to_receive_cents only with the receiver landlord: the part already earned and not received yet. excess_cents is what was paid above the month and not returned yet. is_to_check: the rental ended and the contract asks less than the amounts of this month, until somebody uses the ones of the contract or changes them; it is then late only while something is missing also by the contract, and the other amounts here are still the ones of the month",
         "required": [
           "month",
           "version",
@@ -48967,11 +49120,13 @@
           "total_cents",
           "due_on",
           "days_late",
+          "late_cents",
           "missing_cents",
           "excess_cents",
           "to_transfer_cents",
           "advanced_cents",
-          "fee_to_receive_cents"
+          "fee_to_receive_cents",
+          "is_to_check"
         ],
         "properties": {
           "advanced_cents": {
@@ -48991,6 +49146,13 @@
             "format": "int64"
           },
           "fee_to_receive_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "is_to_check": {
+            "type": "boolean"
+          },
+          "late_cents": {
             "type": "integer",
             "format": "int64"
           },
@@ -49096,6 +49258,30 @@
           "transferred_cents": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PropertyRentalMonthLateTenantDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "contact_type",
+          "name",
+          "whatsapp"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "contact_type": {
+            "$ref": "#/components/schemas/PropertyContactTypeDto"
+          },
+          "name": {
+            "type": "string"
+          },
+          "whatsapp": {
+            "type": "string"
           }
         }
       },
@@ -53281,11 +53467,13 @@
       },
       "SimilarEntryDto": {
         "type": "object",
+        "description": "awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
         "required": [
           "id",
           "date",
           "description",
-          "amount"
+          "amount",
+          "kind"
         ],
         "properties": {
           "amount": {
@@ -53302,8 +53490,58 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SimilarKindDto"
           }
         }
+      },
+      "SimilarIncomeDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "date",
+          "description",
+          "status",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many there are, with this one, the nearest to an installment.",
+            "minimum": 0
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto",
+            "description": "settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled."
+          }
+        }
+      },
+      "SimilarKindDto": {
+        "type": "string",
+        "enum": [
+          "awaited_commission",
+          "invoice",
+          "charge",
+          "loan",
+          "other"
+        ]
       },
       "SimpleStageDto": {
         "type": "string",
@@ -53799,7 +54037,7 @@
       },
       "StatementLineDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same",
+        "description": "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same",
         "required": [
           "number",
           "description",

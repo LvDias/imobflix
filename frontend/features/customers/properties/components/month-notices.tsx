@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
-import { HomeBlock } from "@/components/shared/home-block";
+import { HomeBlock, NoticeWait, withMore } from "@/components/shared/home-block";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useMonthNotices } from "../api/use-due-rentals";
 import type { MonthRental } from "../schemas/month";
@@ -25,7 +25,7 @@ export function MonthNoticesBlock({ kind }: { kind: keyof typeof notices }) {
   const query = useMonthNotices(kind);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { href, more, title } = notices[kind];
-  if (!query.data?.total) return null;
+  if (!query.data?.total) return <NoticeWait query={query} />;
   return (
     <HomeBlock
       title={title}
@@ -35,7 +35,7 @@ export function MonthNoticesBlock({ kind }: { kind: keyof typeof notices }) {
       headingRef={headingRef}
       action={
         <Link href={href} className="inline-flex min-h-11 items-center text-sm text-primary underline md:min-h-0">
-          {more}
+          {withMore(more, query.data.total - query.data.rows.length)}
         </Link>
       }
     >
@@ -48,8 +48,9 @@ export function MonthNoticesBlock({ kind }: { kind: keyof typeof notices }) {
             >
               {rental.title}
             </Link>
-            <p className="text-muted-foreground">{rental.code}</p>
-            <p className="tabular-nums">{noticeText(kind, rental.month)}</p>
+            <p className="tabular-nums">
+              <span className="text-muted-foreground">{rental.code}</span> · {noticeText(kind, rental.month)}
+            </p>
           </li>
         ))}
       </ul>

@@ -8,6 +8,7 @@ import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
+import { saveUnanswered } from "../../shared/messages";
 import { DebtsPage } from "./debts-page";
 import { NetWorthPage } from "./net-worth-page";
 
@@ -415,6 +416,10 @@ describe("loans", () => {
     openDebts();
     await press("Registrar parcela paga de Carro");
     expect(await screen.findByText("Parcela 13 de 48")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Se esta parcela já entrou pela importação do extrato, não registre de novo: edite o empréstimo, mude “Parcelas já pagas” para 13 e atualize “Vencimento da próxima parcela”.",
+    );
+    expect(screen.getByLabelText("Data do pagamento")).toHaveAccessibleDescription("O dia em que o dinheiro saiu da conta.");
     expect(screen.getByLabelText("Categoria")).toHaveDisplayValue("Amortização");
     expect(screen.queryByRole("option", { name: "Vendas" })).not.toBeInTheDocument();
     await press("Registrar parcela 13");
@@ -426,6 +431,13 @@ describe("loans", () => {
         body: { number: 13, amount: 120_000, date: "2026-12-22", category: "amortizacao" },
       },
     ]);
+  });
+
+  it("does not ask for a next due date when the installment is the last one", async () => {
+    loans = [loan("Carro", { paid_installments: 47, remaining_installments: 1 })];
+    openDebts();
+    await press("Registrar parcela paga de Carro");
+    expect(await screen.findByText(/mude “Parcelas já pagas” para 48\.$/)).toBeInTheDocument();
   });
 
   it("says that the last installment pays the loan off", async () => {
@@ -484,6 +496,42 @@ describe("loans", () => {
     await waitFor(() => expect(failed).toBe(true));
     await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
     expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
+  });
+
+  it("keeps the installment after a lost answer that was saved, while the list shows the next one", async () => {
+    const numbers: unknown[] = [];
+    server.use(
+      http.post(`${inBook}/loans/:id/payments`, async ({ request }) => {
+        numbers.push(((await request.json()) as { number: number }).number);
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        return HttpResponse.error();
+      }),
+    );
+    openDebts();
+    await press("Registrar parcela paga de Carro");
+    await press("Registrar parcela 13");
+    expect(await screen.findByText(saveUnanswered)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
+    expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
+    await press("Registrar parcela 13");
+    await waitFor(() => expect(numbers).toEqual([13, 13]));
+  });
+
+  it("says why the sheet closed when the lost answer was of the last installment", async () => {
+    loans = [loan("Carro", { paid_installments: 47, remaining_installments: 1 })];
+    server.use(
+      http.post(`${inBook}/loans/:id/payments`, () => {
+        loans = [loan("Carro", { version: 3, paid_installments: 48, remaining_installments: 0, outstanding: 0 })];
+        return HttpResponse.error();
+      }),
+    );
+    openDebts();
+    await press("Registrar parcela paga de Carro");
+    await press("Registrar parcela 48");
+    expect(
+      await screen.findByText("O envio de “Registrar parcela paga” pode ter sido salvo. Confira antes de repetir."),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Quitados (1)")).toBeInTheDocument();
   });
 
   it("points to Ajustes when the book has no category of expense", async () => {

@@ -85,7 +85,7 @@ export function PropertiesPage() {
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField
             ref={searchRef}
-            label="Buscar por título, código ou condomínio"
+            label="Buscar por título, bairro ou código"
             search={search}
             onSearch={address.applySearch}
           >

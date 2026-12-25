@@ -41,9 +41,9 @@ pub use package_erasure::{
 };
 pub use rentals::{
     LandlordMonth, LandlordTerms, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData,
-    PartyRentalFile, PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt,
-    export_party_rentals, export_rental_transfers, has_pending_money, list_party_rental_files,
-    list_party_rentals, list_pending_rentals,
+    PartyRentalFile, PendingRental, RentalLink, RentalTransfer, SentRentalFile, TenantMonth,
+    TenantReceipt, export_party_rentals, export_rental_transfers, has_pending_money,
+    list_party_rental_files, list_party_rentals, list_pending_rentals,
 };
 use serde::Deserialize;
 use shared_kernel::{Encryption, UseCaseError};

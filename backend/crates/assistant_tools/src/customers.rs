@@ -415,7 +415,8 @@ mod tests {
     #[test]
     fn follow_ups_without_an_assignee_are_never_shown_nor_counted() {
         let mine = json!({ "id": "f1", "action": "Ligar", "assignee": { "id": "m", "name": "Ana" },
-            "contact": { "id": "c1", "name": "Cliente Inventado" }, "deal": null, "due_on": "2026-01-10" });
+            "contact": { "id": "c1", "name": "Cliente Inventado", "whatsapp": "+5562900000001" },
+            "deal": null, "due_on": "2026-01-10" });
         let nobodys = json!({ "id": "f2", "action": "Visitar", "assignee": null,
             "contact": { "id": "c2", "name": "Outro Cliente" }, "deal": null, "due_on": "2026-01-10" });
         let answer = |data: Vec<&Value>| {
@@ -425,6 +426,7 @@ mod tests {
         let with = answer(vec![&mine, &nobodys]);
         assert_eq!(with, answer(vec![&mine]));
         assert_eq!(with["follow_ups"].as_array().unwrap().len(), 1);
+        assert!(!with.to_string().contains("62900000001"), "{with}");
         assert!(with.get("total").is_none());
         let notice =
             json!({ "notice": SEE_THE_SCREEN, "link": "/agenda?responsavel=sem-responsavel" });

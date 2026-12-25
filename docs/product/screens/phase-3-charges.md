@@ -47,8 +47,9 @@ Live line above the button: "Próximo vencimento: 10/01/2027. Aviso a partir de 
 Title "Registrar pagamento de {cobrança}".
 
 - "Vencimento de 10/11/2026", with "É o mais antigo em aberto." when there is more than one.
-- "Valor pago" (starts at the reference amount) and "Data do pagamento" (today).
+- "Valor pago" (starts at the reference amount) and "Data do pagamento" (today), with the help "O dia em que o dinheiro saiu da conta." †, except on a credit card.
 - "Cria um gasto de R$ 150,00 em {categoria} e passa ao próximo vencimento." With credit card: "Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento."
+- Below it, because the expense of the statement and this one would both count, and nothing warns: "Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago até” para 10/11/2026." †, with the due date of this payment. Not on a credit card, whose purchases are not in the statement of the bank.
 - Toast: "Pagamento registrado. Próximo vencimento: 10/12/2026." Still overdue: "Pagamento registrado. Ainda há 2 em atraso."
 
 ## In the sheet of a saved charge
@@ -74,4 +75,4 @@ First block of the page for those with `finance:access` and at least one book; f
 - **Empty:** `CircleCheck`, "Nenhuma cobrança para ver agora." No button.
 - **Loading:** 3 skeleton rows. **Error:** one line, "Não foi possível carregar as cobranças." with "Tentar novamente"; the rest of Início keeps working.
 - 360 px: list with the button below each text. ≥ md: one line each, inside a `Card`.
-- Início keeps its title; the "Disponível em breve" placeholder leaves the page. If Phase 2 has already put blocks there, this one comes after the follow-ups; if not, it is the only content.
+- Início keeps its title; the "Disponível em breve" placeholder leaves the page. If Phase 2 has already put blocks there, this one comes after the follow-ups and what is late in the rentals (order in `phase-2-agenda.md`); if not, it is the only content.

@@ -69,12 +69,23 @@ export function PaymentForm({
         control={form.control}
         name="date"
         render={({ field, fieldState }) => (
-          <DateField {...field} label="Data do pagamento" error={fieldState.error?.message} />
+          <DateField
+            {...field}
+            label="Data do pagamento"
+            help={charge.card ? undefined : "O dia em que o dinheiro saiu da conta."}
+            error={fieldState.error?.message}
+          />
         )}
       />
-      <p className="text-sm wrap-anywhere text-muted-foreground">
-        Cria um gasto {expense} e passa ao próximo vencimento.
-      </p>
+      <div className="space-y-2 text-sm wrap-anywhere text-muted-foreground">
+        <p>Cria um gasto {expense} e passa ao próximo vencimento.</p>
+        {!charge.card && (
+          <p>
+            Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago
+            até” para {shownDate(dueDate)}.
+          </p>
+        )}
+      </div>
       {refused && <LastPayments charge={charge} />}
     </RecordForm>
   );

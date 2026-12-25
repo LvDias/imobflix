@@ -22,6 +22,7 @@ By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, 
 - "Tipo": radios "Pessoa física" (default) / "Pessoa jurídica".
 - "Nome" ("Nome da empresa" for a company), `InternationalPhoneField`. **Only these are required.**
 - "Mais dados" (`aria-expanded`, closed): e-mail, profiles, source, labels, notes. Every field there is "(opcional)". Documents and address are filled in the record.
+- Lost answer (none, or an error of the server): "Não deu para confirmar se o cliente foi cadastrado. Toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. With the name of the button of each form that registers a customer. The list is read again, and the next try looks for a repeated customer again. Discarded meanwhile: "O envio de “Novo cliente” pode ter sido salvo. Confira em Clientes antes de repetir." † **Limit:** who then uses the record that was found gets it without the labels chosen in the form.
 - "Salvar" → `PossibleMatches`; "Usar este cadastro" opens that record and creates nothing. Success goes to the new record, toast "Cliente cadastrado.".
 - Errors: "Informe o nome.", "Informe um WhatsApp válido.", "Informe um e-mail válido, como nome@exemplo.com.".
 
@@ -44,12 +45,13 @@ First card of the record, "Este cliente chegou de uma imobiliária" and "Em {dat
 
 | Section | Fields |
 |---|---|
-| "Contato" | name, WhatsApp, e-mail |
+| "Contato" | name, WhatsApp, e-mail; "Escrever no WhatsApp" (new tab) and "Ligar" †, both with the name of the customer in the accessible name. Nothing is recorded by itself |
 | "Documentos pessoais" | CPF or CNPJ, "RG", "Órgão emissor" |
 | "Sobre a pessoa" | "Nascimento" with age ("12/03/1985 · 41 anos"), "Estado civil", "Profissão". Not shown for a company |
 | "Endereço" | CEP, street, number, complement, district, city, UF |
 | "Perfil e origem" | profiles, labels, "Primeiro contato em", "Base legal", "Referência importada" (read only, when filled), "Anotações" |
 
+- "Sobre a pessoa" and "Endereço" without any data say only "Nada informado." †, with the same "Editar". With one field filled, each of the others says "Não informado". The notice of what somebody else changed stays above. "Documentos pessoais" always shows each field, because each has its own state.
 - "Estado civil": "Solteiro(a)", "Casado(a)", "União estável", "Divorciado(a)", "Separado(a)", "Viúvo(a)".
 - "Base legal", with help "Por que você pode guardar estes dados (LGPD).": "Consentimento", "Procedimentos para contrato", "Interesse legítimo". Below the value, one line for each submission of the site, newest first, with "Carregar mais":
   - with proof: "Autorização pelo site em {data}, na página {endereço}.", or only the date without a page. The address is text, never a link;
@@ -77,7 +79,7 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 ### Arquivos (only with `customer:document`)
 
 - `<ul>`: kind, file name, size, date, and the deal it belongs to. Buttons "Abrir" and "Remover", with the file's name in the accessible name.
-- **`DocumentUpload`:** "Tipo do documento" (`native-select`, the kinds of C56), then "Escolher arquivo". Text: "PDF, JPG, PNG ou WebP, até 20 MB.". One file at a time. "Enviando… {N}%" with `<progress>` and "Cancelar envio"; progress is announced only at the start and at the end.
+- **`DocumentUpload`:** "Tipo do documento" (`native-select`, the kinds of C56), then "Escolher arquivo". Text, also read with the button: "Escolha o tipo e depois o arquivo: o envio começa na hora. PDF, JPG, PNG ou WebP, até 20 MB." †. One file at a time. "Enviando… {N}%" with `<progress>` and "Cancelar envio"; progress is announced only at the start and at the end.
 - Errors: "Este arquivo não é PDF, JPG, PNG ou WebP.", "Fotos HEIC ainda não são aceitas. Envie o documento em PDF, ou a foto em JPG. No iPhone, o app Notas escaneia em PDF." †, "O arquivo passa de 20 MB. Envie uma versão menor." †, "O envio falhou. Tente de novo.", "Já são 50 arquivos aqui. Remova algum antes de enviar outro.". The page scrolls to the error, and the same one again is announced again. In the file field of a form, a refused file that would take the place of another says so: "{arquivo} não entrou, e o arquivo de antes continua." †, before the reason.
 - **"Abrir"** asks for the link and opens it in a new tab. The tab must open in the click itself, before the request, or mobile Safari blocks it; if the request fails, the tab closes and a toast says "Não foi possível abrir o arquivo.". The link is never kept or shown. Text: "Cada abertura fica registrada na auditoria.".
 - "Remover": `ConfirmDialog` "Remover este arquivo?", "Ele será apagado de vez.".

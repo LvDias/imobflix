@@ -659,6 +659,7 @@ const STAYS: &[&str] = &[
     "customers.contacts.assignee_member_id",
     "customers.contacts.owner_member_id",
     "customers.deal_assignees.user_id",
+    "customers.deals.action_user_id",
     "customers.departure_commissions.recorded_by_member_id",
     "customers.departure_contests.answered_by_member_id",
     "customers.departure_requests.recorded_by_member_id",

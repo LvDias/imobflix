@@ -4,6 +4,7 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
+import { expectNothingLost, largeText, settled } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -17,7 +18,7 @@ const followUp = (id: string, action: string, days: number, more = {}): Schemas[
   action,
   due_on: businessDate(days),
   due_time: null,
-  contact: { id: "bia", name: "Bia Inventada" },
+  contact: { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" },
   deal: { id: "negocio", property_title: "Apartamento Exemplo no Residencial Inventado" },
   assignee: ana,
   ...more,
@@ -46,7 +47,7 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
   version: 1,
 }));
 
-async function serve(page: Page, { contacts = 1, late = 0 } = {}) {
+async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) {
   let followUps = [
     followUp("ligar", "Ligar para confirmar a visita de sábado", -1),
     followUp("proposta", "Enviar a proposta", 0),
@@ -54,7 +55,7 @@ async function serve(page: Page, { contacts = 1, late = 0 } = {}) {
     followUp("sobrou", "Retomar a conversa", -3, { assignee: null, deal: null }),
     ...Array.from({ length: late }, (_, index) => followUp(`velho-${index}`, `Retorno ${index}`, -1)),
     ...Array.from({ length: 23 }, (_, index) => followUp(`novo-${index}`, `Conversa ${index}`, 2)),
-  ];
+  ].map((row) => (reach ? row : { ...row, contact: { ...row.contact, whatsapp: null } }));
   const list = (url: URL, rows: unknown[]) => {
     const current = Number(url.searchParams.get("page") ?? 1);
     const per_page = Number(url.searchParams.get("per_page") ?? 20);
@@ -109,12 +110,83 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
+for (const width of [320, 1280]) {
+  test(`a completed follow-up gives its text to the next one, and its notice leads to the deal, at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/agenda", width);
+    const complete = async (action: string) => {
+      await page.getByRole("button", { name: `Concluir: ${action}`, exact: true }).click();
+      return page.getByRole("dialog", { name: "Concluir follow-up" });
+    };
+    const first = await complete("Ligar para confirmar a visita de sábado");
+    await first.getByRole("checkbox", { name: "Criar o próximo follow-up" }).click();
+    await first.getByRole("button", { name: "Concluir" }).click();
+    const next = page.getByRole("dialog", { name: "Novo follow-up" });
+    const text = next.getByLabel("O que fazer?");
+    await expect(text).toBeFocused();
+    await expect(text).toHaveValue("Ligar para confirmar a visita de sábado");
+    await expectAccessible(page, width);
+    await page.keyboard.type("Levar a proposta");
+    await expect(text).toHaveValue("Levar a proposta");
+    await text.fill("Ligar para confirmar a visita de sábado");
+    await page.keyboard.press("Escape");
+    await expect(next).toBeHidden();
+
+    await (await complete("Enviar a proposta")).getByRole("button", { name: "Concluir" }).click();
+    const way = page.getByRole("link", { name: "Abrir negócio" });
+    await expect(way).toBeInViewport({ ratio: 0.99 });
+    if (width === 320) expect((await way.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expectAccessible(page, width);
+    await way.click();
+    await expect(page).toHaveURL("/negocios/negocio");
+    await expect(way).toHaveCount(0);
+  });
+}
+
+for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as const) {
+  for (const isLarge of [false, true]) {
+    const size = isLarge ? "with the text of the browser at 200%" : "with the common text";
+    test(`to write and to call in ${place} does not move Concluir, at 320px ${size}`, async ({ page }) => {
+      if (isLarge) await largeText(page);
+      const row = page.getByRole("listitem").filter({ hasText: "Ligar para confirmar a visita de sábado" });
+      const complete = row.getByRole("button", { name: /^Concluir/ });
+      const call = row.getByRole("link", { name: "Ligar: Bia Inventada", exact: true });
+      const write = row.getByRole("link", { name: "Escrever no WhatsApp: Bia Inventada (abre em nova aba)" });
+      // Where the button starts, from the corner of its follow-up.
+      const start = async () => {
+        await expect(complete).toBeVisible();
+        await settled(page);
+        const [button, item] = [(await complete.boundingBox())!, (await row.boundingBox())!];
+        return [Math.round(button.x - item.x), Math.round(button.y - item.y)];
+      };
+      await serve(page, { reach: false });
+      await open(page, path, 320);
+      const before = await start();
+      await expect(call).toHaveCount(0);
+
+      await page.unrouteAll();
+      await serve(page);
+      await open(page, path, 320);
+      await expect(call).toBeVisible();
+      expect(await start()).toEqual(before);
+      for (const link of [write, call]) {
+        await link.scrollIntoViewIfNeeded();
+        await expect(link).toBeInViewport({ ratio: 0.99 });
+        expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+      if (isLarge) await expectNothingLost(page);
+      else await expectAccessible(page, 320);
+    });
+  }
+}
+
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`Início has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page, { contacts: 0 });
       await open(page, "/", width, colorScheme);
-      await expect(region(page, "Para hoje (2)")).toBeVisible();
+      await expect(region(page, "Para hoje (2)").getByRole("button", { name: /^Editar/ })).toHaveCount(2);
+      await expect(region(page, "Para hoje (2)").getByRole("button", { name: /^Remover/ })).toHaveCount(0);
       await expect(region(page, "Negócios parados (7)")).toBeVisible();
       await expect(region(page, "Aniversários de hoje (1)")).toBeVisible();
       await expect(page.getByText("Comece pelo primeiro cliente")).toBeVisible();
@@ -163,13 +235,30 @@ for (const width of [360, 1280]) {
 test("follow-ups are completed on Início by keyboard, with the focus on the next one", async ({ page }) => {
   await serve(page);
   await open(page, "/", 360);
-  await page.getByRole("button", { name: "Concluir: Ligar para confirmar a visita de sábado" }).press("Enter");
+  await page.getByRole("button", { name: "Concluir: Enviar a proposta" }).press("Enter");
   await page.getByRole("dialog", { name: "Concluir follow-up" }).getByRole("button", { name: "Concluir" }).press("Enter");
   await expect(region(page, "Para hoje (1)")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "Enviar a proposta" })).toBeFocused();
+  await expect(page.getByRole("listitem").filter({ hasText: "Ligar para confirmar a visita de sábado" })).toBeFocused();
   await page.getByRole("link", { name: "Ver agenda" }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Agenda" })).toBeFocused();
 });
+
+for (const isLarge of [false, true]) {
+  test(`five late ones do not hide the visit of today, at 320px ${isLarge ? "with the text at 200%" : "with the common text"}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    // With the one that is always there, five of yesterday.
+    await serve(page, { late: 4 });
+    await open(page, "/", 320);
+    const today = region(page, "Para hoje (6)");
+    await expect(today.getByRole("listitem")).toHaveCount(4);
+    await expect(today.getByRole("listitem").first()).toContainText("Enviar a proposta");
+    await expect(today.getByRole("link", { name: "Ver agenda (mais 2)" })).toBeVisible();
+    if (isLarge) return expectNothingLost(page);
+    // Without scrolling.
+    await expect(today.getByRole("button", { name: "Concluir: Enviar a proposta" })).toBeInViewport({ ratio: 0.99 });
+    await expectAccessible(page, 320);
+  });
+}
 
 test("switching the view keeps the focus and the person, and more items take the focus", async ({ page }) => {
   await serve(page);

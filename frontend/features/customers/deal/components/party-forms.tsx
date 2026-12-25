@@ -14,7 +14,7 @@ import { findMatches, searchContacts } from "@/features/customers/shared/api/con
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
-import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
+import { maybeCustomer, maybeCustomerLate, PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { registerCustomer, useDealWrites, type DealParty } from "../api/use-deal";
 import { newPartySchema, partyRoleSchema } from "../schemas/deal";
@@ -77,6 +77,7 @@ export function NewPartyForm({
   const { deal } = props;
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedNew = useRef(false);
+  const isRegistering = useRef(false);
   const [start] = useState(registered);
   const { update } = useDealWrites(deal.id);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -114,10 +115,20 @@ export function NewPartyForm({
       before={async ({ contact, name, whatsapp }) =>
         contact !== null || confirmedNew.current || (await isNew({ name, whatsapp }))
       }
+      unconfirmed={(error, hasLeft) => {
+        if (!isRegistering.current) return undefined;
+        return hasLeft ? maybeCustomerLate : maybeCustomer(error);
+      }}
       save={async ({ contact, name, whatsapp, ownership, role }) => {
         let customer = contact;
+        isRegistering.current = !contact;
         if (!customer) {
-          const { id } = await registerCustomer({ name, whatsapp, ownership: toOwnership(ownership) });
+          const { id } = await registerCustomer({ name, whatsapp, ownership: toOwnership(ownership) }).catch((error) => {
+            // After a lost answer the person may already be there: the next try looks again.
+            personChanged();
+            throw error;
+          });
+          isRegistering.current = false;
           customer = { id, name };
           choose({ contact: customer, registering: false });
           onRegistered(customer);

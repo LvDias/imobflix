@@ -77,7 +77,9 @@ test("a follow-up is completed and the next one created by keyboard at 360px", a
   await page.keyboard.press("Enter");
   const next = page.getByRole("dialog", { name: "Novo follow-up" });
   await expect(next.getByLabel("O que fazer?")).toBeFocused();
+  await expect(next.getByLabel("O que fazer?")).toHaveValue("Ligar para confirmar a visita");
   await page.keyboard.type("Enviar proposta");
+  await expect(next.getByLabel("O que fazer?")).toHaveValue("Enviar proposta");
   await next.getByRole("button", { name: "Amanhã" }).press("Enter");
   await next.getByRole("button", { name: "Salvar" }).press("Enter");
   await expect(next).toBeHidden();

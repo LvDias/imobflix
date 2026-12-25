@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
-import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { ana, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
 import type { MonthChange, MonthDetail } from "../schemas/month";
 import { MonthChanges, MonthDetails, MonthRow, type MonthWrites } from "./month-details";
@@ -51,6 +51,51 @@ it("says the situation in the name of the row", () => {
   );
 });
 
+describe("writing to the tenant of a late month", () => {
+  const late = { situation: "late", daysLate: 12 } as const;
+
+  it("asks each one, without saying that the rent is late nor how much it is", async () => {
+    open(
+      january({
+        ...late,
+        lateTenants: [
+          { id: "davi", type: "person", name: "Davi Modelo", phone: "+5562999990002" },
+          { id: "loja", type: "company", name: "Loja Inventada", phone: "+5562999990003" },
+        ],
+      }),
+    );
+    const link = await screen.findByRole("link", { name: "Escrever no WhatsApp: Davi Modelo (abre em nova aba)" });
+    const address = new URL(link.getAttribute("href")!);
+    expect(address.origin + address.pathname).toBe("https://wa.me/5562999990002");
+    expect(address.searchParams.get("text")).toBe(
+      `Olá, Davi! Aqui é ${ana.name}. Podemos conferir o pagamento do aluguel de janeiro de 2027? Se já pagou, me mande o comprovante, por favor.`,
+    );
+    expect(link.closest("li")).toHaveTextContent("Davi Modelo (62) 99999-0002");
+    expect(within(region()).getAllByRole("link")).toHaveLength(2);
+    expect(link).toHaveAccessibleDescription(
+      "A conversa abre com o texto pronto: leia antes de enviar. Evite mandar à noite, aos domingos e em feriados.",
+    );
+  });
+
+  it.each([
+    ["company", "Loja Inventada"],
+    ["person", "   "],
+    ["person", "D"],
+    ["person", "D. Modelo"],
+  ] as const)("calls nobody by a name that is not a first name (%s, %j)", async (type, name) => {
+    open(january({ ...late, lateTenants: [{ id: "davi", type, name, phone: "+5562999990002" }] }));
+    const link = await screen.findByRole("link", { name: /^Escrever no WhatsApp/ });
+    expect(new URL(link.getAttribute("href")!).searchParams.get("text")).toMatch(/^Olá! Aqui é /);
+  });
+
+  it("is not there without somebody to write to", async () => {
+    const { client } = open(january(late));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(within(region()).queryByRole("link")).not.toBeInTheDocument();
+    expect(within(region()).queryByText(/Evite mandar/)).not.toBeInTheDocument();
+  });
+});
+
 describe("the buttons of a month", () => {
   it("shows three, the next thing to do first, and the others when asked", async () => {
     open(january());
@@ -89,6 +134,15 @@ it("says the amounts of each way", () => {
   expect(screen.getByText("Confirme com o proprietário se o aluguel foi pago.")).toBeInTheDocument();
 });
 
+it.each([
+  ["late", january({ situation: "late", daysLate: 12, missing: 240_000, late: 97_143 }), "R$ 971,43Pelo contrato"],
+  ["with the contract covered", january({ missing: 142_857 }), undefined],
+  ["paid to the landlord", january({ way: "direct", situation: "late", daysLate: 12, late: 5_000 }), undefined],
+])("asks only for what is missing by the contract in a month to check: %s", (_, month, text) => {
+  open({ ...month, isToCheck: true });
+  expect(value(month.way === "direct" ? "Falta pagar" : "Falta receber")).toBe(text);
+});
+
 it("says what somebody who left the rental received", () => {
   const landlords = [
     { id: "bia", name: "Bia Inventada", transferred: 50_000, isLandlord: true },
@@ -111,6 +165,18 @@ it("uses the fee of the contract when only the fee changed", async () => {
   expect(await screen.findByText("Valor do mês alterado.")).toBeInTheDocument();
   expect(writes.useContract).toHaveBeenCalledExactlyOnceWith(month);
   await waitFor(() => expect(screen.getByRole("button", { expanded: true })).toHaveFocus());
+});
+
+it.each<[string, Partial<MonthDetail>, string]>([
+  ["the contract is covered", { missing: 142_857, received: 107_143 }, "Usar este valor"],
+  ["the month is paid whole, with a transfer to do", paid(), "Usar este valor"],
+  ["something is missing also by the contract", { missing: 142_858, received: 107_142 }, "Registrar recebimento"],
+  ["the contract is covered, and the person only records", { missing: 0, toTransfer: 1, actions: ["transfer"] }, "Registrar repasse"],
+])("puts first, in a month to check, what is next: %s", (_, changes, name) => {
+  const byContract = { rent: 107_143, condominium: null, propertyTax: null, fee: 10_714, total: 107_143 };
+  open(january({ ...changes, isToCheck: true, byContract }));
+  const main = within(region()).getAllByRole("button").filter(({ dataset }) => dataset.variant === "default");
+  expect(main.map(({ textContent }) => textContent)).toEqual([expect.stringMatching(new RegExp(`^${name}`))]);
 });
 
 it("asks to leave without rent a month that the contract does not have, with no word of a transfer in the second way", async () => {

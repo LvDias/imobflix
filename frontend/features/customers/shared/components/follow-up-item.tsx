@@ -6,20 +6,28 @@ import { useRef } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
+import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Button } from "@/components/ui/button";
 import { useCurrentMember } from "../api/use-members";
 import { DealLink } from "./deal-link";
 import { dueText, isLate } from "./dates";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { useFollowUps, type FollowUp } from "./follow-ups";
+import { CallLink } from "./reach-links";
 
 export function FollowUpItem({
   followUp,
   headingRef,
   handOver = false,
+  reach = false,
+  removable = true,
 }: {
   followUp: FollowUp;
   handOver?: boolean;
+  // Where the customer is not on the page, to write and to call from here.
+  reach?: boolean;
+  // Not where the list is only the work of the day.
+  removable?: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
   const reader = useCurrentMember();
@@ -89,6 +97,18 @@ export function FollowUpItem({
           <Circle aria-hidden />
           Concluir
         </Button>
+        {reach && contact.whatsapp && (
+          <>
+            <WhatsappLink
+              phone={contact.whatsapp}
+              name={contact.name}
+              shown="WhatsApp"
+              variant="outline"
+              className="h-11 md:h-9"
+            />
+            <CallLink phone={contact.whatsapp} name={contact.name} />
+          </>
+        )}
         {handOver && (
           <Button
             variant="outline"
@@ -109,18 +129,20 @@ export function FollowUpItem({
         >
           Editar
         </Button>
-        <ConfirmDialog
-          trigger={
-            <Button variant="outline" type="button" className="h-11 md:h-9" aria-label={`Remover: ${action}`}>
-              Remover
-            </Button>
-          }
-          title="Remover este follow-up?"
-          description="Não dá para desfazer."
-          confirmLabel="Remover"
-          onConfirm={() => void confirmRemoval()}
-          headingRef={landingRef}
-        />
+        {removable && (
+          <ConfirmDialog
+            trigger={
+              <Button variant="outline" type="button" className="h-11 md:h-9" aria-label={`Remover: ${action}`}>
+                Remover
+              </Button>
+            }
+            title="Remover este follow-up?"
+            description="Não dá para desfazer."
+            confirmLabel="Remover"
+            onConfirm={() => void confirmRemoval()}
+            headingRef={landingRef}
+          />
+        )}
       </div>
     </li>
   );

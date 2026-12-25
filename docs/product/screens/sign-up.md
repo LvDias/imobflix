@@ -21,7 +21,7 @@ Collect the minimum to create a login. Everything else comes later, in the profi
 
 - Password rules, live, and their errors: `access-shared.md`.
 - Disposable e-mail (422): "Não aceitamos e-mails temporários. Use outro endereço."
-- The links go to `/termos` and `/privacidade` (`legal-pages.md`). They open in a new tab, so the form is not lost; each accessible name ends with "(abre em nova aba)". They are separate from the checkbox label's click area: tapping a link does not tick the box.
+- The links go to `/termos/{versão}` and `/privacidade/{versão}` of the version read, the one the person accepts, and to `/termos` and `/privacidade` until it is read (`legal-pages.md`). They open in a new tab, so the form is not lost; each accessible name ends with "(abre em nova aba)". They are separate from the checkbox label's click area: tapping a link does not tick the box.
 - Button: "Continuar" / "Enviando…"
 - Below: "Já tem cadastro? **Entrar**" → `/entrar`.
 
@@ -44,8 +44,11 @@ Access layout, one column at every width. The checkbox row is at least 44 px tal
 ## States
 
 - **Loading:** skeleton while the page asks whether sign-up is open. Then "Continuar" waits for the version of the terms in force (`GET /api/terms`).
-- **The version could not be read:** under the links of the terms, "Não foi possível conferir a versão dos termos. O que você digitou continua aqui." with "Tentar novamente" / "Tentando…". Nothing is sent. After trying again, focus goes to the checkbox of the terms only if the version read is the one on this page; otherwise, to the notice.
-- **The version in force is not the one on this page:** "Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo." Nothing is sent, and no draft or password is kept for the reload.
+- **The version could not be read:** under the links of the terms, "Não foi possível conferir a versão dos termos. O que você digitou continua aqui." with "Tentar novamente" / "Tentando…". Nothing is sent. After trying again, focus goes to the checkbox of the terms only if this site has the version read; otherwise, to the notice.
+- **The version:** under the links, the one in force by the API, also when a newer one is already published.
+- **Another version started with the page open:** the box is unticked, with "Os termos mudaram. Leia de novo e aceite. O que você digitou continua aqui." †, and the focus on it after a refusal. The next sending carries the new version, only after a new tick.
+- **The box was ticked before the version was read:** with a single version in this site, the tick holds. With more, nobody knows which text was opened: the box is unticked, with "Só agora foi possível conferir a versão dos termos. Leia esta versão e aceite. O que você digitou continua aqui." † and, after "Tentar novamente" or a sending, the focus on it. Nothing is sent before a new tick.
+- **This site does not have the version in force:** "Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo." Nothing is sent, and no draft or password is kept for the reload.
 - **Success:** goes to `/cadastro/verificacao`, with the same status, body and next screen for a new or an already used e-mail or phone.
 - **422 / 429 / network:** shared patterns. The 429 text is the same whether the limit is by IP, e-mail or phone.
 - **Verification already in progress in this browser:** `Alert` at the top: "Você tem um cadastro em andamento." with the link "Continuar de onde parei" → `/cadastro/verificacao`. The form stays usable to start again.

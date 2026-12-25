@@ -10,7 +10,10 @@ use super::entry_store::{EntryRow, claim_action, entry_columns, write_entries};
 use crate::application::repositories::traits::{
     OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
-use crate::enterprise::entities::{ImportedLine, StatementHistory, StatementImport, StatementLine};
+use crate::enterprise::entities::{
+    AWAITED_COMMISSION_DAYS, ImportedLine, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS,
+    StatementHistory, StatementImport, StatementLine,
+};
 use crate::enterprise::value_objects::StatementFormat;
 
 pub struct PostgresStatementImportRepository {
@@ -96,7 +99,11 @@ async fn read_history(
     conn: &mut PgConnection,
     statement: &StatementImport,
 ) -> Result<StatementHistory, UseCaseError> {
-    let Some((first_day, last_day)) = statement.period() else {
+    let (Some(near), Some(payments), Some(far)) = (
+        statement.period(SIMILAR_DAYS),
+        statement.period(PAYMENT_DAYS),
+        statement.period(AWAITED_COMMISSION_DAYS),
+    ) else {
         return Ok(StatementHistory::default());
     };
     let bank_ids: Vec<&str> = statement
@@ -125,20 +132,46 @@ async fn read_history(
         "SELECT ",
         entry_columns!(),
         " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
-         AND (account_id = $3 OR account_id IS NULL) AND entry_date BETWEEN $4 AND $5 \
-         AND amount_cents = ANY ($6) AND status <> 'cancelled' AND deleted_at IS NULL ORDER BY id"
+         AND (account_id = $3 OR account_id IS NULL) AND entry_date BETWEEN $7 AND $8 \
+         AND (entry_date BETWEEN $4 AND $5 OR (origin = 'commission' AND status = 'pending') \
+         OR (origin IN ('charge', 'loan') AND entry_date BETWEEN $9 AND $10)) \
+         AND amount_cents = ANY ($6) AND status <> 'cancelled' AND card_id IS NULL \
+         AND deleted_at IS NULL ORDER BY id"
     ))
     .bind(statement.workspace_id)
     .bind(statement.book_id)
     .bind(statement.account_id)
-    .bind(first_day)
-    .bind(last_day)
+    .bind(near.0)
+    .bind(near.1)
     .bind(&amounts)
-    .fetch_all(conn)
+    .bind(far.0)
+    .bind(far.1)
+    .bind(payments.0)
+    .bind(payments.1)
+    .fetch_all(&mut *conn)
     .await?
     .into_iter()
     .map(TryInto::try_into)
     .collect::<Result<_, UseCaseError>>()?;
+    let invoices: Vec<(Uuid, String, Date, i64)> = sqlx::query_as(
+        "SELECT payment.id, card.name, payment.paid_on, sum(entry.amount_cents)::bigint \
+         FROM finance.cards AS card JOIN finance.invoice_payments AS payment \
+         ON payment.workspace_id = card.workspace_id AND payment.book_id = card.book_id \
+         AND payment.card_id = card.id JOIN finance.entries AS entry \
+         ON entry.workspace_id = payment.workspace_id AND entry.invoice_payment_id = payment.id \
+         WHERE card.workspace_id = $1 AND card.book_id = $2 AND payment.account_id = $3 \
+         AND payment.paid_on BETWEEN $4 AND $5 AND payment.deleted_at IS NULL \
+         AND entry.deleted_at IS NULL GROUP BY payment.id, card.name \
+         HAVING sum(entry.amount_cents)::bigint = ANY ($6) ORDER BY payment.id",
+    )
+    .bind(statement.workspace_id)
+    .bind(statement.book_id)
+    .bind(statement.account_id)
+    .bind(near.0)
+    .bind(near.1)
+    .bind(&amounts)
+    .fetch_all(conn)
+    .await?;
     Ok(StatementHistory {
         imported: imported
             .into_iter()
@@ -150,6 +183,15 @@ async fn read_history(
             })
             .collect(),
         entries,
+        invoices: invoices
+            .into_iter()
+            .map(|(payment_id, card, paid_on, total)| PaidInvoice {
+                payment_id,
+                card,
+                paid_on,
+                total,
+            })
+            .collect(),
     })
 }
 
@@ -172,10 +214,20 @@ async fn read_full_until(
     .await?)
 }
 
-async fn hold_account(
+/// Who creates or edits an entry shares its book first, so none is saved until the import ends.
+async fn hold_book_and_account(
     conn: &mut PgConnection,
     statement: &StatementImport,
 ) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "SELECT 1 FROM finance.books WHERE workspace_id = $1 AND id = $2 \
+         AND deleted_at IS NULL FOR NO KEY UPDATE",
+    )
+    .bind(statement.workspace_id)
+    .bind(statement.book_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(|| UseCaseError::Conflict("statement book".into()))?;
     sqlx::query(
         "SELECT 1 FROM finance.accounts WHERE workspace_id = $1 AND book_id = $2 AND id = $3 \
          AND deleted_at IS NULL FOR UPDATE",
@@ -302,7 +354,7 @@ impl StatementImportRepository for PostgresStatementImportRepository {
     ) -> Result<Vec<Uuid>, UseCaseError> {
         let (statement, batch) = (confirmation.statement, confirmation.batch);
         let mut tx = self.pool.begin().await?;
-        let ids = batch.created_ids();
+        let ids = batch.saved_ids();
         if let Some(previous) = claim_action(&mut tx, confirmation.action, &ids).await? {
             return Ok(previous);
         }
@@ -319,7 +371,7 @@ impl StatementImportRepository for PostgresStatementImportRepository {
         if taken.rows_affected() != 1 {
             return Err(UseCaseError::NotFound("statement import"));
         }
-        hold_account(&mut tx, statement).await?;
+        hold_book_and_account(&mut tx, statement).await?;
         if read_history(&mut tx, statement).await? != *confirmation.known_history {
             return Err(UseCaseError::Conflict("statement import".into()));
         }

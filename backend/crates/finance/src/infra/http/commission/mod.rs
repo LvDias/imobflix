@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, UseCaseError, clock};
@@ -13,9 +15,12 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use self::dto::{
-    CommissionListResponse, CommissionResponse, ConfirmCommissionBody, ListCommissionsQuery,
+    CommissionListResponse, CommissionResponse, ConfirmCommissionBody, ConfirmCommissionErrorBody,
+    ListCommissionsQuery,
 };
-use crate::application::usecases::commission::confirm::ConfirmCommissionUseCase;
+use crate::application::usecases::commission::confirm::{
+    ConfirmCommissionResponse, ConfirmCommissionUseCase,
+};
 use crate::application::usecases::commission::list::ListCommissionsUseCase;
 use crate::application::usecases::commission::review::{
     ReviewCommissionRequest, ReviewCommissionUseCase, ReviewStep,
@@ -117,7 +122,7 @@ async fn list_commissions(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "A book or a commission this person cannot open", body = ErrorBody),
-        (status = 409, description = "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed", body = ErrorBody),
+        (status = 409, description = "Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed. similar_income: the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer", body = ConfirmCommissionErrorBody),
         (status = 422, description = "Nothing was saved. Fields book, category, amount, date, installments, parts, parts[i].date, parts[i].amount, or accepts_difference when the parts do not add up to amount", body = ErrorBody),
     )
 )]
@@ -126,12 +131,19 @@ async fn confirm_commission(
     actor: Actor,
     path: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<ConfirmCommissionBody>, JsonRejection>,
-) -> Result<Json<CommissionResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     let id = id(path)?;
     let Json(body) = body?;
     let request = body.request(id, clock::now())?;
-    let response = state.confirm.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    Ok(match state.confirm.handle(&actor, request).await? {
+        ConfirmCommissionResponse::Confirmed(details) => {
+            Json(CommissionResponse::from(*details)).into_response()
+        }
+        ConfirmCommissionResponse::SimilarIncome(similar) => {
+            let body = ConfirmCommissionErrorBody::from(similar);
+            (StatusCode::CONFLICT, Json(body)).into_response()
+        }
+    })
 }
 
 #[utoipa::path(

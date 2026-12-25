@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { savedProfile } from "../features/profile/components/test-support";
-import { legalVersion } from "../lib/legal";
+import { legalVersions } from "../lib/legal";
 import { expect, test } from "./test";
 
 const failed = { status: 500, json: { error: { code: "internal", field: null, message: "Erro" } } };
@@ -24,7 +24,7 @@ for (const width of [360, 1280]) {
       await page.route("**/api/me", (route) => route.fulfill({ status: 401, json: {} }));
       await page.route("**/api/sessions/refresh", (route) => route.fulfill({ status: 401, json: {} }));
       await page.route("**/api/opened-invitation", (route) => route.fulfill({ status: 404, json: {} }));
-      await page.route("**/api/terms", (route) => route.fulfill({ json: { data: { version: legalVersion.number } } }));
+      await page.route("**/api/terms", (route) => route.fulfill({ json: { data: { version: legalVersions[legalVersions.length - 1].number } } }));
       await page.route("**/api/sign-ups", (route) =>
         route.fulfill(route.request().method() === "GET" ? { json: { data: { open: true } } } : failed),
       );

@@ -22,6 +22,15 @@ export function failureText(error: Error) {
   return tooManyAttempts(error.retryAfter);
 }
 
+// For the `unconfirmed` of `SaveFailure`, with the form in sight. `next` starts with what to do: "toque de novo em Salvar".
+export function maybeDone(error: unknown, what: string, next: string) {
+  const advice = error instanceof ApiError ? next.charAt(0).toUpperCase() + next.slice(1) : `Verifique sua conexão e ${next}`;
+  return `Não deu para confirmar se ${what}. ${advice}.`;
+}
+
+// Only for a form that sends the code of `useActionId`, which is what keeps this promise.
+export const sendAgain = (button: string, result: string) => `toque de novo em ${button}, sem mudar nada: ${result}`;
+
 // Only a request without an answer is about the connection.
 export function retryAdvice(error: Error | null) {
   if (isTermsOutdated(error)) return termsWaiting;

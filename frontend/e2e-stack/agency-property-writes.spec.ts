@@ -92,7 +92,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
     const form = dialog(page, "Adicionar proprietário");
     await registerNew(form, owner, "Salvar");
     await save(page, "Adicionar proprietário", "Proprietário adicionado.");
-    await expect(owners.getByRole("link", { name: owner.name })).toBeVisible();
+    await expect(owners.getByRole("link", { name: owner.name, exact: true })).toBeVisible();
   });
 
   await test.step("sends a photo, which the server prepares", () => sendPhoto(page, "tomato"));

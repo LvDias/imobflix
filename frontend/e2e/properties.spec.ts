@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
@@ -541,6 +541,31 @@ test("opens the field that is missing, by keyboard, and comes back to it", async
   await expect(page.getByRole("button", { name: "Descrição", exact: true })).toBeFocused();
 });
 
+test("a property without photos leads to where they are added, at 320px", async ({ page }) => {
+  await serve(page);
+  await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
+    route.fulfill({ json: { data: [], meta: { version: 1, photos_waiting: null } } }),
+  );
+  await open(page, `/imoveis/${id(1)}`, 320);
+  await page.getByRole("button", { name: "Faltam 2 dados" }).press("Enter");
+  await expectAccessible(page, 320);
+  await page.getByRole("button", { name: "Fotos", exact: true }).press("Enter");
+  const add = page.getByRole("button", { name: "Adicionar fotos" });
+  await expect(add).toBeFocused();
+  await expect(add).toBeInViewport();
+});
+
+test("the only city of the account comes filled, and closes without a question, at 320px", async ({ page }) => {
+  await serve(page);
+  await open(page, "/imoveis?novo=1", 320);
+  const form = sheet(page, "Cadastrar imóvel");
+  await expect(form.getByLabel("Cidade")).toHaveValue("Goiânia");
+  await expect(form.getByLabel("Estado (UF)")).toHaveValue("GO");
+  await expectAccessible(page, 320);
+  await form.getByRole("button", { name: "Cancelar" }).click();
+  await expect(form).toBeHidden();
+});
+
 test("photos are sent, and the keyboard changes their order without losing the place", async ({ page }) => {
   await serve(page);
   let saved = [photo(2, "ready", "Sala"), photo(4, "ready", "Cozinha")];
@@ -909,6 +934,27 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     const question = page.getByRole("alertdialog", { name: "Remover IM-0001?" });
     await expect(question).toBeVisible();
     await expectNothingLost(page, question.getByRole("button", { name: /^Remover/ }));
+  });
+
+  test("the button that sends the property is whole, and its text has nothing of the door nor of the notes", async ({ page }) => {
+    const creci = { number: null, state: null, type: null, status: null };
+    await page.route("**/api/profile", (route) => route.fulfill({ json: { data: { public: { professional_name: null, creci } } } }));
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const send = page.getByRole("link", { name: "Enviar no WhatsApp (abre em nova aba)" });
+    await expect(send).toBeVisible();
+    await settled(page);
+    // Under the title, the situation and the price: at this size they fill the first screen, and one more is enough.
+    const { height, y } = (await send.boundingBox())!;
+    expect(height).toBeGreaterThanOrEqual(44);
+    expect(y + height).toBeLessThanOrEqual(2 * page.viewportSize()!.height);
+    await expectInReach(send);
+    const address = new URL((await send.getAttribute("href"))!);
+    expect(address.origin + address.pathname).toBe("https://wa.me/");
+    const text = address.searchParams.get("text")!;
+    expect(text).toContain(`Código ${record.code}.`);
+    for (const kept of [record.street!, record.reference_points[0], record.private_notes!]) expect(text).not.toContain(kept);
+    await expect(send).toHaveAccessibleDescription(/O texto vai sem o seu CRECI.* Sem autorização em vigor para venda\./);
+    await expectNothingLost(page);
   });
 
   test("nothing of the removed ones is lost", async ({ page }) => {

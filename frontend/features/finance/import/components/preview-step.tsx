@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import type { Book } from "../../shared/api/use-books";
 import type { Category } from "../../shared/api/use-catalog";
 import { BlockSkeleton } from "../../shared/components/finance-block";
@@ -26,6 +27,7 @@ import {
   rowsOf,
   situationFilters,
   summaryOf,
+  withAnswer,
   withCategory,
   withTicks,
 } from "../lines";
@@ -90,11 +92,14 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
   const filtered = rows.filter(({ line }) =>
     special ? special.numbers.has(line.number) : !known?.situation || line.situation === known.situation,
   );
-  const selectable = filtered.filter((row) => row.selectable);
+  const selectable = filtered.filter((row) => row.selectable && !row.asks);
   const pages = Math.max(1, Math.ceil(filtered.length / linesPerPage));
   const page = Math.min(flow.page, pages);
   const canImport = rows.some((row) => row.selectable);
-  const similar = countOf("similar");
+  const awaited = rows.filter(({ asks }) => asks).length;
+  const similar = countOf("similar") - awaited;
+  // Only the switch of the account: nothing here looks at any rental.
+  const hasRentalMonths = useCurrentUser().data?.rental_months_enabled === true;
 
   const change = (next: Parameters<typeof flow.changeChoices>[0]) => {
     setDefined("");
@@ -124,17 +129,41 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
         {canImport ? (
           <Alert role="note">
             <TriangleAlert className="text-warning!" aria-hidden />
-            <AlertTitle>Deixe de fora:</AlertTitle>
+            <AlertTitle>Deixe de fora, para não contar duas vezes:</AlertTitle>
             <AlertDescription>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
-                  Pagamentos de fatura de cartão e movimentos entre contas do mesmo livro. Eles contariam duas vezes.
+                  Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já
+                  está lá. Se a linha está marcada com Confira, responda nela.
+                  {/* Marcar como efetivado asks only for the date. */}
+                  <p className="leading-5!">
+                    Se o valor caiu diferente (imposto, divisão), abra o lançamento, corrija o valor e a data e mude para
+                    Efetivado. Se duas parcelas caíram juntas, marque cada uma.
+                  </p>
                 </li>
                 <li>
-                  Resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que
-                  rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.
+                  Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe
+                  a linha como Gasto.
                 </li>
+                <li>Movimentos entre contas do mesmo livro.</li>
               </ul>
+              <p className="mt-1 leading-5!">
+                Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido
+                como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.
+              </p>
+              {hasRentalMonths && (
+                <p className="mt-1 leading-5!">
+                  Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
+                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.
+                </p>
+              )}
+              {awaited > 0 && (
+                <p className="mt-1 leading-5!">
+                  {awaited === 1
+                    ? "Uma linha pode ser a comissão que você espera e começa de fora. Escolha o que fazer na própria linha, marcada com Confira."
+                    : `${formatCount(awaited)} linhas podem ser as comissões que você espera e começam de fora. Escolha o que fazer em cada linha marcada com Confira.`}
+                </p>
+              )}
               {similar > 0 && (
                 <p className="mt-1 leading-5!">
                   {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e
@@ -170,6 +199,12 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
             ...(picked ? [{ value: picked.filter, label: `${picked.label} ${formatCount(picked.numbers.size)}` }] : []),
           ]}
         />
+        {rows.filter((row) => row.selectable).length > 1 && (
+          <p className="text-sm">
+            Escolha a categoria das linhas diferentes. Para as outras, toque em Definir categoria: ela preenche de uma vez
+            as selecionadas que estão sem.
+          </p>
+        )}
         {canImport && (
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             {selectable.length > 0 && (
@@ -177,7 +212,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                 <Checkbox
                   id={`${id}-all`}
                   checked={selectable.every(({ ticked }) => ticked)}
-                  onCheckedChange={(checked) => change((last) => withTicks(last, filtered, checked === true))}
+                  onCheckedChange={(checked) => change((last) => withTicks(last, selectable, checked === true))}
                 />
                 <Label htmlFor={`${id}-all`} className="min-h-11 font-normal">
                   {selectable.length === 1
@@ -191,7 +226,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                 {defined}
               </p>
               <CategorySheet
-                ticked={summary.ticked}
+                ticked={summary.imported}
                 categories={categories}
                 onChange={change}
                 onDefined={setDefined}
@@ -209,10 +244,12 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
           ) : (
             <LineList
               rows={filtered.slice((page - 1) * linesPerPage, page * linesPerPage)}
+              account={preview.account.name}
               categories={categories}
               caption={`Linhas do arquivo, página ${page} de ${pages}`}
               pointsMissing={asked}
               onTick={(row, ticked) => change((last) => withTicks(last, [row], ticked))}
+              onAnswer={(row, answer) => change((last) => withAnswer(last, row, answer))}
               onCategory={(row, category) => change((last) => withCategory(last, [row], category))}
             />
           )}
@@ -231,7 +268,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
           failure={flow.failure}
           pending={pending}
           onConfirm={() => {
-            const ready = summary.ticked.length > 0 && summary.missing.length === 0;
+            const ready = summary.ticked.length > 0 && summary.missing.length === 0 && summary.twice.length === 0;
             setAsked(!ready);
             if (ready) void flow.confirm(preview, summary.ticked, categories);
           }}
@@ -240,6 +277,14 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
               filter: "sem-categoria",
               label: "Sem categoria",
               numbers: new Set(summary.missing.map(({ line }) => line.number)),
+            });
+            focusList();
+          }}
+          onShowTwice={() => {
+            flow.pick({
+              filter: "mesma-comissao",
+              label: "Mesma comissão",
+              numbers: new Set(summary.twice.map(({ line }) => line.number)),
             });
             focusList();
           }}

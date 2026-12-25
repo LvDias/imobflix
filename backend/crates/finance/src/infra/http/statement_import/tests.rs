@@ -9,11 +9,14 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::InMemoryFinanceMembers;
+use crate::application::repositories::traits::EntryRepository;
 use crate::context::FinanceContext;
-use crate::enterprise::entities::MAX_BYTES;
-use crate::enterprise::value_objects::EntryGroup;
-use crate::test_support::{Catalog, migrated, owner};
+use crate::enterprise::entities::{Entry, EntryData, MAX_BYTES};
+use crate::enterprise::value_objects::{EntryGroup, EntryStatus};
+use crate::infra::database::PostgresEntryRepository;
+use crate::test_support::{Catalog, cents, insert_invoice_payment, migrated, owner};
 
 const OFX: &str = "OFXHEADER:100\n<OFX><STMTTRN><DTPOSTED>20261222<TRNAMT>1500.00<FITID>A1\
 <MEMO>Pix recebido</STMTTRN><STMTTRN><DTPOSTED>20261222<TRNAMT>-1.234<FITID>A2<MEMO>Taxa\
@@ -101,7 +104,7 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(status, 422);
     assert_eq!(refused["error"]["field"], "lines[0].category");
     let line = json!({ "number": 1, "situation": "new", "category": category });
-    let done = json!({ "data": { "entries": 1, "newest_on": "2026-12-22" } });
+    let done = json!({ "data": { "entries": 1, "settled_entries": 0, "newest_on": "2026-12-22" } });
     for _ in 0..2 {
         let answer = scene.confirm(id, json!({ "lines": [line] })).await;
         assert_eq!(answer, (200, done.clone()));
@@ -120,6 +123,69 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["situation"], "similar");
     assert_eq!(line["similar"]["description"], "Pix recebido");
     assert_eq!(line["similar"]["amount"], 150_000);
+    assert_eq!(line["similar"]["kind"], "other");
+
+    sqlx::query(
+        "UPDATE finance.entries SET entry_date = '2026-12-01', status = 'pending', \
+         origin = 'commission', origin_id = gen_random_uuid()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, csv) = scene.upload(columns, CSV).await;
+    let line = &csv["data"]["import"]["lines"][0];
+    assert_eq!(line["situation"], "similar");
+    assert_eq!(line["similar"]["date"], "2026-12-01");
+    assert_eq!(line["similar"]["kind"], "awaited_commission");
+    let id = &csv["data"]["import"]["id"];
+    let line =
+        json!({ "number": 1, "situation": "similar", "settles_entry_id": line["similar"]["id"] });
+    let done = json!({ "data": { "entries": 0, "settled_entries": 1, "newest_on": "2026-12-22" } });
+    for _ in 0..2 {
+        let answer = scene.confirm(id, json!({ "lines": [line] })).await;
+        assert_eq!(answer, (200, done.clone()));
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_payment_of_an_invoice_is_shown_with_the_name_of_the_card(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let card = &scene.company.book.cards[0];
+    let paid_on = time::macros::date!(2026 - 12 - 21);
+    let payment = insert_invoice_payment(&pool, card, scene.company.account, paid_on).await;
+    let purchases = [100_000, 50_000].map(|amount| {
+        let data = EntryData {
+            amount: cents(amount),
+            status: EntryStatus::Settled,
+            invoice_payment_id: Some(payment),
+            ..scene.company.card_entry()
+        };
+        Entry::new(&scene.company.book, data).unwrap()
+    });
+    let batch = EntryBatch::new(&scene.ana).create(purchases);
+    PostgresEntryRepository::new(pool.clone())
+        .save(&batch)
+        .await
+        .unwrap();
+
+    let file = "OFXHEADER:100\n<OFX><STMTTRN><DTPOSTED>20261222<TRNAMT>-1500.00\
+                <FITID>F1<MEMO>Pagamento de fatura</STMTTRN></OFX>";
+    let (status, sent) = scene.upload("", file).await;
+    assert_eq!(status, 201, "{sent}");
+    let line = &sent["data"]["import"]["lines"][0];
+    assert_eq!(line["situation"], "similar");
+    assert_eq!(
+        line["similar"],
+        json!({
+            "id": payment, "date": "2026-12-21", "description": "Cartão",
+            "amount": 150_000, "kind": "invoice",
+        })
+    );
+    let id = &sent["data"]["import"]["id"];
+    let category = scene.company.category(EntryGroup::Expense);
+    let line = json!({ "number": 1, "situation": "similar", "category": category });
+    let (status, done) = scene.confirm(id, json!({ "lines": [line] })).await;
+    assert_eq!(status, 200, "{done}");
 }
 
 #[sqlx::test(migrations = false)]

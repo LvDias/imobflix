@@ -18,7 +18,7 @@ pub struct RegisterStatementImportRequest {
 }
 
 pub enum RegisteredStatement {
-    Preview(StatementPreview),
+    Preview(Box<StatementPreview>),
     ColumnsToChoose(CsvTable),
 }
 
@@ -83,7 +83,7 @@ impl RegisterStatementImportUseCase {
         repository.create(&statement, request.now).await?;
         let preview = self.desk.preview(actor, statement).await?;
         Ok(RegisterStatementImportResponse {
-            data: RegisteredStatement::Preview(preview),
+            data: RegisteredStatement::Preview(Box::new(preview)),
         })
     }
 }

@@ -4,7 +4,7 @@ import { Hourglass, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
-import { HomeBlock } from "@/components/shared/home-block";
+import { HomeBlock, withMore } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,7 +20,7 @@ import { formatDay, localDateTime } from "@/features/customers/shared/components
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
-import { FollowUpProvider } from "@/features/customers/shared/components/follow-ups";
+import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
 import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
@@ -28,6 +28,7 @@ import {
   homeItems,
   useBirthdays,
   useFollowUpsForHome,
+  useHasNoFollowUps,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -226,25 +227,43 @@ function useRoutine(total: number | undefined) {
   return { count: total === 0 && isPending ? undefined : total, hidden: Boolean(noContacts) && !total };
 }
 
+const lateItems = 3;
+
 export function TodayBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useFollowUpsForHome();
   const source = useFollowUpSource();
-  const { count, hidden } = useRoutine(query.data?.meta.total);
+  // By the day and not by being late: what had an hour that has just passed is still of today.
+  const today = query.data?.filter(({ due_on }) => due_on >= businessDate()).slice(0, homeItems) ?? [];
+  const late = query.data?.filter(({ due_on }) => due_on < businessDate()).slice(0, lateItems) ?? [];
+  const more = (query.data?.length ?? 0) - today.length - late.length;
+  const { count, hidden } = useRoutine(query.data?.length);
+  const none = useHasNoFollowUps(count === 0 && !hidden);
   if (hidden) return null;
   return (
     <FollowUpProvider source={source}>
       <HomeBlock
         title="Para hoje"
-        count={count}
-        empty="Tudo em dia. Nada para hoje."
+        count={count === 0 && none.isPending ? undefined : count}
+        empty={
+          none.data ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.
+              </p>
+              <NewFollowUpButton headingRef={headingRef} />
+            </div>
+          ) : (
+            "Tudo em dia. Nada para hoje."
+          )
+        }
         query={query}
         headingRef={headingRef}
-        action={<BlockLink href="/agenda">Ver agenda</BlockLink>}
+        action={<BlockLink href="/agenda">{withMore("Ver agenda", more)}</BlockLink>}
       >
         <ul className="divide-y">
-          {query.data?.data.map((followUp) => (
-            <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} />
+          {[...today, ...late].map((followUp) => (
+            <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} reach removable={false} />
           ))}
         </ul>
       </HomeBlock>
@@ -338,13 +357,13 @@ export function FirstCustomer({ children }: { children?: React.ReactNode }) {
           </h2>
           <p className="text-sm text-muted-foreground">
             {canRegister
-              ? "Com nome e WhatsApp ele já entra no quadro."
+              ? "Com nome e WhatsApp, você cadastra o cliente e abre o primeiro negócio dele."
               : "Os clientes desta conta aparecem aqui."}
           </p>
         </div>
         {canRegister && (
           <Button asChild className="h-11 md:self-start">
-            <Link href="/negocios?novo=1">Novo negócio</Link>
+            <Link href="/negocios?novo=1">Cadastrar cliente e negócio</Link>
           </Button>
         )}
         <div className="border-t pt-2 empty:hidden">{children}</div>

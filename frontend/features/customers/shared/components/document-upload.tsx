@@ -184,7 +184,7 @@ export function DocumentUpload<Kind extends string>({
           </div>
         )}
         <p id={`${id}-help`} className="text-sm text-muted-foreground">
-          PDF, JPG, PNG ou WebP, até 20 MB.
+          Escolha o tipo e depois o arquivo: o envio começa na hora. PDF, JPG, PNG ou WebP, até 20 MB.
         </p>
       </div>
     </div>
