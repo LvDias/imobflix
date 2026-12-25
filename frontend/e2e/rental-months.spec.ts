@@ -754,6 +754,11 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
     }
+    const contract = page.getByRole("button", { name: /^Ver contrato/ });
+    await expect(contract).toHaveAttribute("aria-expanded", "false");
+    await contract.press("Enter");
+    await expect(page.getByRole("button", { name: /^Arquivos da locação de / })).toBeVisible();
+    await expectNothingLost(page);
     await open(page, "/imoveis/alugueis", 320);
     await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
     await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();

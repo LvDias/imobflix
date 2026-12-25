@@ -252,14 +252,14 @@ describe("a file on its way when its place leaves the screen", () => {
 
   it("goes on with the files closed, says that it failed, and still says it when they open", async () => {
     const { fail } = await sendAndHold();
-    await pressMore(/^Arquivos/);
+    await press(/^Arquivos/);
     expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
-    await pressMore(/^Arquivos/);
+    await press(/^Arquivos/);
     expect(screen.getByRole("button", { name: "Cancelar envio" })).toBeInTheDocument();
-    await pressMore(/^Arquivos/);
+    await press(/^Arquivos/);
     fail();
     expect(await screen.findByText(notSent)).toBeInTheDocument();
-    await pressMore(/^Arquivos/);
+    await press(/^Arquivos/);
     const files = within(screen.getByRole("group", { name: "Arquivos da locação" }));
     expect(files.getByText("O envio falhou. Tente de novo.")).toBeInTheDocument();
   });
@@ -307,19 +307,45 @@ describe("the rental of a property", () => {
     ];
     open(["customer:read", "customer:document", "property:read"]);
     expect(await screen.findByText("Bia Inventada (cliente removido)")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Caio Exemplo" })).toHaveAttribute("href", "/clientes/caio");
     expect(screen.getByText("Uma pessoa teve os dados apagados.")).toBeInTheDocument();
+    // How many, and never who.
+    const contract = screen.getByRole("button", { name: /^Ver contrato/, expanded: false });
+    expect(contract).toHaveTextContent(/^Ver contrato da locação de 01\/01\/2026 1 locador · /);
+    expect(contract).not.toHaveTextContent("Caio");
+    expect(screen.queryByRole("link", { name: "Caio Exemplo" })).not.toBeInTheDocument();
+    await userEvent.click(contract);
+    expect(screen.getByRole("link", { name: "Caio Exemplo" })).toHaveAttribute("href", "/clientes/caio");
     expect(screen.getByText("10% do aluguel (R$ 250,00 por mês)")).toBeInTheDocument();
     expect(screen.getByText(/^R\$ 2\.250,00 por mês/)).toBeInTheDocument();
     expect(screen.getByText("Passa pela minha conta")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
-    // Only two buttons: none in front of them.
+    // Only one button: none in front of it.
     expect(screen.queryByRole("button", { name: /^Mais ações/ })).not.toBeInTheDocument();
     await press(/^Alterações/);
     expect(
       await screen.findByText("Aluguel reajustado: de R$ 2.500,00 para R$ 2.620,50 · 4,82% · a partir de 01/01/2027"),
     ).toBeInTheDocument();
     expect(screen.getByText("Corrigido: dia do vencimento, fim")).toBeInTheDocument();
+  });
+
+  it("keeps on sight what an ended rental may still ask for", async () => {
+    rentals = [
+      {
+        ...rental,
+        state: "ended",
+        guarantee: "deposit",
+        guarantee_ends_on: "2020-05-31",
+        ending: { ended_on: "2026-06-30", reason: "Mudou de cidade", agreed_penalty_cents: 750_000, penalty_cents: 450_000 } as Rental["ending"],
+      },
+    ];
+    open();
+    await press("Locações anteriores (1)");
+    const shown = screen.getAllByRole("term").map(({ textContent }) => textContent);
+    expect(shown).toEqual(
+      expect.arrayContaining(["Inquilinos", "Aluguel", "Encerrada em", "Multa proporcional calculada", "Garantia até"]),
+    );
+    expect(shown).not.toContain("Motivo");
+    expect(screen.getByText("R$ 4.500,00")).toBeVisible();
   });
 
   it("asks for an owner first when it is also for sale: the header offers a deal", async () => {

@@ -38,7 +38,13 @@ export function Fold({
         <span className="min-w-0 flex-1 wrap-anywhere">
           <span className="font-semibold">{title}</span>
           {about && <span className="sr-only"> {about}</span>}
-          {!isOpen && <span className="block text-muted-foreground tabular-nums"> {summary}</span>}
+          {/* The space is outside: at the edge of a block it would leave the name of the button. */}
+          {!isOpen && (
+            <>
+              {" "}
+              <span className="block text-muted-foreground tabular-nums">{summary}</span>
+            </>
+          )}
         </span>
         <ChevronDown className={cn("mt-0.5 size-4 shrink-0", isOpen && "rotate-180")} aria-hidden />
       </button>
