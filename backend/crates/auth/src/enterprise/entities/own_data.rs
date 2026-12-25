@@ -54,6 +54,15 @@ pub struct OwnSession {
     pub started_at: OffsetDateTime,
 }
 
+pub struct OwnDashboard {
+    pub account_name: String,
+    pub name: String,
+    /// The title and the formula of each card.
+    pub cards: Vec<String>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
 pub struct OwnData {
     pub registration: OwnRegistration,
     pub accounts: Vec<OwnAccount>,
@@ -63,4 +72,5 @@ pub struct OwnData {
     pub contact_changes: Vec<OwnContactChange>,
     pub sessions: Vec<OwnSession>,
     pub events: Vec<PersonEvent>,
+    pub dashboards: Vec<OwnDashboard>,
 }

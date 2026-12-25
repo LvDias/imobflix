@@ -269,6 +269,7 @@ impl OwnDataRepository for PostgresOwnDataRepository {
             contact_changes: self.contact_changes(user_id, now).await?,
             sessions: self.sessions(user_id, now).await?,
             events,
+            dashboards: Vec::new(),
         }))
     }
 

@@ -13,8 +13,8 @@ use zip::{CompressionMethod, ZipWriter};
 
 use self::labels::{account_kind, account_type, channel, creci_status, creci_type, event, role};
 use crate::enterprise::entities::{
-    LeftAccount, OwnAccount, OwnContactChange, OwnData, OwnRegistration, OwnRuleAcceptance,
-    OwnSession, PersonEvent, Profile, TermsAcceptance,
+    LeftAccount, OwnAccount, OwnContactChange, OwnDashboard, OwnData, OwnRegistration,
+    OwnRuleAcceptance, OwnSession, PersonEvent, Profile, TermsAcceptance,
 };
 
 pub enum StoredImage {
@@ -280,6 +280,12 @@ fn sections(
             terms_acceptance,
         )?,
         many(
+            "dashboards",
+            "Painéis que você montou",
+            &data.dashboards,
+            dashboard,
+        )?,
+        many(
             "rule_acceptances",
             "Aceites da regra da imobiliária",
             &data.rule_acceptances,
@@ -463,6 +469,16 @@ fn left_account(account: &LeftAccount) -> Record {
         text("name", "Conta", Some(&account.name)),
         moment("joined_at", "Entrada em", Some(account.joined_at))?,
         moment("left_at", "Saída em", Some(account.left_at))?,
+    ])
+}
+
+fn dashboard(dashboard: &OwnDashboard) -> Record {
+    Ok(vec![
+        text("account", "Conta", Some(&dashboard.account_name)),
+        text("name", "Painel", Some(&dashboard.name)),
+        list("cards", "Cartões e fórmulas", &dashboard.cards),
+        moment("created_at", "Criado em", Some(dashboard.created_at))?,
+        moment("updated_at", "Mudado em", Some(dashboard.updated_at))?,
     ])
 }
 

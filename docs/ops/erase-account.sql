@@ -25,6 +25,7 @@ DO $$ DECLARE
     of_account CONSTANT text[] := ARRAY[
         'assistant.account_choices', 'assistant.conversation_records', 'assistant.messages',
         'assistant.person_acceptances', 'assistant.personal_book_choices', 'assistant.conversations',
+        'dashboards.dashboards',
         'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
@@ -236,6 +237,9 @@ BEGIN
         INSERT INTO done SELECT 'conversations of the person in accounts of others', changed WHERE changed > 0;
         DELETE FROM assistant.person_acceptances WHERE member_id = ANY (mine);
         DELETE FROM assistant.personal_book_choices WHERE member_id = ANY (mine);
+        DELETE FROM dashboards.dashboards WHERE member_id = ANY (mine);
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        INSERT INTO done SELECT 'dashboards of the person in accounts of others', changed WHERE changed > 0;
         UPDATE auth.members SET deleted_at = now(), updated_at = now()
          WHERE user_id = request.person AND deleted_at IS NULL;
         GET DIAGNOSTICS changed = ROW_COUNT;
