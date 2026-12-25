@@ -119,7 +119,7 @@ describe("the rents of a month", () => {
     await waitFor(() => expect(asked[0]).toMatchObject({ filter }));
     expect(await screen.findByRole("radio", { name })).toBeChecked();
     expect(screen.getByRole("button", { name: /^Outros valores/ })).toHaveTextContent(
-      "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (não some com Em atraso)",
+      "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (pode já estar em Em atraso)",
     );
   });
 

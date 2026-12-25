@@ -380,7 +380,7 @@ function RentalItem({
       )}
       <div>
         <Fold
-          title="Ver contrato"
+          title="Dados do contrato"
           about={about}
           summary={contractSummary(rental)}
           isOpen={showsContract}

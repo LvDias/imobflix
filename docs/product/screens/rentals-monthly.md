@@ -61,7 +61,7 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 
 A month to check whose day is over says "venceu em", also when it is not late. Open, "Pelo contrato, este mês seria…" says how much it would be, and "Usar este valor" settles it; so does "Mudar valores do mês".
 
-**Order, in an open month:** the amounts, the notice that the contract changed, the buttons, who to write to, and "Como este valor foi feito" †, closed, whose line names what is inside, without amounts: "Aluguel · Condomínio · IPTU · Taxa de administração". Only what explains an amount goes there: "Aluguel" with its parts, "Condomínio", "IPTU", "Taxa de administração", "Descontos do repasse" and "Devolvido ao inquilino". What asks for something, and the sentence that changes how it reads, stay on sight.
+**Order, in an open month:** the amounts, the notice that the contract changed, the buttons, who to write to, and "De onde vêm os valores" †, closed, whose line names what is inside, without amounts: "Aluguel · Condomínio · IPTU · Taxa de administração". Only what explains an amount goes there: "Aluguel" with its parts, "Condomínio", "IPTU", "Taxa de administração", "Descontos do repasse" and "Devolvido ao inquilino". What asks for something, and the sentence that changes how it reads, stay on sight.
 
 **Open month,** in `Values`, only what exists, in this order:
 
@@ -174,7 +174,7 @@ Second link at the top of Imóveis, before "Empreendimentos", only for who may r
 
 - `h1` "Aluguéis do mês". "Só os aluguéis com o controle mês a mês ligado."
 - **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (R 24): "Vencem em fevereiro de 2027". `?mes=2027-02`. The API says which is the last month, the ones due next month: there "Próximo mês" is off, and keeps the focus.
-- **Sums,** a `dl`, not cards to press. On sight: "A receber", "Em atraso" and, only above zero, "Adiantado por você" and "Pago a mais por inquilinos", because that money asks for something. Under them, once: "Do que o inquilino paga direto ao proprietário, conta só a sua taxa." The others are in "Outros valores" †, closed, whose line says them, never added: "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (não some com Em atraso)" † (the fee only above zero, or when it is the only one there). Without any of the two, the line is not there:
+- **Sums,** a `dl`, not cards to press. On sight: "A receber", "Em atraso" and, only above zero, "Adiantado por você" and "Pago a mais por inquilinos", because that money asks for something. Under them, once: "Do que o inquilino paga direto ao proprietário, conta só a sua taxa." The others are in "Outros valores" †, closed, whose line says them, never added: "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (pode já estar em Em atraso)" † (the fee only above zero, or when it is the only one there). Without any of the two, the line is not there:
 
 | Name | Under it |
 |---|---|

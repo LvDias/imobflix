@@ -105,7 +105,7 @@ export function MonthSumsList({ sums, hasToCheck }: { sums: MonthSums; hasToChec
       feeToReceive,
       "De todos os meses em que o inquilino já pagou ao proprietário. Uma parte pode estar também em Em atraso: não some os dois.",
     ]);
-    if (feeToReceive > 0) summary.push(`Taxa a receber: ${reais(feeToReceive)} (não some com Em atraso)`);
+    if (feeToReceive > 0) summary.push(`Taxa a receber: ${reais(feeToReceive)} (pode já estar em Em atraso)`);
     else if (ofOwners === null) summary.push(`Taxa a receber: ${reais(0)}`);
   }
   return (

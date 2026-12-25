@@ -77,7 +77,7 @@ it("shows the fee beside what is late, never added, and says what a month to che
   expect(
     screen.getByText(/^Do que o inquilino paga direto ao proprietário, conta só a sua taxa\. Dos meses a conferir, só o que falta pelo contrato\.$/),
   ).toBeVisible();
-  expect(screen.getByRole("button")).toHaveTextContent("Outros valores Taxa a receber: R$ 250,00 (não some com Em atraso)");
+  expect(screen.getByRole("button")).toHaveTextContent("Outros valores Taxa a receber: R$ 250,00 (pode já estar em Em atraso)");
   expect(of("Taxa a receber")).toHaveTextContent(/^Taxa a receberR\$ 250,00.*não some os dois\.$/);
 });
 
