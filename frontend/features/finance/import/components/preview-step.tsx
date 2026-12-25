@@ -29,6 +29,7 @@ import {
   summaryOf,
   withAnswer,
   withCategory,
+  withOther,
   withTicks,
 } from "../lines";
 import { CategorySheet } from "./category-sheet";
@@ -73,7 +74,7 @@ export function PreviewStep(props: Props) {
   );
 }
 
-function Preview({ preview, categories, flow, headingRef }: Props & { preview: StatementImport }) {
+function Preview({ book, preview, categories, flow, headingRef }: Props & { preview: StatementImport }) {
   const id = useId();
   const listRef = useRef<HTMLHeadingElement>(null);
   const [asked, setAsked] = useState(false);
@@ -92,7 +93,7 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
   const filtered = rows.filter(({ line }) =>
     special ? special.numbers.has(line.number) : !known?.situation || line.situation === known.situation,
   );
-  const selectable = filtered.filter((row) => row.selectable && !row.asks);
+  const selectable = filtered.filter((row) => row.selectable && !row.asks && !row.other);
   const pages = Math.max(1, Math.ceil(filtered.length / linesPerPage));
   const page = Math.min(flow.page, pages);
   const canImport = rows.some((row) => row.selectable);
@@ -100,6 +101,8 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
   const similar = countOf("similar") - awaited;
   // Only the switch of the account: nothing here looks at any rental.
   const hasRentalMonths = useCurrentUser().data?.rental_months_enabled === true;
+
+  const hasCommissions = book.kind === "business";
 
   const change = (next: Parameters<typeof flow.changeChoices>[0]) => {
     setDefined("");
@@ -137,8 +140,10 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                   está lá. Se a linha está marcada com Confira, responda nela.
                   {/* Marcar como efetivado asks only for the date. */}
                   <p className="leading-5!">
-                    Se o valor caiu diferente (imposto, divisão), abra o lançamento, corrija o valor e a data e mude para
-                    Efetivado. Se duas parcelas caíram juntas, marque cada uma.
+                    {hasCommissions
+                      ? "Comissão que caiu com outro valor (imposto, divisão): na própria linha, toque em É uma comissão, com outro valor. Nos outros casos, abra"
+                      : "Se o valor caiu diferente (imposto, divisão), abra"}{" "}
+                    o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, marque cada uma.
                   </p>
                 </li>
                 <li>
@@ -245,11 +250,13 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
             <LineList
               rows={filtered.slice((page - 1) * linesPerPage, page * linesPerPage)}
               account={preview.account.name}
+              awaited={hasCommissions ? { bookId: book.id, account: preview.account, settled: summary.settled, headingRef } : undefined}
               categories={categories}
               caption={`Linhas do arquivo, página ${page} de ${pages}`}
               pointsMissing={asked}
               onTick={(row, ticked) => change((last) => withTicks(last, [row], ticked))}
               onAnswer={(row, answer) => change((last) => withAnswer(last, row, answer))}
+              onOther={(row, commission) => change((last) => withOther(last, row, commission))}
               onCategory={(row, category) => change((last) => withCategory(last, [row], category))}
             />
           )}
