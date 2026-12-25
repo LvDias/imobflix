@@ -47,8 +47,9 @@ Live line above the button: "Próximo vencimento: 10/01/2027. Aviso a partir de 
 Title "Registrar pagamento de {cobrança}".
 
 - "Vencimento de 10/11/2026", with "É o mais antigo em aberto." when there is more than one.
-- "Valor pago" (starts at the reference amount) and "Data do pagamento" (today).
+- "Valor pago" (starts at the reference amount) and "Data do pagamento" (today), with the help "O dia em que o dinheiro saiu da conta." †, except on a credit card.
 - "Cria um gasto de R$ 150,00 em {categoria} e passa ao próximo vencimento." With credit card: "Cria um gasto aguardando no Cartão Azul e passa ao próximo vencimento."
+- Below it, because the expense of the statement and this one would both count, and nothing warns: "Se este pagamento já veio pelo extrato, não registre de novo: edite a cobrança e mude Pago até para 10/11/2026." †, with the due date of this payment.
 - Toast: "Pagamento registrado. Próximo vencimento: 10/12/2026." Still overdue: "Pagamento registrado. Ainda há 2 em atraso."
 
 ## In the sheet of a saved charge
