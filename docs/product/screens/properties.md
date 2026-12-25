@@ -91,7 +91,7 @@ Short on purpose: enough to create it during a call. The rest is filled in the r
 
 1. "Finalidade": radios "Venda", "Locação", "Venda e locação". Nothing selected: "Escolha a finalidade."
 2. "Categoria": `NativeSelect` with the groups of the filter, starting at "Escolha". "Escolha a categoria."
-3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way.
+3. "Estado (UF)", "Cidade", "Bairro". "Informe a cidade." / "Informe o bairro." City and neighborhood are inputs with a native `<datalist>` of what the account already used (†), so that "Setor Bueno" is written one way. An account with properties in only one city finds the state and the city already filled †, free to change; it does not count as something typed, and never takes the place of what the person already chose.
 4. "Preço de venda (opcional)" and, or, "Aluguel por mês (opcional)", by the purpose.
 5. "Mais dados" (`aria-expanded`, closed): the areas, bedrooms, suites, bathrooms and parking spaces of that category. Not shown before a category.
 
@@ -148,7 +148,7 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 
 ### "Falta preencher"
 
-As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`), then buttons that open the section at the field. Order: preço, área, quartos (when the category has them), CEP e número, proprietário, descrição. "Nada disso impede usar o imóvel." Complete: not rendered. **[research]** may change the list.
+As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`), then buttons that open the section at the field. Order: fotos †, preço, área, quartos (when the category has them), CEP e número, proprietário, descrição. "Fotos" shows while there is none, not while they arrive from an agency, and leads to "Adicionar fotos", which on the phone comes after the owners and the deals. "Nada disso impede usar o imóvel." Complete: not rendered. **[research]** may change the list.
 
 ### Sections, each with "Editar"
 

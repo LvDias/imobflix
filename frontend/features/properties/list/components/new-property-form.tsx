@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -68,7 +68,17 @@ export function NewPropertyForm({
   const { control, formState, register } = form;
   const { errors, isDirty, isSubmitting } = formState;
   const [purpose, category, state, city] = useWatch({ control, name: ["purpose", "category", "state", "city"] });
-  const { suggestions, lists } = usePlaceSuggestions(usePlaces().data, state, city);
+  const places = usePlaces().data;
+  const { suggestions, lists } = usePlaceSuggestions(places, state, city);
+  const { getValues, resetField } = form;
+  const onlyPlace = places?.length === 1 ? places[0] : undefined;
+
+  // Who works in one city does not choose it every time. As a default, it is not something typed that would be lost.
+  useEffect(() => {
+    if (!onlyPlace || getValues("state") || getValues("city")) return;
+    resetField("state", { defaultValue: onlyPlace.state });
+    resetField("city", { defaultValue: onlyPlace.city });
+  }, [getValues, onlyPlace, resetField]);
 
   // An error in a closed part would leave the person without an explanation.
   const showMore = () => flushSync(() => setMore(true));
