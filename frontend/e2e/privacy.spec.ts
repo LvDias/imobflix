@@ -627,7 +627,7 @@ for (const destination of ["/clientes", `/negocios/${deal.id}`]) {
       await route.fallback();
     });
     await open(page, destination, 1280);
-    await page.getByRole("link", { name: longName }).first().click();
+    await page.getByRole("link", { name: longName, exact: true }).first().click();
     await start(page, "Anonimizar");
     await page.getByRole("dialog").getByRole("textbox").fill(longName);
     await page.getByRole("dialog").getByRole("textbox").press("Enter");

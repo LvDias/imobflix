@@ -97,7 +97,7 @@ async function serve(page: Page, { total = 45 } = {}) {
       if (method === "PATCH") contact = { ...contact, ...request.postDataJSON(), version: contact.version + 1 };
       return route.fulfill({ json: { data: contact } });
     }
-    if (path === "deals") return route.fulfill({ json: { data: [deal], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([deal]) } });
+    if (path === "deals") return route.fulfill({ json: { data: [{ ...deal, contact_role: "buyer" }], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([deal]) } });
     if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
     if (path === "labels") return route.fulfill({ json: { data: [vip] } });
     if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
