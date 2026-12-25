@@ -24,7 +24,7 @@ use shared_kernel::{Actor, Channel, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::MemberDirectory;
-use crate::application::repositories::traits::{PropertyRepository, StoredProperty};
+use crate::application::repositories::traits::{AddressMatch, PropertyRepository, StoredProperty};
 use crate::application::scope::{Access, Scope};
 use crate::enterprise::entities::{Property, PropertyRecord};
 use crate::enterprise::value_objects::BelongsTo;
@@ -50,6 +50,8 @@ pub struct PropertyDetails {
     pub can_manage: bool,
     pub shows_private_notes: bool,
     pub listing: Option<ListingDetails>,
+    /// Only when it is read by who is told, and never in the answer to who saved it.
+    pub repeated: Option<Vec<AddressMatch>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +70,8 @@ pub struct ListingDetails {
 pub struct ListedProperty {
     pub stored: StoredProperty,
     pub listing: Option<ListingDetails>,
+    /// `None` for who is not told.
+    pub may_be_repeated: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -129,11 +133,44 @@ impl PropertyDesk {
         actor: &Actor,
         stored: &StoredProperty,
     ) -> Result<Option<ListingDetails>, UseCaseError> {
-        let mut listed = self.listed(actor, vec![stored.clone()]).await?;
+        let mut listed = self.lines(actor, vec![stored.clone()]).await?;
         Ok(listed.pop().and_then(|one| one.listing))
     }
 
+    /// The other ones with the same whole address or registry number, by property.
+    async fn repeated(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Option<HashMap<Uuid, Vec<AddressMatch>>>, UseCaseError> {
+        let scope = Scope::from(actor);
+        if !scope.sees_repeated() {
+            return Ok(None);
+        }
+        let seen = scope.seen(Access::Everything);
+        let mut repeated: HashMap<Uuid, Vec<AddressMatch>> = HashMap::new();
+        for (id, other) in self.property_repository.list_repeated(seen, ids).await? {
+            repeated.entry(id).or_default().push(other);
+        }
+        Ok(Some(repeated))
+    }
+
     pub async fn listed(
+        &self,
+        actor: &Actor,
+        properties: Vec<StoredProperty>,
+    ) -> Result<Vec<ListedProperty>, UseCaseError> {
+        let ids = properties.iter().map(|one| one.property.record().id);
+        let repeated = self.repeated(actor, &ids.collect::<Vec<_>>()).await?;
+        let mut lines = self.lines(actor, properties).await?;
+        for line in &mut lines {
+            let id = line.stored.property.record().id;
+            line.may_be_repeated = repeated.as_ref().map(|found| found.contains_key(&id));
+        }
+        Ok(lines)
+    }
+
+    async fn lines(
         &self,
         actor: &Actor,
         properties: Vec<StoredProperty>,
@@ -146,6 +183,7 @@ impl PropertyDesk {
         let scope = Scope::from(actor);
         let line = |stored: StoredProperty| ListedProperty {
             listing: listing_details(&scope, stored.property.record(), &names),
+            may_be_repeated: None,
             stored,
         };
         Ok(properties.into_iter().map(line).collect())
@@ -159,6 +197,7 @@ impl PropertyDesk {
                 && can_manage(actor, member_id, &stored.property),
             shows_private_notes: actor.require(WRITE).is_ok(),
             listing: self.listing(actor, &stored).await?,
+            repeated: None,
             stored,
         })
     }
