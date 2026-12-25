@@ -77,7 +77,7 @@ BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot 
 CHECK = "4. Check"
 TEST = "Test a backup"
 AGENCIES = "Before turning on the properties of agencies"
-FIND, SEE, APPLY, ERASE = "2. Find the person", "3. See what would change", "4. Close", "Erase"
+WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person", "3. See what would change", "4. Close", "Erase"
 INTERRUPTED = "If it was interrupted"
 HAS_NO_PLACE = "An account is suspended"
 FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
@@ -107,6 +107,7 @@ NOT_NEEDED = {
     (SUSPENSION, FIND_IT): [],
     (SUSPENSION, SEE_IT): [],
     (SUSPENSION, SUSPEND): [],
+    (ACCOUNT, WHO): [],
     (ACCOUNT, FIND): [],
     (ACCOUNT, SEE): [],
     (ACCOUNT, APPLY): [],
@@ -158,6 +159,7 @@ USED = {
     (SUSPENSION, FIND_IT): ["FROM auth.users"],
     (SUSPENSION, SEE_IT): ["ROLLBACK;"],
     (SUSPENSION, SUSPEND): ["echo APPLIED"],
+    (ACCOUNT, WHO): ["LEFT JOIN auth.person_events"],
     (ACCOUNT, FIND): ["FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
     (ACCOUNT, APPLY): ["echo APPLIED"],
@@ -1242,6 +1244,8 @@ class Closed(Account):
 
     def leave(self):
         print("\n=== Ana closes her account and is erased", flush=True)
+        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", instead={"pessoa@example.com": self.ana.email})
+        expect_that(self.ana.phone in asking, "the guide shows the phone of the login of Ana")
         found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
         # From here on, the list of closed accounts: outside the database.
         [self.person] = re.findall(ID, found)

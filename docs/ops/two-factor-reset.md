@@ -5,9 +5,11 @@ For a person who lost both the phone and the recovery codes. There is no self-se
 ## 1. Confirm who is asking
 
 - The request comes from the account's own e-mail address. That alone is not enough: the mailbox may be the thing that was stolen, and it also resets the password.
-- Call the phone number stored in the account, never one given in the request, and confirm data that only the owner knows, such as the holder's document.
+- **Call the person,** in a common call, at a number that we already had before the request, never one given in it. Ask without telling: "Você me pediu alguma coisa sobre o Imobflix? O quê?" They have to say by themselves what they asked for.
+- Without such a number, or if the answer does not match, do nothing and ask for help. If nobody answers, call again another day.
+- Then run the command of step 1 of `erase-account.md`, before the next item, which changes the password. If it says to stop, stop.
 - Before step 2, have the person reset the password at `/recuperar-senha`. After the reset the password alone signs in, so a stolen one would let the thief in first. With two-step verification still on, the new password opens no session.
-- In doubt, refuse. Never ask for the password or for a code.
+- In doubt, refuse. Never ask for the password, a code, the CPF or a photo of a document, not even as proof.
 
 ## 2. Reset
 
