@@ -29,10 +29,13 @@ test("the first rent, kept by the broker and paid straight to the owner, works s
   await page.setViewportSize({ width: 390, height: 844 });
   // A notice stops its clock while the pointer is on it, and also when it leaves the screen under a pointer at rest: here the
   // mouse stays where it clicked, and a finger does not. It goes through the notice and out, and the notice ends in its time.
+  // Through one that stays, where it is: one that is on its way out may go from under the mouse, which stops the clock again.
   await page.addLocatorHandler(
     page.locator("[data-sonner-toast]").first(),
     async () => {
-      await page.mouse.move(195, 730);
+      const staying = page.locator("[data-sonner-toast][data-removed=false]");
+      const [box] = await staying.evaluateAll((notices) => notices.map((notice) => notice.getBoundingClientRect().toJSON() as DOMRect));
+      if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.move(195, 10);
     },
     { noWaitAfter: true },
