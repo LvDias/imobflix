@@ -959,7 +959,9 @@ async fn a_customer_who_left_is_named_only_in_a_closed_deal_and_to_who_sees_all(
         assert_eq!(found, expected);
 
         let (_, tasks) = get_as(&router, session, "/api/follow-ups").await;
-        assert_eq!(tasks["data"][0]["contact"]["name"], NEUTRAL, "{tasks}");
+        let who = &tasks["data"][0]["contact"];
+        assert_eq!(who["name"], NEUTRAL, "{tasks}");
+        assert_eq!(who["access"], "deal", "{tasks}");
 
         let mut permissions = vec!["customer:read".to_owned()];
         permissions.extend(sees_all.then(|| "customer:read_all".to_owned()));
