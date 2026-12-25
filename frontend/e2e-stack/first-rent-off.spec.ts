@@ -195,7 +195,7 @@ test("the first rent, kept by the broker and paid straight to the owner, works s
     await record("Registrar recebimento", "Registrar recebimento", "Salvar recebimento", "1.000,00");
     await expect(paid).toContainText("Pago");
     await expect(paid).toContainText("A repassar: R$ 2.250,00");
-    const made = lastMonth.getByRole("button", { name: /^Como este valor foi feito/ });
+    const made = lastMonth.getByRole("button", { name: /^De onde vêm os valores/ });
     await expect(made).toHaveAttribute("aria-expanded", "false");
     await made.click();
     const fee = lastMonth.locator("dl > div").filter({ has: page.getByText("Taxa de administração", { exact: true }) });
