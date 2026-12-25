@@ -5,9 +5,12 @@ use uuid::Uuid;
 
 use super::{PhotoDesk, PhotoView, addresses};
 use crate::application::usecases::property::READ;
+use crate::enterprise::value_objects::PhotoKind;
 
 pub struct ListCoversRequest {
-    pub property_ids: Vec<Uuid>,
+    pub kind: PhotoKind,
+    /// Of what has the photos.
+    pub ids: Vec<Uuid>,
 }
 
 pub struct ListCoversResponse {
@@ -33,7 +36,7 @@ impl ListCoversUseCase {
         let covers = self
             .desk
             .photo_repository
-            .covers(actor.workspace_id(), &request.property_ids)
+            .covers(actor.workspace_id(), request.kind, &request.ids)
             .await?;
         let mut data = HashMap::new();
         for photo in covers {
@@ -42,7 +45,7 @@ impl ListCoversUseCase {
                 addresses: addresses(self.desk.storage.as_ref(), &photo).await?,
                 photo,
             };
-            data.insert(shown.photo.record().property_id, shown);
+            data.insert(shown.photo.record().owner.id(), shown);
         }
         Ok(ListCoversResponse { data })
     }

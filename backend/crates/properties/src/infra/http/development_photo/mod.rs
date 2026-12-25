@@ -1,6 +1,5 @@
-use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
@@ -8,14 +7,15 @@ use shared_kernel::{Actor, ErrorBody, UseCaseError};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use super::development::{found, not_yet};
+use super::development::found;
+use super::photo::PhotoState;
 use super::photo::dto::{
     OrderPropertyPhotosBody, PropertyPhotoListResponse, PropertyPhotoResponse,
     SendPropertyPhotoQuery, UpdatePropertyPhotoBody,
 };
-use super::photo::unreadable_file;
+use crate::application::usecases::photo::PhotoDesk;
 use crate::application::usecases::property::{READ, WRITE};
-use crate::enterprise::value_objects::MAX_PHOTO_BYTES;
+use crate::enterprise::value_objects::{MAX_PHOTO_BYTES, PhotoOwner};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -34,7 +34,7 @@ use crate::enterprise::value_objects::MAX_PHOTO_BYTES;
 ))]
 pub struct ApiDoc;
 
-pub fn router() -> Router {
+pub fn router(desk: PhotoDesk) -> Router {
     Router::new()
         .route(
             "/developments/{id}/photos",
@@ -72,6 +72,11 @@ pub fn router() -> Router {
             "/developments/{id}/floor-plans/{floor_plan_id}/photos/{photo_id}/preparation",
             post(prepare_floor_plan_photo_again),
         )
+        .with_state(PhotoState::new(desk))
+}
+
+fn floor_plan((development_id, id): (Uuid, Uuid)) -> PhotoOwner {
+    PhotoOwner::FloorPlan { development_id, id }
 }
 
 #[utoipa::path(
@@ -88,12 +93,13 @@ pub fn router() -> Router {
     )
 )]
 async fn list_development_photos(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
     actor.require(READ)?;
-    found(ids)?;
-    not_yet()
+    let owner = PhotoOwner::Development(found(ids)?);
+    state.list(&actor, owner).await
 }
 
 #[utoipa::path(
@@ -115,18 +121,16 @@ async fn list_development_photos(
     )
 )]
 async fn send_development_photo(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
     query: Result<Query<SendPropertyPhotoQuery>, QueryRejection>,
     request: Request,
 ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    let _ = query?;
-    Bytes::from_request(request, &())
-        .await
-        .map_err(unreadable_file)?;
-    not_yet()
+    let owner = PhotoOwner::Development(found(ids)?);
+    let Query(query) = query?;
+    state.send(&actor, owner, query, request).await
 }
 
 #[utoipa::path(
@@ -146,14 +150,15 @@ async fn send_development_photo(
     )
 )]
 async fn order_development_photos(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<OrderPropertyPhotosBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    let _ = body?;
-    not_yet()
+    let owner = PhotoOwner::Development(found(ids)?);
+    let Json(body) = body?;
+    state.order(&actor, owner, body).await
 }
 
 #[utoipa::path(
@@ -172,14 +177,16 @@ async fn order_development_photos(
     )
 )]
 async fn update_development_photo(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<UpdatePropertyPhotoBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    let _ = body?;
-    not_yet()
+    let (id, photo_id) = found(ids)?;
+    let Json(body) = body?;
+    let ids = (PhotoOwner::Development(id), photo_id);
+    state.update(&actor, ids, body).await
 }
 
 #[utoipa::path(
@@ -196,12 +203,15 @@ async fn update_development_photo(
     )
 )]
 async fn remove_development_photo(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    not_yet()
+    let (id, photo_id) = found(ids)?;
+    state
+        .remove(&actor, (PhotoOwner::Development(id), photo_id))
+        .await
 }
 
 #[utoipa::path(
@@ -218,12 +228,14 @@ async fn remove_development_photo(
     )
 )]
 async fn prepare_development_photo_again(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    not_yet()
+    let (id, photo_id) = found(ids)?;
+    let ids = (PhotoOwner::Development(id), photo_id);
+    state.prepare_again(&actor, ids).await
 }
 
 #[utoipa::path(
@@ -240,12 +252,12 @@ async fn prepare_development_photo_again(
     )
 )]
 async fn list_floor_plan_photos(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
     actor.require(READ)?;
-    found(ids)?;
-    not_yet()
+    state.list(&actor, floor_plan(found(ids)?)).await
 }
 
 #[utoipa::path(
@@ -267,18 +279,16 @@ async fn list_floor_plan_photos(
     )
 )]
 async fn send_floor_plan_photo(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<SendPropertyPhotoQuery>, QueryRejection>,
     request: Request,
 ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    let _ = query?;
-    Bytes::from_request(request, &())
-        .await
-        .map_err(unreadable_file)?;
-    not_yet()
+    let owner = floor_plan(found(ids)?);
+    let Query(query) = query?;
+    state.send(&actor, owner, query, request).await
 }
 
 #[utoipa::path(
@@ -298,14 +308,15 @@ async fn send_floor_plan_photo(
     )
 )]
 async fn order_floor_plan_photos(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<OrderPropertyPhotosBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    let _ = body?;
-    not_yet()
+    let owner = floor_plan(found(ids)?);
+    let Json(body) = body?;
+    state.order(&actor, owner, body).await
 }
 
 #[utoipa::path(
@@ -324,14 +335,16 @@ async fn order_floor_plan_photos(
     )
 )]
 async fn update_floor_plan_photo(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid, Uuid)>, PathRejection>,
     body: Result<Json<UpdatePropertyPhotoBody>, JsonRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    let _ = body?;
-    not_yet()
+    let (id, floor_plan_id, photo_id) = found(ids)?;
+    let ids = (floor_plan((id, floor_plan_id)), photo_id);
+    let Json(body) = body?;
+    state.update(&actor, ids, body).await
 }
 
 #[utoipa::path(
@@ -348,12 +361,14 @@ async fn update_floor_plan_photo(
     )
 )]
 async fn remove_floor_plan_photo(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid, Uuid)>, PathRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    not_yet()
+    let (id, floor_plan_id, photo_id) = found(ids)?;
+    let ids = (floor_plan((id, floor_plan_id)), photo_id);
+    state.remove(&actor, ids).await
 }
 
 #[utoipa::path(
@@ -370,10 +385,12 @@ async fn remove_floor_plan_photo(
     )
 )]
 async fn prepare_floor_plan_photo_again(
+    State(state): State<PhotoState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    not_yet()
+    let (id, floor_plan_id, photo_id) = found(ids)?;
+    let ids = (floor_plan((id, floor_plan_id)), photo_id);
+    state.prepare_again(&actor, ids).await
 }

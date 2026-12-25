@@ -173,6 +173,7 @@ impl FloorPlan {
 pub struct PricedPlan {
     pub floor_plan: FloorPlan,
     pub price: Option<PlanPrice>,
+    pub photos_count: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,6 +282,7 @@ mod tests {
                 down_payment_cents: None,
                 installment_cents: None,
             }),
+            photos_count: 0,
         }
     }
 
@@ -315,6 +317,7 @@ mod tests {
             })
             .unwrap(),
             price: None,
+            photos_count: 0,
         };
         let lot = of(Category::Lot);
         let farm = of(Category::Farm);

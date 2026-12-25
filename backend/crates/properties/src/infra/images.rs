@@ -11,9 +11,16 @@ use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use webp::Encoder;
 
 use crate::application::ports::{PhotoPreparer, PreparedVersion, UnreadablePhoto};
-use crate::enterprise::value_objects::{PhotoFile, PhotoType, PhotoVersion};
+use crate::enterprise::value_objects::{PhotoFile, PhotoKind, PhotoType, PhotoVersion};
 
-const QUALITY: f32 = 80.0;
+/// The thin lines and the small numbers of a floor plan need more.
+fn quality(kind: PhotoKind) -> f32 {
+    match kind {
+        PhotoKind::Property | PhotoKind::Development => 80.0,
+        PhotoKind::FloorPlan => 95.0,
+    }
+}
+
 /// The largest side that WebP can hold.
 const MAX_SIDE: u32 = 16_383;
 const MAX_PIXELS: u64 = 50_000_000;
@@ -26,14 +33,19 @@ const MAX_FILTER_BYTES: u64 = 200 * 1024 * 1024;
 pub struct WebpPreparer;
 
 impl PhotoPreparer for WebpPreparer {
-    fn prepare(&self, original: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
-        let file = PhotoFile::parse(original).map_err(|_| UnreadablePhoto)?;
+    fn prepare(
+        &self,
+        original: Vec<u8>,
+        kind: PhotoKind,
+    ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+        let quality = quality(kind);
+        let file = PhotoFile::parse(original, kind).map_err(|_| UnreadablePhoto)?;
         let photo_type = file.photo_type();
         let source = Cursor::new(file.into_bytes());
         match photo_type {
-            PhotoType::Jpg => prepare(JpegDecoder::new(source)),
-            PhotoType::Png => prepare(open_png(source)),
-            PhotoType::Webp => prepare(WebPDecoder::new(source)),
+            PhotoType::Jpg => prepare(JpegDecoder::new(source), quality),
+            PhotoType::Png => prepare(open_png(source), quality),
+            PhotoType::Webp => prepare(WebPDecoder::new(source), quality),
         }
     }
 }
@@ -52,6 +64,7 @@ fn limits(max_bytes: u64) -> Limits {
 
 fn prepare(
     decoder: ImageResult<impl ImageDecoder>,
+    quality: f32,
 ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
     let mut decoder = decoder.map_err(unreadable)?;
     let (width, height) = decoder.dimensions();
@@ -89,12 +102,11 @@ fn prepare(
         .into_iter()
         .map(|version| {
             let webp = match version == largest {
-                true => encoded(&photo)?,
-                false => encoded(&reduced(
-                    Cow::Borrowed(&photo),
-                    version.width,
-                    version.height,
-                ))?,
+                true => encoded(&photo, quality)?,
+                false => encoded(
+                    &reduced(Cow::Borrowed(&photo), version.width, version.height),
+                    quality,
+                )?,
             };
             Ok(PreparedVersion { version, webp })
         })
@@ -168,13 +180,13 @@ fn in_srgb(photo: DynamicImage, profile: Option<&[u8]>) -> DynamicImage {
     }
 }
 
-fn encoded(photo: &DynamicImage) -> Result<Vec<u8>, UnreadablePhoto> {
+fn encoded(photo: &DynamicImage, quality: f32) -> Result<Vec<u8>, UnreadablePhoto> {
     let (width, height) = (photo.width(), photo.height());
     let encoder = match photo.color().has_alpha() {
         true => Encoder::from_rgba(photo.as_bytes(), width, height),
         false => Encoder::from_rgb(photo.as_bytes(), width, height),
     };
-    let webp = encoder.encode_simple(false, QUALITY);
+    let webp = encoder.encode_simple(false, quality);
     Ok(webp.map_err(|_| UnreadablePhoto)?.to_vec())
 }
 
@@ -278,12 +290,14 @@ pub mod tests {
         let sent = with_place(&jpg(400, 200), 6);
         assert!(holds(&sent, CAMERA) && holds(&sent, &LATITUDE));
 
-        let versions = WebpPreparer.prepare(sent).unwrap();
+        let versions = WebpPreparer.prepare(sent, PhotoKind::Property).unwrap();
 
         assert_eq!(sizes(&versions), [(200, 400)]);
         let versions = [
             versions,
-            WebpPreparer.prepare(with_place(&jpg(200, 700), 6)).unwrap(),
+            WebpPreparer
+                .prepare(with_place(&jpg(200, 700), 6), PhotoKind::Property)
+                .unwrap(),
         ];
         assert_eq!(sizes(&versions[1]), [(320, 91), (640, 183), (700, 200)]);
         for prepared in versions.iter().flatten() {
@@ -299,7 +313,9 @@ pub mod tests {
 
     #[test]
     fn a_large_photo_has_four_versions_and_each_one_opens_with_its_size() {
-        let versions = WebpPreparer.prepare(jpg(3850, 200)).unwrap();
+        let versions = WebpPreparer
+            .prepare(jpg(3850, 200), PhotoKind::Property)
+            .unwrap();
         assert_eq!(
             sizes(&versions),
             [(320, 17), (640, 33), (1024, 53), (1920, 100)]
@@ -312,11 +328,28 @@ pub mod tests {
     }
 
     #[test]
+    fn a_drawing_keeps_its_thin_lines_better_than_a_photo() {
+        let drawing = RgbImage::from_fn(640, 400, |x, y| match x % 7 == 0 || y % 11 == 0 {
+            true => Rgb([200, 30, 30]),
+            false => Rgb([255, 255, 255]),
+        });
+        let mut sent = Cursor::new(Vec::new());
+        drawing.write_to(&mut sent, ImageFormat::Png).unwrap();
+        let error = |kind| {
+            let versions = WebpPreparer.prepare(sent.get_ref().clone(), kind).unwrap();
+            let shown = opened(versions.last().unwrap()).to_rgb8();
+            let pairs = shown.as_raw().iter().zip(drawing.as_raw());
+            pairs.map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>()
+        };
+        assert!(error(PhotoKind::FloorPlan) < error(PhotoKind::Property));
+    }
+
+    #[test]
     fn the_colors_of_a_phone_are_converted_and_not_only_relabelled() {
         let flat = RgbImage::from_pixel(64, 64, Rgb([200, 100, 50]));
         let p3 = ColorProfile::new_display_p3().encode().unwrap();
         let center = |bytes| {
-            let versions = WebpPreparer.prepare(bytes).unwrap();
+            let versions = WebpPreparer.prepare(bytes, PhotoKind::Property).unwrap();
             opened(&versions[0]).get_pixel(32, 32)
         };
         assert!(is_close(center(jpg_of(&flat, None)), [200, 100, 50]));
@@ -331,13 +364,17 @@ pub mod tests {
     fn png_and_webp_keep_what_is_transparent() {
         let clear = RgbaImage::from_pixel(50, 40, Rgba([10, 200, 10, 0]));
         let sent = png(&clear.into());
-        let versions = WebpPreparer.prepare(sent).unwrap();
+        let versions = WebpPreparer.prepare(sent, PhotoKind::Property).unwrap();
         assert_eq!(sizes(&versions), [(50, 40)]);
         assert_eq!(opened(&versions[0]).get_pixel(5, 5)[3], 0);
-        let again = WebpPreparer.prepare(versions[0].webp.clone()).unwrap();
+        let again = WebpPreparer
+            .prepare(versions[0].webp.clone(), PhotoKind::Property)
+            .unwrap();
         assert_eq!(opened(&again[0]).get_pixel(5, 5)[3], 0);
         let gray = DynamicImage::new_luma16(30, 20);
-        let versions = WebpPreparer.prepare(png(&gray)).unwrap();
+        let versions = WebpPreparer
+            .prepare(png(&gray), PhotoKind::Property)
+            .unwrap();
         assert!(is_close(opened(&versions[0]).get_pixel(5, 5), [0, 0, 0]));
     }
 
@@ -352,7 +389,10 @@ pub mod tests {
             whole[..200].to_vec(),
             vec![0xFF, 0xD8, 0xFF],
         ] {
-            assert_eq!(WebpPreparer.prepare(bytes), Err(UnreadablePhoto));
+            assert_eq!(
+                WebpPreparer.prepare(bytes, PhotoKind::Property),
+                Err(UnreadablePhoto)
+            );
         }
         for (width, height) in [
             (60_000_u32, 60_000_u32),
@@ -366,7 +406,10 @@ pub mod tests {
             let checksum = crc32(&enormous[12..29]);
             enormous[29..33].copy_from_slice(&checksum.to_be_bytes());
             let started = std::time::Instant::now();
-            assert_eq!(WebpPreparer.prepare(enormous), Err(UnreadablePhoto));
+            assert_eq!(
+                WebpPreparer.prepare(enormous, PhotoKind::Property),
+                Err(UnreadablePhoto)
+            );
             assert!(started.elapsed().as_secs() < 2);
         }
     }
@@ -385,7 +428,7 @@ pub mod tests {
         if let Ok(mut decoder) = open_png(Cursor::new(sent.clone())) {
             assert_eq!(decoder.icc_profile().unwrap(), None);
         }
-        if let Ok(versions) = WebpPreparer.prepare(sent) {
+        if let Ok(versions) = WebpPreparer.prepare(sent, PhotoKind::Property) {
             assert_eq!(sizes(&versions), [(1, 1)]);
         }
     }

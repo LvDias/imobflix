@@ -8,9 +8,11 @@ use uuid::Uuid;
 use super::{Event, record_event, stored};
 use crate::application::repositories::traits::{FloorPlanChange, FloorPlanRepository};
 use crate::enterprise::entities::{
-    Development, FloorPlan, FloorPlanData, FloorPlanRecord, MAX_FLOOR_PLANS, PlanPrice, PricedPlan,
+    Development, FloorPlan, FloorPlanData, FloorPlanRecord, MAX_FLOOR_PLANS, Photo, PlanPrice,
+    PricedPlan,
 };
 use crate::enterprise::value_objects::{Availability, Category, DevelopmentEventKind};
+use crate::infra::database::photo_row::{COLUMNS as PHOTO, PhotoRow};
 
 pub struct PostgresFloorPlanRepository {
     pool: PgPool,
@@ -70,6 +72,7 @@ struct FloorPlanRow {
     price_cents: Option<i64>,
     down_payment_cents: Option<i64>,
     installment_cents: Option<i64>,
+    photos_count: i64,
 }
 
 impl TryFrom<FloorPlanRow> for PricedPlan {
@@ -103,7 +106,11 @@ impl TryFrom<FloorPlanRow> for PricedPlan {
                 availability: stored("floor_plans.availability", availability)?,
             },
         });
-        Ok(Self { floor_plan, price })
+        Ok(Self {
+            floor_plan,
+            price,
+            photos_count: row.photos_count,
+        })
     }
 }
 
@@ -115,7 +122,9 @@ pub(super) async fn read(
     price_lists: &[Uuid],
 ) -> Result<Vec<PricedPlan>, UseCaseError> {
     let rows: Vec<FloorPlanRow> = sqlx::query_as(
-        "SELECT f.*, r.price_cents, r.down_payment_cents, r.installment_cents \
+        "SELECT f.*, r.price_cents, r.down_payment_cents, r.installment_cents, \
+         (SELECT count(*) FROM properties.photos ph WHERE ph.workspace_id = f.workspace_id \
+          AND ph.floor_plan_id = f.id) AS photos_count \
          FROM properties.floor_plans f LEFT JOIN properties.price_list_prices r \
          ON r.workspace_id = f.workspace_id AND r.floor_plan_id = f.id \
          AND r.price_list_id = ANY ($3) \
@@ -196,6 +205,21 @@ macro_rules! bind_data {
             .bind(data.private_bathroom)
             .bind(data.availability.as_str())
     }};
+}
+
+async fn erase_photos(
+    conn: &mut PgConnection,
+    record: &FloorPlanRecord,
+) -> Result<Vec<Photo>, UseCaseError> {
+    let rows: Vec<PhotoRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "DELETE FROM properties.photos ph WHERE ph.workspace_id = $1 AND ph.floor_plan_id = $2 \
+         RETURNING {PHOTO}"
+    )))
+    .bind(record.workspace_id)
+    .bind(record.id)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(TryInto::try_into).collect()
 }
 
 fn event(kind: DevelopmentEventKind, record: &FloorPlanRecord, member_id: Uuid) -> Event<'static> {
@@ -290,7 +314,7 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
         Ok(record.id)
     }
 
-    async fn save(&self, change: FloorPlanChange) -> Result<(), UseCaseError> {
+    async fn save(&self, change: FloorPlanChange) -> Result<Vec<Photo>, UseCaseError> {
         let after = change.after.record();
         let changed = change.before.data().changed_fields(&after.data);
         let is_removed = change.kind == DevelopmentEventKind::FloorPlanRemoved;
@@ -332,11 +356,15 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
             .bind(after.version)
             .bind(is_removed);
         bind_data!(query, after).execute(&mut *tx).await?;
+        let photos = match is_removed {
+            true => erase_photos(&mut tx, after).await?,
+            false => Vec::new(),
+        };
         if is_changed {
             record_event(&mut tx, event(change.kind, after, change.member_id)).await?;
         }
         outbox::publish(&mut tx, &change.audit).await?;
         tx.commit().await?;
-        Ok(())
+        Ok(photos)
     }
 }

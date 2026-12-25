@@ -93,6 +93,7 @@ struct DevelopmentRow {
     created_at: OffsetDateTime,
     updated_at: OffsetDateTime,
     price_lists_count: i64,
+    photos_count: i64,
     developer_id: Uuid,
     developer_version: i64,
     developer_name: String,
@@ -103,7 +104,9 @@ const DEVELOPMENT: &str = "SELECT d.*, v.version AS developer_version, v.name AS
      (SELECT count(*) FROM properties.developments n WHERE n.workspace_id = v.workspace_id \
      AND n.developer_id = v.id AND n.deleted_at IS NULL) AS developments_count, \
      (SELECT count(*) FROM properties.price_lists l WHERE l.workspace_id = d.workspace_id \
-     AND l.development_id = d.id) AS price_lists_count \
+     AND l.development_id = d.id) AS price_lists_count, \
+     (SELECT count(*) FROM properties.photos ph WHERE ph.workspace_id = d.workspace_id \
+     AND ph.development_id = d.id) AS photos_count \
      FROM properties.developments d JOIN properties.developers v \
      ON v.workspace_id = d.workspace_id AND v.id = d.developer_id WHERE d.workspace_id = $1";
 
@@ -117,6 +120,7 @@ impl DevelopmentRow {
             price_list,
             next_price_list,
             price_lists_count: self.price_lists_count,
+            photos_count: self.photos_count,
             floor_plans: Vec::new(),
             created_at: self.created_at,
             updated_at: self.updated_at,

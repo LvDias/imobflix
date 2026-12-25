@@ -4,7 +4,9 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::StatePlaces;
-use crate::enterprise::entities::{Developer, Development, FloorPlan, PriceList, PricedPlan};
+use crate::enterprise::entities::{
+    Developer, Development, FloorPlan, Photo, PriceList, PricedPlan,
+};
 use crate::enterprise::value_objects::{DevelopmentEventKind, DevelopmentSection, Works};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,6 +17,8 @@ pub struct StoredDevelopment {
     pub price_list: Option<PriceList>,
     pub next_price_list: Option<PriceList>,
     pub price_lists_count: i64,
+    /// Without the ones of the floor plans.
+    pub photos_count: i64,
     /// By bedrooms and then by area, without the removed ones.
     pub floor_plans: Vec<PricedPlan>,
     pub created_at: OffsetDateTime,
@@ -196,5 +200,6 @@ pub trait FloorPlanRepository: Send + Sync {
     ) -> Result<Uuid, UseCaseError>;
 
     /// A removed one keeps its prices: they show what was offered while it existed.
-    async fn save(&self, change: FloorPlanChange) -> Result<(), UseCaseError>;
+    /// Gives the photos of the one that it removes, whose files nothing points to any more.
+    async fn save(&self, change: FloorPlanChange) -> Result<Vec<Photo>, UseCaseError>;
 }

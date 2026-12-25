@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use shared_kernel::{PageMeta, UseCaseError};
 use time::macros::format_description;
@@ -14,8 +16,9 @@ use crate::application::usecases::development::changes::DevelopmentChanges;
 use crate::application::usecases::development::register::RegisterDevelopmentRequest;
 use crate::application::usecases::development::rename_developer::RenameDeveloperRequest;
 use crate::application::usecases::development::update::UpdateDevelopmentRequest;
+use crate::application::usecases::photo::PhotoView;
 use crate::enterprise::entities::{
-    AreaRange, Developer, DevelopmentData, Overview, PriceList, PriceListState,
+    AreaRange, Developer, DevelopmentData, Overview, PriceList, PriceListState, PricedPlan,
 };
 use crate::enterprise::value_objects::DevelopmentEventKind;
 use crate::infra::http::floor_plan::dto::FloorPlanDto;
@@ -357,8 +360,9 @@ struct DevelopmentDto {
     updated_at: OffsetDateTime,
 }
 
-impl From<DevelopmentDetails> for DevelopmentDto {
-    fn from(details: DevelopmentDetails) -> Self {
+impl DevelopmentDto {
+    /// `covers` by floor plan.
+    fn new(details: DevelopmentDetails, mut covers: HashMap<Uuid, PhotoView>) -> Self {
         let stored = details.stored;
         let current_id = stored.price_list.as_ref().map(|list| list.id);
         let shown = |list: PriceList| {
@@ -369,7 +373,15 @@ impl From<DevelopmentDetails> for DevelopmentDto {
         let overview = Overview::of(&stored.floor_plans);
         let record = stored.development.record().clone();
         let data = record.data;
-        let missing = data.missing(!stored.floor_plans.is_empty(), current_id.is_some());
+        let missing = data.missing(
+            !stored.floor_plans.is_empty(),
+            current_id.is_some(),
+            stored.photos_count > 0,
+        );
+        let with_cover = |plan: PricedPlan| {
+            let cover = covers.remove(&plan.floor_plan.record().id);
+            FloorPlanDto::new(plan, cover)
+        };
         Self {
             id: record.id,
             version: record.version,
@@ -401,7 +413,7 @@ impl From<DevelopmentDetails> for DevelopmentDto {
             price_list: stored.price_list.map(&shown),
             next_price_list: stored.next_price_list.map(&shown),
             price_lists_count: stored.price_lists_count,
-            floor_plans: stored.floor_plans.into_iter().map(Into::into).collect(),
+            floor_plans: stored.floor_plans.into_iter().map(with_cover).collect(),
             created_at: stored.created_at,
             updated_at: stored.updated_at,
         }
@@ -413,10 +425,10 @@ pub struct DevelopmentResponse {
     data: DevelopmentDto,
 }
 
-impl From<DevelopmentDetails> for DevelopmentResponse {
-    fn from(details: DevelopmentDetails) -> Self {
+impl DevelopmentResponse {
+    pub fn new(details: DevelopmentDetails, covers: HashMap<Uuid, PhotoView>) -> Self {
         Self {
-            data: details.into(),
+            data: DevelopmentDto::new(details, covers),
         }
     }
 }
@@ -448,14 +460,13 @@ struct DevelopmentSummaryDto {
 }
 
 impl DevelopmentSummaryDto {
-    fn new(stored: StoredDevelopment, today: Date) -> Self {
+    fn new(stored: StoredDevelopment, cover: Option<PhotoView>, today: Date) -> Self {
         let overview = Overview::of(&stored.floor_plans);
         let record = stored.development.record().clone();
         let data = record.data;
         let state = |list: PriceList| list.state(Some(list.id), today).into();
         Self {
-            // shortcut: there are no photos yet, their slice fills it
-            cover: None,
+            cover: cover.map(Into::into),
             id: record.id,
             name: data.name,
             developer_name: data.developer_name,
@@ -482,12 +493,18 @@ pub struct DevelopmentListResponse {
 }
 
 impl DevelopmentListResponse {
-    pub fn new(items: Vec<StoredDevelopment>, today: Date, meta: PageMeta) -> Self {
-        let items = items.into_iter();
+    pub fn new(
+        items: Vec<StoredDevelopment>,
+        mut covers: HashMap<Uuid, PhotoView>,
+        today: Date,
+        meta: PageMeta,
+    ) -> Self {
+        let shown = |stored: StoredDevelopment| {
+            let cover = covers.remove(&stored.development.record().id);
+            DevelopmentSummaryDto::new(stored, cover, today)
+        };
         Self {
-            data: items
-                .map(|stored| DevelopmentSummaryDto::new(stored, today))
-                .collect(),
+            data: items.into_iter().map(shown).collect(),
             meta,
         }
     }

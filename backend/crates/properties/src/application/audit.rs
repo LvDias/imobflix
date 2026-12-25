@@ -6,6 +6,7 @@ use crate::enterprise::entities::{
     Authorization, Developer, Development, Document, FloorPlan, Photo, Property, PropertyData,
     Rental, RentalFile,
 };
+use crate::enterprise::value_objects::PhotoOwner;
 
 pub fn property_event(
     actor: &Actor,
@@ -82,8 +83,33 @@ pub fn photo_event(
     changes: AuditChanges,
 ) -> Result<OutboxEvent, UseCaseError> {
     let record = photo.record();
-    let changes = changes.value("property_id", json!(record.property_id));
-    AuditEntry::new(actor, action, "property_photo", record.id, changes)
+    let (entity, changes) = match record.owner {
+        PhotoOwner::Property(id) => ("property_photo", changes.value("property_id", json!(id))),
+        PhotoOwner::Development(id) => (
+            "development_photo",
+            changes.value("development_id", json!(id)),
+        ),
+        PhotoOwner::FloorPlan { development_id, id } => (
+            "development_photo",
+            changes
+                .value("development_id", json!(development_id))
+                .value("floor_plan_id", json!(id)),
+        ),
+    };
+    AuditEntry::new(actor, action, entity, record.id, changes).into_event(actor.workspace_id())
+}
+
+pub fn photo_order_event(actor: &Actor, owner: PhotoOwner) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().changed("photo_order");
+    let (entity, changes) = match owner {
+        PhotoOwner::Property(_) => ("property", changes),
+        PhotoOwner::Development(_) => ("development", changes),
+        PhotoOwner::FloorPlan { development_id, .. } => (
+            "floor_plan",
+            changes.value("development_id", json!(development_id)),
+        ),
+    };
+    AuditEntry::new(actor, AuditAction::Updated, entity, owner.id(), changes)
         .into_event(actor.workspace_id())
 }
 

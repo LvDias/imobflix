@@ -111,7 +111,7 @@ properties.documents: content_type created_at file_name id kind property_id sent
 properties.floor_plans: action_id added_by_member_id availability bathrooms bedrooms category checked_on created_at deleted_at development_id floors id name name_key parking_spaces photos_version private_area private_bathroom rooms suites total_area version workspace_id
 properties.history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id
 properties.owners: contact_id linked_at linked_by_member_id property_id workspace_id
-properties.photos: action_id attempts batch_id batch_place caption content_type created_at file_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id
+properties.photos: action_id attempts batch_id batch_place caption content_type created_at development_id file_id floor_plan_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id
 properties.price_changes: changed_at changed_by_member_id from_cents id kind property_id to_cents workspace_id
 properties.price_list_changes: changed_at changed_by_member_id development_id floor_plan_id from_down_payment_cents from_ends_on from_installment_cents from_price_cents from_starts_on id price_list_id to_down_payment_cents to_ends_on to_installment_cents to_price_cents to_starts_on workspace_id
 properties.price_list_prices: development_id down_payment_cents floor_plan_id installment_cents price_cents price_list_id workspace_id

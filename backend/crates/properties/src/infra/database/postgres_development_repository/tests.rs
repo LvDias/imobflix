@@ -122,7 +122,7 @@ impl Scene {
             member_id: self.member_id,
             audit,
         };
-        self.plans.save(change).await
+        self.plans.save(change).await.map(|_| ())
     }
 
     async fn price_list(

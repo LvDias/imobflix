@@ -34,6 +34,8 @@ use crate::infra::images::WebpPreparer;
 use crate::infra::images::tests::{CAMERA, LATITUDE, holds, jpg, with_place};
 use crate::test_support::{CustomersOf, actor, ample_space, migrated, photo_space};
 
+mod developments;
+
 pub(crate) struct Api {
     pub pool: PgPool,
     pub router: Router,
@@ -70,7 +72,7 @@ impl Api {
         };
         let mut api = Self {
             pool: pool.clone(),
-            router: crate::router(&context),
+            router: crate::router(&context).merge(crate::developments_router(&context)),
             members,
             storage,
             owners,
@@ -206,7 +208,7 @@ impl Api {
 struct Breaking;
 
 impl PhotoPreparer for Breaking {
-    fn prepare(&self, _: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+    fn prepare(&self, _: Vec<u8>, _: PhotoKind) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         panic!("a decoder that breaks");
     }
 }
@@ -215,12 +217,16 @@ impl PhotoPreparer for Breaking {
 struct Meanwhile(PgPool, &'static str);
 
 impl PhotoPreparer for Meanwhile {
-    fn prepare(&self, original: Vec<u8>) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
+    fn prepare(
+        &self,
+        original: Vec<u8>,
+        kind: PhotoKind,
+    ) -> Result<Vec<PreparedVersion>, UnreadablePhoto> {
         let (pool, sql) = (self.0.clone(), self.1);
         let done = tokio::runtime::Handle::current()
             .block_on(async move { sqlx::raw_sql(sql).execute(&pool).await });
         done.unwrap();
-        WebpPreparer.prepare(original)
+        WebpPreparer.prepare(original, kind)
     }
 }
 
@@ -813,8 +819,8 @@ struct LosesTheAnswer(PostgresPhotoRepository);
 
 #[async_trait]
 impl PhotoRepository for LosesTheAnswer {
-    async fn album(&self, account: Uuid, property: Uuid) -> Result<PhotoAlbum, UseCaseError> {
-        self.0.album(account, property).await
+    async fn album(&self, account: Uuid, owner: PhotoOwner) -> Result<PhotoAlbum, UseCaseError> {
+        self.0.album(account, owner).await
     }
     async fn check_room(&self, photo: &Photo) -> Result<Registered, UseCaseError> {
         self.0.check_room(photo).await
@@ -827,13 +833,13 @@ impl PhotoRepository for LosesTheAnswer {
         self.0.register(photo, audit).await?;
         Err(UseCaseError::Internal("the connection fell".into()))
     }
-    async fn covers(&self, _: Uuid, _: &[Uuid]) -> Result<Vec<Photo>, UseCaseError> {
+    async fn covers(&self, _: Uuid, _: PhotoKind, _: &[Uuid]) -> Result<Vec<Photo>, UseCaseError> {
         unimplemented!()
     }
     async fn reorder(
         &self,
         _: Uuid,
-        _: Uuid,
+        _: PhotoOwner,
         _: PhotoOrder,
         _: OutboxEvent,
     ) -> Result<(), UseCaseError> {
