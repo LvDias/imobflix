@@ -187,8 +187,12 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (situation === "already_imported") return "Importada antes nesta conta bancária.";
   if (situation === "error") return reason ?? undefined;
   if (situation !== "similar" || !similar) return undefined;
-  const { amount, description, kind } = similar;
+  const { amount, description, kind, status } = similar;
   const date = shownDate(similar.date);
+  // The import settles only commissions: left out, this entry would wait forever. `kind` does not tell a transfer apart.
+  if (status === "pending" && kind !== "awaited_commission") {
+    return `Parecida com ${description}, ${date}, R$\u00a0${formatMoney(amount)}, que ainda está em Aguardando. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos, toque em Marcar como efetivado. Em transferência, abra o lançamento e mude a situação por lá.`;
+  }
   switch (kind) {
     case "awaited_commission":
       return `Pode ser a comissão que você espera: ${description}, prevista para ${date}.`;

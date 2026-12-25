@@ -34,7 +34,7 @@ const line = (number: number, more: Partial<Line> = {}): Line => ({
   situation: "new",
   ...more,
 });
-const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, kind: "other" as const };
+const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, kind: "other" as const, status: "settled" as const };
 const someLines = [
   line(1),
   line(2),
@@ -192,7 +192,7 @@ const row = (number: number) => screen.findByRole("checkbox", { name: new RegExp
 const awaits = (number: number, id = `parcela-${number}`, date = "2026-11-10") =>
   line(number, {
     situation: "similar",
-    similar: { id, date, description: `Comissão ${id}`, amount: 1_000 * number, kind: "awaited_commission" },
+    similar: { id, date, description: `Comissão ${id}`, amount: 1_000 * number, kind: "awaited_commission", status: "pending" },
   });
 const ask = (number: number) => screen.findByRole("radiogroup", { name: new RegExp(`^O que fazer com Linha ${number},`) });
 const answer = async (number: number, name: string) =>
@@ -381,6 +381,14 @@ test("only a preview opened by its address says that earlier choices are not the
   expect(screen.queryByText(lost)).not.toBeInTheDocument();
 });
 
+test("the line says that the entry that looks the same still waits, to the screen reader too", async () => {
+  scene.lines = [line(1), line(3, { situation: "similar", similar: { ...similar, status: "pending" } })];
+  openPreview();
+  const waits = await row(3);
+  expect(waits).not.toBeChecked();
+  expect(waits).toHaveAccessibleDescription(/^Parecida com Aluguel, .*, que ainda está em Aguardando\. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos/);
+});
+
 test("says what to leave out and how to choose the categories", async () => {
   openPreview();
   await row(1);
@@ -411,7 +419,7 @@ test("says what to leave out and how to choose the categories", async () => {
 });
 
 test("the lines to answer have a filter of their own, which the notice opens", async () => {
-  const commission = { ...similar, kind: "awaited_commission" as const };
+  const commission = { ...similar, kind: "awaited_commission" as const, status: "pending" as const };
   scene.lines = [...someLines.filter(({ number }) => number !== 6), line(6, { situation: "similar", similar: commission }), line(7, { situation: "similar", similar: { ...commission, id: "f" } })];
   openPreview();
   await ask(6);
@@ -451,7 +459,7 @@ test.each([
   const media = Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList;
   vi.spyOn(window, "matchMedia").mockReturnValue(media);
   onTestFinished(() => void vi.mocked(window.matchMedia).mockRestore());
-  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const };
+  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const, status: "pending" as const };
   scene.lines = [line(1, { situation: "similar", similar: commission })];
   openPreview();
   const question = await ask(1);
