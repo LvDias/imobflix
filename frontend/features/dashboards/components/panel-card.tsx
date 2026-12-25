@@ -22,9 +22,10 @@ export const panelGrid = "relative grid auto-rows-[minmax(1.5rem,auto)] gap-4 md
 export const placeClass = "[grid-row:span_var(--steps)] md:[grid-column:span_var(--half)] xl:[grid-column:span_var(--columns)]";
 export const cardPlace = ({ width, height }: Size) =>
   ({ "--columns": width, "--half": width > 6 ? 12 : 6, "--steps": height }) as React.CSSProperties;
-// While the hand has it: out of the grid, where a shadow keeps its place.
+// While the hand has it: out of the grid, where a shadow keeps its place. With no transition: who asks for less motion has a
+// very short one on everything (globals.css), and the height read right after a change would still be the old one.
 const liftedClass =
-  "data-lifted:absolute data-lifted:z-20 data-lifted:min-h-min data-lifted:border-ring data-lifted:shadow-xl data-lifted:[grid-area:auto]";
+  "data-lifted:absolute data-lifted:z-20 data-lifted:min-h-min data-lifted:border-ring data-lifted:shadow-xl data-lifted:transition-none data-lifted:[grid-area:auto]";
 
 export function PanelCardBox({
   card,

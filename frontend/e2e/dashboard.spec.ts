@@ -213,6 +213,7 @@ test("a card is pulled by its corner, and no card is laid over another", async (
   await page.mouse.up();
   await expect(placeOf(page)).toHaveCount(0);
   await expect(page.getByText(/^Receitas: posição 1 de 8, largura \d+ de 12, altura \d+ de 12\.$/)).toBeAttached();
+  expect((await boxOf(card)).height).toBeGreaterThan(before.height + 50);
   const boxes = await cardsOf(page).evaluateAll((cards) => cards.map((each) => each.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
   for (const [index, a] of boxes.entries())
     for (const b of boxes.slice(index + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);

@@ -318,6 +318,19 @@ describe("the editing", () => {
     await userEvent.keyboard("{Escape}");
   });
 
+  it("keeps the height that the finger gave, also when no frame runs between the last move and the end", async () => {
+    await edit();
+    const edge = (await card("Receitas")).querySelector('[data-edge="s"]') as Element;
+    const finger = { pointerId: 5, pointerType: "touch", isPrimary: true, button: 0, clientX: 100 };
+    fireEvent.pointerDown(edge, { ...finger, clientY: 400 });
+    fireEvent.pointerMove(window, { ...finger, clientY: 460 });
+    await waitFor(() => expect(document.querySelector("[data-place]")).toBeInTheDocument());
+    fireEvent.pointerMove(window, { ...finger, clientY: 600 });
+    fireEvent.pointerUp(window, { ...finger, clientY: 600 });
+    expect((await card("Receitas")).style.getPropertyValue("--steps")).toBe("5");
+    expect(screen.getByText(/^Receitas: posição 1 de 8, largura 3 de 12, altura/)).toBeInTheDocument();
+  });
+
   it("takes out with a card the formulas that calculate with it, after asking", async () => {
     await edit();
     await press("Tirar Gastos");
