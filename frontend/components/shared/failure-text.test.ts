@@ -1,7 +1,11 @@
+import { render, screen } from "@testing-library/react";
+import { createElement } from "react";
 import { expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { TermsOutdatedError } from "@/lib/api/send";
-import { failureText, focusOnMount, retryAdvice } from "./failure-text";
+import { failureText, focusOnMount, isStale, retryAdvice } from "./failure-text";
+import { lateText } from "./form-sheet";
+import { SaveFailure } from "./save-failure";
 import { revealFailure } from "./sensitive-field";
 
 const refused = (status: number, code: string) =>
@@ -15,10 +19,19 @@ it("blames the connection only when no answer came", () => {
   expect(failureText(new TypeError("Failed to fetch"))).toMatch(/Verifique sua conexão/);
 });
 
-it("shows the reason of the server when the sending took too long or there are too many", () => {
-  for (const error of [refused(408, "body_too_slow"), refused(503, "server_busy")]) {
+it("shows the reason of the server when the sending took too long, there are too many or the disk is full", () => {
+  for (const error of [refused(408, "body_too_slow"), refused(503, "server_busy"), refused(409, "server_full")]) {
     expect(failureText(error)).toBe("Registro não encontrado.");
   }
+});
+
+it("does not ask to read again when the disk is full, in a sheet or after it was closed", () => {
+  const full = refused(409, "server_full");
+  expect([full, refused(409, "refused"), refused(409, "conflict")].map(isStale)).toEqual([false, false, true]);
+  expect(lateText(full)).toBe("Registro não encontrado.");
+  render(createElement(SaveFailure, { error: full, onReload: async () => {} }));
+  expect(screen.getByText("Registro não encontrado.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
 });
 
 it("says that nothing was saved because the terms changed, also when the form only read something first", () => {

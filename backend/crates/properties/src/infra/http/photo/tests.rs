@@ -679,7 +679,7 @@ impl SpaceAlert for Alerts {
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_operator_is_told_when_the_photos_reach_80_percent_or_the_disk_is_almost_full(
+async fn the_operator_is_told_when_the_photos_reach_80_percent_and_when_the_disk_is_filling_up(
     pool: PgPool,
 ) {
     let api = Api::new(&pool).await;
@@ -687,10 +687,11 @@ async fn the_operator_is_told_when_the_photos_reach_80_percent_or_the_disk_is_al
     api.run("UPDATE properties.photos SET size_bytes = 5000000, versions_bytes = 3000000")
         .await;
     for (total, free_percent, told) in [
-        (10_000_000, 50, true),
-        (10_100_000, 50, false),
-        (100_000_000, 20, false),
-        (100_000_000, 19, true),
+        (10_000_000, 50, (1, 0)),
+        (10_100_000, 50, (0, 0)),
+        (100_000_000, 25, (0, 0)),
+        (100_000_000, 24, (0, 1)),
+        (10_000_000, 24, (1, 1)),
     ] {
         let space = photo_space(total, total, free_percent);
         let photos = PostgresPhotoRepository::new(pool.clone(), space.clone());
@@ -698,8 +699,16 @@ async fn the_operator_is_told_when_the_photos_reach_80_percent_or_the_disk_is_al
         let watch = WatchPhotoSpaceUseCase::new(Arc::new(photos), space, alerts.clone());
         watch.handle().await.unwrap();
         let sent = alerts.0.lock().unwrap();
-        assert_eq!(!sent.is_empty(), told, "{total} {free_percent}");
-        assert!(sent.iter().all(|warning| warning.used_bytes == 8_000_000));
+        let of_photos = SpaceWarning::Photos {
+            used_bytes: 8_000_000,
+            total_bytes: total,
+        };
+        let photos = sent.iter().filter(|one| **one == of_photos).count();
+        assert_eq!(
+            (photos, sent.len() - photos),
+            told,
+            "{total} {free_percent}"
+        );
     }
 }
 

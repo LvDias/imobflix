@@ -41,7 +41,7 @@ export function fileProblem(file: File) {
 
 export function uploadFailure(error: Error) {
   const known =
-    error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "refused");
+    error instanceof ApiError && ([403, 422, 429].includes(error.status) || ["refused", "server_full"].includes(error.detail?.code ?? ""));
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
 }
 

@@ -8,7 +8,9 @@ fn the_disk_of_the_server_is_read() {
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_operator_gets_one_email_a_day_with_the_space_of_the_photos(pool: PgPool) {
+async fn the_operator_gets_one_email_a_day_about_the_photos_and_another_about_the_disk(
+    pool: PgPool,
+) {
     migrate(&pool).await.unwrap();
     let email = Arc::new(InMemoryEmailGateway::default());
     let auth = auth_context(
@@ -21,11 +23,11 @@ async fn the_operator_gets_one_email_a_day_with_the_space_of_the_photos(pool: Pg
         email_gateway: email.clone(),
         rate_limiter: auth.rate_limiter(),
     };
-    let warning = SpaceWarning {
+    let warning = SpaceWarning::Photos {
         used_bytes: 16_400_000_000,
         total_bytes: 20_000_000_000,
-        disk: RoomyDisk.space().unwrap(),
     };
+    let disk = SpaceWarning::Disk(RoomyDisk.space().unwrap());
 
     alert(None).send(warning).await.unwrap();
     assert!(email.sent().is_empty());
@@ -34,17 +36,19 @@ async fn the_operator_gets_one_email_a_day_with_the_space_of_the_photos(pool: Pg
     assert!(refused.is_err());
     email.refuse(false);
     for _ in 0..2 {
-        let told = alert(Some("alerta@example.com")).send(warning).await;
-        told.unwrap();
+        for warning in [warning, disk] {
+            let told = alert(Some("alerta@example.com")).send(warning).await;
+            told.unwrap();
+        }
     }
 
     let sent = email.sent();
-    assert_eq!(sent.len(), 1);
+    assert_eq!(sent.len(), 2);
     assert_eq!(sent[0].to, "alerta@example.com");
     assert!(
         sent[0].text.contains("16,4 GB dos 20,0 GB"),
         "{}",
         sent[0].text
     );
-    assert!(sent[0].text.contains("50,0 GB livres de 100,0 GB"));
+    assert!(sent[1].text.contains("50,0 GB livres de 100,0 GB"));
 }

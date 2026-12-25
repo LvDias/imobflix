@@ -244,6 +244,7 @@ macro_rules! file_handlers {
                 (status = 200, description = "File saved", body = ProfileResponse),
                 (status = 401, description = "Not logged in", body = ErrorBody),
                 (status = 403, description = "No workspace yet", body = ErrorBody),
+                (status = 409, description = "server_full, with the message to show: the disk is almost full", body = ErrorBody),
                 (status = 422, description = "Wrong type or too large", body = ErrorBody),
                 (status = 429, description = "Too many files today or at the same time, with Retry-After", body = ErrorBody),
                 (status = 502, description = "Storage unavailable", body = ErrorBody),

@@ -57,9 +57,9 @@ describe("DocumentUpload", () => {
     expect(screen.queryByText(/O envio falhou/)).not.toBeInTheDocument();
   });
 
-  it("says why the API refused", async () => {
+  it.each(["refused", "server_full"])("says why the API refused: %s", async (code) => {
     const error = new ApiError(new Response(null, { status: 409 }), {
-      error: { code: "refused", field: null, message: "Este imóvel foi removido." },
+      error: { code, field: null, message: "Este imóvel foi removido." },
     });
     renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={() => Promise.reject(error)} />);
     await chooseKind();
