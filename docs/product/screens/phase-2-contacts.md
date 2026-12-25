@@ -11,7 +11,7 @@ Uses `phase-2-shared.md`. Criteria 1 to 15, 53, 56 to 58, 69.
 | | Layout |
 |---|---|
 | **≥ md** | `Table`: "Nome" (link), "WhatsApp" (the number is a link to the conversation, in a new tab, read "{número}, escrever no WhatsApp: {nome}" †; without a number, "Não informado"), "E-mail", "Perfis", "Etiquetas", "Primeiro contato" |
-| **< md** | `<ul>` of cards: name (link), WhatsApp, profiles and labels; the whole card is a target |
+| **< md** | `<ul>` of cards: name (link), WhatsApp, profiles and labels; the whole card is a target that opens the record, but for the number, which is its own 44 px link to the conversation, read as in the table; without a number, nothing |
 
 By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, "Nenhum cliente ainda", "Cadastre com nome e WhatsApp. O resto pode vir depois.", "Novo cliente". Error: "Não foi possível carregar seus clientes.".
 

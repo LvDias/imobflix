@@ -558,6 +558,23 @@ test("large text keeps the main customer's number, to write and to call, at the 
   await expectAccessible(page, 320);
 });
 
+test("large text keeps the number of a customer apart from the card, which opens the record", async ({ page }) => {
+  await open(page, pages.Clientes);
+  const row = page.getByRole("main").getByRole("listitem").filter({ hasText: longName, visible: true });
+  const number = row.getByRole("link", { name: `(62) 99999-0000, escrever no WhatsApp: ${longName} (abre em nova aba)`, exact: true });
+  await expect(number).toHaveAttribute("href", "https://wa.me/5562999990000");
+  const box = (await number.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  // Nothing of the card is over the number: the tap on it would open the record.
+  await number.click({ trial: true });
+  await expectNothingLost(page);
+  await expectAccessible(page, 320);
+  // By the place and not by the element: the link of the card is over its labels.
+  const tag = (await row.getByText(label.name).boundingBox())!;
+  await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+  await expect(page).toHaveURL(new RegExp(`/clientes/${contact.id}$`));
+});
+
 const inLongStage = { ...cards[0], stage_id: stages[1].id };
 const longStage: typeof answers = [
   [/^deals$/, listed([inLongStage], { counts: dealCounts([inLongStage]) })],

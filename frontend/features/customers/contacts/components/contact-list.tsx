@@ -93,7 +93,17 @@ export function ContactList({
                 <span className="line-clamp-2 wrap-anywhere">{name}</span>
               </Link>
               {arrived && arrivedNow}
-              <p className="text-sm tabular-nums">{formatInternationalPhone(whatsapp)}</p>
+              {whatsapp && (
+                <WhatsappLink
+                  phone={whatsapp}
+                  name={name}
+                  shown={formatInternationalPhone(whatsapp)}
+                  label={`${formatInternationalPhone(whatsapp)}, escrever no WhatsApp`}
+                  variant="link"
+                  // Beside the link of the card, and over the area that it covers.
+                  className="relative h-auto min-h-11 max-w-full self-start px-0 font-normal whitespace-normal underline tabular-nums"
+                />
+              )}
               <ContactTags profiles={profiles} labels={labels} />
             </Card>
           </li>
