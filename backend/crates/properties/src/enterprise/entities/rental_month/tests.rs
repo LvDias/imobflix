@@ -1230,7 +1230,8 @@ fn a_month_kept_whole_after_the_end_is_checked_and_never_hides_a_debt() {
         }
     };
     // What was paid, whether it is late, and what counts as late.
-    let cases: [(&dyn Fn(&mut MonthSheet), MonthSituation, i64); 8] = [
+    type Change<'a> = &'a dyn Fn(&mut MonthSheet);
+    let cases: [(Change, MonthSituation, i64); 8] = [
         (&paid(1), MonthSituation::Late, 107_142),
         (&paid(107_142), MonthSituation::Late, 1),
         (&charged, MonthSituation::Late, 1),
