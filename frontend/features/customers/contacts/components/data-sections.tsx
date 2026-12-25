@@ -221,17 +221,24 @@ export function DocumentsSection(section: Section) {
   );
 }
 
+// Of a section with none of its data: one line, and not one for each field, before the follow-ups and the deals on a phone.
+const nothingSaved = <p className="text-sm text-muted-foreground">Nada informado.</p>;
+
 export function PersonalSection(section: Section) {
   const { birth_date, age, marital_status, profession } = section.contact;
   const years = typeof age === "number" && `${age} ${age === 1 ? "ano" : "anos"}`;
   return (
     <EditableSection {...section} form={(props) => <PersonalForm {...props} />}>
       <ChangedByOthers contact={section.contact} blocks={["birth_date", "marital_status", "profession"]} headingId={section.id} />
-      <Values>
-        <Value label="Nascimento">{birth_date && [formatDay(birth_date), years].filter(Boolean).join(" · ")}</Value>
-        <Value label="Estado civil">{marital_status && maritalStatusLabels[marital_status]}</Value>
-        <Value label="Profissão">{profession}</Value>
-      </Values>
+      {birth_date || marital_status || profession ? (
+        <Values>
+          <Value label="Nascimento">{birth_date && [formatDay(birth_date), years].filter(Boolean).join(" · ")}</Value>
+          <Value label="Estado civil">{marital_status && maritalStatusLabels[marital_status]}</Value>
+          <Value label="Profissão">{profession}</Value>
+        </Values>
+      ) : (
+        nothingSaved
+      )}
     </EditableSection>
   );
 }
@@ -241,15 +248,19 @@ export function AddressSection(section: Section) {
   return (
     <EditableSection {...section} form={(props) => <AddressForm {...props} />}>
       <ChangedByOthers contact={section.contact} blocks={["address"]} headingId={section.id} />
-      <Values>
-        <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
-        <Value label="Rua">{street}</Value>
-        <Value label="Número">{number}</Value>
-        <Value label="Complemento">{complement}</Value>
-        <Value label="Bairro">{district}</Value>
-        <Value label="Cidade">{city}</Value>
-        <Value label="Estado (UF)">{state}</Value>
-      </Values>
+      {[zip_code, street, number, complement, district, city, state].some(Boolean) ? (
+        <Values>
+          <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
+          <Value label="Rua">{street}</Value>
+          <Value label="Número">{number}</Value>
+          <Value label="Complemento">{complement}</Value>
+          <Value label="Bairro">{district}</Value>
+          <Value label="Cidade">{city}</Value>
+          <Value label="Estado (UF)">{state}</Value>
+        </Values>
+      ) : (
+        nothingSaved
+      )}
     </EditableSection>
   );
 }
