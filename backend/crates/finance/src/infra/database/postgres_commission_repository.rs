@@ -205,8 +205,11 @@ impl CommissionRepository for PostgresCommissionRepository {
         deal_ids: &[Uuid],
     ) -> Result<Vec<Uuid>, UseCaseError> {
         Ok(sqlx::query_scalar(
-            "SELECT DISTINCT deal_id FROM finance.commissions WHERE workspace_id = $1 \
-             AND book_id = ANY ($2) AND deal_id = ANY ($3) AND status = 'issue'",
+            "SELECT DISTINCT c.deal_id FROM finance.commissions c WHERE c.workspace_id = $1 \
+             AND c.book_id = ANY ($2) AND c.deal_id = ANY ($3) AND c.status IN ('issue', 'resolved') \
+             AND (c.status = 'issue' OR EXISTS (SELECT 1 FROM finance.entries e \
+             WHERE e.workspace_id = c.workspace_id AND e.origin = 'commission' AND e.origin_id = c.id \
+             AND e.status = 'settled' AND e.deleted_at IS NULL))",
         )
         .bind(workspace_id)
         .bind(book_ids)
