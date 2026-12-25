@@ -44,16 +44,16 @@ Before the data is erased, confirm who is asking again, see the preview of step 
 
 **There is no way back but a copy.** From the day in `erase_from` of the list:
 
-1. Count the files of the account, with the `account` of the list. If it is empty there is no folder, and this step and the last one do not apply:
+1. Count the files of the account, with the `account` of the list. If it is empty there is no folder, and this step and the last one do not apply. The storage keeps each file as a folder with one `xl.meta`, so count only these:
 
    ```
-   docker exec <rustfs container> find /data/imobflix-private/<account> -type f | wc -l
+   docker exec <rustfs container> find /data/imobflix-private/<account> -name xl.meta | wc -l
    ```
 
-2. See the preview of step 3, with `-v step=erase` in place of `-v step=close` and `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`. It shows how many rows leave each table. The later of the two days, the one of the list and the one of the database, is the one that counts, so with `now` it always refuses.
-3. Run step 4 with the same two values. **It worked only if it ends with `APPLIED`** and with a day in `erased_at`.
+2. See the preview of step 3, with `-v step=erase` in place of `-v step=close` and `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`. It shows how many rows leave each table, and how many `profile files of other people in the folder, which stay`: the photo or the CRECI card that somebody else sent while they had this account open is theirs, and still in use. The later of the two days, the one of the list and the one of the database, is the one that counts, so with `now` it always refuses.
+3. Run step 4 with the same two values. **It worked only if it ends with `APPLIED`** and with a day in `erased_at`. While it runs, nobody creates or accepts an invitation, in any account. How long that takes with a large account was not measured: choose an hour with little use.
 4. Write `erase` in the list as the last step. The line stays there for as long as a copy from before this day exists.
-5. Two days later, run the command of item 1 again. The cleanup of the files goes by the day each one was sent, and runs by itself. **Only with `0` tell the person that it is finished.** `No such file or directory` with `0` is right only if item 1 found the folder. With files left, ask for help and delete nothing by hand.
+5. Two days later, run the command of item 1 and the preview of item 2 again. The cleanup of the files goes by the day each one was sent, and runs by itself. **Only when the count is exactly the number of `profile files of other people` tell the person that it is finished:** almost always both are `0`. `No such file or directory` with `0` is right only if item 1 found the folder. With any other number, ask for help. **Delete nothing by hand:** what is left may be the photo of somebody else.
 
 An `ERROR` with `nothing changed` says everything that holds the data:
 
@@ -74,6 +74,8 @@ Before the site opens, for each person of the list, repeat the last step written
 - `reopen`: step 4 with `step=reopen`;
 - `erase`: first as in `close`, and then again with `step=erase` and the same `asked_at`. **After any restore, also the complete one:** the database says that it was erased, and the copy brought the data back. If the copy also brought back something that holds the data, in the table above, the account is closed already: the site may open, and `erase` runs again as soon as that is settled. Then the files, as in item 5 of "Erase".
 
-If the restored version is from before `auth.account_closures`, the script fails there. After a complete restore the accounts that were closed stay closed, and the site may open. After a simple one they are open again: keep the site closed until it is on a version that has the table. On that version, before anything else, follow this list: `close` writes down again what the database lost. Nobody knows any more who else was in the account, so a later `reopen` gives it back only to its owner, and the others are invited again.
+After the plain restore of `backup.md`, step 4 already took everybody out of the account. A `reopen` made after that restore gives it back only to its owner, and the others are invited again.
+
+If the restored version is from before `auth.account_closures`, the script fails there. After a complete restore the accounts that were closed stay closed, and the site may open. After a simple one they are open again: keep the site closed until it is on a version that has the table. On that version, before anything else, follow this list: `close` writes down again what the database lost. Nobody knows any more who else was in the account, so a later `reopen` gives it back only to its owner, and the others are invited again; the forms stay off, and the owner turns them on again. **After a complete restore, do not leave the newer version for later:** the data of who was already erased came back with the copy and stays in the database, with the login closed, until it is erased again. Do not tell that person again that it is finished before that.
 
 `nobody has this id, or the account is already closed`, on a `close`, and `no account waiting to be erased`, on a `reopen`, mean that this step has nothing to repeat; an `erase` still follows its `close`. Any other `ERROR`, except on `erase`: keep the site closed and ask for help.
