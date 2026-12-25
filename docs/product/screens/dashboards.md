@@ -1,6 +1,6 @@
 # Panel (`/painel`)
 
-The numbers of the work of a person on one page. Who never assembled one gets the **ready panel**, the same for everyone, and changes it in "Editar painel" †. The other charts and the field of a formula come next. Texts marked † wait for the owner of the product.
+The numbers of the work of a person on one page. Who never assembled one gets the **ready panel**, the same for everyone, and changes it in "Editar painel" †. The field of a formula comes next. Texts marked † wait for the owner of the product.
 
 ## Menu
 
@@ -48,7 +48,8 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 - A number shows the month before in reais, "Em novembro: R$ 3.200,00" †, and not a percentage: in the first days of a month it would always look like a fall.
 - **Bars and ring** have the name and the number of each part written beside them. The ring draws the five largest and "Demais" †, which is the rest of the total. When a part is below zero, bars take its place.
-- **Columns by month** have "Ver em tabela", as in Financeiro, and a sentence for screen readers with the highest month. The library of charts is downloaded only when the chart is seen; if its file does not come, the table still has the numbers.
+- **By month** a card may be columns, lines, area or a table; **by part**, bars, ring or a table; and a number may become the months of a year. Lines are straight between the months, and two areas are not summed.
+- **Columns, lines and area** have "Ver em tabela", as in Financeiro, and a sentence for screen readers with the highest month. The library of charts is downloaded only when the chart is seen; if its file does not come, the table still has the numbers.
 - Income and expense keep the colours of Financeiro.
 
 ## Editing

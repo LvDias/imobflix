@@ -4,7 +4,7 @@ import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart } from "../catalog";
+import { chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
 
 export type Book = { id: string; name: string };
 
@@ -15,6 +15,11 @@ const chartNames: Record<Chart, string> = {
   area: "Área",
   donut: "Rosca",
   table: "Tabela",
+};
+const nameOfChart = (chart: Chart, { shows }: Entry) => {
+  if (chart === "number" || (shows !== "series" && shows !== "month")) return chartNames[chart];
+  const name = chart === "bar" ? "Colunas" : chartNames[chart];
+  return shows === "series" ? `${name} por mês` : name;
 };
 const widths = [
   [1, "Um quarto da linha"],
@@ -57,7 +62,7 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
           legend="Como mostrar"
           value={card.chart ?? undefined}
           onValueChange={(chart) => setCard(withChart(card, entry, chart as Chart))}
-          options={charts.map((chart) => ({ value: chart, label: chart === "bar" && entry.shows === "series" ? "Colunas por mês" : chartNames[chart] }))}
+          options={charts.map((chart) => ({ value: chart, label: nameOfChart(chart, entry) }))}
         />
       )}
       {card.kind === "numbers" && periods.length > 0 && (
@@ -98,7 +103,7 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
           </NativeSelect>
         )}
       </FormField>
-      {card.group_by === "month" && (
+      {card.group_by === "month" && card.chart !== "table" && (
         <FormField label="Altura do gráfico">
           {(control) => (
             <NativeSelect {...control} value={Math.max(card.height, 2)} onChange={(event) => change({ height: Number(event.target.value) })}>

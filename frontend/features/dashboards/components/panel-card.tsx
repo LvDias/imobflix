@@ -9,6 +9,7 @@ import { entryOf, type Card } from "../catalog";
 import { failed, inPeriod, monthBefore, nameOf, noAccess, partial, periodText, spoken } from "../texts";
 import { Amount } from "./amount";
 import { MonthChart } from "./month-chart";
+import { NumbersTable } from "./numbers-table";
 import { Donut, PartBars } from "./parts";
 
 export const panelGrid = "grid gap-4 md:grid-cols-2 xl:grid-cols-4";
@@ -107,6 +108,7 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
       {Boolean(numbers.undated) && (
         <p className="text-xs text-muted-foreground">Fora desta conta: {numbers.undated} sem o dia da perda.</p>
       )}
+      {!numbers.is_whole && rows && <p className="text-xs text-muted-foreground">Só as primeiras {rows.length.toLocaleString("pt-BR")} linhas.</p>}
       {!numbers.covers_everything && <p className="text-xs text-muted-foreground">{partial}</p>}
     </>
   );
@@ -139,11 +141,14 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
   }
   return (
     <>
-      {card.chart === "donut" ? (
+      {card.chart === "table" ? (
+        <NumbersTable title={nameOf(card)} head={numbers.group_label ?? ""} rows={rows} columns={columns} unit={unit} />
+      ) : card.chart === "donut" ? (
         <Donut rows={rows} unit={unit} total={main.total ?? 0} />
       ) : card.group_by === "month" ? (
         <MonthChart
           title={nameOf(card)}
+          chart={card.chart ?? "bar"}
           tall={card.height > 2}
           rows={rows}
           columns={columns}

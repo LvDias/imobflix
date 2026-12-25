@@ -59,10 +59,12 @@ export function entryOf({ source, measures, group_by }: Card) {
   );
 }
 
+const byMonth: Chart[] = ["bar", "line", "area", "table"];
+
 export function chartsOf(entry: Entry): Chart[] {
   if (entry.shows === "number") return ["number"];
-  if (entry.shows === "series") return ["number", "bar"];
-  return entry.shows === "month" ? ["bar"] : ["bar", "donut"];
+  if (entry.shows === "series") return ["number", ...byMonth];
+  return entry.shows === "month" ? byMonth : ["bar", "donut", "table"];
 }
 
 export const periodNames: Record<string, string> = {

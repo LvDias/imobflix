@@ -168,3 +168,19 @@ test("nothing of the editing is lost at 320px with large text", async ({ page })
   await expect(page.getByRole("dialog", { name: "Pôr cartão" })).toBeVisible();
   await expectNothingLost(page);
 });
+
+for (const [name, mark] of [
+  ["Linhas", ".recharts-line-curve"],
+  ["Área", ".recharts-area-area"],
+]) {
+  test(`the months are drawn as ${name}, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await edit(page);
+    await page.getByRole("button", { name: "Ajustar Receitas e gastos por mês" }).click();
+    await page.getByRole("radio", { name, exact: true }).click();
+    await page.getByRole("button", { name: "Aplicar" }).click();
+    await expect(chartOf(page).locator(mark)).toHaveCount(2);
+    await expectAccessible(page, 360);
+  });
+}

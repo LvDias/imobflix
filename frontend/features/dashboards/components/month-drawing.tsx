@@ -1,13 +1,15 @@
 import { cn } from "cn";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Area, Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip } from "@/components/ui/chart";
 import type { Numbers } from "../api/use-dashboard";
+import type { Chart } from "../catalog";
 import type { Unit } from "../texts";
 import { Amount } from "./amount";
 
 const short = new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
 export type MonthProps = {
+  chart: Chart;
   rows: NonNullable<Numbers["rows"]>;
   columns: Numbers["columns"];
   colors: string[];
@@ -17,13 +19,13 @@ export type MonthProps = {
 };
 
 // Only through import(): it brings the library of charts.
-export function MonthDrawing({ rows, columns, colors, unit, fact, tall, wide }: MonthProps & { wide: boolean }) {
+export function MonthDrawing({ chart, rows, columns, colors, unit, fact, tall, wide }: MonthProps & { wide: boolean }) {
   const config = Object.fromEntries(columns.map(({ label }, index) => [`value${index}`, { label, color: colors[index] }]));
   const data = rows.map(({ key, values }) => ({ key, ...Object.fromEntries(values.map((value, index) => [`value${index}`, value])) }));
   const rowOf = (key: unknown) => rows.find((row) => row.key === key);
   return (
     <ChartContainer config={config} className={cn("aspect-auto w-full", tall ? "h-[360px]" : "h-[220px]")}>
-      <BarChart
+      <ComposedChart
         accessibilityLayer
         role="img"
         aria-label={fact}
@@ -68,10 +70,14 @@ export function MonthDrawing({ rows, columns, colors, unit, fact, tall, wide }: 
         {columns.length > 1 && (
           <ChartLegend verticalAlign="top" itemSorter={null} content={<ChartLegendContent className="text-muted-foreground" />} />
         )}
-        {columns.map(({ label }, index) => (
-          <Bar key={label} dataKey={`value${index}`} fill={colors[index]} maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-        ))}
-      </BarChart>
+        {columns.map(({ label }, index) => {
+          const shared = { dataKey: `value${index}`, isAnimationActive: false };
+          const stroke = { stroke: colors[index], strokeWidth: 2, dot: false, activeDot: { r: 4 } };
+          if (chart === "line") return <Line key={label} {...shared} {...stroke} />;
+          if (chart === "area") return <Area key={label} {...shared} {...stroke} fill={colors[index]} fillOpacity={0.15} />;
+          return <Bar key={label} {...shared} fill={colors[index]} maxBarSize={24} radius={[4, 4, 0, 0]} />;
+        })}
+      </ComposedChart>
     </ChartContainer>
   );
 }

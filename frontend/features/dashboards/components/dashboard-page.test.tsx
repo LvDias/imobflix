@@ -341,4 +341,26 @@ describe("the editing", () => {
     expect(screen.queryByRole("button", { name: /^Ajustar/ })).not.toBeInTheDocument();
     expect(asked).toEqual([]);
   });
+
+  it.each([
+    ["Receitas e gastos por mês", ["Colunas", "Linhas", "Área", "Tabela"]],
+    ["Gastos por categoria", ["Barras", "Rosca", "Tabela"]],
+    ["Receitas", ["Número", "Colunas por mês", "Linhas por mês", "Área por mês", "Tabela por mês"]],
+  ])("%s may be shown as %s", async (title, names) => {
+    await edit();
+    await press(`Ajustar ${title}`);
+    expect(screen.getAllByRole("radio").map((option) => option.getAttribute("value"))).toHaveLength(names.length);
+    for (const name of names) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
+  });
+
+  it("draws a card already read in another way at once, and a table has nothing else to open", async () => {
+    await edit();
+    await press("Ajustar Gastos por categoria");
+    await userEvent.click(screen.getByRole("radio", { name: "Tabela" }));
+    await press("Aplicar");
+    const table = await screen.findByRole("table", { name: "Gastos por categoria" });
+    expect(within(table).getByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
+    expect(within(table).getByRole("row", { name: /Marketing/ })).toHaveTextContent("MarketingR$ 6,00");
+    expect(within(await card("Gastos por categoria")).queryByRole("button", { name: /^Ver em/ })).not.toBeInTheDocument();
+  });
 });
