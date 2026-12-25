@@ -154,7 +154,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               <p className="leading-5!">
                 {held === 0 && "As Novas começam marcadas. Entre elas"}
                 {held > 0 && (othersAreTicked ? "As outras Novas começam marcadas. Entre elas" : "Entre as Novas")} pode haver
-                um valor que você já lançou, o pagamento da fatura do cartão ou um movimento entre as suas contas.
+                um valor que você já lançou, o pagamento da fatura do cartão, um movimento entre as suas contas ou um
+                resgate com o rendimento junto.
               </p>
               {hasCommissions && (
                 <p className="mt-1 leading-5!">
