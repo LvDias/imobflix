@@ -14,6 +14,8 @@ pub struct RegisteredProperty {
     pub is_removed: bool,
     /// Its owner was anonymized and it was emptied: a deal keeps its link to it, but none is made.
     pub is_anonymized: bool,
+    /// Waits to leave the agency with its broker: a deal keeps its link to it, but none is made.
+    pub is_leaving: bool,
     pub is_for_sale: bool,
     pub title: String,
     pub property_use: Option<PropertyUse>,

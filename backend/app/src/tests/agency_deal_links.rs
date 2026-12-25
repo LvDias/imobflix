@@ -70,6 +70,37 @@ async fn a_property_that_the_person_does_not_see_is_refused_as_an_invented_one(p
     assert_eq!(closed, missing);
 }
 
+/// Who manages still reads it, and a deal that already had it keeps the link.
+#[sqlx::test(migrations = false)]
+async fn a_property_that_waits_to_leave_is_linked_to_no_other_deal(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let ana = &team.of_ana;
+    let property = team.property("captor", team.bia_id, &[]).await;
+    let linked = uri_of(&team.router, ana, Some(property)).await;
+    let typed = uri_of(&team.router, ana, None).await;
+    let version = team.version(property).await;
+    let leaving = "UPDATE properties.properties SET leaving_since = now() WHERE id = $1";
+    set(&pool, property, leaving).await;
+
+    let missing = deal(&team.router, ana, card(Some(Uuid::now_v7()))).await;
+    refused(&missing, 422, "property_id");
+    assert_eq!(deal(&team.router, ana, card(Some(property))).await, missing);
+    let patch = json!({ "version": 1, "property_id": property });
+    let changed = change(&team.router, ana, &typed, patch).await;
+    assert_eq!(changed, missing);
+    let seen = read(&team.router, ana, &linked).await;
+    assert_eq!(
+        seen["data"]["linked_property"]["id"],
+        property.to_string(),
+        "{seen}"
+    );
+
+    // The one who read it just before it started to leave.
+    let mut conn = pool.acquire().await.unwrap();
+    let held = properties::hold_property(&mut conn, team.agency, property, version).await;
+    assert_eq!(held.unwrap_err().status(), 409);
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_link_that_is_not_available_says_neither_which_property_nor_why(pool: PgPool) {
     let team = Team::new(&pool).await;

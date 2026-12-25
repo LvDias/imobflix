@@ -53,7 +53,7 @@ impl Team {
     }
 
     /// A customer that a held deal keeps after their broker left.
-    async fn retain(&self, contact: Uuid) {
+    pub(super) async fn retain(&self, contact: Uuid) {
         let departure = "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, \
                          ended_by_member_id, left_at) VALUES ($1, $2, $1, $1, $1, now())";
         let departure_id = Uuid::now_v7();

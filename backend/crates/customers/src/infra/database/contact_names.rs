@@ -139,7 +139,7 @@ pub async fn read_named_in_record(
 /// only an owner or an admin who did not bring the customer adds them. Whoever opens a request waits for
 /// these same customers. One of `seen` in that case is answered with it, and the caller refuses the list
 /// where they are. One of `referred` is left out, because the actor does not see them and is not told of the
-/// request.
+/// request, nor that a held deal keeps them after their broker left, which leaves them out too.
 pub async fn hold_for_rental(
     conn: &mut PgConnection,
     actor: &Actor,
@@ -156,11 +156,27 @@ pub async fn hold_for_rental(
     .bind(actor.workspace_id())
     .bind(held.iter().map(|contact| contact.id).collect::<Vec<_>>())
     .bind(manager_id)
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     for contact in &mut held {
         contact.is_asked_to_be_erased = asked.contains(&contact.id);
     }
-    held.retain(|contact| !contact.is_asked_to_be_erased || seen.contains(&contact.id));
+    let retained: Vec<Uuid> = match referred {
+        [] => Vec::new(),
+        _ => {
+            sqlx::query_scalar(
+                "SELECT contact_id FROM customers.departure_contacts WHERE workspace_id = $1 \
+                 AND contact_id = ANY ($2) AND left_at IS NULL",
+            )
+            .bind(actor.workspace_id())
+            .bind(referred)
+            .fetch_all(conn)
+            .await?
+        }
+    };
+    held.retain(|contact| {
+        let is_refused = contact.is_asked_to_be_erased || retained.contains(&contact.id);
+        !is_refused || seen.contains(&contact.id)
+    });
     Ok(held)
 }
