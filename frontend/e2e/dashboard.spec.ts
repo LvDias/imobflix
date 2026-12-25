@@ -117,6 +117,31 @@ test("a card without access says it, at 320px with large text too", async ({ pag
   await expectNothingLost(page);
 });
 
+const withNothing = (numbers: Numbers): Numbers => ({
+  ...numbers,
+  columns: numbers.columns.map((column) => ({ ...column, total: 0, previous_total: null })),
+  rows: numbers.rows && numbers.rows.map((row) => ({ ...row, values: row.values.map(() => 0) })),
+});
+
+for (const width of [360, 1280]) {
+  test(`who has no number yet reads what fills the panel at ${width}px, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, withNothing);
+    await expect(page.getByText("Ainda não há números para mostrar.")).toBeVisible();
+    await expect(cardsOf(page)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Novo lançamento" })).toBeInViewport();
+    await expectAccessible(page, width);
+  });
+}
+
+test("nothing of the first panel is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, withNothing);
+  await expect(page.getByText("Ainda não há números para mostrar.")).toBeVisible();
+  await expectNothingLost(page, page.getByRole("link", { name: "Novo lançamento" }));
+});
+
 test("the menu leads to the panel on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await open(page);

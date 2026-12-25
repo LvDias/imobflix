@@ -147,6 +147,62 @@ describe("the ready panel", () => {
     expect(await card("Negócios fechados por mês")).toHaveTextContent("Nenhum negócio fechado em 2026.");
   });
 
+  describe("without any number yet", () => {
+    const blank = "Ainda não há números para mostrar.";
+    beforeEach(() => {
+      permissions = ["finance:access", "customer:read", "customer:write"];
+      answers = answers.map((each) => ({
+        ...each,
+        columns: each.columns.map(({ label }) => column(label, 0, each.id === "income" ? 0 : null)),
+        rows: each.rows && (each.id === "categories" ? [] : each.rows.map((row) => ({ ...row, values: row.values.map(() => 0) }))),
+      }));
+    });
+
+    it("says what fills it and where to begin, in place of the cards", async () => {
+      open();
+      expect(await screen.findByText(blank)).toBeInTheDocument();
+      expect(screen.getByText("O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Novo negócio" })).toHaveAttribute("href", "/negocios?novo=1");
+      expect(screen.getByRole("link", { name: "Novo lançamento" })).toHaveAttribute("href", "/financeiro/lancamentos?livro=empresa&novo=1");
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
+
+      replace("stages", { columns: [column("Quantidade", 1)], rows: [part("Novo", 1)] });
+      await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+      expect(await card("Receitas")).toHaveTextContent("R$ 0,00");
+      expect(screen.queryByText(blank)).not.toBeInTheDocument();
+    });
+
+    it("leads to Financeiro without a book, and offers nothing that the person may not do", async () => {
+      books = [];
+      permissions = ["finance:access", "customer:read"];
+      open();
+      expect(await screen.findByText(blank)).toBeInTheDocument();
+      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Abrir Financeiro"]);
+      expect(screen.queryByText(/quando você tiver um livro/)).not.toBeInTheDocument();
+    });
+
+    it("says nothing of money to who does not open Financeiro", async () => {
+      permissions = ["customer:read", "customer:write"];
+      open();
+      expect(await screen.findByText("O painel se preenche sozinho com os seus negócios.")).toBeInTheDocument();
+      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Novo negócio"]);
+    });
+
+    it.each<[string, () => void]>([
+      ["the month before had one", () => replace("income", { columns: [column("Receitas", 0, 320_000)] })],
+      ["one card failed", () => replace("closed", { state: "failed", columns: [], rows: null })],
+      ["one has no access", () => replace("income", { state: "no_access", columns: [] })],
+      ["one has no value yet", () => replace("income", { columns: [column("Receitas", null)] })],
+      ["the person arranged the panel", () => (panels = [panelOf([{ id: "income", kind: "numbers", title: "Receitas", width: 3, height: 4, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } }])])],
+    ])("keeps the cards when %s", async (_, change) => {
+      change();
+      open();
+      expect(await card("Receitas")).toBeInTheDocument();
+      await waitFor(() => expect(document.querySelector("[aria-busy=true]")).toBeNull());
+      expect(screen.queryByText(blank)).not.toBeInTheDocument();
+    });
+  });
+
   it("gives the numbers of a chart in a table", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }));

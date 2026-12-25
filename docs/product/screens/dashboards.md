@@ -24,6 +24,8 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 - Money of Financeiro is only what was settled, and the line of the period says so in each card: "Dezembro de 2026 · efetivado" †. "Resumo" has numbers with the same names that also add what is pending.
 - **Book:** one at a time, chosen in "Livro" when there is more than one; `livro` in the address, as in Financeiro. A book that is not in the list opens the first one. Without any book: "Os números do Financeiro aparecem aqui quando você tiver um livro." † and "Abrir Financeiro".
 
+- **Without any number** †, only in the ready panel: when everything was read and all of it is zero, also in the month before, and there is no credit card, one text takes the place of the cards. "Ainda não há números para mostrar." † "O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado." † It names only the areas that the person opens. "Novo negócio" is for who may write, and "Novo lançamento" opens the book; without a book it is "Abrir Financeiro". A panel that the person arranged is shown as it is.
+
 ## Credit card
 
 Two cards, each of **one** credit card. The panel says "cartão" of what is on it, so this area and these titles always say of what.
