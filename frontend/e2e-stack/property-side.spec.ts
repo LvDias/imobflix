@@ -93,7 +93,11 @@ test("a property changes side only when the other side accepts, and the request 
     // The request would come after the page: the API already answered that there is none.
     expect((await requests(caio, house)).meta.total).toBe(0);
     await expect(ofCaio.getByRole("main")).not.toContainText("Pedido para passar o imóvel");
-    await expect(captation(ofCaio).getByRole("button")).toHaveCount(0);
+    // The row is open and has no action: its only button is the one that closes it.
+    const buttons = captation(ofCaio).getByRole("button");
+    await expect(buttons).toHaveCount(1);
+    await expect(buttons).toHaveAccessibleName("Captação");
+    await expect(buttons).toHaveAttribute("aria-expanded", "true");
     const { id } = (await requests(context, house)).data[0]!;
     for (const [path, body] of [
       ["", { belongs_to: "captor" satisfies Side }],

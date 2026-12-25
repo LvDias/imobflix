@@ -28,6 +28,14 @@ export const forgetInvoicesOf = (entryIds: string[]) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `DELETE FROM finance.invoice_moves WHERE entry_id IN (${entryIds.map((id) => `'${id}'`).join(", ")})`);
 
+/**
+ * An API that is killed keeps the photo it had just taken for five minutes, also one of the test beside this one. Twice
+ * prepared does no harm: only the first one is recorded.
+ */
+const releasePhotos = () =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    "UPDATE properties.photos SET next_attempt_at = now() WHERE status = 'preparing' AND next_attempt_at > now()");
+
 /** Starts `api-listed` again with the chat open only to these accounts: a server reads the variable only when it starts. */
 export function openChatTo(...workspaceIds: string[]) {
   const files = ["compose.dev.yml", "compose.e2e.yml", "compose.e2e-agency.yml"].flatMap((file) => ["-f", `../deploy/${file}`]);
@@ -36,6 +44,7 @@ export function openChatTo(...workspaceIds: string[]) {
     ["compose", "-p", project, "--env-file", "../.env.example", ...files, "up", "-d", "--no-deps", "--no-build", "--wait", "api-listed"],
     { env: { ...process.env, CHAT_WORKSPACES: workspaceIds.join(",") }, stdio: ["ignore", "pipe", "pipe"] },
   );
+  releasePhotos();
 }
 
 /** What was accepted in this account becomes of another text, as when a new one is published. */
@@ -106,6 +115,7 @@ async function withOneMoreApi(args: string[], work: (id: string) => Promise<void
     throw error;
   } finally {
     docker("rm", "-fv", id);
+    releasePhotos();
   }
 }
 
