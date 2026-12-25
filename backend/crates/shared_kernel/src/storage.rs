@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use aws_sdk_s3::Client;
 use aws_sdk_s3::config::timeout::TimeoutConfig;
 use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, RequestChecksumCalculation};
+use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::primitives::ByteStream;
 use uuid::Uuid;
@@ -103,6 +104,28 @@ fn external(error: impl std::fmt::Display) -> UseCaseError {
     UseCaseError::ExternalService(error.to_string())
 }
 
+/// The text of the library is the same for a wrong key, a full disk and a missing bucket. Of what the
+/// storage answered, only the code and the status: its message may have the path of the file.
+fn failed<E: ProvideErrorMetadata>(error: SdkError<E>) -> UseCaseError {
+    let mut detail = error.to_string();
+    if let Some(response) = error.raw_response() {
+        detail += &format!(", status {}", response.status().as_u16());
+    }
+    if let Some(code) = error.code() {
+        detail += &format!(", {code}");
+    }
+    if let SdkError::DispatchFailure(failure) = &error
+        && let Some(connector) = failure.as_connector_error()
+    {
+        let connector: &(dyn std::error::Error + 'static) = connector;
+        let causes = std::iter::successors(Some(connector), |&error| error.source());
+        if let Some(cause) = causes.last() {
+            detail += &format!(": {cause}");
+        }
+    }
+    UseCaseError::ExternalService(detail)
+}
+
 #[async_trait]
 impl Storage for S3Storage {
     async fn put(
@@ -120,7 +143,7 @@ impl Storage for S3Storage {
             .body(ByteStream::from(bytes))
             .send()
             .await
-            .map_err(external)?;
+            .map_err(failed)?;
         Ok(())
     }
 
@@ -144,7 +167,7 @@ impl Storage for S3Storage {
             {
                 Ok(None)
             }
-            Err(error) => Err(external(error)),
+            Err(error) => Err(failed(error)),
         }
     }
 
@@ -165,7 +188,7 @@ impl Storage for S3Storage {
             .key(&key)
             .presigned(PresigningConfig::expires_in(expires_in).map_err(external)?)
             .await
-            .map_err(external)?;
+            .map_err(failed)?;
         Ok(request.uri().to_string())
     }
 
@@ -176,7 +199,7 @@ impl Storage for S3Storage {
             .key(scoped_key(workspace_id, key)?)
             .send()
             .await
-            .map_err(external)?;
+            .map_err(failed)?;
         Ok(())
     }
 
@@ -190,7 +213,7 @@ impl Storage for S3Storage {
             .send();
         let root = format!("{workspace_id}/");
         let mut keys = Vec::new();
-        while let Some(page) = pages.try_next().await.map_err(external)? {
+        while let Some(page) = pages.try_next().await.map_err(failed)? {
             let found = page.contents().iter().filter_map(|object| object.key());
             keys.extend(found.filter_map(|key| Some(key.strip_prefix(&root)?.to_string())));
         }
@@ -368,6 +391,44 @@ mod tests {
         assert_eq!(read("a.png").await.unwrap(), Some(b"png".to_vec()));
         assert_eq!(read("gone.png").await.unwrap(), None);
         assert_eq!(read("other.png").await.unwrap_err().status().as_u16(), 502);
+    }
+
+    #[tokio::test]
+    async fn a_failure_of_the_storage_says_its_status_and_code_but_not_the_file() {
+        let full =
+            "<Error><Code>XMinioStorageFull</Code><Message>no room for ana.pdf</Message></Error>";
+        let server = axum::Router::new()
+            .fallback(async move || (axum::http::StatusCode::INSUFFICIENT_STORAGE, full));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let answers = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async { axum::serve(listener, server).await.unwrap() });
+
+        for (endpoint, causes) in [
+            (
+                answers.as_str(),
+                ["status 507", "XMinioStorageFull"].as_slice(),
+            ),
+            (
+                "http://127.0.0.1:1",
+                ["dispatch failure", "refused"].as_slice(),
+            ),
+        ] {
+            let storage = S3Storage::new(S3Config {
+                endpoint: endpoint.into(),
+                region: "us-east-1".into(),
+                bucket: "imobflix".into(),
+                access_key: "dev-access".into(),
+                secret_key: "dev-secret".into(),
+            });
+            let error = storage.read(Uuid::now_v7(), "ana.pdf").await.unwrap_err();
+            let error = error.to_string();
+            for cause in causes {
+                assert!(error.contains(cause), "{error}");
+            }
+            for private in ["ana", "dev-access", "dev-secret"] {
+                assert!(!error.contains(private), "{error}");
+            }
+        }
     }
 
     #[tokio::test]

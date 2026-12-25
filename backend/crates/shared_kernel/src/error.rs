@@ -11,6 +11,8 @@ use utoipa::ToSchema;
 /// Only comes where the code limits the wait with `lock_timeout`.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 const UNSTORABLE_TEXT: [&str; 2] = ["22021", "22P05"];
+/// Data exceptions: the message of the database may repeat the value that it refused.
+const REFUSED_VALUE: &str = "22";
 
 #[derive(Debug, thiserror::Error)]
 pub enum UseCaseError {
@@ -297,7 +299,7 @@ impl From<sqlx::Error> for UseCaseError {
                 message: "Este texto tem caracteres inválidos.".into(),
             };
         }
-        if code.is_some_and(|code| code == LOCK_NOT_AVAILABLE) {
+        if code.as_ref().is_some_and(|code| code == LOCK_NOT_AVAILABLE) {
             // A 409 is not logged, and a lock that never ends would refuse everybody in silence.
             tracing::warn!(%error, "a wait for a lock ran out");
             return UseCaseError::Refused(
@@ -305,7 +307,17 @@ impl From<sqlx::Error> for UseCaseError {
                     .into(),
             );
         }
-        UseCaseError::Internal(error.to_string())
+        // This text reaches the log and `kernel.outbox.last_error`, so it never repeats a value.
+        UseCaseError::Internal(match (&error, code) {
+            (_, Some(code)) if code.starts_with(REFUSED_VALUE) => {
+                format!("the database refused a value: {code}")
+            }
+            (sqlx::Error::ColumnDecode { index, .. }, _) => {
+                format!("the column {index} could not be read")
+            }
+            (sqlx::Error::Decode(_), _) => "a value of the database could not be read".into(),
+            _ => error.to_string(),
+        })
     }
 }
 
@@ -362,6 +374,22 @@ mod tests {
         let broken = sqlx::query("SELECT 1 / 0").execute(&pool).await;
         let error = UseCaseError::from(broken.unwrap_err());
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn an_error_of_the_database_never_repeats_the_value(pool: sqlx::PgPool) {
+        const EMAIL: &str = "ana@example.com";
+        let refused = sqlx::query("SELECT $1::text::date").bind(EMAIL);
+        let refused = refused.execute(&pool).await.unwrap_err();
+        assert!(refused.to_string().contains(EMAIL), "{refused}");
+        let unread = sqlx::query_scalar::<_, sqlx::types::Json<i32>>("SELECT to_jsonb($1::text)");
+        let unread = unread.bind(EMAIL).fetch_one(&pool).await.unwrap_err();
+        assert!(unread.to_string().contains(EMAIL), "{unread}");
+
+        for (error, cause) in [(refused, "22007"), (unread, "column")] {
+            let error = UseCaseError::from(error).to_string();
+            assert!(error.contains(cause) && !error.contains(EMAIL), "{error}");
+        }
     }
 
     #[sqlx::test(migrations = false)]
