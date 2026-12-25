@@ -15,7 +15,7 @@ export function useLostSheets(page: string | undefined, isShown: boolean, hears:
     if (isShown && page) typedIn.current = hasTypedInSheet(page) ? page : undefined;
   });
   const say = useEffectEvent(() => {
-    if (!typedIn.current || hasTypedInSheet(typedIn.current)) return;
+    if (!typedIn.current || hasTypedInSheet(typedIn.current, { orSending: true })) return;
     typedIn.current = undefined;
     sayTextIsLost();
   });
@@ -43,6 +43,15 @@ export function useLostSheets(page: string | undefined, isShown: boolean, hears:
       stop();
     };
   }, [queryClient]);
+
+  // Sent between the answer and the drawing: the sheet may even be closed by then, with everything saved.
+  useEffect(() => {
+    const forget = () => {
+      typedIn.current = undefined;
+    };
+    document.addEventListener("submit", forget, true);
+    return () => document.removeEventListener("submit", forget, true);
+  }, []);
 
   // A page left behind may come back without its sheets: what they held is asked before it is hidden.
   useLayoutEffect(() => () => look(), []);

@@ -17,9 +17,9 @@ export function onTextLossSaid(listener: () => void) {
 
 // In a sheet of the page (SheetPage), or of any. What is being sent says by itself what came of it, and a sheet on its way
 // out was closed by the person.
-export function hasTypedInSheet(page?: string) {
+export function hasTypedInSheet(page?: string, { orSending = false } = {}) {
   const ofPage = page === undefined ? "" : `[data-page="${page}"]`;
-  const footer = `[data-slot=form-sheet-footer]${ofPage}[data-dirty]:not([data-pending])`;
+  const footer = `[data-slot=form-sheet-footer]${ofPage}[data-dirty]${orSending ? "" : ":not([data-pending])"}`;
   return document.querySelector(`[role=dialog][data-state=open] ${footer}`) !== null;
 }
 
