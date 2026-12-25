@@ -40,6 +40,9 @@ UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = id('m
 -- And then leaves with them.
 UPDATE properties.properties SET leaving_since = '2026-01-02T12:00Z', transferred_at = '2026-01-03T12:00Z' WHERE id = id('i', 3);
 INSERT INTO properties.departure_properties VALUES (id('a', 1), id('dp', 1), id('i', 3), '2026-01-03T12:00Z');
+UPDATE properties.side_requests SET status = 'accepted', answered_at = '2026-01-02T12:00Z', answered_by_member_id = id('m', 1);
+INSERT INTO properties.side_requests (id, workspace_id, property_id, belongs_to, captor_member_id, requested_by_member_id, created_at)
+VALUES (id('is', 2), id('a', 1), id('i', 3), 'agency', id('m', 3), id('m', 1), '2026-01-03T12:00Z');
 UPDATE properties.properties SET photos_version = 4 WHERE id = id('i', 2);
 INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title, title_is_manual,
     guarantees, state, city, district, reference_points, version, created_at, updated_at)

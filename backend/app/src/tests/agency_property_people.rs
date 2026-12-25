@@ -10,19 +10,19 @@ use super::properties::configured;
 use super::property_authorizations::try_to_give;
 use super::*;
 
-struct Team {
-    pool: PgPool,
-    router: Router,
-    agency: Uuid,
-    of_ana: String,
-    of_bia: String,
-    of_caio: String,
-    bia_id: Uuid,
-    caio_id: Uuid,
+pub(super) struct Team {
+    pub(super) pool: PgPool,
+    pub(super) router: Router,
+    pub(super) agency: Uuid,
+    pub(super) of_ana: String,
+    pub(super) of_bia: String,
+    pub(super) of_caio: String,
+    pub(super) bia_id: Uuid,
+    pub(super) caio_id: Uuid,
 }
 
 impl Team {
-    async fn new(pool: &PgPool) -> Self {
+    pub(super) async fn new(pool: &PgPool) -> Self {
         let config = AuthConfig {
             agency_properties_enabled: true,
             ..auth_config()
@@ -41,15 +41,21 @@ impl Team {
         }
     }
 
-    async fn customer(&self, session: &str, name: &str) -> Uuid {
+    pub(super) async fn customer(&self, session: &str, name: &str) -> Uuid {
         customer_ownership::register(&self.router, session, name, Some("me")).await
     }
 
-    async fn call(&self, session: &str, method: &str, uri: &str, body: Value) -> (u16, Value) {
+    pub(super) async fn call(
+        &self,
+        session: &str,
+        method: &str,
+        uri: &str,
+        body: Value,
+    ) -> (u16, Value) {
         call(&self.router, session, method, uri, body).await
     }
 
-    async fn property(&self, side: &str, captor: Uuid, owners: &[Uuid]) -> Uuid {
+    pub(super) async fn property(&self, side: &str, captor: Uuid, owners: &[Uuid]) -> Uuid {
         let id = property_of(&self.pool, self.agency, owners).await;
         let listed = "UPDATE properties.properties SET belongs_to = $2, captor_member_id = $3, \
                       purpose = 'sale_and_rent' WHERE id = $1";
@@ -58,14 +64,14 @@ impl Team {
         id
     }
 
-    async fn version(&self, property: Uuid) -> i64 {
+    pub(super) async fn version(&self, property: Uuid) -> i64 {
         let version = "SELECT version FROM properties.properties WHERE id = $1";
         let version = sqlx::query_scalar(version).bind(property);
         version.fetch_one(&self.pool).await.unwrap()
     }
 
     /// Of the only owner that Caio, who captures it, does not see.
-    async fn reference(&self, property: Uuid) -> String {
+    pub(super) async fn reference(&self, property: Uuid) -> String {
         let uri = format!("/api/properties/{property}/owners");
         let owners = read(&self.router, &self.of_caio, &uri).await["data"]["owners"].clone();
         let mut owners = owners.as_array().unwrap().iter();
@@ -73,33 +79,38 @@ impl Team {
         unseen["reference"].as_str().unwrap().to_owned()
     }
 
-    async fn set_owners(&self, session: &str, property: Uuid, ids: &[&str]) -> (u16, Value) {
+    pub(super) async fn set_owners(
+        &self,
+        session: &str,
+        property: Uuid,
+        ids: &[&str],
+    ) -> (u16, Value) {
         let body = json!({ "version": self.version(property).await, "contact_ids": ids });
         let uri = format!("/api/properties/{property}/owners");
         self.call(session, "PUT", &uri, body).await
     }
 
-    async fn rent(&self, session: &str, property: Uuid, terms: Value) -> (u16, Value) {
+    pub(super) async fn rent(&self, session: &str, property: Uuid, terms: Value) -> (u16, Value) {
         let body = json!({ "property_version": self.version(property).await, "terms": terms });
         let key = Uuid::now_v7();
         let uri = format!("/api/properties/{property}/rentals?action_id={key}");
         self.call(session, "POST", &uri, body).await
     }
 
-    async fn landlords(&self) -> Vec<Uuid> {
+    pub(super) async fn landlords(&self) -> Vec<Uuid> {
         let landlords = "SELECT contact_id FROM properties.rental_parties WHERE role = 'landlord'";
         let landlords = sqlx::query_scalar(landlords);
         landlords.fetch_all(&self.pool).await.unwrap()
     }
 }
 
-fn terms(landlords: &[&str], tenant: &str, due_day: u8) -> Value {
+pub(super) fn terms(landlords: &[&str], tenant: &str, due_day: u8) -> Value {
     json!({ "kind": "residential", "landlord_ids": landlords, "tenant_ids": [tenant],
         "starts_on": "2026-01-01", "has_no_end": true, "rent_cents": 250_000, "due_day": due_day })
 }
 
 /// The field, or the code of an error without one.
-fn refused(answer: &(u16, Value), status: u16, what: &str) {
+pub(super) fn refused(answer: &(u16, Value), status: u16, what: &str) {
     let error = &answer.1["error"];
     let found = error["field"].as_str().or(error["code"].as_str());
     assert_eq!((answer.0, found), (status, Some(what)), "{}", answer.1);

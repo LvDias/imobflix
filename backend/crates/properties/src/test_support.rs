@@ -9,7 +9,7 @@ use crate::application::ports::fakes::InMemoryOwnerDirectory;
 use crate::application::ports::{Disk, DiskSpace, OwnerDirectory, PhotoSpace};
 use crate::enterprise::entities::{DevelopmentData, FloorPlanData, PropertyData};
 use crate::enterprise::value_objects::{Availability, Category, Purpose};
-use crate::infra::database::{HeldCustomer, MemberLock, OwnerLock};
+use crate::infra::database::{HeldCustomer, MemberLock, NamedCustomer, OwnerLock};
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     let permissions = permissions.iter().map(|name| name.to_string()).collect();
@@ -117,6 +117,16 @@ impl OwnerLock for NoCustomers {
     ) -> Result<Vec<HeldCustomer>, UseCaseError> {
         self.hold(conn, actor, entering).await
     }
+
+    async fn read_named(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+        _: bool,
+    ) -> Result<Vec<NamedCustomer>, UseCaseError> {
+        Ok(Vec::new())
+    }
 }
 
 /// Holds nothing, and leaves out who is not in the directory.
@@ -150,5 +160,20 @@ impl OwnerLock for CustomersOf {
         entering: &Entering,
     ) -> Result<Vec<HeldCustomer>, UseCaseError> {
         self.hold(conn, actor, entering).await
+    }
+
+    async fn read_named(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: Uuid,
+        ids: &[Uuid],
+        _: bool,
+    ) -> Result<Vec<NamedCustomer>, UseCaseError> {
+        let named = ids.iter().map(|id| NamedCustomer {
+            id: *id,
+            brought_by: self.0.brought_by(*id),
+            is_held: false,
+        });
+        Ok(named.collect())
     }
 }

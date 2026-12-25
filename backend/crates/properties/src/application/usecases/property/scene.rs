@@ -51,6 +51,7 @@ fn joined(
         user_id: actor.user_id(),
         name: name.into(),
     };
+    members.allow(member.id, permissions);
     members.add(workspace_id, member);
     actor
 }
@@ -100,6 +101,10 @@ impl Scene {
 
     pub fn desk(&self) -> PropertyDesk {
         PropertyDesk::new(self.properties.clone(), self.members.clone())
+    }
+
+    pub fn member_directory(&self) -> Arc<InMemoryMemberDirectory> {
+        self.members.clone()
     }
 
     pub fn owner_desk(&self) -> OwnerDesk {

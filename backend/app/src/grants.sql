@@ -140,7 +140,8 @@ GRANT SELECT, INSERT, UPDATE (charged_micros, input_tokens, cache_write_tokens, 
     output_tokens, settled_at, user_id) ON assistant.model_calls TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON
     properties.code_counters,
-    properties.properties
+    properties.properties,
+    properties.side_requests
     TO imobflix_app;
 GRANT SELECT, INSERT ON
     properties.price_changes,

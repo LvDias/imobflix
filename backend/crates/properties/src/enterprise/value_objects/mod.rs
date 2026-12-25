@@ -11,7 +11,7 @@ pub use options::{
     Category, ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
     DocumentKind, Guarantee, HistoryKind, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind,
     Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
-    RentalGuarantee, RentalKind, RentalRole, Section, Status, TaxPeriod, Works,
+    RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status, TaxPeriod, Works,
 };
 pub use photo::{
     CAPTION, MAX_PHOTO_BYTES, MAX_VERSIONS_BYTES, PhotoFile, PhotoKind, PhotoOwner, PhotoType,

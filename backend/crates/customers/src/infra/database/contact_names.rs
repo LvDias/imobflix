@@ -92,6 +92,49 @@ pub async fn hold_contacts(
     .await?)
 }
 
+/// Somebody whom a record of another module names, with what may keep it from changing side.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct NamedInRecord {
+    pub id: Uuid,
+    pub owner_member_id: Option<Uuid>,
+    pub is_asked_to_be_erased: bool,
+    /// By a held deal, after their broker left.
+    pub is_retained: bool,
+}
+
+/// All of these, also the removed ones, the ones who left and the ones that nobody asked whether the actor sees: the
+/// caller tells nobody what it finds. With `is_held` they are held as by `hold_contacts`, all in one statement,
+/// by id, and only then read.
+pub async fn read_named_in_record(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    ids: &[Uuid],
+    is_held: bool,
+) -> Result<Vec<NamedInRecord>, UseCaseError> {
+    if is_held {
+        sqlx::query(
+            "SELECT 1 FROM customers.contacts WHERE workspace_id = $1 AND id = ANY ($2) \
+             ORDER BY id FOR SHARE",
+        )
+        .bind(workspace_id)
+        .bind(ids)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(sqlx::query_as(
+        "SELECT c.id, c.owner_member_id, \
+         EXISTS (SELECT 1 FROM customers.erasure_requests e WHERE e.workspace_id = c.workspace_id \
+         AND e.contact_id = c.id AND e.status = 'open') AS is_asked_to_be_erased, \
+         EXISTS (SELECT 1 FROM customers.departure_contacts d WHERE d.workspace_id = c.workspace_id \
+         AND d.contact_id = c.id AND d.left_at IS NULL) AS is_retained \
+         FROM customers.contacts c WHERE c.workspace_id = $1 AND c.id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(ids)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// As `hold_contacts`, for who enters a rental. It keeps their data, so while a request to erase is open
 /// only an owner or an admin who did not bring the customer adds them. Whoever opens a request waits for
 /// these same customers. One of `seen` in that case is answered with it, and the caller refuses the list
