@@ -49,13 +49,13 @@ async function signUpTeam(ana: BrowserContext, newContext: () => Promise<Browser
     return id;
   };
   /** What the person comes to own alone after the request, stored where no page has to allow it. */
-  const comesToOwn = (title: string) =>
+  const comesToOwn = (title: string, street: string) =>
     storeAgencyProperty(me.workspace!.id, 9, {
       belongs_to: "agency",
       captor: members.find(({ name }) => name === me.name)!.id,
       owner: owner.id,
       title,
-      street: "Rua Inventada do Segredo",
+      street,
       notes: "Anotação inventada",
     });
   return { bruno, caio, broker, owner, cpf, password, register, comesToOwn };
@@ -65,6 +65,13 @@ const isEmptied = async (by: BrowserContext, id: string) => Boolean((await get<P
 
 const noticesOf = async (by: BrowserContext) =>
   (await get<Schemas["OwnerNoticeDto"][]>(by, "/owner-notices?per_page=100")).filter(({ kind }) => kind === "erasure_items");
+
+/**
+ * With the table of each one, for a failure to tell where it stayed. Each secret has a mark of its test alone: the dump
+ * has the whole database, and a closed deal of another test keeps the title it was sold with.
+ */
+const linesWith = (secrets: readonly string[]) =>
+  databaseDump().split("\n").filter((line) => secrets.some((secret) => line.includes(secret)));
 
 /** Reads what leaves, and confirms with the password. */
 async function confirmItems(page: Page, titles: string[], password: string) {
@@ -78,7 +85,10 @@ async function confirmItems(page: Page, titles: string[], password: string) {
 
 test("nothing of a property is erased with a customer before who asked read that it leaves", async ({ context, newContext }) => {
   const { bruno, caio, owner, password, register, comesToOwn } = await signUpTeam(context, newContext, "Rui Inventado");
-  const titles = ["Casa Inventada do Lago", "Sobrado Inventado da Serra", "Chácara Inventada do Vale"] as const;
+  const mark = newPhone();
+  const titles = [`Casa Inventada do Lago ${mark}`, `Sobrado Inventado da Serra ${mark}`, `Chácara Inventada do Vale ${mark}`] as const;
+  const street = `Rua Inventada do Segredo ${mark}`;
+  const secrets = [...titles, street];
   const first = await register(titles[0]);
   const requests = (by: BrowserContext) => get<Erasure[]>(by, `/erasure-requests?contact_id=${owner.id}`);
   const page = await context.newPage();
@@ -116,12 +126,13 @@ test("nothing of a property is erased with a customer before who asked read that
   });
 
   const third = await test.step("one more after the request stops the whole erasure, and only who can answer is told", async () => {
-    const id = comesToOwn(titles[2]);
+    const id = comesToOwn(titles[2], street);
     endContestTerm((await requests(context))[0]!.id);
     await routinesUntil(async () => Boolean((await requests(context))[0]?.items_waiting_since));
     expect((await requests(context))[0]).toMatchObject({ status: "open" });
     expect((await requests(bruno))[0]!.items_waiting_since ?? null).toBeNull();
     for (const property of [first, second, id]) expect(await isEmptied(context, property)).toBe(false);
+    for (const secret of secrets) expect(linesWith([secret])).not.toEqual([]);
     expect((await get<Schemas["ContactDto"]>(context, `/contacts/${owner.id}`)).name).toBe(owner.name);
     expect(await noticesOf(context)).toMatchObject([{ waits_in_departures: false, about: { contact_id: owner.id } }]);
     expect(await noticesOf(bruno)).toEqual([]);
@@ -139,14 +150,16 @@ test("nothing of a property is erased with a customer before who asked read that
     await confirmItems(page, [...titles], password);
     await routinesUntil(async () => (await requests(context))[0]?.status === "applied");
     for (const property of [first, second, third]) expect(await isEmptied(context, property)).toBe(true);
-    const dump = databaseDump();
-    for (const secret of [...titles, "Rua Inventada do Segredo"]) expect(dump.includes(secret), secret).toBe(false);
+    expect(linesWith(secrets)).toEqual([]);
   });
 });
 
 test("the copy of who left with a broker waits in Quem saiu until what leaves is read again", async ({ context, newContext }) => {
   const { bruno, caio, broker, owner, cpf, password, register, comesToOwn } = await signUpTeam(context, newContext, "Nara Inventada");
-  const titles = ["Casa Inventada da Praia", "Lote Inventado do Morro"] as const;
+  const mark = newPhone();
+  const titles = [`Casa Inventada da Praia ${mark}`, `Lote Inventado do Morro ${mark}`] as const;
+  const street = `Rua Inventada do Segredo ${mark}`;
+  const secrets = [...titles, street];
   const first = await register(titles[0]);
   const waiting = () => get<Schemas["ErasureToConfirmDto"][]>(context, toConfirm);
   const page = await context.newPage();
@@ -176,7 +189,7 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     expect(await waiting()).toEqual([]);
   });
 
-  const second = comesToOwn(titles[1]);
+  const second = comesToOwn(titles[1], street);
   const pageOfWhoLeft = async () => [
     (await call(bruno, "GET", `/departures/${departure}`)).body,
     (await call(bruno, "GET", `/departures/${departure}/requests`)).body,
@@ -185,6 +198,7 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     await routinesUntil(async () => (await waiting()).length > 0);
     expect(await waiting()).toMatchObject([{ contact_id: owner.id, customer_name: owner.name, departure_id: departure, broker_name: broker.name }]);
     for (const property of [first, second]) expect(await isEmptied(context, property)).toBe(false);
+    for (const secret of secrets) expect(linesWith([secret])).not.toEqual([]);
     expect(await noticesOf(context)).toMatchObject([{ waits_in_departures: true }]);
     expect(await noticesOf(caio)).toEqual([]);
     expect((await call(caio, "GET", toConfirm)).status).toBe(403);
@@ -208,7 +222,6 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     await routinesUntil(async () => (await isEmptied(context, first)) && (await isEmptied(context, second)));
     expect(await waiting()).toEqual([]);
     expect(await noticesOf(context)).toMatchObject([{ waits_in_departures: false }]);
-    const dump = databaseDump();
-    for (const secret of [...titles, "Rua Inventada do Segredo"]) expect(dump.includes(secret), secret).toBe(false);
+    expect(linesWith(secrets)).toEqual([]);
   });
 });
