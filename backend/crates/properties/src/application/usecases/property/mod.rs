@@ -1,3 +1,4 @@
+pub mod arrival;
 pub mod change_captor;
 pub mod changes;
 pub mod get;
@@ -77,6 +78,8 @@ pub struct ListedProperty {
     pub listing: Option<ListingDetails>,
     /// `None` for who is not told.
     pub may_be_repeated: Option<bool>,
+    /// It arrived from an agency, and nobody marked it as seen.
+    pub is_new_arrival: bool,
 }
 
 #[derive(Clone)]
@@ -187,11 +190,17 @@ impl PropertyDesk {
         properties: Vec<StoredProperty>,
     ) -> Result<Vec<ListedProperty>, UseCaseError> {
         let ids = properties.iter().map(|one| one.property.record().id);
-        let repeated = self.repeated(actor, &ids.collect::<Vec<_>>()).await?;
+        let ids: Vec<Uuid> = ids.collect();
+        let repeated = self.repeated(actor, &ids).await?;
+        let arrivals = self
+            .property_repository
+            .new_arrivals(actor.workspace_id(), &ids);
+        let arrivals = arrivals.await?;
         let mut lines = self.lines(actor, properties).await?;
         for line in &mut lines {
             let id = line.stored.property.record().id;
             line.may_be_repeated = repeated.as_ref().map(|found| found.contains_key(&id));
+            line.is_new_arrival = arrivals.contains(&id);
         }
         Ok(lines)
     }
@@ -210,6 +219,7 @@ impl PropertyDesk {
         let line = |stored: StoredProperty| ListedProperty {
             listing: listing_details(&scope, stored.property.record(), &captors),
             may_be_repeated: None,
+            is_new_arrival: false,
             stored,
         };
         Ok(properties.into_iter().map(line).collect())

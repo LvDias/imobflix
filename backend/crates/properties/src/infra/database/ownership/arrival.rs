@@ -12,7 +12,7 @@ use crate::application::audit::property_arrived;
 use crate::application::ports::PhotoSpace;
 use crate::enterprise::entities::{Authorization, Document, Photo, PhotoRecord, RentalFile};
 use crate::enterprise::value_objects::{
-    PhotoOwner, PhotoStatus, PhotoType, PhotoVersion, RegistryNumber,
+    ArrivedAuthorization, PhotoOwner, PhotoStatus, PhotoType, PhotoVersion, RegistryNumber,
 };
 use crate::infra::database::departure_columns::DECIDED;
 use crate::infra::database::postgres_photo_repository::{
@@ -546,8 +546,8 @@ async fn insert_authorizations(
     let events = arrives("authorization_events", &own, &from);
     given.run(conn, events).await?;
     Ok(in_force.map(|is_of_broker| match is_of_broker {
-        true => "given_to_captor",
-        false => "ended_with_departure",
+        true => ArrivedAuthorization::GivenToCaptor.as_str(),
+        false => ArrivedAuthorization::EndedWithDeparture.as_str(),
     }))
 }
 

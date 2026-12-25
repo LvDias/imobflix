@@ -195,6 +195,7 @@ const DECIDED: [(&str, &[Decision]); 21] = [
             ("hold_space", 2, "still counts the space that it takes"),
             ("hold_room", 2, HELD),
             ("album", 1, DESK),
+            ("photos_waiting", 1, "still counts the space that it takes"),
             ("insert_photo", 1, HELD),
             ("covers", 1, HIDES),
             ("set_caption", 1, HELD),

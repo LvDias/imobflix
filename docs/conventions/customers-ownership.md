@@ -194,6 +194,9 @@ With a row there, keep the new indexes or restore the backup made before the dep
 - **What is new there:** every id, the code, the author (nobody, in what came before) and the keys of the files. An authorization given to the agency ends on the day the broker left; one given in the name of the broker goes on. A rental without one of its people arrives as after an erasure: counted, and without the reason, the index and the files. `arrivals.missing_files` has the kinds that did not come.
 - **No event** of a new property, a price or a rental. The audit of the new account has one line, without where it came from, and the agency learns nothing.
 - **The cleanup** of the files also visits an account that has no property yet: `open_account` gives it a counter of codes before the first file is copied.
+- **What the person reads:** `GET /departures` and its page count the customers and the properties on the way, with `is_late` and the nearest day of the documents. The agency reads none of it: these fields exist only in the `My…` DTOs. `GET /properties/{id}/arrival` says what to check, without the name of a file, of a person or of the agency; `POST …/arrival/reviewed` ends the notice, and the first time stays. The list of photos has `photos_waiting`, with the reason the person can act on first: too many photos, then the space of the account.
+- **Late** needs an individual account with more than a day and something that has waited for more than a day.
+- **What the agency reads:** `waits_for_property_copy`, only in a request to erase that it holds and only for who manages the customers. It turns false once the copy is made, and never because the property arrived.
 - **After a restore** that lost the arrival of a customer, their property waits.
 
 ## Who waits without an individual account

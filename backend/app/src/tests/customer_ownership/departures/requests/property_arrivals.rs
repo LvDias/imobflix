@@ -1,6 +1,7 @@
 //! The property in the individual account of the broker who left (ADR 0004).
 use super::property_copies::encryption;
 use super::*;
+use crate::tests::property_owners::property;
 
 /// What the individual account has.
 const THERE: &str = "WITH w AS (SELECT id FROM auth.workspaces WHERE kind = 'individual' AND name = 'Conta Inventada') \
@@ -246,6 +247,115 @@ async fn a_photo_that_the_broker_sent_again_does_not_repeat(pool: PgPool) {
     asked.arrive_properties().await;
     assert_eq!(asked.there().await, ALL);
     assert_eq!((asked.stored_there().await, asked.files().await), (3, 0));
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_broker_checks_what_arrived_once(pool: PgPool) {
+    let mut asked = Asked::about_to_arrive(pool).await;
+    asked.run(REMOVE_RUI).await;
+    // The photo waits, for the album to say so.
+    asked.with_space(1);
+    asked.arrive_properties().await;
+    let session = asked.people[1].sign_in(&asked.router).await;
+    let read = async |uri: &str| {
+        let (status, answer) = get_as(&asked.router, &session, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri} {answer}");
+        answer
+    };
+    let own = property(&asked.router, &session, json!({})).await;
+    let of_own = read(&format!("/api/properties/{own}/arrival")).await;
+    assert_eq!(of_own["data"], Value::Null, "it did not arrive");
+
+    let pending = "/api/properties?arrival=pending";
+    let listed = read(pending).await;
+    assert_eq!(listed["meta"]["total"], 1, "{listed}");
+    let id = listed["data"][0]["id"].as_str().unwrap().to_owned();
+    let new = async || {
+        let listed = read("/api/properties?status=all").await;
+        let lines = listed["data"].as_array().unwrap().iter();
+        let new = lines.filter(|line| line["is_new_arrival"] == true);
+        new.map(|line| line["id"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(new().await, [json!(id)]);
+
+    let uri = format!("/api/properties/{id}/arrival");
+    let card = read(&uri).await["data"].clone();
+    assert!(card["arrived_at"].is_string(), "{card}");
+    assert_eq!(card["reviewed_at"], Value::Null);
+    assert_eq!(card["missing_files_count"], 1);
+    assert_eq!(card["has_rental_without_party"], true);
+    let said = card.as_object().unwrap().len();
+    assert_eq!(said, 5, "never a name or where it came from: {card}");
+
+    asked.run("DELETE FROM kernel.outbox").await;
+    let reviewed = format!("{uri}/reviewed");
+    for _ in 0..2 {
+        let (status, answer) = call(&asked.router, &session, "POST", &reviewed, json!({})).await;
+        assert_eq!(status, 204, "{answer}");
+    }
+    let audited = "SELECT count(*)::text FROM kernel.outbox";
+    assert_eq!(
+        text(&asked.pool, audited).await,
+        "1",
+        "the first time stays"
+    );
+    assert!(read(&uri).await["data"]["reviewed_at"].is_string());
+    assert_eq!(read(pending).await["meta"]["total"], 0);
+    assert_eq!(new().await, Vec::<Value>::new());
+    let of_own = format!("/api/properties/{own}/arrival/reviewed");
+    let (status, _) = call(&asked.router, &session, "POST", &of_own, json!({})).await;
+    assert_eq!(status, 404, "it did not arrive");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_album_says_why_a_photo_has_not_arrived(pool: PgPool) {
+    let mut asked = Asked::about_to_arrive(pool).await;
+    asked.with_space(1);
+    asked.arrive_properties().await;
+    let session = asked.people[1].sign_in(&asked.router).await;
+    let with_space = |account_bytes| {
+        let auth = auth_context(asked.app.clone(), asked.emails.clone(), Arc::default());
+        let router = http::router(
+            asked.app.clone(),
+            auth,
+            asked.context.clone(),
+            assistant_on(),
+            PhotoSpace {
+                account_bytes,
+                ..roomy()
+            },
+            UploadLimits::default(),
+            BodyLimits::default(),
+        );
+        showing_the_active_account(router)
+    };
+    let id = "SELECT property_id::text FROM properties.arrivals";
+    let uri = format!("/api/properties/{}/photos", text(&asked.pool, id).await);
+    let waiting = async |router: &Router| {
+        let (status, album) = get_as(router, &session, &uri).await;
+        assert_eq!(status, StatusCode::OK, "{album}");
+        album["meta"]["photos_waiting"].clone()
+    };
+    let says = |reason: &str| json!({ "count": 1, "reason": reason });
+    assert_eq!(waiting(&asked.router).await, says("arriving"));
+    let full = with_space(1);
+    assert_eq!(waiting(&full).await, says("no_space"));
+    // 40 there already: what the person can act on, also without space.
+    asked
+        .run(
+            "INSERT INTO properties.photos (id, workspace_id, property_id, file_id, action_id, sent_by_member_id, \
+             batch_id, batch_place, position, status, content_type, sha256, size_bytes, versions_bytes, version_widths, \
+             version_heights, attempts, next_attempt_at, created_at, updated_at) SELECT uuidv7(), a.workspace_id, \
+             a.property_id, uuidv7(), uuidv7(), uuidv7(), uuidv7(), n, n, 'ready', 'image/jpeg', \
+             sha256(n::text::bytea), 1, 1, '{480}', '{320}', 1, now(), now(), now() \
+             FROM properties.arrivals a, generate_series(1, 40) AS n",
+        )
+        .await;
+    assert_eq!(waiting(&full).await, says("too_many"));
+    asked.run("DELETE FROM properties.photos").await;
+    asked.with_space(1_000_000_000);
+    asked.arrive_properties().await;
+    assert_eq!(waiting(&asked.router).await, Value::Null);
 }
 
 /// What the list says of what is on the way: customers, properties, late, and the term of the documents.

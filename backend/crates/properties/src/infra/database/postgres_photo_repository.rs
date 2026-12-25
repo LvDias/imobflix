@@ -11,7 +11,7 @@ use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::ports::{PhotoSpace, PreparedVersion};
 use crate::application::repositories::traits::{
-    PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
+    PhotoAlbum, PhotoOrder, PhotoRepository, PhotosWaiting, Recorded, Registered, WaitingReason,
 };
 use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::{Photo, PhotoPlace, placed};
@@ -262,6 +262,45 @@ pub(super) async fn insert_photo(
     write_order(conn, record.workspace_id, record.owner, &ids).await
 }
 
+/// As `hold_space` decides: a full server is not what the person can act on.
+async fn photos_waiting(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner: PhotoOwner,
+    there: usize,
+    space: &PhotoSpace,
+) -> Result<Option<PhotosWaiting>, UseCaseError> {
+    let PhotoOwner::Property(property_id) = owner else {
+        return Ok(None);
+    };
+    let (count, smallest): (i64, Option<i64>) = sqlx::query_as(
+        "SELECT count(*), min(f.size_bytes) FROM properties.arrivals a \
+         JOIN properties.departure_package_files f ON f.package_id = a.package_id AND f.kind = 'photo' \
+         WHERE a.workspace_id = $1 AND a.property_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if count == 0 {
+        return Ok(None);
+    }
+    let used: i64 = sqlx::query_scalar(
+        "SELECT coalesce(sum(size_bytes + versions_bytes), 0)::bigint FROM properties.photos WHERE workspace_id = $1",
+    )
+    .bind(workspace_id)
+    .fetch_one(conn)
+    .await?;
+    let reason = if there >= PhotoKind::Property.max_photos() {
+        WaitingReason::TooMany
+    } else if used + smallest.unwrap_or_default() + MAX_VERSIONS_BYTES > space.account_bytes {
+        WaitingReason::NoSpace
+    } else {
+        WaitingReason::Arriving
+    };
+    Ok(Some(PhotosWaiting { count, reason }))
+}
+
 /// The copies of who left are on the same disk, and of no account.
 const PACKAGED: &str = "SELECT coalesce(sum(k.size_bytes), 0)::bigint FROM properties.departure_package_files k \
      WHERE k.kind IN ('photo', 'photo_version') AND k.arrived_at IS NULL";
@@ -402,10 +441,13 @@ impl PhotoRepository for PostgresPhotoRepository {
         .bind(owner.id())
         .fetch_all(&mut *tx)
         .await?;
+        let there = rows.len();
+        let waiting = photos_waiting(&mut tx, workspace_id, owner, there, &self.space).await?;
         tx.commit().await?;
         let photos = rows.into_iter().map(TryInto::try_into);
         Ok(PhotoAlbum {
             version,
+            waiting,
             photos: photos.collect::<Result<_, _>>()?,
         })
     }

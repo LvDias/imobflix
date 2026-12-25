@@ -116,6 +116,8 @@ pub struct ListedErasure {
     pub is_contact_removed: bool,
     /// The customer left with the broker: nothing here changes any more.
     pub is_only_agency_copy: bool,
+    /// Open, and with a property of who left that names the person and has no copy yet.
+    pub waits_for_property_copy: bool,
     pub target: ErasureTarget,
     pub status: ErasureStatus,
     pub broker_member_id: Uuid,

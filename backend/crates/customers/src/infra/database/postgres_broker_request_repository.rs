@@ -7,7 +7,7 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::departure_package::request::{hold, take_copy};
+use super::departure_package::request::{hold, take_copy, waits_for_a_property};
 use super::departure_requests::name_for_the_broker;
 use super::erasure::end_erasure_passed_on;
 use super::owned_properties::OwnedProperties;
@@ -418,25 +418,34 @@ impl BrokerRequestRepository for PostgresBrokerRequestRepository {
         .bind(workspace_id)
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(BrokerRequest {
-                    place: stored("customer place", CustomerPlace::parse(&row.place))?,
-                    kind: kind_from(&row.kind)?,
-                    customer_name: self
-                        .encryption
-                        .decrypt(&context(row.id), &row.customer_name)?,
-                    id: row.id,
-                    departure_id: row.departure_id,
-                    user_id: row.user_id,
-                    left_at: row.left_at,
-                    contact_id: row.contact_id,
-                    is_copy_erased: row.is_copy_erased,
-                    note: row.note,
-                    recorded_at: row.created_at,
-                })
-            })
-            .collect()
+        let mut conn = self.pool.acquire().await?;
+        let mut requests = Vec::with_capacity(rows.len());
+        for row in rows {
+            let kind = kind_from(&row.kind)?;
+            let place = stored("customer place", CustomerPlace::parse(&row.place))?;
+            let properties = self.properties.as_ref();
+            // As `answer` decides: the held and the removed ones go by another way.
+            requests.push(BrokerRequest {
+                waits_for_property_copy: kind == CustomerRequestKind::Erasure
+                    && place == CustomerPlace::Left
+                    && waits_for_a_property(&mut conn, properties, workspace_id, row.contact_id)
+                        .await?,
+                place,
+                kind,
+                customer_name: self
+                    .encryption
+                    .decrypt(&context(row.id), &row.customer_name)?,
+                id: row.id,
+                departure_id: row.departure_id,
+                user_id: row.user_id,
+                left_at: row.left_at,
+                contact_id: row.contact_id,
+                is_copy_erased: row.is_copy_erased,
+                note: row.note,
+                recorded_at: row.created_at,
+            });
+        }
+        Ok(requests)
     }
 
     async fn kind_of(

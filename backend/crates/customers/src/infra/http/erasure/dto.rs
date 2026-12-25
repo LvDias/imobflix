@@ -197,6 +197,8 @@ struct ErasureDto {
     is_contact_removed: bool,
     /// The customer left with the broker: applied means that the copy of the agency was erased, and says nothing of the one that went.
     is_only_agency_copy: bool,
+    /// Only for the owner and the admins: false says nothing to the others. Open, it waits until the copy of a property that left with the broker is made, because the agency keeps the only one. Also before its term is over.
+    waits_for_property_copy: bool,
     block: Option<DataBlockDto>,
     document_id: Option<Uuid>,
     status: ErasureStatusDto,
@@ -305,6 +307,7 @@ impl ErasureListResponse {
                     contact_name: listed.contact_name,
                     is_contact_removed: listed.is_contact_removed,
                     is_only_agency_copy: listed.is_only_agency_copy,
+                    waits_for_property_copy: listed.waits_for_property_copy,
                     block,
                     document_id,
                     status: listed.status.into(),

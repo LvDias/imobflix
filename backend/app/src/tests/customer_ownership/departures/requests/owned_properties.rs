@@ -617,9 +617,33 @@ const STORED: &str = "SELECT concat_ws(' ', p::text, \
     (SELECT string_agg(a::text, ' ') FROM properties.authorizations a), \
     (SELECT string_agg(s::text, ' ') FROM properties.authorization_signers s)) FROM properties.properties p";
 
+/// Of the only open request that the agency reads at `uri`.
+async fn says_it_waits(asked: &Asked, uri: &str) -> Value {
+    let (status, listed) = get_as(&asked.router, &asked.of_ana, uri).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["data"].as_array().unwrap().len(), 1, "{listed}");
+    listed["data"][0]["waits_for_property_copy"].clone()
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_was_passed_on_says_before_the_yes_that_it_would_wait(pool: PgPool) {
+    let asked = Asked::with_a_property(pool).await;
+    leaves_with_bia(&asked, false).await;
+    asked.copy().await;
+    asked.is_asked_by_the_broker().await;
+    let waits = async || says_it_waits(&asked, "/api/broker-requests").await;
+    assert_eq!(waits().await, true);
+    asked
+        .run("DELETE FROM properties.departure_properties")
+        .await;
+    assert_eq!(waits().await, false);
+}
+
 async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     let asked = with_the_only_copy(pool, is_waiting).await;
     let before = text(&asked.pool, STORED).await;
+    let waits = async || says_it_waits(&asked, "/api/erasure-requests?status=open").await;
+    assert_eq!(waits().await, true, "also before the term is over");
     asked.settle(0).await;
     asked.settle(11).await;
     asked.settle(12).await;
@@ -632,6 +656,7 @@ async fn waits_for_a_copy_of_the_property(pool: PgPool, is_waiting: bool) {
     asked
         .run("DELETE FROM properties.departure_properties")
         .await;
+    assert_eq!(waits().await, false);
     asked.settle(12).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
     assert_eq!(asked.property().await, EMPTIED);

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
@@ -12,9 +14,9 @@ use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeho
 use super::seen_by::{bind_seen, seen as seen_by};
 use super::write_door::{WriteDoor, lock_in_agency, lock_property};
 use crate::application::repositories::traits::{
-    AddressMatch, AuthorizationFilter, CapturedProperty, HistoryEvent, HistoryLine, PricedLine,
-    PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository, PropertySort,
-    RemovedProperty, StatePlaces, StoredProperty,
+    AddressMatch, ArrivalToReview, AuthorizationFilter, CapturedProperty, HistoryEvent,
+    HistoryLine, PricedLine, PropertyAddress, PropertyChange, PropertyFilter, PropertyRepository,
+    PropertySort, RemovedProperty, StatePlaces, StoredProperty,
 };
 use crate::application::scope::{Scope, SeenBy, Writer};
 use crate::enterprise::entities::{
@@ -22,7 +24,7 @@ use crate::enterprise::entities::{
     property_code,
 };
 use crate::enterprise::value_objects::{
-    BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
+    ArrivedAuthorization, BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
 };
 
 pub(super) const MATCH_LIMIT: i64 = 5;
@@ -327,7 +329,9 @@ fn filtered() -> String {
          AND ($19::text IS NULL OR p.belongs_to = $19) \
          AND p.captor_member_id = ALL ($20::uuid[]) \
          AND (NOT $21 OR p.id IN ({})) \
-         AND NOT ($22 AND p.captor_member_id IS NOT NULL) AND {}",
+         AND NOT ($22 AND p.captor_member_id IS NOT NULL) \
+         AND (NOT $23 OR p.id IN (SELECT a.property_id FROM properties.arrivals a \
+              WHERE a.workspace_id = $1 AND a.reviewed_at IS NULL)) AND {}",
         all_repeated(17),
         seen_by("p", 17)
     )
@@ -376,6 +380,7 @@ macro_rules! bind_filter {
             .bind(&$filter.captor_member_ids)
             .bind($filter.may_be_repeated)
             .bind($filter.without_captor)
+            .bind($filter.new_arrivals)
     }};
 }
 
@@ -607,7 +612,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $23 OFFSET $24",
+            "SELECT {} {filtered} {} LIMIT $24 OFFSET $25",
             columns(),
             order(filter.sort)
         );
@@ -721,6 +726,90 @@ impl PropertyRepository for PostgresPropertyRepository {
         );
         let captors = sqlx::query_scalar(AssertSqlSafe(captors)).bind(seen.workspace_id);
         Ok(bind_seen!(captors, seen).fetch_all(&self.pool).await?)
+    }
+
+    async fn new_arrivals(
+        &self,
+        workspace_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<HashSet<Uuid>, UseCaseError> {
+        let new: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT property_id FROM properties.arrivals \
+             WHERE workspace_id = $1 AND property_id = ANY ($2) AND reviewed_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(new.into_iter().collect())
+    }
+
+    async fn find_arrival(
+        &self,
+        workspace_id: Uuid,
+        id: Uuid,
+    ) -> Result<Option<ArrivalToReview>, UseCaseError> {
+        type Row = (
+            OffsetDateTime,
+            Option<OffsetDateTime>,
+            Option<String>,
+            i64,
+            bool,
+        );
+        let row: Option<Row> = sqlx::query_as(
+            "SELECT arrived_at, reviewed_at, authorization_state, cardinality(missing_files)::bigint, \
+             has_rental_without_party FROM properties.arrivals WHERE workspace_id = $1 AND property_id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some((arrived_at, reviewed_at, state, missing_files_count, has_rental_without_party)) =
+            row
+        else {
+            return Ok(None);
+        };
+        let authorization = state.map(|state| {
+            stored(
+                "arrivals.authorization_state",
+                ArrivedAuthorization::parse(&state),
+            )
+        });
+        Ok(Some(ArrivalToReview {
+            arrived_at,
+            reviewed_at,
+            authorization: authorization.transpose()?,
+            missing_files_count,
+            has_rental_without_party,
+        }))
+    }
+
+    async fn review_arrival(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.door.open(actor).await?;
+        let was_reviewed: Option<bool> = sqlx::query_scalar(
+            "SELECT reviewed_at IS NOT NULL FROM properties.arrivals \
+             WHERE workspace_id = $1 AND property_id = $2 FOR UPDATE",
+        )
+        .bind(actor.workspace_id())
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if was_reviewed.ok_or(UseCaseError::NotFound("property"))? {
+            return Ok(());
+        }
+        sqlx::query("UPDATE properties.arrivals SET reviewed_at = now() WHERE workspace_id = $1 AND property_id = $2")
+            .bind(actor.workspace_id())
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {

@@ -54,6 +54,18 @@ pub fn property_arrived(
     .into_event(actor.workspace_id())
 }
 
+pub fn arrival_reviewed(actor: &Actor, property_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("arrival", "reviewed");
+    AuditEntry::new(
+        actor,
+        AuditAction::Updated,
+        "property",
+        property_id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
 /// The ones of the agency, which stay without a captor. One record for all.
 pub fn captor_left(
     actor: &Actor,
