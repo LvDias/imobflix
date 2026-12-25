@@ -61,7 +61,8 @@ async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers
   await expect(page.getByRole("heading", { level: 1, name: "Painel" })).toBeVisible();
 }
 
-const cardsOf = (page: Page) => page.locator("main section");
+// The page before this one stays in the document, hidden, with sections of its own.
+const cardsOf = (page: Page) => page.locator("main section").filter({ visible: true });
 const chartOf = (page: Page) => page.getByRole("img", { name: /^Receitas e gastos por mês, 2026\./ });
 
 for (const width of [360, 768, 1280]) {
@@ -78,7 +79,7 @@ for (const width of [360, 768, 1280]) {
       // One column on the phone, two from the tablet and four on a computer: a wide card takes two.
       if (width === 360) expect(new Set(widths).size).toBe(1);
       else expect(widths[4]).toBeGreaterThan(widths[0] * 1.9);
-      await page.getByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }).click();
+      await page.getByRole("button", { name: /^Ver em tabela ?: Receitas e gastos por mês$/ }).click();
       await expect(page.getByRole("table", { name: "Receitas e gastos por mês" }).getByRole("row")).toHaveCount(13);
       await expectAccessible(page, width);
     });
@@ -90,6 +91,9 @@ test("nothing of the panel is lost at 320px with large text", async ({ page }) =
   await open(page);
   await expect(chartOf(page)).toBeVisible();
   await expectNothingLost(page, page.getByRole("button", { name: "Atualizar" }));
+  const months = await chartOf(page).locator(".recharts-xAxis-tick-labels text").evaluateAll((texts) => texts.map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+  expect(months.length).toBeGreaterThan(1);
+  for (const [index, { left }] of months.slice(1).entries()) expect(left).toBeGreaterThanOrEqual(months[index].right);
 });
 
 test("a card without access says it, at 320px with large text too", async ({ page }) => {
@@ -133,7 +137,7 @@ for (const width of [360, 768, 1280]) {
     await expect(page.getByRole("button", { name: "Ajustar Resultado" })).toBeFocused();
     await page.getByRole("button", { name: "Pôr cartão" }).click();
     await expectAccessible(page, width);
-    await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: "Pôr: Receitas por categoria" }).click();
+    await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: /^Pôr ?: Receitas por categoria$/ }).click();
     const added = page.getByRole("region", { name: "Receitas por categoria" });
     await expect(added).toBeFocused();
     await expect(added).toBeInViewport();

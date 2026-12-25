@@ -36,14 +36,17 @@ export function MonthDrawing({ chart, rows, columns, colors, unit, fact, tall, w
         <CartesianGrid vertical={false} />
         <XAxis
           dataKey="key"
-          interval={0}
+          // With large text on a phone twelve letters do not fit: then every second month, or every third.
+          interval="equidistantPreserveStart"
+          minTickGap={2}
+          tickSize={2}
           tickLine={false}
           axisLine={false}
           tick={{ fill: "var(--muted-foreground)" }}
           tickFormatter={(key) => rowOf(key)?.label.slice(0, wide ? 3 : 1) ?? ""}
         />
         <YAxis
-          width={unit === "cents" ? 60 : 32}
+          width="auto"
           tick={{ fill: "var(--muted-foreground)" }}
           tickLine={false}
           axisLine={false}

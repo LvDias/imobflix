@@ -104,7 +104,7 @@ A month or a part may come without a value, which is not zero: it says "Ainda se
 
 ## Layout
 
-One column on the phone, two from 768 px and four from 1280 px. At 320 px with the text at 200% nothing is cut.
+One column on the phone, two from 768 px and four from 1280 px. At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs, and with large text the months are written every second or third, never one over the other.
 
 ## Limits
 
