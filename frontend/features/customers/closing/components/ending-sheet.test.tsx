@@ -43,6 +43,7 @@ const card: Schemas["DealCardDto"] = {
   assignees: [],
   checklist: { done: 0, total: 0 },
   is_late: false,
+  has_removed_floor_plan: false,
   possible_duplicate: false,
   updated_at: "2026-12-20T15:00:00Z",
 };

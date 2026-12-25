@@ -1,6 +1,6 @@
 "use client";
 
-import { noPlan } from "@/features/customers/shared/components/development-texts";
+import { noPlan, removedPlan } from "@/features/customers/shared/components/development-texts";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useRef } from "react";
 import { useRecordDeals } from "../api/use-record-deals";
@@ -57,7 +57,9 @@ export function DevelopmentDeals({
         what="os negócios deste empreendimento"
         empty="Nenhum negócio com este empreendimento."
         create={canCreate && <CreateButton development={fixed(development)} variant="outline" />}
-        noteOf={({ linked_floor_plan_id: id }) => development.floor_plans.find((plan) => plan.id === id)?.name ?? noPlan}
+        noteOf={({ linked_floor_plan_id: id, has_removed_floor_plan }) =>
+          development.floor_plans.find((plan) => plan.id === id)?.name ?? (has_removed_floor_plan ? removedPlan : noPlan)
+        }
       />
     </RecordSection>
   );

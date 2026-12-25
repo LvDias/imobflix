@@ -151,7 +151,7 @@ One `FormSheet`, wider from lg.
 
 ### "Negócios", history, removing
 
-- **"Negócios":** the block of the property, with the floor plan in each row, or "Planta não escolhida". Only the ones that the person may see, also in every count. Empty: "Nenhum negócio com este empreendimento." + "Criar negócio".
+- **"Negócios":** the block of the property, with the floor plan in each row, "Planta removida" † or "Planta não escolhida". Only the ones that the person may see, also in every count. Empty: "Nenhum negócio com este empreendimento." + "Criar negócio".
 - **"Histórico":** creation, data changed (only the name of the section), plans added, changed and removed, price lists, removal and restoration.
 - **"Remover empreendimento",** for the titular, admins and who registered it: "Remover {nome}?", "Ele sai da lista com as plantas, as tabelas e as imagens. Você pode restaurar depois em Empreendimentos removidos." Always: "Os negócios ligados continuam, com o texto que já têm.", without a number, because there may be deals that the person does not see. Toast "Empreendimento removido."
 

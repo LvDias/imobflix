@@ -4,6 +4,7 @@ import type { PlanPrice } from "./property-slots";
 
 export const developmentPath = (id: string) => `/imoveis/empreendimentos/${id}`;
 export const noPlan = "Planta não escolhida";
+export const removedPlan = "Planta removida";
 export const unavailablePlan = "Esta planta está marcada como Indisponível. Confirme com a construtora.";
 export const unitInDescription = "Escreva o número da unidade na descrição, não no título.";
 

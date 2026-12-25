@@ -5825,6 +5825,8 @@ export interface components {
             customer: components["schemas"]["CardCustomerDto"];
             /** Format: date */
             due_on?: string | null;
+            /** @description The floor plan that was chosen was removed. False wherever linked_floor_plan_id is absent for another reason. */
+            has_removed_floor_plan: boolean;
             /**
              * Format: date
              * @description Only while the deal stays because of a broker who left the agency: the last day.
@@ -6579,6 +6581,8 @@ export interface components {
             closed_on?: string | null;
             contract_url?: string | null;
             description?: string | null;
+            /** @description Of the registered development, as it is now. Null when the deal is not linked to one. */
+            developer?: string | null;
             development?: string | null;
             /** Format: date */
             due_on?: string | null;

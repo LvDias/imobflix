@@ -36,6 +36,7 @@ export const stoppedDeal = (id: string, days: number): Schemas["DealCardDto"] =>
   customer: { contact_id: `contato-${id}`, name: `Cliente ${id}` },
   is_late: false,
   labels: [],
+  has_removed_floor_plan: false,
   possible_duplicate: false,
   property_title: `Casa ${id}`,
   stage_id: "visita",

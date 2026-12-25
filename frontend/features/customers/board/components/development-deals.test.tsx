@@ -26,6 +26,7 @@ const card = (n: number, linked_floor_plan_id?: string): Card => ({
   stage_id: "visita",
   customer: { contact_id: `cliente-${n}`, name: `Cliente ${n}` },
   linked_floor_plan_id,
+  has_removed_floor_plan: false,
   labels: [],
   assignees: [],
   checklist: { done: 0, total: 0 },
@@ -70,12 +71,13 @@ const pickCustomer = async (dialog: HTMLElement) => {
   await userEvent.click(await within(dialog).findByRole("button", { name: /Bia Inventada/ }));
 };
 
-it("says the floor plan of each deal, or that it was not chosen", async () => {
-  deals = [card(1, plan.id), card(2)];
+it("says the floor plan of each deal, or that it was not chosen or was removed", async () => {
+  deals = [card(1, plan.id), card(2), { ...card(3), has_removed_floor_plan: true }];
   open(<DevelopmentDeals id="negocios" title="Negócios" development={palms} />);
   const rows = await screen.findAllByRole("listitem");
   expect(rows[0]).toHaveTextContent(`Cliente 1${plan.name}`);
   expect(rows[1]).toHaveTextContent("Cliente 2Planta não escolhida");
+  expect(rows[2]).toHaveTextContent("Cliente 3Planta removida");
 });
 
 it("offers the first deal, still without a floor plan", async () => {

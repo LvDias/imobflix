@@ -33886,6 +33886,7 @@
           "version",
           "stage_id",
           "customer",
+          "has_removed_floor_plan",
           "labels",
           "assignees",
           "checklist",
@@ -33919,6 +33920,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "has_removed_floor_plan": {
+            "type": "boolean",
+            "description": "The floor plan that was chosen was removed. False wherever linked_floor_plan_id is absent for another reason."
           },
           "held_until": {
             "type": [
@@ -36723,6 +36728,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "developer": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Of the registered development, as it is now. Null when the deal is not linked to one."
               },
               "development": {
                 "type": [

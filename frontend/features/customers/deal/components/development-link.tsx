@@ -199,8 +199,9 @@ function LinkForm({
         control={control}
         name="development"
         rules={{ validate: (development) => Boolean(development) || "Escolha um empreendimento." }}
-        render={({ field: { ref }, fieldState }) =>
-          development ? <></> : <Search ref={ref} error={fieldState.error?.message} onPick={choose} />
+        // The error is read also while the search is not there: react-hook-form tells the field only of what it has read.
+        render={({ field: { ref }, fieldState: { error } }) =>
+          development ? <></> : <Search ref={ref} error={error?.message} onPick={choose} />
         }
       />
       {development && (

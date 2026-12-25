@@ -52,6 +52,7 @@ async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
     ...deal,
     customer: bia,
     checklist: { done: 0, total: 0 },
+    has_removed_floor_plan: false,
   });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
