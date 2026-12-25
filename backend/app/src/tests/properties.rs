@@ -1,3 +1,4 @@
+use auth::ManagerGuard;
 use shared_kernel::Storage;
 
 use super::uploads::{JPG, upload};
@@ -355,8 +356,46 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
     }
 }
 
-/// Without any property, an agency reads its lists and registers. The other writes have an id, so the tests of the
-/// module open them.
+/// What an agency reaches with the key on, of what answers without a property: the lists, and whatever asks for a
+/// body or a version before it looks for the property.
+const OPEN_IN_AN_AGENCY: &[&str] = &[
+    "delete /api/properties/{id}",
+    "delete /api/properties/{id}/rentals/{rental_id}",
+    "delete /api/properties/{id}/rentals/{rental_id}/adjustments/{adjustment_id}",
+    "delete /api/properties/{id}/rentals/{rental_id}/ending",
+    "get /api/properties",
+    "get /api/properties/authorization-notices",
+    "get /api/properties/captors",
+    "get /api/properties/places",
+    "get /api/properties/removed",
+    "get /api/properties/rental-notices",
+    "patch /api/properties/{id}",
+    "patch /api/properties/{id}/photos/{photo_id}",
+    "post /api/properties",
+    "post /api/properties/matches",
+    "post /api/properties/matches/registry-number",
+    "post /api/properties/{id}/authorizations",
+    "post /api/properties/{id}/authorizations/{authorization_id}/ending",
+    "post /api/properties/{id}/authorizations/{authorization_id}/file",
+    "post /api/properties/{id}/documents",
+    "post /api/properties/{id}/photos",
+    "post /api/properties/{id}/rentals",
+    "post /api/properties/{id}/rentals/{rental_id}/adjustments",
+    "post /api/properties/{id}/rentals/{rental_id}/ending",
+    "post /api/properties/{id}/rentals/{rental_id}/files",
+    "post /api/properties/{id}/rentals/{rental_id}/penalty-previews",
+    "post /api/properties/{id}/rentals/{rental_id}/renewal-dismissal",
+    "put /api/properties/{id}/authorizations/{authorization_id}",
+    "put /api/properties/{id}/captor",
+    "put /api/properties/{id}/owners",
+    "put /api/properties/{id}/photos/order",
+    "put /api/properties/{id}/registry-number",
+    "put /api/properties/{id}/rentals/{rental_id}",
+    "put /api/properties/{id}/rentals/{rental_id}/end",
+    "put /api/properties/{id}/status",
+];
+
+/// The other open routes answer 404 here, as the closed ones: the tests of the module reach them with a property.
 /// The developments and the months stay closed with the key on.
 #[sqlx::test(migrations = false)]
 async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool: PgPool) {
@@ -386,7 +425,6 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             if !assistant_locks::of_properties(path) {
                 continue;
             }
-            // No id of these exists, so whatever has one is 404 even where it is open.
             if status != 404 {
                 open.push(route);
                 continue;
@@ -404,17 +442,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
         assert!(closed.iter().all(|routes| *routes > 0), "{closed:?}");
         open.sort_unstable();
         let expected: &[&str] = match agency_properties_enabled {
-            true => &[
-                "get /api/properties",
-                "get /api/properties/authorization-notices",
-                "get /api/properties/captors",
-                "get /api/properties/places",
-                "get /api/properties/removed",
-                "get /api/properties/rental-notices",
-                "post /api/properties",
-                "post /api/properties/matches",
-                "post /api/properties/matches/registry-number",
-            ],
+            true => OPEN_IN_AN_AGENCY,
             false => &[],
         };
         assert_eq!(open, expected);
@@ -456,7 +484,8 @@ async fn who_loses_a_permission_meanwhile_writes_nothing_in_a_property(pool: PgP
     let one = format!("/api/properties/{property}");
     let edit = async || {
         let body = json!({ "version": 1, "private_notes": "Outra chave" });
-        call(&router, &of_caio, "PATCH", &one, body).await
+        let sent = call(&router, &of_caio, "PATCH", &one, body).await;
+        (sent.0, sent.1["error"]["code"].clone())
     };
     let key = Uuid::now_v7();
     let photos = format!("{one}/photos?action_id={key}&batch_id={key}&place=1");
@@ -498,8 +527,7 @@ async fn who_loses_a_permission_meanwhile_writes_nothing_in_a_property(pool: PgP
             deal_properties::wait_for(&pool, "%pg_advisory_xact_lock_shared%", 1).await;
             changing.commit().await.unwrap();
         });
-        assert_eq!(answer.0, 409, "{}", answer.1);
-        assert_eq!(answer.1["error"]["code"], "refused");
+        assert_eq!(answer, (409, json!("refused")), "{role}");
         assert_eq!(trace().await, before, "{role}");
     }
     // Asked again, the new role answers.
@@ -530,7 +558,7 @@ async fn a_change_of_role_waits_for_what_the_person_is_saving(pool: PgPool) {
     let one = format!("/api/properties/{property}");
     let saving = deal_properties::spawn(&router, &of_bia, "PATCH", one, notes);
     deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
-    let role = json!({ "role": "assistant" });
+    let role = json!({ "role": "admin" });
     let member = format!("/api/members/{bia_id}");
     let changing = deal_properties::spawn(&router, &of_owner, "PATCH", member, role);
     deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
@@ -733,6 +761,7 @@ const MEMBERSHIP: &str =
 /// An agency with the key on: Bia and Caio are brokers.
 struct Agency {
     pool: PgPool,
+    workspace_id: Uuid,
     router: Router,
     of_ana: String,
     of_bia: String,
@@ -749,7 +778,7 @@ impl Agency {
             ..auth_config()
         };
         let router = configured(&app_role_pool(pool).await, config);
-        let (_, [ana, bia, caio]) = customer_ownership::agency(pool).await;
+        let (workspace_id, [ana, bia, caio]) = customer_ownership::agency(pool).await;
         let ana_id = customer_ownership::member_of(pool, &ana).await;
         let bia_id = customer_ownership::member_of(pool, &bia).await;
         let caio_id = customer_ownership::member_of(pool, &caio).await;
@@ -760,6 +789,7 @@ impl Agency {
         drop(conn);
         Self {
             pool: pool.clone(),
+            workspace_id,
             of_ana: ana.sign_in(&router).await,
             of_bia: bia.sign_in(&router).await,
             of_caio: caio.sign_in(&router).await,
@@ -779,6 +809,22 @@ impl Agency {
         let uri = format!("/api/members/{member}");
         let body = json!({ "role": role });
         call(&self.router, &self.of_ana, "PATCH", &uri, body).await
+    }
+
+    /// Gives a role that captures nothing, as the change of role does. An agency accepts none of them today, so the
+    /// route refuses it before it gets here.
+    async fn stops_capturing(&self, member: Uuid, role: &str) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        ManagersOfAccount
+            .hold_member(&mut tx, self.workspace_id, member, self.ana_id)
+            .await?;
+        set_role(&mut tx, member, role).await;
+        let after = auth::current_actor(&mut tx, self.workspace_id, member).await?;
+        ManagersOfAccount
+            .check_role(&mut tx, &after.unwrap())
+            .await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn give(&self, session: &str, id: &str, version: i64, to: Uuid) -> (u16, Value) {
@@ -945,10 +991,13 @@ async fn who_still_captures_their_own_property_keeps_a_role_that_captures(pool: 
     let own = id_in(&agency.register(&agency.of_bia, "captor").await);
     id_in(&agency.register(&agency.of_bia, "agency").await);
     for role in ["assistant", "finance"] {
-        let refused = agency.role(agency.bia_id, role).await;
-        assert_eq!(refused.0, 409, "{}", refused.1);
-        assert_eq!(refused.1["error"]["code"], "refused");
-        let message = refused.1["error"]["message"].as_str().unwrap();
+        let unknown = agency.role(agency.bia_id, role).await;
+        assert_eq!(unknown.0, 422, "{}", unknown.1);
+        assert_eq!(unknown.1["error"]["field"], "role");
+        let refused = agency.stops_capturing(agency.bia_id, role).await;
+        let Err(UseCaseError::Refused(message)) = &refused else {
+            panic!("{role} {refused:?}");
+        };
         assert!(
             message.starts_with(
                 "Esta pessoa ainda cuida de imóveis próprios nesta conta. Ela precisa"
@@ -956,7 +1005,8 @@ async fn who_still_captures_their_own_property_keeps_a_role_that_captures(pool: 
             "{message}"
         );
         // Somebody else's do not count.
-        assert_eq!(agency.role(agency.caio_id, role).await.0, 200);
+        let caio = agency.stops_capturing(agency.caio_id, role).await;
+        assert!(caio.is_ok(), "{role} {caio:?}");
     }
     for role in ["admin", "broker"] {
         assert_eq!(agency.role(agency.bia_id, role).await.0, 200);
@@ -965,7 +1015,8 @@ async fn who_still_captures_their_own_property_keeps_a_role_that_captures(pool: 
     let removed = call(&agency.router, &agency.of_bia, "DELETE", &uri, Value::Null).await;
     assert_eq!(removed.0, 204, "{}", removed.1);
     // The one of the agency only stays without somebody who captures it.
-    assert_eq!(agency.role(agency.bia_id, "assistant").await.0, 200);
+    let changed = agency.stops_capturing(agency.bia_id, "assistant").await;
+    assert!(changed.is_ok(), "{changed:?}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -986,7 +1037,7 @@ async fn a_registration_and_a_change_of_role_see_each_other(pool: PgPool) {
         agency.register(&agency.of_bia, "captor"),
         async {
             deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
-            agency.role(agency.bia_id, "assistant").await
+            agency.stops_capturing(agency.bia_id, "assistant").await
         },
         async {
             deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
@@ -994,7 +1045,8 @@ async fn a_registration_and_a_change_of_role_see_each_other(pool: PgPool) {
         }
     );
     assert_eq!(created.0, 201, "{}", created.1);
-    assert_eq!(changed.0, 409, "{}", changed.1);
+    let refused = matches!(changed, Err(UseCaseError::Refused(_)));
+    assert!(refused, "{changed:?}");
     let broker = "SELECT count(*) FROM auth.members WHERE role = 'broker'";
     assert_eq!(agency.count(broker).await, 1);
 }

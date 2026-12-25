@@ -340,6 +340,28 @@ describe("in an agency", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("leaves it to the form when the overview says it while the change is still being sent", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.patch(at, async () => {
+        await held;
+        return refuse(403, "Você não pode mudar isto.");
+      }),
+    );
+    const { client } = openIn(captor, captors, true);
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "1");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    listing = teamListing;
+    await act(() => client.refetchQueries({ queryKey: overviewKey(flat.id), exact: true }));
+    expect(await screen.findByText("Você não é mais o captador deste imóvel.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    answer();
+    expect(await screen.findByText("O envio de “Editar Preços” falhou.")).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salvo/)).not.toBeInTheDocument();
+  });
+
   it.each([
     ["says only that to a captor who typed nothing", captor, true],
     ["says nothing about it to who was not the captor", { ...captor, is_captor: false }, false],
