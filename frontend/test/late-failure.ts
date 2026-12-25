@@ -18,7 +18,13 @@ export function heldRequest() {
 
 export async function expectFailureAfterDiscarding(
   sheet: HTMLElement,
-  { send = "Salvar", asks = true, title, release }: { send?: string; asks?: boolean; title: string; release: () => void },
+  {
+    send = "Salvar",
+    asks = true,
+    title,
+    release,
+    unconfirmed,
+  }: { send?: string; asks?: boolean; title: string; release: () => void; unconfirmed?: string },
 ) {
   const notice = vi.spyOn(toast, "error");
   await userEvent.click(within(sheet).getByRole("button", { name: send }));
@@ -28,9 +34,11 @@ export async function expectFailureAfterDiscarding(
   expect(notice).not.toHaveBeenCalled();
   release();
   await waitFor(() =>
-    expect(notice).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Não foi possível concluir\. /), {
-      description: `O envio de “${title}” falhou depois que você fechou.`,
-    }),
+    unconfirmed
+      ? expect(notice).toHaveBeenCalledExactlyOnceWith(unconfirmed)
+      : expect(notice).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Não foi possível concluir\. /), {
+          description: `O envio de “${title}” falhou depois que você fechou.`,
+        }),
   );
   notice.mockRestore();
 }

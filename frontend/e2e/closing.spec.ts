@@ -263,6 +263,32 @@ test("a deal is lost and another reopened from the open card", async ({ page }) 
   ]);
 });
 
+test("a fee typed as soon as the deal is loaded is the one that is saved", async ({ page }) => {
+  const { sent } = await serve(page, {
+    fee: { amount_cents: 910_000, percentage: "2.6", typed: "percentage" },
+    missing: { deal: [], contacts: [] },
+  });
+  await open(page, `/negocios/${id}`, 1280);
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const isReady = document.querySelector("[role=dialog] button[form]")?.textContent === "Fechar negócio";
+      const field = [...document.querySelectorAll("label")].find((label) => label.textContent === "Honorários em %")?.control;
+      if (!isReady || !(field instanceof HTMLInputElement)) return;
+      observer.disconnect();
+      field.focus();
+      field.select();
+      document.execCommand("insertText", false, "3");
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  await button(page, "Fechar negócio").click();
+  const confirm = page.getByRole("dialog").getByRole("button", { name: "Fechar negócio" });
+  await expect(page.getByLabel("Honorários em %")).toHaveValue("3");
+  await confirm.click();
+  await expect(page.getByText("Negócio fechado.")).toBeVisible();
+  expect(sent[0]?.body).toMatchObject({ fee: { percentage: "3" } });
+});
+
 for (const { width, height } of [
   { width: 360, height: 800 },
   { width: 1280, height: 720 },

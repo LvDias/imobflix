@@ -1,8 +1,63 @@
-use shared_kernel::UseCaseError;
+use axum::extract::Query;
+use axum::http::{HeaderMap, Uri};
+use serde::Deserialize;
 
-use super::FileType;
+use crate::UseCaseError;
 
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
+const FILE_NAME_HEADER: &str = "x-file-name";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileType {
+    Pdf,
+    Jpg,
+    Png,
+    Webp,
+}
+
+impl FileType {
+    const ALL: [Self; 4] = [Self::Pdf, Self::Jpg, Self::Png, Self::Webp];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pdf => "application/pdf",
+            Self::Jpg => "image/jpeg",
+            Self::Png => "image/png",
+            Self::Webp => "image/webp",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|option| option.as_str() == value)
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Jpg => "jpg",
+            Self::Png => "png",
+            Self::Webp => "webp",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct FileName {
+    file_name: String,
+}
+
+/// Percent-encoded in `X-File-Name`, because addresses reach logs.
+pub fn file_name_of_headers(headers: &HeaderMap) -> Result<String, UseCaseError> {
+    headers
+        .get(FILE_NAME_HEADER)
+        .and_then(|encoded| encoded.to_str().ok())
+        .and_then(|encoded| format!("/?file_name={encoded}").parse::<Uri>().ok())
+        .and_then(|uri| Query::<FileName>::try_from_uri(&uri).ok())
+        .map(|Query(query)| query.file_name)
+        .ok_or_else(|| UseCaseError::validation("file_name", "Informe o nome do arquivo."))
+}
 
 pub struct UploadedFile {
     bytes: Vec<u8>,
@@ -87,6 +142,14 @@ mod tests {
             assert_eq!(error.status().as_u16(), 422);
             assert_eq!(error.body().error.field.as_deref(), Some("file"));
         }
+    }
+
+    #[test]
+    fn the_stored_type_is_read_back() {
+        for file_type in FileType::ALL {
+            assert_eq!(FileType::parse(file_type.as_str()), Some(file_type));
+        }
+        assert_eq!(FileType::parse("image/gif"), None);
     }
 
     #[test]

@@ -72,8 +72,9 @@ function LabelsForm(props: DealFormProps) {
       {...props}
       form={form}
       save={async ({ labels }) => {
-        const existing = new Set(query.data?.map(({ id }) => id));
-        const add = labels.filter((id) => !saved.includes(id) && existing.has(id));
+        // Leaves out what was deleted meanwhile, but only a list that arrived can tell.
+        const exists = (id: string) => !query.data || query.data.some((label) => label.id === id);
+        const add = labels.filter((id) => !saved.includes(id) && exists(id));
         const remove = saved.filter((id) => !labels.includes(id));
         if (add.length + remove.length > 0) await changeLabels({ add, remove });
       }}

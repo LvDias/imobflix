@@ -19,6 +19,8 @@ pub struct PackedFile {
     pub storage_key: String,
     pub content_type: String,
     pub sha256: Vec<u8>,
+    /// The operation goes on without it, if it is not there when it is read.
+    pub is_given_up: bool,
 }
 
 /// A file already in the folder of the individual account, and checked.
@@ -34,7 +36,11 @@ pub trait ArrivalRepository: Send + Sync {
     async fn waiting(&self) -> Result<Vec<Arriving>, UseCaseError>;
 
     /// Without the ones already missing at the origin.
-    async fn files(&self, arriving: Arriving) -> Result<Vec<PackedFile>, UseCaseError>;
+    async fn files(
+        &self,
+        arriving: Arriving,
+        now: OffsetDateTime,
+    ) -> Result<Vec<PackedFile>, UseCaseError>;
 
     /// The whole customer or nothing, in the individual account `workspace_id`. Answers the files
     /// of the package, which nobody needs any more.

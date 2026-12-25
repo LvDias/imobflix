@@ -10,6 +10,7 @@ use super::hold_facts;
 use super::membership;
 use super::scope::{push_sees_target, shown_name};
 use super::targets::{self, visible};
+use crate::application::attempt::Attempt;
 use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
@@ -253,11 +254,34 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         Ok((records, total.unsigned_abs()))
     }
 
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+    ) -> Result<Option<FollowUpRecord>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let first: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT id, action_user_id FROM customers.follow_ups \
+             WHERE workspace_id = $1 AND action_id = $2",
+        )
+        .bind(scope.workspace_id())
+        .bind(attempt.action_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let gone = || UseCaseError::NotFound("follow_up");
+        match first {
+            None => Ok(None),
+            Some((_, user_id)) if user_id != attempt.user_id => Err(gone()),
+            Some((id, _)) => Ok(Some(find(&mut conn, scope, id).await?.ok_or_else(gone)?)),
+        }
+    }
+
     async fn insert(
         &self,
         scope: Scope,
         assignee: Option<Scope>,
         follow_up: &FollowUp,
+        attempt: Option<Attempt>,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError> {
         let (workspace_id, data) = (follow_up.workspace_id(), follow_up.data());
@@ -265,10 +289,11 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         targets::hold(&mut tx, scope, Some(data.contact_id), data.deal_id).await?;
         require_party(&mut tx, workspace_id, data).await?;
         require_seen_by(&mut tx, assignee, data).await?;
-        sqlx::query(
+        let inserted = sqlx::query(
             "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, \
-             action, due_on, due_time, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())",
+             action, due_on, due_time, action_id, action_user_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), now()) \
+             ON CONFLICT (workspace_id, action_id) DO NOTHING",
         )
         .bind(follow_up.id())
         .bind(workspace_id)
@@ -278,8 +303,15 @@ impl FollowUpRepository for PostgresFollowUpRepository {
         .bind(&data.action)
         .bind(data.due_on)
         .bind(data.due_time)
+        .bind(attempt.map(|attempt| attempt.action_id))
+        .bind(attempt.map(|attempt| attempt.user_id))
         .execute(&mut *tx)
         .await?;
+        if let Some(attempt) = attempt.filter(|_| inserted.rows_affected() == 0) {
+            tx.rollback().await?;
+            let first = self.registered_by(scope, attempt).await?;
+            return first.ok_or(UseCaseError::NotFound("follow_up"));
+        }
         outbox::publish(&mut tx, event).await?;
         let record = find(&mut tx, scope, follow_up.id())
             .await?

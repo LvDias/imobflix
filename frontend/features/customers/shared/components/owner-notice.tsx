@@ -28,6 +28,7 @@ const sentences: Record<OwnerNotice["kind"], string | ((fields: string[]) => str
   erasure_term_ending: "O prazo para anexar o pedido escrito está acabando",
   erasure_question: "Um pedido para apagar dados espera resposta",
   erasure_retained: "Pedido para apagar dados: guardado por um negócio fechado",
+  customer_request: "Pedido de cliente registrado por um corretor que saiu",
 };
 
 export function noticeTitle({ kind, about }: OwnerNotice) {
@@ -42,6 +43,17 @@ export function noticeMoment({ occurred_at }: OwnerNotice) {
 }
 
 export function NoticeCustomer({ notice: { kind, about } }: { notice: OwnerNotice }) {
+  // The customer may have left, and the list says who it is.
+  if (kind === "customer_request") {
+    return (
+      <Link
+        href="/configuracoes/membros/saidas"
+        className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+      >
+        Ver pedidos de clientes
+      </Link>
+    );
+  }
   // The record may no longer exist.
   if (!about && kind === "erasure_applied") return null;
   if (!about) return <span className="text-muted-foreground">Cliente que você não atende mais</span>;

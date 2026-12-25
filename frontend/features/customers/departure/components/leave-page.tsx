@@ -92,7 +92,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
           },
         ]}
       />
-      <Section id="o-que-acontece" title="O que acontece quando você sair">
+      <Section title="O que acontece quando você sair">
         <WhatHappens preview={preview} />
       </Section>
       {removed_customers > 0 && (
@@ -104,7 +104,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
         </p>
       )}
       {held_deals.length > 0 && (
-        <Section id="negocios-retidos" title="Negócios retidos">
+        <Section title="Negócios retidos">
           <p className="text-sm">
             Ficam na imobiliária até fechar, ser perdidos, liberados ou o prazo acabar. Se um deles fechar, o negócio
             fica na imobiliária, e o seu cliente vai para você.
@@ -119,7 +119,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
         <DepartingCustomers group="stays" title="Ficam na imobiliária" />
       )}
       {contestable_deals.length > 0 && (
-        <Section id="contestar" title="Negócios que você pode contestar">
+        <Section title="Negócios que você pode contestar">
           <p className="text-sm">Depois de sair, você pode contestar cada um na página da sua saída.</p>
           <Contestable deals={contestable_deals} total={contestable_total} />
         </Section>

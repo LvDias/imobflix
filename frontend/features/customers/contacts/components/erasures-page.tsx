@@ -202,8 +202,9 @@ function Item({ request, onAct }: { request: ErasureRequest; onAct: ActOnErasure
   );
 }
 
-function Customer({ request: { status, contact_id, contact_name, is_contact_removed, can_contest, block, document_id } }: { request: ErasureRequest }) {
-  if (contact_name && is_contact_removed) return <p className="wrap-anywhere">{contact_name}</p>;
+function Customer({ request: { status, contact_id, contact_name, is_contact_removed, is_only_agency_copy, can_contest, block, document_id } }: { request: ErasureRequest }) {
+  // Who left has no page here.
+  if (contact_name && (is_contact_removed || is_only_agency_copy)) return <p className="wrap-anywhere">{contact_name}</p>;
   if (contact_name) {
     return (
       <Link
@@ -220,7 +221,9 @@ function Customer({ request: { status, contact_id, contact_name, is_contact_remo
     <p className="text-muted-foreground">
       {can_contest
         ? "Você não atende mais este cliente, mas foi quem trouxe. Ainda pode contestar."
-        : "Cliente que você não atende mais"}
+        : is_only_agency_copy
+          ? "Cliente que saiu da imobiliária"
+          : "Cliente que você não atende mais"}
     </p>
   );
 }

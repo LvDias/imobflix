@@ -1,3 +1,5 @@
+mod authorization;
+mod document;
 mod options;
 mod owner;
 mod photo;
@@ -24,6 +26,8 @@ impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = property::ApiDoc::openapi();
         doc.merge(photo::ApiDoc::openapi());
+        doc.merge(document::ApiDoc::openapi());
+        doc.merge(authorization::ApiDoc::openapi());
         doc.merge(owner::ApiDoc::openapi());
         doc.merge(registry_number::ApiDoc::openapi());
         doc
@@ -42,6 +46,8 @@ pub fn router(context: &PropertiesContext) -> Router {
     let covers = Arc::new(ListCoversUseCase::new(photos.clone()));
     let routes = property::router(context, covers.clone())
         .merge(photo::router(photos))
+        .merge(document::router(context))
+        .merge(authorization::router(context))
         .merge(owner::router(context, covers))
         .merge(registry_number::router(context));
     routes.layer(middleware::from_fn(hide_from_agencies))

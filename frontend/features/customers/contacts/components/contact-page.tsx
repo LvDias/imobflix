@@ -126,7 +126,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   const canSeeDocuments = useCanSeeDocuments();
   const owned = useContactProperties(contact.id);
   const retriesProperties = owned.isPending && owned.errorUpdateCount > 0;
-  const showsProperties = owned.isError || retriesProperties || Boolean(owned.data?.total);
+  const showsProperties = owned.isLoadingError || retriesProperties || Boolean(owned.data?.total);
   const showedProperties = useRef(false);
   const contactId = contact.id;
   const mergeFrom =

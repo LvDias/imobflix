@@ -74,6 +74,7 @@ function PasswordStep({
   onStarted: (setup: Setup) => void;
   onCancel: () => void;
 }) {
+  const [sending, setSending] = useState(false);
   const { mutateAsync, error } = useStartTwoFactor();
   const { control, formState, handleSubmit, register, setError } = useForm({
     resolver: zodResolver(z.object({ current_password: currentPasswordSchema })),
@@ -82,20 +83,23 @@ function PasswordStep({
   const password = useWatch({ control, name: "current_password" });
 
   const submit = handleSubmit(async ({ current_password }) => {
+    setSending(true);
     try {
       onStarted(await mutateAsync(current_password));
     } catch (failure) {
       const refused = refusedField(failure);
       if (refused) setError("current_password", { message: refused.message }, { shouldFocus: !isUnderDialog() });
       if (failure instanceof ApiError && failure.status === 409 && (await isOnNow())) onAlreadyOn();
+    } finally {
+      setSending(false);
     }
   });
 
-  const earlier = expired && !formState.isSubmitted && "Esta ativação não vale mais. Comece de novo.";
+  const earlier = expired && !formState.isSubmitted && !error && "Esta ativação não vale mais. Comece de novo.";
   return (
     <InlineForm
       alert={earlier || (error && !refusedField(error) && failureText(error))}
-      pending={formState.isSubmitting}
+      pending={sending}
       submitLabel="Continuar"
       pendingLabel="Conferindo…"
       onSubmit={submit}
@@ -176,6 +180,7 @@ function CodeStep({
   onCancel: () => void;
 }) {
   const [alert, setAlert] = useState<string>();
+  const [sending, setSending] = useState(false);
   const { formState, handleSubmit, register, setError, setFocus } = useForm({
     resolver: zodResolver(z.object({ code: codeSchema })),
     defaultValues: { code: "" },
@@ -183,6 +188,7 @@ function CodeStep({
 
   const submit = handleSubmit(async ({ code }) => {
     setAlert(undefined);
+    setSending(true);
     try {
       await confirm.mutateAsync(code);
     } catch (failure) {
@@ -197,13 +203,15 @@ function CodeStep({
       if (outcomeUnknown && (await isOnNow())) onCodesMissed();
       else if (status === 409) onExpired();
       else setAlert(failureText(failure));
+    } finally {
+      setSending(false);
     }
   });
 
   return (
     <InlineForm
       alert={alert}
-      pending={formState.isSubmitting}
+      pending={sending}
       submitLabel="Ativar verificação"
       pendingLabel="Ativando…"
       focusOnOpen={false}

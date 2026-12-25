@@ -91,21 +91,25 @@ pub struct PreviewDepartureResponse {
     pub held_customers_total: usize,
     pub contestable_deals: Vec<ContestableDeal>,
     pub contestable_total: usize,
+    pub agency_copy_days: Option<i64>,
 }
 
 pub struct PreviewDepartureUseCase {
     departure_repository: Arc<dyn DepartureRepository>,
     members: Arc<dyn MemberDirectory>,
+    agency_copy_days: Option<i64>,
 }
 
 impl PreviewDepartureUseCase {
     pub fn new(
         departure_repository: Arc<dyn DepartureRepository>,
         members: Arc<dyn MemberDirectory>,
+        agency_copy_days: Option<i64>,
     ) -> Self {
         Self {
             departure_repository,
             members,
+            agency_copy_days,
         }
     }
 
@@ -208,6 +212,7 @@ impl PreviewDepartureUseCase {
             held_customers_total,
             contestable_deals,
             contestable_total,
+            agency_copy_days: self.agency_copy_days,
         })
     }
 }

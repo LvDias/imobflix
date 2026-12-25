@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
+use crate::application::attempt::Attempt;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, ActivityTarget};
 
@@ -30,12 +31,21 @@ pub trait ActivityRepository: Send + Sync {
         page: PageRequest,
     ) -> Result<(Vec<TimelineItem>, u64), UseCaseError>;
 
+    /// What the attempt already registered. 404 when it was removed, is out of the scope or came from somebody else.
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+    ) -> Result<Option<Activity>, UseCaseError>;
+
+    /// An attempt that already registered one answers as `registered_by`, and writes nothing.
     async fn insert(
         &self,
         scope: Scope,
         activity: &Activity,
+        attempt: Option<Attempt>,
         event: &OutboxEvent,
-    ) -> Result<(), UseCaseError>;
+    ) -> Result<Activity, UseCaseError>;
 
     async fn update(
         &self,

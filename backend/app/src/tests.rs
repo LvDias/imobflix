@@ -57,6 +57,8 @@ mod own_data;
 mod person_record;
 mod photo_space;
 mod properties;
+mod property_authorizations;
+mod property_files;
 mod property_owners;
 mod restore;
 mod restore_owners;
@@ -276,6 +278,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         deal_stopped_after_days: 7,
         storage: Arc::new(InMemoryStorage::default()),
         site_form_limits: SiteFormLimits::default(),
+        departures: customers::DepartureSwitches::default(),
     }
 }
 
@@ -694,7 +697,15 @@ fn openapi_documents_every_route() {
         "/api/departures/{id}",
         "/api/departures/{id}/deals/{deal_id}/commission-answer",
         "/api/departures/{id}/deals/{deal_id}/contest",
+        "/api/departures/{id}/requests",
+        "/api/departures/{id}/customers/search",
+        "/api/departures/{id}/customers/{contact_id}/requests",
+        "/api/broker-requests",
+        "/api/broker-requests/{id}/answer",
+        "/api/departures/{id}/requests/{request_id}/answer",
         "/api/member-departures",
+        "/api/member-departures/search",
+        "/api/member-departures/{id}/customers/{contact_id}/requests",
         "/api/member-departures/{id}",
         "/api/member-departures/{id}/deals/{deal_id}/commission",
         "/api/member-departures/{id}/deals/{deal_id}/contest-answer",

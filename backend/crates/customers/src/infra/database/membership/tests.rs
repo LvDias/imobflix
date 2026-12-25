@@ -69,20 +69,30 @@ async fn writes_share_the_lock_and_wait_for_a_departure_under_way(pool: PgPool) 
 }
 
 /// Each one says why it can go without the lock of a membership (ADR 0003).
-const WITHOUT_THE_LOCK: [(&str, &str); 16] = [
+const WITHOUT_THE_LOCK: [(&str, &str); 26] = [
     // The person is no longer a member.
     (
         "postgres_departure_record_repository.rs",
         "answer_commission",
     ),
     ("postgres_departure_record_repository.rs", "contest"),
+    ("postgres_departure_request_repository.rs", "answer"),
+    ("postgres_broker_request_repository.rs", "record"),
     // Nobody signed in takes part.
     ("postgres_arrival_repository.rs", "arrive"),
+    ("postgres_broker_request_repository.rs", "end_if_not_named"),
+    ("postgres_broker_request_repository.rs", "remind"),
+    ("postgres_broker_request_repository.rs", "settle"),
     ("postgres_departure_package_repository.rs", "files"),
     ("postgres_departure_package_repository.rs", "store"),
+    ("postgres_departure_request_repository.rs", "settle"),
     ("postgres_erasure_request_repository.rs", "email_sent"),
     ("postgres_erasure_request_repository.rs", "settle"),
     ("postgres_hold_repository.rs", "expire"),
+    ("postgres_lost_file_repository.rs", "accept"),
+    ("postgres_lost_file_repository.rs", "undo"),
+    ("postgres_original_term_repository.rs", "erase"),
+    ("postgres_original_term_repository.rs", "erase_shared_files"),
     ("postgres_owner_notice_repository.rs", "email_sent"),
     ("postgres_site_lead_repository.rs", "receive"),
     ("postgres_waiting_term_repository.rs", "erase_documents"),

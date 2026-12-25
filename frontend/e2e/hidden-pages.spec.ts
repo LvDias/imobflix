@@ -89,7 +89,7 @@ const erasure: Schemas["ErasureDto"] = {
   closings: [],
   is_late: false,
   nobody_can_answer: false,
-  waits_for_answer: false,
+  is_only_agency_copy: false, waits_for_answer: false,
 };
 
 type Reply = { status?: number; json?: unknown } | undefined;
@@ -390,12 +390,20 @@ test.describe("getElementById asks whether the form is still here", () => {
   // Leaves the record while the request is on its way; `release` lets the answer arrive.
   async function askAndHold(page: Page, reply: Reply) {
     let release = () => {};
+    const asked: string[] = [];
     const sending = new Promise<void>((resolve) => (release = resolve));
     await serve(page, {
       reader: ana,
       special: async (path, method) => {
-        if (path.endsWith("/anonymize")) return { json: { data: { contest_until: "2099-01-03", deals_with_other_people: [] } } };
+        if (path.endsWith("/anonymize")) {
+          const preview: Schemas["AnonymizationPreviewDto"] = {
+            contest_until: "2099-01-03", deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
+            kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [],
+          };
+          return { json: { data: preview } };
+        }
         if (method !== "POST" || !path.endsWith("/erasure-requests")) return undefined;
+        asked.push(path);
         await sending;
         return reply;
       },
@@ -408,8 +416,17 @@ test.describe("getElementById asks whether the form is still here", () => {
     await sheet.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
     await sheet.getByRole("button", { name: "Enviar pedido" }).click();
     await expect(sheet.getByRole("button", { name: /^Enviando/ })).toBeVisible();
-    return { sheet, release };
+    return { sheet, release, asked };
   }
+
+  // The term read for the form is dropped right after the page is left: later than this, the person comes back to the same form.
+  const dropLate = (page: Page) =>
+    page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      const late = (run: TimerHandler, wait?: number, ...rest: unknown[]) =>
+        real(run, String(run).includes("optionalRemove") ? 60_000 : wait, ...rest);
+      window.setTimeout = late as typeof window.setTimeout;
+    });
 
   for (const { leaves, reply, says } of [
     { leaves: "discards the sheet", reply: retained, says: kept },
@@ -448,28 +465,63 @@ test.describe("getElementById asks whether the form is still here", () => {
     });
   }
 
-  for (const { answers, reply } of [
-    { answers: "sent", reply: sent },
-    { answers: "retained", reply: retained },
-    { answers: "refused", reply: refusal },
-  ]) {
-    test(`ask-erasure: the person leaves, comes back, and only then the answer arrives: ${answers}`, async ({ page }) => {
-      const { sheet, release } = await askAndHold(page, reply);
-      await page.goBack();
-      await expect(title(page, "Clientes")).toBeVisible();
-      await page.goForward();
-      await expect(sheet.getByLabel("Motivo")).toHaveValue("");
-      release();
-      const notice = page.locator("[data-sonner-toast]");
-      if (answers === "sent") {
-        await expect(notice).toContainText("Pedido enviado. Nada foi apagado ainda.");
-        await expect(sheet).toHaveCount(0);
-      } else if (answers === "retained") {
-        await expect(sheet.getByRole("heading", { name: "Nada foi pedido" })).toBeFocused();
-        await expect(sheet.getByRole("button", { name: "Enviar pedido" })).toHaveCount(0);
-        await expect(notice).toHaveCount(0);
-      } else await expect(notice).toContainText(refused);
-    });
+  for (const isLate of [false, true]) {
+    const when = isLate ? ", before the form is dropped" : "";
+    for (const { answers, reply } of [
+      { answers: "sent", reply: sent },
+      { answers: "retained", reply: retained },
+      { answers: "refused", reply: refusal },
+    ]) {
+      test(`ask-erasure: the person leaves, comes back${when}, and only then the answer arrives: ${answers}`, async ({ page }) => {
+        if (isLate) await dropLate(page);
+        const { sheet, release, asked } = await askAndHold(page, reply);
+        await page.goBack();
+        await expect(title(page, "Clientes")).toBeVisible();
+        await page.goForward();
+        const reason = sheet.getByLabel("Motivo");
+        // Blank, or still the one being sent, when the person is faster than the page.
+        await expect(reason).toHaveValue(isLate ? "A pessoa pediu." : /^(A pessoa pediu\.)?$/);
+        if ((await reason.inputValue()) !== "") {
+          await expect(sheet.getByRole("button", { name: /^Enviando/ })).toBeVisible();
+          await sheet.getByLabel("Senha atual", { exact: true }).press("Enter");
+        }
+        release();
+        const notice = page.locator("[data-sonner-toast]");
+        if (answers === "sent") {
+          await expect(notice).toContainText("Pedido enviado. Nada foi apagado ainda.");
+          await expect(sheet).toHaveCount(0);
+        } else if (answers === "retained") {
+          await expect(sheet.getByRole("heading", { name: "Nada foi pedido" })).toBeFocused();
+          await expect(sheet.getByRole("button", { name: "Enviar pedido" })).toHaveCount(0);
+          await expect(notice).toHaveCount(0);
+        } else {
+          await expect(notice.or(sheet.getByRole("alert"))).toContainText(refused);
+          await expect(sheet.getByRole("button", { name: "Enviar pedido" })).toBeVisible();
+        }
+        expect(asked).toEqual([`contacts/${uuid("b1")}/erasure-requests`]);
+      });
+
+      test(`ask-erasure: the answer of a customer${when} leaves alone the sheet of another one: ${answers}`, async ({ page }) => {
+        if (isLate) await dropLate(page);
+        const { sheet, release, asked } = await askAndHold(page, reply);
+        await page.goBack();
+        await expect(title(page, "Clientes")).toBeVisible();
+        await toContact(page, "Leo Teste");
+        await page.getByRole("button", { name: "Pedir para apagar" }).filter({ visible: true }).click();
+        const reason = sheet.getByLabel("Motivo");
+        await expect(reason).toHaveValue("");
+        await reason.fill("O motivo do outro.");
+        release();
+        const says = { sent: "Pedido enviado. Nada foi apagado ainda.", retained: kept, refused }[answers];
+        await expect(page.locator("[data-sonner-toast]")).toContainText(says ?? "");
+        await expect(reason).toHaveValue("O motivo do outro.");
+        await expect(reason).toBeFocused();
+        await expect(sheet.getByRole("button", { name: "Enviar pedido" })).toBeVisible();
+        await expect(sheet.getByRole("heading", { name: "Nada foi pedido" })).toHaveCount(0);
+        await expect(sheet.getByRole("alert")).toHaveCount(0);
+        expect(asked).toEqual([`contacts/${uuid("b1")}/erasure-requests`]);
+      });
+    }
   }
 
   test("ask-erasure: an answer that arrives after the sheet was discarded and opened again does not close the new one", async ({ page }) => {
@@ -652,7 +704,9 @@ test.describe("the sheets are outside the pages, in the order they were opened",
         await expect(title(page, "Clientes")).toBeVisible();
       }
       const sheet = await compare("Leo Teste", "Bia Teste");
-      expect(await copies(page, "origens-diferentes")).toEqual(leftOpen ? [false, true] : [true]);
+      // The hidden sheet may have dropped its comparison by now, and reads it again when shown.
+      expect(leftOpen ? [[false, true], [true]] : [[true]]).toContainEqual(await copies(page, "origens-diferentes"));
+      await expect(page.locator("[role=dialog]")).toHaveCount(leftOpen ? 2 : 1);
       const retry = sheet.getByRole("button", { name: "Tentar novamente" });
       isFailing = false;
       await retry.click();
@@ -661,3 +715,52 @@ test.describe("the sheets are outside the pages, in the order they were opened",
     });
   }
 });
+
+for (const failure of ["is still loading", "fails"]) {
+  test(`a label chosen before leaving is saved when the list ${failure} on the way back`, async ({ page }) => {
+    const vip = { id: uuid("e1"), name: "VIP", color: "blue", version: 1 };
+    const missing = { deal: [], contacts: [{ contact_id: uuid("b1"), name: "Bia Teste", fields: ["address"] }] };
+    const closed = { id: uuid("f3"), kind: "closed", name: "Fechado" };
+    let isBack = false;
+    const saved: unknown[] = [];
+    await page.clock.install();
+    await serve(page, {
+      reader: ana,
+      special: async (path, method) => {
+        if (path === "stages") return { json: { data: [...stages, closed] } };
+        if (path === "labels") {
+          if (isBack && failure === "fails") return { status: 500, json: { error: { code: "internal", field: null, message: "x" } } };
+          if (isBack) await new Promise(() => {});
+          return { json: { data: [vip] } };
+        }
+        if (path === `deals/${uuid("d1")}`) return { json: { data: { ...deal("d1", "Bia Teste"), missing } } };
+        if (method !== "PATCH") return;
+        if (path.endsWith("/labels")) {
+          saved.push(path);
+          return { json: { data: [vip] } };
+        }
+        return { json: { data: contact("b1", "Bia Teste") } };
+      },
+    });
+    await page.goto(`/negocios/${uuid("d1")}`);
+    await page.getByRole("region", { name: "Participantes" }).getByRole("link", { name: "Bia Teste" }).click();
+    await page.getByRole("button", { name: "Editar Perfil e origem" }).click();
+    const sheet = page.getByRole("dialog").filter({ visible: true });
+    await sheet.getByRole("checkbox", { name: "VIP" }).click();
+    await page.goBack();
+    // Closing the deal reads who buys: that keeps the record in memory, and not the list of labels.
+    await page.getByRole("button", { name: "Fechar negócio" }).filter({ visible: true }).click();
+    await expect(sheet.getByRole("form", { name: "Dados de Bia Teste" })).toBeVisible();
+    await page.clock.runFor(6 * 60_000);
+    isBack = true;
+    await page.goForward();
+    await expect(sheet.getByRole("checkbox", { name: "Comprador" })).toBeVisible();
+    if (failure === "fails") {
+      await page.clock.runFor(20_000);
+      await expect(sheet.getByText("Não foi possível carregar.")).toBeVisible();
+    }
+    await sheet.getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Dados salvos.")).toBeVisible();
+    expect(saved).toHaveLength(1);
+  });
+}

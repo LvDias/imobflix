@@ -204,6 +204,9 @@ test("by keyboard, the owner enters before closing, and the closing leads to the
   await expect(sheet.getByRole("button", { name: "Fechar negócio" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
+  // The sheet gives the focus back as it leaves: Enter before that would open it again.
+  await expect(sheet).toHaveCount(0);
+  await expect(button(page, /^Fechar negócio/).first()).toBeFocused();
   await button(page, "Ver imóvel").press("Enter");
   await expect(page).toHaveURL("/imoveis/imovel");
   await button(page, "Marcar como vendido").press("Enter");

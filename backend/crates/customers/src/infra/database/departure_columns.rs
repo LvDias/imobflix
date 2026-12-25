@@ -17,13 +17,20 @@ const DECIDED: &[Decided] = &[
         table: "activities",
         goes: "amount_cents body details kind occurred_at",
         goes_on_a_condition: "",
-        stays: "author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
+        stays: "action_id action_user_id author_id contact_id created_at deal_id deleted_at id updated_at version workspace_id",
     },
     Decided {
         table: "arrivals",
         goes: "",
         goes_on_a_condition: "",
         stays: "arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id",
+    },
+    // What who left recorded for a customer, which only the agency answers.
+    Decided {
+        table: "broker_requests",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id",
     },
     // Only of properties, which an agency does not have yet.
     Decided {
@@ -96,7 +103,7 @@ const DECIDED: &[Decided] = &[
         table: "departure_contacts",
         goes: "",
         goes_on_a_condition: "",
-        stays: "contact_id departure_id left_at workspace_id",
+        stays: "contact_id departure_id document_hash left_at original_erased_at workspace_id",
     },
     Decided {
         table: "departure_contests",
@@ -128,6 +135,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "departure_id follow_up_id workspace_id",
     },
+    // Only for the operation: ids, and who decided.
+    Decided {
+        table: "departure_losses",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id",
+    },
     // The copy itself, on the way.
     Decided {
         table: "departure_package_deals",
@@ -152,6 +166,13 @@ const DECIDED: &[Decided] = &[
         goes: "",
         goes_on_a_condition: "",
         stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
+    },
+    // What the customer asked for, which the page of the departure shows.
+    Decided {
+        table: "departure_requests",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "answer answer_at_most answer_until answered_at block contact_id contest_reason contested_before copy_erased_at created_at customer_name departure_id document_id erasure_request_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at waits_for_hold workspace_id",
     },
     Decided {
         table: "departure_settlements",
@@ -188,13 +209,13 @@ const DECIDED: &[Decided] = &[
         table: "erasure_requests",
         goes: "",
         goes_on_a_condition: "",
-        stays: "attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
+        stays: "agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id",
     },
     Decided {
         table: "follow_ups",
         goes: "action completed_at due_on due_time",
         goes_on_a_condition: "",
-        stays: "assignee_id contact_id created_at deal_id deleted_at id updated_at workspace_id",
+        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id updated_at workspace_id",
     },
     Decided {
         table: "hold_facts",
@@ -285,5 +306,130 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
         columns, decided,
         "a new table or column of customers: decide whether it goes with a broker who leaves, in \
          docs/product/accounts-and-team.md (What the broker may take) and here"
+    );
+}
+
+/// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
+/// the term of the original. How many lines name it in each file, and why they need not tell the two
+/// apart: what does is `erased_on_request`.
+const ERASED_READS: [(&str, usize, &str); 21] = [
+    ("contacts.rs", 7, "hides, and who left is hidden anyway"),
+    ("deals.rs", 1, "refuses a deal where everyone was erased"),
+    (
+        "departure_hold.rs",
+        2,
+        "who is held was not erased by the term",
+    ),
+    (
+        "departure_package.rs",
+        1,
+        "without a package, and the term needs one",
+    ),
+    (
+        "departure_package/arrival.rs",
+        2,
+        "erased in the account where they arrived, and never by the term; the name of who was erased there is gone",
+    ),
+    (
+        "departure_package/request.rs",
+        1,
+        "the agency has no copy to erase",
+    ),
+    ("departure_requests.rs", 1, "who is leaving now"),
+    (
+        "erasure.rs",
+        4,
+        "erases, nobody else is left in the deal, and the agency has no copy to protect",
+    ),
+    ("leads.rs", 1, "hides, and who left is hidden anyway"),
+    (
+        "postgres_broker_request_repository.rs",
+        1,
+        "the agency has no copy to erase",
+    ),
+    (
+        "postgres_contact_repository.rs",
+        2,
+        "shows the day to who still sees the record",
+    ),
+    (
+        "postgres_departure_notice_repository.rs",
+        1,
+        "without a package, and the term needs one",
+    ),
+    (
+        "postgres_departure_package_repository.rs",
+        1,
+        "without a package, and the term needs one",
+    ),
+    (
+        "postgres_departure_record_repository.rs",
+        1,
+        "hides the name",
+    ),
+    (
+        "postgres_departure_repository.rs",
+        2,
+        "who is leaving now, and erased_on_request",
+    ),
+    (
+        "postgres_departure_request_repository.rs",
+        4,
+        "hides from the search, and the record that arrived",
+    ),
+    (
+        "postgres_erasure_request_repository.rs",
+        1,
+        "a request of who is in the agency",
+    ),
+    (
+        "postgres_lost_file_repository.rs",
+        1,
+        "the agency has no copy to go back to",
+    ),
+    (
+        "postgres_original_term_repository.rs",
+        3,
+        "the agency has no copy to erase, and nobody is left in the deal",
+    ),
+    (
+        "postgres_privacy_repository.rs",
+        1,
+        "hides another record of the person",
+    ),
+    ("record_access.rs", 2, "ends a conversation of the chat"),
+];
+
+#[test]
+fn every_reading_of_an_erased_customer_was_classified() {
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src/infra/database"));
+    let mut folders = vec![root.to_path_buf()];
+    let mut found = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+            if name.contains("tests") || name == "departure_columns.rs" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let lines = text.lines().take_while(|line| *line != "mod tests {");
+            let reads = lines.filter(|line| line.contains("anonymized_at")).count();
+            if reads > 0 {
+                found.push((name.to_owned(), reads));
+            }
+        }
+    }
+    found.sort();
+    let mut classified = ERASED_READS.map(|(file, reads, _)| (file.to_owned(), reads));
+    classified.sort();
+    assert_eq!(
+        found, classified,
+        "a new reading of anonymized_at: does it take something from another customer because this \
+         one was erased by the term of the original? Then use erased_on_request. Classify it here"
     );
 }

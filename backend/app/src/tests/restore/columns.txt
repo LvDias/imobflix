@@ -30,8 +30,9 @@ auth.workspaces: created_at deleted_at hold_days holder_document holder_document
 billing.plans: id monthly_price_cents name published_properties_limit published_properties_unit_price_cents received_leads_limit received_leads_unit_price_cents
 billing.subscriptions: id plan_id started_at status workspace_id
 billing.usage_records: event_id id metric occurred_at period_start workspace_id
-customers.activities: amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id
+customers.activities: action_id action_user_id amount_cents author_id body contact_id created_at deal_id deleted_at details id kind occurred_at updated_at version workspace_id
 customers.arrivals: arrived_at changes contact_id documents_erased_on files_may_name_others missing_files package_id repeated_document_of reviewed_at told_at workspace_id
+customers.broker_requests: answer answered_at answered_by_member_id answered_by_user_id contact_id created_at customer_name departure_id id kind note refuse_reason told_on waits_for_copy workspace_id
 customers.closing_owners: closing_id contact_id deal_id recorded_at workspace_id
 customers.contact_data_facts: block contact_id kept_value member_id recorded_at replaced_at workspace_id
 customers.contact_documents: contact_id content_type created_at deal_id deleted_at file_name id kind sender_member_id size_bytes storage_key updated_at workspace_id
@@ -43,23 +44,25 @@ customers.deal_labels: deal_id label_id workspace_id
 customers.deal_parties: contact_id deal_id position role workspace_id
 customers.deals: closed_on closing_id contract_url created_at deleted_at description development due_on external_reference fee_cents fee_percentage floor_plan id loss_reason position possible_duplicate property_id property_title property_type property_use stage_id transferred_at updated_at value_cents version workspace_id
 customers.departure_commissions: amount_cents answer answered_at deal_id departure_id id percentage recorded_at recorded_by_member_id workspace_id
-customers.departure_contacts: contact_id departure_id left_at workspace_id
+customers.departure_contacts: contact_id departure_id document_hash left_at original_erased_at workspace_id
 customers.departure_contests: amount_cents answer answered_at answered_by_member_id contested_at deal_id departure_id percentage reason workspace_id
 customers.departure_deals: deal_id departure_id ended_as ended_at follows_the_broker held_by_documentation held_by_proposal held_until status was_seen workspace_id
 customers.departure_fields: block changed_on contact_id departure_id value workspace_id
 customers.departure_files: contact_id departure_id document_id workspace_id
 customers.departure_follow_ups: departure_id follow_up_id workspace_id
+customers.departure_losses: contact_id decided_at decided_by departure_id document_id ended_at files id reason workspace_id
 customers.departure_package_deals: arrived_as content deal_id departure_id workspace_id
 customers.departure_package_fields: block changed_on package_id value workspace_id
 customers.departure_package_files: details document_id id package_id sha256 storage_key workspace_id
 customers.departure_packages: arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id
+customers.departure_requests: answer answer_at_most answer_until answered_at block contact_id contest_reason contested_before copy_erased_at created_at customer_name departure_id document_id erasure_request_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at waits_for_hold workspace_id
 customers.departure_settlements: contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id
 customers.departure_wait_emails: attempts day id next_attempt_at provider_worked sent_at user_id
 customers.departures: ended_by_member_id hold_days id left_at member_id next_tell_at tell_attempts told_at user_id workspace_id
 customers.erasure_closings: closed_by_member_id closing_id confirmed_at confirmed_by_member_id deal_id recorded_at request_id workspace_id
 customers.erasure_request_emails: attempts contact_id day id member_id next_attempt_at sent_at workspace_id
-customers.erasure_requests: attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id
-customers.follow_ups: action assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id
+customers.erasure_requests: agreed_at attach_until attached_at attached_by_member_id attachment_key attachment_sha256 block broker_member_id cancelled_by_member_id closed_at closing_refused_at closing_refused_by_member_id contact_id contest_reason contest_until contested_at contested_by_member_id created_at departed_at document_id id question_since question_told_on reason requested_by_member_id requested_by_user_id retained_until status target term_told_at workspace_id
+customers.follow_ups: action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id
 customers.hold_facts: activity_id deal_id ended_at ended_by_member_id id member_id reason recorded_at workspace_id
 customers.labels: color created_at deleted_at id name name_key updated_at workspace_id
 customers.lead_form_consents: created_at form_id notice policy_name policy_url text version workspace_id
@@ -97,7 +100,11 @@ finance.statement_imports: account_id book_id created_at expires_at format id li
 finance.subcategories: book_id category_id created_at deleted_at id name updated_at version workspace_id
 finance.transfers: created_at id workspace_id
 kernel.outbox: attempts event_type failed_at id last_error next_attempt_at occurred_at payload processed_at workspace_id
+properties.authorization_events: authorization_id fields id kind member_id occurred_at workspace_id
+properties.authorization_signers: authorization_id contact_id workspace_id
+properties.authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id
 properties.code_counters: last_number workspace_id
+properties.documents: content_type created_at file_name id kind property_id sent_by_member_id size_bytes storage_key workspace_id
 properties.history: changed_at changed_by_member_id from_status id kind property_id sections to_status workspace_id
 properties.owners: contact_id linked_at linked_by_member_id property_id workspace_id
 properties.photos: action_id attempts batch_id batch_place caption content_type created_at file_id id next_attempt_at position property_id sent_by_member_id sha256 size_bytes status updated_at version_heights version_widths versions_bytes workspace_id

@@ -47,6 +47,7 @@ pub fn router(context: &CustomersContext) -> Router {
         context.encryption.clone(),
     ));
     let members = &context.members;
+    let agency_copy_days = context.departures.agency_copy_days();
     Router::new()
         .route("/departure-preview", get(preview_departure))
         .route(
@@ -65,6 +66,7 @@ pub fn router(context: &CustomersContext) -> Router {
             preview: Arc::new(PreviewDepartureUseCase::new(
                 departures.clone(),
                 members.clone(),
+                agency_copy_days,
             )),
             list: Arc::new(ListDepartureCustomersUseCase::new(
                 departures.clone(),
@@ -73,6 +75,7 @@ pub fn router(context: &CustomersContext) -> Router {
             get: Arc::new(GetDepartureCustomerUseCase::new(
                 departures,
                 members.clone(),
+                agency_copy_days,
             )),
         })
 }

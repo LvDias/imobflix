@@ -97,7 +97,7 @@ impl SendPhotoUseCase {
 }
 
 /// After any other error the photo may have been recorded, and the cleanup takes the file of one that was not.
-fn is_refusal(error: &UseCaseError) -> bool {
+pub fn is_refusal(error: &UseCaseError) -> bool {
     matches!(
         error,
         UseCaseError::NotFound(_)

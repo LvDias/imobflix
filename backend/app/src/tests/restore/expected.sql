@@ -41,7 +41,8 @@ SELECT what FROM (VALUES
     AND (SELECT transferred_at IS NOT NULL AND property_title = 'new' FROM customers.deals WHERE id = id('d', 6))
     AND (SELECT transferred_at IS NULL FROM customers.contacts WHERE id = id('c', 11)) AND NOT EXISTS (SELECT 1 FROM customers.deal_assignees WHERE user_id = id('u', 4))
     AND (SELECT count(*) = 1 AND bool_and(hold_days = 90 AND member_id = id('m', 4)) FROM customers.departures)),
-('what goes is the list of the departure', (SELECT array_agg(contact_id = id('c', 10) ORDER BY contact_id = id('c', 10)) FROM customers.departure_contacts) = '{f,f,t}'
+('what goes is the list of the departure', (SELECT array_agg(contact_id) FROM customers.departure_contacts WHERE original_erased_at IS NOT NULL AND document_hash = '\x09') = ARRAY[id('c', 10)]
+    AND (SELECT array_agg(contact_id = id('c', 10) ORDER BY contact_id = id('c', 10)) FROM customers.departure_contacts) = '{f,f,t}'
     AND (SELECT array_agg(block || ' ' || (value IS NOT NULL)::text ORDER BY block) FROM customers.departure_fields) = ARRAY['email true', 'name false', 'whatsapp true']
     AND (SELECT array_agg(document_id) FROM customers.departure_files) = ARRAY[id('b', 2)]
     AND (SELECT array_agg(status || ' ' || (held_until IS NOT NULL)::text ORDER BY status) FROM customers.departure_deals) = ARRAY['closed true', 'held true', 'left false']
@@ -50,12 +51,22 @@ SELECT what FROM (VALUES
 ('the commission and the contest are as they are now, also of a deal the backup does not have',
     (SELECT array_agg(deal_id) FROM customers.departure_commissions WHERE answer = 'accepted' AND percentage = 2.5) = ARRAY[id('d', 8)]
     AND (SELECT array_agg(reason) FROM customers.departure_contests) = ARRAY['new']),
+('what a customer asked for stays asked and answered, also one the backup does not have',
+    (SELECT array_agg(contact_id::text || coalesce(answer, ' waits') ORDER BY created_at, id) FROM customers.departure_requests)
+    = ARRAY[id('c', 9) || ' waits', id('c', 10) || 'contested', id('c', 12) || ' waits']),
+('what who left recorded for a customer stays confirmed or waiting, also of one the backup does not have',
+    (SELECT array_agg(contact_id::text || coalesce(answer, ' waits') || waits_for_copy::text ORDER BY answer) FROM customers.broker_requests)
+    = ARRAY[id('c', 10) || 'donetrue', id('c', 12) || ' waitsfalse']),
+('who arrives again and asked to be erased has the whole term again, and the broker is told again',
+    (SELECT answer_until = current_date + 10 AND num_nonnulls(told_at, next_tell_at, answer_at_most) = 0 AND contested_before FROM customers.departure_requests WHERE id = id('r', 3))),
 ('what waits for the broker is whole, also of a customer the backup does not have',
     (SELECT array_agg(content ORDER BY content) FROM customers.departure_packages WHERE content IS NOT NULL) = ARRAY['\x01', '\x02']::bytea[]
     AND (SELECT array_agg(storage_key) FROM customers.departure_package_files) = ARRAY['package-1']
     AND (SELECT array_agg(value) FROM customers.departure_package_fields) = ARRAY['\x04']::bytea[]
     AND (SELECT array_agg(content ORDER BY content) FROM customers.departure_package_deals) = ARRAY['\x05', '\x06']::bytea[]
     AND (SELECT bool_and(arrived_as IS NULL) FROM customers.departure_package_deals)),
+('the files that the operation goes on without are as they are now',
+    (SELECT array_agg(id ORDER BY files) FROM customers.departure_losses WHERE decided_by = 'new' AND (ended_at IS NULL) = (files = 1)) = ARRAY[id('l', 1), id('l', 2)]),
 ('of who arrived after the backup, only the ones still there are copied again',
     (SELECT array_agg(id ORDER BY id) FROM customers.departure_packages WHERE arrived_at IS NOT NULL)
     = (SELECT array_agg(id('p', n) ORDER BY id('p', n)) FROM generate_series(4, 6) n)),

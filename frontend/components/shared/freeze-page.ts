@@ -13,10 +13,11 @@ function freeze(original: Element, copy: Element) {
       copy.disabled = true;
       return;
     }
-    // Its type is text while the person shows it, and the HTML has the value too.
-    const isPassword = original.hasAttribute("data-password");
-    if (isPassword) copy.removeAttribute("value");
-    copy.value = isPassword ? "" : original.value;
+    // The type of a password is text while the person shows it, and the HTML has the value too.
+    // `data-not-kept`: a field that takes the CPF or the WhatsApp of a customer only to search.
+    const isDropped = original.matches("[data-password], [data-not-kept]");
+    if (isDropped) copy.removeAttribute("value");
+    copy.value = isDropped ? "" : original.value;
     copy.checked = original.checked;
     copy.readOnly = true;
   } else if (original instanceof HTMLTextAreaElement && copy instanceof HTMLTextAreaElement) {

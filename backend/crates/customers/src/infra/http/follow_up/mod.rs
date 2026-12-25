@@ -15,14 +15,13 @@ use uuid::Uuid;
 
 use self::dto::{
     CompleteFollowUpBody, FollowUpBody, FollowUpListResponse, FollowUpResponse, ListFollowUpsQuery,
+    RegisterFollowUpBody,
 };
 use crate::application::usecases::follow_up::complete::{
     CompleteFollowUpRequest, CompleteFollowUpUseCase,
 };
 use crate::application::usecases::follow_up::list::ListFollowUpsUseCase;
-use crate::application::usecases::follow_up::register::{
-    RegisterFollowUpRequest, RegisterFollowUpUseCase,
-};
+use crate::application::usecases::follow_up::register::RegisterFollowUpUseCase;
 use crate::application::usecases::follow_up::remove::{
     RemoveFollowUpRequest, RemoveFollowUpUseCase,
 };
@@ -120,25 +119,22 @@ async fn list_follow_ups(
     path = "/follow-ups",
     tag = "follow_up",
     operation_id = "registerFollowUp",
-    request_body = FollowUpBody,
+    request_body = RegisterFollowUpBody,
     responses(
-        (status = 201, description = "Registered", body = FollowUpResponse),
+        (status = 201, description = "Registered, now or by an earlier request with the same action_id", body = FollowUpResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "The follow-up of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees", body = ErrorBody),
         (status = 422, description = "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id", body = ErrorBody),
     )
 )]
 async fn register_follow_up(
     State(state): State<FollowUpState>,
     actor: Actor,
-    body: Result<Json<FollowUpBody>, JsonRejection>,
+    body: Result<Json<RegisterFollowUpBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<FollowUpResponse>), UseCaseError> {
     let Json(body) = body?;
-    let fields = body.try_into()?;
-    let response = state
-        .register
-        .handle(&actor, RegisterFollowUpRequest { fields })
-        .await?;
+    let response = state.register.handle(&actor, body.try_into()?).await?;
     Ok((StatusCode::CREATED, Json(response.data.into())))
 }
 

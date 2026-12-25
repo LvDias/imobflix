@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::application::attempt::Attempt;
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Activity, FollowUp};
 
@@ -51,11 +52,20 @@ pub trait FollowUpRepository: Send + Sync {
         page: PageRequest,
     ) -> Result<(Vec<FollowUpRecord>, u64), UseCaseError>;
 
+    /// What the attempt already registered. 404 when it was removed, is out of the scope or came from somebody else.
+    async fn registered_by(
+        &self,
+        scope: Scope,
+        attempt: Attempt,
+    ) -> Result<Option<FollowUpRecord>, UseCaseError>;
+
+    /// An attempt that already registered one answers as `registered_by`, and writes nothing.
     async fn insert(
         &self,
         scope: Scope,
         assignee: Option<Scope>,
         follow_up: &FollowUp,
+        attempt: Option<Attempt>,
         event: &OutboxEvent,
     ) -> Result<FollowUpRecord, UseCaseError>;
 

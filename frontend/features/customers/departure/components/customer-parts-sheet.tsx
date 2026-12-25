@@ -8,7 +8,7 @@ import { documentKindLabels } from "@/features/customers/shared/components/docum
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { useCustomerParts, type CustomerParts, type DepartingCustomer } from "../api/use-departure";
-import { mayBeMore } from "./departure-texts";
+import { agencyCopyText, mayBeMore } from "./departure-texts";
 
 type Going = CustomerParts["goes"][number];
 type Staying = CustomerParts["stays"][number];
@@ -66,7 +66,7 @@ function Parts({ id }: { id: string }) {
       />
     );
   }
-  const { goes, stays, has_mixed_deal } = query.data;
+  const { goes, stays, has_mixed_deal, agency_copy_days } = query.data;
   const byFieldsFirst = (a: Going | Staying, b: Going | Staying) => Number(!a.field) - Number(!b.field);
   return (
     <div className="space-y-6 text-sm wrap-anywhere">
@@ -89,6 +89,7 @@ function Parts({ id }: { id: string }) {
         <h3 id={`fica-${id}`} className="text-base font-semibold">
           Fica na imobiliária
         </h3>
+        {agency_copy_days != null && <p>{agencyCopyText(agency_copy_days)}</p>}
         <ul className="list-disc space-y-2 pl-5">
           {stays.toSorted(byFieldsFirst).map((part) => (
             <li key={part.field ?? part.document?.id}>

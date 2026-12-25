@@ -6,8 +6,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    AnonymizeResult, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult, OwnedProperty,
-    PrivacyRepository, RemovedContact, SharedDeal,
+    AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
+    OwnedProperty, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
+    ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -103,6 +104,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             files_of_removed_deals: 0,
             properties: Vec::new(),
             closings_as_owner: Vec::new(),
+            property_authorizations: Vec::new(),
         })
     }
 
@@ -143,6 +145,15 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         Ok(Vec::new())
     }
 
+    async fn preview_in_properties(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<PropertiesPreview, UseCaseError> {
+        self.require(scope.workspace_id(), id)?;
+        Ok(PropertiesPreview::default())
+    }
+
     async fn list_shared_deals(
         &self,
         scope: Scope,
@@ -157,11 +168,31 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         }])
     }
 
+    async fn list_same_person(
+        &self,
+        scope: Scope,
+        id: Uuid,
+    ) -> Result<Vec<SamePerson>, UseCaseError> {
+        self.require(scope.workspace_id(), id)?;
+        Ok(Vec::new())
+    }
+
+    async fn list_arrived_from(
+        &self,
+        _: Scope,
+        _: Uuid,
+        _: Uuid,
+        _: OffsetDateTime,
+    ) -> Result<Vec<ArrivedFrom>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
     async fn anonymize(
         &self,
         scope: Scope,
         id: Uuid,
         typed_name: &str,
+        shown: &ShownToErase,
         _now: OffsetDateTime,
         audit: ErasureAudit<'_>,
     ) -> Result<AnonymizeResult, UseCaseError> {
@@ -173,6 +204,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
         if contact.data().name.to_lowercase() != typed_name.to_lowercase() {
             return Ok(AnonymizeResult::OtherName);
         }
+        self.erased.require_shown(shown)?;
         self.events.lock().unwrap().push(audit(&self.erased)?);
         self.contacts
             .lock()

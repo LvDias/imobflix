@@ -1,19 +1,19 @@
 import Link from "next/link";
+import { useId } from "react";
 import { Card } from "@/components/ui/card";
 import type { HeldCustomer, HeldDeal } from "../api/use-departure";
 import { dealName, firstOnesText, reasonText, unseenCustomer, unseenDeal } from "./departure-texts";
 
 export function Section({
   title,
-  id,
   children,
   ref,
 }: {
   title: string;
-  id: string;
   children: React.ReactNode;
   ref?: React.Ref<HTMLHeadingElement>;
 }) {
+  const id = useId();
   return (
     <section aria-labelledby={id} className="space-y-3">
       <h2 ref={ref} id={id} tabIndex={-1} className="text-lg font-semibold">

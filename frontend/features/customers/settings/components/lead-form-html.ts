@@ -34,7 +34,7 @@ export function leadFormHtml(
 ) {
   const key = escapeHtml(savedKey);
   const consent = escapeHtml(consent_text.trim()).replace(/\s*\n\s*/g, "<br>");
-  return String.raw`<form data-url="${escapeHtml(origin)}/api/public/lead-forms/${key}/leads" data-version="${consent_version}">
+  return String.raw`<form method="post" data-url="${escapeHtml(origin)}/api/public/lead-forms/${key}/leads" data-version="${consent_version}">
 <p><label>Nome<br><input name="name" autocomplete="name" maxlength="120" required></label></p>
 <p><label>WhatsApp com DDD<br><input name="whatsapp" type="tel" autocomplete="tel" maxlength="30" required></label></p>
 <p><label>E-mail (opcional)<br><input name="email" type="email" autocomplete="email" maxlength="254"></label></p>

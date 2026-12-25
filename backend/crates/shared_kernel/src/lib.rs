@@ -10,6 +10,7 @@ pub mod error;
 pub mod outbox;
 pub mod pagination;
 pub mod storage;
+pub mod uploaded_file;
 
 pub use actor::{Actor, ActorRefusal, SignedInUser};
 pub use audit_changes::AuditChanges;
@@ -22,6 +23,7 @@ pub use error::{ErrorBody, ErrorDetail, UseCaseError};
 pub use outbox::{AUDIT_RECORDED, DEAL_CLOSED, DEAL_REOPENED, OutboxEvent, WORKSPACE_CREATED};
 pub use pagination::{PageMeta, PageRequest};
 pub use storage::{InMemoryStorage, S3Config, S3Storage, Storage};
+pub use uploaded_file::{FileType, MAX_FILE_BYTES, UploadedFile, file_name_of_headers};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

@@ -1,7 +1,8 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DocumentUpload, type UploadDocument } from "./document-upload";
+import { ApiError } from "@/lib/api/client";
+import { DocumentUpload, documentKindLabels, type UploadDocument } from "./document-upload";
 import { refusal, renderSignedIn } from "./test-support";
 
 const pdf = new File(["%PDF"], "documento.pdf", { type: "application/pdf" });
@@ -16,7 +17,7 @@ function sized(size: number) {
 
 describe("DocumentUpload", () => {
   it("asks for the kind before the file", async () => {
-    renderSignedIn(<DocumentUpload savedCount={0} upload={vi.fn()} />);
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Escolher arquivo" }));
     expect(screen.getByText("Escolha o tipo do documento.")).toBeInTheDocument();
     expect(screen.getByLabelText("Tipo do documento")).toHaveFocus();
@@ -28,7 +29,7 @@ describe("DocumentUpload", () => {
       onProgress(0.426);
       return new Promise<void>((resolve) => (finish = resolve));
     });
-    renderSignedIn(<DocumentUpload savedCount={49} upload={upload} />);
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={49} upload={upload} />);
     await chooseKind();
     await userEvent.upload(input(), pdf);
     expect(await screen.findByText("Enviando… 42%")).toBeInTheDocument();
@@ -46,7 +47,7 @@ describe("DocumentUpload", () => {
         signal = options.signal;
         options.signal.addEventListener("abort", () => reject(options.signal.reason));
       });
-    renderSignedIn(<DocumentUpload savedCount={0} upload={upload} />);
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={upload} />);
     await chooseKind();
     await userEvent.upload(input(), pdf);
     await userEvent.click(await screen.findByRole("button", { name: "Cancelar envio" }));
@@ -56,12 +57,22 @@ describe("DocumentUpload", () => {
     expect(screen.queryByText(/O envio falhou/)).not.toBeInTheDocument();
   });
 
+  it("says why the API refused", async () => {
+    const error = new ApiError(new Response(null, { status: 409 }), {
+      error: { code: "refused", field: null, message: "Este imóvel foi removido." },
+    });
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={() => Promise.reject(error)} />);
+    await chooseKind();
+    await userEvent.upload(input(), pdf);
+    expect(await screen.findByText("Este imóvel foi removido.")).toBeInTheDocument();
+  });
+
   it.each([
     [new File(["GIF"], "foto.gif", { type: "image/gif" }), "Este arquivo não é PDF, JPG, PNG ou WebP."],
     [sized(20 * 1024 * 1024 + 1), "O arquivo passa de 20 MB."],
   ])("refuses %o before sending", async (file, problem) => {
     const upload = vi.fn();
-    renderSignedIn(<DocumentUpload savedCount={0} upload={upload} />);
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={upload} />);
     await chooseKind();
     await userEvent.setup({ applyAccept: false }).upload(input(), file);
     expect(await screen.findByText(problem)).toBeInTheDocument();
@@ -72,7 +83,7 @@ describe("DocumentUpload", () => {
     [refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."), "Este arquivo não é PDF, JPG, PNG ou WebP."],
     [new Error("rede"), "O envio falhou. Tente de novo."],
   ])("explains a refusal: %s", async (error, problem) => {
-    renderSignedIn(<DocumentUpload savedCount={0} upload={() => Promise.reject(error)} />);
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={() => Promise.reject(error)} />);
     await chooseKind();
     await userEvent.upload(input(), sized(20 * 1024 * 1024));
     expect(await screen.findByText(problem)).toBeInTheDocument();
@@ -80,7 +91,7 @@ describe("DocumentUpload", () => {
   });
 
   it("stops at 50 files", async () => {
-    renderSignedIn(<DocumentUpload savedCount={50} upload={vi.fn()} />);
+    renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={50} upload={vi.fn()} />);
     expect(screen.getByText("Já são 50 arquivos aqui. Remova algum antes de enviar outro.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Escolher arquivo" })).toHaveAttribute("aria-disabled", "true");
   });

@@ -10,7 +10,7 @@ import { ActivitySheet } from "@/features/customers/shared/components/activity-s
 import { AddressFields } from "@/features/customers/shared/components/address-fields";
 import { ContactSearch, type FoundContact } from "@/features/customers/shared/components/contact-search";
 import { toInstant } from "@/features/customers/shared/components/dates";
-import { DocumentUpload } from "@/features/customers/shared/components/document-upload";
+import { DocumentUpload, documentKindLabels } from "@/features/customers/shared/components/document-upload";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import {
   FollowUpProvider,
@@ -256,6 +256,7 @@ function Identity() {
 function Upload() {
   return (
     <DocumentUpload
+        kinds={documentKindLabels}
       savedCount={0}
       upload={(_document, { onProgress, signal }) => {
         onProgress(0.4);

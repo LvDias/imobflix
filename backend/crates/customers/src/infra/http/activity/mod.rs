@@ -138,9 +138,10 @@ async fn list_deal_timeline(
     operation_id = "registerActivity",
     request_body = RegisterActivityBody,
     responses(
-        (status = 201, description = "Registered, with the caller as author", body = ActivityResponse),
+        (status = 201, description = "Registered, now or by an earlier request with the same action_id, with the caller as author", body = ActivityResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "The record of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees", body = ErrorBody),
         (status = 409, description = "refused: everybody in the deal was anonymized", body = ErrorBody),
         (status = 422, description = "Invalid contact_id, deal_id, kind, occurred_at, text or amount_cents", body = ErrorBody),
     )

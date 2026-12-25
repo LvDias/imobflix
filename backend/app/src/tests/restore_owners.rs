@@ -1,8 +1,9 @@
 use sqlx::Row;
 
 use super::deal_properties::{buyer, close, deal};
-use super::property_owners::{contact, property, set_owners};
-use super::restore::{BACKUP, KEEP, run};
+use super::property_authorizations::give;
+use super::property_owners::{anonymize, contact, property, set_owners};
+use super::restore::{BACKUP, KEEP, erase_authorization, run};
 use super::uploads::{JPG, upload};
 use super::*;
 
@@ -94,7 +95,7 @@ async fn a_plain_restore_hides_the_property_of_who_was_anonymized_until_it_is_em
 
     let (pool, restored) = copy(pool).await;
     let anonymization = format!("/api/contacts/{rui}/anonymize");
-    let name = json!({ "name": "Rui Inventado" });
+    let name = json!({ "name": "Rui Inventado", "erased_property_ids": [id] });
     let current = router(pool.clone());
     let session = ana.sign_in(&current).await;
     let done = call(&current, &session, "POST", &anonymization, name.clone()).await;
@@ -133,10 +134,18 @@ async fn undoing_a_merge_gives_the_property_back_to_who_owned_it(pool: PgPool) {
     let session = ana.sign_in(&old).await;
     let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
     let mut people = Vec::new();
-    for name in ["Rui", "Rui Repetido", "Lia", "Lia do Meio", "Bia"] {
+    for name in [
+        "Rui",
+        "Rui Repetido",
+        "Lia",
+        "Lia do Meio",
+        "Bia",
+        "Caio",
+        "Caio Repetido",
+    ] {
         people.push(contact(&old, &session, person(name)).await);
     }
-    let [rui, twin, lia, middle, bia] = people.try_into().unwrap();
+    let [rui, twin, lia, middle, bia, caio, caio_twin] = people.try_into().unwrap();
     let mut properties = Vec::new();
     for owners in [
         vec![twin.as_str()],
@@ -145,20 +154,37 @@ async fn undoing_a_merge_gives_the_property_back_to_who_owned_it(pool: PgPool) {
         vec![&bia],
         vec![&bia],
         vec![],
+        vec![],
     ] {
         let id = property(&old, &session, flat("Rua Reservada")).await;
         let set = set_owners(&old, &session, &id, (1, &owners)).await;
         assert_eq!(set.0, 200, "{}", set.1);
         properties.push(id);
     }
-    let [of_twin, of_both, of_lia, sold, freed, never_owned] = properties.try_into().unwrap();
+    let [of_twin, of_both, of_lia, sold, freed, never_owned, of_caio] =
+        properties.try_into().unwrap();
+
+    let by_lia = give(&old, &session, &of_lia, &[&lia]).await;
+    let by_lia = by_lia["id"].as_str().unwrap();
 
     let (pool, restored) = copy(pool).await;
     let current = router(pool.clone());
     let session = ana.sign_in(&current).await;
     // Neither the record that stays with Lia's nor the new owner is in the backup.
     let newer = contact(&current, &session, person("Lia Nova")).await;
-    for (kept, removed) in [(&rui, &twin), (&middle, &lia), (&newer, &middle)] {
+    // Caio owns and authorizes after the backup, and is then merged into a record that is not in it.
+    let set = set_owners(&current, &session, &of_caio, (1, &[&caio])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    let given = give(&current, &session, &of_caio, &[&caio]).await;
+    let given = given["id"].as_str().unwrap();
+    let caio_new = contact(&current, &session, person("Caio Novo")).await;
+    for (kept, removed) in [
+        (&rui, &twin),
+        (&middle, &lia),
+        (&newer, &middle),
+        (&caio_new, &caio),
+        (&caio_new, &caio_twin),
+    ] {
         let (_, kept_now) = get_as(&current, &session, &format!("/api/contacts/{kept}")).await;
         let (_, removed_now) =
             get_as(&current, &session, &format!("/api/contacts/{removed}")).await;
@@ -178,15 +204,27 @@ async fn undoing_a_merge_gives_the_property_back_to_who_owned_it(pool: PgPool) {
 
     let keep = KEEP.replace("imobflix_before", &name_of(&pool).await);
     let lists = run(&restored, &keep).await;
-    let ownerless: Vec<Uuid> = lists
+    let to_check: Vec<(String, String)> = lists
         .iter()
-        .filter(|row| {
-            row.try_get::<String, _>("lost")
-                .is_ok_and(|lost| lost == "property left without an owner")
+        .filter_map(|row| {
+            Some((
+                row.try_get("lost").ok()?,
+                row.get::<Uuid, _>("id").to_string(),
+            ))
         })
-        .map(|row| row.get("id"))
+        .filter(|(lost, _): &(String, String)| {
+            lost.starts_with("property") || lost.starts_with("authorization")
+        })
         .collect();
-    assert_eq!(ownerless, [sold.parse::<Uuid>().unwrap()]);
+    let line = |lost: &str, id: &str| (lost.to_string(), id.to_string());
+    assert_eq!(
+        to_check,
+        [
+            line("property left without an owner", &sold),
+            line("property to check who owns it", &of_caio),
+            line("authorization to check who gave it", given),
+        ]
+    );
 
     let back = router(restored.clone());
     let session = ana.sign_in(&back).await;
@@ -197,6 +235,8 @@ async fn undoing_a_merge_gives_the_property_back_to_who_owned_it(pool: PgPool) {
         (&sold, vec![]),
         (&freed, vec![]),
         (&never_owned, vec![]),
+        // Nothing says which of the two it was, so it is of both.
+        (&of_caio, vec![&caio, &caio_twin]),
     ] {
         let uri = format!("/api/properties/{id}/owners");
         let (_, owners) = get_as(&back, &session, &uri).await;
@@ -207,9 +247,29 @@ async fn undoing_a_merge_gives_the_property_back_to_who_owned_it(pool: PgPool) {
             .collect();
         assert_eq!(owners, expected);
     }
-    let name = json!({ "name": "Rui Repetido" });
-    let uri = format!("/api/contacts/{twin}/anonymize");
-    assert_eq!(call(&back, &session, "POST", &uri, name).await.0, 204);
+    run(&restored, &erase_authorization(given)).await;
+    // Lia gave hers before the backup, which says that it was not the other one merged with her.
+    for (property_id, id, expected) in [
+        (&of_caio, given, vec![&caio, &caio_twin]),
+        (&of_lia, by_lia, vec![&lia]),
+    ] {
+        let uri = format!("/api/properties/{property_id}/authorizations");
+        let (_, left) = get_as(&back, &session, &uri).await;
+        assert_eq!(left["data"][0]["id"], id);
+        let signers = left["data"][0]["signers"].as_array().unwrap().iter();
+        let mut signers: Vec<_> = signers
+            .map(|one| one["contact_id"].as_str().unwrap())
+            .collect();
+        signers.sort_unstable();
+        assert_eq!(signers, expected);
+    }
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.authorization_events")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(events, 2);
+    let done = anonymize(&back, &session, &twin, "Rui Repetido").await;
+    assert_eq!(done, 204);
     assert_eq!(stored(&restored, &of_twin).await, (None, None, true));
     assert!(!stored(&restored, &of_both).await.2);
     drop_copy(&pool, restored).await;

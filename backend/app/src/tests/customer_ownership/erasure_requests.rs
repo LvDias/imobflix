@@ -1,8 +1,10 @@
+use shared_kernel::Storage;
+
 use super::*;
 
 const PDF: &[u8] = b"%PDF-1.7 pedido inventado";
 
-async fn send_bytes(
+pub(in crate::tests) async fn send_bytes(
     router: &Router,
     session: &str,
     uri: &str,
@@ -61,12 +63,18 @@ async fn send_form(
 }
 
 pub(super) async fn days_later(pool: &PgPool, days: i64) {
+    let storage = Arc::new(InMemoryStorage::default());
+    days_later_with(pool, storage, days).await;
+}
+
+async fn days_later_with(pool: &PgPool, storage: Arc<dyn Storage>, days: i64) {
     let auth = auth_context(
         pool.clone(),
         Arc::new(InMemoryEmailGateway::default()),
         Arc::new(InMemoryWhatsAppGateway::default()),
     );
-    let context = customers_context(pool, &auth);
+    let mut context = customers_context(pool, &auth);
+    context.storage = storage;
     let now = clock::now() + time::Duration::days(days);
     customers::erasures(&context).handle(now).await.unwrap();
 }
@@ -575,6 +583,81 @@ async fn the_routine_that_applies_a_request_empties_the_property_nobody_else_own
     .await
     .unwrap();
     assert_eq!(history, [(alone, "off_market".into(), None)]);
+    app.close().await;
+}
+
+/// Nobody is there to answer a 409, so it goes to the end with what is true on the day.
+#[sqlx::test(migrations = false)]
+async fn the_routine_erases_the_property_and_the_authorization_with_their_files(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&router).await, bia.sign_in(&router).await];
+    let contact = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let id = property_of(&pool, workspace_id, &[contact]).await;
+    // An agency has no routes of properties yet.
+    let file = Uuid::now_v7();
+    let keys = [
+        format!("property-photos/{file}/original"),
+        format!("property-documents/{file}.pdf"),
+        format!("property-authorizations/{file}.pdf"),
+    ];
+    sqlx::query(
+        "WITH photo AS (INSERT INTO properties.photos (id, workspace_id, property_id, file_id, \
+         action_id, sent_by_member_id, batch_id, batch_place, position, status, content_type, \
+         sha256, size_bytes, versions_bytes, version_widths, version_heights, attempts, \
+         next_attempt_at, created_at, updated_at) VALUES ($3, $1, $2, $3, $3, $3, $3, 1, 1, \
+         'preparing', 'image/jpeg', decode(repeat('ab', 32), 'hex'), 1, 0, '{}', '{}', 0, now(), \
+         now(), now())), \
+         document AS (INSERT INTO properties.documents VALUES ($3, $1, $2, 'floor_plan', 'a.pdf', \
+         $4, 'application/pdf', 1, $3, now())), \
+         given AS (INSERT INTO properties.authorizations (id, workspace_id, property_id, \
+         action_id, purpose, given_to, is_exclusive, starts_on, file_name, storage_key, \
+         content_type, size_bytes, sent_at, registered_by_member_id, created_at) VALUES ($3, $1, \
+         $2, $3, 'sale', 'Corretora Inventada', false, '2026-01-01', 'a.pdf', $5, \
+         'application/pdf', 1, now(), $3, now())) \
+         INSERT INTO properties.authorization_signers VALUES ($1, $3, $6)",
+    )
+    .bind(workspace_id)
+    .bind(id)
+    .bind(file)
+    .bind(&keys[1])
+    .bind(&keys[2])
+    .bind(contact)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let storage: Arc<dyn Storage> = Arc::new(InMemoryStorage::default());
+    for key in &keys {
+        let put = storage.put(workspace_id, key, PDF.to_vec(), "application/pdf");
+        put.await.unwrap();
+    }
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let (status, answer) = ask_to_erase(&router, &of_ana, contact, &fields).await;
+    assert_eq!(status, 201, "{answer}");
+    days_later_with(&app, storage.clone(), 6).await;
+
+    let left: (Option<String>, bool, i64) = sqlx::query_as(
+        "SELECT street, anonymized_at IS NOT NULL, (SELECT count(*) FROM properties.photos) \
+         + (SELECT count(*) FROM properties.documents) \
+         + (SELECT count(*) FROM properties.authorizations) \
+         FROM properties.properties WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, (None, true, 0));
+    for key in &keys {
+        assert_eq!(
+            storage.read(workspace_id, key).await.unwrap(),
+            None,
+            "{key}"
+        );
+    }
     app.close().await;
 }
 

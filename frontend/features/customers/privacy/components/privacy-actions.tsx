@@ -11,6 +11,7 @@ import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { AnonymizeSheet } from "./anonymize-sheet";
 import { ExportSheet } from "./export-sheet";
 import { MergeSheet } from "./merge-sheet";
+import { WhatHappensToProperties } from "./what-happens-to-properties";
 import { WhatIsErased } from "./what-is-erased";
 
 const buttonClass = "h-11 md:h-9";
@@ -100,7 +101,12 @@ export const PrivacyActions: PrivacyActionsType = ({ contact, mergeWith, onMerge
       )}
       {canManage && contact.origin && (
         <AskErasureSheet contact={contact} brokerId={brokerId ?? undefined} control={asking}>
-          {(id, deals) => <WhatIsErased id={id} deals={deals} />}
+          {(id, preview) => (
+            <>
+              <WhatIsErased id={id} deals={preview.deals_with_other_people} />
+              <WhatHappensToProperties id={`${id}-properties`} preview={preview} />
+            </>
+          )}
         </AskErasureSheet>
       )}
     </div>

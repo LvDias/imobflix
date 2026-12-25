@@ -1,0 +1,508 @@
+use super::by_the_broker::{SENT, arrived, arrived_from, erasure, yes};
+use super::*;
+use crate::tests::property_authorizations::give;
+use crate::tests::property_owners::{contact, property, set_owners};
+
+const CLOSING: &str = "INSERT INTO customers.closing_owners (workspace_id, deal_id, closing_id, contact_id, recorded_at) \
+     SELECT workspace_id, $1, gen_random_uuid(), id, now() FROM customers.contacts WHERE id = $2";
+
+impl Asked {
+    /// The routes and the routines delete from the same storage.
+    async fn with_a_property(pool: PgPool) -> Self {
+        let mut asked = Self::begin(pool, 1).await;
+        let auth = auth_context(asked.app.clone(), asked.emails.clone(), Arc::default());
+        let router = http::router(
+            asked.app.clone(),
+            auth,
+            asked.context.clone(),
+            assistant_on(),
+            roomy(),
+            UploadLimits::default(),
+            BodyLimits::default(),
+        );
+        asked.router = showing_the_active_account(router);
+        asked.owns_a_property().await;
+        asked
+    }
+
+    /// Who went with Bia, in the agency.
+    async fn who_left(&self) -> Uuid {
+        let left = "SELECT contact_id::text FROM customers.departure_contacts";
+        text(&self.pool, left).await.parse().unwrap()
+    }
+
+    /// Who left owns alone a property of the agency, and gave a signed authorization to advertise it. An
+    /// agency has no page of properties yet, so it is registered in another account and moved.
+    async fn owns_a_property(&self) {
+        let phone = "+5562900000004";
+        let dora = Person::insert(&self.pool, "dora@example.com", phone, CPFS[1], "owner").await;
+        let of_dora = dora.sign_in(&self.router).await;
+        let owner = json!({ "name": "Rui Inventado", "whatsapp": "62900000008" });
+        let owner = contact(&self.router, &of_dora, owner).await;
+        let flat = property(&self.router, &of_dora, json!({})).await;
+        let set = set_owners(&self.router, &of_dora, &flat, (1, &[&owner])).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+        give(&self.router, &of_dora, &flat, &[&owner]).await;
+        let mut tx = self.pool.begin().await.unwrap();
+        for sql in [
+            "SET LOCAL session_replication_role = replica",
+            "UPDATE properties.properties SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
+            "UPDATE properties.authorizations SET workspace_id = l.workspace_id FROM customers.departure_contacts l",
+            "UPDATE properties.owners SET workspace_id = l.workspace_id, contact_id = l.contact_id \
+             FROM customers.departure_contacts l",
+            "UPDATE properties.authorization_signers SET workspace_id = l.workspace_id, contact_id = l.contact_id \
+             FROM customers.departure_contacts l",
+        ] {
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let file = "SELECT workspace_id || ' ' || storage_key FROM properties.authorizations";
+        let file = text(&self.pool, file).await;
+        let (agency, key) = file.split_once(' ').unwrap();
+        let bytes = b"assinada".to_vec();
+        let storage = &self.context.storage;
+        let kept = storage.put(agency.parse().unwrap(), key, bytes, "application/pdf");
+        kept.await.unwrap();
+    }
+
+    async fn property(&self) -> String {
+        let rows = "SELECT format('emptied %s, authorizations %s', bool_and(anonymized_at IS NOT NULL)::text, \
+                    (SELECT count(*) FROM properties.authorizations)) FROM properties.properties";
+        let agency = "SELECT workspace_id::text FROM customers.departures LIMIT 1";
+        let agency = text(&self.pool, agency).await.parse().unwrap();
+        let files = self.context.storage.list(agency, "property-authorizations");
+        let files = files.await.unwrap().len();
+        format!("{}, files {files}", text(&self.pool, rows).await)
+    }
+
+    /// In a deal between other people.
+    async fn sold_a_property(&self, session: &str, brought: Option<&str>, owner: Uuid) {
+        let buyer = register(&self.router, session, "Compradora Inventada", brought).await;
+        let deal = closing_questions::sale_of(&self.router, session, buyer).await;
+        let sold = sqlx::query(CLOSING).bind(deal).bind(owner);
+        assert_eq!(sold.execute(&self.pool).await.unwrap().rows_affected(), 1);
+    }
+
+    async fn sold_it_6_years_ago(&self) {
+        self.run("UPDATE customers.closing_owners SET recorded_at = now() - interval '6 years'")
+            .await;
+    }
+
+    async fn is_asked_by_the_broker(&self) {
+        let contact = self.who_left().await.to_string();
+        let sent = self.passes_on(&self.people[1], &contact, erasure()).await;
+        assert_eq!(sent, SENT);
+    }
+
+    /// The answer of what was passed on, what is kept of it, and whether anybody signed the answer.
+    async fn kept_of_the_request(&self) -> String {
+        let kept = "SELECT concat_ws(' ', coalesce(answer, 'open'), \
+                    CASE WHEN customer_name IS NOT NULL THEN 'name' END, refuse_reason, \
+                    CASE WHEN answered_by_user_id IS NOT NULL THEN 'signed' END) \
+                    FROM customers.broker_requests WHERE kind = 'erasure'";
+        text(&self.pool, kept).await
+    }
+
+    async fn passes_the_request_on(&self) {
+        let contact = self.who_left().await.to_string();
+        self.is_agreed(&contact).await;
+    }
+}
+
+/// Whose request goes on after the term: the agency records it then, or agrees to what the broker had passed on.
+#[derive(Clone, Copy)]
+enum Asks {
+    Agency,
+    Broker,
+}
+
+impl Asks {
+    async fn waits_for_the_term(self, pool: PgPool) -> Asked {
+        let asked = Asked::with_a_property(pool).await;
+        asked.copy().await;
+        if let Self::Broker = self {
+            asked.is_asked_by_the_broker().await;
+        }
+        asked.originals(31).await;
+        assert_eq!(asked.copies().await, "agency false, waits 1");
+        assert_eq!(asked.property().await, WHOLE);
+        asked.run("DELETE FROM kernel.outbox").await;
+        asked
+    }
+
+    async fn asks(self, asked: &Asked) {
+        match self {
+            Self::Agency => asked.ask_to_erase(CPFS[0]).await,
+            Self::Broker => assert_eq!(asked.decides(yes()).await, SENT),
+        }
+        self.tries_again(asked).await;
+    }
+
+    async fn tries_again(self, asked: &Asked) {
+        match self {
+            Self::Agency => asked.settle(0).await,
+            Self::Broker => asked.broker_requests(0).await,
+        }
+    }
+}
+
+/// How many properties and authorizations went, and in whose name.
+async fn audited(asked: &Asked) -> String {
+    let events = "SELECT string_agg(format('%s %s %s', \
+                  jsonb_array_length(payload #> '{changes,property_ids}'), \
+                  jsonb_array_length(payload #> '{changes,authorization_ids}'), u.email), ', ') \
+                  FROM kernel.outbox JOIN auth.users u ON u.id::text = payload ->> 'actor_id' \
+                  WHERE payload #> '{changes,anonymized}' IS NOT NULL";
+    text(&asked.pool, events).await
+}
+
+const WHOLE: &str = "emptied false, authorizations 1, files 1";
+const EMPTIED: &str = "emptied true, authorizations 0, files 0";
+
+#[sqlx::test(migrations = false)]
+async fn the_term_leaves_the_property_and_the_authorization_with_the_agency(pool: PgPool) {
+    let asked = Asked::with_a_property(pool).await;
+    asked.copy().await;
+    asked.originals(31).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.property().await, WHOLE);
+}
+
+/// Once with the package already checked, when the answer itself erases, and once by the routine.
+async fn is_emptied_by_the_broker(asked: Asked, is_copied: bool) {
+    if is_copied {
+        asked.copy().await;
+    }
+    asked.passes_the_request_on().await;
+    if !is_copied {
+        assert_eq!(asked.property().await, WHOLE);
+        asked.copy().await;
+        asked.broker_requests(0).await;
+    }
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_yes_to_a_request_passed_on_empties_the_property(pool: PgPool) {
+    is_emptied_by_the_broker(Asked::with_a_property(pool).await, true).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_passed_on_that_waited_for_the_copy_empties_the_property(pool: PgPool) {
+    is_emptied_by_the_broker(Asked::with_a_property(pool).await, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_recorded_by_the_agency_empties_the_property(pool: PgPool) {
+    let asked = Asked::with_a_property(pool).await;
+    asked.ask_to_erase(CPFS[0]).await;
+    assert_eq!(asked.property().await, WHOLE);
+    asked.copy().await;
+    asked.settle(0).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_term_waits_5_years_for_who_owned_a_property_that_was_sold(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked
+        .sold_a_property(&asked.of_ana, Some("me"), asked.who_left().await)
+        .await;
+    asked.copy().await;
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    asked.sold_it_6_years_ago().await;
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_waits_5_years_for_who_owned_a_property_that_was_sold(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    asked
+        .sold_a_property(&asked.of_ana, Some("me"), asked.who_left().await)
+        .await;
+    asked.copy().await;
+    asked.passes_the_request_on().await;
+    asked.broker_requests(0).await;
+    assert_eq!(asked.copies().await, "agency true, waits 1");
+    asked.sold_it_6_years_ago().await;
+    asked.broker_requests(0).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_preview_offers_to_tell_the_agency_only_when_the_owner_may_be_erased_here(
+    pool: PgPool,
+) {
+    let asked = Asked::begin(pool, 1).await;
+    let (of_bia, contact) = arrived(&asked).await;
+    asked.sold_a_property(&of_bia, None, contact).await;
+    assert_eq!(arrived_from(&asked, &of_bia, contact).await, json!([]));
+    let uri = format!("/api/contacts/{contact}/anonymize");
+    let name = json!({ "name": "Cliente Inventada" });
+    let (status, refused) = call(&asked.router, &of_bia, "POST", &uri, name).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("retention_period"))
+    );
+    asked.sold_it_6_years_ago().await;
+    assert_ne!(arrived_from(&asked, &of_bia, contact).await, json!([]));
+}
+
+async fn is_emptied_after_the_term(pool: PgPool, who: Asks) {
+    let asked = who.waits_for_the_term(pool).await;
+    who.asks(&asked).await;
+    assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(audited(&asked).await, "1 1 ana@example.com");
+    who.tries_again(&asked).await;
+    assert_eq!(audited(&asked).await, "1 1 ana@example.com");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_of_the_agency_after_the_term_empties_the_property(pool: PgPool) {
+    is_emptied_after_the_term(pool, Asks::Agency).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_passed_on_and_settled_after_the_term_empties_the_property(pool: PgPool) {
+    is_emptied_after_the_term(pool, Asks::Broker).await;
+}
+
+async fn waits_5_years_after_the_term(pool: PgPool, who: Asks) {
+    let asked = who.waits_for_the_term(pool).await;
+    let owner = asked.who_left().await;
+    asked
+        .sold_a_property(&asked.of_ana, Some("me"), owner)
+        .await;
+    let mut tx = asked.pool.begin().await.unwrap();
+    for sql in [
+        "SET LOCAL session_replication_role = replica",
+        "INSERT INTO customers.departure_files (workspace_id, departure_id, contact_id, document_id) \
+         SELECT workspace_id, departure_id, contact_id, gen_random_uuid() FROM customers.departure_contacts",
+    ] {
+        sqlx::query(sql).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    who.asks(&asked).await;
+    let listed = "SELECT count(*)::text FROM customers.departure_files";
+    assert_eq!(text(&asked.pool, listed).await, "0", "what never waits");
+    assert_eq!(asked.property().await, WHOLE);
+    assert_eq!(audited(&asked).await, "");
+    asked.sold_it_6_years_ago().await;
+    who.tries_again(&asked).await;
+    assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(audited(&asked).await, "1 1 ana@example.com");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_of_the_agency_after_the_term_waits_5_years_after_a_sale(pool: PgPool) {
+    waits_5_years_after_the_term(pool, Asks::Agency).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_passed_on_and_settled_after_the_term_waits_5_years_after_a_sale(pool: PgPool) {
+    waits_5_years_after_the_term(pool, Asks::Broker).await;
+}
+
+async fn leaves_only_the_other_owner_after_the_term(pool: PgPool, who: Asks) {
+    let asked = who.waits_for_the_term(pool).await;
+    let other = register(&asked.router, &asked.of_ana, "Outra Dona", Some("me")).await;
+    sqlx::query(
+        "INSERT INTO properties.owners SELECT workspace_id, property_id, $1, linked_by_member_id, linked_at \
+         FROM properties.owners",
+    )
+    .bind(other)
+    .execute(&asked.pool)
+    .await
+    .unwrap();
+    who.asks(&asked).await;
+    let owners = text(
+        &asked.pool,
+        "SELECT string_agg(contact_id::text, ' ') FROM properties.owners",
+    );
+    assert_eq!(owners.await, other.to_string());
+    let left = asked.property().await;
+    assert_eq!(left, "emptied false, authorizations 0, files 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_of_the_agency_after_the_term_leaves_the_property_of_another_owner(pool: PgPool) {
+    leaves_only_the_other_owner_after_the_term(pool, Asks::Agency).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_passed_on_and_settled_after_the_term_leaves_the_property_of_another_owner(
+    pool: PgPool,
+) {
+    leaves_only_the_other_owner_after_the_term(pool, Asks::Broker).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deal_that_closed_without_them_keeps_nothing_after_the_term(pool: PgPool) {
+    let asked = Asks::Agency.waits_for_the_term(pool).await;
+    let buyer = register(&asked.router, &asked.of_ana, "Compradora", Some("me")).await;
+    let deal = closing_questions::sale_of(&asked.router, &asked.of_ana, buyer).await;
+    sqlx::query(
+        "INSERT INTO customers.activities (id, workspace_id, deal_id, contact_id, kind, amount_cents, occurred_at, \
+         created_at, updated_at) SELECT gen_random_uuid(), l.workspace_id, $1, past.contact_id, past.kind, \
+         past.amount, now() - past.ago, now(), now() FROM customers.departure_contacts l, \
+         LATERAL (VALUES ('party_removed', l.contact_id, NULL, interval '2 days'), \
+         ('deal_closed', NULL, 1, interval '1 day')) past (kind, contact_id, amount, ago)",
+    )
+    .bind(deal)
+    .execute(&asked.pool)
+    .await
+    .unwrap();
+    Asks::Agency.asks(&asked).await;
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+/// Bia passed it on, nobody answered, and the term erased the copy of the agency.
+async fn unanswered_after_the_term(pool: PgPool) -> Asked {
+    Asks::Broker.waits_for_the_term(pool).await
+}
+
+#[sqlx::test(migrations = false)]
+async fn what_was_passed_on_stays_open_while_the_person_is_in_a_property(pool: PgPool) {
+    let asked = Asked::with_a_property(pool).await;
+    asked.copy().await;
+    let bia = &asked.people[1];
+    let contact = asked.who_left().await.to_string();
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    assert_eq!(asked.passes_on(bia, &contact, correction).await, SENT);
+    asked.is_asked_by_the_broker().await;
+    assert_eq!(asked.passed_on().await[0]["is_copy_erased"], false);
+    asked.originals(31).await;
+
+    let open = asked.passed_on().await;
+    assert_eq!(open.len(), 1, "a correction ends with the copy: {open:?}");
+    let seen = ["kind", "place", "customer_name", "is_copy_erased"].map(|key| open[0][key].clone());
+    assert_eq!(
+        seen,
+        [
+            json!("erasure"),
+            json!("left"),
+            json!("Cliente I."),
+            json!(true)
+        ]
+    );
+    let told = "SELECT count(*)::text FROM customers.owner_notices WHERE kind = 'customer_request' \
+                AND actor_member_id IS NULL";
+    assert_eq!(text(&asked.pool, told).await, "0");
+    asked.broker_requests(5).await;
+    assert_eq!(text(&asked.pool, told).await, "1", "still reminded");
+    assert_eq!(asked.kept_of_the_request().await, "open name");
+    let to_email = "SELECT count(*)::text FROM customers.owner_notices WHERE kind = 'customer_request' \
+                    AND actor_member_id IS NULL AND seen_at IS NULL AND emailed_on IS NULL";
+    assert_eq!(text(&asked.pool, to_email).await, "1", "and by e-mail");
+
+    let stale = json!({ "answer": "done", "current_password": PASSWORD, "saw_held": true });
+    assert_eq!(asked.decides(stale).await.0, 409);
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(asked.kept_of_the_request().await, "done signed");
+}
+
+async fn stays_open_with_only(pool: PgPool, changes: &[&'static str]) {
+    let asked = Asked::with_a_property(pool).await;
+    asked.copy().await;
+    asked.is_asked_by_the_broker().await;
+    for sql in changes {
+        asked.run(sql).await;
+    }
+    asked.originals(31).await;
+    asked.broker_requests(0).await;
+    assert_eq!(asked.copies().await, "agency false, waits 1");
+    assert_eq!(asked.kept_of_the_request().await, "open name");
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_authorization_alone_keeps_the_request_open(pool: PgPool) {
+    stays_open_with_only(pool, &["DELETE FROM properties.owners"]).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_removed_property_alone_keeps_the_request_open(pool: PgPool) {
+    let changes = [
+        "DELETE FROM properties.authorization_signers",
+        "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = registered_by_member_id",
+    ];
+    stays_open_with_only(pool, &changes).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_yes_after_the_document_stops_finding_them_still_erases(pool: PgPool) {
+    let asked = unanswered_after_the_term(pool).await;
+    asked.settle(91).await;
+    let hash = "SELECT count(document_hash)::text FROM customers.departure_contacts";
+    assert_eq!(text(&asked.pool, hash).await, "0");
+    asked.broker_requests(91).await;
+    assert_eq!(asked.decides(yes()).await, SENT);
+    assert_eq!(asked.property().await, EMPTIED);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_no_after_the_term_changes_nothing_and_its_reason_goes_after_90_days(pool: PgPool) {
+    let asked = unanswered_after_the_term(pool).await;
+    let no = json!({ "answer": "refused", "reason": "Pessoa errada" });
+    assert_eq!(asked.decides(no).await, SENT);
+    asked.broker_requests(89).await;
+    let refused = "refused Pessoa errada signed";
+    assert_eq!(asked.kept_of_the_request().await, refused);
+    asked.broker_requests(91).await;
+    assert_eq!(asked.kept_of_the_request().await, "refused signed");
+    assert_eq!(asked.property().await, WHOLE);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_by_the_document_erases_the_reason_of_a_no_at_once(pool: PgPool) {
+    let asked = unanswered_after_the_term(pool).await;
+    let no = json!({ "answer": "refused", "reason": "Pessoa errada" });
+    assert_eq!(asked.decides(no).await, SENT);
+    asked.ask_to_erase(CPFS[0]).await;
+    assert_eq!(asked.kept_of_the_request().await, "refused signed");
+}
+
+/// And who left reads the same all along.
+#[sqlx::test(migrations = false)]
+async fn taken_out_by_hand_the_request_ends_and_who_left_never_knows(pool: PgPool) {
+    let asked = unanswered_after_the_term(pool).await;
+    let bia = &asked.people[1];
+    let contact = asked.who_left().await.to_string();
+    let read = async || {
+        (
+            asked.page_of(bia).await,
+            asked.looks_for(bia, CPFS[0]).await,
+            asked.passes_on(bia, &contact, erasure()).await,
+        )
+    };
+    let open = read().await;
+    assert_eq!(open.1, (200, json!({ "data": [] })));
+    assert_eq!(open.2.0, 404);
+    asked.broker_requests(0).await;
+    assert_eq!(asked.kept_of_the_request().await, "open name");
+
+    asked.run("DELETE FROM properties.owners").await;
+    asked.broker_requests(0).await;
+    assert_eq!(asked.kept_of_the_request().await, "open name");
+    asked
+        .run("DELETE FROM properties.authorization_signers")
+        .await;
+    asked.broker_requests(0).await;
+    assert_eq!(asked.kept_of_the_request().await, "expired");
+    assert_eq!(asked.passed_on().await.len(), 0);
+    assert_eq!(read().await, open);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_request_by_the_document_ends_what_was_passed_on(pool: PgPool) {
+    let asked = unanswered_after_the_term(pool).await;
+    asked.ask_to_erase(CPFS[0]).await;
+    assert_eq!(asked.kept_of_the_request().await, "done");
+    asked.settle(0).await;
+    assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(audited(&asked).await, "1 1 ana@example.com");
+}
