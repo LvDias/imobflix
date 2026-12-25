@@ -1,5 +1,5 @@
 import type { APIResponse } from "@playwright/test";
-import { bucketUrl } from "./stack";
+import { bucketUrl, webUrl } from "./stack";
 import { call, expect, signUpOwner, test } from "./test";
 
 function expectCommonHeaders(response: APIResponse) {
@@ -42,6 +42,18 @@ test("pages have a CSP with a nonce per request, and scripts carry it", async ({
     for (const script of scripts) expect(script, path).toContain(`nonce="${nonce}"`);
   }
   expect(nonces.size).toBe(7);
+});
+
+test("a link pasted in a chat has a picture at the address of the site, and no page is for the search engines", async ({ request }) => {
+  for (const path of ["/", "/entrar", "/termos"]) {
+    const answer = await request.get(path, { headers: { "User-Agent": "WhatsApp/2.23.20.0" } });
+    expect(answer.headers()["x-robots-tag"], path).toBe("noindex");
+    const head = (await answer.text()).split("</head>")[0];
+    expect(head, path).toContain('<meta property="og:title" content="Imobflix"');
+    const image = /<meta property="og:image" content="([^"]+)"/.exec(head)?.[1] ?? "";
+    expect(image.startsWith(`${webUrl}/opengraph-image`), `${path}: ${image}`).toBe(true);
+    expect((await request.get(image)).status(), path).toBe(200);
+  }
 });
 
 test("API answers are locked down and never cached", async ({ request }) => {
