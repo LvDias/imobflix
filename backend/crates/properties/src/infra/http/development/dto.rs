@@ -6,15 +6,17 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    DevelopmentEvent, DevelopmentFilter, DevelopmentSort, RemovedDevelopment, SameName,
-    StoredDevelopment,
+    DevelopmentEvent, DevelopmentFilter, DevelopmentSort, PriceListNotice, RemovedDevelopment,
+    SameName, StoredDevelopment,
 };
 use crate::application::usecases::development::DevelopmentDetails;
 use crate::application::usecases::development::changes::DevelopmentChanges;
 use crate::application::usecases::development::register::RegisterDevelopmentRequest;
 use crate::application::usecases::development::rename_developer::RenameDeveloperRequest;
 use crate::application::usecases::development::update::UpdateDevelopmentRequest;
-use crate::enterprise::entities::{AreaRange, Developer, DevelopmentData, Overview, PriceList};
+use crate::enterprise::entities::{
+    AreaRange, Developer, DevelopmentData, Overview, PriceList, PriceListState,
+};
 use crate::enterprise::value_objects::DevelopmentEventKind;
 use crate::infra::http::floor_plan::dto::FloorPlanDto;
 use crate::infra::http::options::{
@@ -533,8 +535,6 @@ impl RemovedDevelopmentListResponse {
     }
 }
 
-// shortcut: only the contract, the slice of the price lists takes this out
-#[allow(dead_code)]
 #[derive(Serialize, ToSchema)]
 struct PriceListNoticeDto {
     development_id: Uuid,
@@ -544,12 +544,29 @@ struct PriceListNoticeDto {
     state: PriceListStateDto,
 }
 
-// shortcut: only the contract, the slice of the price lists takes this out
-#[allow(dead_code)]
 #[derive(Serialize, ToSchema)]
 pub struct PriceListNoticeListResponse {
     data: Vec<PriceListNoticeDto>,
     meta: PageMeta,
+}
+
+impl PriceListNoticeListResponse {
+    pub fn new(notices: Vec<PriceListNotice>, today: Date, meta: PageMeta) -> Self {
+        let shown = |notice: PriceListNotice| PriceListNoticeDto {
+            development_id: notice.development_id,
+            development_name: notice.development_name,
+            // Only one that started and has no newer one is noticed.
+            state: match notice.ends_on < today {
+                true => PriceListState::Expired.into(),
+                false => PriceListState::InForce.into(),
+            },
+            ends_on: notice.ends_on.to_string(),
+        };
+        Self {
+            data: notices.into_iter().map(shown).collect(),
+            meta,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

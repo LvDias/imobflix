@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use super::property::{MANAGE, PropertyDesk, WRITE};
 use crate::application::repositories::traits::{
-    DevelopmentRepository, FloorPlanRepository, SameName, StoredDevelopment,
+    DevelopmentRepository, FloorPlanRepository, PriceListRepository, SameName, StoredDevelopment,
 };
 use crate::enterprise::entities::{Development, PricedPlan};
 
@@ -49,6 +49,7 @@ pub struct DevelopmentDesk {
     pub property_desk: PropertyDesk,
     pub development_repository: Arc<dyn DevelopmentRepository>,
     pub floor_plan_repository: Arc<dyn FloorPlanRepository>,
+    pub price_list_repository: Arc<dyn PriceListRepository>,
 }
 
 impl DevelopmentDesk {

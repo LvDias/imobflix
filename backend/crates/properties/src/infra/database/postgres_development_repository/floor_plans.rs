@@ -205,6 +205,7 @@ fn event(kind: DevelopmentEventKind, record: &FloorPlanRecord, member_id: Uuid) 
         development_id: record.development_id,
         sections: &[],
         floor_plan_id: Some(record.id),
+        price_list_id: None,
         member_id,
     }
 }

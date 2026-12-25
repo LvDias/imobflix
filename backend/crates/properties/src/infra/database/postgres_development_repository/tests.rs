@@ -8,6 +8,8 @@ use crate::enterprise::entities::{FloorPlan, FloorPlanData, Overview};
 use crate::enterprise::value_objects::Availability;
 use crate::test_support::{actor, migrated, tower, two_bedrooms};
 
+mod price_lists;
+
 const TODAY: Date = date!(2026 - 12 - 25);
 
 struct Scene {

@@ -8,12 +8,14 @@ use uuid::Uuid;
 use super::in_memory_property_repository::paged;
 use crate::application::repositories::traits::{
     DevelopmentChange, DevelopmentEvent, DevelopmentFilter, DevelopmentRepository, FloorPlanChange,
-    FloorPlanRepository, RemovedDevelopment, SameName, StatePlaces, StoredDevelopment,
+    FloorPlanRepository, ListedPrice, PriceListChange, PriceListNotice, PriceListRepository,
+    PriceListWrite, RemovedDevelopment, SameName, StatePlaces, StoredDevelopment, StoredPriceList,
 };
 use crate::enterprise::entities::{
-    Developer, Development, DevelopmentRecord, FloorPlan, PricedPlan,
+    Corrections, Developer, Development, DevelopmentRecord, FloorPlan, PlanPrice, PriceList,
+    PriceListContent, PriceListState, PricedPlan, current_and_next, first_day_taken,
 };
-use crate::enterprise::value_objects::DevelopmentEventKind;
+use crate::enterprise::value_objects::{Availability, DevelopmentEventKind};
 
 struct PlanRow {
     action_id: Uuid,
@@ -22,11 +24,19 @@ struct PlanRow {
     is_removed: bool,
 }
 
+struct ListRow {
+    action_id: Uuid,
+    list: PriceList,
+    prices: Vec<(Uuid, PlanPrice)>,
+    changes: Vec<PriceListChange>,
+}
+
 struct Row {
     action_id: Uuid,
     developer_id: Uuid,
     development: Development,
     plans: Vec<PlanRow>,
+    lists: Vec<ListRow>,
     removed: Option<(OffsetDateTime, Uuid)>,
     /// With the floor plan, whose name is read when it is shown.
     history: Vec<(DevelopmentEvent, Option<Uuid>)>,
@@ -66,6 +76,36 @@ impl Row {
         };
         self.history.push((event, None));
         &mut self.history.last_mut().unwrap().0
+    }
+
+    fn current_id(&self, today: Date) -> Option<Uuid> {
+        let lists = self.lists.iter().map(|row| row.list.clone());
+        current_and_next(lists, today).0.map(|list| list.id)
+    }
+
+    fn plan(&self, id: Uuid) -> Option<&PlanRow> {
+        let mut plans = self.plans.iter();
+        plans.find(|plan| plan.floor_plan.record().id == id)
+    }
+
+    fn check(&self, write: &PriceListWrite) -> Result<(), UseCaseError> {
+        match self.development.record().catalog_version == write.catalog_version {
+            true => Ok(()),
+            false => Err(UseCaseError::Conflict("price list".into())),
+        }
+    }
+
+    fn check_content(&self, id: Uuid, content: &PriceListContent) -> Result<(), UseCaseError> {
+        let is_known = |id: &Uuid| self.plan(*id).is_some_and(|plan| !plan.is_removed);
+        if !content.prices.iter().all(|(id, _)| is_known(id)) {
+            return Err(UseCaseError::validation("prices", "Não é daqui."));
+        }
+        let starts_on = content.days.starts_on;
+        let mut others = self.lists.iter().filter(|row| row.list.id != id);
+        match others.any(|row| row.list.starts_on == starts_on) {
+            true => Err(first_day_taken(starts_on)),
+            false => Ok(()),
+        }
     }
 
     fn change_catalog(&mut self) {
@@ -122,19 +162,30 @@ impl State {
         row.development.clone().by_developer(developer.name)
     }
 
-    fn stored(&self, row: &Row) -> StoredDevelopment {
+    fn stored(&self, row: &Row, today: Date) -> StoredDevelopment {
         let workspace_id = row.development.record().workspace_id;
         let plans = row.plans.iter().filter(|plan| !plan.is_removed);
+        let lists = row.lists.iter().map(|row| row.list.clone());
+        let (price_list, next_price_list) = current_and_next(lists, today);
+        let current_id = price_list.as_ref().map(|list| list.id);
+        let mut lists = row.lists.iter();
+        let current = lists.find(|row| Some(row.list.id) == current_id);
+        let price = |id: Uuid| {
+            let mut prices = current?.prices.iter();
+            prices
+                .find(|(plan, _)| *plan == id)
+                .map(|(_, price)| *price)
+        };
         StoredDevelopment {
             development: self.shown(row),
             developer: self.developer(workspace_id, row.developer_id).unwrap(),
-            price_list: None,
-            next_price_list: None,
-            price_lists_count: 0,
+            price_list,
+            next_price_list,
+            price_lists_count: row.lists.len() as i64,
             floor_plans: plans
                 .map(|plan| PricedPlan {
                     floor_plan: plan.floor_plan.clone(),
-                    price: None,
+                    price: price(plan.floor_plan.record().id),
                 })
                 .collect(),
             created_at: row.at,
@@ -221,6 +272,7 @@ impl DevelopmentRepository for InMemoryDevelopmentRepository {
             developer_id: state.choose(record.workspace_id, &record.data.developer_name),
             development: development.clone(),
             plans: Vec::new(),
+            lists: Vec::new(),
             removed: None,
             history: Vec::new(),
             at: clock::now(),
@@ -238,11 +290,11 @@ impl DevelopmentRepository for InMemoryDevelopmentRepository {
         &self,
         workspace_id: Uuid,
         id: Uuid,
-        _: Date,
+        today: Date,
     ) -> Result<Option<StoredDevelopment>, UseCaseError> {
         let state = self.state.lock().unwrap();
         let found = state.of(workspace_id, false).find(|row| row.id() == id);
-        Ok(found.map(|row| state.stored(row)))
+        Ok(found.map(|row| state.stored(row, today)))
     }
 
     async fn find_removed(
@@ -280,12 +332,15 @@ impl DevelopmentRepository for InMemoryDevelopmentRepository {
         &self,
         workspace_id: Uuid,
         _: &DevelopmentFilter,
-        _: Date,
+        today: Date,
         page: PageRequest,
     ) -> Result<(Vec<StoredDevelopment>, u64), UseCaseError> {
         let state = self.state.lock().unwrap();
         let rows = state.of(workspace_id, false);
-        Ok(paged(rows.map(|row| state.stored(row)).collect(), page))
+        Ok(paged(
+            rows.map(|row| state.stored(row, today)).collect(),
+            page,
+        ))
     }
 
     async fn list_removed(
@@ -460,5 +515,206 @@ impl FloorPlanRepository for InMemoryDevelopmentRepository {
         }
         state.events.push(change.audit);
         Ok(())
+    }
+}
+
+/// Which prices of removed floor plans are shown or kept is of the database, and its tests are
+/// there.
+#[async_trait]
+impl PriceListRepository for InMemoryDevelopmentRepository {
+    async fn find_action(
+        &self,
+        ids: (Uuid, Uuid),
+        member_id: Uuid,
+        action_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        let state = self.state.lock().unwrap();
+        let row = state.of(ids.0, false).find(|row| row.id() == ids.1);
+        let mut lists = row.into_iter().flat_map(|row| &row.lists);
+        match lists.find(|row| row.action_id == action_id) {
+            Some(row) if row.list.saved_by_member_id != member_id => {
+                Err(UseCaseError::NotFound("price list"))
+            }
+            found => Ok(found.map(|row| row.list.id)),
+        }
+    }
+
+    async fn save(
+        &self,
+        write: PriceListWrite,
+        action_id: Uuid,
+        content: &PriceListContent,
+    ) -> Result<Uuid, UseCaseError> {
+        let mut state = self.state.lock().unwrap();
+        let row = state.row(write.development_id).unwrap();
+        row.check(&write)?;
+        row.check_content(write.price_list_id, content)?;
+        row.lists.push(ListRow {
+            action_id,
+            list: PriceList {
+                id: write.price_list_id,
+                starts_on: content.days.starts_on,
+                ends_on: content.days.ends_on,
+                saved_by_member_id: write.member_id,
+                saved_at: clock::now(),
+            },
+            prices: content.prices.clone(),
+            changes: Vec::new(),
+        });
+        row.change_catalog();
+        row.record(DevelopmentEventKind::PriceListAdded, write.member_id)
+            .price_list_starts_on = Some(content.days.starts_on);
+        state.events.push(write.audit);
+        Ok(write.price_list_id)
+    }
+
+    async fn find(
+        &self,
+        ids: (Uuid, Uuid),
+        price_list_id: Uuid,
+        today: Date,
+    ) -> Result<Option<StoredPriceList>, UseCaseError> {
+        let state = self.state.lock().unwrap();
+        let row = state.of(ids.0, false).find(|row| row.id() == ids.1);
+        Ok(row.and_then(|row| {
+            let saved = row.lists.iter().find(|one| one.list.id == price_list_id)?;
+            let prices = saved.prices.iter().filter_map(|(id, price)| {
+                let plan = row.plan(*id).filter(|plan| !plan.is_removed)?;
+                Some(ListedPrice {
+                    floor_plan_id: *id,
+                    floor_plan_name: plan.floor_plan.data().name.clone(),
+                    is_floor_plan_removed: false,
+                    price: *price,
+                })
+            });
+            Some(StoredPriceList {
+                state: saved.list.state(row.current_id(today), today),
+                price_list: saved.list.clone(),
+                catalog_version: row.development.record().catalog_version,
+                prices: prices.collect(),
+            })
+        }))
+    }
+
+    async fn list(
+        &self,
+        ids: (Uuid, Uuid),
+        today: Date,
+        page: PageRequest,
+    ) -> Result<(Vec<(PriceList, PriceListState)>, u64), UseCaseError> {
+        let state = self.state.lock().unwrap();
+        let row = state.of(ids.0, false).find(|row| row.id() == ids.1);
+        let lists = row.into_iter().flat_map(|row| {
+            let current_id = row.current_id(today);
+            let lists = row.lists.iter().map(|row| row.list.clone());
+            lists.map(move |list| (list.clone(), list.state(current_id, today)))
+        });
+        let mut lists: Vec<_> = lists.collect();
+        lists.sort_by_key(|(list, _)| std::cmp::Reverse(list.starts_on));
+        Ok(paged(lists, page))
+    }
+
+    async fn correct(
+        &self,
+        write: PriceListWrite,
+        content: &PriceListContent,
+        corrections: &Corrections,
+    ) -> Result<(), UseCaseError> {
+        let mut state = self.state.lock().unwrap();
+        let row = state.row(write.development_id).unwrap();
+        row.check(&write)?;
+        row.check_content(write.price_list_id, content)?;
+        let change = PriceListChange {
+            floor_plan_name: None,
+            from: None,
+            to: None,
+            days: None,
+            changed_by_member_id: write.member_id,
+            changed_at: clock::now(),
+        };
+        let days = corrections.days.map(|days| PriceListChange {
+            days: Some(days),
+            ..change.clone()
+        });
+        let prices = corrections.prices.iter().map(|one| PriceListChange {
+            floor_plan_name: row
+                .plan(one.floor_plan_id)
+                .map(|plan| plan.floor_plan.data().name.clone()),
+            from: one.from,
+            to: one.to,
+            ..change.clone()
+        });
+        let changes: Vec<_> = days.into_iter().chain(prices).collect();
+        let mut lists = row.lists.iter_mut();
+        let saved = lists
+            .find(|one| one.list.id == write.price_list_id)
+            .unwrap();
+        saved.list.starts_on = content.days.starts_on;
+        saved.list.ends_on = content.days.ends_on;
+        saved.prices = content.prices.clone();
+        saved.changes.splice(0..0, changes);
+        row.change_catalog();
+        row.record(DevelopmentEventKind::PriceListCorrected, write.member_id)
+            .price_list_starts_on = Some(content.days.starts_on);
+        state.events.push(write.audit);
+        Ok(())
+    }
+
+    async fn remove(&self, write: PriceListWrite) -> Result<(), UseCaseError> {
+        let mut state = self.state.lock().unwrap();
+        let row = state.row(write.development_id).unwrap();
+        row.check(&write)?;
+        let today = clock::business_date(clock::now());
+        let count = row.lists.len();
+        row.lists
+            .retain(|one| one.list.id != write.price_list_id || one.list.starts_on <= today);
+        if row.lists.len() == count {
+            return Err(UseCaseError::Refused("Já começou.".into()));
+        }
+        row.change_catalog();
+        row.record(DevelopmentEventKind::PriceListRemoved, write.member_id);
+        state.events.push(write.audit);
+        Ok(())
+    }
+
+    async fn list_changes(
+        &self,
+        ids: (Uuid, Uuid),
+        price_list_id: Uuid,
+        page: PageRequest,
+    ) -> Result<(Vec<PriceListChange>, u64), UseCaseError> {
+        let state = self.state.lock().unwrap();
+        let row = state.of(ids.0, false).find(|row| row.id() == ids.1);
+        let mut lists = row.into_iter().flat_map(|row| &row.lists);
+        let saved = lists.find(|row| row.list.id == price_list_id);
+        let changes = saved.map(|row| row.changes.clone()).unwrap_or_default();
+        Ok(paged(changes, page))
+    }
+
+    async fn list_notices(
+        &self,
+        workspace_id: Uuid,
+        today: Date,
+        until: Date,
+        page: PageRequest,
+    ) -> Result<(Vec<PriceListNotice>, u64), UseCaseError> {
+        let state = self.state.lock().unwrap();
+        let notices = state.of(workspace_id, false).filter_map(|row| {
+            let lists = row.lists.iter().map(|row| &row.list);
+            let last = lists.max_by_key(|list| list.starts_on)?;
+            let ends_on = last.ends_on?;
+            let is_offered = row.plans.iter().any(|plan| {
+                let availability = plan.floor_plan.data().availability;
+                !plan.is_removed && availability != Availability::Unavailable
+            });
+            (last.starts_on <= today && ends_on <= until && is_offered).then(|| PriceListNotice {
+                development_id: row.id(),
+                development_name: row.development.data().name.clone(),
+                ends_on,
+            })
+        });
+        let mut notices: Vec<_> = notices.collect();
+        notices.sort_by_key(|notice| notice.ends_on);
+        Ok(paged(notices, page))
     }
 }

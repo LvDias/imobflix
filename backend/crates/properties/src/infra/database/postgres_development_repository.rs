@@ -16,8 +16,10 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{Category, DevelopmentEventKind, DevelopmentSection, Works};
 
 mod floor_plans;
+mod price_lists;
 
 pub use floor_plans::PostgresFloorPlanRepository;
+pub use price_lists::PostgresPriceListRepository;
 
 const DEVELOPER: &str = "v.id, v.workspace_id, v.version, v.name, (SELECT count(*) \
      FROM properties.developments n WHERE n.workspace_id = v.workspace_id \
@@ -261,6 +263,7 @@ struct Event<'a> {
     development_id: Uuid,
     sections: &'a [DevelopmentSection],
     floor_plan_id: Option<Uuid>,
+    price_list_id: Option<Uuid>,
     member_id: Uuid,
 }
 
@@ -268,8 +271,8 @@ async fn record_event(conn: &mut PgConnection, event: Event<'_>) -> Result<(), U
     let sections = event.sections.iter().map(|section| section.as_str());
     sqlx::query(
         "INSERT INTO properties.development_history (id, workspace_id, development_id, kind, \
-         sections, floor_plan_id, changed_by_member_id, changed_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now())",
+         sections, floor_plan_id, price_list_id, changed_by_member_id, changed_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())",
     )
     .bind(Uuid::now_v7())
     .bind(event.workspace_id)
@@ -277,6 +280,7 @@ async fn record_event(conn: &mut PgConnection, event: Event<'_>) -> Result<(), U
     .bind(event.kind.as_str())
     .bind(sections.collect::<Vec<_>>())
     .bind(event.floor_plan_id)
+    .bind(event.price_list_id)
     .bind(event.member_id)
     .execute(conn)
     .await?;
@@ -467,6 +471,7 @@ impl DevelopmentRepository for PostgresDevelopmentRepository {
             development_id: record.id,
             sections: &[],
             floor_plan_id: None,
+            price_list_id: None,
             member_id: record.registered_by_member_id,
         };
         record_event(&mut tx, event).await?;
@@ -563,6 +568,7 @@ impl DevelopmentRepository for PostgresDevelopmentRepository {
             development_id: after.id,
             sections: &before.data.changed_sections(&after.data),
             floor_plan_id: None,
+            price_list_id: None,
             member_id: change.member_id,
         };
         record_event(&mut tx, event).await?;
