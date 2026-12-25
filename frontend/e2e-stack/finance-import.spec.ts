@@ -208,6 +208,37 @@ test("lines that entered in another tab stop the whole import, and only what is 
   expect(await descriptions(context, company)).toEqual([ad[3], coffee[3], sale[3]]);
 });
 
+test("the second time, what was left out of the file starts out again, and only what is missing enters", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  await createAccount(context, company);
+  const rent: Line = ["10", "2500.00", "R1", "Aluguel de terceiro"];
+  const later: Line = ["20", "-60.00", "A6", "Placa nova"];
+  const lost = page.getByText(/^Se você já tinha escolhido linhas aqui/);
+
+  await openPreview(page, company, [sale, rent, coffee]);
+  await expect(lost).toHaveCount(0);
+  await line(page, rent[3]).getByRole("checkbox").click();
+  await page.reload();
+  await expect(lost).toBeVisible();
+  await expect(line(page, rent[3]).getByRole("checkbox")).toBeChecked();
+  await line(page, rent[3]).getByRole("checkbox").click();
+  await category(page, sale[3]).selectOption("Vendas diretas");
+  await category(page, coffee[3]).selectOption("Marketing");
+  await button(page, "Importar 2 lançamentos").click();
+  await expect(page.getByText("2 lançamentos importados em Conta Exemplo.")).toBeVisible();
+
+  await openPreview(page, company, [sale, rent, coffee, later]);
+  await expect(page.getByText(/A Nova de 02\/10\/2026 a 15\/10\/2026 começa desmarcada/)).toBeVisible();
+  await expect(line(page, rent[3])).toContainText("Nova");
+  await expect(line(page, rent[3]).getByRole("checkbox")).not.toBeChecked();
+  await expect(line(page, later[3]).getByRole("checkbox")).toBeChecked();
+  await category(page, later[3]).selectOption("Marketing");
+  await button(page, "Importar 1 lançamento").click();
+  await expect(page.getByText("1 lançamento importado em Conta Exemplo.")).toBeVisible();
+  expect(await descriptions(context, company)).toEqual([coffee[3], later[3], sale[3]]);
+});
+
 test("an import whose answer got lost is confirmed again and enters once", async ({ page, context }) => {
   await signUpOwner(context, "Ana");
   const company = await createBook(context, "Empresa", "business");

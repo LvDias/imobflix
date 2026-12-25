@@ -60,6 +60,7 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 - **The import first and the record after is not seen here.** Paying a charge, an installment or an invoice, or recording a transfer, does not look for a line already imported, so the amount enters twice and nothing warns. For a charge or a loan, the way out is to say in its form what was already paid, which creates no expense; for the others, remove the imported entry. Only the confirmation of a commission asks (see `finance-commissions.md`).
 - **Each file is compared by itself.** What explained a line of one file may explain another line of a later file, with the same amount and within the days above. That line starts unticked, with what it looks like beside it, and the person ticks it when it is something else.
 - A CSV line has no bank identifier: sent again, it is `similar`.
+- **What was left out is not remembered:** in the same file, sent again, it is `new`. The screen starts unticked the new lines dated from the first to the last `already_imported`, which a CSV never has.
 
 ## Confirmation
 

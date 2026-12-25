@@ -158,6 +158,9 @@ export function useImportFlow(book: Book) {
       void client.invalidateQueries({ queryKey: [...financeKey(book.id), "entries"] });
     }
     if (failure.status !== 409 && again.length === 0) return change({ failure: failureText(failure) });
+    // The person sent them ticked: lines that went in meanwhile must not untick the others around them.
+    const kept = rows.filter(({ settles }) => !settles);
+    setState((last) => ({ ...last, choices: { ...last.choices, ...withTicks(last.choices, kept, true) } }));
     try {
       const { lines } = await client.fetchQuery({ ...query, staleTime: 0 });
       if (shown.current !== preview.id) return;
@@ -244,6 +247,8 @@ export function useImportFlow(book: Book) {
     id,
     step,
     choices,
+    // By its address, and not by a file sent now: what was chosen in it before is lost.
+    isReopened: id !== null && state.preview?.id !== id,
     dirty: step !== "result" && !state.confirming.includes(id ?? "") && state.choices.ticks.size + state.choices.categories.size > 0,
     filter: address.situacao,
     page: /^[1-9]\d{0,3}$/.test(address.pagina ?? "") ? Number(address.pagina) : 1,
