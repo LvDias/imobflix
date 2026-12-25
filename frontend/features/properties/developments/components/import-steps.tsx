@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FileSpreadsheet } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Controller, useForm, useWatch, type FieldPath, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { z } from "zod";
 import { focusOnMount } from "@/components/shared/failure-text";
@@ -12,6 +12,7 @@ import { FormSheetFooter, useAskBeforeClosing } from "@/components/shared/form-s
 import { formatMoney } from "@/components/shared/money";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
+import { SheetClose } from "@/components/ui/sheet";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { FloorPlan } from "../api/use-developments";
@@ -43,30 +44,45 @@ const leftPage = "A planilha foi fechada quando você saiu da página. Escolha o
 
 // The groups are the same in both ways, in the same order: only their amounts change.
 type Matched = {
+  file: File;
+  sheet?: number;
+  chosen: ChosenColumns;
   byWay: Record<Way, PlanGroup[]>;
   way?: Way;
   example?: AmountExample;
-  withoutValue: number[];
+  withoutValue: ReturnType<typeof pricedRows>["withoutValue"];
   choices?: string[];
 };
-type Step =
+type ChosenColumns = Record<"header" | "plan" | "price" | "down" | "installment", string>;
+export type ImportStep =
   | { name: "file"; isReading?: boolean; problem?: string; notice?: string }
   | { name: "sheet"; file: File; sheets: SheetInfo[] }
-  | { name: "columns"; file: File; sheet?: number; isHidden: boolean; table: Table }
+  | { name: "columns"; file: File; sheet?: number; isHidden: boolean; table: Table; chosen?: ChosenColumns }
   // From here on, only the connected columns are in the memory.
-  | ({ name: "amounts"; file: File; sheet?: number } & Matched)
-  | ({ name: "plans"; file: File; sheet?: number; way: Way } & Matched)
-  | ({ name: "prices"; file: File; sheet?: number; way: Way; choices: string[] } & Matched);
+  | ({ name: "amounts" } & Matched)
+  | ({ name: "plans"; way: Way } & Matched)
+  | ({ name: "prices"; way: Way; choices: string[]; picks?: Record<string, PricePick> } & Matched);
 
 /**
- * From the file to the prices of each floor plan. The spreadsheet may have names of buyers: it is only in the state of this
- * component, and it is dropped when the sheet closes or the page is left. Nothing here is `data-dirty`, so that the still
- * copy of the page does not take it either.
+ * From the file to the prices of each floor plan. The spreadsheet may have names of buyers: it is only in `step`, and it is
+ * dropped when the sheet closes or the page is left. Nothing here is `data-dirty`, so that the still copy of the page does
+ * not take it either. When it `isDone` it draws nothing, and stays only for who comes back from the prices.
  */
-export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (imported: Imported) => void }) {
-  const [step, setStep] = useState<Step>({ name: "file" });
+export function ImportSteps({
+  plans,
+  step,
+  setStep,
+  isDone,
+  onDone,
+}: {
+  plans: FloorPlan[];
+  step: ImportStep;
+  setStep: React.Dispatch<React.SetStateAction<ImportStep>>;
+  isDone: boolean;
+  onDone: (imported: Imported) => void;
+}) {
   const reading = useRef<AbortController>(undefined);
-  useAskBeforeClosing(step.name !== "file");
+  useAskBeforeClosing(!isDone && step.name !== "file");
 
   // Next keeps the pages that were left, with their state.
   useEffect(
@@ -74,10 +90,10 @@ export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (im
       reading.current?.abort();
       setStep((now) => (now.name === "file" && !now.isReading ? now : { name: "file", notice: leftPage }));
     },
-    [],
+    [setStep],
   );
 
-  async function read(file: File, sheet?: number) {
+  async function read(file: File, sheet?: number, chosen?: ChosenColumns) {
     reading.current?.abort();
     const { signal } = (reading.current = new AbortController());
     setStep({ name: "file", isReading: true });
@@ -85,24 +101,26 @@ export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (im
       const { sheets, table } = await readSpreadsheet(file, sheet, signal);
       if (signal.aborted) return;
       const isHidden = sheets[sheet ?? 0]?.isHidden ?? false;
-      setStep(table ? { name: "columns", file, sheet, isHidden, table } : { name: "sheet", file, sheets });
+      setStep(table ? { name: "columns", file, sheet, isHidden, table, chosen } : { name: "sheet", file, sheets });
     } catch (error) {
       if (signal.aborted) return;
       setStep({ name: "file", problem: error instanceof SpreadsheetError ? error.message : problems.damaged });
     }
   }
 
+  if (isDone) return null;
   if (step.name === "file") return <FileStep {...step} onChoose={(file) => void read(file)} />;
   const backToFile = () => setStep({ name: "file" });
   if (step.name === "sheet") {
     return <SheetStep sheets={step.sheets} onBack={backToFile} onNext={(sheet) => void read(step.file, sheet)} />;
   }
-  const { file, sheet } = step;
   if (step.name === "columns") {
+    const { file, sheet } = step;
     return (
       <ColumnsStep
         table={step.table}
         isHidden={step.isHidden}
+        chosen={step.chosen}
         onBack={backToFile}
         onNext={(matched) =>
           setStep(
@@ -115,12 +133,13 @@ export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (im
     );
   }
   const { byWay, example } = step;
+  const backToColumns = () => void read(step.file, step.sheet, step.chosen);
   if (step.name === "amounts") {
     return (
       <AmountsStep
         example={example}
         way={step.way}
-        onBack={() => void read(file, sheet)}
+        onBack={backToColumns}
         onNext={(way) => setStep({ ...step, name: "plans", way })}
       />
     );
@@ -140,12 +159,15 @@ export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (im
         choices={step.choices}
         onBack={() => {
           if (example) setStep({ ...step, name: "amounts" });
-          else void read(file, sheet);
+          else backToColumns();
         }}
         onNext={(choices) => {
           const hasToPick = rowsByPlan(plans, groups, choices).some(({ rows }) => offersOf(rows).length > 1);
           if (hasToPick) setStep({ ...step, name: "prices", choices });
-          else finish(choices, {});
+          else {
+            setStep({ ...step, choices });
+            finish(choices, {});
+          }
         }}
       />
     );
@@ -156,8 +178,12 @@ export function ImportSteps({ plans, onDone }: { plans: FloorPlan[]; onDone: (im
       plans={plans}
       groups={groups}
       choices={choices}
+      picks={step.picks}
       onBack={() => setStep({ ...step, name: "plans" })}
-      onNext={(picks) => finish(choices, picks)}
+      onNext={(picks) => {
+        setStep({ ...step, picks });
+        finish(choices, picks);
+      }}
     />
   );
 }
@@ -238,6 +264,7 @@ function FileStep({
   const inputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="space-y-4">
+      <StepTitle>Escolha o arquivo</StepTitle>
       {problem && (
         <div ref={focusOnMount} tabIndex={-1}>
           <FormAlert>{problem}</FormAlert>
@@ -277,6 +304,11 @@ function FileStep({
       <p role="status" className="text-sm empty:sr-only">
         {isReading && "Lendo a planilha…"}
       </p>
+      <SheetClose asChild>
+        <Button type="button" variant="outline" className="h-11 md:h-9">
+          Cancelar
+        </Button>
+      </SheetClose>
     </div>
   );
 }
@@ -376,17 +408,19 @@ const columnOf = (value: string) => (value ? Number(value) : undefined);
 function ColumnsStep({
   table,
   isHidden,
+  chosen: before,
   onBack,
   onNext,
 }: {
   table: Table;
   isHidden: boolean;
+  chosen: ChosenColumns | undefined;
   onBack: () => void;
-  onNext: (matched: Matched) => void;
+  onNext: (matched: Omit<Matched, "file" | "sheet">) => void;
 }) {
   const form = useForm({
     resolver: zodResolver(columnsSchema),
-    defaultValues: { header: "", plan: "", price: "", down: "", installment: "" },
+    defaultValues: before ?? { header: "", plan: "", price: "", down: "", installment: "" },
   });
   const header = Number(useWatch({ control: form.control, name: "header" }));
   const sample = table.rows.slice(0, previewRows);
@@ -419,7 +453,7 @@ function ColumnsStep({
     } else if (groups.length > mostGroups) {
       const message = `Esta coluna tem ${groups.length} textos diferentes. Escolha a que diz o tipo da planta, e não a unidade.`;
       form.setError("plan", { message }, { shouldFocus: true });
-    } else onNext({ byWay: { thousands: groupsIn("thousands"), decimals: groupsIn("decimals") }, example, withoutValue });
+    } else onNext({ byWay: { thousands: groupsIn("thousands"), decimals: groupsIn("decimals") }, example, withoutValue, chosen: values });
   }
 
   return (
@@ -506,7 +540,7 @@ function groupHelp(rows: PlanGroup["rows"], isSuggested: boolean) {
       : lowest
         ? `R$ ${formatMoney(lowest.cents)}`
         : "sem preço que dê para ler";
-  const lines = rowsText(rows.map(({ number }) => number));
+  const lines = rowsText(rows);
   return `${lines[0].toUpperCase()}${lines.slice(1)}: ${prices}.${isSuggested ? " Sugestão pelo nome igual. Confira." : ""}`;
 }
 
@@ -522,7 +556,7 @@ function PlansStep({
 }: {
   plans: FloorPlan[];
   groups: PlanGroup[];
-  withoutValue: number[];
+  withoutValue: ReturnType<typeof pricedRows>["withoutValue"];
   choices: string[] | undefined;
   onBack: () => void;
   onNext: (choices: string[]) => void;
@@ -556,7 +590,7 @@ function PlansStep({
           key={index}
           form={form}
           name={`choices.${index}`}
-          label={name || "Sem nome de planta"}
+          label={name ? cut(name, 80) : "Sem nome de planta"}
           help={groupHelp(rows, suggested[index] !== undefined && chosen[index] === suggested[index])}
           options={options}
         />
@@ -569,12 +603,14 @@ function PricesStep({
   plans,
   groups,
   choices,
+  picks,
   onBack,
   onNext,
 }: {
   plans: FloorPlan[];
   groups: PlanGroup[];
   choices: string[];
+  picks: Record<string, PricePick> | undefined;
   onBack: () => void;
   onNext: (picks: Record<string, PricePick>) => void;
 }) {
@@ -584,7 +620,7 @@ function PricesStep({
   });
   const form = useForm<{ picks: Record<string, string> }>({
     resolver: zodResolver(z.object({ picks: z.record(z.string(), z.string().min(1, "Escolha o preço.")) })),
-    defaultValues: { picks: Object.fromEntries(open.map(({ plan }) => [plan.id, ""])) },
+    defaultValues: { picks: Object.fromEntries(open.map(({ plan }) => [plan.id, picks?.[plan.id] ?? ""])) },
   });
   return (
     <StepForm onBack={onBack} onSubmit={form.handleSubmit(({ picks }) => onNext(picks as Record<string, PricePick>))}>
@@ -595,7 +631,7 @@ function PricesStep({
       {open.map(({ plan, offers }) => {
         const [lowest, highest] = [offers[0], offers[offers.length - 1]];
         const describe = ({ rows }: typeof lowest) => {
-          const lines = rowsText(rows.map(({ number }) => number));
+          const lines = rowsText(rows);
           return `${lines[0].toUpperCase()}${lines.slice(1)}`;
         };
         return (

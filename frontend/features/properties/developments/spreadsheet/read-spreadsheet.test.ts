@@ -26,10 +26,11 @@ describe("a spreadsheet of Excel", () => {
         ["4 quartos", { xml: "<c><f>B4*2</f></c>" }],
         ["Studio", { xml: '<c t="e"><f>Z1</f><v>#REF!</v></c>' }],
         ["Loja", { xml: '<c t="b"><v>1</v></c>' }],
+        ["Sem conta", { xml: "<c><f>B4*2</f><v></v></c>" }],
         ["Vazia", { xml: '<c t="str"><f>""</f><v></v></c>' }],
       ],
     });
-    expect(table.rows.map(({ number }) => number)).toEqual([1, 3, 4, 5, 6, 7, 8]);
+    expect(table.rows.map(({ number }) => number)).toEqual([1, 3, 4, 5, 6, 7, 8, 9]);
     expect(table.rows[1].cells.get(0)).toEqual({ kind: "text", text: "2 quartos <img onerror=x> & cia" });
     expect(table.rows.slice(1).map(({ cells }) => cells.get(1))).toEqual([
       { kind: "number", text: "596000.5", value: 596000.5 },
@@ -37,6 +38,7 @@ describe("a spreadsheet of Excel", () => {
       { kind: "no-result", text: "" },
       { kind: "no-result", text: "" },
       { kind: "other", text: "1" },
+      { kind: "no-result", text: "" },
       undefined,
     ]);
   });

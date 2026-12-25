@@ -221,6 +221,29 @@ describe("prices as 596.000", () => {
     expect(await within(dialog).findByRole("radio", { name: decimals })).toBeChecked();
   });
 
+  it("change with the answer also after the lowest was chosen, and go back to the floor plans with it", async () => {
+    signedIn(page);
+    const dialog = await openSheet();
+    await choose(dialog, "Planta;Preço\n3 quartos;596.000\n3 quartos;800.000", "tabela.csv");
+    await within(dialog).findByLabelText("Linha dos títulos");
+    await select(dialog, "Linha dos títulos", /^Linha 1/);
+    await select(dialog, "Planta", /^Coluna A/);
+    await select(dialog, "Preço", /^Coluna B/);
+    await next(dialog);
+    await answer(dialog, thousands);
+    await next(dialog);
+    await within(dialog).findByLabelText("3 quartos");
+    await next(dialog);
+    await userEvent.click(await within(dialog).findByRole("radio", { name: /^O menor: R\$ 596\.000,00/ }));
+    await next(dialog);
+    const price = await field(dialog, /^3 quartos/, "Preço");
+    await waitFor(() => expect(price).toHaveValue("596.000,00"));
+    await answer(dialog, decimals);
+    await waitFor(() => expect(price).toHaveValue("596,00"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    expect(await within(dialog).findByLabelText("3 quartos")).toHaveAccessibleDescription(/R\$ 596,00 a R\$ 800,00/);
+  });
+
   it("change with the answer, but not the ones that the person already changed", async () => {
     const dialog = await toAmounts();
     await answer(dialog, thousands);
@@ -301,6 +324,57 @@ it("says why a file is refused, and takes another one", async () => {
   expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
 });
 
+describe("until the form is there to ask", () => {
+  const file = "Planta;Preço\n3 quartos;800.000,00";
+  async function toLast(dialog: HTMLElement) {
+    await choose(dialog, file, "tabela.csv");
+    await within(dialog).findByLabelText("Linha dos títulos");
+    await select(dialog, "Linha dos títulos", /^Linha 1/);
+    await select(dialog, "Planta", /^Coluna A/);
+    await select(dialog, "Preço", /^Coluna B/);
+    await next(dialog);
+    await within(dialog).findByLabelText("3 quartos");
+    await next(dialog);
+  }
+
+  it.each([
+    ["while the last list is read", () => new Promise<never>(() => {}), "Carregando…"],
+    ["when it fails", () => refuse(400), "Não foi possível carregar a tabela."],
+  ])("closing asks %s", async (_, answer, text) => {
+    server.use(http.get(`${at}/price-lists/:id`, answer));
+    signedIn(page);
+    const dialog = await openSheet();
+    await toLast(dialog);
+    await within(dialog).findByText(text);
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByText("Descartar o que você digitou?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Continuar editando" }));
+    expect(dialog).toBeInTheDocument();
+  });
+
+  it("the prices go back to the last step, and ask first only when something was changed there", async () => {
+    signedIn(page);
+    const dialog = await openSheet();
+    await toLast(dialog);
+    const price = async () => within(await group(dialog, /^3 quartos/)).getByLabelText("Preço");
+    await waitFor(async () => expect(await price()).toHaveValue("800.000,00"));
+    const back = () => userEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
+    await back();
+    const plan = await within(dialog).findByLabelText("3 quartos");
+    expect(plan).toHaveValue(three.id);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await next(dialog);
+    await userEvent.type(await within(dialog).findByLabelText("Vale a partir de"), "2027-02-01");
+    await back();
+    const question = await screen.findByRole("alertdialog", { name: "Descartar o que você mudou aqui?" });
+    await userEvent.click(within(question).getByRole("button", { name: "Continuar editando" }));
+    expect(within(dialog).getByLabelText("Vale a partir de")).toHaveValue("2027-02-01");
+    await back();
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect(await within(dialog).findByLabelText("3 quartos")).toHaveValue(three.id);
+  });
+});
+
 it("goes back with what was chosen, and reads the file again for the columns", async () => {
   signedIn(page);
   const dialog = await openSheet();
@@ -315,6 +389,15 @@ it("goes back with what was chosen, and reads the file again for the columns", a
   expect(await within(dialog).findByLabelText("3 dorms")).toHaveValue(three.id);
   await back();
   expect(await within(dialog).findByRole("cell", { name: "101" })).toBeInTheDocument();
+  const chosen = ["Linha dos títulos", "Planta", "Preço", "Entrada (opcional)", "Parcela por mês (opcional)"].map(
+    (label) => (within(dialog).getByLabelText(label) as HTMLSelectElement).value,
+  );
+  expect(chosen).toEqual(["2", "1", "2", "3", ""]);
+  await back();
+  const title = await within(dialog).findByRole("heading", { name: "Escolha o arquivo" });
+  await waitFor(() => expect(title).toHaveFocus());
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
 });
 
 describe("the spreadsheet does not outlive the sheet", () => {

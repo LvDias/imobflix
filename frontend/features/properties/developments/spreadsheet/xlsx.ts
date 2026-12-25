@@ -48,7 +48,8 @@ function cellOf(node: Element, shared: string[]): Cell | undefined {
   if (type === "inlineStr") return inside && textCell(textOf(inside));
   const stored = childOf(node, "v");
   const value = stored?.textContent ?? "";
-  if (type === "e" || (!stored && childOf(node, "f"))) return { kind: "no-result", text: "" };
+  const isPending = childOf(node, "f") && (!stored || (type !== "str" && !value.trim()));
+  if (type === "e" || isPending) return { kind: "no-result", text: "" };
   if (!value.trim()) return undefined;
   if (type === "s") return textCell(shared[Number(value)] ?? "");
   if (type === "str") return textCell(value);

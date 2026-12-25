@@ -256,12 +256,17 @@ for (const { name, open, field, text } of [
 
 test("imports the price list from a spreadsheet, unpacked by the browser", async ({ page }) => {
   await serve(page);
+  // The document does not grow with what overflows inside the sheet.
+  const expectFits = () =>
+    expect.poll(() => sheet.evaluate((node) => [...node.children].every((part) => part.scrollWidth <= part.clientWidth))).toBe(true);
   await page.goto(`/imoveis/empreendimentos/${record.id}`);
   const requests: string[] = [];
   await page.getByRole("button", { name: "Importar planilha" }).click();
   const sheet = page.getByRole("dialog", { name: "Importar planilha" });
   page.on("request", (request) => requests.push(`${request.url()} ${request.postData() ?? ""}`));
-  const units = Array.from({ length: 30 }, (_, index) => [String(101 + index), "Tipo A", 500_000 + index, "Maria Compradora"]);
+  const units = Array.from({ length: 30 }, (_, index) => [String(101 + index), "Tipo A", 500_000 + index, "Maria Compradora"] as (string | number | null)[]);
+  const longName = "PlantaComNomeSemEspaco".repeat(8);
+  units.push(["201", longName, "596.000", null], ["202", longName, "600.000", null]);
   await sheet.getByLabel("Planilha").setInputFiles({
     name: "tabela.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -276,18 +281,31 @@ test("imports the price list from a spreadsheet, unpacked by the browser", async
   await sheet.getByLabel("Planta", { exact: true }).selectOption({ label: "Coluna B: Tipo" });
   await sheet.getByLabel("Preço", { exact: true }).selectOption({ label: "Coluna C: Valor" });
   await sheet.getByRole("button", { name: "Continuar" }).click();
-  await expect(sheet.getByRole("heading", { name: "Qual é a planta de cada linha?" })).toBeFocused();
-  await sheet.getByLabel("Tipo A").selectOption({ index: 2 });
   await page.setViewportSize({ width: 320, height: 800 });
+  await expect(sheet.getByRole("heading", { name: "Como estão os preços nesta planilha?" })).toBeFocused();
   await expectAccessible(page, 320);
+  await expectFits();
+  await sheet.getByRole("radio", { name: "596.000 é R$ 596.000,00" }).click();
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await expect(sheet.getByRole("heading", { name: "Qual é a planta de cada linha?" })).toBeFocused();
+  await sheet.getByLabel("Tipo A").selectOption({ index: 3 });
+  await sheet.getByLabel(/^PlantaComNome/).selectOption({ index: 2 });
+  await expectAccessible(page, 320);
+  await expectFits();
   await sheet.getByRole("button", { name: "Continuar" }).click();
   await expect(sheet.getByRole("heading", { name: "Qual preço vale para a planta?" })).toBeFocused();
   await expectAccessible(page, 320);
-  await sheet.getByRole("radio", { name: /^O maior/ }).click();
+  await expectFits();
+  for (const highest of await sheet.getByRole("radio", { name: /^O maior/ }).all()) await highest.click();
   await sheet.getByRole("button", { name: "Continuar" }).click();
   await expect(sheet.getByRole("heading", { name: "Confira antes de salvar" })).toBeFocused();
-  await expect(sheet.getByLabel("Preço", { exact: true }).first()).toHaveValue("500.029,00");
-  await expect(sheet.getByText("Preço da planilha, linha 31.")).toBeVisible();
+    await expect(sheet.getByText("Preço da planilha, linha 31.")).toBeVisible();
   await expectAccessible(page, 320);
+  await expectFits();
+  const first = sheet.getByLabel("Preço", { exact: true }).first();
+  await expect(first).toHaveValue("600.000,00");
+  await sheet.getByRole("radio", { name: "596.000 é R$ 596,00" }).click();
+  await expect(first).toHaveValue("600,00");
+  await expect(sheet.getByLabel("Preço", { exact: true }).last()).toHaveValue("500.029,00");
   expect(requests.join()).not.toContain("Maria");
 });

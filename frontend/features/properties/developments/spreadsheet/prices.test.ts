@@ -40,7 +40,13 @@ describe("an amount", () => {
     ["596000.50", 59_600_050],
     ["1234,5", 123_450],
     [596000, 59_600_000],
-    [0.1 + 0.2, 30],
+    [1000.1 + 0.2, 100_030],
+    // Half a cent goes up, as Excel shows it.
+    [1000.005, 100_001],
+    [531029.9349, 53_102_993],
+    [1.005, 101],
+    // Limit: the format of the cell is not read, so the number of a day is taken as an amount.
+    [46388, 4_638_800],
     [999_999_999.99, 99_999_999_999],
   ])("%s is read", (written, cents) => {
     expect(amount(written)).toBe(cents);
@@ -56,7 +62,11 @@ describe("an amount", () => {
     ["0,00", "o valor não serve como preço"],
     [0, "o valor não serve como preço"],
     [-5, "o valor não serve como preço"],
-    [1000.005, "o valor não serve como preço"],
+    // 10% and 35%.
+    [0.1, "o valor não serve como preço"],
+    [0.35, "o valor não serve como preço"],
+    ["531.029,934", "o valor tem mais de duas casas. Digite o preço certo"],
+    ["531029.934", "o valor tem mais de duas casas. Digite o preço certo"],
     [{ kind: "other", text: "2027-01-01" }, "o valor não serve como preço"],
     [{ kind: "no-result", text: "" }, "fórmula sem resultado"],
   ])("%s is said, never guessed", (written, problem) => {
@@ -76,7 +86,7 @@ describe("an amount that can be read in two ways", () => {
     ["R$ 1.250", ".", 125_000, 125],
     ["596,000", ",", 59_600_000, 59_600],
     // It has no third decimal as money.
-    ["1.234", ".", 123_400, "o valor não serve como preço"],
+    ["1.234", ".", 123_400, "o valor tem mais de duas casas. Digite o preço certo"],
     // The answer was about the other separator, or no thousand starts with zero.
     ["596,000", ".", doubt, doubt],
     ["0.500", ".", doubt, doubt],
@@ -153,6 +163,48 @@ describe("one row for each unit", () => {
   });
 });
 
+describe("rows that do not agree", () => {
+  it("has a down payment in one and nothing in the other", () => {
+    expect(importAll([["3 quartos", 850000, 85000], ["3 quartos", 850000]]).three).toEqual({
+      values: { price: "850.000,00", down: "", installment: "" },
+      notes: ["Preço da planilha, linhas 2 e 3.", "A entrada muda entre estas linhas. Digite a certa."],
+    });
+  });
+
+  it("has another installment with the same price", () => {
+    expect(importAll([["3 quartos", 850000, 85000, 2500], ["3 quartos", 850000, 85000, 2600]]).three).toEqual({
+      values: { price: "850.000,00", down: "85.000,00", installment: "" },
+      notes: ["Preço da planilha, linhas 2 e 3.", "A parcela muda entre estas linhas. Digite a certa."],
+    });
+  });
+
+  it("has three prices, and the one in the middle is only typed", () => {
+    const rows = [["3 quartos", 900000], ["3 quartos", 800000], ["3 quartos", 850000]];
+    expect(importAll(rows, { three: "lowest" }).three.notes).toEqual(["Preço da planilha, linha 3."]);
+    expect(importAll(rows, { three: "highest" }).three.notes).toEqual(["Preço da planilha, linha 2."]);
+    expect(importAll(rows).three.notes).toEqual(["A planilha tem 3 preços diferentes para esta planta. Digite o certo."]);
+  });
+
+  it("has two names for one floor plan", () => {
+    const groups = groupRows(pricedRows(tableOf([titles, ["Final 1", 900000], ["Final 2", 800000]]), columns).rows);
+    const all = (picks: Record<string, PricePick>) => importPrices(plans, groups, ["three", "three"], picks).three;
+    expect(all({}).values.price).toBe("");
+    expect(all({ three: "lowest" })).toMatchObject({ values: { price: "800.000,00" }, notes: ["Preço da planilha, linha 3."] });
+  });
+});
+
+it("says which amounts it rounded, only of the ones that it used", () => {
+  const { three } = importAll([["3 quartos", 531029.934, 53102.996], ["3 quartos", 600000.001]], { three: "lowest" });
+  expect(three).toEqual({
+    values: { price: "531.029,93", down: "53.103,00", installment: "" },
+    notes: [
+      "Preço da planilha, linha 2.",
+      "Linha 2: arredondado para R$ 531.029,93.",
+      "Linha 2, entrada: arredondado para R$ 53.103,00.",
+    ],
+  });
+});
+
 it("shows the row of each problem, and leaves it empty", () => {
   const { two, three } = importAll([
     ["2 quartos com suíte", 100000, 200000, "1.234"],
@@ -199,7 +251,7 @@ it("leaves out the titles and the rows without any value, and says which", () =>
   const table = tableOf([["Tabela de janeiro"], titles, ["Torre A"], ["3 quartos", 1], [null, null, null, null, "obs"]]);
   const { rows, withoutValue } = pricedRows(table, { ...columns, header: 2 });
   expect(rows.map(({ number }) => number)).toEqual([4]);
-  expect(withoutValue).toEqual([3]);
+  expect(withoutValue).toEqual([{ number: 3, isHidden: false }]);
 });
 
 it("takes nothing of the other columns, nor the text of the floor plan, to the form", () => {
@@ -214,10 +266,14 @@ it("takes nothing of the other columns, nor the text of the floor plan, to the f
 });
 
 it("names the rows", () => {
-  expect([[4], [4, 5], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7]].map(rowsText)).toEqual([
+  const places = (...numbers: number[]) => numbers.map((number) => ({ number, isHidden: number === 9 }));
+  const all = [places(4), places(4, 5), places(1, 2, 3, 4, 5), places(1, 2, 3, 4, 5, 6, 7), places(9), places(4, 9)];
+  expect(all.map(rowsText)).toEqual([
     "linha 4",
     "linhas 4 e 5",
     "linhas 1, 2, 3, 4 e 5",
     "linhas 1, 2, 3, 4, 5 e mais 2",
+    "linha 9 (oculta)",
+    "linhas 4 e 9 (oculta)",
   ]);
 });

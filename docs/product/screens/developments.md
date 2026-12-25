@@ -140,7 +140,7 @@ One `FormSheet`, wider from lg.
 
 One `FormSheet`, in steps, each with its heading, which takes the focus, "Continuar" and "Voltar". It ends in the form of "Nova tabela".
 
-1. **File.** "Planilha da construtora em XLSX ou CSV, até 5 MB. PDF não: esse ainda é digitado." "O arquivo é lido aqui no seu navegador. Ele não é enviado nem guardado." "Se a planilha usa fórmulas, abra e salve no Excel antes de importar." Button "Escolher arquivo"; polite "Lendo a planilha…"; "Cancelar" stops it.
+1. **"Escolha o arquivo".** "Planilha da construtora em XLSX ou CSV, até 5 MB. PDF não: esse ainda é digitado." "O arquivo é lido aqui no seu navegador. Ele não é enviado nem guardado." "Se a planilha usa fórmulas, abra e salve no Excel antes de importar." Button "Escolher arquivo"; polite "Lendo a planilha…"; "Cancelar" stops it.
 2. **"Qual aba tem os preços?"** only with more than one. A hidden one: "{nome} (oculta no Excel)".
 3. **"O que há em cada coluna?"** The first 20 rows, in a region that scrolls by the keyboard, with the letters and the numbers of the spreadsheet. "Linha dos títulos" (or "Sem títulos"), "Planta" (help "O tipo, e não o número da unidade."), "Preço", "Entrada (opcional)", "Parcela por mês (opcional)" (both start at "Não usar"). Nothing is chosen beforehand. With something hidden: "A planilha tem partes ocultas no Excel. Confira se não são preços antigos."
    - **"Como estão os preços nesta planilha?",** a step of its own, only when an amount of the connected columns is text with three digits after its only separator, which can be read in two ways. "Quanto é 596.000?", with an example of the spreadsheet: "596.000 é R$ 596.000,00" and "596.000 é R$ 596,00". Nothing chosen; "Escolha como ler os preços." Help: "A resposta vale para todos os valores escritos assim." "596.000,00" and "596,00" are never asked about. In step 6 the question stays above the prices, with the answer: "Trocar a resposta refaz os valores que você ainda não mudou."
@@ -154,7 +154,8 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 | Nothing for this one | "A planilha não trouxe preço para esta planta." |
 | Prices that differ, none chosen | "A planilha tem 3 preços diferentes para esta planta. Digite o certo." |
 | Down payment or installment that differs in the rows of the price | "A entrada muda entre estas linhas. Digite a certa." |
-| A row | "Linha 14: sem valor.", "Linha 14: o valor pode ser lido de duas formas.", "Linha 14: o valor não serve como preço.", "Linha 14: fórmula sem resultado.", "Linha 14: entrada maior que o preço.", "Linha 14, parcela: …"; five, and then "Mais 3 avisos como estes." |
+| Rounded, a number of the spreadsheet with more than two decimals | "Linha 14: arredondado para R$ 531.029,93.", "Linha 14, entrada: …"; only of the amounts that were used |
+| A row | "Linha 14: sem valor.", "Linha 14: o valor tem mais de duas casas. Digite o preço certo." (a text; "o valor certo" in the other columns), "Linha 14: o valor pode ser lido de duas formas.", "Linha 14: o valor não serve como preço.", "Linha 14: fórmula sem resultado.", "Linha 14: entrada maior que o preço.", "Linha 14, parcela: …"; five, and then "Mais 3 avisos como estes." |
 
 | Problem | Text |
 |---|---|
@@ -170,7 +171,10 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 | More than 200 different floor plans | "Esta coluna tem 312 textos diferentes. Escolha a que diz o tipo da planta, e não a unidade." |
 
 - Closing from step 2 on asks first. Leaving the page drops the spreadsheet: on the way back, "A planilha foi fechada quando você saiu da página. Escolha o arquivo de novo." The form of step 6 stays, as any typed text.
-- "Voltar" to the columns reads the file again, because the other columns already left the memory.
+- A hidden row says so wherever it is named: "linhas 4 e 9 (oculta)".
+- "Voltar" to the columns reads the file again, because the other columns already left the memory, and keeps the five choices. "Voltar" in step 6 goes to the last step with its choices. When something was changed in step 6, it asks first: "Descartar o que você mudou aqui?", "As datas e os preços que você digitou serão perdidos. As escolhas da planilha continuam."
+- Closing asks also while the last list is read for step 6, and when that reading fails.
+- A long name is cut at 80 characters, and breaks at 320 px.
 - **409** in step 6: the values of the spreadsheet stay, also one equal to the price of before.
 
 **"Todas as tabelas",** `Sheet`, each with "Corrigir": the one in force is marked "Em vigor" or "Vencida", the others newest first, "01/12/2026 a 31/12/2026", who saved and when; opened, the prices of each plan, and "Alterações" with old and new values: "2 quartos com suíte: R$ 590.000,00 → R$ 596.000,00". Read "de … para …". "Carregar mais". A list that did not start yet comes first, under "Ainda não começou", with "Remover" too: "Remover a tabela de 01/02/2027?", "Ela ainda não começou. A atual continua.", or only "Ela ainda não começou." when it is the only one. Toast "Tabela removida." The focus goes to the next list, or to the title of the sheet when none is left.

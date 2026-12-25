@@ -6,12 +6,15 @@ import { Controller, useForm, useFormContext, useWatch, type UseFormReturn } fro
 import { DateField } from "@/components/shared/date-field";
 import { formatDay } from "@/components/shared/dates";
 import { FormField } from "@/components/shared/form-field";
+import { useAskBeforeClosing } from "@/components/shared/form-sheet";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { shownElement } from "@/components/shared/shown-element";
 import { useActionId } from "@/components/shared/use-action-id";
+import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
 import { RecordForm, RecordSheet, type RecordFormProps } from "../../record/components/record-form";
@@ -35,7 +38,7 @@ import {
   type PriceListValues,
 } from "../schemas/price-list";
 import type { Imported, Way } from "../spreadsheet/prices";
-import { AmountWay, howAmountsAre, ImportSteps, StepTitle } from "./import-steps";
+import { AmountWay, howAmountsAre, ImportSteps, StepTitle, type ImportStep } from "./import-steps";
 
 export const correctButtonId = "corrigir-tabela";
 export const nextListButtonId = "ver-proxima-tabela";
@@ -123,13 +126,33 @@ export function PriceListSheet({
 type FormProps = RecordFormProps<Development> & {
   listId: string | undefined;
   imported?: Imported;
+  // To the steps of the spreadsheet, with the last answer about its amounts.
+  onBack?: (way: Way) => void;
   onListSaved: () => void;
 };
 
 function PriceListToImport(props: FormProps) {
   const [imported, setImported] = useState<Imported>();
-  if (!imported) return <ImportSteps plans={props.record.floor_plans} onDone={setImported} />;
-  return <PriceListToEdit {...props} imported={imported} />;
+  const [step, setStep] = useState<ImportStep>({ name: "file" });
+  function back(way: Way) {
+    setImported(undefined);
+    // With other amounts, the prices to choose from are others.
+    setStep((now) =>
+      (now.name === "plans" || now.name === "prices") && now.way !== way ? { ...now, name: "plans", way } : now,
+    );
+  }
+  return (
+    <>
+      <ImportSteps
+        plans={props.record.floor_plans}
+        step={step}
+        setStep={setStep}
+        isDone={imported !== undefined}
+        onDone={setImported}
+      />
+      {imported && <PriceListToEdit {...props} imported={imported} onBack={back} />}
+    </>
+  );
 }
 
 // A new list starts from the last one: the one that waits, or the one of now.
@@ -142,6 +165,8 @@ function PriceListToEdit(props: FormProps) {
   const [read, setRead] = useState<PriceListDetail | null>();
   const query = usePriceListToEdit(record.id, sourceOf(record, listId), read === undefined);
   if (read === undefined && query.data !== undefined) setRead(query.data);
+  // Until the form is there to ask it: closing would lose what was chosen in the steps.
+  useAskBeforeClosing(Boolean(props.imported) && read === undefined);
   if (read !== undefined) return <PriceListForm {...props} source={read} />;
   if (query.isPending) return <LoadingRows rows={6} />;
   return (
@@ -165,6 +190,7 @@ function PriceListForm({
   record: { id, ...opened },
   listId,
   imported,
+  onBack,
   onListSaved,
   source: firstSource,
   ...props
@@ -215,6 +241,16 @@ function PriceListForm({
         form.setValue(path, now[field], { shouldDirty: true, shouldValidate: isSubmitted });
       }
     }
+  }
+
+  function isAsImported() {
+    const now = form.getValues();
+    if (now.starts_on !== before.starts_on || now.ends_on !== before.ends_on) return false;
+    return plans.every(({ id: planId }) => {
+      const brought = importedPrices?.[planId]?.values ?? noPrice;
+      const { price, down, installment } = now.prices[planId] ?? noPrice;
+      return price === brought.price && down === brought.down && installment === brought.installment;
+    });
   }
 
   async function readAgain() {
@@ -313,7 +349,41 @@ function PriceListForm({
           {floor_plan_name} (planta removida): R$ {formatMoney(price_cents)}
         </p>
       ))}
+      {onBack && <BackToSteps isAsImported={isAsImported} onBack={() => onBack(way)} />}
     </RecordForm>
+  );
+}
+
+function BackToSteps({ isAsImported, onBack }: { isAsImported: () => boolean; onBack: () => void }) {
+  const { isSubmitting } = useFormContext().formState;
+  const [asking, setAsking] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <Button
+        ref={buttonRef}
+        type="button"
+        variant="outline"
+        className="h-11 aria-disabled:opacity-50 md:h-9"
+        aria-disabled={isSubmitting}
+        onClick={() => {
+          if (isSubmitting) return;
+          if (isAsImported()) onBack();
+          else setAsking(true);
+        }}
+      >
+        Voltar
+      </Button>
+      <LeaveDialog
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={onBack}
+        fallbackFocus={buttonRef}
+        title="Descartar o que você mudou aqui?"
+        description="As datas e os preços que você digitou serão perdidos. As escolhas da planilha continuam."
+        leaveLabel="Descartar"
+      />
+    </>
   );
 }
 

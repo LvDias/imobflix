@@ -12,12 +12,14 @@ type Reading = { separator: Separator; way: Way };
 // One of these amounts, as it is written in the spreadsheet, and what it is in each way.
 export type AmountExample = { text: string; separator: Separator } & Record<Way, string>;
 
-type Amount = { cents?: number; problem?: string };
-export type PricedRow = { number: number; plan: string; price: Amount; down: Amount; installment: Amount };
+type Amount = { cents?: number; isRounded?: boolean; problem?: string };
+type RowPlace = { number: number; isHidden: boolean };
+export type PricedRow = RowPlace & { plan: string; price: Amount; down: Amount; installment: Amount };
 export type PlanGroup = { name: string; rows: PricedRow[] };
 type Plan = { id: string; name: string };
 
 const notMoney = "o valor não serve como preço";
+const manyDecimals = "o valor tem mais de duas casas";
 const twoWays = "o valor pode ser lido de duas formas";
 
 const cleanAmount = (text: string) => text.replace(/\s/g, "").replace(/^R\$/i, "");
@@ -30,24 +32,29 @@ function centsOfText(text: string, reading: Reading | undefined) {
     // The answer is about one separator: the other one in the same spreadsheet stays in doubt.
     if (separator !== reading?.separator || whole.startsWith("0")) return twoWays;
     if (reading.way === "thousands") return Number(whole + rest) * 100;
-    return rest.endsWith("0") ? Number(whole + rest) / 10 : notMoney;
+    return rest.endsWith("0") ? Number(whole + rest) / 10 : manyDecimals;
   }
   // Two digits after the only dot are cents, and nothing else.
-  return parseMoney(/^\d+\.\d{1,2}$/.test(amount) ? amount.replace(".", ",") : amount) ?? notMoney;
+  const cents = parseMoney(/^\d+\.\d{1,2}$/.test(amount) ? amount.replace(".", ",") : amount);
+  return cents ?? (/^(\d[\d.]*,|\d+\.)\d{3,}$/.test(amount) ? manyDecimals : notMoney);
 }
 
-function centsOfNumber(value: number) {
-  const cents = Math.round(value * 100);
-  // Only what the binary number leaves over: a third decimal is not rounded.
-  if (cents < 0 || !Number.isSafeInteger(cents) || Math.abs(value * 100 - cents) > 0.0001) return notMoney;
-  return cents;
+function amountOfNumber(value: number): Amount {
+  // As Excel shows it: half a cent goes up, by the 15 digits that it keeps, and not by the binary number.
+  const exact = Number((value * 100).toPrecision(15));
+  const cents = Math.round(exact);
+  // Below 1 it is a percentage.
+  if (value < 0 || (value > 0 && value < 1) || !Number.isSafeInteger(cents)) return { problem: notMoney };
+  return cents === exact ? { cents } : { cents, isRounded: true };
 }
 
 function amountOf(cell: Cell | undefined, reading: Reading | undefined, isPrice = false): Amount {
   if (!cell) return {};
   if (cell.kind === "no-result") return { problem: "fórmula sem resultado" };
   if (cell.kind === "other") return { problem: notMoney };
-  const cents = cell.kind === "number" ? centsOfNumber(cell.value) : centsOfText(cell.text, reading);
+  if (cell.kind === "number") return isPrice && cell.value === 0 ? { problem: notMoney } : amountOfNumber(cell.value);
+  const cents = centsOfText(cell.text, reading);
+  if (cents === manyDecimals) return { problem: `${cents}. Digite o ${isPrice ? "preço" : "valor"} certo` };
   if (typeof cents === "string") return { problem: cents };
   return isPrice && cents === 0 ? { problem: notMoney } : { cents };
 }
@@ -97,11 +104,12 @@ export function exampleOf(table: Table, { header, price, down, installment }: Co
 export function pricedRows(table: Table, { header, plan, price, down, installment }: Columns, reading?: Reading) {
   const plans = planTexts(table, plan);
   const rows: PricedRow[] = [];
-  const withoutValue: number[] = [];
-  for (const { number, cells } of table.rows) {
+  const withoutValue: RowPlace[] = [];
+  for (const { number, isHidden, cells } of table.rows) {
     if (number <= header) continue;
-    const row = {
+    const row: PricedRow = {
       number,
+      isHidden,
       plan: plans.get(number) ?? "",
       price: amountOf(cells.get(price), reading, true),
       down: down === undefined ? {} : amountOf(cells.get(down), reading),
@@ -111,7 +119,7 @@ export function pricedRows(table: Table, { header, plan, price, down, installmen
       row.down = { problem: "entrada maior que o preço" };
     }
     if (![row.price, row.down, row.installment].every(isEmpty)) rows.push(row);
-    else if (row.plan) withoutValue.push(number);
+    else if (row.plan) withoutValue.push({ number, isHidden });
   }
   return { rows, withoutValue };
 }
@@ -146,12 +154,13 @@ export function offersOf(rows: PricedRow[]): Offer[] {
 
 const shownRows = 5;
 
-/** "linha 14", "linhas 14 e 15" or "linhas 1, 2, 3, 4, 5 e mais 7". */
-export function rowsText(numbers: number[]) {
-  if (numbers.length === 1) return `linha ${numbers[0]}`;
-  const more = numbers.length - shownRows;
-  const shown = numbers.slice(0, more > 0 ? shownRows : -1).join(", ");
-  return `linhas ${shown} e ${more > 0 ? `mais ${more}` : numbers.at(-1)}`;
+/** "linha 14 (oculta)", "linhas 14 e 15" or "linhas 1, 2, 3, 4, 5 e mais 7". */
+export function rowsText(rows: RowPlace[]) {
+  const names = rows.map(({ number, isHidden }) => (isHidden ? `${number} (oculta)` : String(number)));
+  if (names.length === 1) return `linha ${names[0]}`;
+  const more = names.length - shownRows;
+  const shown = names.slice(0, more > 0 ? shownRows : -1).join(", ");
+  return `linhas ${shown} e ${more > 0 ? `mais ${more}` : names.at(-1)}`;
 }
 
 export type PricePick = "lowest" | "highest" | "typed";
@@ -180,17 +189,27 @@ function importPlan(rows: PricedRow[], pick: PricePick | undefined): ImportedPri
   const offer = offers.length === 1 ? offers[0] : { lowest: offers[0], highest: offers.at(-1), typed: undefined }[pick ?? "typed"];
   const values = { ...noPrice };
   const notes: string[] = [];
+  const rounded: string[] = [];
+  const sayRounded = (used: PricedRow[], field: "price" | "down" | "installment", name = "") => {
+    for (const { number, [field]: amount } of used) {
+      if (amount.isRounded) rounded.push(`Linha ${number}${name}: arredondado para R$ ${formatMoney(amount.cents ?? 0)}.`);
+    }
+  };
   if (offer) {
+    sayRounded(offer.rows, "price");
     values.price = formatMoney(offer.cents);
-    notes.push(`Preço da planilha, ${rowsText(offer.rows.map(({ number }) => number))}.`);
+    notes.push(`Preço da planilha, ${rowsText(offer.rows)}.`);
     // Of the rows with that price. When they differ, nothing is chosen in silence.
     for (const { field, name } of optionalAmounts) {
-      const found = new Set(offer.rows.flatMap((row) => row[field].cents ?? []));
-      if (found.size === 1) values[field] = formatMoney([...found][0]);
-      if (found.size > 1) notes.push(`A ${name} muda entre estas linhas. Digite a certa.`);
+      const [first, ...others] = new Set(offer.rows.map((row) => row[field].cents));
+      if (first !== undefined && others.length === 0) {
+        values[field] = formatMoney(first);
+        sayRounded(offer.rows, field, `, ${name}`);
+      }
+      if (others.length > 0) notes.push(`A ${name} muda entre estas linhas. Digite a certa.`);
     }
   } else if (offers.length > 1) notes.push(`A planilha tem ${offers.length} preços diferentes para esta planta. Digite o certo.`);
-  const problems = rows.flatMap(problemsOf);
+  const problems = [...rows.flatMap(problemsOf), ...rounded];
   const more = problems.length - shownRows;
   notes.push(...problems.slice(0, shownRows));
   if (more > 0) notes.push(more === 1 ? "Mais 1 aviso como estes." : `Mais ${more} avisos como estes.`);
