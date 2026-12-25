@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: P7a is approved to build by the product owner. P7a2 and P7b are only rules, for now.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner. P7b is only rules, for now.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
@@ -108,7 +108,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 
 ## P7a2. The price list from a spreadsheet
 
-The next slice after P7a. The developer sends the price list as a spreadsheet or a PDF. **Typing goes on as it is, always possible,** also after this slice. A PDF is still typed: each developer has a format of its own. Letters, so that the numbers of the criteria do not move; the limits and the way of reading the file are fixed with the backend and `security-qa` before the code.
+The next slice after P7a. The developer sends the price list as a spreadsheet or a PDF. **Typing goes on as it is, always possible,** also after this slice. A PDF is still typed: each developer has a format of its own. Letters, so that the numbers of the criteria do not move.
 
 a. **"Importar planilha"** † beside "Nova tabela", with the same permission (`property:write`), only when there is a floor plan. The person chooses the file, XLSX or CSV, and the sheet when there is more than one.
 b. **The person connects.** Which row has the titles, and which column is the floor plan, the price, the down payment and the installment. The last two are optional. Then each row, or group of rows, to a floor plan of this development, or "Não usar" †. The screen may suggest by the same name, ignoring case and accents, and **a suggestion is marked as one and never confirmed by itself.** No floor plan is created here.
@@ -118,6 +118,13 @@ e. **It is saved as a new price list,** by the same route and the same rules of 
 f. **What is not understood is said, never guessed:** a cell without a number, a down payment above the price, a formula without a result, or a value that could be read in two ways ("1.234" or "1,234") shows its row and stays empty until the person fills it.
 g. **The file is not kept,** and neither are its other columns, which may have names of buyers: they do not reach the history, the audit nor the log. A file above the limit, with a password, with macros or that is not what its name says is refused, and says why.
 h. **Checks:** a spreadsheet with one row for each floor plan, one for each unit, titles in the third row, merged cells, two sheets, amounts as text and as numbers, and an empty one. Leaving in the middle stores nothing. The same file twice gives two lists only if the person saves twice, and two with the same first day are refused (15).
+
+**How it is read,** with `security-qa`: in the browser of the person, without a library and without a new route. Nothing of the file goes to the API; "Salvar tabela" is the route of 13, which has no field for a name or a unit.
+
+- **By what is inside,** and the extension has to agree: XLSX, or CSV in UTF-8 or Windows-1252, separated by semicolon, tab or comma. Refused, with the reason: the old Excel and a password, macros, and anything else.
+- **Limits, counted while reading,** never by the size that the file declares: 5 MB; 2,000 parts; 20 MB unpacked in one part and 40 MB in all; 50 sheets; 5,000 rows and 100 columns with something written; 500 characters of a cell; 10 seconds. Only the workbook, its links, the shared texts and the chosen sheet are opened. An XML with a document type is refused before it is read.
+- **It lives only in the memory of the sheet,** and leaves with it, when the page is left, and in the still copy of the page. After the columns are connected, only those stay. The form gets values and numbers of rows, no text of the file. Messages say the row and the problem, never what is written in the cell nor the name of the file.
+- **Limits accepted:** the format of a cell is not read, so a date or a percentage stored as a number looks like an amount: "Antes: R$ …" and the check of the person are the defense. The result of a formula is the one that the file keeps, which may be old. A browser without `DecompressionStream` reads only CSV. More than 200 different texts in the column of the floor plan are refused, because it is the one of the unit.
 
 Left for later: remembering how the columns of a developer were connected, and reading a PDF.
 

@@ -55,6 +55,11 @@ export function PriceListSummary({
               Nova tabela
             </Button>
           )}
+          {canPrice && (
+            <Button variant="outline" className="h-11 md:h-9" onClick={(event) => editor.showImport(event.currentTarget)}>
+              Importar planilha
+            </Button>
+          )}
           {canPrice && list && (
             <Button
               id={correctButtonId}

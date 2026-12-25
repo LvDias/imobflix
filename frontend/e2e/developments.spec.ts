@@ -3,6 +3,7 @@ import type { components } from "../lib/api/schema";
 import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { xlsxOf } from "../test/spreadsheet";
 
 type Schemas = components["schemas"];
 
@@ -252,3 +253,41 @@ for (const { name, open, field, text } of [
     await expect(box).toHaveValue(text);
   });
 }
+
+test("imports the price list from a spreadsheet, unpacked by the browser", async ({ page }) => {
+  await serve(page);
+  await page.goto(`/imoveis/empreendimentos/${record.id}`);
+  const requests: string[] = [];
+  await page.getByRole("button", { name: "Importar planilha" }).click();
+  const sheet = page.getByRole("dialog", { name: "Importar planilha" });
+  page.on("request", (request) => requests.push(`${request.url()} ${request.postData() ?? ""}`));
+  const units = Array.from({ length: 30 }, (_, index) => [String(101 + index), "Tipo A", 500_000 + index, "Maria Compradora"]);
+  await sheet.getByLabel("Planilha").setInputFiles({
+    name: "tabela.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(xlsxOf({ rows: [["Unidade", "Tipo", "Valor", "Comprador"], ...units] })),
+  });
+  await expect(sheet.getByRole("heading", { name: "O que há em cada coluna?" })).toBeFocused();
+  for (const width of [320, 360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectAccessible(page, width);
+  }
+  await sheet.getByLabel("Linha dos títulos").selectOption({ index: 2 });
+  await sheet.getByLabel("Planta", { exact: true }).selectOption({ label: "Coluna B: Tipo" });
+  await sheet.getByLabel("Preço", { exact: true }).selectOption({ label: "Coluna C: Valor" });
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await expect(sheet.getByRole("heading", { name: "Qual é a planta de cada linha?" })).toBeFocused();
+  await sheet.getByLabel("Tipo A").selectOption({ index: 2 });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expectAccessible(page, 320);
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await expect(sheet.getByRole("heading", { name: "Qual preço vale para a planta?" })).toBeFocused();
+  await expectAccessible(page, 320);
+  await sheet.getByRole("radio", { name: /^O maior/ }).click();
+  await sheet.getByRole("button", { name: "Continuar" }).click();
+  await expect(sheet.getByRole("heading", { name: "Confira antes de salvar" })).toBeFocused();
+  await expect(sheet.getByLabel("Preço", { exact: true }).first()).toHaveValue("500.029,00");
+  await expect(sheet.getByText("Preço da planilha, linha 31.")).toBeVisible();
+  await expectAccessible(page, 320);
+  expect(requests.join()).not.toContain("Maria");
+});
