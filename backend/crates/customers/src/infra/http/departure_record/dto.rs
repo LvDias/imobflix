@@ -35,9 +35,27 @@ pub struct MyDepartureResponse {
     /// The held ones first. At most 500.
     deals: Vec<SettledDealDto>,
     /// Of the broker, by code. Nothing else is said of them.
-    properties: Vec<DepartedPropertyDto>,
+    properties: Vec<MyDepartedPropertyDto>,
 }
 
+/// Apart from the one of the agency, so that what is said here of a copy never reaches it.
+#[derive(Serialize, ToSchema)]
+struct MyDepartedPropertyDto {
+    code: String,
+    /// False while it waits for a held customer.
+    has_left: bool,
+}
+
+impl From<DepartedProperty> for MyDepartedPropertyDto {
+    fn from(property: DepartedProperty) -> Self {
+        Self {
+            code: property.code,
+            has_left: property.has_left,
+        }
+    }
+}
+
+/// For the agency.
 #[derive(Serialize, ToSchema)]
 struct DepartedPropertyDto {
     code: String,
