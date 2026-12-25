@@ -1,4 +1,4 @@
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, pasted_line, without_invisible};
 
 pub const SHORT: usize = 120;
 pub const TITLE: usize = 200;
@@ -13,9 +13,8 @@ const STATES: [&str; 27] = [
 
 type Text = Result<Option<String>, UseCaseError>;
 
-/// Two cells copied from a spreadsheet come with a tab between them, which nobody sees in the field.
 pub fn line(field: &str, value: Option<String>, max: usize) -> Text {
-    key(field, value.map(|value| value.replace('\t', " ")), max)
+    key(field, value.as_deref().map(pasted_line), max)
 }
 
 /// For what is compared or kept as a key: an address, a number, a reference. Nothing inside it is changed.
@@ -24,6 +23,7 @@ pub fn key(field: &str, value: Option<String>, max: usize) -> Text {
 }
 
 pub fn paragraph(field: &str, value: Option<String>, max: usize) -> Text {
+    let value = value.as_deref().map(without_invisible);
     text(field, value, max, |c| matches!(c, '\n' | '\r' | '\t'))
 }
 
@@ -146,6 +146,12 @@ mod tests {
         assert_eq!(field_of(line("name", some("Anas"), 3)), some("name"));
         assert_eq!(field_of(line("name", some("a\nb"), 3)), some("name"));
         assert_eq!(line("name", some("a\tb"), 3).unwrap(), some("a b"));
+        assert_eq!(line("name", some("a\u{200b}b"), 2).unwrap(), some("ab"));
+        assert_eq!(line("name", some("\u{200b}"), 2).unwrap(), None);
+        assert_eq!(
+            paragraph("notes", some("a\u{feff}b"), 2).unwrap(),
+            some("ab")
+        );
         assert_eq!(
             field_of(key("reference", some("a\tb"), 3)),
             some("reference")
