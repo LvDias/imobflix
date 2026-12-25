@@ -152,7 +152,17 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
    mv /opt/imobflix-backup /opt/imobflix-backup-of-the-test
    ```
 
-3. Destroy the Compose service in EasyPanel. Then see that no container of it is left:
+3. **Destroying the service erases its variables too.** Before it, open them in EasyPanel and write down the name of the service and the value of each of these that is there. Without one of them the new service starts all the same, with the default, and nothing warns:
+
+   - `TERMS_VERSIONS`: without it, the sign-up records the acceptance of the provisional text;
+   - every name that ends in `_ENABLED`: the area would be off;
+   - `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT`, `API_CPUS`;
+   - every name that starts with `PROPERTY_PHOTOS_`, `FILE_UPLOAD`, `PHONE_CODE_` or `ASSISTANT_`, and `PERSON_EVENT_RETENTION_DAYS`;
+   - `EVOLUTION_PUBLIC_URL`, only with `cloud_api`.
+
+   No secret is on this list, because all of them change. The deploy does not start without the required ones, and `EASYPANEL_PROXY` is found again in step 7.
+
+   Now destroy the Compose service in EasyPanel. Then see that no container of it is left:
 
    ```
    docker ps -a --filter label=com.docker.compose.project=<project> --format '{{.Names}}  {{.Status}}'
@@ -170,7 +180,8 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
 
    At the end, the list has none of the four that end in `-2`. **If one is still there, do not go on:** the database in it keeps the passwords of the test, and the new ones would not open it.
 4. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
-5. Create the service again (`deploy.md`, section 2), from `main`, with **new secrets**: do not reuse the ones of the test.
+5. Create the service again (`deploy.md`, section 2), from `main`, **with the same name** and with **new secrets**: do not reuse the ones of the test. With another name `<project>` changes, and the lists of step 3 would come empty with everything still there: write the new one down.
+   - Write again what you wrote down in step 3, `TERMS_VERSIONS` above all. Where `deploy.md` says "leave out", your list wins, except for `SIGN_UP_OPEN`, below.
    - Generate again, one by one, all that section 2 calls a secret, and choose other names for `RUSTFS_ACCESS_KEY` and `S3_ACCESS_KEY`.
    - What comes from outside is changed there: a new `RESEND_API_KEY` in the panel of Resend and, with `cloud_api`, a new permanent token of Meta in `EVOLUTION_API_KEY`. Then delete the ones of the test in both places.
    - Leave `SIGN_UP_OPEN` out, even to have the sign-ups closed: the database is empty, and closed it would lock you out too.
@@ -180,7 +191,7 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
 6. **Your account, and then close the sign-ups.** Do it without a pause, because from the domain until the second Deploy anyone can sign up.
    1. Create the domain `app.` (`deploy.md`, section 2).
    2. Create your account in `/cadastro` right away, and confirm the e-mail and the phone. If a code does not arrive, take the domain out before looking for the cause.
-   3. Set `SIGN_UP_OPEN=false` and press **Deploy**.
+   3. Set `SIGN_UP_OPEN=false` and press **Deploy**. Then open `/cadastro` in a private window: it has to say "O cadastro está fechado no momento". If the form shows up, the sign-ups are still open: check the name of the variable, because a misspelled one is ignored, and deploy again.
    4. Only now see who signed up. Before that Deploy somebody could still enter after you looked:
 
       ```
@@ -188,6 +199,8 @@ Starting from zero **deletes everything**: database, files and the WhatsApp inst
       ```
 
       One line, with your e-mail and `t` at the end. Who started and did not finish is there too, with `f`, and can still finish. **If there is an e-mail that is not yours, put nothing real in:** take the domain `app.` out and start again from step 3. Nothing is lost, because nothing real is in yet.
+
+   5. If `TERMS_VERSIONS` is on your list, see that it is on. From its day on, `/termos` shows that version as the one in force. Before its day, your account says "Os Termos de uso e a Política de privacidade mudam em" and the day; `/termos` alone proves nothing then, because it announces the version with or without the variable. If it is missing, write the variable again and deploy.
 
    If you closed the sign-ups before having an account, remove the variable, deploy and go back to item 2.
 7. Do sections 4 and 5 of `deploy.md`. The real sign-up that check 5 asks for is the one you just made.
