@@ -1,7 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { dropLeftBehind } from "@/components/shared/drop-left-behind";
+import { forgetRefusedData } from "@/components/shared/forget-refused-data";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { tellMemberIsGone } from "@/components/shared/member-is-gone";
+import { refusalOf } from "@/components/shared/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -13,6 +15,14 @@ export const peoplePerPage = 20;
 const peopleKey = ["workspace-people"];
 export const isOfPeople = ([feature]: QueryKey) => feature === peopleKey[0];
 export const dropPeopleLeftBehind = (queryClient: QueryClient) => dropLeftBehind(queryClient, peopleKey);
+
+// The list on the screen, of the members or of the invitations: the pages left behind are of the watch.
+export function forgetRefusedPeople(queryClient: QueryClient) {
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "error" || !isOfPeople(event.query.queryKey)) return;
+    if (refusalOf(event.action.error) === "forbidden") forgetRefusedData(event.query, event.action.error);
+  });
+}
 
 export function useMembers(page: number) {
   return useQuery({

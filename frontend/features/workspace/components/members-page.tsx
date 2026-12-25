@@ -1,8 +1,7 @@
 "use client";
 
 import { Users } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
 import { SheetPage } from "@/components/shared/form-sheet";
@@ -11,7 +10,7 @@ import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { useLostSheets } from "@/components/shared/use-lost-sheets";
 import { Skeleton } from "@/components/ui/skeleton";
 import { currentUserKey, useCurrentUser } from "@/lib/session";
-import { dropPeopleLeftBehind, isOfPeople, useInvitations, useMembers } from "../api/use-people";
+import { isOfPeople, useInvitations, useMembers } from "../api/use-people";
 import { AgencyRuleSection } from "./agency-rule-section";
 import { InvitationList } from "./invitation-list";
 import { InviteSheet } from "./invite-sheet";
@@ -30,17 +29,11 @@ export function MembersPage({ children }: { children?: React.ReactNode }) {
   const page = usePage("pagina");
   const members = useMembers(page[0]);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const queryClient = useQueryClient();
-  const refused = isRefused(members.error);
   useLostSheets(
     sheetPage,
-    canManage && Boolean(members.data) && !refused,
+    canManage && Boolean(members.data) && !isRefused(members.error),
     (queryKey) => isOfPeople(queryKey) || queryKey[0] === currentUserKey[0],
   );
-  // The page on the screen keeps the list, without showing it, until the person leaves.
-  useEffect(() => {
-    if (refused) return () => void setTimeout(() => dropPeopleLeftBehind(queryClient));
-  }, [queryClient, refused]);
 
   return (
     <SheetPage value={sheetPage}>

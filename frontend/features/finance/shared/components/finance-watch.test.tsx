@@ -85,3 +85,13 @@ it("forgets a book that is not found, and one that the new list does not bring",
   await later();
   expect(unlisted.left()).toEqual([booksKey, ofPersonal, members, contact]);
 });
+
+it("forgets the reconciliation of the lost book, whichever of the two it is", async () => {
+  const { client } = await open();
+  const reconciliation = ["finance", "empresa", "reconciliation", "pessoal", { page: 1 }];
+  client.setQueryData(reconciliation, "read before");
+  client.setQueryData(booksKey, [company]);
+  await later();
+  expect(client.getQueryData(reconciliation)).toBeUndefined();
+  expect(client.getQueryData(ofCompany)).toBe("read before");
+});

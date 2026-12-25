@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { dropLeftBehind } from "@/components/shared/drop-left-behind";
 import { SheetPage } from "@/components/shared/form-sheet";
+import { dropBookLeftBehind, dropFinanceLeftBehind } from "../api/forget-finance";
 import { booksKey, financeKey, type Book } from "../api/use-books";
 import { ReportLostBook } from "./finance-block";
 import { useFinanceAddress } from "./use-finance-address";
@@ -32,8 +32,8 @@ export function useForgottenBooks(shown: string | undefined) {
   useEffect(() => {
     if (!shown && last.current) {
       const isRefused = client.getQueryState(booksKey)?.status === "error";
-      if (isRefused) dropLeftBehind(client, ["finance"]);
-      else for (const id of last.current.split(" ")) dropLeftBehind(client, financeKey(id));
+      if (isRefused) dropFinanceLeftBehind(client);
+      else for (const id of last.current.split(" ")) dropBookLeftBehind(client, id);
     }
     last.current = shown;
   }, [client, shown]);
