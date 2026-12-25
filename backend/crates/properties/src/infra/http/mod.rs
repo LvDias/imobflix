@@ -6,6 +6,7 @@ mod photo;
 mod property;
 mod registry_number;
 mod rental;
+mod rental_file;
 
 use std::sync::Arc;
 
@@ -32,6 +33,7 @@ impl OpenApi for ApiDoc {
         doc.merge(owner::ApiDoc::openapi());
         doc.merge(registry_number::ApiDoc::openapi());
         doc.merge(rental::ApiDoc::openapi());
+        doc.merge(rental_file::ApiDoc::openapi());
         doc
     }
 }
@@ -52,7 +54,8 @@ pub fn router(context: &PropertiesContext) -> Router {
         .merge(authorization::router(context))
         .merge(owner::router(context, covers))
         .merge(registry_number::router(context))
-        .merge(rental::router(context));
+        .merge(rental::router(context))
+        .merge(rental_file::router());
     routes.layer(middleware::from_fn(hide_from_agencies))
 }
 

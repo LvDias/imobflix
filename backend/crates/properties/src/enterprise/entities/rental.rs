@@ -303,9 +303,9 @@ impl Rental {
 
     /// An adjustment may be recorded before the day it starts.
     pub fn rent_on(&self, day: Date) -> i64 {
-        let started = self.0.adjustments.iter().filter(|one| one.starts_on <= day);
+        let mut started = self.0.adjustments.iter().filter(|one| one.starts_on <= day);
         started
-            .last()
+            .next_back()
             .map_or(self.0.terms.rent_cents, |one| one.new_rent_cents)
     }
 

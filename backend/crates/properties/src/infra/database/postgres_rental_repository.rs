@@ -19,7 +19,7 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{
     HistoryKind, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalGuarantee,
-    RentalKind, Status,
+    RentalKind,
 };
 
 const IN_FORCE: &str = "Este imóvel já tem uma locação em vigor. Encerre antes de registrar outra.";

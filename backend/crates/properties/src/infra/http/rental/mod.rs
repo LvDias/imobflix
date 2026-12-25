@@ -344,7 +344,7 @@ async fn remove_property_rental(
     require_documents(&actor)?;
     actor.require(MANAGE)?;
     rental_ids(ids)?;
-    query?;
+    let _ = query?;
     // shortcut: comes in the slice of the files, which it erases too
     Err(UseCaseError::NotFound("property rental"))
 }
