@@ -621,20 +621,45 @@ describe("what is missing", () => {
     for (const block of [missing, parties]) expect(block).not.toHaveTextContent(/CPF|CNPJ|RG/);
   });
 
-  it("says what to do about who left the agency, whom nobody there can complete", async () => {
-    deal = {
-      ...openDeal,
-      parties: openDeal.parties.map((party) =>
-        party.is_main ? { ...party, access: "deal", whatsapp: null, left_on: "2026-12-21" } : party,
-      ),
-      missing: { deal: [], contacts: [{ ...bia, fields: ["restricted"] }] },
-    };
+  const leaves = (who: typeof bia): Schemas["DealDto"] => ({
+    ...openDeal,
+    parties: openDeal.parties.map((party) =>
+      party.contact_id === who.contact_id ? { ...party, access: "deal", whatsapp: null, left_on: "2026-12-21" } : party,
+    ),
+    missing: { deal: [], contacts: [{ ...who, fields: ["restricted"] }] },
+  });
+
+  it("leads to where who left the agency is removed, and says it there without the way", async () => {
+    deal = leaves(caio);
+    open();
+    const missing = await section("Falta para fechar");
+    expect(missing).toHaveTextContent("Este cliente saiu da imobiliária. Para fechar, remova-o do negócio em Participantes.");
+    const parties = await section("Participantes");
+    expect(parties).toHaveTextContent("Este cliente saiu da imobiliária. Para fechar, remova-o do negócio.");
+    expect(within(parties).queryByRole("button", { name: "Ver participantes" })).not.toBeInTheDocument();
+    await press("Falta 1 item para fechar");
+    await userEvent.click(within(missing).getByRole("button", { name: "Ver participantes" }));
+    expect(screen.getByRole("heading", { name: "Participantes" })).toHaveFocus();
+  });
+
+  it("does not send to remove the main customer who left, whom the API lets nobody replace", async () => {
+    deal = leaves(bia);
     open();
     for (const title of ["Falta para fechar", "Participantes"]) {
       const block = await section(title);
-      expect(block).toHaveTextContent("Este cliente saiu da imobiliária. Para fechar, tire ou troque o participante.");
-      expect(block).not.toHaveTextContent("Fale com quem o atende");
+      expect(block).toHaveTextContent(
+        "O cliente principal saiu da imobiliária, e não dá para colocar outro no lugar dele. Para vender a outra pessoa, crie um negócio novo.",
+      );
+      expect(block).not.toHaveTextContent(/remova-o|Fale com quem o atende/);
     }
+    expect(screen.queryByText("Ver participantes")).not.toBeInTheDocument();
+  });
+
+  it("opens at the participants when the address asks for them", async () => {
+    window.location.hash = "#participantes";
+    onTestFinished(() => window.history.replaceState(null, "", window.location.pathname));
+    open();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Participantes" })).toHaveFocus());
   });
 
   it("is collapsed before Documentação and leads to each field", async () => {

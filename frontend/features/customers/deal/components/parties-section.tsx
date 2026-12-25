@@ -121,7 +121,7 @@ export function PartiesSection({
 }
 
 function PartyRow({
-  party: { access, contact_id, is_main, left_on, name, role, whatsapp },
+  party,
   deal,
   headingRef,
   landingRef,
@@ -133,6 +133,7 @@ function PartyRow({
   landingRef: React.RefObject<HTMLElement | null>;
   onChangeRole: (opener: HTMLElement) => void;
 }) {
+  const { access, contact_id, is_main, left_on, name, role, whatsapp } = party;
   const rowRef = useRef<HTMLLIElement>(null);
   // Of the row: the dialog may still be closing when the list has already used its own.
   const afterRef = useRef<HTMLElement>(null);
@@ -182,7 +183,7 @@ function PartyRow({
             O cadastro foi entregue ao corretor em <time dateTime={left_on}>{formatDay(left_on)}</time>.
           </p>
         )}
-        {isRestricted(missing) && <RestrictedData hasLeft={Boolean(left_on)} />}
+        {isRestricted(missing) && <RestrictedData party={party} />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
       {!deal.closed_on && (

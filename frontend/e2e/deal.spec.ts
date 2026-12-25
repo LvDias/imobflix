@@ -330,6 +330,30 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
     });
 
+    test(`"Fechar negócio" leads to where who left the agency is removed at ${width} px, ${colorScheme}`, async ({ page }) => {
+      const [first, second] = openDeal.parties;
+      await serve(page, {
+        parties: [first, { ...second, name: longName, role: "co_buyer", access: "deal", whatsapp: null, left_on: "2026-12-20" }],
+        missing: { deal: [], contacts: [{ contact_id: second.contact_id, name: longName, fields: ["restricted"] }] },
+      });
+      await asAgency(page);
+      await open(page, width, colorScheme);
+      const title = page.getByRole("heading", { name: "Participantes", exact: true });
+      await page.getByRole("region", { name: "Falta para fechar" }).getByRole("button", { name: "Ver participantes" }).click();
+      await expect(title).toBeFocused();
+      await expectAccessible(page, width);
+      await page.getByRole("button", { name: "Fechar negócio" }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByLabel("Honorários em reais").fill("9100");
+      await expectAccessible(page, width);
+      await sheet.getByRole("button", { name: "Ver participantes" }).click();
+      await page.getByRole("button", { name: "Descartar", exact: true }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(title).toBeFocused();
+      await expect(title).toBeInViewport();
+      await expect(page.getByRole("button", { name: /^Remover do negócio/ }).last()).toBeVisible();
+    });
+
     test(`in an agency, giving the deal says that the record does not go at ${width} px, ${colorScheme}`, async ({ page }) => {
       await serve(page, { assignees: [] });
       await asAgency(page);
