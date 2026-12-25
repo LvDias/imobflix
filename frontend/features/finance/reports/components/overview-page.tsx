@@ -19,7 +19,7 @@ import { HeaderImportLink, ImportLink } from "@/features/finance/shared/componen
 import { MonthlyChart } from "@/features/finance/shared/components/monthly-chart";
 import { useFinanceAddress } from "@/features/finance/shared/components/use-finance-address";
 import { totalsHelp } from "@/features/finance/shared/messages";
-import { capitalize, monthName, periodLabel, wholeYear, type Period } from "@/features/finance/shared/periods";
+import { capitalize, currentPeriod, monthName, periodLabel, wholeYear, type Period } from "@/features/finance/shared/periods";
 import { useCashFlow, useSummary, type CashFlow, type Totals } from "../api/use-reports";
 import { totalAndSettled } from "../statement-lines";
 import { AmountLink } from "./amount-link";
@@ -161,6 +161,9 @@ function IncomeCard({
   const period = periodLabel({ ...shown, wholeYear: false });
   const pendingExpense = expense.counted - expense.settled;
   const pendingInYear = year.counted - year.settled;
+  const today = currentPeriod("month");
+  // What was left waiting in December is in no other number of the new year. Until March, for who takes some weeks to receive.
+  const leadsToLastYear = shown.year === today.year && today.month <= 3;
   const incomeHref = (mes: string, situacao: string) =>
     href(entriesPath, { ano: String(shown.year), mes, grupo: entryGroups.income.slug, situacao });
   const monthText = String(shown.month);
@@ -209,14 +212,24 @@ function IncomeCard({
           </Link>
         </div>
       )}
-      {pendingInYear > 0 && (
-        <div className="flex border-t pt-4">
-          <Link href={incomeHref(wholeYear, "aguardando")} className={textLink}>
-            <span>
-              Ver tudo o que falta receber em {shown.year}{" "}
-              <span className="whitespace-nowrap large-text:whitespace-normal">(R$ {formatMoney(pendingInYear)})</span>
-            </span>
-          </Link>
+      {(pendingInYear > 0 || leadsToLastYear) && (
+        <div className="flex flex-col items-start gap-2 border-t pt-4">
+          {pendingInYear > 0 && (
+            <Link href={incomeHref(wholeYear, "aguardando")} className={textLink}>
+              <span>
+                Ver tudo o que falta receber em {shown.year}{" "}
+                <span className="whitespace-nowrap large-text:whitespace-normal">(R$ {formatMoney(pendingInYear)})</span>
+              </span>
+            </Link>
+          )}
+          {leadsToLastYear && (
+            <Link
+              href={href(entriesPath, { ano: String(shown.year - 1), mes: wholeYear, situacao: "aguardando" })}
+              className={textLink}
+            >
+              Ver o que ficou aguardando em {shown.year - 1}
+            </Link>
+          )}
         </div>
       )}
     </Card>
