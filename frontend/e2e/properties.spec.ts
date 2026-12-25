@@ -104,6 +104,10 @@ async function serve(page: Page, more: { list?: Summary[]; enabled?: boolean } =
       json: { error: { code: "validation_error", field: "district", message: "Informe o bairro." } },
     });
   });
+  // Not the list of properties: Início asks for both, and each test answers only its own.
+  await page.route("**/api/properties/*-notices?*", (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 0 } } }),
+  );
   await page.route("**/api/properties/places", (route) =>
     route.fulfill({ json: { data: [{ state: "GO", city: "Goiânia", districts: ["Centro", "Setor Bueno"] }] } }),
   );
