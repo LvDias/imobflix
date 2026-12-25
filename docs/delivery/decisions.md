@@ -2,6 +2,22 @@
 
 Newest first. Each entry: date, decision, who decided, why. Overrides `docs/product/brief.md` where they differ.
 
+## 2026-12-25 — How fast the months of the rentals are read
+
+**Decided by the Maestro, after measuring; reversible:**
+
+- **The pages of the whole account stay as they are.** They read every recorded month, with its sums made in the database. Measured with the production build, 2 CPUs and 1.5 GB, on invented data, in p95:
+
+| Account | "Aluguéis do mês", sums and one notice of Início | The two notices of Início at once |
+|---|---|---|
+| Common: 50 rentals, 24 months, the last two open | 6 to 9 ms | 10 ms |
+| Large: 500 rentals, 60 months, the last two open | 140 to 143 ms | 209 ms |
+| Not realistic: 500 rentals, 60 months, all open | 167 to 187 ms, and 308 ms the transfers of Início | 365 ms |
+
+  In the last two, one rental in five also has 59 older months that were never recorded.
+- **The goal is 150 ms, and the two notices at once in a large account pass it: accepted.**
+- **When to change it:** once an account passes 500 rentals, the query stops returning the months that are already settled. Not before, because it puts the rule of what is settled in a second place.
+
 ## 2026-12-24 — The site does not wait for the API in a deploy
 
 **Decided by the Maestro, after measuring; reversible:**
