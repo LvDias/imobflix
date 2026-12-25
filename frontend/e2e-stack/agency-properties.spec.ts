@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { businessDate, formatDay } from "../components/shared/business-date";
-import { changeCaptor, storeAgencyProperty, webUrl } from "./stack";
+import { storeAgencyProperty, webUrl } from "./stack";
 import { button, call, expect, get, heading, joinAccount, newPhone, region, send, shownAccount, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -109,7 +109,8 @@ test("the owner of the agency, the captor and a colleague read the same property
   });
 
   await test.step("the captor changes with the page open: it keeps only the overview, and says why", async () => {
-    changeCaptor(agencys, idOf(caioName));
+    const { version } = await get<Schemas["PropertyDto"]>(context, `/properties/${agencys}`);
+    await send(context, "PUT", `/properties/${agencys}/captor`, { version, member_id: idOf(caioName) });
     // As in the browser: it starts at the document and bubbles to the window.
     await ofTheCaptor.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
     await expect(ofTheCaptor.getByText("Você não é mais o captador deste imóvel.")).toBeVisible();
