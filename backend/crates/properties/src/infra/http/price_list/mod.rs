@@ -97,7 +97,7 @@ async fn save_price_list(
 ) -> Result<(StatusCode, Json<PriceListResponse>), UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    body?;
+    let _ = body?;
     not_yet()
 }
 
@@ -146,7 +146,7 @@ async fn correct_price_list(
 ) -> Result<Json<PriceListResponse>, UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    body?;
+    let _ = body?;
     not_yet()
 }
 
@@ -172,7 +172,7 @@ async fn remove_price_list(
 ) -> Result<StatusCode, UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    query?;
+    let _ = query?;
     not_yet()
 }
 

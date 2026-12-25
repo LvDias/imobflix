@@ -1,9 +1,9 @@
-// shortcut: only the contract, the rules come next and take this out
-#[allow(dead_code)]
 pub mod dto;
 
+use std::sync::Arc;
+
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::extract::{Path, Query};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{post, put};
 use axum::{Json, Router};
@@ -15,7 +15,14 @@ use self::dto::{
     AddFloorPlanBody, FloorPlanResponse, SetFloorPlanAvailabilityBody, UpdateFloorPlanBody,
 };
 use super::development::dto::DevelopmentVersionQuery;
-use super::development::{found, not_yet};
+use super::development::found;
+use crate::application::usecases::development::DevelopmentDesk;
+use crate::application::usecases::floor_plan::add::AddFloorPlanUseCase;
+use crate::application::usecases::floor_plan::remove::{
+    RemoveFloorPlanRequest, RemoveFloorPlanUseCase,
+};
+use crate::application::usecases::floor_plan::set_availability::SetFloorPlanAvailabilityUseCase;
+use crate::application::usecases::floor_plan::update::UpdateFloorPlanUseCase;
 use crate::application::usecases::property::WRITE;
 
 #[derive(OpenApi)]
@@ -27,7 +34,21 @@ use crate::application::usecases::property::WRITE;
 ))]
 pub struct ApiDoc;
 
-pub fn router() -> Router {
+#[derive(Clone)]
+struct FloorPlanState {
+    add: Arc<AddFloorPlanUseCase>,
+    update: Arc<UpdateFloorPlanUseCase>,
+    remove: Arc<RemoveFloorPlanUseCase>,
+    set_availability: Arc<SetFloorPlanAvailabilityUseCase>,
+}
+
+pub fn router(desk: DevelopmentDesk) -> Router {
+    let state = FloorPlanState {
+        add: Arc::new(AddFloorPlanUseCase::new(desk.clone())),
+        update: Arc::new(UpdateFloorPlanUseCase::new(desk.clone())),
+        remove: Arc::new(RemoveFloorPlanUseCase::new(desk.clone())),
+        set_availability: Arc::new(SetFloorPlanAvailabilityUseCase::new(desk)),
+    };
     Router::new()
         .route("/developments/{id}/floor-plans", post(add_floor_plan))
         .route(
@@ -38,6 +59,7 @@ pub fn router() -> Router {
             "/developments/{id}/floor-plans/{floor_plan_id}/availability",
             put(set_floor_plan_availability),
         )
+        .with_state(state)
 }
 
 #[utoipa::path(
@@ -57,14 +79,16 @@ pub fn router() -> Router {
     )
 )]
 async fn add_floor_plan(
+    State(state): State<FloorPlanState>,
     actor: Actor,
     ids: Result<Path<Uuid>, PathRejection>,
     body: Result<Json<AddFloorPlanBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<FloorPlanResponse>), UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    body?;
-    not_yet()
+    let id = found(ids)?;
+    let Json(body) = body?;
+    let added = state.add.handle(&actor, body.request(id)?).await?;
+    Ok((StatusCode::CREATED, Json(added.data.into())))
 }
 
 #[utoipa::path(
@@ -84,14 +108,16 @@ async fn add_floor_plan(
     )
 )]
 async fn update_floor_plan(
+    State(state): State<FloorPlanState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<UpdateFloorPlanBody>, JsonRejection>,
 ) -> Result<Json<FloorPlanResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    body?;
-    not_yet()
+    let ids = found(ids)?;
+    let Json(body) = body?;
+    let saved = state.update.handle(&actor, body.request(ids)?).await?;
+    Ok(Json(saved.data.into()))
 }
 
 #[utoipa::path(
@@ -110,14 +136,17 @@ async fn update_floor_plan(
     )
 )]
 async fn remove_floor_plan(
+    State(state): State<FloorPlanState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<DevelopmentVersionQuery>, QueryRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    query?;
-    not_yet()
+    let ids = found(ids)?;
+    let Query(DevelopmentVersionQuery { version }) = query?;
+    let request = RemoveFloorPlanRequest { ids, version };
+    state.remove.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -137,12 +166,14 @@ async fn remove_floor_plan(
     )
 )]
 async fn set_floor_plan_availability(
+    State(state): State<FloorPlanState>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<SetFloorPlanAvailabilityBody>, JsonRejection>,
 ) -> Result<Json<FloorPlanResponse>, UseCaseError> {
     actor.require(WRITE)?;
-    found(ids)?;
-    body?;
-    not_yet()
+    let ids = found(ids)?;
+    let Json(body) = body?;
+    let saved = state.set_availability.handle(&actor, body.request(ids));
+    Ok(Json(saved.await?.data.into()))
 }

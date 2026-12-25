@@ -122,7 +122,7 @@ async fn send_development_photo(
 ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    query?;
+    let _ = query?;
     Bytes::from_request(request, &())
         .await
         .map_err(unreadable_file)?;
@@ -152,7 +152,7 @@ async fn order_development_photos(
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    body?;
+    let _ = body?;
     not_yet()
 }
 
@@ -178,7 +178,7 @@ async fn update_development_photo(
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    body?;
+    let _ = body?;
     not_yet()
 }
 
@@ -274,7 +274,7 @@ async fn send_floor_plan_photo(
 ) -> Result<(StatusCode, Json<PropertyPhotoResponse>), UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    query?;
+    let _ = query?;
     Bytes::from_request(request, &())
         .await
         .map_err(unreadable_file)?;
@@ -304,7 +304,7 @@ async fn order_floor_plan_photos(
 ) -> Result<Json<PropertyPhotoListResponse>, UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    body?;
+    let _ = body?;
     not_yet()
 }
 
@@ -330,7 +330,7 @@ async fn update_floor_plan_photo(
 ) -> Result<Json<PropertyPhotoResponse>, UseCaseError> {
     actor.require(WRITE)?;
     found(ids)?;
-    body?;
+    let _ = body?;
     not_yet()
 }
 

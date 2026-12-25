@@ -2,7 +2,8 @@ use serde_json::json;
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 
 use crate::enterprise::entities::{
-    Authorization, Document, Photo, Property, PropertyData, Rental, RentalFile,
+    Authorization, Developer, Development, Document, FloorPlan, Photo, Property, PropertyData,
+    Rental, RentalFile,
 };
 
 pub fn property_event(
@@ -13,6 +14,53 @@ pub fn property_event(
 ) -> Result<OutboxEvent, UseCaseError> {
     let id = property.record().id;
     AuditEntry::new(actor, action, "property", id, changes).into_event(actor.workspace_id())
+}
+
+/// Without texts: only ids, options and names of sections.
+pub fn development_event(
+    actor: &Actor,
+    action: AuditAction,
+    development: &Development,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    let id = development.record().id;
+    AuditEntry::new(actor, action, "development", id, changes).into_event(actor.workspace_id())
+}
+
+pub fn development_registered(
+    actor: &Actor,
+    development: &Development,
+) -> Result<OutboxEvent, UseCaseError> {
+    let category = development.data().category.as_str();
+    let changes = AuditChanges::new().value("category", category);
+    development_event(actor, AuditAction::Created, development, changes)
+}
+
+pub fn developer_renamed(
+    actor: &Actor,
+    developer: &Developer,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().changed("name");
+    AuditEntry::new(
+        actor,
+        AuditAction::Updated,
+        "developer",
+        developer.id,
+        changes,
+    )
+    .into_event(actor.workspace_id())
+}
+
+pub fn floor_plan_event(
+    actor: &Actor,
+    action: AuditAction,
+    floor_plan: &FloorPlan,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = floor_plan.record();
+    let changes = changes.value("development_id", json!(record.development_id));
+    AuditEntry::new(actor, action, "floor_plan", record.id, changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn photo_event(
