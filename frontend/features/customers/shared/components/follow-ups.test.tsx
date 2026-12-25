@@ -546,7 +546,10 @@ describe("follow-ups", () => {
     const create = vi.fn(async () => {});
     create.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await removeOne(next, create);
+    const heading = screen.getByRole("heading", { name: "Follow-ups" });
+    await waitFor(() => expect(heading).toHaveFocus());
     await press("Desfazer");
+    expect(heading).toHaveFocus();
     expect(
       await screen.findByText(
         "Não deu para confirmar se o follow-up voltou. Verifique sua conexão e toque em Tentar de novo: ele não vai repetir.",

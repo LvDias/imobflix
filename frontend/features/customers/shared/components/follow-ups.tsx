@@ -6,7 +6,7 @@ import { createContext, use, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { giveFocusBack, lastingNotice, twoButtons } from "@/components/shared/lasting-notice";
 import { maybeRegistered } from "@/components/shared/messages";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
@@ -100,6 +100,7 @@ export function FollowUpProvider({
   // A new follow-up, equal to the one removed: with the same code, trying again never makes two.
   async function restore(followUp: FollowUp & { assignee: { id: string } }, actionId: string) {
     const { action, due_on, due_time, assignee, contact, deal } = followUp;
+    giveFocusBack();
     const values = {
       action,
       due_on,
@@ -116,7 +117,7 @@ export function FollowUpProvider({
       const again = { label: "Tentar de novo", onClick: () => void restore(followUp, actionId) };
       if (isUnconfirmed(error)) {
         const text = maybeDone(error, "o follow-up voltou", "toque em Tentar de novo: ele não vai repetir");
-        toast.error(text, { ...lastingNotice, action: again, cancel: lastingNotice.action });
+        toast.error(text, { ...lastingNotice, action: again, cancel: lastingNotice.action, classNames: twoButtons });
       } else toast.error(`O follow-up não voltou. ${failureText(error)}`, lastingNotice);
     }
   }
