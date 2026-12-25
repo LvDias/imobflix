@@ -153,7 +153,10 @@ test("without internet the menu still opens the page, and its numbers come with 
   await context.setOffline(true);
   await link.click();
   await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeVisible();
+  const notice = page.getByRole("alert").filter({ hasText: "Sem conexão. Os dados são atualizados quando a internet voltar." });
+  await expect(notice).toBeVisible();
   await context.setOffline(false);
+  await expect(notice).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
 });
 

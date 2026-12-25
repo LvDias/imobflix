@@ -13,6 +13,7 @@ import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, isUnconfirmed, lateText, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { lastingNotice, openRecordNotice } from "@/components/shared/lasting-notice";
 import { passwordAgain, requiredField } from "@/components/shared/messages";
+import { WithoutNetwork } from "@/components/shared/offline-notice";
 import { PasswordField } from "@/components/shared/password-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
@@ -40,7 +41,7 @@ import { LoadFailure } from "./load-failure";
 import { LoadingRows } from "./loading-rows";
 import { MemberName } from "./member-name";
 import type { Person } from "./privacy-slots";
-import { useIsWaitingForNetwork, WithoutNetwork } from "./refresh-notice";
+import { useIsWaitingForNetwork } from "./refresh-notice";
 import type { OnTyped } from "./use-lost-documents";
 import type { SheetControl } from "./use-sheet";
 

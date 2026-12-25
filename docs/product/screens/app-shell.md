@@ -87,3 +87,5 @@ If the profile summary fails to load, the Perfil row keeps "Seus dados profissio
 ## States
 
 The shell itself has no loading state (static). Route-level `loading.tsx` shows the page's skeleton inside `<main>`; the nav stays visible. `error.tsx` uses the shared error state with "Tentar novamente" calling `reset()` and the link "Ir para o Início", which loads the page again from the server; also on the sign-in and sign-up pages. `not-found.tsx`: title "Página não encontrada", text "O endereço pode estar errado ou a página foi removida.", button "Ir para o Início".
+
+**Without network**, when something of the page or of the menu waits to be read, for the first time or again: "Sem conexão. Os dados são atualizados quando a internet voltar." † above the page, in every page of the shell, once. It has no button, and goes away by itself when the network is back. Limits: a sheet says it only if it has a notice of its own, and a network that is up but does not answer is a failure, with "Tentar novamente".

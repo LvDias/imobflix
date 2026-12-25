@@ -1,9 +1,10 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert, QuietAlert } from "@/components/shared/form-alert";
+import { WithoutNetwork } from "@/components/shared/offline-notice";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import type { ChangeOnReturn } from "../api/use-read-on-return";
-import { useIsWaitingForNetwork, WithoutNetwork } from "@/features/customers/shared/components/refresh-notice";
+import { useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 
 // Why the button does not send: the page came back, and what it shows could not be read again.
 export function UnreadOnReturn({

@@ -13,17 +13,17 @@ it("has the two texts of every version, and no text without a version", () => {
 });
 
 // Whoever accepted a version accepted this text: a change, even of a comma, is another version. Add the line of a version in
-// the commit that publishes it, with the value this test shows, and never change it. 0.1 stays out: it is the provisional
-// text, from before the first real customer.
-const published: Record<string, string> = {};
+// the commit that publishes it, with the value this test shows, and never change it. The final text is not 0.1: whoever
+// accepted that one accepted the provisional text.
+const published: Record<string, string> = {
+  "0.1": "275fca2d9e591d330f1a761f0357bb1f93dbd9e27a8c910ffb9783c83c547733",
+};
 
 it("never changes a published version", () => {
-  const hashes = legalVersions
-    .filter(({ number }) => number !== "0.1")
-    .map((version) => [
-      version.number,
-      createHash("sha256").update(JSON.stringify([version, legalTexts[version.number]])).digest("hex"),
-    ]);
+  const hashes = legalVersions.map((version) => [
+    version.number,
+    createHash("sha256").update(JSON.stringify([version, legalTexts[version.number]])).digest("hex"),
+  ]);
   expect(Object.fromEntries(hashes)).toEqual(published);
 });
 
