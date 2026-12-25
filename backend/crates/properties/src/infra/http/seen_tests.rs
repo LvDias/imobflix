@@ -23,6 +23,8 @@ const PDF: &[u8] = b"%PDF-1.7 inventado";
 const JSON: &str = "application/json";
 /// Answers 404 also to who sees the property, because it was not removed.
 const RESTORATION: &str = "POST /properties/{id}/restoration";
+/// Also, because it did not arrive from an agency.
+const REVIEWED: &str = "POST /properties/{id}/arrival/reviewed";
 
 /// Only who manages the account does it, whatever the property is.
 const CAPTOR: &str = "PUT /properties/{id}/captor";
@@ -309,7 +311,7 @@ impl Hidden {
         };
         match (method, path) {
             ("GET", _)
-            | ("POST", "/restoration" | "/registry-number/reveals")
+            | ("POST", "/restoration" | "/arrival/reviewed" | "/registry-number/reveals")
             | ("POST", "/documents/{document_id}/reveals")
             | ("POST", "/authorizations/{authorization_id}/file/reveals")
             | ("POST", "/rentals/{rental_id}/files/{file_id}/reveals")
@@ -688,7 +690,7 @@ async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: P
         refused.retain(|route| route != RESTORATION && !route.contains(SIDE));
         // It only calculates, for who may end the rental.
         refused.push("POST /properties/{id}/rentals/{rental_id}/penalty-previews".into());
-        refused.push(FOLLOWED.into());
+        refused.extend([FOLLOWED.into(), REVIEWED.into()]);
         for route in &routes {
             let is_overview = route == "GET /properties/{id}/overview";
             for (role, who) in [("broker", &colleague), ("assistant", &assistant)] {
@@ -719,7 +721,8 @@ async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: P
 
     // The ids above are real: who captures it is answered about each one.
     let captor = hidden.person(&BROKER, captor);
-    for route in routes.iter().filter(|route| *route != RESTORATION) {
+    let answered = |route: &&String| *route != RESTORATION && *route != REVIEWED;
+    for route in routes.iter().filter(answered) {
         let answer = hidden.answer(&captor, route, hidden.sample(route), None);
         let (status, answer) = answer.await;
         assert!(status != 404 && status < 500, "{route} {status} {answer}");

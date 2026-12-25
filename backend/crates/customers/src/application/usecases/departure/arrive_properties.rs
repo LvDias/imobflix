@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use shared_kernel::{Storage, UseCaseError, clock};
@@ -28,12 +29,11 @@ impl ArrivePropertiesUseCase {
         let mut accounts = HashMap::new();
         for property in self.arrivals.waiting().await? {
             let user_id = property.user_id;
-            if !accounts.contains_key(&user_id) {
-                let account = self.account_of(user_id).await.unwrap_or_else(|error| {
+            if let Entry::Vacant(account) = accounts.entry(user_id) {
+                account.insert(self.account_of(user_id).await.unwrap_or_else(|error| {
                     tracing::error!(%user_id, %error, "the account of who left was not read, will run again");
                     None
-                });
-                accounts.insert(user_id, account);
+                }));
             }
             let Some(Some((workspace_id, broker))) = accounts.get(&user_id) else {
                 continue;

@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
-use shared_kernel::{Actor, AuditChanges, Channel, Encryption, UseCaseError, outbox};
+use shared_kernel::{Actor, AuditChanges, Channel, Encryption, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -601,7 +601,8 @@ async fn insert_rentals(conn: &mut PgConnection, given: &Given) -> Result<Vec<Uu
     ];
     let new_id = "(SELECT ids.new_id FROM ids WHERE ids.old_id = r.id)";
     // By order of who points to whom.
-    let lists: [(&str, &str, &[(&str, &str)]); 6] = [
+    type Lists<'a> = [(&'a str, &'a str, &'a [(&'a str, &'a str)]); 6];
+    let lists: Lists<'_> = [
         ("rental_adjustments", "adjustments", &[("id", new_id)]),
         (
             "rental_controls",
@@ -921,7 +922,7 @@ async fn packed_photo(
         sha256: stored("departure_package_files.sha256", sha256)?,
         size_bytes: stored("departure_package_files.size_bytes", original.size_bytes)?,
         versions,
-        created_at: OffsetDateTime::now_utc(),
+        created_at: clock::now(),
     });
     let mut files = Vec::new();
     for row in &rows {
