@@ -99,6 +99,26 @@ describe("recording", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
+  it.each([
+    { has: { condominium: 48_000, propertyTax: 12_000 }, bills: "condomínio e IPTU" },
+    { has: { condominium: 48_000, propertyTax: null }, bills: "condomínio" },
+    { has: { condominium: null, propertyTax: 12_000 }, bills: "IPTU" },
+  ])("says before the transfer that the month has $bills", ({ has, bills }) => {
+    record("transfer", paid({ amounts: { ...paid().amounts, ...has } }));
+    expect(amount()).toHaveAccessibleDescription(
+      new RegExp(`Este mês inclui ${bills}\\. Se foi você quem pagou, registre o desconto antes do repasse\\.$`),
+    );
+  });
+
+  it.each([
+    { why: "the month has no bill", kind: "transfer" as const, month: paid() },
+    { why: "there is a deduction", kind: "transfer" as const, month: paid({ amounts: { ...paid().amounts, condominium: 48_000 }, deducted: 48_000 }) },
+    { why: "it is the deduction", kind: "deduction" as const, month: paid({ amounts: { ...paid().amounts, condominium: 48_000 } }) },
+  ])("says nothing of the bills when $why", ({ kind, month }) => {
+    record(kind, month);
+    expect(screen.queryByText(/^Este mês inclui/)).not.toBeInTheDocument();
+  });
+
   it("asks for whom when there are several landlords", async () => {
     const landlords = [
       { id: "bia", name: "Bia Inventada", transferred: 100_000, isLandlord: true },
@@ -313,6 +333,20 @@ describe("turning the control on", () => {
         propertyTax: null,
       }),
     );
+  });
+
+  it.each([
+    {
+      way: "account" as const,
+      text: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação.",
+    },
+    {
+      way: "direct" as const,
+      text: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá.",
+    },
+  ])("says what goes to Financeiro ($way)", ({ way, text }) => {
+    show(<RentalControlForm {...shared} start={{ ...start, way }} save={save} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   it("says why the month that is charged does not change now", () => {

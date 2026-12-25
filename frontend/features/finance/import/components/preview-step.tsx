@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import type { Book } from "../../shared/api/use-books";
 import type { Category } from "../../shared/api/use-catalog";
 import { BlockSkeleton } from "../../shared/components/finance-block";
@@ -95,6 +96,8 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
   const page = Math.min(flow.page, pages);
   const canImport = rows.some((row) => row.selectable);
   const similar = countOf("similar");
+  // Only the switch of the account: nothing here looks at any rental.
+  const hasRentalMonths = useCurrentUser().data?.rental_months_enabled === true;
 
   const change = (next: Parameters<typeof flow.changeChoices>[0]) => {
     setDefined("");
@@ -141,6 +144,12 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
                 Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido
                 como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez.
               </p>
+              {hasRentalMonths && (
+                <p className="mt-1 leading-5!">
+                  Desmarque os aluguéis que você administra e os repasses aos proprietários: esse dinheiro não é seu. Do
+                  aluguel, entram no livro só a sua taxa e a comissão da locação.
+                </p>
+              )}
               {similar > 0 && (
                 <p className="mt-1 leading-5!">
                   {similar === 1 ? "Uma linha parece repetida" : `${formatCount(similar)} linhas parecem repetidas`} e

@@ -30,7 +30,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 1. "A partir de qual mês?": month and year, filled with the current one, or with the last month of an ended rental. "Os meses anteriores não aparecem."
 2. "O vencimento cobra qual mês?", radios, nothing chosen: "O mês que terminou", with "O aluguel de janeiro vence em fevereiro."; "O próprio mês", with "O aluguel de janeiro vence em janeiro.". With the second: "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." **[confirmar]** It does not block.
 3. Only for each amount that the contract has: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
-4. Only when the money goes through the account: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa."
+4. By who receives. Through the account: "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." † Straight to the landlord: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá." †
 
 - "Começar controle" / "Salvando…". Toast "Controle mês a mês ligado." Focus on the title "Meses".
 - Required: "Informe o mês.", "Escolha qual mês o vencimento cobra.", "Escolha quem paga o condomínio.", "Escolha quem paga o IPTU." A month before the start or after the end: the message of the API, in the field.
@@ -112,6 +112,14 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 - **"Para quem":** radios with the landlords of today, never who left the rental, already chosen when there is only one. With several, under each one "Já recebeu R$ 1.000,00 neste mês", and "O sistema não calcula a parte de cada um."
 - **"Motivo do desconto",** select, nothing chosen: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". With the brokerage, the amount is filled with what fits: "Faltam R$ 2.500,00 da comissão. Neste mês cabem R$ 2.250,00.", and the amounts are of the API. No free text: "Outro" has no field.
 - **"Tipo"** of the fee: "Administração", already chosen, or "Corretagem da locação", only when the contract has it and something is missing. It starts in the brokerage when there is no fee to receive. The amount and what is missing follow the choice, "Faltam R$ 2.500,00 da comissão", until the person types one. The brokerage never lowers "Taxa a receber".
+
+**Bills in the transfer.** A month with condominium or IPTU, and no deduction yet, says under "A repassar", and with the amount: "Este mês inclui condomínio e IPTU. Se foi você quem pagou, registre o desconto antes do repasse." † Only the ones that the month has. Any deduction takes the notice away, also one for another reason: the API gives their sum, and not what each one was.
+
+**Limits of the money,** all as the rules are today:
+
+- What was advanced to a landlord has no record of its return: only the tenant paying covers it, or removing the transfer.
+- The amounts that a discount agreed changes in "Mudar valores do mês" do not take the fee along: it is changed by hand, in the same sheet.
+- The proportional penalty of the ending is only a calculation: it is in no month, and nobody records it as received here.
 
 **Advanced.** When the API asks for it, for a transfer or a deduction above what there is, the sheet stays open with a tick beside the notice, as the lower rent in "Reajustar": "**Este valor passa do que há para repassar.** O resto vai ficar como adiantado." + "Confirmo que adiantei o resto". The focus goes to the tick. Changing the amount, the day or for whom clears it. With nothing received: "O inquilino ainda não pagou este mês."
 
