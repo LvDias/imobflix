@@ -19,7 +19,7 @@ mod rental_month;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::Request;
+use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use shared_kernel::{Actor, UseCaseError};
@@ -29,6 +29,48 @@ use crate::application::usecases::photo::PhotoDesk;
 use crate::application::usecases::photo::list_covers::ListCoversUseCase;
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresPhotoRepository;
+
+/// What an agency reaches with `AGENCY_PROPERTIES_ENABLED` on. It is a list, and not every GET, because some that
+/// only read are POST, and a new route stays closed until somebody writes it here.
+const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
+    ("GET", "/properties"),
+    ("GET", "/properties/authorization-notices"),
+    ("GET", "/properties/of-owner/{contact_id}"),
+    ("GET", "/properties/places"),
+    ("GET", "/properties/removed"),
+    ("GET", "/properties/rental-notices"),
+    ("GET", "/properties/rentals-of/{contact_id}"),
+    ("GET", "/properties/{id}"),
+    ("GET", "/properties/{id}/authorizations"),
+    ("GET", "/properties/{id}/authorizations/situation"),
+    (
+        "GET",
+        "/properties/{id}/authorizations/{authorization_id}/changes",
+    ),
+    ("GET", "/properties/{id}/documents"),
+    ("GET", "/properties/{id}/history"),
+    ("GET", "/properties/{id}/overview"),
+    ("GET", "/properties/{id}/owners"),
+    ("GET", "/properties/{id}/photos"),
+    ("GET", "/properties/{id}/price-changes"),
+    ("GET", "/properties/{id}/registry-number"),
+    ("GET", "/properties/{id}/rentals"),
+    ("GET", "/properties/{id}/rentals/situation"),
+    ("GET", "/properties/{id}/rentals/{rental_id}/changes"),
+    ("GET", "/properties/{id}/rentals/{rental_id}/files"),
+    ("POST", "/properties/matches"),
+    ("POST", "/properties/matches/registry-number"),
+    (
+        "POST",
+        "/properties/{id}/authorizations/{authorization_id}/file/reveals",
+    ),
+    ("POST", "/properties/{id}/documents/{document_id}/reveals"),
+    ("POST", "/properties/{id}/registry-number/reveals"),
+    (
+        "POST",
+        "/properties/{id}/rentals/{rental_id}/files/{file_id}/reveals",
+    ),
+];
 
 pub struct ApiDoc;
 
@@ -63,7 +105,8 @@ fn photo_desk(context: &PropertiesContext) -> PhotoDesk {
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
-    routes(context).layer(middleware::from_fn(hide_from_agencies))
+    let is_open = context.agency_properties_enabled;
+    routes(context).layer(middleware::from_fn_with_state(is_open, open_to_agencies))
 }
 
 fn routes(context: &PropertiesContext) -> Router {
@@ -94,6 +137,24 @@ pub fn developments_router(context: &PropertiesContext) -> Router {
 /// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.
 pub fn rental_months_router(context: &PropertiesContext) -> Router {
     rental_month::router(context).layer(middleware::from_fn(hide_from_agencies))
+}
+
+async fn open_to_agencies(
+    State(is_open): State<bool>,
+    actor: Actor,
+    request: Request,
+    next: Next,
+) -> Result<Response, UseCaseError> {
+    let is_written = |path: &MatchedPath| {
+        let path = path.as_str();
+        let path = path.strip_prefix("/api").unwrap_or(path);
+        OPEN_TO_AGENCIES.contains(&(request.method().as_str(), path))
+    };
+    let path = request.extensions().get::<MatchedPath>();
+    if is_open && path.is_some_and(is_written) {
+        return Ok(next.run(request).await);
+    }
+    hide_from_agencies(actor, request, next).await
 }
 
 async fn hide_from_agencies(

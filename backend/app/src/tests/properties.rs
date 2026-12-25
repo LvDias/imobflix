@@ -347,10 +347,9 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
     }
 }
 
-/// The properties open to an agency with their key only once their reads follow the rule of who sees them. The
-/// developments and the months of the rentals stay closed with it on.
+/// With their key an agency only reads the properties. The developments and the months stay closed with it on.
 #[sqlx::test(migrations = false)]
-async fn in_an_agency_every_route_is_closed_with_its_key_on_or_off(pool: PgPool) {
+async fn in_an_agency_only_the_reads_of_the_properties_open_and_only_with_their_key(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let (agency, [owner, _, _]) = customer_ownership::agency(&pool).await;
     for agency_properties_enabled in [false, true] {
@@ -361,22 +360,28 @@ async fn in_an_agency_every_route_is_closed_with_its_key_on_or_off(pool: PgPool)
         let router = configured(&pool, config);
         let session = owner.sign_in(&router).await;
         let (_, me) = get_as(&router, &session, "/api/me").await;
-        for flag in [
-            "properties_enabled",
-            "developments_enabled",
-            "rental_months_enabled",
+        for (flag, expected) in [
+            ("properties_enabled", agency_properties_enabled),
+            ("can_register_properties", false),
+            ("developments_enabled", false),
+            ("rental_months_enabled", false),
         ] {
-            assert_eq!(me["data"][flag], false, "{flag}");
+            assert_eq!(me["data"][flag], expected, "{flag}");
         }
         let answers = answers_of_every_account_route(&router, &session, Some(agency)).await;
         let mut closed = [0; 3];
+        let mut open = Vec::new();
         for (route, status, body) in answers {
             let (_, path) = route.split_once(' ').unwrap();
             if !assistant_locks::of_properties(path) {
                 continue;
             }
-            let answer = (status, &body["error"]["code"]);
-            assert_eq!(answer, (404, &json!("not_found")), "{route}");
+            // No id of these exists, so whatever has one is 404 even where it is open.
+            if status != 404 {
+                open.push(route);
+                continue;
+            }
+            assert_eq!(body["error"]["code"], "not_found", "{route}");
             let group = if path.starts_with("/api/develop") {
                 0
             } else if path.contains("rental-month") {
@@ -387,7 +392,21 @@ async fn in_an_agency_every_route_is_closed_with_its_key_on_or_off(pool: PgPool)
             closed[group] += 1;
         }
         assert!(closed.iter().all(|routes| *routes > 0), "{closed:?}");
-        assert_eq!(closed.iter().sum::<i32>(), 106);
+        open.sort_unstable();
+        let expected: &[&str] = match agency_properties_enabled {
+            true => &[
+                "get /api/properties",
+                "get /api/properties/authorization-notices",
+                "get /api/properties/places",
+                "get /api/properties/removed",
+                "get /api/properties/rental-notices",
+                "post /api/properties/matches",
+                "post /api/properties/matches/registry-number",
+            ],
+            false => &[],
+        };
+        assert_eq!(open, expected);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 106);
     }
 }
 

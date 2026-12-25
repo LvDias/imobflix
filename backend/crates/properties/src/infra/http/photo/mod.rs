@@ -192,7 +192,7 @@ fn unreadable_file(rejection: &BytesRejection, kind: PhotoKind) -> UseCaseError 
         (status = 200, description = "Every photo in the order of the property; not paginated, because it has at most 40. The cover is the first one that is ready", body = PropertyPhotoListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
-        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
     )
 )]
 async fn list_property_photos(
