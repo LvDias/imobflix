@@ -157,7 +157,7 @@ fn routes(
         false => Router::new(),
     };
     let rental_months = match auth.rental_months_enabled() {
-        true => properties::rental_months_router(),
+        true => properties::rental_months_router(&properties_context),
         false => Router::new(),
     };
     Router::new()

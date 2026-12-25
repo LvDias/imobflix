@@ -1,9 +1,15 @@
-// shortcut: only the contract, the rules come next and take this out
+// shortcut: some routes are only the contract, and their rules take this out
 #[allow(dead_code)]
 mod dto;
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::extract::{Path, Query};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, PageRequest, UseCaseError};
@@ -22,9 +28,18 @@ use self::dto::{
 };
 use super::property::dto::PropertyPageQuery;
 use super::property::page;
-use super::rental::{may_change, rental_ids};
+use super::rental::{may_change, rental_desk, rental_ids};
 use crate::application::usecases::property::require_documents;
+use crate::application::usecases::rental_month::MonthDesk;
+use crate::application::usecases::rental_month::get::{GetMonthRequest, GetMonthUseCase};
+use crate::application::usecases::rental_month::get_control::{
+    GetMonthControlRequest, GetMonthControlUseCase,
+};
+use crate::application::usecases::rental_month::list::{ListMonthsRequest, ListMonthsUseCase};
+use crate::application::usecases::rental_month::set_control::SetMonthControlUseCase;
+use crate::context::PropertiesContext;
 use crate::enterprise::entities::RentalMonth;
+use crate::infra::database::PostgresRentalMonthRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -45,7 +60,25 @@ use crate::enterprise::entities::RentalMonth;
 ))]
 pub struct ApiDoc;
 
-pub fn router() -> Router {
+#[derive(Clone)]
+struct MonthRoutes {
+    get_control: Arc<GetMonthControlUseCase>,
+    set_control: Arc<SetMonthControlUseCase>,
+    list: Arc<ListMonthsUseCase>,
+    get: Arc<GetMonthUseCase>,
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let desk = MonthDesk {
+        rental_desk: rental_desk(context),
+        month_repository: Arc::new(PostgresRentalMonthRepository::new(context.pool.clone())),
+    };
+    let state = MonthRoutes {
+        get_control: Arc::new(GetMonthControlUseCase::new(desk.clone())),
+        set_control: Arc::new(SetMonthControlUseCase::new(desk.clone())),
+        list: Arc::new(ListMonthsUseCase::new(desk.clone())),
+        get: Arc::new(GetMonthUseCase::new(desk)),
+    };
     Router::new()
         .route(
             "/properties/{id}/rentals/{rental_id}/month-control",
@@ -92,6 +125,7 @@ pub fn router() -> Router {
             "/properties/rental-month-notices",
             get(list_property_rental_month_notices),
         )
+        .with_state(state)
 }
 
 fn no_month() -> UseCaseError {
@@ -104,9 +138,9 @@ fn known_month(value: &str) -> Result<RentalMonth, UseCaseError> {
 
 fn month(
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
-) -> Result<RentalMonth, UseCaseError> {
-    let Path((_, _, value)) = ids.map_err(|_| no_month())?;
-    known_month(&value)
+) -> Result<(Uuid, Uuid, RentalMonth), UseCaseError> {
+    let Path((property_id, rental_id, value)) = ids.map_err(|_| no_month())?;
+    Ok((property_id, rental_id, known_month(&value)?))
 }
 
 fn due_month(value: Option<String>) -> Result<Option<RentalMonth>, UseCaseError> {
@@ -132,11 +166,17 @@ fn due_month(value: Option<String>) -> Result<Option<RentalMonth>, UseCaseError>
 )]
 async fn get_property_rental_month_control(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
 ) -> Result<Json<PropertyRentalMonthControlResponse>, UseCaseError> {
     require_documents(&actor)?;
-    rental_ids(ids)?;
-    Err(no_month())
+    let (property_id, rental_id) = rental_ids(ids)?;
+    let request = GetMonthControlRequest {
+        property_id,
+        rental_id,
+    };
+    let view = state.get_control.handle(&actor, request).await?;
+    Ok(Json(view.into()))
 }
 
 #[utoipa::path(
@@ -152,18 +192,29 @@ async fn get_property_rental_month_control(
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
         (status = 409, description = "has_records: charged_month does not change while the rental has a record. month_changed: the rental changed after the page was read. person_erased. Without a reason and with the message to show: the person does not manage the rental, or it is a vacation", body = PropertyRentalMonthErrorBody),
-        (status = 422, description = "field is first_month: before the start, after the ending, more than 120 months before the current one, or after the oldest month already stored. condominium_fee or property_tax: missing with that amount in the contract, or sent without it", body = ErrorBody),
+        (status = 422, description = "field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it", body = ErrorBody),
     )
 )]
 async fn set_property_rental_month_control(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     body: Result<Json<SetPropertyRentalMonthControlBody>, JsonRejection>,
-) -> Result<Json<PropertyRentalMonthControlResponse>, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     may_change(&actor)?;
-    rental_ids(ids)?;
-    body?;
-    Err(no_month())
+    let (property_id, rental_id) = rental_ids(ids)?;
+    let Json(body) = body?;
+    let request = body.into_request((property_id, rental_id))?;
+    if let Some(refusal) = state.set_control.handle(&actor, request).await? {
+        let body = PropertyRentalMonthErrorBody::from(refusal);
+        return Ok((StatusCode::CONFLICT, Json(body)).into_response());
+    }
+    let request = GetMonthControlRequest {
+        property_id,
+        rental_id,
+    };
+    let view = state.get_control.handle(&actor, request).await?;
+    Ok(Json(PropertyRentalMonthControlResponse::from(view)).into_response())
 }
 
 #[utoipa::path(
@@ -182,13 +233,19 @@ async fn set_property_rental_month_control(
 )]
 async fn list_property_rental_months(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<PropertyRentalMonthListResponse>, UseCaseError> {
     require_documents(&actor)?;
-    rental_ids(ids)?;
-    page(query)?;
-    Err(no_month())
+    let (property_id, rental_id) = rental_ids(ids)?;
+    let request = ListMonthsRequest {
+        property_id,
+        rental_id,
+        page: page(query)?,
+    };
+    let listed = state.list.handle(&actor, request).await?;
+    Ok(Json(listed.into()))
 }
 
 #[utoipa::path(
@@ -206,11 +263,18 @@ async fn list_property_rental_months(
 )]
 async fn get_property_rental_month(
     actor: Actor,
+    State(state): State<MonthRoutes>,
     ids: Result<Path<(Uuid, Uuid, String)>, PathRejection>,
 ) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
     require_documents(&actor)?;
-    month(ids)?;
-    Err(no_month())
+    let (property_id, rental_id, month) = month(ids)?;
+    let request = GetMonthRequest {
+        property_id,
+        rental_id,
+        month,
+    };
+    let view = state.get.handle(&actor, request).await?;
+    Ok(Json(view.into()))
 }
 
 #[utoipa::path(
@@ -261,7 +325,7 @@ async fn record_property_rental_month(
 ) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
     may_change(&actor)?;
     month(ids)?;
-    body?;
+    let _ = body?;
     Err(no_month())
 }
 
@@ -288,7 +352,7 @@ async fn remove_property_rental_month_record(
     may_change(&actor)?;
     let Path((_, _, value, _)) = ids.map_err(|_| no_month())?;
     known_month(&value)?;
-    query?;
+    let _ = query?;
     Err(no_month())
 }
 
@@ -315,7 +379,7 @@ async fn change_property_rental_month_amounts(
 ) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
     may_change(&actor)?;
     month(ids)?;
-    body?;
+    let _ = body?;
     Err(no_month())
 }
 
@@ -331,7 +395,7 @@ async fn change_property_rental_month_amounts(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "month_changed, also when the contract gives other amounts by now, or person_erased", body = PropertyRentalMonthErrorBody),
+        (status = 409, description = "month_changed, also when the contract gives other amounts by now, or person_erased. Without a reason and with the message to show: the month is dismissed, or the months of this rental were not turned on", body = PropertyRentalMonthErrorBody),
         (status = 422, description = "Invalid body", body = ErrorBody),
     )
 )]
@@ -342,7 +406,7 @@ async fn use_property_rental_contract_amounts(
 ) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
     may_change(&actor)?;
     month(ids)?;
-    body?;
+    let _ = body?;
     Err(no_month())
 }
 
@@ -369,7 +433,7 @@ async fn dismiss_property_rental_month(
 ) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
     may_change(&actor)?;
     month(ids)?;
-    body?;
+    let _ = body?;
     Err(no_month())
 }
 
@@ -395,7 +459,7 @@ async fn undo_property_rental_month_dismissal(
 ) -> Result<Json<PropertyRentalMonthResponse>, UseCaseError> {
     may_change(&actor)?;
     month(ids)?;
-    query?;
+    let _ = query?;
     Err(no_month())
 }
 

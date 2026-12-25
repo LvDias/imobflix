@@ -62,8 +62,8 @@ pub fn router(context: &PropertiesContext) -> Router {
 }
 
 /// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.
-pub fn rental_months_router() -> Router {
-    rental_month::router().layer(middleware::from_fn(hide_from_agencies))
+pub fn rental_months_router(context: &PropertiesContext) -> Router {
+    rental_month::router(context).layer(middleware::from_fn(hide_from_agencies))
 }
 
 async fn hide_from_agencies(

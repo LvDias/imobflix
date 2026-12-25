@@ -102,15 +102,19 @@ struct RentalRoutes {
     list_of_contact: Arc<ListRentalsOfContactUseCase>,
 }
 
-pub fn router(context: &PropertiesContext) -> Router {
-    let desk = RentalDesk {
+pub fn rental_desk(context: &PropertiesContext) -> RentalDesk {
+    RentalDesk {
         property_desk: desk(context),
         rental_repository: Arc::new(PostgresRentalRepository::new(
             context.pool.clone(),
             context.owner_lock.clone(),
         )),
         owner_directory: context.owners.clone(),
-    };
+    }
+}
+
+pub fn router(context: &PropertiesContext) -> Router {
+    let desk = rental_desk(context);
     let state = RentalRoutes {
         list: Arc::new(ListRentalsUseCase::new(desk.clone())),
         register: Arc::new(RegisterRentalUseCase::new(desk.clone())),
