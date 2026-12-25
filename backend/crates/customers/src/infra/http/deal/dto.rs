@@ -129,6 +129,9 @@ pub struct DealCardDto {
     #[schema(format = Date)]
     #[serde(skip_serializing_if = "Option::is_none")]
     held_until: Option<String>,
+    /// Only in listDeals with contact_id: the role of that customer in this deal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    contact_role: Option<PartyRoleDto>,
     is_late: bool,
     #[schema(example = 9)]
     stopped_days: Option<i64>,
@@ -164,6 +167,7 @@ impl From<CardView> for DealCardDto {
             },
             possible_duplicate: card.possible_duplicate,
             held_until: card.held_until.map(|date| date.to_string()),
+            contact_role: card.contact_role.map(Into::into),
             is_late: view.is_late,
             stopped_days: view.stopped_days,
             updated_at: card.updated_at,

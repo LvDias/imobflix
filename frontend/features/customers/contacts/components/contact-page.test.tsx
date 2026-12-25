@@ -496,25 +496,32 @@ describe("files", () => {
 });
 
 describe("deals, timeline and removal", () => {
-  it("lists the deals with the stage and the role of this person", async () => {
+  it("lists the deals with the stage and the role of this person in each, and opens none of them for it", async () => {
+    const opened: string[] = [];
     const deal = {
       id: "negocio",
       property_title: null,
       stage_id: "visita",
       value_cents: 35_000_000,
       updated_at: "2026-12-01T15:00:00Z",
+      contact_role: "seller",
     };
-    const parties = [{ contact_id: bia.id, role: "seller", name: bia.name, whatsapp: bia.whatsapp, is_main: false }];
+    const other = { ...deal, id: "outro", property_title: "Casa Inventada", value_cents: null, contact_role: "buyer" };
     server.use(
-      http.get("*/api/deals", () => list([deal])),
-      http.get("*/api/deals/negocio", () => HttpResponse.json({ data: { ...deal, parties } })),
+      http.get("*/api/deals", () => list([deal, other])),
+      http.get("*/api/deals/:id", ({ params }) => {
+        opened.push(String(params.id));
+        return refuse(404);
+      }),
       http.get("*/api/stages", () => HttpResponse.json({ data: [{ id: "visita", name: "Visita", kind: "open" }] })),
     );
     open();
     const deals = await section("Negócios");
     expect(await within(deals).findByText("Visita · Vendedor")).toBeInTheDocument();
+    expect(within(deals).getByText("Visita · Comprador")).toBeInTheDocument();
     expect(within(deals).getByRole("link", { name: "Negócio" })).toHaveAttribute("href", "/negocios/negocio");
     expect(within(deals).getByText("R$ 350.000,00")).toBeInTheDocument();
+    expect(opened).toEqual([]);
   });
 
   it("reads the timeline again when it is not known whether a conversation was saved", async () => {

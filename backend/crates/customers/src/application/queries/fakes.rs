@@ -29,6 +29,7 @@ pub fn card(stage_kind: StageKind, last_movement_at: OffsetDateTime) -> DealCard
         checklist_total: 0,
         possible_duplicate: false,
         held_until: None,
+        contact_role: None,
         last_movement_at,
         updated_at: last_movement_at,
     }

@@ -295,6 +295,67 @@ async fn the_list_sorts_with_empty_values_last(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn the_list_of_a_customer_says_their_role_in_each_deal(pool: PgPool) {
+    let scene = scene(&pool).await;
+    let [first, second] = [0, 1].map(|index: usize| scene.deals[index].id());
+    let bia = scene.people[1].id();
+    let sells = sqlx::query(
+        "UPDATE customers.deal_parties SET role = 'seller' WHERE deal_id = $1 AND contact_id = $2",
+    )
+    .bind(first)
+    .bind(bia)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sells.rows_affected(), 1);
+    // The list reads one role of each deal.
+    let twice = sqlx::query(
+        "INSERT INTO customers.deal_parties (workspace_id, deal_id, contact_id, role, position) \
+         VALUES ($1, $2, $3, 'buyer', 9)",
+    )
+    .bind(scene.workspace_id)
+    .bind(first)
+    .bind(bia)
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert!(twice.as_database_error().unwrap().is_unique_violation());
+
+    let query = PostgresDealQuery::new(
+        pool.clone(),
+        no_properties(),
+        Arc::new(InMemoryPropertyDirectory::default()),
+    );
+    let scope = Scope::everything_in(scene.workspace_id);
+    let roles = async |contact_id: Option<Uuid>| {
+        let filter = DealFilter {
+            contact_id,
+            ..DealFilter::default()
+        };
+        let page = PageRequest::default();
+        let (cards, totals) = query
+            .list(scope, &filter, DealSort::Board, page)
+            .await
+            .unwrap();
+        assert_eq!(totals.total, cards.len() as u64);
+        cards
+            .iter()
+            .map(|card| (card.id, card.contact_role))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        roles(Some(bia)).await,
+        [
+            (first, Some(PartyRole::Seller)),
+            (second, Some(PartyRole::Buyer))
+        ]
+    );
+    let every_deal = roles(None).await;
+    assert_eq!(every_deal.len(), 3);
+    assert!(every_deal.iter().all(|(_, role)| role.is_none()));
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn the_open_ones_come_first_and_every_page_counts_them_all(pool: PgPool) {
     let scene = scene(&pool).await;
     let [first, second, third] = [0, 1, 2].map(|index: usize| scene.deals[index].id());

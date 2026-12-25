@@ -12,7 +12,7 @@ import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Timeline } from "@/features/customers/shared/components/timeline";
-import { useContactDeals, useContactTimeline, useRoleInDeal, type Deal } from "../api/use-record";
+import { useContactDeals, useContactTimeline, type Deal } from "../api/use-record";
 
 type Block = { id: string; title: string; contactId: string };
 
@@ -39,7 +39,7 @@ export function DealsBlock({ contactId, readOnly = false, ...section }: Block & 
             <>
               <ul ref={listRef} className="divide-y">
                 {rows.map((deal) => (
-                  <DealRow key={deal.id} deal={deal} contactId={contactId} />
+                  <DealRow key={deal.id} deal={deal} />
                 ))}
               </ul>
               <LoadMore query={query} listRef={listRef}>
@@ -53,9 +53,9 @@ export function DealsBlock({ contactId, readOnly = false, ...section }: Block & 
   );
 }
 
-function DealRow({ deal, contactId }: { deal: Deal; contactId: string }) {
+function DealRow({ deal }: { deal: Deal }) {
   const { data: stages } = useStageNames();
-  const { data: role } = useRoleInDeal(deal.id, contactId);
+  const role = deal.contact_role;
   const { date } = localDateTime(deal.updated_at);
   return (
     <li tabIndex={-1} className="space-y-1 py-3 text-sm first:pt-0">
