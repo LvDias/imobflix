@@ -33325,7 +33325,7 @@
         "allOf": [
           {
             "type": "object",
-            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason: there is a written reason, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property",
+            "description": "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property",
             "required": [
               "property_code",
               "roles",
@@ -33333,16 +33333,11 @@
               "starts_on",
               "rent_cents",
               "adjustments",
+              "has_adjustment_index",
               "due_day",
               "has_ending_reason"
             ],
             "properties": {
-              "adjustment_index": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
               "adjustments": {
                 "type": "array",
                 "items": {
@@ -33393,6 +33388,9 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "has_adjustment_index": {
+                "type": "boolean"
               },
               "has_ending_reason": {
                 "type": "boolean"

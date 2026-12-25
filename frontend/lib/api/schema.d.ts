@@ -6103,7 +6103,6 @@ export interface components {
             is_removed: boolean;
         };
         ExportedDto_ExportedRentalDto: {
-            adjustment_index?: string | null;
             adjustments: components["schemas"]["ExportedRentAdjustmentDto"][];
             /** Format: int64 */
             agreed_penalty_cents?: number | null;
@@ -6118,6 +6117,7 @@ export interface components {
             guarantee?: string | null;
             /** Format: date */
             guarantee_ends_on?: string | null;
+            has_adjustment_index: boolean;
             has_ending_reason: boolean;
             kind: string;
             landlord?: components["schemas"]["ExportedLandlordTermsDto"] | null;
