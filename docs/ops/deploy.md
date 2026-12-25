@@ -72,6 +72,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `EVOLUTION_GLOBAL_API_KEY`, `EVOLUTION_META_WEBHOOK_TOKEN`, `EVOLUTION_WEBHOOK_KEY` | three different secrets |
 | `EVOLUTION_INSTANCE` | `otp-cloud` or `otp-baileys` |
 | `EVOLUTION_API_KEY` | `cloud_api`: the permanent Meta token. `baileys`: another secret |
+| `EVOLUTION_META_PHONE_NUMBER_ID`, `EVOLUTION_META_BUSINESS_ID` | only for `cloud_api`: the `phone_number_id` of Meta, which is not the phone number, and the id of the WhatsApp Business Account. They are only read when the instance is created |
 | `EVOLUTION_PUBLIC_URL` | only for `cloud_api`: `https://evolution.example.com` |
 
 Domains:
@@ -86,7 +87,7 @@ No other service gets a domain, and nothing publishes a port.
 
 ## 3. Deploy and create the WhatsApp instance
 
-Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `imobflix-migrate` applies the migrations and the database permissions, and `imobflix-rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
+Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `imobflix-migrate` applies the migrations and the database permissions, and `imobflix-rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** A third one, `imobflix-evolution-instance`, also stops, and nothing waits for it (below). If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
 **After every Deploy, read what counts.** A variable with its name misspelled never reaches the API, which starts with the default and no error. One line of its log says what is on, never a secret:
 
@@ -102,18 +103,22 @@ docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
 
 If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.
 
-Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
+**The WhatsApp instance is created by itself.** In every Deploy `imobflix-evolution-instance` looks for `EVOLUTION_INSTANCE` in Evolution, creates it if it is missing, and stops. It waits up to 5 minutes for Evolution, and the site does not wait for it: without the instance only the messages by WhatsApp stop. The last line of its log says how it ended:
+
+| Last line | What to do |
+|---|---|
+| `the instance was created` or `the instance is there` | nothing |
+| `the instance is there, but EVOLUTION_API_KEY is not its key` | the key changed in the panel and not in Evolution, which keeps the one of when the instance was created. Put the former one back. If it does not work any more, choose another `EVOLUTION_INSTANCE`, such as `otp-cloud-2`, and press **Deploy** |
+| `to create the instance, set EVOLUTION_META_PHONE_NUMBER_ID…` | write the two variables and press **Deploy** |
+| `Evolution refused to create the instance` or `Evolution did not answer in 5 minutes` | read the log of `imobflix-evolution`, and press **Deploy** again |
+
+It does not change an instance that exists. After a new `EVOLUTION_WEBHOOK_KEY`, change its webhook too (`next-deploy.md`, step 10 of part 1).
+
+For `baileys`, the phone still has to be connected once. This asks Evolution for the QR code: open the value of `base64` in the answer as an address in the browser and scan it with the sending phone. If it comes without `base64`, run it again:
 
 ```
-docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/instance/create' < instance.json
+docker exec <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" http://localhost:8080/instance/connect/otp-baileys'
 ```
-
-In the body:
-
-- `instanceName` is `EVOLUTION_INSTANCE` and `token` is `EVOLUTION_API_KEY`;
-- `webhook.url` is `http://imobflix-api:8080/api/webhooks/evolution` and `webhook.headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
-
-For `baileys`, open the value of `qrcode.base64` in the answer as an address in the browser and scan it with the sending phone.
 
 ## 4. Check
 

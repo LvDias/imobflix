@@ -32,17 +32,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import restore_rehearsal as rehearsal
 from restore_rehearsal import CHECK, DEPLOY, ROOT, WORK, Person, Terminal, bucket, container, expect, expect_that, new_cpf, pdf, psql, shell
 
-NEXT, RESEARCH = "docs/ops/next-deploy.md", "docs/product/research/phase-1-evolution-resend.md"
-ZERO, INSTANCE, BODY = "2. Before real data", "3. Deploy and create the WhatsApp instance", "1.4 Creating the instance"
-rehearsal.GUIDES |= {guide: rehearsal.sections(guide) for guide in (NEXT, RESEARCH)}
+NEXT, INSTANCE_SERVICE = "docs/ops/next-deploy.md", "imobflix-evolution-instance"
+ZERO, INSTANCE = "2. Before real data", "3. Deploy and create the WhatsApp instance"
+rehearsal.GUIDES[NEXT] = rehearsal.sections(NEXT)
 rehearsal.INLINE[NEXT, ZERO] = ["docker volume rm <name>", "docker stop <name>", "docker rm <name>"]
 BACKUP_OFF, CONTAINERS = "mv /opt/imobflix-backup", "docker ps -a --filter"
 VOLUMES, WHO = "docker volume ls --filter", "SELECT email, created_at"
 USED = {
     (NEXT, ZERO): [BACKUP_OFF, CONTAINERS, VOLUMES, WHO],
-    (DEPLOY, INSTANCE): ["/instance/create", "settings in force"],
+    (DEPLOY, INSTANCE): ["settings in force"],
     (DEPLOY, CHECK): ["AS rewrites_audit", "evolution-instances-2 postgres-data"],
-    (RESEARCH, BODY): ["otp-cloud"],
 }
 
 SITE, FILES = "https://app.example.com", "https://files.example.com"
@@ -161,6 +160,7 @@ class Panel:
             "WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "WHATSAPP_GATEWAY": "cloud_api", "EVOLUTION_INSTANCE": "otp-cloud",
             "EMAIL_FROM": "Imobflix <no-reply@mail.example.com>", "ALERT_EMAIL": "operation@example.com",
             "NEXT_PUBLIC_SUPPORT_EMAIL": "support@example.com", "SIGN_UP_OPEN": "true",
+            "EVOLUTION_META_PHONE_NUMBER_ID": "100000000000001", "EVOLUTION_META_BUSINESS_ID": "200000000000002",
         }
         self.has_domains = False
         self.secrets = {name: secrets.token_hex(8 if name.endswith("ACCESS_KEY") else 32) for name in required - set(self.fixed)}
@@ -213,28 +213,23 @@ def turn_the_backup_of_the_test_on():
             file.write("# of the test\n")
 
 
+def expect_the_instance(panel, says):
+    """Nothing waits for this service, so `--wait` does not start it: in EasyPanel every service starts."""
+    compose(panel, "up", "-d", "--no-build", "--no-deps", INSTANCE_SERVICE)
+    code = shell("docker", "wait", container(INSTANCE_SERVICE)).strip()
+    log = shell("docker", "logs", container(INSTANCE_SERVICE)).strip()
+    expect((code, log.split("\n")[-1]), ("0", says), f"`{INSTANCE_SERVICE}` stopped with 0")
+    expect_that(not any(secret in log for secret in panel.secrets.values()), "and wrote no key")
+
+
 def put_on_the_air(terminal, panel):
     """Section 3 of deploy.md, with the domains only after the WhatsApp instance."""
     deploy(panel)
     for service in ("imobflix-migrate", "imobflix-rustfs-key"):
         state = shell("docker", "inspect", "-f", "{{.State.Status}} {{.State.ExitCode}}", container(service)).strip()
         expect(state, "exited 0", f"`{service}` stopped with 0")
-    evolution = container("imobflix-evolution")
-    for _ in range(90):
-        if not subprocess.run(["docker", "exec", evolution, "wget", "-q", "-O", "/dev/null", "http://localhost:8080/"],
-                              capture_output=True).returncode:
-            break
-        time.sleep(1)
-    body = json.loads(rehearsal.command_of(RESEARCH, BODY, "otp-cloud"))
-    body |= {"instanceName": "otp-cloud", "token": panel.secrets["EVOLUTION_API_KEY"], "number": "100000000000001",
-             "businessId": "200000000000002"}
-    body["webhook"] |= {"url": "http://imobflix-api:8080/api/webhooks/evolution",
-                        "headers": {"jwt_key": panel.secrets["EVOLUTION_WEBHOOK_KEY"]}}
-    with open(f"{WORK}/instance.json", "w", encoding="utf-8") as file:
-        json.dump(body, file)
-    answer = terminal.run(DEPLOY, INSTANCE, "/instance/create", evolution_container=evolution)
-    os.remove(f"{WORK}/instance.json")
-    expect_that("otp-cloud" in answer, "Evolution created the instance")
+    expect_the_instance(panel, "the instance was created")
+    expect_the_instance(panel, "the instance is there")
 
     for address in (SITE, FILES):
         try:
@@ -299,6 +294,9 @@ def expect_what_counts(terminal, sign_up):
     fields = line["fields"]
     expect([fields[name] for name in ("sign_up", "terms", "properties", "chat")], [sign_up, "none", "off", "off"],
            "the log says what counts")
+    names = ("database_role", "database_role_is_superuser", "database_role_rewrites_audit", "database_log")
+    expect([fields[name] for name in names], ["imobflix_app", False, False, "terse"], "and what the API may do in the database")
+    expect_that(int(fields["open_files"]) > 0 and fields["visitor_addresses"] >= 0, "with the limit of files and the count of addresses")
 
 
 def close_the_sign_ups(terminal, panel, owner):
