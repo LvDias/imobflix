@@ -182,9 +182,9 @@ impl WaitingMailer for EmailWaitingMailer {
             id: Uuid::from_bytes(id),
             to,
             subject: "Imobflix: falta arquivo do que saiu com o corretor".into(),
-            text: "Um cliente ou um imóvel saiu da imobiliária com o corretor, e algum arquivo da cópia falta ou não pôde ser lido.\n\n\
+            text: "Um cliente ou um imóvel saiu da imobiliária com o corretor, e algum arquivo da cópia falta ou não pôde ser lido, ou houve erro ao apagar.\n\n\
                    Nada foi apagado na imobiliária. Procure \"the copy of the agency was kept\" nos registros \
-                   da API para ver qual é, e recupere o arquivo como diz o guia restore-after-changes.md, no fim.\n"
+                   da API para ver qual é e o motivo. Se falta um arquivo, recupere-o como diz o guia restore-after-changes.md, no fim.\n"
                 .into(),
         };
         self.email_gateway.send(&message).await

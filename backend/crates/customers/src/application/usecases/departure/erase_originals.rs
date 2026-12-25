@@ -10,12 +10,12 @@ use crate::application::ports::WaitingMailer;
 use crate::application::repositories::traits::{
     CopyOutside, Departed, KeptOriginals, OriginalTermRepository, PropertyToCopy,
 };
-use crate::application::usecases::contact_document::delete_file;
 
 /// Turning it on never erases the customers of years in one run.
 const MAX_IN_A_RUN: usize = 200;
 /// Each one may take as long as the storage has to answer.
 const MAX_UNREAD_IN_A_ROW: usize = 3;
+const MAX_UNDELETED_IN_A_ROW: usize = 3;
 
 /// What was already read and missing on a day.
 #[derive(Default, Clone)]
@@ -140,8 +140,10 @@ impl EraseOriginalsUseCase {
         incomplete: &mut HashSet<PropertyToCopy>,
     ) -> Result<(bool, usize), UseCaseError> {
         let (mut erased, mut unread, mut must_tell) = (0, 0, false);
+        // An error of the database ends the properties of this run, and says nothing of the storage of the customers.
+        let mut failed = 0;
         for property in self.originals.properties_due(now).await? {
-            if erased == MAX_IN_A_RUN || unread == MAX_UNREAD_IN_A_ROW {
+            if erased == MAX_IN_A_RUN || failed == MAX_UNREAD_IN_A_ROW {
                 break;
             }
             if incomplete.contains(&property) {
@@ -149,6 +151,11 @@ impl EraseOriginalsUseCase {
             }
             let (departure_id, property_id) = (property.departure_id, property.property_id);
             let fate = self.erase_property(&property, now).await;
+            failed = if matches!(fate, Ok(Fate::Unread) | Err(_)) {
+                failed + 1
+            } else {
+                0
+            };
             unread = if matches!(fate, Ok(Fate::Unread)) {
                 unread + 1
             } else {
@@ -167,19 +174,26 @@ impl EraseOriginalsUseCase {
                     tracing::error!(%departure_id, %property_id, "the copy of the agency was kept: a file of the property is missing outside it");
                 }
                 Err(error) => {
-                    tracing::error!(%departure_id, %property_id, %error, "the property was not erased from the agency, will run again");
+                    must_tell = true;
+                    tracing::error!(%departure_id, %property_id, %error, "the copy of the agency was kept: the property was not erased, will run again");
                 }
             }
         }
-        let kept = self.originals.kept_properties(now).await?;
-        if kept != KeptOriginals::default() {
-            let (removed, emptied, whole) = (kept.removed, kept.emptied, kept.whole);
-            tracing::info!(
-                removed,
-                emptied,
-                whole,
-                "properties without a copy stay after the term: removed before leaving, emptied with a rental, and whole"
-            );
+        // Only for the log.
+        match self.originals.kept_properties(now).await {
+            Ok(kept) if kept == KeptOriginals::default() => {}
+            Ok(kept) => {
+                let (removed, emptied, whole) = (kept.removed, kept.emptied, kept.whole);
+                tracing::info!(
+                    removed,
+                    emptied,
+                    whole,
+                    "properties without a copy stay after the term: removed before leaving, emptied with a rental, and whole"
+                );
+            }
+            Err(error) => {
+                tracing::error!(%error, "the properties without a copy were not counted, will run again");
+            }
         }
         Ok((must_tell, unread))
     }
@@ -334,10 +348,22 @@ impl EraseOriginalsUseCase {
         Ok(true)
     }
 
-    /// What a failure leaves in the folder is for the cleanup.
+    /// What a failure leaves in the folder is for the cleanup, also what was not tried: each one may take as long as
+    /// the storage has to answer, and a property has hundreds.
     async fn delete(&self, workspace_id: Uuid, keys: &[String]) {
+        let mut failed = 0;
         for key in keys {
-            delete_file(self.storage.as_ref(), workspace_id, key).await;
+            if failed == MAX_UNDELETED_IN_A_ROW {
+                tracing::error!(folder = %workspace_id, "the storage does not delete: the other files are for the cleanup");
+                break;
+            }
+            failed = match self.storage.delete(workspace_id, key).await {
+                Ok(()) => 0,
+                Err(error) => {
+                    tracing::warn!(folder = %workspace_id, %error, "a file was not deleted, will try again");
+                    failed + 1
+                }
+            };
         }
     }
 }
@@ -362,6 +388,10 @@ mod tests {
         reads: Mutex<usize>,
         sweeps: Mutex<usize>,
         alerts: Mutex<Vec<Date>>,
+        /// Of each property that is erased.
+        keys: Mutex<Vec<String>>,
+        deletes: Mutex<usize>,
+        cannot_count: Mutex<bool>,
     }
 
     fn outside(key: &str) -> CopyOutside {
@@ -427,11 +457,17 @@ mod tests {
             _: OffsetDateTime,
         ) -> Result<Option<Vec<String>>, UseCaseError> {
             let mut due = self.properties.lock().unwrap();
+            if due.contains(&(*property, "refused")) {
+                return Err(UseCaseError::ExternalService("database".into()));
+            }
             due.retain(|(of, _)| of != property);
-            Ok(Some(Vec::new()))
+            Ok(Some(self.keys.lock().unwrap().clone()))
         }
 
         async fn kept_properties(&self, _: OffsetDateTime) -> Result<KeptOriginals, UseCaseError> {
+            if *self.cannot_count.lock().unwrap() {
+                return Err(UseCaseError::ExternalService("database".into()));
+            }
             Ok(KeptOriginals::default())
         }
 
@@ -497,8 +533,12 @@ mod tests {
             unreachable!()
         }
 
-        async fn delete(&self, _: Uuid, _: &str) -> Result<(), UseCaseError> {
-            unreachable!()
+        async fn delete(&self, _: Uuid, key: &str) -> Result<(), UseCaseError> {
+            *self.deletes.lock().unwrap() += 1;
+            match key {
+                "stuck" => Err(UseCaseError::ExternalService("storage".into())),
+                _ => Ok(()),
+            }
         }
 
         async fn list(&self, _: Uuid, _: &str) -> Result<Vec<String>, UseCaseError> {
@@ -623,6 +663,36 @@ mod tests {
         assert_eq!(world.due.lock().unwrap().len(), 1);
         assert_eq!(world.alerts.lock().unwrap().len(), 1);
         assert_eq!(*world.sweeps.lock().unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn properties_that_the_database_refuses_are_told_and_do_not_stop_the_customers() {
+        let (world, originals) = with_properties(&["whole"], &["refused"; 5]);
+        originals.handle(clock::now()).await.unwrap();
+        assert_eq!(world.properties.lock().unwrap().len(), 5);
+        assert_eq!(*world.reads.lock().unwrap(), MAX_UNREAD_IN_A_ROW + 1);
+        assert!(world.due.lock().unwrap().is_empty());
+        assert_eq!(world.alerts.lock().unwrap().len(), 1);
+        assert_eq!(*world.sweeps.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_count_that_fails_does_not_stop_the_customers() {
+        let (world, originals) = with_properties(&["whole"], &["whole"]);
+        *world.cannot_count.lock().unwrap() = true;
+        originals.handle(clock::now()).await.unwrap();
+        assert!(world.properties.lock().unwrap().is_empty());
+        assert!(world.due.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_storage_that_does_not_delete_is_asked_three_times_in_a_row_and_no_more() {
+        let (world, originals) = with_properties(&[], &["whole"]);
+        let keys = ["stuck", "stuck", "ok", "stuck", "stuck", "stuck", "ok"];
+        *world.keys.lock().unwrap() = keys.map(String::from).to_vec();
+        originals.handle(clock::now()).await.unwrap();
+        assert!(world.properties.lock().unwrap().is_empty());
+        assert_eq!(*world.deletes.lock().unwrap(), 6);
     }
 
     #[tokio::test]

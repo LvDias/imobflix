@@ -2,6 +2,7 @@
 use super::owned_properties::{EMPTIED, WHOLE, leaves_with_bia};
 use super::property_copies::EMPTY;
 use super::*;
+use crate::property_members::properties_context;
 
 const PACKED: &str = "1 6 0 landlord,owner,signer";
 /// Of every property that left: what the agency still has of it, and whether the term marked it.
@@ -140,14 +141,14 @@ async fn the_original_is_never_held_by_another_account(pool: PgPool) {
     let mut tx = asked.app.begin().await.unwrap();
     let later = clock::now() + time::Duration::DAY;
     for (workspace_id, is_due) in [(Uuid::now_v7(), false), (ids.0, true)] {
-        let property = properties::PropertyToCopy {
+        let property = ::properties::PropertyToCopy {
             workspace_id,
             departure_id: ids.1,
             property_id: ids.2,
             has_rental_in_force: false,
         };
         let day = clock::business_date(later);
-        let held = properties::hold_original(&mut tx, &property, day, later);
+        let held = ::properties::hold_original(&mut tx, &property, day, later);
         assert_eq!(held.await.unwrap(), is_due);
     }
 }
@@ -224,7 +225,7 @@ async fn a_property_without_a_copy_is_kept_and_counted(pool: PgPool) {
     let mut conn = asked.app.acquire().await.unwrap();
     let today = clock::business_date(clock::now());
     for (day, count) in [(today, 0), (today.next_day().unwrap(), 1)] {
-        let counted = properties::count_kept_originals(&mut conn, day).await;
+        let counted = ::properties::count_kept_originals(&mut conn, day).await;
         let counted = counted.unwrap();
         let counted = (counted.removed, counted.emptied, counted.whole);
         assert_eq!(counted, (count, count, 0));
@@ -238,7 +239,7 @@ async fn a_property_whose_package_was_erased_is_kept_and_counted(pool: PgPool) {
     let tomorrow = clock::business_date(clock::now()).next_day().unwrap();
     let counted = async || {
         let mut conn = asked.app.acquire().await.unwrap();
-        let kept = properties::count_kept_originals(&mut conn, tomorrow).await;
+        let kept = ::properties::count_kept_originals(&mut conn, tomorrow).await;
         let kept = kept.unwrap();
         (kept.removed, kept.emptied, kept.whole)
     };
@@ -308,4 +309,40 @@ async fn a_property_that_arrived_leaves_the_agency_too(pool: PgPool) {
     assert_eq!(text(&asked.pool, of_the_agency).await, "1");
     assert_eq!(asked.property_files().await, 0);
     assert_eq!((asked.there().await, asked.stored_there().await), there);
+}
+
+/// What `erase_original` answers is deleted after the commit, and a storage that fails leaves it in the folders.
+#[sqlx::test(migrations = false)]
+async fn the_cleanup_takes_the_files_that_an_emptied_property_left_behind(pool: PgPool) {
+    let asked = Asked::whole_and_copied(pool).await;
+    asked.originals(31).await;
+    assert_eq!(asked.property().await, EMPTIED);
+    assert_eq!(asked.property_files().await, 0);
+    let old = text(&asked.pool, "SELECT uuidv7(interval '-2 hours')::text").await;
+    for key in [
+        format!("property-documents/{old}.pdf"),
+        format!("property-authorizations/{old}.pdf"),
+        format!("property-rentals/{old}.pdf"),
+        format!("property-photos/{old}/original"),
+        format!("property-photos/{old}/480.webp"),
+    ] {
+        let storage = &asked.context.storage;
+        let left = storage.put(asked.agency().await, &key, vec![1], "application/pdf");
+        left.await.unwrap();
+    }
+    assert_eq!(asked.property_files().await, 5);
+
+    let auth = auth_context(asked.app.clone(), Arc::default(), Arc::default());
+    let context = properties_context(asked.app.clone(), &auth, &asked.context, roomy());
+    let photos = tokio::spawn(::properties::clean_up_photos(context.clone()));
+    let documents = tokio::spawn(::properties::clean_up_documents(context));
+    for _ in 0..500 {
+        if asked.property_files().await == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    photos.abort();
+    documents.abort();
+    assert_eq!(asked.property_files().await, 0);
 }
