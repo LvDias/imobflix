@@ -358,6 +358,7 @@ def off_and_on(before):
     kept = publish.rows_at_rest(tables)
     # What a new version does to the database: a migration that the version of before does not know, and rows it wrote.
     psql("INSERT INTO kernel._sqlx_migrations (version, description, success, checksum, execution_time) VALUES (99991231235959, 'invented', true, '\\x00', 1)")
+    ana.sign_in()  # the session lasts 15 minutes
     ana.customer("Rui Inventado")
     try:
         rehearsal.deploy(publish.SITE_FOLDER)
@@ -430,13 +431,13 @@ def limits():
 
     print("\n=== The key of the files", flush=True)
     storage = container("imobflix-rustfs")
-    s3(storage, production_key(), "put-object", "--bucket", "imobflix-private", "--key", "invented/one", "--body", f"{ROOT}/README.md")
+    s3(storage, production_key(), "put-object", "--bucket", "imobflix-private", "--key", "invented/one", "--body", f"{ROOT}/Makefile")
     s3(storage, production_key(), "create-bucket", "--bucket", "another")
-    s3(storage, production_key(), "put-object", "--bucket", "another", "--key", "one", "--body", f"{ROOT}/README.md")
+    s3(storage, production_key(), "put-object", "--bucket", "another", "--key", "one", "--body", f"{ROOT}/Makefile")
     mine, one = (SERVICE, VALUES["BACKUP_FILES_SECRET"]), ("--bucket", "imobflix-private", "--key", "invented/one")
     expect_that(s3(storage, mine, "list-objects-v2", "--bucket", "imobflix-private")["Contents"], "it lists")
     s3(storage, mine, "get-object", *one, f"{WORK}/read")
-    s3(storage, mine, "put-object", *one, "--body", f"{ROOT}/README.md", refused="it does not write")
+    s3(storage, mine, "put-object", *one, "--body", f"{ROOT}/Makefile", refused="it does not write")
     s3(storage, mine, "delete-object", *one, refused="nor erase")
     s3(storage, mine, "get-object", "--bucket", "another", "--key", "one", f"{WORK}/read", refused="nor read another bucket")
     api, old = container("imobflix-api"), VALUES["BACKUP_FILES_SECRET"]
@@ -446,6 +447,7 @@ def limits():
                           env={**os.environ, "AWS_ACCESS_KEY_ID": SERVICE, "AWS_SECRET_ACCESS_KEY": old, "AWS_DEFAULT_REGION": "us-east-1"})
     expect_that(done.returncode, "after the key is changed, the old one opens nothing")
     expect(container("imobflix-api"), api, "the API was not created again")
+    ana.sign_in()  # the session lasts 15 minutes
     document = ana.upload(f"/contact-documents?kind=identity&contact_id={ana.customer('Lia Inventada')}", "rg.pdf", pdf("rg"))["id"]
     expect(send(ana.ok("POST", f"/contact-documents/{document}/reveals")["url"])[0], 200, "and its key still writes and reads")
 
@@ -454,10 +456,10 @@ def limits():
 
     print("\n=== The role of the database", flush=True)
     expect(ask_as_the_service("SELECT count(*) FROM auth.users").stdout.strip(), "1", "it reads")
-    for sql in ("INSERT INTO customers.labels SELECT * FROM customers.labels", "UPDATE auth.users SET name = 'x'", "DELETE FROM audit.records",
+    for sql in ("INSERT INTO customers.labels (name) VALUES ('x')", "UPDATE auth.users SET name = 'x'", "DELETE FROM audit.records",
                 "DROP TABLE auth.users", "CREATE TABLE public.mine (id int)", "CREATE ROLE mine"):
         done = ask_as_the_service(sql)
-        expect_that(done.returncode and re.search("permission denied|must be owner", done.stderr), f"refused: {sql.split(' SELECT')[0]}")
+        expect_that(done.returncode and re.search("permission denied|must be owner", done.stderr), f"refused: {sql}")
     psql("SET ROLE imobflix_owner; CREATE TABLE kernel.invented (id int); INSERT INTO kernel.invented VALUES (7)")
     copy_now("migration")
     open_the_copy("migration")
@@ -556,6 +558,11 @@ def away():
     said = wait_for_the_end(before=1, minutes=12)
     expect(log().count("Nova tentativa"), 2, "it tried three times")
     shell("docker", "start", postgres)
+    # Its health asks the database, and a Deploy gives up on a container that is still unhealthy.
+    for _ in range(60):
+        if shell("docker", "inspect", "-f", "{{.State.Health.Status}}", container("imobflix-api")).strip() == "healthy":
+            break
+        time.sleep(1)
     rehearsal.deploy()
     expect_failure(said, "restic backup: 1")
     expect_one_failure()
