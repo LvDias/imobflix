@@ -64,6 +64,7 @@ async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers
 // The page before this one stays in the document, hidden, with sections of its own.
 const cardsOf = (page: Page) => page.locator("main section").filter({ visible: true });
 const chartOf = (page: Page) => page.getByRole("img", { name: /^Receitas e gastos por mês, 2026\./ });
+const amountsOf = (page: Page) => chartOf(page).locator(".recharts-yAxis-tick-labels text");
 
 for (const width of [360, 768, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -73,7 +74,7 @@ for (const width of [360, 768, 1280]) {
       await open(page);
       await expect(cardsOf(page)).toHaveCount(8);
       await expect(page.getByText("65,79%")).toBeVisible();
-      await expect(chartOf(page)).toBeVisible();
+      await expect(amountsOf(page).first()).toBeVisible();
       await expectAccessible(page, width);
       const widths = await cardsOf(page).evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().width)));
       // One column on the phone, two cards in a line from the tablet and four on a computer.
@@ -91,6 +92,7 @@ test("nothing of the panel is lost at 320px with large text", async ({ page }) =
   await largeText(page);
   await open(page);
   await expect(chartOf(page)).toBeVisible();
+  await expect(amountsOf(page)).toHaveCount(0);
   await expectNothingLost(page, page.getByRole("button", { name: "Atualizar" }));
   const months = await chartOf(page).locator(".recharts-xAxis-tick-labels text").evaluateAll((texts) => texts.map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
   expect(months.length).toBeGreaterThan(1);

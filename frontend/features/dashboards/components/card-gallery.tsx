@@ -89,7 +89,9 @@ export function CardGallery({
                 <li
                   key={entry.title}
                   onPointerDown={(event) => {
-                    if (hasMouse() && event.button === 0) pull.current = { entry, x: event.clientX, y: event.clientY };
+                    // The button has its click: a hand that slips on it would bring two cards.
+                    const isButton = event.target instanceof Element && event.target.closest("button");
+                    if (!isButton && hasMouse() && event.button === 0) pull.current = { entry, x: event.clientX, y: event.clientY };
                   }}
                   className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 md:cursor-grab md:select-none"
                 >

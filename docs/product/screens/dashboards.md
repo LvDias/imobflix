@@ -66,10 +66,10 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 ### By hand
 
-- **Moving:** with the mouse, by any place of the card; with a finger, by the handle, because a finger on the card scrolls the page. **Size:** any side or corner on a computer; only the bottom on a phone, where every card has the whole width.
+- **Moving:** with the mouse, by any place of the card; with a finger, by the handle, because a finger on the card scrolls the page. **Size:** any side or corner on a computer; only the bottom on a phone, by the mark in its middle, because every card has the whole width and a finger beside the mark scrolls the page. A second finger changes nothing.
 - The card follows the hand all the time. A shadow shows where it will land, the others slide to make room, and on letting go it slides to its place. Near the top or the bottom of the screen the page goes along.
 - **Nothing is changed before the hand lets go**, and nothing is saved before "Pronto". Escape, a touch that the browser takes, another window, or a phone that turns give everything back.
-- **A new card, with the mouse:** "Pôr" closes the sheet and the card is born under the mouse. A click puts it; to press and pull also gives its size. It may be dragged from the list too. Escape gives it up; any button or Enter puts it where the shadow is, so that "Pronto" does not lose it. With the keyboard or a finger it goes to the end.
+- **A new card, with the mouse:** "Pôr" closes the sheet and the card is born under the mouse. A click puts it; to press and pull also gives its size. It may be dragged from its row in the list too. Escape gives it up; any button or Enter puts it where the shadow is, so that "Pronto" does not lose it. With the keyboard or a finger it goes to the end.
 - The bar says what the hand may do: "Arraste o cartão para mover. Puxe qualquer borda para mudar o tamanho." †; with a new card, "Clique onde quer pôr, ou aperte e puxe para já dar o tamanho. Esc desiste." † or "Solte onde quer pôr. Esc desiste." † It always has the height of two lines, so that the cards do not jump, and is not there on a phone.
 - Who hears the page gets the place and the size at the end: "Receitas: posição 1 de 8, largura 5 de 12, altura 6 de 12." †
 - Who asks for less motion sees no sliding. No formula is calculated and no chart is drawn again during the gesture, except by the size of the card itself.
@@ -120,7 +120,7 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 
-At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs, and with large text the months are written every second or third, never one over the other.
+At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs. With large text on a phone it is not there: the amounts are in "Ver em tabela" and at the touch of a month, and the months are written every second or third, never one over the other.
 
 ## Limits
 
