@@ -1,4 +1,5 @@
 import { businessDate } from "../components/shared/business-date";
+import { openAll } from "../e2e/record-rows";
 import { button, confirmBothChannels, expect, fillSignUp, get, heading, newPerson, newPhone, region, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -83,6 +84,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   });
 
   await test.step("the rental is not registered before saying whether she manages it", async () => {
+    await openAll(page);
     await section.getByRole("button", { name: "Registrar locação" }).click();
     const form = dialog("Registrar locação");
     await form.getByRole("radio", { name: "Residencial" }).click();

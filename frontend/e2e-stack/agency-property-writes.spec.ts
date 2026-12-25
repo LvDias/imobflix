@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { choose, photosOf, picture } from "./files";
+import { openAll } from "../e2e/record-rows";
 import { button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 240_000 });
@@ -82,6 +83,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Imóvel cadastrado: IM-0001.")).toBeVisible();
     await expect(heading(page, title)).toBeFocused();
+    await openAll(page);
     await expect(region(page, "Captação")).toContainText("Imobiliária");
     await expect(region(page, "Captação")).toContainText(`${captor} (você)`);
   });
@@ -143,6 +145,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
   await test.step("the owner of the agency reads all of it and changes the price", async () => {
     const ofAna = await context.newPage();
     await ofAna.goto(`/imoveis/${id}`);
+    await openAll(ofAna);
     await expect(region(ofAna, "Captação")).toContainText(captor);
     await expect(region(ofAna, "Proprietários")).toContainText(owner.name);
     await expect(region(ofAna, "Locação")).toContainText(tenant.name);
@@ -152,6 +155,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
     expect((await property(bruno)).sale_price_cents).toBe(48_000_000);
 
     await page.reload();
+    await openAll(page);
     await expect(region(page, "Preços")).toContainText("R$ 480.000,00");
     const change = region(page, "Histórico").getByRole("listitem").filter({ hasText: "R$ 480.000,00" });
     await expect(change).toContainText(ana.name);
@@ -216,6 +220,7 @@ test("the captor is told once which parts of their own property the owner of the
   await test.step("the captor changes their own property, and the owner of the agency changes one of the agency", async () => {
     const page = await bruno.newPage();
     await page.goto(`/imoveis/${own.id}`);
+    await openAll(page);
     await sendPhoto(page, "tomato");
     await changePrice(bruno, own.id, 51_000_000);
     await changePrice(context, ofAgency.id, 47_000_000);
@@ -225,6 +230,7 @@ test("the captor is told once which parts of their own property the owner of the
     await changePrice(context, own.id, 48_765_400);
     const page = await context.newPage();
     await page.goto(`/imoveis/${own.id}`);
+    await openAll(page);
     const photos = region(page, "Fotos");
     await photos.getByRole("button", { name: "Remover foto 1" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remover foto" }).click();

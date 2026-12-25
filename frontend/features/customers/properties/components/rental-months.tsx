@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { focusNext, useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadMore } from "@/components/shared/load-more";
 import { RecordBlock } from "@/components/shared/record-block";
+import { useRowNote } from "@/components/shared/record-rows";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
@@ -267,6 +268,10 @@ function Months({
   }
 
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
+  const late = data?.rows.filter(({ situation }) => situation === "late").length ?? 0;
+  const toCheck = data?.rows.filter(({ isToCheck }) => isToCheck).length ?? 0;
+  useRowNote(late > 0 && (late === 1 ? "1 mês em atraso" : `${late} meses em atraso`), true);
+  useRowNote(toCheck > 0 && (toCheck === 1 ? "1 mês a conferir" : `${toCheck} meses a conferir`), true);
   const place = data && wanted ? data.rows.findIndex(({ month }) => month === wanted) : -1;
   const isFound = place >= 0;
   const isMissing = useIsMissing(data && wanted, isFound) && !hasNextPage;

@@ -1,4 +1,5 @@
 import { expectAccessible } from "../e2e/axe";
+import { openAll } from "../e2e/record-rows";
 import { button, expect, get, heading, newPhone, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -92,6 +93,7 @@ test("a property goes from the registration with only what is required to sold, 
     await expect(heading(page, owner)).toBeVisible();
     await section("Imóveis").getByRole("link", { name: "Apartamento de 3 quartos, Setor Bueno" }).click();
     await expect(page).toHaveURL(record);
+    await openAll(page);
     await expect(section("Proprietários").getByRole("link", { name: owner, exact: true })).toBeVisible();
   });
 
@@ -137,6 +139,7 @@ test("a property goes from the registration with only what is required to sold, 
     await form.getByLabel("Aluguel por mês").fill("2500");
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(heading(page, "Casa, Centro")).toBeVisible();
+    await openAll(page);
     const location = await edit("Localização");
     await location.getByLabel("CEP").fill("74000000");
     await location.getByLabel("Número").fill("10");

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { findMatches, usePlaces, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
 import { hasField } from "../../shared/fields";
+import { formatPlace } from "../../shared/format";
 import {
   addressKey,
   locationSchema,
@@ -30,7 +31,7 @@ export function LocationSection(props: SectionProps) {
   const { property } = props;
   const { reference_points: points, zip_code } = property;
   return (
-    <EditableSection {...props} Form={LocationForm}>
+    <EditableSection {...props} Form={LocationForm} summary={formatPlace(property)}>
       <p className="text-sm text-muted-foreground">
         {property.listing
           ? "O endereço exato só aparece para o captador, o titular e os administradores."

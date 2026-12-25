@@ -1,12 +1,14 @@
 "use client";
 
+import { nothingYet } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
 import { Value, Values } from "@/components/shared/values";
 import type { PropertyOverview } from "../../shared/api/use-properties";
 import { hasField } from "../../shared/fields";
+import { formatPlace, mainFeatures } from "../../shared/format";
 import { FeatureValues } from "./features-section";
 import { LongText } from "./long-text";
-import { PriceValuesOf } from "./prices-section";
+import { priceSummary, PriceValuesOf } from "./prices-section";
 
 type Heading = { id: string; title: string };
 
@@ -21,13 +23,13 @@ export function OverviewSections({
   const { captor, sees_everything } = overview.listing;
   return (
     <>
-      <RecordSection {...headings.prices}>
+      <RecordSection {...headings.prices} summary={priceSummary(overview)}>
         <PriceValuesOf property={overview} />
       </RecordSection>
-      <RecordSection {...headings.features}>
+      <RecordSection {...headings.features} summary={mainFeatures(overview) || nothingYet}>
         <FeatureValues property={overview} />
       </RecordSection>
-      <RecordSection {...headings.location}>
+      <RecordSection {...headings.location} summary={formatPlace(overview)}>
         <Values>
           <Value label="Bairro">{overview.district}</Value>
           <Value label="Cidade">
@@ -45,7 +47,7 @@ export function OverviewSections({
           </p>
         )}
       </RecordSection>
-      <RecordSection {...headings.description}>
+      <RecordSection {...headings.description} summary={overview.description ? "Preenchida" : nothingYet}>
         <LongText>{overview.description}</LongText>
       </RecordSection>
     </>

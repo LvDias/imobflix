@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { storeAgencyProperty } from "./stack";
+import { openAll } from "../e2e/record-rows";
 import { call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 240_000 });
@@ -25,6 +26,7 @@ const requests = async (by: BrowserContext, id: string, more = "") =>
 async function open(page: Page, id: string, title: string) {
   await page.goto(`/imoveis/${id}`);
   await expect(heading(page, title)).toBeVisible();
+  await openAll(page);
 }
 
 /** Presses the button of "Captação" and confirms what it asks. */
@@ -43,6 +45,7 @@ async function followFromHome(page: Page, link: string, title: string) {
   await expect(toAnswer(page)).toContainText(title);
   await toAnswer(page).getByRole("link", { name: link }).click();
   await expect(heading(page, title)).toBeVisible();
+  await openAll(page);
   await expect(captation(page)).toContainText("Nada muda até você responder.");
 }
 

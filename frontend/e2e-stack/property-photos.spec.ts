@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { photosOf } from "./files";
 import { bucketUrl } from "./stack";
+import { openAll } from "../e2e/record-rows";
 import { expect, region, send, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -21,6 +22,7 @@ test("photos sent on the screen are prepared, open by a signed address, change p
   } satisfies Schemas["RegisterPropertyBody"]);
   const files = await photosOf(context, "tomato", "teal");
   await page.goto(`/imoveis/${property.id}`);
+  await openAll(page);
   const section = region(page, "Fotos");
   const images = section.getByRole("img", { name: /^Foto \d$/ });
 
@@ -56,6 +58,7 @@ test("photos sent on the screen are prepared, open by a signed address, change p
     await expect(section.getByText("Foto movida para a posição 2 de 2.")).toBeAttached();
     expect(await idsOf(page)).toEqual([second, first]);
     await page.reload();
+    await openAll(page);
     await expect(photos(page)).toHaveCount(2);
     expect(await idsOf(page)).toEqual([second, first]);
     await expect(photos(page).first()).toContainText("Capa");

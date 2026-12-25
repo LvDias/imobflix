@@ -37806,6 +37806,14 @@
           }
         }
       },
+      "DashboardCountedDto": {
+        "type": "string",
+        "enum": [
+          "account",
+          "agency",
+          "captured"
+        ]
+      },
       "DashboardDto": {
         "type": "object",
         "required": [
@@ -37927,7 +37935,8 @@
           "rows",
           "is_whole",
           "covers_everything",
-          "undated"
+          "undated",
+          "counted"
         ],
         "properties": {
           "columns": {
@@ -37936,6 +37945,17 @@
               "$ref": "#/components/schemas/DashboardColumnDto"
             },
             "description": "One for each measure, in order. The first is the number of the card."
+          },
+          "counted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardCountedDto",
+                "description": "Which properties are in the numbers, for the card to say it. Null in every other card."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "covers_everything": {
             "type": "boolean",
@@ -37947,7 +37967,7 @@
               "null"
             ],
             "format": "date",
-            "description": "The days that the period meant now, both included. Null without a period."
+            "description": "The days that the period meant now, both included. Null without a period, and in the sums of the rentals that are of every month: only what is to be received is of one month."
           },
           "group_label": {
             "type": [
@@ -38059,10 +38079,13 @@
           "values": {
             "type": "array",
             "items": {
-              "type": "integer",
+              "type": [
+                "integer",
+                "null"
+              ],
               "format": "int64"
             },
-            "description": "In the order of `columns`."
+            "description": "In the order of `columns`. Null: there are deals and none has a value yet, which is not zero."
           }
         }
       },

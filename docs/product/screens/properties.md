@@ -154,12 +154,21 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 
 ## 3. Record (`/imoveis/{id}`)
 
-**Layout.** 360 px: one column, in the order below, "Ir para" (`native-select`) under the header. ≥ lg: main (`1fr`) with missing, prices, features, location, description, notes and history; side (320 px, 400 px from 1280 px on) with owners and deals. DOM order: header, missing, side, main.
+**Layout.** One column at every width. In view: the header, the notices, the first photos and "Falta preencher". Everything else is a closed row, in three groups: "Pessoas e negócios" † (captação, proprietários, autorização, negócios, negócios de outras pessoas, locação), "O imóvel" † (fotos, preços, características, localização, descrição, finalidade e título) and "Documentos e registro" † (matrícula, arquivos, anotações internas, histórico). "Remover imóvel" stays at the end, outside the rows.
+
+**The rows** (`RecordRows`; the page of a colleague in an agency uses them too)
+
+- Closed, a row has the title and what is inside: "R$ 650.000,00", "4 fotos", "2 em andamento", "Em vigor · R$ 2.500,00 por mês" †, or "Nada ainda" † in all the empty ones. Open, the content says it. The whole width opens and closes it.
+- **What the content warns about shows in the closed row, first and with `TriangleAlert`:** a photo with a problem, not sent or still to arrive, a rental whose end passed, months late or to check, an authorization without its signed file, a request to change side, and a block that did not load ("Não carregou" †) or did not update ("Não atualizou" †).
+- "Abrir tudo" † above the rows, which then says "Fechar tudo" †. Nothing is remembered: the record starts closed each time that it opens, and stays as it was for who comes back to it by the browser.
+- **Whoever is sent to a block finds it open:** by "Falta preencher", "Ir para Proprietários", a notice, `#localizacao` in the address, or `?locacao=` and `?mes=`. The title of the row takes the focus, and that opens it.
+- Closed, the content is only hidden: a photo being sent goes on, and nothing typed is lost.
+- **First photos:** up to 3, as one button, "Ver 4 fotos" †, that leads to "Fotos". Without any, who can edit has "Pôr fotos" †, which leads to "Adicionar fotos".
 
 ### Header
 
-- "← Imóveis" (back to the list as it was); `h1` title; "IM-0042" with `CopyButton` ("Copiar código IM-0042"); `StatusBadge`; purpose, category and "{bairro}, {cidade}" in one line; the price, `text-xl`.
-- **"Enviar no WhatsApp"** † (`outline`, under the price, new tab): a link to WhatsApp with the text ready and no number, so the person chooses the conversation, reads the text again there and sends it. Nothing is recorded, and nothing here says that it was sent. One line for each: category, bedrooms, district and city; suites, rooms and parking spaces; one area (of the whole land for lote, terreno and rural, with its unit); "Venda" and "Aluguel", by the purpose; "Condomínio", only the amount; "Código IM-0042"; and who sends it, "Ana Exemplo, CRECI-GO 00000." †, with the professional name and the CRECI of their own profile. What is empty is left out.
+- "← Imóveis" (back to the list as it was); `h1` title; "IM-0042" with `CopyButton` ("Copiar código IM-0042"); `StatusBadge`; purpose, category and "{bairro}, {cidade}" in one line; the price, `text-xl`; and, with an icon each and only what is filled, bedrooms with suites, bathrooms, parking spaces and area †.
+- **"Enviar no WhatsApp"** † (`outline`, first of the actions, new tab): a link to WhatsApp with the text ready and no number, so the person chooses the conversation, reads the text again there and sends it. Nothing is recorded, and nothing here says that it was sent. One line for each: category, bedrooms, district and city; suites, rooms and parking spaces; one area (of the whole land for lote, terreno and rural, with its unit); "Venda" and "Aluguel", by the purpose; "Condomínio", only the amount; "Código IM-0042"; and who sends it, "Ana Exemplo, CRECI-GO 00000." †, with the professional name and the CRECI of their own profile. What is empty is left out.
   - **Never in the text:** street, number, complement, block, unit, floor, CEP, name of the condomínio and reference points; owners, captor, whose the property is and "Pode ser repetido"; authorization and exclusivity, matrícula and files; fee, history of prices and rental; what is missing and when it changed; and what a person wrote freely: title by hand, description, notes and captions. The list is closed: a new field stays out until somebody adds it (`features/properties/shared/text-to-send.ts`).
   - **Only a property Disponível.** Reservado, Vendido, Alugado, Fora do mercado, or with its data erased: the button is not there. Removed: the record does not open, and "Imóveis removidos" does not offer it. **Without a price:** the button is there and the text says nothing of price.
   - With `property:read` in an individual account; in an agency, only for who sees the whole record. The photos do not go: the page cannot read them yet.
@@ -174,7 +183,7 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 
 ### "Falta preencher"
 
-As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`), then buttons that open the section at the field. Order: fotos †, preço, área, quartos (when the category has them), CEP e número, proprietário, descrição. "Fotos" shows while there is none, not while they arrive from an agency, and leads to "Adicionar fotos", which on the phone comes after the owners and the deals. "Nada disso impede usar o imóvel." Complete: not rendered. **[research]** may change the list.
+As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`), then buttons that open the section at the field. Order: fotos †, preço, área, quartos (when the category has them), CEP e número, proprietário, descrição. "Fotos" shows while there is none, not while they arrive from an agency, and leads to "Adicionar fotos". "Nada disso impede usar o imóvel." Complete: not rendered. **[research]** may change the list.
 
 ### Sections, each with "Editar"
 
@@ -194,7 +203,7 @@ As "Falta para fechar": collapsed, "Faltam 4 dados" (`ListTodo`, `aria-expanded`
 
 **Price history:** `Sheet`, `<ol>` newest first: "R$ 650.000,00 → R$ 630.000,00", "Venda", author, "23/12/2026 14:05". First value: "Preço informado: R$ 650.000,00". Emptied: "Preço retirado". 20 per page, "Carregar mais".
 
-**"Histórico"** (last section): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada". A change without an author, here and in the prices, says "Autor não disponível".
+**"Histórico"** (last row): situation, prices, owners added and taken out, creation, removal and restoration, with author and date; "Carregar mais". Not the address nor the registry number: only "Localização alterada". A change without an author, here and in the prices, says "Autor não disponível".
 
 ### The property that arrived from an agency †
 
@@ -210,7 +219,7 @@ Only in the individual account of who left it. Loading or failing shows nothing.
 
 ### "Fotos" (P2a)
 
-The first section. Not designed before the build: the choices below are of the build, for review.
+The first row of "O imóvel". Not designed before the build: the choices below are of the build, for review.
 
 - For who has `property:write`: "Adicionar fotos" (several at once), "Evite fotos com pessoas, placas de carro ou documentos.", and "JPG, PNG ou WebP, até 20 MB cada. Até 40 fotos por imóvel. A primeira é a capa." More than fit: the first ones go, and the page says how many did not.
 - One photo is sent at a time, each with its progress, its problem and "Tentar novamente". One that fails does not stop the others, except when they would fail for the same reason: no space, limit of sending, session. "Tentar todas de novo", with two or more, sends them in the order chosen. "Cancelar envio" keeps what arrived. At the end: "Envio terminado.", and "2 fotos não foram enviadas." when some failed.
@@ -343,8 +352,8 @@ Rows: main customer (link to the deal), stage, people in charge, value. Open one
 Nothing here changes an individual account, which never asks for the overview.
 
 - **Two readings.** The page asks for the overview first, and for the whole record only when it says `sees_everything`. The header comes from the first one that arrives. The whole record fails alone: "Não foi possível carregar o resto da ficha." † + "Tentar novamente", with what the overview has below.
-- **"Captação"**, first of the side column and of "Ir para". "Autorização dada a": "Imobiliária", "{nome}, como captador" or "Você, como captador". "Captador": the name, with "(você)", or "Ninguém". "Quem vê", only for the captor of their own: "Você, o titular e os administradores"; to the titular, "Você e os administradores" †. For who manages the account and is not the captor, in a property of the captor: "{captador} recebe um aviso quando outra pessoa muda este imóvel." † The notices are in `phase-4-owner-notices.md`, section 8.
-- **"Negócios de outras pessoas"** †, after "Negócios" and in "Ir para", only for the captor who does not see every deal of the account (`is_captor` and `following_captor_id`): "Você acompanha a etapa dos negócios que outras pessoas têm com este imóvel." † Each line: "Rui I." ("Cliente" † without a buyer to name), the stage as a badge ("Recebida", "Em contato", "Visita", "Proposta", "Documentação", neutral; "Fechado", success; "Não avançou", muted) and "desde 23/12/2026", "em 20/12/2026" for the two that ended, or no date when the API has none. Never a link nor who looks after the deal. Newest change first, "Carregar mais". Empty: "Nenhum negócio de outra pessoa com este imóvel." † Failure: only here. When the API refuses it, the overview is read again, and the section leaves if somebody else is the captor.
+- **"Captação"**, first of "Pessoas e negócios". "Autorização dada a": "Imobiliária", "{nome}, como captador" or "Você, como captador". "Captador": the name, with "(você)", or "Ninguém". "Quem vê", only for the captor of their own: "Você, o titular e os administradores"; to the titular, "Você e os administradores" †. For who manages the account and is not the captor, in a property of the captor: "{captador} recebe um aviso quando outra pessoa muda este imóvel." † The notices are in `phase-4-owner-notices.md`, section 8.
+- **"Negócios de outras pessoas"** †, after "Negócios", only for the captor who does not see every deal of the account (`is_captor` and `following_captor_id`): "Você acompanha a etapa dos negócios que outras pessoas têm com este imóvel." † Each line: "Rui I." ("Cliente" † without a buyer to name), the stage as a badge ("Recebida", "Em contato", "Visita", "Proposta", "Documentação", neutral; "Fechado", success; "Não avançou", muted) and "desde 23/12/2026", "em 20/12/2026" for the two that ended, or no date when the API has none. Never a link nor who looks after the deal. Newest change first, "Carregar mais". Empty: "Nenhum negócio de outra pessoa com este imóvel." † Failure: only here. When the API refuses it, the overview is read again, and the section leaves if somebody else is the captor.
 - **Início:** "Seus imóveis em negociação" †, after the work of the day, because it asks for nothing, and only when there is one: the last 5 that moved, with the title linked to the record, the code and the same line. No count, because there may be more, and nothing while it loads or fails. Not asked for by who manages the account, who sees every deal.
 - **"Trocar captador"** ("Escolher captador" when there is none), under "Captação", for titular and admin in a property of the agency (`can_change_captor`): `FormSheet` with the titular, the admins and the brokers, nobody chosen: "Escolha o novo captador." † Below: "O novo captador passa a ver o proprietário e o endereço. {captador} deixa de ver, se não for titular ou administrador." †, without the second sentence when there is no captor or it is the reader. Toast "Captador alterado."; the same person again: "Esta pessoa já é o captador deste imóvel." † Somebody who cannot any more (422) is refused in the field. In a broker's own property there is no button: "Para trocar o captador, o imóvel precisa passar antes para a imobiliária." † In the history: "Captador alterado". With an open request to change whose it is: "O pedido aberto para mudar de quem é o imóvel é cancelado." †
 - **"Pedir mudança"** (whose the property is), below it, for the captor and for titular and admin, who answer each other: nothing changes until the other side accepts. Nothing is typed, so it is a question and not a sheet: "Pedir para passar o imóvel para a imobiliária?" / "… para {captor}?", with what each one gains and loses, said by who reads, and "Confira se a autorização assinada diz o mesmo. Esta mudança não muda o documento." **[confirmar]**
@@ -448,7 +457,7 @@ From P4a, when any rental of the export has `has_adjustment_index` or `has_endin
 
 ## Keyboard and screen readers
 
-- Sheets, focus and `aria-live` as in `phase-2-shared.md`. After saving a section, focus on its "Editar". "Ir para" moves the focus to the heading.
+- Sheets, focus and `aria-live` as in `phase-2-shared.md`. After saving a section, focus on its "Editar". A row is a button beside its heading, named by the title and by what the row says, with `aria-expanded`.
 - `PropertySearch` is a list of buttons, not a combobox, as `ContactSearch`. Choosing puts the focus on "O que muda no negócio".
 - Table with hidden `<caption>` "Imóveis". The arrow of a changed value is read: "de … para …".
 - `<datalist>` is only a help: the field takes any text.

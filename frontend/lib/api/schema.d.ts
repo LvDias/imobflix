@@ -6548,6 +6548,8 @@ export interface components {
              */
             total: number | null;
         };
+        /** @enum {string} */
+        DashboardCountedDto: "account" | "agency" | "captured";
         DashboardDto: {
             cards: components["schemas"]["DashboardCardDto"][];
             /** Format: date-time */
@@ -6579,11 +6581,12 @@ export interface components {
         DashboardNumbersDto: {
             /** @description One for each measure, in order. The first is the number of the card. */
             columns: components["schemas"]["DashboardColumnDto"][];
+            counted: components["schemas"]["DashboardCountedDto"] | null;
             /** @description False: a part of what the card sums was not reached. */
             covers_everything: boolean;
             /**
              * Format: date
-             * @description The days that the period meant now, both included. Null without a period.
+             * @description The days that the period meant now, both included. Null without a period, and in the sums of the rentals that are of every month: only what is to be received is of one month.
              */
             from: string | null;
             /**
@@ -6621,8 +6624,8 @@ export interface components {
             key: string;
             /** @description The month comes whole, as "Dezembro de 2026". */
             label: string;
-            /** @description In the order of `columns`. */
-            values: number[];
+            /** @description In the order of `columns`. Null: there are deals and none has a value yet, which is not zero. */
+            values: (number | null)[];
         };
         /** @enum {string} */
         DashboardSourceDto: "finance_results" | "open_deals" | "closed_deals" | "lost_deals" | "customers" | "properties" | "rental_month";

@@ -3,10 +3,16 @@ use std::time::Duration as Wait;
 
 use async_trait::async_trait;
 use auth::{AuthContext, RateLimit, RateLimiter};
-use dashboards::{Ask, Grouping, Measure, NumberReader, Reading, ReadingLimit, ReadingRow, Source};
+use customers::CustomerNumbersUseCase;
+use dashboards::{
+    Ask, Counted, Grouping, Measure, NumberReader, Reading, ReadingLimit, ReadingRow, Source,
+};
 use finance::{
     BookAsk, BookGrouping, BookMeasure, BookNumbers, BookRow, FinanceContext,
     GetBookNumbersRequest, GetBookNumbersUseCase,
+};
+use properties::{
+    Category, PropertyMeasure, PropertyNumbersUseCase, RentalMonth, RentalMonthNumbersUseCase,
 };
 use shared_kernel::{Actor, UseCaseError, clock};
 use sqlx::PgPool;
@@ -34,6 +40,9 @@ fn few_connections(pool: &PgPool) -> PgPool {
 
 pub struct NumbersOfScreens {
     finance: GetBookNumbersUseCase,
+    customers: CustomerNumbersUseCase,
+    properties: PropertyNumbersUseCase,
+    rental_months: RentalMonthNumbersUseCase,
     has_properties: bool,
     has_rental_months: bool,
 }
@@ -43,11 +52,139 @@ impl NumbersOfScreens {
         let pool = few_connections(pool);
         let members = AuthFinanceMembers(auth.clone().reading_through(pool.clone()));
         Self {
+            customers: customers::customer_numbers(pool.clone()),
+            properties: properties::property_numbers(
+                pool.clone(),
+                auth.agency_properties_enabled(),
+            ),
+            rental_months: properties::rental_month_numbers(pool.clone()),
             // Without the choice of the chat about personal books: only the web gets here.
             finance: finance::book_numbers(&FinanceContext::new(pool, Arc::new(members))),
             has_properties: auth.properties_enabled(),
             has_rental_months: auth.rental_months_enabled(),
         }
+    }
+
+    async fn of_customers(
+        &self,
+        actor: &Actor,
+        ask: &Ask,
+    ) -> Result<Option<Reading>, UseCaseError> {
+        use customers::Measure as Asked;
+        let period = ask
+            .span
+            .map(|span| customers::Period::new(span.from, span.to))
+            .transpose()?;
+        let is_by_month = ask.group_by == Some(Grouping::Month);
+        let measure = match (ask.source, period) {
+            (Source::OpenDeals, _) => Asked::OpenDealsByStage,
+            (Source::ClosedDeals, Some(period)) => Asked::ClosedDealsByMonth(period),
+            (Source::LostDeals, Some(period)) if is_by_month => Asked::LostDealsByMonth(period),
+            (Source::LostDeals, period) => Asked::LostDealsByReason(period),
+            (Source::Customers, Some(period)) if is_by_month => Asked::ContactsByMonth(period),
+            (Source::Customers, period) => Asked::ContactsBySource(period),
+            _ => return Err(does_not_fit(ask)),
+        };
+        let mut numbers = self.customers.handle(actor, measure).await?;
+        if let Some(stage_id) = ask.stage_id.map(|id| id.to_string()) {
+            numbers.groups.retain(|group| group.key == stage_id);
+            // Removed, no longer an open one, of another account or invented.
+            if numbers.groups.is_empty() {
+                return Ok(None);
+            }
+        }
+
+        let value_of = |measure: &Measure, total: &customers::NumberTotal| match measure {
+            // Deals without any value: there is nothing to sum yet, and it is not zero.
+            Measure::Value => {
+                (total.count == 0 || total.count > total.without_value).then_some(total.value_cents)
+            }
+            _ => Some(count(total.count)),
+        };
+        let mut all = customers::NumberTotal::default();
+        for group in &numbers.groups {
+            all.count += group.total.count;
+            all.value_cents += group.total.value_cents;
+            all.without_value += group.total.without_value;
+        }
+        let total = |measure: &Measure| value_of(measure, &all);
+        let totals = ask.measures.iter().map(total).collect();
+        let is_dated = ask.source == Source::LostDeals && period.is_some();
+        let undated = is_dated.then_some(numbers.undated.count);
+        let rows = ask.group_by.map(|_| {
+            let row = |group: customers::NumberGroup| ReadingRow {
+                values: ask
+                    .measures
+                    .iter()
+                    .map(|measure| value_of(measure, &group.total))
+                    .collect(),
+                name: group
+                    .name
+                    .or_else(|| Some(customer_word(&group.key).into())),
+                key: group.key,
+            };
+            numbers.groups.into_iter().map(row).collect()
+        });
+        Ok(Some(Reading {
+            totals,
+            rows,
+            undated,
+            ..Reading::default()
+        }))
+    }
+
+    async fn of_properties(&self, actor: &Actor, ask: &Ask) -> Result<Reading, UseCaseError> {
+        let measure = match ask.group_by {
+            Some(Grouping::Status) => PropertyMeasure::ByStatus,
+            Some(Grouping::PropertyCategory) => PropertyMeasure::ByCategory,
+            // Without a group, the available and the reserved ones, as the list opens.
+            _ => PropertyMeasure::ByPurpose,
+        };
+        let numbers = self.properties.handle(actor, measure).await?;
+        let total = numbers
+            .groups
+            .iter()
+            .map(|(_, total)| count(*total))
+            .sum::<i64>();
+        let row = |(key, total): (&'static str, u64)| ReadingRow {
+            key: key.into(),
+            name: Some(property_word(key).into()),
+            values: vec![Some(count(total))],
+        };
+        Ok(Reading {
+            totals: vec![Some(total)],
+            rows: ask
+                .group_by
+                .map(|_| numbers.groups.into_iter().map(row).collect()),
+            counted: Some(match numbers.counted {
+                properties::Counted::Account => Counted::Account,
+                properties::Counted::Agency => Counted::Agency,
+                properties::Counted::Captured => Counted::Captured,
+            }),
+            ..Reading::default()
+        })
+    }
+
+    async fn of_rentals(&self, actor: &Actor, ask: &Ask) -> Result<Reading, UseCaseError> {
+        let due_month = match ask.span {
+            None => None,
+            Some(span) => {
+                let month = format!("{:04}-{:02}", span.from.year(), u8::from(span.from.month()));
+                Some(RentalMonth::parse(&month).ok_or_else(|| does_not_fit(ask))?)
+            }
+        };
+        let sums = self.rental_months.handle(actor, due_month).await?.sums;
+        let total = |measure: &Measure| match measure {
+            Measure::ToReceive => Ok(Some(sums.to_receive_cents)),
+            Measure::Late => Ok(Some(sums.late_cents)),
+            Measure::ToTransfer => Ok(sums.to_transfer_cents),
+            Measure::Fee => Ok(sums.fee_to_receive_cents),
+            _ => Err(does_not_fit(ask)),
+        };
+        Ok(Reading {
+            totals: ask.measures.iter().map(total).collect::<Result<_, _>>()?,
+            ..Reading::default()
+        })
     }
 }
 
@@ -75,12 +212,27 @@ impl NumberReader for NumbersOfScreens {
             // As its screens: a part that is off does not exist.
             Source::Properties if !self.has_properties => Err(UseCaseError::NotFound("route")),
             Source::RentalMonth if !self.has_rental_months => Err(UseCaseError::NotFound("route")),
-            Source::OpenDeals
-            | Source::ClosedDeals
-            | Source::LostDeals
-            | Source::Customers
-            | Source::Properties
-            | Source::RentalMonth => Err(does_not_fit(first)),
+            Source::OpenDeals | Source::ClosedDeals | Source::LostDeals | Source::Customers => {
+                let mut read = Vec::new();
+                for ask in asks {
+                    read.push(self.of_customers(actor, ask).await?);
+                }
+                Ok(read)
+            }
+            Source::Properties => {
+                let mut read = Vec::new();
+                for ask in asks {
+                    read.push(Some(self.of_properties(actor, ask).await?));
+                }
+                Ok(read)
+            }
+            Source::RentalMonth => {
+                let mut read = Vec::new();
+                for ask in asks {
+                    read.push(Some(self.of_rentals(actor, ask).await?));
+                }
+                Ok(read)
+            }
         }
     }
 }
@@ -113,12 +265,52 @@ fn from_book(numbers: BookNumbers) -> Reading {
     let row = |row: BookRow| ReadingRow {
         key: row.key,
         name: row.name,
-        values: row.values,
+        values: row.values.into_iter().map(Some).collect(),
     };
     Reading {
         totals: numbers.totals.into_iter().map(Some).collect(),
         rows: numbers.rows.map(|rows| rows.into_iter().map(row).collect()),
-        undated: None,
+        ..Reading::default()
+    }
+}
+
+fn count(total: u64) -> i64 {
+    i64::try_from(total).unwrap_or(i64::MAX)
+}
+
+/// The words of the screens of customers. "Outro" is of a reason and of a source.
+fn customer_word(key: &str) -> &str {
+    match key {
+        "price" => "Preço",
+        "credit_denied" => "Crédito não aprovado",
+        "bought_elsewhere" => "Comprou com outra pessoa",
+        "gave_up" => "Desistiu",
+        "no_answer" => "Sem resposta",
+        "organic" => "Orgânico",
+        "ad" => "Anúncio",
+        "repurchase" => "Recompra",
+        "action" => "Ação",
+        "agency_list" => "Lista da imobiliária",
+        "capture" => "Captação",
+        "site" => "Site",
+        "other" => "Outro",
+        "none" => "Não informada",
+        _ => key,
+    }
+}
+
+/// The words of the screens of properties.
+fn property_word(key: &'static str) -> &'static str {
+    match key {
+        "available" => "Disponível",
+        "reserved" => "Reservado",
+        "sold" => "Vendido",
+        "rented" => "Alugado",
+        "off_market" => "Fora do mercado",
+        "sale" => "Venda",
+        "rent" => "Locação",
+        "sale_and_rent" => "Venda e locação",
+        _ => Category::parse(key).map_or(key, Category::label),
     }
 }
 

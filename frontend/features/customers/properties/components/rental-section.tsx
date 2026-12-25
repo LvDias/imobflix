@@ -6,6 +6,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
+import { nothingYet, useRowNote } from "@/components/shared/record-rows";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
@@ -42,8 +43,10 @@ export function RentalSection({ property, ...section }: Section) {
   const controls = useRentalSheetControls(headingRef);
   const registerSheets = useRegisterSheets(headingRef);
   const monthControlsOf = useMonthSheetControls(headingRef);
+  const address = useSearchParams() as URLSearchParams | null;
+  const wanted = [address?.get("locacao"), address?.get("mes")].filter(Boolean).join(" ");
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} opensFor={wanted}>
       {seesAll ? (
         <Rentals
           property={property}
@@ -63,9 +66,14 @@ function Situation({ property, headingRef }: { property: RentalProperty; heading
   const query = useRentalSituation(property);
   return (
     <RecordBlock query={query} headingRef={headingRef} what="a situação da locação">
-      {(situation) => <p className="text-sm tabular-nums">{situationText(situation, businessDate())}</p>}
+      {(situation) => <SituationText>{situationText(situation, businessDate())}</SituationText>}
     </RecordBlock>
   );
+}
+
+function SituationText({ children }: { children: string }) {
+  useRowNote(children.replace(/\.$/, ""));
+  return <p className="text-sm tabular-nums">{children}</p>;
 }
 
 function Rentals({
@@ -92,6 +100,9 @@ function Rentals({
   const wantedRental = address?.get("locacao");
   const isLoaded = query.data?.rows.some(({ id }) => id === wantedRental);
   const isMissing = useIsMissing(query.data && wantedRental, isLoaded);
+  const now = query.data?.rows.find(({ state }) => state !== "ended");
+  useRowNote(now && [states[now.state].label, monthly(now.rent_cents)].join(" · "), now?.state === "end_passed");
+  useRowNote(query.data && !now && (query.data.total > 0 ? "Nenhuma em vigor" : nothingYet));
 
   return (
     <>

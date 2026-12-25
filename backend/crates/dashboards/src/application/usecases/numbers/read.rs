@@ -6,7 +6,7 @@ use shared_kernel::{Actor, UseCaseError, clock};
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
-use crate::application::numbers::{Ask, NumberReader, Reading, ReadingLimit};
+use crate::application::numbers::{Ask, Counted, NumberReader, Reading, ReadingLimit};
 use crate::enterprise::entities::{CardData, readable};
 use crate::enterprise::value_objects::{Grouping, Measure, Source, Span};
 
@@ -32,6 +32,7 @@ pub struct ReadyNumbers {
     pub rows: Option<Vec<NamedRow>>,
     pub is_whole: bool,
     pub undated: Option<u64>,
+    pub counted: Option<Counted>,
 }
 
 pub struct ColumnTotal {
@@ -43,7 +44,7 @@ pub struct ColumnTotal {
 pub struct NamedRow {
     pub key: String,
     pub name: String,
-    pub values: Vec<i64>,
+    pub values: Vec<Option<i64>>,
 }
 
 struct Asked {
@@ -92,11 +93,13 @@ impl ReadNumbersUseCase {
             let Some(asked) = asked(place, card, today) else {
                 continue;
             };
+            // A book is read once for all of its cards. The others are read card by card, so that one that fails
+            // does not lose the ones already read.
             let same = |batch: &&mut Vec<Asked>| {
                 let first = batch
                     .first()
                     .map(|first| (first.now.source, first.now.book_id));
-                first == Some((asked.now.source, asked.now.book_id))
+                asked.now.book_id.is_some() && first == Some((asked.now.source, asked.now.book_id))
             };
             match batches.iter_mut().find(same) {
                 Some(batch) => batch.push(asked),
@@ -187,7 +190,11 @@ fn asked(place: usize, card: &CardData, today: time::Date) -> Option<Asked> {
     let before = card.period.and_then(|period| period.month_before(today));
     Some(Asked {
         place,
-        now: ask(card.period.map(|period| period.span(today))),
+        // Only what is to be received is of the month. The rest is of every month, and the answer says no dates.
+        now: ask(card
+            .period
+            .filter(|_| source != Source::RentalMonth || card.measures == [Measure::ToReceive])
+            .map(|period| period.span(today))),
         before: before
             // The rent of a month is what is open now: there is no picture of the month before.
             .filter(|_| source != Source::RentalMonth)
@@ -232,6 +239,7 @@ fn ready(ask: Ask, read: Reading, before: Option<Reading>) -> ReadyNumbers {
         rows,
         is_whole,
         undated: read.undated,
+        counted: read.counted,
     }
 }
 
@@ -293,6 +301,16 @@ mod tests {
             if asks[0].source == Source::OpenDeals {
                 return Err(UseCaseError::Forbidden);
             }
+            if asks[0].source == Source::LostDeals {
+                let one = Reading {
+                    totals: vec![Some(1)],
+                    ..Reading::default()
+                };
+                return match asks.iter().any(|ask| ask.group_by.is_some()) {
+                    true => Err(UseCaseError::Internal("statement timeout".into())),
+                    false => Ok(vec![Some(one); asks.len()]),
+                };
+            }
             if book_id == self.removed {
                 return Err(UseCaseError::NotFound("book"));
             }
@@ -306,13 +324,13 @@ mod tests {
                 let row = |index: usize| ReadingRow {
                     key: format!("2026-{:02}", index % 12 + 1),
                     name: None,
-                    values: vec![1],
+                    values: vec![Some(1)],
                 };
                 let rows = if self.many_rows { 1_001 } else { 12 };
                 ask.category_id.is_none().then(|| Reading {
                     totals: vec![i64::try_from(place).ok(); ask.measures.len()],
                     rows: ask.group_by.map(|_| (0..rows).map(row).collect()),
-                    undated: None,
+                    ..Reading::default()
                 })
             };
             Ok(asks.iter().enumerate().map(answer).collect())
@@ -399,6 +417,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_card_that_fails_loses_no_other_of_the_same_screen() {
+        let (books, use_case) = use_case(Books::default());
+        let lost = |id: &str| CardData {
+            source: Some(Source::LostDeals),
+            ..numbers(id)
+        };
+        let failing = CardData {
+            group_by: Some(Grouping::Reason),
+            chart: Some(Chart::Bar),
+            ..lost("b")
+        };
+        let cards = vec![lost("a"), failing, lost("c")];
+        let read = use_case.handle(&person(), cards).await.unwrap();
+        assert_eq!(states(&read), ["ok", "failed", "ok"]);
+        assert_eq!(*books.asks.lock().unwrap(), [1, 1, 1]);
+    }
+
+    #[tokio::test]
     async fn a_month_has_its_name_and_only_one_month_has_a_month_before() {
         let (_, use_case) = use_case(Books::default());
         let year = CardData {
@@ -407,8 +443,8 @@ mod tests {
             chart: Some(Chart::Bar),
             ..finance("b")
         };
-        let read = use_case.handle(&person(), vec![finance("a"), year.clone()]);
-        let read = read.await.unwrap();
+        let cards = vec![finance("a"), year.clone()];
+        let read = use_case.handle(&person(), cards).await.unwrap();
         let ready = |place: usize| match &read[place].state {
             CardState::Ready(ready) => ready,
             _ => panic!("not ready"),
