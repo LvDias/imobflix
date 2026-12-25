@@ -96,15 +96,13 @@ export function InvoiceView({
                   Próxima fatura
                   <ChevronRight aria-hidden />
                 </Button>
-                <Button asChild variant="outline" className="col-span-2 h-11 large-text:col-span-1 md:ml-auto md:h-9">
-                  <Link href={href("/financeiro/lancamentos", { origem: `cartao-${card.id}`, novo: "1" })}>Lançar no cartão</Link>
-                </Button>
               </div>
               <Summary book={book} invoice={data} headingRef={headingRef} />
               <InvoiceEntries
                 book={book}
                 entries={data.entries}
                 isOpen={data.summary.status === "open"}
+                newEntryHref={href("/financeiro/lancamentos", { origem: `cartao-${card.id}`, novo: "1" })}
                 headingRef={headingRef}
               />
             </div>
