@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { focusNext } from "@/components/shared/focus-next";
@@ -5,6 +6,7 @@ import { lastingNotice } from "@/components/shared/lasting-notice";
 import { shownTitle } from "@/components/shared/shown-element";
 import { textLossWasSaid } from "@/components/shared/text-loss";
 import type { OnTyped } from "@/components/shared/use-lost-reading";
+import { currentUserKey, type useCurrentUser } from "@/lib/session";
 import { useCanSeeDocuments } from "./identity-fields";
 import { useSheet } from "./use-sheet";
 
@@ -21,6 +23,7 @@ export function useLostDocuments(sheet: OpenSheet): OnTyped {
 }
 
 function useCloseWithoutDocuments(sheet: OpenSheet, isTyped: boolean) {
+  const queryClient = useQueryClient();
   const canSee = useCanSeeDocuments();
   const couldSee = useRef(false);
   const lose = useEffectEvent(() => {
@@ -32,16 +35,17 @@ function useCloseWithoutDocuments(sheet: OpenSheet, isTyped: boolean) {
     sheet.onOpenChange(false);
   });
   useEffect(() => {
-    const isLost = couldSee.current && !canSee;
-    couldSee.current = canSee;
+    // A page on the way back runs this as it was last drawn, before it knows what changed behind it. The section may leave
+    // with the reading in the next drawing, so this is the only moment to say it.
+    const user = queryClient.getQueryData<ReturnType<typeof useCurrentUser>["data"]>(currentUserKey);
+    const stillCan = canSee && (user?.workspace?.permissions.includes("customer:document") ?? canSee);
+    const isLost = (couldSee.current || canSee) && !stillCan;
+    couldSee.current = stillCan;
     if (!isLost) return;
     lose();
-    // After the sheet that closed says where it leaves the focus.
-    const timer = setTimeout(() => {
-      focusNext(null, shownTitle());
-    });
-    return () => clearTimeout(timer);
-  }, [canSee]);
+    // After the sheet that closed says where it leaves the focus, also when the section left with it.
+    setTimeout(() => focusNext(null, shownTitle()));
+  }, [canSee, queryClient]);
 }
 
 // The control of a sheet that needs the documents, for the component that stays without them.

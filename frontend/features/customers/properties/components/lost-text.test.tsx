@@ -44,11 +44,13 @@ afterEach(() => void toast.dismiss());
 
 // The property as the app shows it, with the watch of the layout, which drops what the pages left behind have read.
 function open() {
+  // The same element, as in the app: showing a hidden page again does not draw it first with what changed meanwhile.
+  const page = <PropertyPage id={flat.id} extra={extra} />;
   const ui = (mode: "visible" | "hidden") => (
     <>
       <PropertiesWatch />
       <Activity mode={mode}>
-        <PropertyPage id={flat.id} extra={extra} />
+        {page}
       </Activity>
       <Toaster />
     </>
@@ -83,6 +85,17 @@ it.each([
   const loseBehindThePage = open();
   await typeNumber(text);
   await loseBehindThePage(without("customer:document"));
+  expect(notices()).toEqual([notice]);
+  expect(screen.getByRole("heading", { level: 1, name: flat.title })).toHaveFocus();
+});
+
+it.each([
+  ["typed", "12.345", `${noAccess} ${lost}`],
+  ["untouched", "", noAccess],
+])("says the reason too when the reading of the property left with the permission: %s", async (_, text, notice) => {
+  const loseBehindThePage = open();
+  await typeNumber(text);
+  await loseBehindThePage(without("customer:document", "property:manage"));
   expect(notices()).toEqual([notice]);
 });
 
