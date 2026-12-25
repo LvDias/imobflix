@@ -7,7 +7,7 @@ import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/c
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
+import { mayBeSaved } from "@/components/shared/text-loss";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { createDeal, useRefreshDeals } from "../api/use-deals";
 import { personSchema } from "../schemas/deal";
@@ -81,6 +82,9 @@ function QuickForm({
   const [failure, setFailure] = useState<Error>();
   const [asking, setAsking] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const saidLate = useLateFailure(mayBeSaved("Adicionar negócio", "Confira em Negócios antes de repetir."), {
+    name: "Adicionar negócio",
+  });
   const refresh = useRefreshDeals();
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
   const form = useForm<z.input<typeof personSchema>>({
@@ -112,13 +116,19 @@ function QuickForm({
           clear();
           void refresh();
         }
-        if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+        if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       }
     });
 
   function cancel() {
     if (isDirty) setAsking(true);
-    else onClose();
+    else leave();
+  }
+
+  function leave() {
+    // A search still on its way creates nothing after this.
+    clear();
+    onClose();
   }
 
   return (
@@ -188,7 +198,7 @@ function QuickForm({
       <LeaveDialog
         open={asking}
         onStay={() => setAsking(false)}
-        onLeave={onClose}
+        onLeave={leave}
         fallbackFocus={cancelRef}
         title="Descartar o que você digitou?"
         description="O que você digitou será perdido."
