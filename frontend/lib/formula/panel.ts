@@ -239,8 +239,16 @@ function holdsText(sign: Comparison, left: string, right: string) {
   return holds(sign, Number(left !== right));
 }
 
+/** "40,000" is forty, and forty thousand for who writes thousands with a comma. Never "0,125", which is only a decimal. */
+function noteThousands(typed: string, notes: Set<string>) {
+  if (!/^[1-9]\d{0,2},\d{3}$/.test(typed)) return;
+  const read = typed.replace(/,?0+$/, "");
+  const how = read === typed ? "com três casas decimais" : `como ${read}`;
+  notes.add(`Lemos ${typed} ${how}. Para ${typed.replace(",", ".")}, escreva ${typed.replace(",", "")}.`);
+}
+
 /** The criterion of SOMASE: a number, a text, or either after a sign, as ">100". */
-function criterionOf(value: Value, isText: boolean): { sign: Comparison; value: Value } {
+function criterionOf(value: Value, isText: boolean, notes: Set<string>): { sign: Comparison; value: Value } {
   if (typeof value !== "string") return { sign: "=", value };
   if (/[*?]/.test(value)) throw new FormulaError("Escreva o texto inteiro, sem * nem ?.");
   const signs: Comparison[] = ["<=", ">=", "<>", "<", ">", "="];
@@ -249,6 +257,7 @@ function criterionOf(value: Value, isText: boolean): { sign: Comparison; value: 
   if (isText) return { sign: sign ?? "=", value: rest };
   const [, minus, digits, percent] = /^(-?)(\d{1,20}(?:,\d{1,10})?)(%?)$/.exec(rest) ?? [];
   if (!digits) throw new FormulaError(mismatch);
+  if (!percent) noteThousands(digits, notes);
   const amount = divided(decimal(digits, ","), whole(percent ? 100 : 1));
   return { sign: sign ?? "=", value: minus ? negate(amount) : amount };
 }
@@ -318,6 +327,10 @@ export function calculate(cards: Card[]): Map<string, Result> {
     if (stopped) return { result: stopped };
     refuseLoosePercent(tree, byId, names);
     const notes = new Set<string>();
+    // Of the whole formula, also the part of SE that is not used now.
+    tokens.forEach(({ type, value }, index) => {
+      if (type === "number" && tokens[index + 1].value !== "%") noteThousands(value, notes);
+    });
     const value = single(tree, notes);
     const isPartial = cited.some((id) => {
       const read = sourceOrResult(id);
@@ -438,7 +451,7 @@ export function calculate(cards: Card[]): Map<string, Result> {
     const [tested, summed] = [where, what].map((node) => (node.type === "reference" ? columnOf(node) : undefined));
     if (!tested || !summed || tested.list !== summed.list) throw new FormulaError("SOMASE precisa de duas colunas do mesmo cartão.");
     if (summed.unit === "text") throw new FormulaError("Aqui precisa ser um número.");
-    const wanted = criterionOf(single(criterion, notes), tested.unit === "text");
+    const wanted = criterionOf(single(criterion, notes), tested.unit === "text", notes);
     spend(tested.list.rows.length);
     const labels = tested.unit === "text" ? textsOf(tested.list, tested.index) : undefined;
     const wantedText = typeof wanted.value === "string" ? sameText(wanted.value) : "";

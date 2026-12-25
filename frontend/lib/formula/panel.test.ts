@@ -111,6 +111,23 @@ describe("the calculation", () => {
       expect(one(`=SOMASE({l}.Categoria;"${text}";{l}.Valor)`, "money", pasted)).toMatchObject({ value: { units: expected }, notes: [] });
   });
 
+  it.each([
+    ["=40,000", 4_000, "Lemos 40,000 como 40. Para 40.000, escreva 40000."],
+    ["=12,500*2", 2_500, "Lemos 12,500 como 12,5. Para 12.500, escreva 12500."],
+    ["=100,000", 10_000, "Lemos 100,000 como 100. Para 100.000, escreva 100000."],
+    ["=1,234", 123, "Lemos 1,234 com três casas decimais. Para 1.234, escreva 1234."],
+    ["=SE(1=1;1;40,000)", 100, "Lemos 40,000 como 40. Para 40.000, escreva 40000."],
+    ['=SOMASE({l}.Valor;">40,000";{l}.Valor)', 100_000, "Lemos 40,000 como 40. Para 40.000, escreva 40000."],
+  ])("says how it read a comma that may be of thousands: %s", (text, expected, note) => {
+    const result = one(text, text.includes("{l}") ? "money" : "number");
+    expect(result).toMatchObject({ value: { units: expected }, notes: [note] });
+  });
+
+  it.each(["=0,125", "=12,125%", "=1234,567", "=40,00", "=1,2345", "=40000", '=SE("40,000"="a";1;2)', '=SOMASE({l}.Parte;">12,125%";{l}.Valor)'])(
+    "says nothing of a decimal: %s",
+    (text) => expect(one(text)).toMatchObject({ notes: [] }),
+  );
+
   it("calculates only the part of SE that is used", () => {
     expect(units(one("=SE({z}=0;0;{r}/{z})"))).toBe(0);
   });

@@ -73,6 +73,8 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - What is wrong is said below the field, in the words of the engine. A formula that cannot be read does not enter the panel. One that only has no result now, as a division by zero, does, and the card says why.
 - **A percentage alone beside money or a count is refused:** `[Receitas]-10%` would take ten cents, as in a spreadsheet. The sentence brings the formula that takes a tenth. It is accepted beside another percentage: one card divided by another, or a formula shown as a percentage. Limits: a formula that is a part but is shown as a number is refused too, and there `0,1` works; `[Receitas]-[Margem]` and `[Receitas]-(5%+5%)` are not seen.
 - `SOMASE` says when no row has the text, also with `<>`, where a wrong name adds everything. The three characters that nobody sees (U+200B, U+2060, U+FEFF) leave a text between quotes, and do not tell two texts apart.
+- **A comma before exactly three digits** is read as a decimal, and the result says it: "Lemos 40,000 como 40. Para 40.000, escreva 40000." † Not for `0,125`, nor before `%`, nor with four digits or more before the comma: nobody writes thousands like that.
+- Limits, as in a spreadsheet: `SOMA(10,20)` adds only 10,20, because the comma is of the decimals; and money added to a count gives a number, without a word. "Funções" says both.
 - **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, and what only counts is a number.
 - "Título", with "Não escreva nome de pessoa." †, and the width.
 - It is saved with the codes of the cards and shown with their names of now: a card that changes its title breaks nothing.
