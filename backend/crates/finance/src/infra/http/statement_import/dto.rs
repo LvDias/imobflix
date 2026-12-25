@@ -4,6 +4,7 @@ use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
+use crate::application::entry_details::EntryDetails;
 use crate::application::usecases::statement_import::StatementPreview;
 use crate::application::usecases::statement_import::confirm::{
     ChosenLine, ConfirmStatementImportRequest, ConfirmedStatement,
@@ -12,10 +13,14 @@ use crate::application::usecases::statement_import::register::{
     RegisterStatementImportRequest, RegisteredStatement,
 };
 use crate::enterprise::entities::{
-    AmountColumns, CsvColumns, CsvSuggestion, CsvTable, StatementLine, clean, read_cents, read_date,
+    AmountColumns, CsvColumns, CsvSuggestion, CsvTable, PaidInvoice, StatementLine, clean,
+    read_cents, read_date,
 };
+use crate::enterprise::value_objects::SimilarKind;
 use crate::enterprise::value_objects::text::DESCRIPTION_MAX;
-use crate::infra::http::dto::{LineSituationDto, StatementFormatDto, business_date};
+use crate::infra::http::dto::{
+    LineSituationDto, SimilarKindDto, StatementFormatDto, business_date,
+};
 use crate::infra::http::entry_dto::EntryReferenceDto;
 
 #[derive(Deserialize, IntoParams)]
@@ -163,6 +168,9 @@ enum DirectionDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
+)]
 struct SimilarEntryDto {
     id: Uuid,
     #[serde(with = "business_date")]
@@ -170,13 +178,37 @@ struct SimilarEntryDto {
     date: Date,
     description: String,
     amount: i64,
-    /// Not received yet: when the line is it, leave the line out and settle the entry with the day of the line.
-    is_awaited_commission: bool,
+    kind: SimilarKindDto,
+}
+
+impl From<&EntryDetails> for SimilarEntryDto {
+    fn from(details: &EntryDetails) -> Self {
+        let data = details.entry.data();
+        Self {
+            id: details.entry.id(),
+            date: data.date,
+            description: data.description.clone(),
+            amount: data.amount.cents(),
+            kind: SimilarKind::of(&details.entry).into(),
+        }
+    }
+}
+
+impl From<&PaidInvoice> for SimilarEntryDto {
+    fn from(invoice: &PaidInvoice) -> Self {
+        Self {
+            id: invoice.payment_id,
+            date: invoice.paid_on,
+            description: invoice.card.clone(),
+            amount: invoice.total,
+            kind: SimilarKindDto::Invoice,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same"
+    description = "amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same"
 )]
 struct StatementLineDto {
     number: usize,
@@ -208,6 +240,7 @@ impl From<StatementPreview> for StatementImportDto {
             account,
             checked,
             similar,
+            invoices,
         } = preview;
         let line = |line: StatementLine, situation, similar| StatementLineDto {
             number: line.number,
@@ -235,16 +268,10 @@ impl From<StatementPreview> for StatementImportDto {
                 .into_iter()
                 .zip(checked)
                 .map(|(read, checked)| {
-                    let similar = checked.similar.and_then(|id| similar.get(&id));
-                    let similar = similar.map(|details| {
-                        let data = details.entry.data();
-                        SimilarEntryDto {
-                            id: details.entry.id(),
-                            date: data.date,
-                            description: data.description.clone(),
-                            amount: data.amount.cents(),
-                            is_awaited_commission: details.entry.is_awaited_commission(),
-                        }
+                    let similar = checked.similar.and_then(|id| {
+                        let invoice = || invoices.iter().find(|invoice| invoice.payment_id == id);
+                        let entry = similar.get(&id).map(SimilarEntryDto::from);
+                        entry.or_else(|| invoice().map(SimilarEntryDto::from))
                     });
                     line(read, checked.situation.into(), similar)
                 })
