@@ -6,7 +6,9 @@ use time::OffsetDateTime;
 use time::macros::{date, datetime};
 use uuid::Uuid;
 
-use super::confirm::{ConfirmCommissionRequest, ConfirmCommissionUseCase, Installments};
+use super::confirm::{
+    ConfirmCommissionRequest, ConfirmCommissionResponse, ConfirmCommissionUseCase, Installments,
+};
 use super::list::{CommissionView, ListCommissionsRequest, ListCommissionsUseCase};
 use super::register::{RegisterCommissionRequest, RegisterCommissionUseCase};
 use super::reopen::ReopenCommissionUseCase;
@@ -178,6 +180,7 @@ impl Scene {
                 count,
             },
             accepts_difference: false,
+            similar_income_id: None,
             now: NOW,
         }
     }
@@ -186,7 +189,7 @@ impl Scene {
         ConfirmCommissionUseCase::new(self.desk.clone())
             .handle(&self.owner, self.confirmation(id, count))
             .await
-            .map(|response| response.data)
+            .map(confirmed)
     }
 
     pub async fn review(
@@ -237,6 +240,13 @@ pub fn closed_deal(fee: i64) -> ClosedDeal {
         sale_value: 35_000_000,
         fee,
         fee_percentage: Decimal::new(26_000, 4),
+    }
+}
+
+pub fn confirmed(response: ConfirmCommissionResponse) -> CommissionDetails {
+    match response {
+        ConfirmCommissionResponse::Confirmed(details) => *details,
+        ConfirmCommissionResponse::SimilarIncome(_) => panic!("it asked"),
     }
 }
 

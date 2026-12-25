@@ -5,7 +5,7 @@ use time::macros::{date, datetime};
 use super::*;
 use crate::application::entry_batch::EntryBatch;
 use crate::enterprise::entities::EntryData;
-use crate::enterprise::value_objects::{EntryGroup, EntryOrigin};
+use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus};
 use crate::test_support::{Catalog, cents, migrated, owner};
 
 const NOW: OffsetDateTime = datetime!(2026-12-23 12:00 UTC);
@@ -129,6 +129,89 @@ async fn a_commission_reads_back_as_written_only_in_its_workspace_and_book(pool:
         let with_issue = repository.deals_with_issue(workspace_id, &books, &deals);
         assert_eq!(with_issue.await.unwrap().len(), listed);
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_income_that_may_be_of_the_commission_is_read_and_only_of_its_book(pool: PgPool) {
+    let stored = stored(&pool).await;
+    let workspace_id = stored.actor.workspace_id();
+    let catalog = &stored.catalog;
+    let transfer_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO finance.transfers (id, workspace_id) VALUES ($1, $2)")
+        .bind(transfer_id)
+        .bind(workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let days = (date!(2026 - 10 - 01), date!(2026 - 12 - 30));
+    let base = || EntryData {
+        date: days.0,
+        amount: cents(910_000),
+        ..catalog.entry(EntryGroup::Income)
+    };
+    let entries = [
+        base(),
+        EntryData {
+            date: days.1,
+            status: EntryStatus::Settled,
+            account_id: Some(catalog.account),
+            ..base()
+        },
+        // The one removed below.
+        base(),
+        EntryData {
+            date: date!(2026 - 09 - 30),
+            ..base()
+        },
+        EntryData {
+            date: date!(2026 - 12 - 31),
+            ..base()
+        },
+        EntryData {
+            amount: cents(909_999),
+            ..base()
+        },
+        EntryData {
+            status: EntryStatus::Cancelled,
+            ..base()
+        },
+        EntryData {
+            transfer_id: Some(transfer_id),
+            ..base()
+        },
+        EntryData {
+            origin: EntryOrigin::Commission(stored.commission.record().id),
+            ..base()
+        },
+        EntryData {
+            category_id: catalog.category(EntryGroup::Expense),
+            ..base()
+        },
+    ]
+    .map(|data| Entry::new(&catalog.book, data).unwrap());
+    let batch = EntryBatch::new(&stored.actor).create(entries.clone());
+    let mut conn = pool.acquire().await.unwrap();
+    write_entries(&mut conn, &batch).await.unwrap();
+    sqlx::query("UPDATE finance.entries SET deleted_at = now() WHERE id = $1")
+        .bind(entries[2].id())
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+
+    let book_id = catalog.book.book_id;
+    let read = async |workspace_id, book_id| -> Vec<Uuid> {
+        let found = stored
+            .repository
+            .income_like(workspace_id, book_id, &[1, 910_000], days);
+        let mut ids: Vec<Uuid> = found.await.unwrap().iter().map(Entry::id).collect();
+        ids.sort();
+        ids
+    };
+    let mut expected = vec![entries[0].id(), entries[1].id()];
+    expected.sort();
+    assert_eq!(read(workspace_id, book_id).await, expected);
+    assert!(read(workspace_id, Uuid::now_v7()).await.is_empty());
+    assert!(read(Uuid::now_v7(), book_id).await.is_empty());
 }
 
 #[sqlx::test(migrations = false)]

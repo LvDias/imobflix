@@ -29,6 +29,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | The tab shows an account that is no longer the active one (`workspace_changed`): nothing was read or written | 409 |
 | The state of the record does not allow it (`refused`): the message says why, in pt-BR and without personal data | 409 |
 | Saving a development with the name of another one in the same city (`same_name`): it comes in `error.development`, and the same request with `accepts_same_name` saves it | 409 |
+| Confirming a commission whose money may already be in the book (`similar_income`): the nearest income comes in `error.similar_income`, and the same request with its id in `similar_income_id` saves it | 409 |
 | The month of a rental does not allow it: `error.reason` says why, `month_changed` (code `conflict`), `person_erased`, `receipt_returned` or `has_records` (code `refused`) | 409 |
 | Anonymizing someone in a deal closed less than 5 years ago (`retention_period`): `error.closed_on` and `error.allowed_on` | 409 |
 | Temporary limit (`rate_limited`), daily limit (`daily_limit_reached`), spending ceiling (`sending_unavailable`) | 429 |

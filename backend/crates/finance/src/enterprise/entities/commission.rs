@@ -5,7 +5,7 @@ use shared_kernel::UseCaseError;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::Entry;
+use super::{AWAITED_COMMISSION_DAYS, Entry, InstallmentPart};
 use crate::enterprise::value_objects::{Amount, CommissionIssue, CommissionStatus, EntryStatus};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -167,6 +167,46 @@ impl fmt::Debug for Commission {
             .field("status", &self.0.status)
             .field("version", &self.0.version)
             .finish_non_exhaustive()
+    }
+}
+
+/// What may be the money of a commission, already in the book.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SimilarIncome {
+    pub id: Uuid,
+    pub amount: Amount,
+    pub date: Date,
+    pub description: String,
+    /// How many there are, with this one, the nearest.
+    pub count: usize,
+}
+
+impl SimilarIncome {
+    pub fn find(parts: &[InstallmentPart], entries: &[Entry]) -> Option<Self> {
+        let distance = |entry: &Entry| {
+            let data = entry.data();
+            parts
+                .iter()
+                .filter(|part| part.amount == data.amount)
+                .map(|part| (part.date - data.date).whole_days().abs())
+                .min()
+                .filter(|days| *days <= AWAITED_COMMISSION_DAYS)
+        };
+        let near: Vec<(i64, &Entry)> = entries
+            .iter()
+            .filter(|entry| entry.may_be_a_commission())
+            .filter_map(|entry| Some((distance(entry)?, entry)))
+            .collect();
+        let (_, nearest) = near
+            .iter()
+            .min_by_key(|(days, entry)| (*days, entry.id()))?;
+        Some(Self {
+            id: nearest.id(),
+            amount: nearest.data().amount,
+            date: nearest.data().date,
+            description: nearest.data().description.clone(),
+            count: near.len(),
+        })
     }
 }
 
