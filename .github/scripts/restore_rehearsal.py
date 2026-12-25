@@ -25,7 +25,9 @@ mark that it leaves, because no production has that switch yet. No photo leaves 
 back and erase it again. Caio takes part in her account, where his photo stays, and she in the one of Caio. The 30 days
 are only the day written in the list, and the files have the age that the cleanup waits for. The Financeiro has no files.
 In the complete restore the files prove nothing, because they had already left: the first `erase` and the plain restore do.
-NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, and how long a large account takes.
+The first `erase` is interrupted while the database works, and what the guide says to do next finds out what was done.
+NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, how long a large account takes and its
+four indexes.
 """
 import glob
 import hashlib
@@ -36,6 +38,7 @@ import random
 import re
 import secrets
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -68,6 +71,7 @@ CHECK = "4. Check"
 TEST = "Test a backup"
 AGENCIES = "Before turning on the properties of agencies"
 FIND, SEE, APPLY, ERASE = "2. Find the person", "3. See what would change", "4. Close", "Erase"
+INTERRUPTED = "If it was interrupted"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
@@ -93,6 +97,7 @@ NOT_NEEDED = {
     (ACCOUNT, FIND): [],
     (ACCOUNT, SEE): [],
     (ACCOUNT, APPLY): [],
+    (ACCOUNT, INTERRUPTED): [],
     (ACCOUNT, ERASE): [],
 }
 USED = {
@@ -138,6 +143,7 @@ USED = {
     (ACCOUNT, FIND): ["FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
     (ACCOUNT, APPLY): ["echo APPLIED"],
+    (ACCOUNT, INTERRUPTED): ["FROM pg_stat_activity", "FROM auth.account_closures"],
     (ACCOUNT, ERASE): ["-name xl.meta"],
 }
 # Written inside a sentence of the guide.
@@ -210,8 +216,8 @@ class Terminal:
 
     folder = WORK
 
-    def run(self, guide, title, part, refused=False, instead=None, **values):
-        """`instead` is what the text of the guide says to write in place of something of the command."""
+    def written(self, guide, title, part, instead=None, **values):
+        """The command with its values. `instead` is what the text of the guide says to write in place of something of it."""
         command = command_of(guide, title, part)
         for written, wanted in (instead or {}).items():
             expect(command.count(written), 1, f"the command has `{written}` once")
@@ -227,6 +233,14 @@ class Terminal:
                 sys.exit(f"{guide}, {title}: no value for <{name}>")
             command = command.replace(f"<{name}>", value)
         print(f"\n--- {guide}, {title}\n{command[:400]}{' […]' if len(command) > 400 else ''}", flush=True)
+        return command
+
+    def start(self, guide, title, part, **options):
+        """In a group of its own, so that it can be interrupted whole, as by Ctrl-C."""
+        return subprocess.Popen(["bash", "-c", self.written(guide, title, part, **options)], cwd=self.folder, start_new_session=True)
+
+    def run(self, guide, title, part, refused=False, **options):
+        command = self.written(guide, title, part, **options)
         # `-e` alone does not stop at `one && other` when the first one fails.
         script = f"{command}\n[ $? -eq 0 ]\npwd > {WORK}/folder"
         path = REAL_PATH if "curl" in part else os.environ["PATH"]
@@ -417,6 +431,31 @@ def today():
 def psql(sql, database="imobflix"):
     postgres = container("imobflix-postgres")
     return shell("docker", "exec", postgres, "psql", "-U", "imobflix", "-d", database, "-v", "ON_ERROR_STOP=1", "-Atc", sql).strip()
+
+
+def expect_soon(sql, wanted, what):
+    for _ in range(50):
+        if psql(sql) == wanted:
+            break
+        time.sleep(0.1)
+    expect(psql(sql), wanted, what)
+
+
+class Holding:
+    """Another session that holds a table, under a name of its own: the guide only counts `psql`."""
+
+    def __init__(self, table):
+        self.session = subprocess.Popen(
+            ["docker", "exec", "-i", "-e", "PGAPPNAME=rehearsal", container("imobflix-postgres"), "psql", "-U", "imobflix",
+             "-d", "imobflix", "-v", "ON_ERROR_STOP=1", "-q"], stdin=subprocess.PIPE, text=True)
+        self.session.stdin.write(f"BEGIN;\nLOCK TABLE {table} IN SHARE MODE;\n")
+        self.session.stdin.flush()
+        expect_soon("SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE a.application_name = 'rehearsal' "
+                    f"AND l.relation = '{table}'::regclass AND l.granted", "1", f"another session holds {table}")
+
+    def release(self):
+        self.session.communicate("ROLLBACK;\n")
+        expect(self.session.returncode, 0, "the other session let it go")
 
 
 def bucket():
@@ -1114,22 +1153,65 @@ class Closed(Account):
         expect_that(len(kept) > 5 and len(kept) == len(found) - 1, "the account of Caio has rows, and one is the place of Ana")
         return kept
 
-    def step(self, step, title=APPLY, refused=False):
-        [part] = USED[ACCOUNT, title]
+    def values(self, step):
         instead = {"asked_at=now": f"asked_at='{self.asked_at}'"}
         if step != "close":
             instead["step=close"] = f"step={step}"
-        answer = self.terminal.run(ACCOUNT, title, part, refused=refused, instead=instead, id=self.person)
+        return {"instead": instead, "id": self.person}
+
+    def step(self, step, title=APPLY, refused=False):
+        [part] = USED[ACCOUNT, title]
+        answer = self.terminal.run(ACCOUNT, title, part, refused=refused, **self.values(step))
         if title == APPLY and not refused:
             expect(answer.strip().split("\n")[-1], "APPLIED", f"`{step}` ended with `APPLIED`")
         return answer
 
-    def erase(self):
+    def at_work(self):
+        return self.terminal.run(ACCOUNT, INTERRUPTED, "FROM pg_stat_activity").strip()
+
+    def interrupted(self):
+        """An `erase` cut while the database works, followed by the guide until the truth is known. Says whether it was applied."""
+        waits = ("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'psql' AND wait_event_type = 'Lock' "
+                 "AND query LIKE '%{}%'")
+        # The first table stops the script before anything is read or written, and the second one when almost all is erased.
+        first, last = Holding("auth.members"), Holding("auth.broker_profiles")
+        [part] = USED[ACCOUNT, APPLY]
+        running = self.terminal.start(ACCOUNT, APPLY, part, **self.values("erase"))
+        expect_soon(waits.format("LOCK TABLE auth.invitations"), "1", "the script waits for its lock")
+        expect(self.at_work(), "1", "the guide sees it while it waits for the lock")
+        first.release()
+        expect_soon(waits.format("DO $$"), "1", "the script is in the middle of the `erase`")
+        expect(self.at_work(), "1", "the guide sees it while it erases")
+        os.killpg(running.pid, signal.SIGINT)
+        try:
+            running.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            print("Ctrl-C did not end the command: the connection falls", flush=True)
+            os.killpg(running.pid, signal.SIGKILL)
+            running.wait()
+        expect(self.at_work(), "1", "interrupted, the database goes on, and the guide still sees it")
+        last.release()
+        for _ in range(60):
+            if self.at_work() == "0":
+                break
+            time.sleep(1)
+        expect(self.at_work(), "0", "nothing is at work any more")
+        shown = self.terminal.run(ACCOUNT, INTERRUPTED, "FROM auth.account_closures", id=self.person)
+        header, _, latest = [[cell.strip() for cell in line.split("|")] for line in shown.strip().split("\n")[:3]]
+        latest = dict(zip(header, latest))
+        expect(latest["user_id"], self.person, "the guide shows the request of Ana")
+        was_applied = latest["erased_at"] != ""
+        print(f"the interrupted `erase` was {'applied' if was_applied else 'undone'}", flush=True)
+        expect(self.left() == [], was_applied, "what the guide shows is what happened")
+        return was_applied
+
+    def erase(self, interrupt=False):
         """The preview, and then the step, which touches nothing of Caio."""
         before, there = self.left(), self.account_of_caio()
         self.step("erase", title=SEE)
         expect(self.left(), before, "the preview erases nothing")
-        self.step("erase")
+        if not (interrupt and self.interrupted()):
+            self.step("erase")
         expect(self.account_of_caio(), there, "every row of the account of Caio is as it was")
         expect(self.left(), [], "nothing of Ana nor of her customer is in the whole database")
 
@@ -1151,7 +1233,7 @@ class Closed(Account):
         self.expect_out("after `close`")
         self.wait_for_the_events()
         expect(self.count(), len(self.files_sent), "the guide counts every file of the account")
-        self.erase()
+        self.erase(interrupt=True)
         shell("docker", "restart", container("imobflix-api"))
         deploy()
         self.expect_nothing_left("after `erase`")
