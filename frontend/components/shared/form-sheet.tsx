@@ -363,6 +363,9 @@ export function FormSheet({
         </SheetHeader>
         <div
           ref={keepBody}
+          // A sheet stays on the screen while it leaves, and a second press would send again. Only what is inside: the sheet
+          // still takes the press, which would otherwise reach the page behind it.
+          inert={!open}
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >

@@ -33,6 +33,8 @@ function freeze(original: Element, copy: Element) {
   if (original.hasAttribute("data-kept-hidden")) copy.removeAttribute("hidden");
   // Hidden and out of reach of the mouse only by the question that was open over it.
   if (original.hasAttribute("data-aria-hidden")) copy.removeAttribute("aria-hidden");
+  // The sheet was leaving, and in the copy it stays: what was typed in it can still be copied.
+  if (original.matches("[role=dialog] > [inert]")) copy.removeAttribute("inert");
   if (copy instanceof HTMLElement) copy.style.pointerEvents = "";
 }
 
