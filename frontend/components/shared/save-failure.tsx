@@ -25,10 +25,13 @@ export function SaveFailure({
   error,
   staleText = staleVersion,
   onReload,
+  keepsTyped = false,
   children,
 }: {
   error: Error;
   staleText?: string;
+  // The form puts what was typed back over what it reads again.
+  keepsTyped?: boolean;
   onReload?: () => Promise<unknown>;
   children?: React.ReactNode;
 }) {
@@ -37,20 +40,28 @@ export function SaveFailure({
   return (
     <div ref={focusOnMount} tabIndex={-1}>
       <FormAlert>
-        {stale && onReload ? <StaleVersion text={staleText} onReload={onReload} /> : failureText(error)}
+        {stale && onReload ? <StaleVersion text={staleText} onReload={onReload} keepsTyped={keepsTyped} /> : failureText(error)}
         {children}
       </FormAlert>
     </div>
   );
 }
 
-function StaleVersion({ text, onReload }: { text: string; onReload: () => Promise<unknown> }) {
+function StaleVersion({
+  text,
+  onReload,
+  keepsTyped,
+}: {
+  text: string;
+  onReload: () => Promise<unknown>;
+  keepsTyped: boolean;
+}) {
   const id = useId();
   const { isError, isPending, mutate } = useMutation({ networkMode: "always", mutationFn: onReload });
   return (
     <>
       <p>{text}</p>
-      <p id={id}>O que você digitou será perdido.</p>
+      <p id={id}>{keepsTyped ? "O que você digitou continua aqui." : "O que você digitou será perdido."}</p>
       <Button
         variant="outline"
         type="button"

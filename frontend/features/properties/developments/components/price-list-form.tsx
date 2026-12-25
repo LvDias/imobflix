@@ -1,0 +1,295 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Controller, useForm, useFormContext, useWatch, type UseFormReturn } from "react-hook-form";
+import { DateField } from "@/components/shared/date-field";
+import { formatDay } from "@/components/shared/dates";
+import { FormField } from "@/components/shared/form-field";
+import { LoadFailure } from "@/components/shared/load-failure";
+import { LoadingRows } from "@/components/shared/loading-rows";
+import { formatMoney, parseMoney } from "@/components/shared/money";
+import { MoneyField } from "@/components/shared/money-field";
+import { shownElement } from "@/components/shared/shown-element";
+import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { ApiError } from "@/lib/api/client";
+import { RecordForm, RecordSheet, type RecordFormProps } from "../../record/components/record-form";
+import type { Editor } from "../../record/components/use-editors";
+import { mainFeatures } from "../../shared/format";
+import {
+  useDevelopmentWrites,
+  type Development,
+  type FloorPlan,
+  type PriceListDetail,
+} from "../api/use-developments";
+import { readPriceList, usePriceListToEdit, usePriceListWrites } from "../api/use-price-lists";
+import {
+  countText,
+  formFieldOf,
+  keepTyped,
+  noPrice,
+  priceListSchema,
+  toPriceList,
+  toPriceListTerms,
+  type PriceListValues,
+} from "../schemas/price-list";
+
+export const correctButtonId = "corrigir-tabela";
+export const nextListButtonId = "ver-proxima-tabela";
+
+export type PriceListEditor = {
+  // Undefined for a new one.
+  listId: string | undefined;
+  show: (opener: HTMLElement, listId?: string, field?: string) => void;
+  onListSaved: () => void;
+  editor: Editor;
+};
+
+// Without `sectionId`, inside "Todas as tabelas", the focus always goes back to the button.
+export function usePriceListEditor(sectionId?: string): PriceListEditor {
+  const [{ open, listId, field }, setEditing] = useState<{ open: boolean; listId?: string; field?: string }>({
+    open: false,
+  });
+  const opener = useRef<HTMLElement>(null);
+  const isSaved = useRef(false);
+  function show(button: HTMLElement, chosen?: string, at?: string) {
+    opener.current = button;
+    isSaved.current = false;
+    setEditing({ open: true, listId: chosen, field: at });
+  }
+  return {
+    listId,
+    show,
+    onListSaved() {
+      isSaved.current = true;
+    },
+    editor: {
+      field,
+      show: (button) => show(button),
+      sheet: {
+        open,
+        // The list stays while the sheet closes, or its title would change on the way out.
+        onOpenChange: (next) => setEditing({ open: next, listId, field }),
+        onCloseAutoFocus(event) {
+          event.preventDefault();
+          const landing =
+            isSaved.current && sectionId
+              ? (shownElement(`#${correctButtonId}`) ?? shownElement(`#${nextListButtonId}`))
+              : null;
+          const button = opener.current?.isConnected ? opener.current : null;
+          (landing ?? button ?? (sectionId ? shownElement(`#${sectionId}`) : null))?.focus();
+        },
+      },
+    },
+  };
+}
+
+export function PriceListSheet({
+  development,
+  editor: { editor, listId, onListSaved },
+}: {
+  development: Development;
+  editor: PriceListEditor;
+}) {
+  return (
+    <RecordSheet
+      title={listId ? "Corrigir tabela" : "Nova tabela"}
+      roomy
+      record={development}
+      // The form reads it again by itself, and keeps what was typed.
+      reload={async () => undefined}
+      editor={editor}
+    >
+      {(props) => <PriceListToEdit {...props} listId={listId} onListSaved={onListSaved} />}
+    </RecordSheet>
+  );
+}
+
+type FormProps = RecordFormProps<Development> & { listId: string | undefined; onListSaved: () => void };
+
+// A new list starts from the last one: the one that waits, or the one of now.
+const sourceOf = ({ next_price_list, price_list }: Development, listId: string | undefined) =>
+  listId ?? (next_price_list ?? price_list)?.id;
+
+function PriceListToEdit(props: FormProps) {
+  const { record, listId } = props;
+  const query = usePriceListToEdit(record.id, sourceOf(record, listId));
+  if (query.data !== undefined) return <PriceListForm {...props} source={query.data} />;
+  if (query.isPending) return <LoadingRows rows={6} />;
+  return (
+    <LoadFailure retrying={query.isFetching} onRetry={() => void query.refetch()}>
+      Não foi possível carregar a tabela.
+    </LoadFailure>
+  );
+}
+
+function savedText({ starts_on, ends_on, state }: PriceListDetail) {
+  if (state === "earlier") return "Tabela salva em Todas as tabelas.";
+  if (state === "waiting") return `Tabela salva. Ela entra em ${formatDay(starts_on)}.`;
+  if (state === "expired" && ends_on) return `Tabela salva. Ela já venceu em ${formatDay(ends_on)}.`;
+  return `Tabela salva. Vale desde ${formatDay(starts_on)}.`;
+}
+
+function PriceListForm({
+  record: { id, ...opened },
+  listId,
+  onListSaved,
+  source: firstSource,
+  ...props
+}: FormProps & { source: PriceListDetail | null }) {
+  const [actionId] = useState(() => crypto.randomUUID());
+  const { refresh, reload } = useDevelopmentWrites();
+  const { add, correct } = usePriceListWrites(id);
+  const [{ plans, source, version }, setRead] = useState(() => ({
+    plans: opened.floor_plans,
+    source: firstSource,
+    // The plans and the prices were read apart: the older of the two makes the API refuse a mix.
+    version: Math.min(opened.catalog_version, firstSource?.catalog_version ?? opened.catalog_version),
+  }));
+  const planIds = useMemo(() => plans.map((plan) => plan.id), [plans]);
+  const before = useMemo(() => toPriceList(plans, source, Boolean(listId)), [listId, plans, source]);
+  const resolver = useMemo(() => zodResolver(priceListSchema(planIds)), [planIds]);
+  const form = useForm<PriceListValues>({ resolver, defaultValues: before });
+
+  async function readAgain() {
+    const development = await reload(id);
+    if (!development) throw new Error("The development was not read");
+    const sourceId = sourceOf(development, listId);
+    const current = sourceId ? await readPriceList(id, sourceId) : null;
+    const now = toPriceList(development.floor_plans, current, Boolean(listId));
+    const kept = keepTyped(now, before, form.getValues());
+    setRead({
+      plans: development.floor_plans,
+      source: current,
+      version: Math.min(development.catalog_version, current?.catalog_version ?? development.catalog_version),
+    });
+    form.reset(now);
+    form.reset(kept, { keepDefaultValues: true });
+    // Before the notice leaves, with the focus inside.
+    form.setFocus("starts_on");
+  }
+
+  function showInField(error: unknown) {
+    if (!(error instanceof ApiError) || error.status !== 422) return false;
+    const field = formFieldOf(error.detail?.field, planIds);
+    if (field) form.setError(field, { message: error.detail?.message }, { shouldFocus: true });
+    return field !== undefined;
+  }
+
+  const removed = listId ? (source?.prices.filter((price) => price.is_floor_plan_removed) ?? []) : [];
+  return (
+    <RecordForm
+      {...props}
+      form={form}
+      keepsTyped
+      onReload={readAgain}
+      onGone={() => void refresh(id)}
+      isHandled={showInField}
+      unconfirmed="Não deu para confirmar se a tabela foi salva. Confira em Plantas e preços antes de digitar de novo."
+      saveLabel="Salvar tabela"
+      done={(_, saved: PriceListDetail) => savedText(saved)}
+      save={async (values) => {
+        const body = { ...toPriceListTerms(values, planIds), catalog_version: version };
+        const saved = await (listId ? correct(listId, body) : add({ ...body, action_id: actionId }));
+        onListSaved();
+        return saved;
+      }}
+      notice={
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <Count form={form} before={before} planIds={planIds} compares={source !== null} />
+          <p>Os negócios já criados não mudam.</p>
+        </div>
+      }
+    >
+      <p className="text-sm text-muted-foreground empty:hidden">
+        {listId &&
+          "Use para consertar um erro ou pôr o preço de uma planta nova. Se a construtora mudou os preços, crie uma nova tabela."}
+        {!listId &&
+          source &&
+          `Os valores vieram da tabela ${source.state === "waiting" ? "que começa em" : "de"} ${formatDay(source.starts_on)}. Mude o que mudou.`}
+      </p>
+      <div className="grid items-start gap-6 sm:grid-cols-2">
+        <DayField name="starts_on" label="Vale a partir de" />
+        <DayField name="ends_on" label="Vale até (opcional)" help="O último dia ainda vale." />
+      </div>
+      {plans.map((plan) => (
+        <PlanPrices key={plan.id} plan={plan} before={before.prices[plan.id] ?? noPrice} />
+      ))}
+      {removed.map(({ floor_plan_id, floor_plan_name, price_cents }) => (
+        <p key={floor_plan_id} className="text-sm wrap-anywhere">
+          {floor_plan_name} (planta removida): R$ {formatMoney(price_cents)}
+        </p>
+      ))}
+    </RecordForm>
+  );
+}
+
+function DayField({ name, label, help }: { name: "starts_on" | "ends_on"; label: string; help?: string }) {
+  const { control, formState } = useFormContext<PriceListValues>();
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <DateField {...field} label={label} help={help} error={formState.errors[name]?.message} />
+      )}
+    />
+  );
+}
+
+function PlanPrices({ plan, before }: { plan: FloorPlan; before: PriceListValues["prices"][string] }) {
+  const { control, formState, register } = useFormContext<PriceListValues>();
+  const errors = formState.errors.prices?.[plan.id];
+  const price = useWatch({ control, name: `prices.${plan.id}.price` });
+  const isChanged = before.price !== "" && parseMoney(price) !== parseMoney(before.price);
+  const features = [mainFeatures(plan), plan.availability === "unavailable" && "Indisponível"].filter(Boolean);
+  return (
+    <FieldSet className="gap-3 border-t pt-4">
+      <FieldLegend variant="label" className="mb-0 wrap-anywhere">
+        {plan.name}
+        {features.length > 0 && (
+          <span className="font-normal text-muted-foreground tabular-nums"> {features.join(" · ")}</span>
+        )}
+      </FieldLegend>
+      <div className="grid items-start gap-4 sm:grid-cols-3">
+        <FormField label="Preço" help={isChanged ? `Antes: R$ ${before.price}` : undefined} error={errors?.price?.message}>
+          {(field) => <MoneyField {...field} {...register(`prices.${plan.id}.price`)} />}
+        </FormField>
+        <FormField label="Entrada (opcional)" error={errors?.down?.message}>
+          {(field) => <MoneyField {...field} {...register(`prices.${plan.id}.down`)} />}
+        </FormField>
+        <FormField label="Parcela por mês (opcional)" error={errors?.installment?.message}>
+          {(field) => <MoneyField {...field} {...register(`prices.${plan.id}.installment`)} />}
+        </FormField>
+      </div>
+      <p role="status" className="text-sm text-muted-foreground empty:sr-only">
+        {before.price !== "" && !price.trim() && "Esta planta fica sem preço nesta tabela."}
+      </p>
+    </FieldSet>
+  );
+}
+
+// Waits for the typing to stop, or the screen reader would say each number.
+function Count({
+  form,
+  before,
+  planIds,
+  compares,
+}: {
+  form: UseFormReturn<PriceListValues>;
+  before: PriceListValues;
+  planIds: string[];
+  compares: boolean;
+}) {
+  const values = useWatch({ control: form.control, compute: (current: PriceListValues) => countText(current, before, planIds, compares) });
+  const [shown, setShown] = useState(values);
+  useEffect(() => {
+    const timer = setTimeout(setShown, 700, values);
+    return () => clearTimeout(timer);
+  }, [values]);
+  return (
+    <p role="status" className="empty:sr-only">
+      {shown}
+    </p>
+  );
+}

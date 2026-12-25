@@ -19,8 +19,11 @@ import type { Editor } from "../../record/components/use-editors";
 import { usePropertyPermissions } from "../../shared/api/use-properties";
 import { mainFeatures } from "../../shared/format";
 import { useDevelopmentWrites, useFloorPlanWrites, type Development, type FloorPlan } from "../api/use-developments";
+import { termsText } from "../format";
 import type { Availability } from "../schemas/floor-plan";
 import { availabilityLabels, FloorPlanForm, type PlanRecord } from "./floor-plan-form";
+import type { PriceListEditor } from "./price-list-form";
+import { PriceListSummary } from "./price-list-summary";
 
 const availabilityStatus: Record<Availability, Status> = {
   available: { label: availabilityLabels.available, icon: CircleCheck, tone: "success" },
@@ -75,17 +78,19 @@ export function usePlanEditor(sectionId: string): PlanEditor {
 export function FloorPlansSection({
   development,
   editor: { editor, onPlanSaved, plan: editing, show },
+  listEditor,
   ...section
 }: {
   id: string;
   title: string;
   development: Development;
   editor: PlanEditor;
+  listEditor: PriceListEditor;
 }) {
   const { canWrite } = usePropertyPermissions();
   const { reload } = useDevelopmentWrites();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { can_manage, category, floor_plans: plans, id } = development;
+  const { can_manage, category, floor_plans: plans, id, price_list: list } = development;
   const record: PlanRecord = { id, plan: editing, category };
 
   return (
@@ -101,6 +106,7 @@ export function FloorPlansSection({
         )
       }
     >
+      <PriceListSummary development={development} editor={listEditor} />
       {plans.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma planta ainda.</p>}
       {plans.length > 0 && (
         <ul className="divide-y">
@@ -111,6 +117,9 @@ export function FloorPlansSection({
               plan={plan}
               canRemove={canWrite && can_manage}
               onEdit={canWrite ? (opener) => show(opener, plan) : undefined}
+              onPrice={
+                canWrite && list ? (opener) => listEditor.show(opener, list.id, `prices.${plan.id}.price`) : undefined
+              }
               sectionRef={headingRef}
             />
           ))}
@@ -139,12 +148,14 @@ function PlanRow({
   plan,
   canRemove,
   onEdit,
+  onPrice,
   sectionRef,
 }: {
   developmentId: string;
   plan: FloorPlan;
   canRemove: boolean;
   onEdit: ((opener: HTMLElement) => void) | undefined;
+  onPrice: ((opener: HTMLElement) => void) | undefined;
   sectionRef: React.RefObject<HTMLElement | null>;
 }) {
   const { refresh } = useDevelopmentWrites();
@@ -201,6 +212,11 @@ function PlanRow({
         </h3>
         {features && <p className="tabular-nums">{features}</p>}
         <Price plan={plan} />
+        {!plan.price && onPrice && (
+          <Button {...buttonProps} onClick={(event) => onPrice(event.currentTarget)}>
+            Informar preço{ofPlan}
+          </Button>
+        )}
         <p className="flex flex-wrap items-center gap-2">
           <StatusBadge status={availabilityStatus[availability]} />
           <span className="text-muted-foreground tabular-nums">Conferido em {formatDay(checked_on)}</span>
@@ -253,15 +269,11 @@ function PlanRow({
 
 function Price({ plan: { price } }: { plan: FloorPlan }) {
   if (!price) return <p>Preço não informado</p>;
-  const { down_payment_cents: down, installment_cents: installment, price_cents } = price;
-  const terms = [
-    typeof down === "number" && `Entrada R$ ${formatMoney(down)}`,
-    typeof installment === "number" && `Parcela R$ ${formatMoney(installment)} por mês`,
-  ].filter(Boolean);
+  const terms = termsText(price);
   return (
     <div className="tabular-nums">
-      <p className="text-base font-semibold">R$ {formatMoney(price_cents)}</p>
-      {terms.length > 0 && <p className="text-muted-foreground">{terms.join(" · ")}</p>}
+      <p className="text-base font-semibold">R$ {formatMoney(price.price_cents)}</p>
+      {terms && <p className="text-muted-foreground">{terms}</p>}
     </div>
   );
 }

@@ -1,0 +1,76 @@
+"use client";
+
+import { formatDay } from "@/components/shared/dates";
+import { Button } from "@/components/ui/button";
+import { usePropertyPermissions } from "../../shared/api/use-properties";
+import type { Development } from "../api/use-developments";
+import { daysText, expiredText } from "../format";
+import { AllPriceLists } from "./all-price-lists";
+import { correctButtonId, nextListButtonId, PriceListSheet, type PriceListEditor } from "./price-list-form";
+
+export function PriceListSummary({ development, editor }: { development: Development; editor: PriceListEditor }) {
+  const { canWrite } = usePropertyPermissions();
+  const { floor_plans, next_price_list: next, price_list: list, price_lists_count: count } = development;
+  const canPrice = canWrite && floor_plans.length > 0;
+
+  return (
+    <div className="space-y-3 rounded-lg border p-4 text-sm">
+      {list && (
+        <p className="tabular-nums">
+          {list.state === "expired" && list.ends_on ? expiredText(list.ends_on) : `Tabela de ${daysText(list)}`}
+        </p>
+      )}
+      {next && (
+        <div className="flex flex-wrap items-center gap-x-3">
+          <p className="tabular-nums">
+            {list ? "Nova tabela a partir de" : "A primeira tabela vale a partir de"} {formatDay(next.starts_on)}.
+          </p>
+          <AllPriceLists
+            development={development}
+            trigger={
+              <Button id={nextListButtonId} variant="outline" className="h-11 md:h-9">
+                Ver<span className="sr-only"> a tabela de {formatDay(next.starts_on)}</span>
+              </Button>
+            }
+          />
+        </div>
+      )}
+      {!list && !next && (
+        <p>{floor_plans.length > 0 ? "Nenhuma tabela de preços." : "Cadastre uma planta para informar os preços."}</p>
+      )}
+      {(canPrice || count > 0) && (
+        <div className="flex flex-wrap gap-2">
+          {canPrice && (
+            <Button variant="outline" className="h-11 md:h-9" onClick={(event) => editor.show(event.currentTarget)}>
+              Nova tabela
+            </Button>
+          )}
+          {canPrice && list && (
+            <Button
+              id={correctButtonId}
+              variant="outline"
+              className="h-11 md:h-9"
+              onClick={(event) => editor.show(event.currentTarget, list.id)}
+            >
+              Corrigir tabela
+            </Button>
+          )}
+          {count > 0 && (
+            <AllPriceLists
+              development={development}
+              trigger={
+                <Button variant="outline" className="h-11 md:h-9">
+                  Todas as tabelas ({count})
+                </Button>
+              }
+            />
+          )}
+        </div>
+      )}
+      <p className="text-muted-foreground">
+        São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega.
+      </p>
+      {canPrice && <PriceListSheet development={development} editor={editor} />}
+    </div>
+  );
+}

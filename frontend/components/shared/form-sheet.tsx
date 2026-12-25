@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,7 @@ export function FormSheet({
   open,
   startsAtTitle = false,
   readOnly = false,
+  roomy = false,
   onOpenChange,
   onCloseAutoFocus,
   children,
@@ -76,6 +78,8 @@ export function FormSheet({
   startsAtTitle?: boolean;
   // Nothing to focus inside: the content itself takes the focus, so the keyboard can scroll it.
   readOnly?: boolean;
+  // Fields side by side, when the screen has room.
+  roomy?: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
   children: React.ReactNode;
@@ -97,7 +101,7 @@ export function FormSheet({
       {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
       <SheetContent
         side={wide ? "right" : "bottom"}
-        className="max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]"
+        className={cn("max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]", roomy && "lg:max-w-[48rem]")}
         onOpenAutoFocus={(event) => {
           if (!startsAtTitle) return;
           event.preventDefault();
