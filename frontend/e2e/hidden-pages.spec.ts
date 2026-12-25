@@ -98,7 +98,7 @@ const erasure: Schemas["ErasureDto"] = {
 const nothingElse = {
   rentals: [], erased_rental_files: [],
   deals_with_other_people: [], same_person: [], arrived_from: [], properties: [],
-  kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [],
+  kept_property_files: [], kept_property_photos: [], kept_property_authorizations: [], erased_property_authorizations: [], erases_waiting_files: false,
 };
 
 type Reply = { status?: number; json?: unknown } | undefined;

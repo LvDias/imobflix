@@ -23,6 +23,7 @@ const nothing: MyDeparture = {
   without_commission: 0,
   customers_arrived: 0,
   customers_waiting: 0,
+  documents_erased_customers: 0,
   documents_until_customers: 0,
   properties_arrived: 0,
   properties_total: 0,

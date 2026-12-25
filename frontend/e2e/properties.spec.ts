@@ -205,6 +205,7 @@ for (const width of [320, 360, 1280]) {
                 arrived_at: "2026-12-23T15:00:00Z",
                 reviewed_at,
                 authorization: "ended_with_departure",
+                missing_files: ["authorization", "contract"],
                 missing_files_count: 2,
                 has_rental_without_party: true,
               },
@@ -997,6 +998,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       arrived_at: "2026-12-23T15:00:00Z",
       reviewed_at: null,
       authorization: "ended_with_departure",
+      missing_files: ["authorization", "contract"],
       missing_files_count: 2,
       has_rental_without_party: true,
     };
