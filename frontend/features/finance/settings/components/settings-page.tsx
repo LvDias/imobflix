@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { SheetPage } from "@/components/shared/form-sheet";
+import { useOwnAddress } from "@/components/shared/use-own-address";
 import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/lib/session";
 import { useBooks, type Book } from "../../shared/api/use-books";
@@ -24,6 +26,7 @@ import { FinanceHeader } from "../../shared/components/finance-header";
 import { BookContent, Showing, useOpenBook } from "../../shared/components/open-book";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
+import { useLostText } from "../../shared/components/use-lost-text";
 import { AccountsSection } from "./accounts-section";
 import { BooksSection } from "./books-section";
 import { CardsSection } from "./cards-section";
@@ -32,6 +35,8 @@ import { OpeningBalancesSection } from "./opening-balances-section";
 import { RowsSkeleton } from "../../shared/components/rows";
 
 const path = "/financeiro/ajustes";
+// The sheets of the list of books are of no book.
+const booksPage = "livros";
 const sectionIds = ["livros", "contas", "cartoes", "categorias", "saldo-inicial"] as const;
 type SectionId = (typeof sectionIds)[number];
 
@@ -47,11 +52,12 @@ export function SettingsPage() {
   const query = useBooks();
   const { data: user } = useCurrentUser();
   const { href } = useFinanceAddress();
-  const [section] = useQueryState("secao", parseAsStringLiteral(sectionIds));
+  const section = useOwnAddress(useQueryState("secao", parseAsStringLiteral(sectionIds))[0]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const shown = useRef(section);
   const managesBooks = user?.workspace?.permissions.includes("finance:manage") ?? false;
   const withoutBooks = query.data?.length === 0;
+  useLostText(booksPage, query.data !== undefined);
 
   useEffect(() => {
     if (shown.current === section) return;
@@ -93,7 +99,9 @@ export function SettingsPage() {
             >
               {(books) =>
                 section === "livros" ? (
-                  <BooksSection books={books} managesBooks={managesBooks} headingRef={headingRef} />
+                  <SheetPage value={booksPage}>
+                    <BooksSection books={books} managesBooks={managesBooks} headingRef={headingRef} />
+                  </SheetPage>
                 ) : (
                   <SectionOfBook section={section} books={books} headingRef={headingRef} />
                 )

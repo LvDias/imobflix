@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { focusNext, useRemovalLanding } from "@/components/shared/focus-next";
 import { changeNotSaved } from "@/components/shared/messages";
@@ -85,15 +85,13 @@ export function ConfirmedWrite({
   // Refused because it was already done elsewhere, the button leaves too, and only when the list is drawn again.
   const landingRef = useRemovalLanding();
   const { isPending, run } = useReportedWrite();
-  const afterClosing = useRef<() => void>(undefined);
+  const question = useWhenClosed();
 
   async function confirm() {
     const button = buttonRef.current;
     const target = button && landing(button);
     landingRef.current = target;
-    const closed = new Promise<void>((resolve) => {
-      afterClosing.current = resolve;
-    });
+    const closed = question.closed();
     if (!(await run(write, notice))) return;
     // The answer may come while the question is still leaving, and then it gives the focus to the button or to the heading.
     await closed;
@@ -116,7 +114,7 @@ export function ConfirmedWrite({
         </WriteButton>
       }
       onConfirm={() => void confirm()}
-      onClosed={() => setTimeout(() => afterClosing.current?.())}
+      onClosed={question.onClosed}
       headingRef={headingRef}
     />
   );

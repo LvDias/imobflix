@@ -434,6 +434,10 @@ mod tests {
             is_anonymized: true,
             ..registered_property()
         };
+        let leaving = RegisteredProperty {
+            is_leaving: true,
+            ..registered_property()
+        };
         let for_rent = RegisteredProperty {
             is_for_sale: false,
             sale_price_cents: None,
@@ -444,6 +448,7 @@ mod tests {
             .with(workspace_id, mine.clone())
             .with(workspace_id, removed.clone())
             .with(workspace_id, emptied.clone())
+            .with(workspace_id, leaving.clone())
             .with(workspace_id, for_rent.clone())
             .with(Uuid::now_v7(), foreign.clone());
         let deals = Arc::new(InMemoryDealRepository::default().with(deal));
@@ -456,6 +461,7 @@ mod tests {
         let blind = actor(workspace_id, &["customer:write"]);
         let in_agency = writer.clone().in_agency(Uuid::now_v7());
         let gone = "Este imóvel não está mais cadastrado.";
+        let leaves = "Este imóvel vai sair com o corretor e não pode ser ligado a outro negócio.";
         let rent = "Este imóvel é só para locação. Por enquanto, os negócios são só de venda.";
         for (who, property_id, status, message) in [
             (&writer, Uuid::now_v7(), 422, Some(gone)),
@@ -465,6 +471,7 @@ mod tests {
             (&writer, for_rent.id, 422, Some(rent)),
             (&in_agency, removed.id, 422, Some(gone)),
             (&in_agency, emptied.id, 422, Some(gone)),
+            (&in_agency, leaving.id, 422, Some(leaves)),
             (&in_agency, for_rent.id, 422, Some(rent)),
             (&blind, mine.id, 403, None),
         ] {

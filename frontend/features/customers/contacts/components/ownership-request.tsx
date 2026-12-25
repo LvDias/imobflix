@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
@@ -141,10 +141,7 @@ export function OwnershipRequestPart({
   );
 }
 
-const done: Record<RequestAction, string> = {
-  accept: "Pedido aceito.",
-  refuse: "Pedido recusado.", cancel: "Pedido cancelado.",
-};
+const done: Record<RequestAction, string> = { accept: "aceito", refuse: "recusado", cancel: "cancelado" };
 
 const asks: Record<RequestAction, string> = {
   accept: "Aceitar pedido",
@@ -174,6 +171,7 @@ function RequestNotice({
   const writes = useRequestWrites(contact.id);
   const [pending, setPending] = useState<RequestAction>();
   const landingRef = useRemovalLanding();
+  const question = useWhenClosed();
   const name = broker && <MemberName id={broker} />;
 
   // A question closed by itself leaves the focus on the alert that says why.
@@ -183,14 +181,19 @@ function RequestNotice({
     },
   };
 
-  async function end(action: RequestAction, write: () => Promise<unknown>, losesRecord = false) {
+  // The question of accepting leaves the focus on the alert by itself.
+  async function end(
+    action: RequestAction,
+    write: () => Promise<unknown>,
+    { losesRecord = false, closed }: { losesRecord?: boolean; closed?: Promise<void> },
+  ) {
     landingRef.current = headingRef.current;
     setPending(action);
     onFailure(undefined);
     try {
       await write();
       if (!losesRecord) {
-        toast.success(done[action]);
+        toast.success(`Pedido ${done[action]}.`);
         await writes.readAgain();
       } else if (here.current) {
         // A new document: nothing of the customer stays in memory, and no "not found" shows in between.
@@ -201,9 +204,13 @@ function RequestNotice({
         writes.forget();
       }
     } catch (error) {
-      if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await writes.readAgain();
       if (!(error instanceof Error)) return;
-      if (here.current) onFailure(error);
+      const isLost = isUnconfirmed(error);
+      if (isLost || (error instanceof ApiError && [403, 404, 409].includes(error.status))) await writes.readAgain();
+      await closed;
+      const unsure = `Não deu para confirmar se o pedido foi ${done[action]}. Confira na ficha do cliente antes de repetir.`;
+      if (here.current) onFailure(isLost ? unsure : error);
+      else if (isLost) toast.error(unsure, lastingNotice);
       else {
         toast.error(isConflict(error) ? changedText : failureText(error), {
           ...lastingNotice,
@@ -257,7 +264,7 @@ function RequestNotice({
               readAgain={writes.readAgain}
               onQuestion={onQuestion}
               onAccept={(version, losesRecord) =>
-                void end("accept", () => writes.accept(request.id, version), losesRecord)
+                void end("accept", () => writes.accept(request.id, version), { losesRecord })
               }
               onChanged={() => onFailure(changedWhileReading)}
               headingRef={headingRef}
@@ -270,7 +277,8 @@ function RequestNotice({
               description="Quem trouxe o cliente continua como está. Outro pedido pode ser feito depois."
               confirmLabel={asks.refuse}
               destructive={false}
-              onConfirm={() => void end("refuse", () => writes.refuse(request.id))}
+              onConfirm={() => void end("refuse", () => writes.refuse(request.id), { closed: question.closed() })}
+              onClosed={question.onClosed}
               onOpenChange={onQuestion}
               headingRef={returnRef}
             />
@@ -283,7 +291,8 @@ function RequestNotice({
               confirmLabel={asks.cancel}
               cancelLabel="Voltar"
               destructive={false}
-              onConfirm={() => void end("cancel", () => writes.cancel(request.id))}
+              onConfirm={() => void end("cancel", () => writes.cancel(request.id), { closed: question.closed() })}
+              onClosed={question.onClosed}
               onOpenChange={onQuestion}
               headingRef={returnRef}
             />

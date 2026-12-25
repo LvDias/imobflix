@@ -91,6 +91,7 @@ fn held(contacts: Vec<HeldContact>) -> Vec<HeldCustomer> {
         id: contact.id,
         brought_by: contact.owner_member_id,
         is_asked_to_be_erased: contact.is_asked_to_be_erased,
+        is_retained: contact.is_retained,
     });
     held.collect()
 }

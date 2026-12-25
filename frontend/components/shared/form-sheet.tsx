@@ -31,14 +31,20 @@ import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
-import { sheetWasRefused } from "./text-loss";
+import { mayBeSaved, sheetWasRefused } from "./text-loss";
 
 // Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
 export const SheetPage = createContext<string | undefined>(undefined);
 // A new number closes every sheet of the page, without asking about what was typed.
 export const SheetsClosed = createContext(0);
 const AskBeforeClosing = createContext<(asks: boolean) => void>(() => {});
-const SheetState = createContext({ open: true, asking: false, title: "", startOver: () => {}, refused: () => {} });
+const SheetState = createContext<{
+  open: boolean;
+  asking: boolean;
+  title: string;
+  startOver: () => void;
+  refused: (error?: unknown, unconfirmed?: string) => void;
+}>({ open: true, asking: false, title: "", startOver: () => {}, refused: () => {} });
 const asksForSheet = () => new URLSearchParams(window.location.search).has("novo");
 
 const discardQuestion = {
@@ -96,6 +102,7 @@ export function useSheetPlace() {
 }
 
 // For a form that shows a failure by itself, without useLateFailure: it says so as soon as it takes the failure.
+// With the error of what was typed, a page that takes the sheet away knows whether it may have been saved.
 export function useSheetRefused() {
   return useContext(SheetState).refused;
 }
@@ -146,9 +153,22 @@ export function lateText(error: Error) {
   return isStale(error) ? changeNotSaved : failureText(error);
 }
 
+const failedBefore = new WeakSet<Error>();
+
+// For what a form reads before it sends anything, such as who is already registered: when that fails, nothing was saved.
+export async function beforeSending<Answer>(reading: Promise<Answer>) {
+  try {
+    return await reading;
+  } catch (error) {
+    if (error instanceof Error) failedBefore.add(error);
+    throw error;
+  }
+}
+
 // The request may have been done: the answer was lost.
 export const isUnconfirmed = (error: Error) =>
-  !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
+  !failedBefore.has(error) && !isTermsOutdated(error) && (!(error instanceof ApiError) || error.status >= 500);
+const ifUnconfirmed = (error: unknown, text: string) => (error instanceof Error && isUnconfirmed(error) ? text : undefined);
 
 const howLate = { shown: "", gone: "", closed: " depois que você fechou", hidden: " depois que você saiu da página" };
 
@@ -160,18 +180,28 @@ export function useLateDescription(name?: string) {
 
 // Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left
 // behind the form is still there, so it keeps the failure too, for whoever comes back.
-// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong. `name` is for a form that
+// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong. `outside` is for a form that
 // is not in a sheet.
-export function useLateFailure(unconfirmed?: string, name?: string) {
-  const describe = useLateDescription(name);
+export function useLateFailure(
+  unconfirmed?: string,
+  outside?: { name: string; formRef?: React.RefObject<HTMLFormElement | null> },
+) {
+  const describe = useLateDescription(outside?.name);
   const placeOf = useSheetPlace();
   const refused = useSheetRefused();
+  // React lets go of the ref when the page is left behind, with the form still in the document.
+  const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    form.current = outside?.formRef?.current ?? null;
+  });
   return (error: unknown, unconfirmedNow = unconfirmed) => {
     const place = placeOf();
-    if (place === "shown") {
-      refused();
-      return false;
+    if (place === "shown" || place === "hidden") {
+      if (outside?.formRef) {
+        sheetWasRefused(form.current, ifUnconfirmed(error, unconfirmedNow ?? mayBeSaved(outside.name)));
+      } else refused(error, unconfirmedNow);
     }
+    if (place === "shown") return false;
     if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
     else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
     return place !== "hidden";
@@ -181,6 +211,7 @@ export function useLateFailure(unconfirmed?: string, name?: string) {
 export function FormSheet({
   trigger,
   title,
+  noticeName = title,
   description,
   open,
   startsAtTitle = false,
@@ -195,6 +226,9 @@ export function FormSheet({
 }: {
   trigger?: React.ReactElement;
   title: string;
+  // What the notices call it, when the title has the name of a person: they may stay after the person who reads them
+  // cannot see that one any more.
+  noticeName?: string;
   description?: string;
   open: boolean;
   startsAtTitle?: boolean;
@@ -222,8 +256,16 @@ export function FormSheet({
     setAsking(false);
     setTurn((last) => last + 1);
   }, []);
+  // The last one: React lets go of a ref when the page is left behind, with the sheet still in the document.
   const body = useRef<HTMLDivElement>(null);
-  const refused = useCallback(() => sheetWasRefused(body.current?.querySelector("[data-slot=form-sheet-footer]")), []);
+  const keepBody = useCallback((element: HTMLDivElement | null) => {
+    if (element) body.current = element;
+  }, []);
+  const refused = useCallback(
+    (error?: unknown, unconfirmed = mayBeSaved(noticeName)) =>
+      sheetWasRefused(body.current?.querySelector("[data-slot=form-sheet-footer]"), ifUnconfirmed(error, unconfirmed)),
+    [noticeName],
+  );
   // The page was left with the sheet open. A field with autoFocus takes the first opening without onOpenAutoFocus.
   const wasLeftOpen = useRef(false);
   useLayoutEffect(() => {
@@ -291,11 +333,11 @@ export function FormSheet({
           {description && <SheetDescription>{description}</SheetDescription>}
         </SheetHeader>
         <div
-          ref={body}
+          ref={keepBody}
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
-          <SheetState value={{ open, asking, title, startOver, refused }}>
+          <SheetState value={{ open, asking, title: noticeName, startOver, refused }}>
             <AskBeforeClosing value={setAsks}>
               <Fragment key={turn}>{children}</Fragment>
             </AskBeforeClosing>

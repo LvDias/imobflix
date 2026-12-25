@@ -39,7 +39,9 @@ const open = (
   renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <PageLeftBehind>
-        <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+        <main>
+          <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+        </main>
       </PageLeftBehind>
       <Toaster />
     </NuqsTestingAdapter>,
@@ -1562,6 +1564,65 @@ describe("a record the API does not give any more", () => {
     expect(await screen.findByText(unsaved)).toBeInTheDocument();
     expect(client.getQueryData(elsewhere)).toBeUndefined();
     await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it.each([
+    ["Comentário", 500, "O envio de “Comentário” pode ter sido salvo. Confira antes de repetir."],
+    ["Comentário", 422, unsaved],
+    ["Descrição", 500, "O envio de “Descrição” pode ter sido salvo. Confira antes de repetir."],
+    ["Descrição", 422, unsaved],
+  ])("tells what became of what was typed on the page: %s, %s", async (name, status, said) => {
+    server.use(
+      http.post("*/api/activities", () => refuse(status, "internal")),
+      http.patch("*/api/deals/:id", () => refuse(status, "internal")),
+    );
+    const { client } = open();
+    if (name === "Descrição") await press("Adicionar descrição");
+    const field = await screen.findByRole("textbox", { name: name === "Descrição" ? name : "Escreva um comentário" });
+    await userEvent.type(field, "Visita");
+    const form = within(field.closest("form") ?? document.body);
+    await userEvent.click(form.getByRole("button", { name: name === "Descrição" ? "Salvar" : "Comentar" }));
+    await waitFor(() => expect(form.getAllByRole("alert").length).toBeGreaterThan(0));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
+  });
+
+  it("tells of a comment without an answer and of the description that was only typed", async () => {
+    server.use(http.post("*/api/activities", () => refuse(500, "internal")));
+    const { client } = open();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Escreva um comentário" }), "Visita");
+    await press("Comentar");
+    await screen.findByRole("alert");
+    await press("Adicionar descrição");
+    await userEvent.type(screen.getByRole("textbox", { name: "Descrição" }), "Texto");
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(
+      await screen.findByText(
+        "O envio de “Comentário” pode ter sido salvo. Confira antes de repetir. O que você digitou depois não foi salvo.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    { then: "nothing else is chosen", chosen: "Outro comprador", more: "" },
+    { then: "another role is chosen", chosen: "Vendedor", more: " O que você digitou depois não foi salvo." },
+  ])("does not leave the name of the participant in the notice, when $then", async ({ chosen, more }) => {
+    server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
+    const { client } = open();
+    await press(`Alterar papel de ${bia.name}`);
+    const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
+    await save(dialog);
+    await within(dialog).findByRole("alert");
+    await userEvent.click(within(dialog).getByRole("radio", { name: chosen }));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    const said = `O envio de “Papel do participante” pode ter sido salvo. Confira antes de repetir.${more}`;
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(document.documentElement).not.toHaveTextContent(bia.name);
   });
 
   it("says nothing about text when none was typed", async () => {

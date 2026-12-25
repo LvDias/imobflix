@@ -124,6 +124,7 @@ async function serve(
       const workspaces = [{ id: current.id, name: "Imobiliária Exemplo", kind: "agency", role: reader.role }];
       return reply({ ...owner, workspaces, workspace: { ...current, role: reader.role, permissions } });
     }
+    if (path === "profile") return reply({ missing_publishing_items: [], steps: [] });
     if (path === "members") return list([ana, caio, davi].map((one) => ({ ...one, is_current_user: one.id === reader.id })));
     const found = contacts.find(({ id }) => path === `contacts/${id}`);
     if (found) return reply(found);
@@ -1021,7 +1022,8 @@ test.describe("what was typed is there after more minutes than the cache keeps",
     await press(page, /^Mostrar CPF/);
     await expect(page.getByText("529.982.247-25")).toBeVisible();
     await leave(page);
-    expect(await page.content()).not.toContain("529.982.247-25");
+    // The value left the memory at once. The text goes when React draws the hidden page again.
+    await expect.poll(() => page.content(), { timeout: 2_000 }).not.toContain("529.982.247-25");
     await page.goForward();
     await expect(page.getByRole("button", { name: /^Mostrar CPF/ })).toBeVisible();
     await expect(page.getByText("529.982.247-25")).toHaveCount(0);
@@ -1931,6 +1933,108 @@ test.describe("a property left behind", () => {
     await page.getByRole("button", { name: "Tentar novamente" }).click();
     await expect(title(page, "Casa Exemplo")).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
+  });
+});
+
+test("the role chosen for a member is there after more minutes than the cache keeps", async ({ page }) => {
+  await page.clock.install();
+  await serve(page, { reader: ana });
+  await page.goto("/configuracoes");
+  await page.getByRole("link", { name: /^Membros/ }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: /^Gerenciar Caio/ }).filter({ visible: true }).click();
+  const sheet = page.getByRole("dialog").filter({ visible: true });
+  const role = sheet.getByRole("radio", { checked: false }).first();
+  const name = await role.getAttribute("value");
+  await role.click();
+  await page.goBack();
+  await expect(title(page, "Configurações")).toBeVisible();
+  await page.clock.runFor(6 * 60_000);
+  await page.goForward();
+  await page.clock.runFor(1_000);
+  await expect(sheet.getByRole("radio", { checked: true })).toHaveAttribute("value", name ?? "");
+  await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+});
+
+test.describe("Financeiro left behind", () => {
+  const books = [
+    { id: "empresa", name: "Empresa Exemplo", kind: "business", version: 1, member_ids: [] },
+    { id: "pessoal", name: "Pessoal", kind: "personal", version: 1, member_ids: [] },
+  ];
+  const none = { charges: 0, amount: 0 };
+
+  // The sheet is of the second book: a page that read the address of another one would go to the first.
+  async function leaveTyping(page: Page) {
+    const now = { books, isDown: false };
+    await page.clock.install();
+    await serve(page, {
+      reader: ana,
+      special: (path, method) => {
+        if (method !== "GET" || !path.startsWith("finance/")) return;
+        if (path === "finance/books") return { json: { data: now.books } };
+        if (now.isDown) return { status: 400, json: { error: { code: "error", field: null, message: "Erro" } } };
+        if (path.endsWith("/catalog")) {
+          return { json: { data: { accounts: [], cards: [], categories: [], subcategories: [], ids_with_entries: [] } } };
+        }
+        if (path.endsWith("/charges")) {
+          return { json: { data: [], totals: { late: none, late_deactivated: none }, responsibles: [] } };
+        }
+        if (path === "finance/charge-notices") return { json: { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] } };
+        if (path === "finance/commissions") {
+          return { json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: { to_review: 0, issues: 0 } } };
+        }
+        return { status: 400, json: { error: { code: "error", field: null, message: "Erro" } } };
+      },
+    });
+    await page.goto("/clientes");
+    await expect(title(page, "Clientes")).toBeVisible();
+    await page.getByRole("link", { name: "Financeiro" }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "Cobranças" }).filter({ visible: true }).first().click();
+    await expect(title(page, "Cobranças")).toBeVisible();
+    await page.getByRole("combobox", { name: "Livro" }).filter({ visible: true }).selectOption("pessoal");
+    await expect(page).toHaveURL(/livro=pessoal/);
+    await page.getByRole("button", { name: "Nova cobrança" }).filter({ visible: true }).first().click();
+    const box = page.getByRole("dialog").filter({ visible: true }).getByRole("textbox", { name: "Cobrança" });
+    await box.fill("Texto digitado");
+    await page.evaluate(() => history.go(-3));
+    await expect(title(page, "Clientes")).toBeVisible();
+    const comeBack = () => page.evaluate(() => history.go(3));
+    return { now, box, comeBack };
+  }
+
+  test("what was typed in a book is there after more minutes than the cache keeps", async ({ page }) => {
+    const { box, comeBack } = await leaveTyping(page);
+    await page.clock.runFor(6 * 60_000);
+    await comeBack();
+    await expect(box).toHaveValue("Texto digitado");
+    await page.clock.runFor(1_000);
+    await expect(box).toHaveValue("Texto digitado");
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
+  });
+
+  test("the whole of Financeiro lost meanwhile takes the text away and says so", async ({ page }) => {
+    const { box, comeBack } = await leaveTyping(page);
+    const workspace = { ...owner.workspace, role: "broker", permissions: ["customer:read", "customer:write"] };
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, workspace } } }));
+    const read = page.waitForResponse("**/api/me");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.clock.runFor(1_000);
+    await read;
+    await expect(page.getByRole("link", { name: "Financeiro" }).filter({ visible: true })).toHaveCount(0);
+    await comeBack();
+    await expect(page.getByText("Acesso não permitido")).toBeVisible();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(box).toHaveCount(0);
+  });
+
+  test("a book lost meanwhile takes the text away and says so, also when its readings fail", async ({ page }) => {
+    const { now, box, comeBack } = await leaveTyping(page);
+    now.books = books.slice(0, 1);
+    now.isDown = true;
+    await comeBack();
+    await page.clock.runFor(1_000);
+    await expect(page.getByText("Livro não encontrado")).toBeVisible();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(box).toHaveCount(0);
   });
 });
 

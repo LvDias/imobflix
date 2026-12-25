@@ -601,6 +601,9 @@ describe("registering", () => {
     expect(await within(dialog).findByText("Informe um valor maior que zero, até R$ 999.999.999,99.")).toBeInTheDocument();
     expect(within(dialog).queryByText(check)).not.toBeInTheDocument();
     expect(sent[0].action_id).toBe(sent[1].action_id);
+    // For the page that takes the sheet away: the refusal says nothing of the first try.
+    const said = `O envio de “Cadastrar imóvel” pode ter sido salvo. ${check}`;
+    expect(dialog.querySelector("[data-unconfirmed]")).toHaveAttribute("data-unconfirmed", said);
   });
 
   it("registers another one when something changed after a lost answer", async () => {
@@ -640,12 +643,16 @@ describe("registering", () => {
     expect(options("Bairro")).toEqual(["Centro", "Setor Bueno"]);
   });
 
-  it("says in a notice that it failed after being discarded", async () => {
+  it("says in a notice that it may have been saved, after being discarded", async () => {
     const { release, fail } = heldRequest();
     server.use(http.post("*/api/properties", fail));
     open("?novo=1");
     const dialog = await sheet();
     await fillRequired(dialog);
-    await expectFailureAfterDiscarding(dialog, { title: "Cadastrar imóvel", release });
+    await expectFailureAfterDiscarding(dialog, {
+      title: "Cadastrar imóvel",
+      release,
+      unconfirmed: "O envio de “Cadastrar imóvel” pode ter sido salvo. Confira em Imóveis antes de salvar de novo.",
+    });
   });
 });

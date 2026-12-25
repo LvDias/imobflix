@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { FormSheet } from "@/components/shared/form-sheet";
-import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
+import { focusHeadingIfLost, useClosedWhenGone, type HeadingRef } from "../../shared/components/record-sheet";
 import type { Charge } from "../api/charges";
 import { ChargeForm } from "./charge-form";
 import { EndedCharge } from "./ended-charge";
@@ -33,6 +33,8 @@ const titleOf = ({ mode, charge }: Shown) => {
   return mode === "pay" ? `Registrar pagamento de ${charge.name}` : charge.name;
 };
 
+const noticeNames = { new: "Nova cobrança", edit: "Cobrança", pay: "Registrar pagamento" };
+
 export function ChargeSheet({
   sheet: { shown, open, setOpen, show, triggerRef },
   book,
@@ -42,7 +44,7 @@ export function ChargeSheet({
   book: { id: string; label: string };
   headingRef: HeadingRef;
 }) {
-  useEffect(() => () => setOpen(false), [setOpen]);
+  useClosedWhenGone(setOpen);
 
   if (!shown) return null;
   const { mode, charge, opening } = shown;
@@ -50,6 +52,7 @@ export function ChargeSheet({
   return (
     <FormSheet
       title={titleOf(shown)}
+      noticeName={noticeNames[mode]}
       description={`Livro: ${book.label}`}
       open={open}
       onOpenChange={setOpen}

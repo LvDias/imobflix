@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { focusOnMount } from "@/components/shared/failure-text";
+import { beforeSending } from "@/components/shared/form-sheet";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { Button } from "@/components/ui/button";
 
@@ -26,7 +27,7 @@ export function usePossibleMatches<Person>(find: (person: Person) => Promise<Pos
     },
     async isNew(person: Person) {
       const check = ++lastCheck.current;
-      const found = await find(person);
+      const found = await beforeSending(find(person));
       if (check !== lastCheck.current) return false;
       setMatches(found.slice(0, 5));
       return found.length === 0;

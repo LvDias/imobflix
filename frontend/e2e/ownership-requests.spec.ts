@@ -306,6 +306,22 @@ test("the notices and the header of Clientes fit in 320 px", async ({ page }) =>
   await expectAccessible(page, 320);
 });
 
+test("a refusal that comes while the question is still leaving takes the focus", async ({ page }) => {
+  await serve(page, { origin: { ...ofCaio, open_request: request } });
+  const message = "Este pedido não pode ser recusado agora.";
+  await page.route("**/api/ownership-requests/*/refuse", (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "refused", field: null, message } } }),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(record);
+  await attendance(page).getByRole("button", { name: "Recusar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Recusar pedido" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  const alert = attendance(page).getByRole("alert");
+  await expect(alert).toHaveText(message);
+  await expect(alert.locator("xpath=ancestor::*[@tabindex='-1'][1]")).toBeFocused();
+});
+
 test("every button of the two questions can be reached at 320x256", async ({ page }) => {
   await serve(page, { origin: { ...ofCaio, open_request: request } });
   await page.setViewportSize({ width: 320, height: 256 });

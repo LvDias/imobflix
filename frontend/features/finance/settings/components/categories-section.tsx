@@ -54,7 +54,7 @@ function CategoryGroups({ book, catalog, headingRef }: Props & { catalog: Catalo
   const sheet = { description: `Livro: ${bookLabel(book)}`, headingRef };
 
   const subcategoryRow = (subcategory: Subcategory) => (
-    <RecordSheet {...sheet} trigger={<RowButton>{subcategory.name}</RowButton>} title={subcategory.name}>
+    <RecordSheet {...sheet} trigger={<RowButton>{subcategory.name}</RowButton>} title={subcategory.name} noticeName="Subcategoria">
       {(close) => (
         <SubcategoryForm
           book={book}
@@ -104,7 +104,7 @@ function CategoryGroups({ book, catalog, headingRef }: Props & { catalog: Catalo
                       key={category.id}
                       details={category.risk ? `Risco ${risks[category.risk].toLowerCase()}` : undefined}
                       name={
-                        <RecordSheet {...sheet} trigger={<RowButton>{category.name}</RowButton>} title={category.name}>
+                        <RecordSheet {...sheet} trigger={<RowButton>{category.name}</RowButton>} title={category.name} noticeName="Categoria">
                           {(close) => (
                             <CategoryForm
                               book={book}

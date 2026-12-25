@@ -1,8 +1,10 @@
-import { screen, waitFor } from "@testing-library/react";
+import { useQuery } from "@tanstack/react-query";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { useErasedRecord } from "@/components/shared/use-refused-record";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
 import type { ControlStart, MonthDetail, RecordKind } from "../schemas/month";
@@ -170,6 +172,36 @@ describe("recording", () => {
     await press("Salvar recebimento");
     await waitFor(() => expect(save.mock.lastCall?.[2]).toBe(now));
     expect(save.mock.lastCall?.[0]).toMatchObject({ amount: 40_000 });
+  });
+
+  it("leaves to the page what to say when it goes away while the month is read again", async () => {
+    save.mockRejectedValueOnce(conflict());
+    let fail = () => {};
+    readAgain.mockReturnValueOnce(new Promise((_, reject) => (fail = () => reject(new TypeError("network")))));
+    const queryKey = ["properties", "record", "imovel"];
+    function Page() {
+      const { data } = useQuery({ queryKey, queryFn: () => "seen", staleTime: Infinity });
+      const isShown = data !== "lost";
+      useErasedRecord(queryKey, isShown, isShown ? undefined : "gone");
+      if (!isShown) return <h1>Imóvel</h1>;
+      return (
+        <SheetPage value="imovel">
+          <FormSheet title="Mês" open onOpenChange={() => {}}>
+            <MonthRecordForm {...shared} start={january()} kind="receipt" code="IM-0042" readAgain={readAgain} save={save} />
+          </FormSheet>
+        </SheetPage>
+      );
+    }
+    const { client } = renderSignedIn(<><Page /><Toaster /></>);
+    await userEvent.click(amount());
+    await userEvent.keyboard("400");
+    await press("Salvar recebimento");
+    await waitFor(() => expect(readAgain).toHaveBeenCalledOnce());
+    act(() => void client.setQueryData(queryKey, "lost"));
+    expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+    fail();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(1);
   });
 
   it("proposes the new amount when the person typed none", async () => {

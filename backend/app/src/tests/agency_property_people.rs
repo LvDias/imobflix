@@ -481,6 +481,116 @@ async fn the_reference_of_who_is_no_longer_an_owner_finds_nobody(pool: PgPool) {
     assert_eq!(answers[0], answers[1]);
 }
 
+/// A new rental would keep them for longer than the deal does. The one they already were in goes on.
+#[sqlx::test(migrations = false)]
+async fn who_a_held_deal_keeps_enters_no_other_rental(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let ana = &team.of_ana;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(ana, "Lia da Ana").await;
+    let (by_rui, by_lia) = (rui.to_string(), lia.to_string());
+    let property = team.property("agency", team.caio_id, &[lia]).await;
+    let other = team.property("agency", team.caio_id, &[lia, rui]).await;
+    let fields = [
+        ("reason", b"A pessoa pediu".as_slice()),
+        ("current_password", PASSWORD.as_bytes()),
+    ];
+    let asked = ask_to_erase(&team.router, ana, rui, &fields).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+    let rented = team
+        .rent(ana, property, terms(&[&by_lia], &by_rui, 5))
+        .await;
+    assert_eq!(rented.0, 201, "{}", rented.1);
+    team.retain(rui).await;
+
+    let nina = team.customer(ana, "Nina da Ana").await.to_string();
+    let mut guaranteed = terms(&[&by_lia], &nina, 5);
+    guaranteed["guarantee"] = json!("guarantor");
+    guaranteed["guarantor_ids"] = json!([by_rui]);
+    let of_bia = team.property("captor", team.bia_id, &[rui]).await;
+    let leo = team.customer(&team.of_bia, "Leo da Bia").await.to_string();
+    // The request does not hold Ana, who did not bring them, and holds Bia, who reads of the deal first.
+    for (who, there, terms, field) in [
+        (ana, other, terms(&[&by_lia], &by_rui, 5), "tenant_ids"),
+        (ana, other, terms(&[&by_rui], &nina, 5), "landlord_ids"),
+        (ana, other, guaranteed, "guarantor_ids"),
+        (
+            &team.of_bia,
+            of_bia,
+            terms(&[&by_rui], &leo, 5),
+            "landlord_ids",
+        ),
+    ] {
+        let answer = team.rent(who, there, terms).await;
+        refused(&answer, 422, field);
+        assert_eq!(
+            answer.1["error"]["message"],
+            "Este cliente está em um negócio retido e não pode entrar em uma locação agora."
+        );
+    }
+    assert_eq!(team.version(other).await, 1);
+    assert_eq!(team.version(of_bia).await, 1);
+
+    let rental = rented.1["data"]["id"].as_str().unwrap();
+    let rental = format!("/api/properties/{property}/rentals/{rental}");
+    let correction = json!({ "version": 1, "terms": terms(&[&by_lia], &by_rui, 6) });
+    let adjustment = json!({ "version": 2, "starts_on": "2026-06-01", "from_rent_cents": 250_000,
+        "agreed_rent_cents": 260_000 });
+    let ending = json!({ "version": 3, "ended_on": "2026-07-01" });
+    for (method, uri, body) in [
+        ("PUT", rental.clone(), correction),
+        ("POST", format!("{rental}/adjustments"), adjustment),
+        ("POST", format!("{rental}/ending"), ending),
+        ("DELETE", format!("{rental}/ending?version=4"), Value::Null),
+    ] {
+        let changed = team.call(ana, method, &uri, body).await;
+        assert!((200..300).contains(&changed.0), "{uri} {}", changed.1);
+    }
+}
+
+/// The request to erase, the departure, the hold and the removal answer the same to who sent the reference of
+/// an owner they do not see.
+#[sqlx::test(migrations = false)]
+async fn a_refused_reference_never_says_why(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let caio = &team.of_caio;
+    let nina = team.customer(caio, "Nina do Caio").await.to_string();
+    let mut answers = Vec::new();
+    for reason in ["erasure", "hold", "departure", "removal"] {
+        let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+        let property = team.property("agency", team.caio_id, &[rui]).await;
+        let sent = team.reference(property).await;
+        match reason {
+            "erasure" => {
+                let fields = [
+                    ("reason", b"A pessoa pediu".as_slice()),
+                    ("current_password", PASSWORD.as_bytes()),
+                ];
+                let asked = ask_to_erase(&team.router, &team.of_ana, rui, &fields).await;
+                assert_eq!(asked.0, 201, "{}", asked.1);
+            }
+            "hold" => team.retain(rui).await,
+            _ => {
+                let gone = match reason {
+                    "departure" => {
+                        "UPDATE customers.contacts SET transferred_at = now() WHERE id = $1"
+                    }
+                    _ => "UPDATE customers.contacts SET deleted_at = now() WHERE id = $1",
+                };
+                let gone = sqlx::query(gone).bind(rui).execute(&pool).await;
+                gone.unwrap();
+            }
+        }
+        answers.push(team.rent(caio, property, terms(&[&sent], &nina, 5)).await);
+        assert_eq!(team.version(property).await, 1, "{reason}");
+    }
+    refused(&answers[0], 409, "refused");
+    for answer in &answers {
+        assert_eq!(answer, &answers[0]);
+    }
+    assert_eq!(team.landlords().await, Vec::<Uuid>::new());
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_rental_is_refused_in_the_list_of_who_asked_to_be_erased(pool: PgPool) {
     let team = Team::new(&pool).await;

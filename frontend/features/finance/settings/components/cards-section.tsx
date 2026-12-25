@@ -51,7 +51,7 @@ export function CardsSection({ book, headingRef }: Props) {
                   key={card.id}
                   details={`Limite de R$ ${formatMoney(card.limit)} · Fecha dia ${card.closing_day} · Vence dia ${card.due_day}`}
                   name={
-                    <RecordSheet {...sheet} trigger={<RowButton>{card.name}</RowButton>} title={card.name}>
+                    <RecordSheet {...sheet} trigger={<RowButton>{card.name}</RowButton>} title={card.name} noticeName="Cartão">
                       {(close) => (
                         <CardForm
                           book={book}

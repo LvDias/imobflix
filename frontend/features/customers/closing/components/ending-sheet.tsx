@@ -4,7 +4,7 @@ import { useContext, useRef, useState } from "react";
 import { toast } from "sonner";
 import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { openSheet, textLost } from "@/features/customers/shared/api/use-lost-participants";
+import { openSheet } from "@/features/customers/shared/api/use-lost-participants";
 import type { Stage } from "@/features/customers/shared/api/use-stages";
 import type { Ending } from "@/features/customers/shared/components/stage-rules";
 import type { components } from "@/lib/api/schema";
@@ -26,6 +26,12 @@ const titles: Record<Ending, (customer: string) => string> = {
   close: (customer) => `Fechar negócio de ${customer}`,
   lose: (customer) => `Marcar negócio de ${customer} como perdido`,
   reopen: (customer) => `Reabrir negócio de ${customer}`,
+};
+
+const noticeNames: Record<Ending, string> = {
+  close: "Fechar negócio",
+  lose: "Marcar negócio como perdido",
+  reopen: "Reabrir negócio",
 };
 
 function customerOf(deal: EndingDeal) {
@@ -66,9 +72,9 @@ export function EndingSheet({
       return;
     }
     await refresh();
-    const isTextLost = !isClosed.current && openSheet(page)?.isTyped;
+    const loss = isClosed.current ? undefined : openSheet(page)?.loss;
     const notice = `${changedByOthers} A página já mostra a versão atual.`;
-    if (isTextLost) toast.error(`${notice} ${textLost}`, lastingNotice);
+    if (loss) toast.error(`${notice} ${loss}`, lastingNotice);
     else toast.error(notice);
     if (!isClosed.current) onOpenChange(false);
   }
@@ -86,6 +92,7 @@ export function EndingSheet({
   return (
     <FormSheet
       title={titles[ending](customerOf(deal))}
+      noticeName={noticeNames[ending]}
       open={open}
       startsAtTitle
       onOpenChange={onOpenChange}

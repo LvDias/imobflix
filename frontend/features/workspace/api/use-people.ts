@@ -1,4 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { dropLeftBehind } from "@/components/shared/drop-left-behind";
+import { forgetRefusedData } from "@/components/shared/forget-refused-data";
+import { keptForReturn } from "@/components/shared/kept-for-return";
+import { tellMemberIsGone } from "@/components/shared/member-is-gone";
+import { refusalOf } from "@/components/shared/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -8,10 +13,21 @@ export type Invitation = components["schemas"]["InvitationDto"];
 export const peoplePerPage = 20;
 
 const peopleKey = ["workspace-people"];
+export const isOfPeople = ([feature]: QueryKey) => feature === peopleKey[0];
+export const dropPeopleLeftBehind = (queryClient: QueryClient) => dropLeftBehind(queryClient, peopleKey);
+
+// The list on the screen, of the members or of the invitations: the pages left behind are of the watch.
+export function forgetRefusedPeople(queryClient: QueryClient) {
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "error" || !isOfPeople(event.query.queryKey)) return;
+    if (refusalOf(event.action.error) === "forbidden") forgetRefusedData(event.query, event.action.error);
+  });
+}
 
 export function useMembers(page: number) {
   return useQuery({
     queryKey: [...peopleKey, "members", page],
+    ...keptForReturn,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/members", {
         params: { query: { page, per_page: peoplePerPage } },
@@ -63,10 +79,41 @@ export function useUpdateMember(id: string) {
   });
 }
 
+// Nobody knows whether a removal without an answer was done: only the list of the members says it. Without network the
+// reading waits for it, also with another page on the screen.
+function tellIfMemberIsGone(client: QueryClient, id: string) {
+  const isGone = async ({ signal }: { signal: AbortSignal }) => {
+    for (let page = 1; ; page++) {
+      const { data, error, response } = await api.GET("/api/members", {
+        params: { query: { page, per_page: 100 } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      if (data.data.some((member) => member.id === id)) return false;
+      if (page * data.meta.per_page >= data.meta.total) return true;
+    }
+  };
+  client.fetchQuery({ queryKey: [...peopleKey, "is-gone", id], queryFn: isGone, retry: 2, gcTime: 0 }).then(
+    (gone) => {
+      if (gone) tellMemberIsGone();
+    },
+    // Still unknown: the lists of each tab are read again as usual.
+    () => {},
+  );
+}
+
 export function useRemoveMember(id: string) {
+  const client = useQueryClient();
   return usePeopleMutation(async () => {
-    const { data, error, response } = await api.DELETE("/api/members/{id}", { params: { path: { id } } });
-    if (!data) throw new ApiError(response, error);
+    try {
+      const { data, error, response } = await api.DELETE("/api/members/{id}", { params: { path: { id } } });
+      if (!data) throw new ApiError(response, error);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) tellMemberIsGone();
+      else if (!(error instanceof ApiError) || error.status >= 500) tellIfMemberIsGone(client, id);
+      throw error;
+    }
+    tellMemberIsGone();
   });
 }
 

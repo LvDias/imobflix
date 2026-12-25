@@ -6,7 +6,7 @@ import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
 import { FieldProblem } from "@/components/shared/field-problem";
-import { useSheetPlace } from "@/components/shared/form-sheet";
+import { useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -215,6 +215,7 @@ function BuyerForm({
   }));
 
   const placeOf = useSheetPlace();
+  const refused = useSheetRefused();
 
   async function findOwner(error: unknown) {
     if (!(error instanceof ApiError) || error.status !== 422 || error.detail?.field !== "document") return;
@@ -245,10 +246,11 @@ function BuyerForm({
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
         await refresh();
-        toast.error(`O cadastro de ${name} foi removido ou unido a outro.`);
+        toast.error("Este cadastro não está mais disponível.");
         return;
       }
       const place = placeOf();
+      if (place === "shown") refused();
       if (place !== "shown" && error instanceof Error) toast.error(lateFailureText(error, staleVersion));
       if (place === "closed") return;
       await findOwner(error);

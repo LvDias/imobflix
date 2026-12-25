@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { answered, answeredBody } from "../../shared/api/answered";
@@ -22,6 +23,7 @@ export function useNetWorth(bookId: string) {
 export function useAssets(bookId: string) {
   return useQuery({
     queryKey: [...financeKey(bookId), "assets"],
+    ...keptForReturn,
     queryFn: () => answeredBody(api.GET("/api/finance/books/{book_id}/assets", inBook(bookId))),
   });
 }

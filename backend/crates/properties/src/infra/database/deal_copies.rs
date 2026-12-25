@@ -18,6 +18,7 @@ pub struct DealCopy {
     pub code: String,
     pub is_removed: bool,
     pub is_anonymized: bool,
+    pub is_leaving: bool,
     pub is_for_sale: bool,
     pub title: String,
     pub building_use: Option<BuildingUse>,
@@ -33,6 +34,7 @@ struct DealCopyRow {
     code_number: i32,
     is_removed: bool,
     is_anonymized: bool,
+    is_leaving: bool,
     purpose: String,
     category: String,
     title: String,
@@ -52,7 +54,8 @@ pub async fn deal_copy(
     let (seen, whole) = (scope.seen(Access::Overview), scope.seen(Access::Everything));
     let row = format!(
         "SELECT version, code_number, deleted_at IS NOT NULL AS is_removed, \
-         anonymized_at IS NOT NULL AS is_anonymized, purpose, category, title, \
+         anonymized_at IS NOT NULL AS is_anonymized, leaving_since IS NOT NULL AS is_leaving, \
+         purpose, category, title, \
          sale_price_cents, coalesce({}, FALSE) AS shows_owners, ARRAY(SELECT contact_id FROM properties.owners \
          WHERE workspace_id = $1 AND property_id = $2) AS owner_ids \
          FROM properties.properties p WHERE workspace_id = $1 AND id = $2 AND transferred_at IS NULL AND {}",
@@ -73,6 +76,7 @@ pub async fn deal_copy(
             code: property_code(row.code_number),
             is_removed: row.is_removed,
             is_anonymized: row.is_anonymized,
+            is_leaving: row.is_leaving,
             is_for_sale: purpose.has_sale(),
             title: row.title,
             building_use: category.building_use(),
@@ -84,7 +88,8 @@ pub async fn deal_copy(
     .transpose()
 }
 
-/// Until the transaction ends, the property stays as it was in this version. Contacts and deals are locked before.
+/// Until the transaction ends, the property stays as it was in this version, and does not start to leave with its
+/// broker. Contacts and deals are locked before.
 pub async fn hold_property(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -94,7 +99,7 @@ pub async fn hold_property(
     sqlx::query(
         "SELECT 1 FROM properties.properties \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL \
-         AND transferred_at IS NULL FOR SHARE",
+         AND leaving_since IS NULL FOR SHARE",
     )
     .bind(workspace_id)
     .bind(id)
