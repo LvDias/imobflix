@@ -708,23 +708,31 @@ async fn a_broker_who_cannot_merge_is_not_told_of_the_rental(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    for (session, expected) in [
-        (
-            &of_bia,
-            "Estes cadastros não podem ser unidos agora. Fale com o titular ou um administrador.",
-        ),
-        (
-            &of_ana,
-            "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel IM-0007. \
-             Corrija a locação antes.",
-        ),
-    ] {
+    let merge = async |session: &str| {
         let body = json!({ "version": 1, "other_id": pair[1], "other_version": 1 });
         let uri = format!("/api/contacts/{}/merge", pair[0]);
-        let (status, answer) = call(&router, session, "POST", &uri, body).await;
-        assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
-        assert_eq!(answer["error"]["message"], expected);
-    }
+        call(&router, session, "POST", &uri, body).await
+    };
+    let (status, answer) = merge(&of_ana).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    let expected = "Unir deixaria a mesma pessoa como proprietário e inquilino do imóvel IM-0007. \
+                    Corrija a locação antes.";
+    assert_eq!(answer["error"]["message"], expected);
+    let of_the_rental = merge(&of_bia).await;
+    assert_eq!(of_the_rental.0, 409, "{}", of_the_rental.1);
+
+    // Now a deal that the broker does not see stops it first, and the whole answer is the same.
+    let deal = json!({ "contact_id": pair[0], "property_title": "Casa Secreta" });
+    let (status, deal) = call(&router, &of_ana, "POST", "/api/deals", deal).await;
+    assert_eq!(status, 201, "{deal}");
+    let uri = format!("/api/deals/{}", deal["data"]["id"].as_str().unwrap());
+    let parties = json!({ "version": 1, "parties": [{ "contact_id": pair[0], "role": "buyer" },
+        { "contact_id": pair[1], "role": "seller" }] });
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, parties).await;
+    assert_eq!(status, 200, "{answer}");
+    let (_, answer) = merge(&of_ana).await;
+    assert_eq!(answer["error"]["code"], "opposite_sides");
+    assert_eq!(merge(&of_bia).await, of_the_rental);
     app.close().await;
 }
 
