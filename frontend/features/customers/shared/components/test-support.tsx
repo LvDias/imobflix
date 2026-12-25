@@ -56,6 +56,7 @@ export function renderSignedIn(
     email: "ana@exemplo.com",
     phone: "+5511912345678",
     properties_enabled,
+    can_register_properties: properties_enabled && permissions.includes("property:write"),
     departures_enabled: true,
     developments_enabled,
     rental_months_enabled,

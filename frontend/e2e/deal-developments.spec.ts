@@ -53,7 +53,7 @@ const card = (n: number, linked_floor_plan_id?: string) => ({
 async function serve(page: Page) {
   let deal = start;
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
-  const user = { ...owner, properties_enabled: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
+  const user = { ...owner, properties_enabled: true, can_register_properties: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());

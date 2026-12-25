@@ -8,10 +8,11 @@ Source: `docs/product/properties.md`, criteria 1 to 35, closed on 2026-12-23. Us
 | **P1b**, after T5 | "Proprietários", "Matrícula", sections 6 and 7 |
 | **P1c**, after T5 | "Negócios", "Criar negócio", the alert of the closed deal, section 5 |
 | **P4a** | "Locação" in section 3, with its notices on Início and what it changes in the header, in "Mudar situação", in "Remover" and in section 7. Criteria 64 to 66 and 83 to 88 |
+| **P3**, reading | "In an agency" in section 3 |
 
 What belongs to a later part is not rendered, not even as "em breve". With `PROPERTIES_ENABLED` off, there is no menu entry and the address gives "not found".
 
-**Only in an individual account.** In an agency, until P3: no "Imóveis" in the menu nor in the phone bar, the address gives the shared "not found", and nothing of sections 5 to 7 is rendered or requested. The same for the role Financeiro, with the shared 403. Everything follows `property:read`, `property:write` and `property:manage`.
+**Only in an individual account.** In an agency, until P3 is turned on: no "Imóveis" in the menu nor in the phone bar, the address gives the shared "not found", and nothing of sections 5 to 7 is rendered or requested. The same for the role Financeiro, with the shared 403. Everything follows `property:read`, `property:write` and `property:manage`.
 
 ## Vocabulary
 
@@ -280,6 +281,19 @@ On saving "Localização" with the same CEP, number and complement, or "Matrícu
 ### "Negócios"
 
 Rows: main customer (link to the deal), stage, people in charge, value. Open ones first. "Ver todos ({N})" after 5. Empty: "Nenhum negócio com este imóvel." + "Criar negócio".
+
+### In an agency (P3, reading)
+
+Nothing here changes an individual account, which never asks for the overview.
+
+- **Two readings.** The page asks for the overview first, and for the whole record only when it says `can_edit`. The header comes from the first one that arrives. The whole record fails alone: "Não foi possível carregar o resto da ficha." † + "Tentar novamente", with what the overview has below.
+- **"Captação"**, first of the side column and of "Ir para". "Autorização dada a": "Imobiliária", "{nome}, como captador" or "Você, como captador". "Captador": the name, with "(você)", or "Ninguém". "Quem vê", only for the captor of their own: "Você, o titular e os administradores"; to the titular, "Você e os administradores" †.
+- **Who sees everything** (titular, admin, captor) has every section. Under "Localização": "O endereço exato só aparece para o captador, o titular e os administradores." †
+- **The others** have "Captação", "Preços", "Características", "Localização" and "Descrição". "Localização" has bairro, cidade, UF and condomínio, and then: "O proprietário e o endereço exato ficam com o captador. Para saber ou marcar uma visita, fale com {nome}." Without a captor: "O proprietário e o endereço exato não aparecem aqui. Para saber ou marcar uma visita, fale com o titular ou um administrador." † The photos, the rental, the authorization and the deals come in later parts.
+- **Nothing changes yet:** without `can_register_properties` there is no "Cadastrar imóvel", "Editar", "Mudar situação", "Criar negócio", "Remover" nor "Falta preencher", for anybody. They appear when the API answers true.
+- **The captor was changed with the page open:** what only the captor reads leaves the screen and the memory, the sheets close, "O que você digitou não foi salvo." if something was typed, focus on the `h1`, and the overview stays. When the overview is refused too, the page is the one of a property that is gone.
+- **Empty list:** "Nenhum imóvel ainda", "Os imóveis da imobiliária aparecem aqui."
+- **In the deal,** the title and the situation of the linked property come from the overview.
 
 ### Removing
 

@@ -11,7 +11,7 @@ import { Money } from "@/components/shared/money-text";
 import { RadioField } from "@/components/shared/radio-field";
 import { Value, Values } from "@/components/shared/values";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
-import { usePropertyWrites } from "../../shared/api/use-properties";
+import { usePropertyWrites, type Property, type PropertyOverview } from "../../shared/api/use-properties";
 import { ChoiceInput } from "../../shared/components/detail-fields";
 import { guaranteeLabels, hasRent, hasSale, keysOf } from "../../shared/options";
 import { pricesSchema, toPriceChange, toPrices, type PriceValues } from "../schemas/prices";
@@ -45,43 +45,49 @@ function Amount({ cents, children }: { cents: number | null | undefined; childre
 
 export function PricesSection(props: SectionProps) {
   const { property } = props;
-  const { available_from, purpose, property_tax_period } = property;
   return (
     <EditableSection {...props} Form={PricesForm}>
-      <Values>
-        {hasSale(purpose) && (
-          <Value label="Preço de venda">
-            <Amount cents={property.sale_price_cents} />
-          </Value>
-        )}
-        {hasRent(purpose) && (
-          <Value label="Aluguel por mês">
-            <Amount cents={property.rent_cents} />
-          </Value>
-        )}
-        <Value label="Condomínio por mês">
-          <Amount cents={property.condominium_fee_cents} />
-        </Value>
-        <Value label="IPTU">
-          <Amount cents={property.property_tax_cents}>{property_tax_period === "yearly" ? " por ano" : " por mês"}</Amount>
-        </Value>
-        {hasSale(purpose) && (
-          <>
-            <Value label="Aceita financiamento">{yesOrNo(property.accepts_financing)}</Value>
-            <Value label="Aceita permuta">{yesOrNo(property.accepts_exchange)}</Value>
-          </>
-        )}
-        {hasRent(purpose) && (
-          <>
-            <Value label="Garantias aceitas">{property.guarantees.map((name) => guaranteeLabels[name]).join(", ")}</Value>
-            <Value label="Disponível a partir de">
-              {available_from && <time dateTime={available_from}>{formatDay(available_from)}</time>}
-            </Value>
-          </>
-        )}
-      </Values>
+      <PriceValuesOf property={property} />
       {property.has_price_history && <PriceHistory propertyId={property.id} />}
     </EditableSection>
+  );
+}
+
+export function PriceValuesOf({ property }: { property: Property | PropertyOverview }) {
+  const { available_from, purpose, property_tax_period } = property;
+  return (
+    <Values>
+      {hasSale(purpose) && (
+        <Value label="Preço de venda">
+          <Amount cents={property.sale_price_cents} />
+        </Value>
+      )}
+      {hasRent(purpose) && (
+        <Value label="Aluguel por mês">
+          <Amount cents={property.rent_cents} />
+        </Value>
+      )}
+      <Value label="Condomínio por mês">
+        <Amount cents={property.condominium_fee_cents} />
+      </Value>
+      <Value label="IPTU">
+        <Amount cents={property.property_tax_cents}>{property_tax_period === "yearly" ? " por ano" : " por mês"}</Amount>
+      </Value>
+      {hasSale(purpose) && (
+        <>
+          <Value label="Aceita financiamento">{yesOrNo(property.accepts_financing)}</Value>
+          <Value label="Aceita permuta">{yesOrNo(property.accepts_exchange)}</Value>
+        </>
+      )}
+      {hasRent(purpose) && (
+        <>
+          <Value label="Garantias aceitas">{property.guarantees.map((name) => guaranteeLabels[name]).join(", ")}</Value>
+          <Value label="Disponível a partir de">
+            {available_from && <time dateTime={available_from}>{formatDay(available_from)}</time>}
+          </Value>
+        </>
+      )}
+    </Values>
   );
 }
 

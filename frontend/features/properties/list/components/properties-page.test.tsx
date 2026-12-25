@@ -318,6 +318,22 @@ describe("nothing to show", () => {
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 
+  it("does not offer to register in an agency before the API takes it", async () => {
+    answer(0);
+    renderSignedIn(
+      <NuqsTestingAdapter searchParams="?novo=1">
+        <PropertiesPage />
+      </NuqsTestingAdapter>,
+      broker,
+      true,
+      false,
+      "agency",
+    );
+    expect(await screen.findByText("Os imóveis da imobiliária aparecem aqui.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cadastrar imóvel" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("does not offer to register without property:write", async () => {
     answer(0);
     open("?novo=1", ["property:read"]);
