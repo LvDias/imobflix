@@ -68,7 +68,8 @@ BEGIN
 
     IF request.step = 'close' THEN
         SELECT deleted_at IS NOT NULL INTO was_closed FROM auth.users WHERE id = request.person FOR UPDATE;
-        -- Closed without a row: a restore to a version that had no such table. The row is written again.
+        -- Closed without a row: a restore to a version that had no such table. The row is written again. Nothing else
+        -- may close a login with deleted_at, or this step would take that person for one who asked to leave.
         IF was_closed IS NULL OR was_closed AND EXISTS (
             SELECT 1 FROM auth.account_closures WHERE user_id = request.person AND withdrawn_at IS NULL) THEN
             RAISE EXCEPTION 'nothing changed: nobody has this id, or the account is already closed';
@@ -215,6 +216,11 @@ BEGIN
         -- and the ones of the profile by auth.workspaces.
         INSERT INTO customers.erased_accounts (workspace_id) SELECT account WHERE account IS NOT NULL ON CONFLICT DO NOTHING;
 
+        -- Sent by others while they had this account open: they are theirs, still in use, and the cleanup keeps them.
+        INSERT INTO done SELECT 'profile files of other people in the folder, which stay',
+               count(*) FILTER (WHERE photo_workspace_id = account) + count(*) FILTER (WHERE creci_card_workspace_id = account)
+          FROM auth.broker_profiles WHERE user_id <> request.person HAVING account IS NOT NULL;
+
         -- In the accounts of others: what the person recorded stays, with ids and no name. The chat was only theirs.
         DELETE FROM assistant.conversations WHERE member_id = ANY (mine);
         GET DIAGNOSTICS changed = ROW_COUNT;
@@ -233,7 +239,7 @@ BEGIN
                updated_at = now()
           FROM (SELECT email_normalized AS address, deleted_at AS until FROM auth.users WHERE id = request.person
                 UNION SELECT lower(email), replaced_at FROM auth.previous_emails WHERE user_id = request.person) used
-         WHERE i.email_normalized = used.address AND i.created_at <= used.until
+         WHERE (i.email_normalized = used.address OR lower(i.email) = used.address) AND i.created_at <= used.until
            AND i.email_normalized <> 'removida@example.invalid';
         GET DIAGNOSTICS changed = ROW_COUNT;
         INSERT INTO done SELECT 'invitations to the person, emptied', changed WHERE changed > 0;

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlx::Connection;
 use sqlx::types::time::OffsetDateTime;
+use sqlx::{Connection, Row};
 
 use super::customer_ownership::{agency, member_of, wait_for_locks};
 use super::site_forms::create_form;
@@ -35,6 +35,20 @@ async fn run(pool: &PgPool, sql: String) -> Result<usize, String> {
         .map_err(|error| error.to_string());
     connection.close().await.unwrap();
     answer
+}
+
+/// The number that the script shows beside this text.
+async fn shown(pool: &PgPool, sql: String, what: &str) -> Option<i64> {
+    let rows = sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    rows.iter()
+        .find(|row| {
+            row.try_get::<String, _>("what")
+                .is_ok_and(|text| text == what)
+        })
+        .map(|row| row.get("how_many"))
 }
 
 async fn step(pool: &PgPool, step: &str, person: &Person) -> Result<usize, String> {
@@ -851,8 +865,26 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
 
     // A restore brings the data back and keeps the row that says it was erased.
     fill(&pool, ana.workspace_id, &ana).await;
+    let account = format!("WHERE id = '{}'", ana.workspace_id);
+    let emptied_at: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT updated_at::text FROM auth.workspaces {account}"
+    )))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    change(
+        &pool,
+        &format!("UPDATE auth.workspaces SET name = 'Conta da Ana', holder_document = '52998224725' {account}"),
+    )
+    .await;
     assert_ne!(whole_database(&pool).await, after);
     run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+    // Emptied again, a moment later than the first time.
+    change(
+        &pool,
+        &format!("UPDATE auth.workspaces SET updated_at = '{emptied_at}' {account}"),
+    )
+    .await;
     let but_the_cost = |tables: &Tables| only(tables, |table, _| table != "assistant.model_calls");
     assert_eq!(
         but_the_cost(&whole_database(&pool).await),
@@ -994,12 +1026,15 @@ async fn who_is_erased_leaves_the_accounts_of_others_and_their_invitations(pool:
     invite("b", &caio, &caio, ana.email, "NULL").await;
     invite("c", &caio, &ana, "nova@example.com", "NULL").await;
     invite("d", &caio, &caio, "antigo@example.com", "now()").await;
+    invite("f", &caio, &caio, "ana.antiga@gmail.com", "now()").await;
     change(
         &pool,
         &format!(
-            "INSERT INTO auth.previous_emails (user_id, email, replaced_at) VALUES ('{}', 'antigo@example.com', now()); \
+            "INSERT INTO auth.previous_emails (user_id, email, replaced_at) VALUES ('{0}', 'antigo@example.com', now()), \
+             ('{0}', 'Ana.Antiga@gmail.com', now()); \
+             UPDATE auth.invitations SET email_normalized = 'anaantiga@gmail.com' WHERE token_hash = 'f'; \
              INSERT INTO kernel.outbox (id, workspace_id, event_type, payload, occurred_at) \
-             VALUES (gen_random_uuid(), '{}', 'x', '{{}}', now())",
+             VALUES (gen_random_uuid(), '{1}', 'x', '{{}}', now())",
             ana.user_id, caio.workspace_id
         ),
     )
@@ -1028,6 +1063,7 @@ async fn who_is_erased_leaves_the_accounts_of_others_and_their_invitations(pool:
         ("c", "nova@example.com", true),
         ("d", removed, false),
         ("e", ana.email, false),
+        ("f", removed, false),
     ];
     assert_eq!(
         invitations,
@@ -1114,4 +1150,47 @@ async fn a_closed_account_without_its_row_is_written_down_again(pool: PgPool) {
     let error = step(&pool, "reopen", &ana).await.unwrap_err();
     assert!(error.contains("already erased"), "{error}");
     run(&pool, script("erase", &ana, ASKED)).await.unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_profile_files_of_others_in_the_folder_of_the_account_are_counted_and_stay(
+    pool: PgPool,
+) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let caio = Person::bia(&pool, "owner").await;
+    join_too(&pool, &caio, ana.workspace_id).await;
+    for person in [&ana, &caio] {
+        change(
+            &pool,
+            &format!(
+                "INSERT INTO auth.broker_profiles (user_id, photo_workspace_id, photo_key, creci_card_workspace_id, \
+                 creci_card_key, created_at, updated_at) \
+                 VALUES ('{0}', '{1}', 'photo', '{1}', 'card', now(), now())",
+                person.user_id, ana.workspace_id
+            ),
+        )
+        .await;
+    }
+    run(&pool, script("close", &ana, ASKED)).await.unwrap();
+    let theirs = "profile files of other people in the folder, which stay";
+    let erase = script("erase", &ana, ASKED);
+    let preview = erase.replace("\nCOMMIT;\n", "\nROLLBACK;\n");
+    assert_eq!(shown(&pool, preview.clone(), theirs).await, Some(2));
+    assert_eq!(shown(&pool, erase, theirs).await, Some(2));
+    let left: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT user_id FROM auth.broker_profiles WHERE photo_key = 'photo' AND creci_card_key = 'card'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, [caio.user_id]);
+
+    // Days later one of them was replaced, in another account.
+    let replaced = format!(
+        "UPDATE auth.broker_profiles SET photo_workspace_id = '{}'",
+        caio.workspace_id
+    );
+    change(&pool, &replaced).await;
+    assert_eq!(shown(&pool, preview, theirs).await, Some(1));
 }
