@@ -17,10 +17,11 @@ SECRET = "Pessoa-Inventada"
 received = []
 
 
-def docker(*args):
-    done = subprocess.run(["docker", *args], capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    return done.stdout + done.stderr
+def docker(*args, stderr=subprocess.PIPE):
+    # What docker says while it brings the image goes to stderr, and the logs of Caddy too.
+    done = subprocess.run(["docker", *args], stdout=subprocess.PIPE, stderr=stderr, text=True)
+    assert done.returncode == 0, done.stderr or done.stdout
+    return done.stdout
 
 
 def answer(connection):
@@ -71,7 +72,7 @@ threading.Thread(target=serve, args=(socket.create_server(("0.0.0.0", 8080)),), 
 caddy = docker(
     "run", "--detach", "--publish", "127.0.0.1::80", "--add-host", "imobflix-api:host-gateway",
     "--volume", f"{os.path.abspath('deploy/Caddyfile')}:/etc/caddy/Caddyfile:ro", image,
-).split()[-1]
+).strip()
 try:
     port = int(docker("port", caddy, "80/tcp").split()[0].rsplit(":", 1)[1])
     assert wait_for(port) == 200
@@ -85,7 +86,7 @@ try:
     assert ask(port, "POST", f"{LOST}?text={SECRET}") == 502
     assert len(received) == 1, "a POST that may have been saved was sent again"
 
-    log = docker("logs", caddy)
+    log = docker("logs", caddy, stderr=subprocess.STDOUT)
     lines = [json.loads(line) for line in log.splitlines() if '"http.log.error' in line]
     assert [line["status"] for line in lines] == [502], log
     assert "request" not in lines[0] and SECRET not in log, log
