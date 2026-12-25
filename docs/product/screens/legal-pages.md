@@ -18,7 +18,7 @@ Let anyone read what they accept at sign-up, signed in or not.
 
 ## Each version
 
-`/termos/{versão}` and `/privacidade/{versão}`: the text of that version, "Ver a versão em vigor" †, and the other text of the same version. A number that does not exist is a page not found. A published text never changes: another one is another version.
+`/termos/{versão}` and `/privacidade/{versão}`: the text of that version, "Ver a versão em vigor" †, and the other text of the same version. A number that does not exist is a page not found. A published text never changes: another one is another version, and a test keeps the hash of each one published (0.1, the provisional text, stays out).
 
 ## Layout
 

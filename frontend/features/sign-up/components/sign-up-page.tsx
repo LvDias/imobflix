@@ -153,25 +153,27 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
   const password = useWatch({ control, name: "password" });
   const inForce = legalVersions.find(({ number }) => number === terms.data);
   const isUnknown = terms.data !== undefined && !inForce;
-  // A tick holds only for the version it was given to: another one may start with the page open.
+  // A tick holds only for the version it was given to: another one may start with the page open. Given before the version was
+  // read, it holds only when the site has a single one: with more, nobody knows which text the person opened.
   const [tickedOn, setTickedOn] = useState<string>();
   const isTicked = useWatch({ control, name: "terms" });
-  const hasChanged = Boolean(isTicked && tickedOn && inForce && tickedOn !== inForce.number);
+  const holdsFor = (version: string) => (tickedOn ? tickedOn === version : legalVersions.length === 1);
+  const isStale = Boolean(isTicked && inForce && !holdsFor(inForce.number));
+  const ofVersion = inForce ? `/${inForce.number}` : "";
   const field = error instanceof ApiError ? formFields.safeParse(error.detail?.field).data : undefined;
 
   const retryTerms = async () => {
     const { data } = await terms.refetch();
-    if (legalVersions.some(({ number }) => number === data)) setFocus("terms");
+    if (data && legalVersions.some(({ number }) => number === data) && (!isTicked || holdsFor(data))) setFocus("terms");
     else termsProblem.current?.focus();
   };
 
   const submit = async (values: z.output<typeof schema>) => {
     const version = terms.data ?? (await terms.refetch()).data;
-    if (hasChanged || !version || !legalVersions.some(({ number }) => number === version)) {
+    if (!version || !holdsFor(version) || !legalVersions.some(({ number }) => number === version)) {
       termsProblem.current?.focus();
       return;
     }
-    // The box may have been ticked before the version was read.
     setTickedOn(version);
     try {
       await mutateAsync({
@@ -246,7 +248,7 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
             render={({ field: { value, onChange, ...props } }) => (
               <CheckboxRow
                 {...props}
-                checked={value && !hasChanged}
+                checked={value && !isStale}
                 onCheckedChange={(checked) => {
                   onChange(checked === true);
                   setTickedOn(terms.data);
@@ -257,8 +259,8 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
             )}
           />
           <div className="flex flex-wrap items-center gap-x-4 pl-7 text-sm">
-            <LegalLink href="/termos" label="Termos de uso" />
-            <LegalLink href="/privacidade" label="Política de privacidade" />
+            <LegalLink href={`/termos${ofVersion}`} label="Termos de uso" />
+            <LegalLink href={`/privacidade${ofVersion}`} label="Política de privacidade" />
             {inForce && <p className="text-muted-foreground">{versionText(inForce)}</p>}
           </div>
           <div ref={termsProblem} tabIndex={-1}>
@@ -276,7 +278,14 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
                 </Button>
               </FormAlert>
             )}
-            {hasChanged && <FormAlert>Os termos mudaram. Leia de novo e aceite. O que você digitou continua aqui.</FormAlert>}
+            {isStale && (
+              <FormAlert>
+                {tickedOn
+                  ? "Os termos mudaram. Leia de novo e aceite."
+                  : "Só agora foi possível conferir a versão dos termos. Leia esta versão e aceite."}{" "}
+                O que você digitou continua aqui.
+              </FormAlert>
+            )}
             {isUnknown && (
               <FormAlert>
                 Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo.

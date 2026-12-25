@@ -128,16 +128,42 @@ for (const width of [360, 1280]) {
   });
 }
 
-// Only the built site loads ahead: with `pnpm dev` the page itself would not open here.
-test("without the file of the chart the page opens with its numbers, and the chart opens on another try", async ({ page }) => {
+// Only the built site loads ahead: with `pnpm dev` the next two do not open the page. The network goes quiet once before the
+// menu starts to load, so this waits for a second in which nothing new came.
+async function openWithTheMenuLoadedAhead(page: Page) {
   await open(page, "/", 360);
-  const nav = page.getByRole("navigation", { name: "Principal" });
-  await expect(nav.getByRole("link", { name: "Financeiro" })).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  const link = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Financeiro" });
+  await expect(link).toBeVisible();
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const before = last;
+        last = await page.evaluate(() => performance.getEntriesByType("resource").length);
+        return last === before;
+      },
+      { intervals: [1_000], timeout: 15_000 },
+    )
+    .toBe(true);
+  return link;
+}
+
+test("without internet the menu still opens the page, and its numbers come with the connection", async ({ page, context }) => {
+  const link = await openWithTheMenuLoadedAhead(page);
+  await context.setOffline(true);
+  await link.click();
+  await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
+});
+
+test("without the file of the chart the page opens with its numbers, and the chart opens on another try", async ({ page }) => {
+  const link = await openWithTheMenuLoadedAhead(page);
   // Loaded ahead, the page does not need the connection: if the chart came with it, there would be no failure below.
   await page.route("**/_next/static/chunks/**", (route) => route.abort());
-  await nav.getByRole("link", { name: "Financeiro" }).click();
-  await expect(page.getByRole("table", { name: "Dezembro de 2026" })).toBeVisible();
+  await link.click();
+  await expect(page.getByRole("heading", { name: "Dezembro de 2026" })).toBeVisible();
+  await expect(page.getByText("Recebido em dezembro de 2026")).toBeVisible();
   const failure = page.getByRole("alert").filter({ hasText: "Não foi possível abrir o gráfico." });
   await expect(failure).toBeVisible();
   await expectAccessible(page, 360);

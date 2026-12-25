@@ -85,11 +85,12 @@ describe("SignUpPage", () => {
     expect(await screen.findByText(versionText(current))).toBeInTheDocument();
   });
 
-  it("opens the legal pages in a new tab without ticking the box", async () => {
+  it("opens the texts of the version read in a new tab without ticking the box", async () => {
     await openForm();
+    await screen.findByText(versionText(current));
     for (const [name, href] of [
-      ["Termos de uso (abre em nova aba)", "/termos"],
-      ["Política de privacidade (abre em nova aba)", "/privacidade"],
+      ["Termos de uso (abre em nova aba)", `/termos/${current.number}`],
+      ["Política de privacidade (abre em nova aba)", `/privacidade/${current.number}`],
     ]) {
       const link = screen.getByRole("link", { name });
       expect(link).toHaveAttribute("href", href);
@@ -253,6 +254,7 @@ describe("SignUpPage", () => {
     await submit();
     await waitFor(() => expect(screen.getByRole("alert").parentElement).toHaveFocus());
     expect(bodies).toHaveLength(0);
+    expect(screen.getByRole("link", { name: /^Termos de uso/ })).toHaveAttribute("href", "/termos");
 
     server.use(termsInForce(current.number));
     await userEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
@@ -286,6 +288,51 @@ describe("SignUpPage", () => {
     await fill();
     await submit();
     await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ terms_version: current.number })]));
+  });
+
+  const readLate = "Só agora foi possível conferir a versão dos termos. Leia esta versão e aceite. O que você digitou continua aqui.";
+
+  it("asks again when the box was ticked before the version was read, and the site has more than one", async () => {
+    legalVersions.unshift(next);
+    server.use(http.get(urls.terms, () => fail(500)));
+    const bodies = acceptSignUp();
+    renderPage(<SignUpPage />);
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+    await fill();
+    server.use(termsInForce(next.number));
+    await userEvent.click(retry);
+    const alert = await screen.findByText(readLate);
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(terms()).not.toBeChecked();
+    await submit();
+    expect(bodies).toHaveLength(0);
+    expect(screen.getByLabelText("Senha")).toHaveValue("senhalonga1!");
+    await userEvent.click(terms());
+    expect(screen.queryByText(readLate)).not.toBeInTheDocument();
+    await submit();
+    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ terms_version: next.number })]));
+  });
+
+  it("sends nothing when the version only comes with the sending, and the site has more than one", async () => {
+    legalVersions.unshift(next);
+    let answer = () => {};
+    const wait = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(urls.terms, async () => {
+        await wait;
+        return HttpResponse.json({ data: { version: current.number } });
+      }),
+    );
+    const bodies = acceptSignUp();
+    await openForm();
+    await fill();
+    await submit();
+    answer();
+    const alert = await screen.findByText(readLate);
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(terms()).not.toBeChecked();
+    expect(await screen.findByRole("button", { name: "Continuar" })).toBeEnabled();
+    expect(bodies).toHaveLength(0);
   });
 
   it("asks again, and keeps the values, when the next version starts with the page open", async () => {
