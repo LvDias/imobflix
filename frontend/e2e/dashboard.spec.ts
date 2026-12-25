@@ -41,6 +41,7 @@ function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
     is_whole: true,
     covers_everything: true,
     undated: null,
+    counted: null,
   };
 }
 

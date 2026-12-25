@@ -151,7 +151,6 @@ export function DashboardPage() {
                 description="Aqui aparecem os números dos negócios e do Financeiro, para quem abre essas áreas."
               />
             )}
-            {cards.some(({ source }) => source === "finance_results") && <p className="text-sm text-muted-foreground">Em reais, só o que já foi efetivado.</p>}
             {isReady && !panel && seesFinance && !bookId && (
               <p className="text-sm text-muted-foreground">
                 Os números do Financeiro aparecem aqui quando você tiver um livro.{" "}

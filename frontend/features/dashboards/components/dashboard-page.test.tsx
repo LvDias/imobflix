@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const month = { from: "2026-12-01", to: "2026-12-31" };
 const year = { from: "2026-01-01", to: "2026-12-31" };
-const ok = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null } as const;
+const ok = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null, counted: null } as const;
 const column = (label: string, total: number | null, previous_total: number | null = null) => ({ label, total, previous_total });
 const money = (id: string, label: string, total: number | null, previous_total: number | null = null): Numbers => ({
   ...ok, id, unit: "cents", ...month, columns: [column(label, total, previous_total)],
@@ -111,7 +111,7 @@ afterEach(() => onlineManager.setOnline(true));
 describe("the ready panel", () => {
   it("shows the eight cards from one reading, with their numbers written", async () => {
     open();
-    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("dezembro de 2026R$ 10.000,00Em novembro: R$ 3.200,00"));
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("dezembro de 2026 · efetivadoR$ 10.000,00Em novembro: R$ 3.200,00"));
     expect(await card("Gastos")).toHaveTextContent(/R\$ 5\.750,00$/);
     expect(await card("Quanto sobra de cada receita")).toHaveTextContent(/42,5%$/);
     expect(screen.getAllByRole("region").map((each) => within(each).getByRole("heading").textContent)).toHaveLength(8);
@@ -430,5 +430,30 @@ describe("the editing", () => {
     await press("Ajustar Aluguéis em atraso");
     expect(screen.getByLabelText("Largura no computador")).toBeInTheDocument();
     expect(screen.queryByLabelText("Período")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Barras", "bar"],
+    ["Rosca", "donut"],
+    ["Tabela", "table"],
+  ] as const)("a part without a value is not zero, as %s", async (_, chart) => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Por etapa", width: 2, height: 2, chart, source: "open_deals", measures: ["count"], group_by: "stage" }])];
+    answers = [{ ...ok, id: "a", unit: "cents", group_label: "Etapa", columns: [column("Valor", 5000)], rows: [part("Visita", 5000), { ...part("Proposta", 0), values: [null] }] }];
+    open();
+    await waitFor(async () => expect(await card("Por etapa")).toHaveTextContent(/PropostaAinda sem valor/));
+    expect(await card("Por etapa")).not.toHaveTextContent("R$ 0,00");
+  });
+
+  it.each([
+    ["account", ""],
+    ["agency", "Todos os imóveis da imobiliária."],
+    ["captured", "Só os imóveis em que você é o captador."],
+  ] as const)("says which properties are counted: %s", async (counted, text) => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Imóveis por situação", width: 2, height: 2, chart: "bar", source: "properties", measures: ["count"], group_by: "status" }])];
+    answers = [{ ...ok, id: "a", unit: "count", group_label: "Situação", columns: [column("Imóveis", 2)], rows: [part("Disponível", 2)], counted }];
+    open();
+    await waitFor(async () => expect(await card("Imóveis por situação")).toHaveTextContent(/Disponível2/));
+    if (text) expect(await card("Imóveis por situação")).toHaveTextContent(text);
+    else expect(await card("Imóveis por situação")).not.toHaveTextContent(/imobiliária|captador/);
   });
 });

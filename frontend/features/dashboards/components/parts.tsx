@@ -34,8 +34,8 @@ const slices = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--cha
 
 /** The five largest parts and the rest of `total`, which covers also what did not fit in the list. */
 export function Donut({ rows, unit, total }: Props & { total: number }) {
-  // A ring has no place for what is below zero.
-  if (rows.some((row) => valueOf(row) < 0)) return <PartBars rows={rows} unit={unit} color={slices[1]} />;
+  // A ring has no place for what is below zero, nor for what has no value yet.
+  if (rows.some(({ values: [value] }) => value === null || value < 0)) return <PartBars rows={rows} unit={unit} color={slices[1]} />;
   const largest = rows.filter((row) => valueOf(row) > 0).sort((a, b) => valueOf(b) - valueOf(a)).slice(0, slices.length);
   const rest = total - largest.reduce((sum, row) => sum + valueOf(row), 0);
   const parts = [

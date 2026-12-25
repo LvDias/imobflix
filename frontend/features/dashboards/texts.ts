@@ -42,3 +42,15 @@ export const spoken = (value: number, unit: Unit) =>
 /** Cut and not rounded, as in Financeiro. */
 export const share = (part: number, whole: number) =>
   `${(Math.trunc((part * 1000) / whole) / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1 })}%`;
+
+/** For who hears a chart by month. */
+export function highest({ rows, columns, unit }: { rows: NonNullable<Numbers["rows"]>; columns: Numbers["columns"]; unit: Unit }) {
+  return columns
+    .map(({ label }, index) => {
+      const known = rows.flatMap((row) => (row.values[index] === null ? [] : [{ month: row.label, value: row.values[index] }]));
+      if (known.length === 0) return `${label}: ainda sem valor.`;
+      const best = known.reduce((top, each) => (each.value > top.value ? each : top));
+      return `${label}: o maior mês foi ${best.month.toLowerCase()}, com ${spoken(best.value, unit)}.`;
+    })
+    .join(" ");
+}

@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Result } from "@/lib/formula/panel";
 import type { Numbers } from "../api/use-dashboard";
 import { entryOf, type Card } from "../catalog";
-import { failed, inPeriod, monthBefore, nameOf, noAccess, partial, periodText, spoken } from "../texts";
+import { failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText } from "../texts";
 import { Amount } from "./amount";
 import { MonthChart } from "./month-chart";
 import { NumbersTable } from "./numbers-table";
@@ -46,6 +46,8 @@ export function PanelCardBox({
   const id = useId();
   const book = books.length > 1 && books.find((each) => each.id === card.filter?.book_id)?.name;
   const period = numbers?.state === "ok" && periodText(numbers, card);
+  // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
+  const settled = period && card.source === "finance_results" && "efetivado";
   return (
     <section
       aria-labelledby={id}
@@ -63,7 +65,7 @@ export function PanelCardBox({
           {nameOf(card)}
         </h2>
         {(period || book) && (
-          <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, book].filter(Boolean).join(" · ")}</p>
+          <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, settled, book].filter(Boolean).join(" · ")}</p>
         )}
       </div>
       {children ||
@@ -97,6 +99,9 @@ function Unread({ icon: Icon, children }: { icon: typeof Lock; children: React.R
 
 const bigNumber = "text-2xl font-semibold tabular-nums";
 
+// Of an individual account there is nothing to tell apart.
+const countedText = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
+
 function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
   if (numbers?.state === "no_access") return <Unread icon={Lock}>{noAccess}</Unread>;
   const main = numbers?.columns[0];
@@ -109,6 +114,7 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
         <p className="text-xs text-muted-foreground">Fora desta conta: {numbers.undated} sem o dia da perda.</p>
       )}
       {!numbers.is_whole && rows && <p className="text-xs text-muted-foreground">Só as primeiras {rows.length.toLocaleString("pt-BR")} linhas.</p>}
+      {numbers.counted && countedText[numbers.counted] && <p className="text-xs text-muted-foreground">{countedText[numbers.counted]}</p>}
       {!numbers.covers_everything && <p className="text-xs text-muted-foreground">{partial}</p>}
     </>
   );
@@ -128,7 +134,8 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
       </div>
     );
   }
-  const isEmpty = !rows?.some(({ values }) => values.some(Boolean));
+  // Null is not zero: something is there, still without a value.
+  const isEmpty = !rows?.some(({ values }) => values.some((value) => value !== 0));
   if (!rows || isEmpty) {
     return (
       <>
@@ -162,15 +169,6 @@ function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
       {note}
     </>
   );
-}
-
-function highest({ rows, columns, unit }: { rows: NonNullable<Numbers["rows"]>; columns: Numbers["columns"]; unit: NonNullable<Numbers["unit"]> }) {
-  return columns
-    .map(({ label }, index) => {
-      const best = rows.reduce((top, row) => ((row.values[index] ?? 0) > (top.values[index] ?? 0) ? row : top));
-      return `${label}: o maior mês foi ${best.label.toLowerCase()}, com ${spoken(best.values[index] ?? 0, unit)}.`;
-    })
-    .join(" ");
 }
 
 function FormulaResult({ result }: { result: Result }) {

@@ -20,7 +20,7 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 | "Negócios fechados por mês" † | how many | this year | columns | 2 |
 
 - Who does not open Financeiro (`finance:access`) or Negócios (`customer:read`) gets the panel **without** those cards, and nothing is asked about them. With neither: "Nada para mostrar no painel." †
-- Money is only what was settled, and a line above the cards says so: "Em reais, só o que já foi efetivado." †
+- Money of Financeiro is only what was settled, and the line of the period says so in each card: "Dezembro de 2026 · efetivado" †. "Resumo" has numbers with the same names that also add what is pending.
 - **Book:** one at a time, chosen in "Livro" when there is more than one; `livro` in the address, as in Financeiro. A book that is not in the list opens the first one. Without any book: "Os números do Financeiro aparecem aqui quando você tiver um livro." † and "Abrir Financeiro".
 
 ## Reading
@@ -77,6 +77,10 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 ### Not here
 
 One panel for each person, although the server keeps up to ten; and the ready arrangements to choose from.
+
+## A part without a value
+
+A month or a part may come without a value, which is not zero: it says "Ainda sem valor" in the bars and in the table, the ring becomes bars, and the sentence of the chart leaves it out. The card of properties says which ones it counts: "Todos os imóveis da imobiliária." † or "Só os imóveis em que você é o captador." †, and nothing in an individual account.
 
 ## Layout
 
