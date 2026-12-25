@@ -387,6 +387,9 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByRole("img", { name: "Sala com varanda e vista para o parque" })).toBeVisible();
         await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
         await expectAccessible(page, width);
+        for (const position of [1, 2, 4]) await page.getByRole("button", { name: `Mudar foto ${position}` }).click();
+        await expect(page.getByRole("button", { name: "Tornar capa foto 4" })).toBeVisible();
+        await expectAccessible(page, width);
         await page.getByRole("button", { name: "Legenda da foto 2" }).click();
         await expect(sheet(page, "Legenda da foto 2").getByLabel("Legenda", { exact: true })).toBeVisible();
         await expectAccessible(page, width);
@@ -723,6 +726,7 @@ test("photos are sent, and the keyboard changes their order without losing the p
   await expect(page.getByText("Envio terminado.")).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Mudar foto 1" }).press("Enter");
   await page.getByRole("button", { name: "Depois foto 1" }).focus();
   for (const position of [2, 3]) {
     await page.keyboard.press("Enter");

@@ -57,8 +57,12 @@ function open(permissions = broker) {
 
 const card = (position: number, count = photos.length) =>
   screen.findByRole("listitem", { name: `Foto ${position} de ${count}` });
-const press = async (position: number, name: string) =>
-  userEvent.click(within(await card(position)).getByRole("button", { name: `${name} foto ${position}` }));
+const press = async (position: number, name: string) => {
+  const inCard = within(await card(position));
+  const more = inCard.getByRole("button", { name: `Mudar foto ${position}` });
+  if (name !== "Tentar novamente" && more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
+  await userEvent.click(inCard.getByRole("button", { name: `${name} foto ${position}` }));
+};
 const add = (...files: File[]) => userEvent.upload(screen.getByLabelText("Fotos", { selector: "input" }), files, { applyAccept: false });
 const queue = () => screen.queryByRole("list", { name: "Fotos em envio" });
 
@@ -240,7 +244,7 @@ describe("photos of a property", () => {
       }),
     );
     open();
-    await press(3, "Para o início");
+    await press(3, "Tornar capa");
     await waitFor(async () => expect(within(await card(1)).getByRole("img")).toHaveAttribute("src", expect.stringContaining("/c?")));
     expect(orders).toEqual([{ version: 5, photo_ids: ["c", "a", "b"] }]);
     expect(screen.getByText("Foto movida para a posição 1 de 3.")).toBeInTheDocument();
@@ -259,6 +263,28 @@ describe("photos of a property", () => {
     photos = photos.slice(1);
     await userEvent.click(screen.getByRole("button", { name: "Depois foto 1" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Fotos" })).toHaveFocus());
+  });
+
+  it("keeps only one button in each photo until the person asks to change it, and nothing of a problem hidden", async () => {
+    photos = [photo("a"), waiting("b", "failed"), photo("c")];
+    open();
+    const names = async (position: number) =>
+      within(await card(position)).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    expect(await names(1)).toEqual(["Mudar foto 1"]);
+    expect(await names(2)).toEqual(["Tentar novamente foto 2", "Mudar foto 2"]);
+    const more = within(await card(3)).getByRole("button", { name: "Mudar foto 3" });
+    more.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(more).toHaveFocus();
+    expect(await names(3)).toEqual(
+      ["Mudar", "Tornar capa", "Antes", "Depois", "Legenda da", "Remover"].map((name) => `${name} foto 3`),
+    );
+    expect(await names(1)).toEqual(["Mudar foto 1"]);
+    await userEvent.click(within(await card(1)).getByRole("button", { name: "Mudar foto 1" }));
+    // The first one is the cover already.
+    expect(await names(1)).not.toContain("Tornar capa foto 1");
+    await userEvent.click(more);
+    expect(await names(3)).toEqual(["Mudar foto 3"]);
   });
 
   it("asks before leaving while it sends, also when closing the tab", async () => {
