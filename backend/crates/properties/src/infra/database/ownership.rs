@@ -23,6 +23,7 @@ use uuid::Uuid;
 use super::photo_row::{self, PhotoRow};
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
+use super::postgres_side_request_repository::cancel_open;
 use super::property_row::{DATA_COLUMNS, PropertyRow, bind_data, columns, placeholders};
 use crate::application::repositories::traits::StoredProperty;
 use crate::enterprise::entities::{Photo, property_code};
@@ -214,6 +215,30 @@ const NAMES: &str = "(EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspac
      ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
      WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = ANY ($2)))";
 
+/// The other way of `NAMES`: everybody whom the property names, by id.
+pub(super) async fn list_named(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT o.contact_id AS id FROM properties.owners o WHERE o.workspace_id = $1 AND o.property_id = $2 \
+         UNION SELECT s.contact_id FROM properties.authorizations a JOIN properties.authorization_signers s \
+         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
+         WHERE a.workspace_id = $1 AND a.property_id = $2 \
+         UNION SELECT t.contact_id FROM properties.rentals r JOIN properties.rental_parties t \
+         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 \
+         UNION SELECT m.contact_id FROM properties.rentals r JOIN properties.rental_month_records m \
+         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
+         WHERE r.workspace_id = $1 AND r.property_id = $2 AND m.contact_id IS NOT NULL ORDER BY id",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 /// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own. All in one
 /// statement, by id: a second one could wait for who waits for the first. Nobody can become an owner,
 /// give an authorization or enter a rental meanwhile, because the caller holds the contact.
@@ -380,6 +405,7 @@ pub async fn erase_owner(
         }
         erased.push(record.id);
     }
+    cancel_open(conn, workspace_id, &erased, None).await?;
     let mut storage_keys = erase_photos(conn, workspace_id, &erased).await?;
     storage_keys.extend(erase_documents(conn, workspace_id, &erased).await?);
     let (authorization_ids, signed) =

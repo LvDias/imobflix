@@ -314,6 +314,8 @@ async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permis
     let uri = uri_of(&created);
     let status = json!({ "version": 1, "status": "reserved" });
     let captor = json!({ "version": 1, "member_id": Uuid::now_v7() });
+    let side = json!({ "belongs_to": "agency" });
+    let request = format!("{uri}/side-requests/{}", Uuid::now_v7());
     for (method, uri, body, by_bia, is_write) in [
         ("GET", "/properties".into(), Value::Null, 200, false),
         ("POST", "/properties".into(), required_fields(), 201, true),
@@ -325,6 +327,18 @@ async fn each_route_is_closed_to_another_account_an_agency_and_who_has_no_permis
         ("PATCH", uri.clone(), json!({ "version": 1 }), 404, true),
         ("PUT", format!("{uri}/status"), status, 404, true),
         ("PUT", format!("{uri}/captor"), captor, 404, true),
+        // Only an agency has sides.
+        (
+            "GET",
+            "/properties/side-requests".into(),
+            Value::Null,
+            200,
+            false,
+        ),
+        ("POST", format!("{uri}/side-requests"), side, 403, true),
+        ("POST", format!("{request}/accept"), Value::Null, 403, true),
+        ("POST", format!("{request}/refuse"), Value::Null, 403, true),
+        ("POST", format!("{request}/cancel"), Value::Null, 403, true),
         (
             "GET",
             format!("{uri}/price-changes"),

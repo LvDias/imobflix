@@ -54,8 +54,8 @@ pub mod stages;
 mod targets;
 
 pub use contact_names::{
-    HeldContact, NamedContact, contact_names, contact_names_in_record, hold_contacts,
-    hold_for_rental,
+    HeldContact, NamedContact, NamedInRecord, contact_names, contact_names_in_record,
+    hold_contacts, hold_for_rental, read_named_in_record,
 };
 pub use deal_names::{NamedDeal, deal_names};
 pub use erasure_closings::needs_answer_of;

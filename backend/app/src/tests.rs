@@ -64,6 +64,7 @@ mod property_files;
 mod property_owners;
 mod property_rental_months;
 mod property_rentals;
+mod property_side_requests;
 mod rental_money;
 mod restore;
 mod restore_owners;
@@ -1543,6 +1544,7 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
         "DELETE FROM properties.properties",
+        "DELETE FROM properties.side_requests",
         "UPDATE properties.price_changes SET to_cents = 1",
         "DELETE FROM properties.history",
         "DELETE FROM properties.developments",

@@ -352,7 +352,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 108);
+        assert_eq!(answered, 113);
     }
 }
 
@@ -369,6 +369,7 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "get /api/properties/places",
     "get /api/properties/removed",
     "get /api/properties/rental-notices",
+    "get /api/properties/side-requests",
     "patch /api/properties/{id}",
     "patch /api/properties/{id}/photos/{photo_id}",
     "post /api/properties",
@@ -385,6 +386,7 @@ const OPEN_IN_AN_AGENCY: &[&str] = &[
     "post /api/properties/{id}/rentals/{rental_id}/files",
     "post /api/properties/{id}/rentals/{rental_id}/penalty-previews",
     "post /api/properties/{id}/rentals/{rental_id}/renewal-dismissal",
+    "post /api/properties/{id}/side-requests",
     "put /api/properties/{id}/authorizations/{authorization_id}",
     "put /api/properties/{id}/captor",
     "put /api/properties/{id}/owners",
@@ -446,7 +448,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 108);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 113);
     }
 }
 
@@ -1049,6 +1051,127 @@ async fn a_registration_and_a_change_of_role_see_each_other(pool: PgPool) {
     assert!(refused, "{changed:?}");
     let broker = "SELECT count(*) FROM auth.members WHERE role = 'broker'";
     assert_eq!(agency.count(broker).await, 1);
+}
+
+/// A property that is back belongs to who captures: either the change is refused, or it stays removed.
+#[sqlx::test(migrations = false)]
+async fn a_restoration_and_a_change_of_role_see_each_other(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    let own = id_in(&agency.register(&agency.of_bia, "captor").await);
+    let removal = format!("/api/properties/{own}?version=1");
+    let removed = call(
+        &agency.router,
+        &agency.of_bia,
+        "DELETE",
+        &removal,
+        Value::Null,
+    );
+    let removed = removed.await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    let restore = async || {
+        let uri = format!("/api/properties/{own}/restoration");
+        call(&agency.router, &agency.of_bia, "POST", &uri, Value::Null).await
+    };
+    let still_removed = "SELECT count(*) FROM properties.properties WHERE deleted_at IS NOT NULL";
+
+    let before = agency.events().await;
+    let late = agency.while_the_role_changes(agency.bia_id, "assistant", restore());
+    let late = late.await;
+    assert_eq!(late.0, 409, "{}", late.1);
+    assert_eq!(late.1["error"]["code"], "refused");
+    assert_eq!(agency.count(still_removed).await, 1);
+    assert_eq!(agency.events().await, before);
+
+    let mut conn = pool.acquire().await.unwrap();
+    set_role(&mut conn, agency.bia_id, "broker").await;
+    drop(conn);
+    let mut held = pool.begin().await.unwrap();
+    let stop = sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE");
+    stop.execute(&mut *held).await.unwrap();
+    let (restored, changed, ()) = tokio::join!(
+        restore(),
+        async {
+            deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
+            agency.stops_capturing(agency.bia_id, "assistant").await
+        },
+        async {
+            deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
+            held.commit().await.unwrap();
+        }
+    );
+    assert_eq!(restored.0, 200, "{}", restored.1);
+    let refused = matches!(changed, Err(UseCaseError::Refused(_)));
+    assert!(refused, "{changed:?}");
+    assert_eq!(agency.count(still_removed).await, 0);
+}
+
+/// The side of a broker is never accepted for who captures nothing any more, or left.
+#[sqlx::test(migrations = false)]
+async fn an_acceptance_and_a_change_of_role_see_each_other(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    let id = id_in(&agency.register(&agency.of_bia, "agency").await);
+    let asked = format!("/api/properties/{id}/side-requests");
+    let body = json!({ "belongs_to": "captor" });
+    let request = call(&agency.router, &agency.of_bia, "POST", &asked, body).await;
+    let request = format!("{asked}/{}/accept", id_in(&request));
+    let accept = async || {
+        let sent = call(
+            &agency.router,
+            &agency.of_ana,
+            "POST",
+            &request,
+            Value::Null,
+        );
+        sent.await
+    };
+    let own = "SELECT count(*) FROM properties.properties WHERE belongs_to = 'captor'";
+
+    let before = agency.events().await;
+    let late = agency.while_the_role_changes(agency.bia_id, "assistant", accept());
+    let late = late.await;
+    assert_eq!(late.0, 409, "{}", late.1);
+    assert_eq!(late.1["error"]["code"], "refused");
+    assert_eq!(agency.count(own).await, 0);
+
+    let mut conn = pool.acquire().await.unwrap();
+    set_role(&mut conn, agency.bia_id, "broker").await;
+    let mut leaving = pool.begin().await.unwrap();
+    let alone = sqlx::query(MEMBERSHIP).bind(agency.bia_id);
+    alone.execute(&mut *leaving).await.unwrap();
+    let left = "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, \
+                ended_by_member_id, left_at) VALUES ($1, $2, $1, $1, $1, now())";
+    let left = sqlx::query(left)
+        .bind(agency.bia_id)
+        .bind(agency.workspace_id);
+    left.execute(&mut *leaving).await.unwrap();
+    let (late, ()) = tokio::join!(accept(), async {
+        deal_properties::wait_for(&pool, "%pg_advisory_xact_lock_shared%", 1).await;
+        leaving.commit().await.unwrap();
+    });
+    assert_eq!(late.0, 409, "{}", late.1);
+    assert_eq!(agency.count(own).await, 0);
+    assert_eq!(agency.events().await, before);
+    let back = sqlx::query("DELETE FROM customers.departures");
+    back.execute(&pool).await.unwrap();
+
+    let mut held = pool.begin().await.unwrap();
+    let stop = sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE");
+    stop.execute(&mut *held).await.unwrap();
+    let (accepted, changed, ()) = tokio::join!(
+        accept(),
+        async {
+            deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
+            agency.stops_capturing(agency.bia_id, "assistant").await
+        },
+        async {
+            deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
+            held.commit().await.unwrap();
+        }
+    );
+    assert_eq!(accepted.0, 200, "{}", accepted.1);
+    let refused = matches!(changed, Err(UseCaseError::Refused(_)));
+    assert!(refused, "{changed:?}");
+    assert_eq!(agency.count(own).await, 1);
 }
 
 #[sqlx::test(migrations = false)]

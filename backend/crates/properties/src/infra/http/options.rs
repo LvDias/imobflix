@@ -14,7 +14,7 @@ use crate::enterprise::value_objects::{
     ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
     DocumentKind, Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind, Purpose,
     RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind, RentalGuarantee,
-    RentalKind, RentalRole, Section, Status, TaxPeriod, Works,
+    RentalKind, RentalRole, Section, SideRequestStatus, Status, TaxPeriod, Works,
 };
 
 macro_rules! option_dtos {
@@ -65,7 +65,8 @@ option_dtos! {
     impl shown PropertyAreaUnitDto = AreaUnit { SquareMeter, Hectare }
     impl shown PropertyMissingDto = Missing { Price, Area, Bedrooms, Address, Description }
     impl shown PropertySectionDto = Section { PurposeAndTitle, Prices, Features, Location, Description, PrivateNotes, Owners,
-    RegistryNumber, Captor }
+    RegistryNumber, Captor, Side }
+    impl both PropertySideRequestStatusDto = SideRequestStatus { Open, Accepted, Refused, Cancelled }
     impl both PropertyDocumentKindDto = DocumentKind { RegistryRecord, PropertyTax, FloorPlan, Other }
     impl shown PropertyAuthorizationStandingDto = Standing { Scheduled, InForce, Expiring, Expired, Ended, Replaced }
     impl shown PropertyAuthorizationFieldDto = AuthorizationField { Signers, GivenTo, Purpose, Exclusivity, Start, End, Fee }

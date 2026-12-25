@@ -636,6 +636,10 @@ BEGIN
         IF to_regclass('properties.documents') IS NOT NULL AND to_regclass('was_properties.documents') IS NOT NULL THEN
             CALL pg_temp.replace_rows('properties.documents', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
         END IF;
+        -- Who asked and who answered since the backup. The sides themselves were set above.
+        IF to_regclass('properties.side_requests') IS NOT NULL AND to_regclass('was_properties.side_requests') IS NOT NULL THEN
+            CALL pg_temp.replace_rows('properties.side_requests', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+        END IF;
         IF to_regclass('properties.owners') IS NOT NULL THEN
             CREATE TEMP TABLE backup_owners ON COMMIT DROP AS SELECT * FROM properties.owners;
             CALL pg_temp.replace_rows('properties.owners', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)
