@@ -161,7 +161,7 @@ function loopFrom(id: string, cited: Map<string, string[]>, names: Map<string, s
   return undefined;
 }
 
-const isList = (source: Source): source is List => "rows" in source;
+export const isList = (source: Source): source is List => "rows" in source;
 
 function amountOf(value: number | string, unit: Unit, name: string): Fraction {
   const isExact = typeof value === "number" ? Number.isSafeInteger(value) : unit !== "money" && /^-?\d{1,20}(\.\d{1,10})?$/.test(value);
