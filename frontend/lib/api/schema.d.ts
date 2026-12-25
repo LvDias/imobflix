@@ -3351,6 +3351,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/captors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyCaptors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/matches": {
         parameters: {
             query?: never;
@@ -8488,12 +8504,15 @@ export interface components {
         PropertyAuthorizationResponse: {
             data: components["schemas"]["PropertyAuthorizationDto"];
         };
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too */
         PropertyAuthorizationSignerDto: {
             /** Format: uuid */
-            contact_id: string;
+            contact_id?: string | null;
             is_removed: boolean;
             name: string;
+            /** Format: uuid */
+            reference?: string | null;
+            whatsapp?: string | null;
         };
         /** @description One for each purpose of the property. Without a standing there is no authorization. last_day is null when it has no end */
         PropertyAuthorizationSituationDto: {
@@ -8529,6 +8548,14 @@ export interface components {
         };
         /** @enum {string} */
         PropertyBelongsToDto: "agency" | "captor";
+        PropertyCaptorDto: {
+            /** Format: uuid */
+            member_id: string;
+            name: string;
+        };
+        PropertyCaptorListResponse: {
+            data: components["schemas"]["PropertyCaptorDto"][];
+        };
         /** @enum {string} */
         PropertyCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
         PropertyDocumentDto: {
@@ -8654,13 +8681,14 @@ export interface components {
             data: components["schemas"]["PropertySummaryDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. can_change_captor is of the owner and the admins, for a property of the agency */
+        /** @description Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the routes that write are closed to the agencies, can_edit and can_change_captor are false */
         PropertyListingDto: {
             belongs_to: components["schemas"]["PropertyBelongsToDto"];
             can_change_captor: boolean;
             can_edit: boolean;
             captor?: components["schemas"]["PropertyAuthorDto"] | null;
             is_captor: boolean;
+            sees_everything: boolean;
         };
         PropertyMatchDto: {
             code: string;
@@ -8744,12 +8772,14 @@ export interface components {
         PropertyOverviewResponse: {
             data: components["schemas"]["PropertyOverviewDto"];
         };
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else */
         PropertyOwnerDto: {
             /** Format: uuid */
-            contact_id: string;
+            contact_id?: string | null;
             is_removed: boolean;
             name: string;
+            /** Format: uuid */
+            reference?: string | null;
             /** @example +5562900000001 */
             whatsapp: string;
         };
@@ -9271,12 +9301,15 @@ export interface components {
             data: components["schemas"]["PropertyRentalNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open */
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too */
         PropertyRentalPartyDto: {
             /** Format: uuid */
-            contact_id: string;
+            contact_id?: string | null;
             is_removed: boolean;
             name: string;
+            /** Format: uuid */
+            reference?: string | null;
+            whatsapp?: string | null;
         };
         /** @description has_penalty: false without an end, or from the end on, and then the rest is null. The months are decimal text with a dot, of the current term, with a part of a month counted in days over 30 */
         PropertyRentalPenaltyDto: {
@@ -9359,6 +9392,7 @@ export interface components {
             district: string;
             /** Format: uuid */
             id: string;
+            listing?: components["schemas"]["PropertyListingDto"] | null;
             /** Format: int64 */
             monthly_total_cents?: number | null;
             /** Format: int32 */
@@ -13111,7 +13145,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. In a rental in force, the message has the code of the property only for who has customer:document */
+            /** @description It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. In a rental in force, the message has the code of the property only for who has customer:document. In an agency, without property:manage the text is the same for a rental and for an ownership */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27549,6 +27583,10 @@ export interface operations {
                  *     With purpose, only what counts for it.
                  */
                 authorization?: "in_force" | "expiring" | "missing";
+                /** @description Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either. */
+                belongs_to?: "agency" | "captors" | "mine";
+                /** @description Only in an agency: a member_id of /properties/captors. Another one finds nothing. */
+                captor?: string;
                 sort?: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
             };
             header?: never;
@@ -27714,6 +27752,53 @@ export interface operations {
             };
             /** @description Invalid page */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyCaptors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who captures at least one of the properties that the person sees, by name. Empty in an individual account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyCaptorListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

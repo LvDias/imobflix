@@ -2666,7 +2666,7 @@
             }
           },
           "409": {
-            "description": "It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. In a rental in force, the message has the code of the property only for who has customer:document",
+            "description": "It is in a deal or has a file, with the same text for both, or in an agency someone else brought it. In a rental in force, the message has the code of the property only for who has customer:document. In an agency, without property:manage the text is the same for a rental and for an ownership",
             "content": {
               "application/json": {
                 "schema": {
@@ -22008,6 +22008,30 @@
             }
           },
           {
+            "name": "belongs_to",
+            "in": "query",
+            "description": "Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "agency",
+                "captors",
+                "mine"
+              ]
+            }
+          },
+          {
+            "name": "captor",
+            "in": "query",
+            "description": "Only in an agency: a member_id of /properties/captors. Another one finds nothing.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,
@@ -22216,6 +22240,56 @@
           },
           "422": {
             "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/captors": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listPropertyCaptors",
+        "responses": {
+          "200": {
+            "description": "Who captures at least one of the properties that the person sees, by name. Empty in an individual account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyCaptorListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Properties are turned off, or the account is an agency and they are turned off for it",
             "content": {
               "application/json": {
                 "schema": {
@@ -44295,15 +44369,17 @@
       },
       "PropertyAuthorizationSignerDto": {
         "type": "object",
-        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open",
+        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too",
         "required": [
-          "contact_id",
           "name",
           "is_removed"
         ],
         "properties": {
           "contact_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "is_removed": {
@@ -44311,6 +44387,19 @@
           },
           "name": {
             "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -44446,6 +44535,36 @@
           "agency",
           "captor"
         ]
+      },
+      "PropertyCaptorDto": {
+        "type": "object",
+        "required": [
+          "member_id",
+          "name"
+        ],
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PropertyCaptorListResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyCaptorDto"
+            }
+          }
+        }
       },
       "PropertyCategoryDto": {
         "type": "string",
@@ -45002,10 +45121,11 @@
       },
       "PropertyListingDto": {
         "type": "object",
-        "description": "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. can_change_captor is of the owner and the admins, for a property of the agency",
+        "description": "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the routes that write are closed to the agencies, can_edit and can_change_captor are false",
         "required": [
           "belongs_to",
           "is_captor",
+          "sees_everything",
           "can_edit",
           "can_change_captor"
         ],
@@ -45030,6 +45150,9 @@
             ]
           },
           "is_captor": {
+            "type": "boolean"
+          },
+          "sees_everything": {
             "type": "boolean"
           }
         }
@@ -45365,16 +45488,18 @@
       },
       "PropertyOwnerDto": {
         "type": "object",
-        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open",
+        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else",
         "required": [
-          "contact_id",
           "name",
           "whatsapp",
           "is_removed"
         ],
         "properties": {
           "contact_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "is_removed": {
@@ -45382,6 +45507,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "whatsapp": {
             "type": "string",
@@ -47252,15 +47384,17 @@
       },
       "PropertyRentalPartyDto": {
         "type": "object",
-        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open",
+        "description": "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too",
         "required": [
-          "contact_id",
           "name",
           "is_removed"
         ],
         "properties": {
           "contact_id": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "is_removed": {
@@ -47268,6 +47402,19 @@
           },
           "name": {
             "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "whatsapp": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -47587,6 +47734,17 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "listing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyListingDto",
+                "description": "Left out in an individual account."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "monthly_total_cents": {
             "type": [
