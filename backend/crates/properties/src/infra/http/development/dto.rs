@@ -6,15 +6,17 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    DevelopmentEvent, DevelopmentFilter, DevelopmentSort, RemovedDevelopment, SameName,
-    StoredDevelopment,
+    DevelopmentEvent, DevelopmentFilter, DevelopmentSort, PriceListNotice, RemovedDevelopment,
+    SameName, StoredDevelopment,
 };
 use crate::application::usecases::development::DevelopmentDetails;
 use crate::application::usecases::development::changes::DevelopmentChanges;
 use crate::application::usecases::development::register::RegisterDevelopmentRequest;
 use crate::application::usecases::development::rename_developer::RenameDeveloperRequest;
 use crate::application::usecases::development::update::UpdateDevelopmentRequest;
-use crate::enterprise::entities::{AreaRange, Developer, DevelopmentData, Overview, PriceList};
+use crate::enterprise::entities::{
+    AreaRange, Developer, DevelopmentData, Overview, PriceList, PriceListState,
+};
 use crate::enterprise::value_objects::DevelopmentEventKind;
 use crate::infra::http::floor_plan::dto::FloorPlanDto;
 use crate::infra::http::options::{
@@ -73,7 +75,7 @@ impl From<RegisterDevelopmentBody> for RegisterDevelopmentRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Omit a field to keep the saved value. Null clears it, except in name, developer_name, category, state, city and district, where it is the same as omitting. A new developer_name chooses another developer for this development only: renameDeveloper corrects the name in all of them. private_notes must not have the name of a customer: anonymizing somebody does not look there"
+    description = "Omit a field to keep the saved value. Null clears it, except in name, developer_name, category, state, city and district, where it is the same as omitting. Send developer_name only when the person changed it: it chooses another developer, or a new one, for this development only, and renameDeveloper corrects the name in all of them. private_notes must not have the name of a customer: anonymizing somebody does not look there"
 )]
 pub struct UpdateDevelopmentBody {
     version: i64,
@@ -533,8 +535,6 @@ impl RemovedDevelopmentListResponse {
     }
 }
 
-// shortcut: only the contract, the slice of the price lists takes this out
-#[allow(dead_code)]
 #[derive(Serialize, ToSchema)]
 struct PriceListNoticeDto {
     development_id: Uuid,
@@ -544,12 +544,29 @@ struct PriceListNoticeDto {
     state: PriceListStateDto,
 }
 
-// shortcut: only the contract, the slice of the price lists takes this out
-#[allow(dead_code)]
 #[derive(Serialize, ToSchema)]
 pub struct PriceListNoticeListResponse {
     data: Vec<PriceListNoticeDto>,
     meta: PageMeta,
+}
+
+impl PriceListNoticeListResponse {
+    pub fn new(notices: Vec<PriceListNotice>, today: Date, meta: PageMeta) -> Self {
+        let shown = |notice: PriceListNotice| PriceListNoticeDto {
+            development_id: notice.development_id,
+            development_name: notice.development_name,
+            // Only one that started and has no newer one is noticed.
+            state: match notice.ends_on < today {
+                true => PriceListState::Expired.into(),
+                false => PriceListState::InForce.into(),
+            },
+            ends_on: notice.ends_on.to_string(),
+        };
+        Self {
+            data: notices.into_iter().map(shown).collect(),
+            meta,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

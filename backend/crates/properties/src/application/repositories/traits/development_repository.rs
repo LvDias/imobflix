@@ -42,7 +42,6 @@ pub struct FloorPlanChange {
     pub before: FloorPlan,
     pub after: FloorPlan,
     pub member_id: Uuid,
-    pub today: Date,
     pub audit: OutboxEvent,
 }
 
@@ -196,5 +195,6 @@ pub trait FloorPlanRepository: Send + Sync {
         audit: OutboxEvent,
     ) -> Result<Uuid, UseCaseError>;
 
+    /// A removed one keeps its prices: they show what was offered while it existed.
     async fn save(&self, change: FloorPlanChange) -> Result<(), UseCaseError>;
 }

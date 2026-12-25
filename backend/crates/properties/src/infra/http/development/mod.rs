@@ -48,9 +48,14 @@ use crate::application::usecases::development::restore::{
 };
 use crate::application::usecases::development::update::UpdateDevelopmentUseCase;
 use crate::application::usecases::development::{DevelopmentAttempt, DevelopmentDesk};
+use crate::application::usecases::price_list::list_notices::{
+    ListPriceListNoticesRequest, ListPriceListNoticesUseCase,
+};
 use crate::application::usecases::property::{READ, WRITE};
 use crate::context::PropertiesContext;
-use crate::infra::database::{PostgresDevelopmentRepository, PostgresFloorPlanRepository};
+use crate::infra::database::{
+    PostgresDevelopmentRepository, PostgresFloorPlanRepository, PostgresPriceListRepository,
+};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -75,6 +80,7 @@ struct DevelopmentState {
     register: Arc<RegisterDevelopmentUseCase>,
     list_places: Arc<ListDevelopmentPlacesUseCase>,
     list_removed: Arc<ListRemovedDevelopmentsUseCase>,
+    list_notices: Arc<ListPriceListNoticesUseCase>,
     get: Arc<GetDevelopmentUseCase>,
     update: Arc<UpdateDevelopmentUseCase>,
     remove: Arc<RemoveDevelopmentUseCase>,
@@ -90,6 +96,7 @@ pub fn desk(context: &PropertiesContext) -> DevelopmentDesk {
         property_desk: super::property::desk(context),
         development_repository: Arc::new(PostgresDevelopmentRepository::new(pool.clone())),
         floor_plan_repository: Arc::new(PostgresFloorPlanRepository::new(pool.clone())),
+        price_list_repository: Arc::new(PostgresPriceListRepository::new(pool.clone())),
     }
 }
 
@@ -99,6 +106,7 @@ pub fn router(desk: DevelopmentDesk) -> Router {
         register: Arc::new(RegisterDevelopmentUseCase::new(desk.clone())),
         list_places: Arc::new(ListDevelopmentPlacesUseCase::new(desk.clone())),
         list_removed: Arc::new(ListRemovedDevelopmentsUseCase::new(desk.clone())),
+        list_notices: Arc::new(ListPriceListNoticesUseCase::new(desk.clone())),
         get: Arc::new(GetDevelopmentUseCase::new(desk.clone())),
         update: Arc::new(UpdateDevelopmentUseCase::new(desk.clone())),
         remove: Arc::new(RemoveDevelopmentUseCase::new(desk.clone())),
@@ -148,7 +156,7 @@ fn answered(status: StatusCode, attempt: DevelopmentAttempt) -> Response {
     }
 }
 
-/// Until the price lists and the photos have their rules.
+/// Until the photos have their rules.
 pub fn not_yet<T>() -> Result<T, UseCaseError> {
     Err(UseCaseError::NotFound("development"))
 }
@@ -270,12 +278,15 @@ async fn list_removed_developments(
     )
 )]
 async fn list_price_list_notices(
+    State(state): State<DevelopmentState>,
     actor: Actor,
     query: Result<Query<PropertyPageQuery>, QueryRejection>,
 ) -> Result<Json<PriceListNoticeListResponse>, UseCaseError> {
     actor.require(READ)?;
-    page(query)?;
-    not_yet()
+    let request = ListPriceListNoticesRequest { page: page(query)? };
+    let found = state.list_notices.handle(&actor, request).await?;
+    let response = PriceListNoticeListResponse::new(found.data, found.today, found.meta);
+    Ok(Json(response))
 }
 
 #[utoipa::path(

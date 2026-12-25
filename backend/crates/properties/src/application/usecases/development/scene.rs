@@ -74,6 +74,7 @@ impl Scene {
             property_desk: self.people.desk(),
             development_repository: self.developments.clone(),
             floor_plan_repository: self.developments.clone(),
+            price_list_repository: self.developments.clone(),
         }
     }
 

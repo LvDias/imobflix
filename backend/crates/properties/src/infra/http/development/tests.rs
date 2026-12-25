@@ -310,3 +310,82 @@ async fn who_only_reads_gets_no_notes_and_writes_nothing(pool: PgPool) {
         .await;
     assert_eq!(places["data"][0]["city"], "Goiânia");
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_price_list_is_saved_corrected_and_removed(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let ana = api.person(Uuid::now_v7(), "Ana Inventada", &[READ, WRITE, MANAGE]);
+    let development = api.ok(&ana, "POST", "/developments", six_fields()).await;
+    let uri = format!("/developments/{}", id_of(&development));
+    let body = json!({ "action_id": Uuid::now_v7(), "floor_plan": plan("2 quartos") });
+    let plans = format!("{uri}/floor-plans");
+    let added = api.ok(&ana, "POST", &plans, body).await;
+    let plan_id = id_of(&added);
+    let lists = format!("{uri}/price-lists");
+    let price = |cents: i64, down: i64| {
+        json!([{ "floor_plan_id": plan_id, "price_cents": cents, "down_payment_cents": down,
+            "installment_cents": null }])
+    };
+    let body = |version: i64, starts_on: &str, prices: Value| {
+        json!({ "action_id": Uuid::now_v7(), "catalog_version": version,
+            "starts_on": starts_on, "ends_on": null, "prices": prices })
+    };
+    for (starts_on, prices, field) in [
+        ("2026-02-30", price(100, 1), "starts_on"),
+        (
+            "2026-01-01",
+            price(100, 101),
+            "prices[0].down_payment_cents",
+        ),
+        ("2026-01-01", json!([]), "prices"),
+    ] {
+        let wrong = body(2, starts_on, prices);
+        let (status, answer) = api.send(&ana, "POST", &lists, &wrong).await;
+        assert_eq!((status, &answer["error"]["field"]), (422, &json!(field)));
+    }
+    let sent = body(2, "2026-01-01", price(59_600_000, 100));
+    let saved = api.ok(&ana, "POST", &lists, sent.clone()).await;
+    assert_eq!(api.ok(&ana, "POST", &lists, sent).await, saved);
+    let data = &saved["data"];
+    assert_eq!(data["state"], "in_force");
+    assert_eq!(data["catalog_version"], 3);
+    assert_eq!(data["saved_by"]["name"], "Ana Inventada");
+    assert_eq!(data["prices"][0]["floor_plan_name"], "2 quartos");
+    assert_eq!(data["prices"][0]["is_floor_plan_removed"], false);
+    let shown = api.ok(&ana, "GET", &uri, Value::Null).await;
+    assert_eq!(shown["data"]["lowest_price_cents"], 59_600_000);
+    assert_eq!(shown["data"]["price_list"]["starts_on"], "2026-01-01");
+    let plan_price = &shown["data"]["floor_plans"][0]["price"];
+    assert_eq!(plan_price["down_payment_cents"], 100);
+
+    let one = format!("{lists}/{}", id_of(&saved));
+    let mut right = body(3, "2026-01-02", price(60_000_000, 100));
+    right["ends_on"] = json!("2026-01-31");
+    let right = api.ok(&ana, "PUT", &one, right).await;
+    assert_eq!(right["data"]["state"], "expired");
+    let changes = format!("{one}/changes");
+    let changes = api.ok(&ana, "GET", &changes, Value::Null).await;
+    let days = json!({ "starts_on": "2026-01-02", "ends_on": "2026-01-31" });
+    assert_eq!(changes["data"][0]["to_days"], days);
+    assert_eq!(changes["data"][0]["from"], Value::Null);
+    assert_eq!(changes["data"][1]["from"]["price_cents"], 59_600_000);
+    assert_eq!(changes["data"][1]["to"]["price_cents"], 60_000_000);
+    let notices = "/developments/price-list-notices";
+    let notices = api.ok(&ana, "GET", notices, Value::Null).await;
+    assert_eq!(notices["data"][0]["state"], "expired");
+    assert_eq!(notices["data"][0]["ends_on"], "2026-01-31");
+
+    let waiting = api.ok(&ana, "POST", &lists, body(4, "2999-01-01", price(1, 0)));
+    let waiting = waiting.await;
+    let listed = api.ok(&ana, "GET", &lists, Value::Null).await;
+    assert_eq!(listed["data"][0]["state"], "waiting");
+    assert_eq!(listed["meta"]["total"], 2);
+    let removal = format!("{lists}/{}?catalog_version=5", id_of(&waiting));
+    api.ok(&ana, "DELETE", &removal, Value::Null).await;
+    let refused = format!("{one}?catalog_version=6");
+    let (status, refused) = api.send(&ana, "DELETE", &refused, &Value::Null).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("refused"))
+    );
+}
