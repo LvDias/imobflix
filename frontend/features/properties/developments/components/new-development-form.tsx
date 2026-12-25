@@ -5,7 +5,7 @@ import { useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { AddressFields } from "@/components/shared/address-fields";
-import { maybeDone } from "@/components/shared/failure-text";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -71,7 +71,11 @@ export function NewDevelopmentForm({
         {failure && (
           <SaveFailure
             error={failure}
-            unconfirmed={maybeDone(failure, "o empreendimento foi cadastrado", "em Empreendimentos antes de salvar de novo")}
+            unconfirmed={maybeDone(
+              failure,
+              "o empreendimento foi cadastrado",
+              sendAgain(saveLabel ?? "Salvar", "ele não será cadastrado duas vezes"),
+            )}
           />
         )}
         <FormField label="Nome do empreendimento" error={errors.name?.message}>

@@ -133,7 +133,7 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
 - In the record, "Aceita financiamento" and "Aceita permuta" are in "Preços", and the name of the condominium is in "Localização": the sections of the contract, which the history also uses.
 - "Mobiliado", "Aceita…", "Banheiro privativo": `NativeSelect` with "Não informado", "Sim", "Não". A checkbox would turn "I do not know" into "no".
 
-**Lost answer** (none, or an error of the server): "Não deu para confirmar se o imóvel foi cadastrado. Confira em Imóveis antes de salvar de novo." †, and without any answer "… Verifique sua conexão e confira em Imóveis antes de salvar de novo." †. The list is read again. Saving again with nothing changed registers nothing twice.
+**Lost answer** (none, or an error of the server): "Não deu para confirmar se o imóvel foi cadastrado. Toque de novo em {botão}, sem mudar nada: ele não será cadastrado duas vezes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. The list is read again. Saving again with nothing changed registers nothing twice.
 
 ## 3. Record (`/imoveis/{id}`)
 
@@ -393,7 +393,7 @@ After "Negócios", only for who has `property:read` and only when the person own
 
 **In an agency (P3),** for who has no `property:manage`, the section is always there, also empty, and starts with "Aqui aparecem só os imóveis cujo proprietário você pode ver." † It is said by who reads, never because there is another one. With no property: "Nenhum imóvel para mostrar." †
 
-**"Locações"** †, right after "Imóveis", with Imóveis on, `property:read` and `customer:document`; without any of them nothing is asked for. Only when the customer is in at least one rental, the last to start first: title of the property (link that opens the property on that rental), code, state, what the customer is in it ("Inquilino", "Locador e Fiador") and the days: "De 01/02/2026, sem prazo", "De 01/02/2026, até 30/11/2026" or "De 01/02/2026, encerrada em 30/06/2026" †. A removed property has no link: "{título} (imóvel removido)" †. "Ver todos ({N})", the failure and the agency are as in "Imóveis": "Não foi possível carregar as locações deste cliente.", "Aqui aparecem só as locações dos imóveis que você pode ver." †, "Nenhuma locação para mostrar." † It is how who receives a payment with the name of the tenant finds which property it is of.
+**"Locações"** †, right after "Imóveis", with Imóveis on, `property:read` and `customer:document`; without any of them nothing is asked for, and losing one with the record open takes the block away at once, with what was read. Only when the customer is in at least one rental, the last to start first: title of the property (link that opens the property on that rental), code, state, what the customer is in it ("Inquilino", "Locador e Fiador") and the days: "De 01/02/2026, sem prazo", "De 01/02/2026, até 30/11/2026" or "De 01/02/2026, encerrada em 30/06/2026" †. A removed property has no link: "{título} (imóvel removido)" †. "Ver todos ({N})", the failure and the agency are as in "Imóveis": "Não foi possível carregar as locações deste cliente.", "Aqui aparecem só as locações dos imóveis que você pode ver." †, "Nenhuma locação para mostrar." † It is how who receives a payment with the name of the tenant finds which property it is of.
 
 ## 7. Privacy
 

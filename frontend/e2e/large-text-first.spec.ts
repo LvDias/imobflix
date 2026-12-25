@@ -542,8 +542,8 @@ for (const [path, button, last] of sheets) {
 }
 
 for (const [path, name, route, doubt] of [
-  ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e confira em Clientes"],
-  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão e confira em Negócios"],
+  ["/clientes", "Novo cliente", "contacts", "o cliente foi cadastrado. Verifique sua conexão e toque de novo em Salvar: se ele já estiver em Clientes, você verá o cadastro antes."],
+  ["/negocios", "Novo negócio", "deals", "o negócio foi criado. Verifique sua conexão, feche e procure em Negócios. Se não estiver lá, crie de novo."],
 ]) {
   test(`large text loses nothing when nobody knows whether ${name} was saved`, async ({ page }) => {
     await open(page, path);
@@ -559,9 +559,19 @@ for (const [path, name, route, doubt] of [
     const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
     await save.click();
     const notice = sheet.getByRole("alert");
-    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt} antes de repetir.`);
+    await expect(notice).toHaveText(`Não deu para confirmar se ${doubt}`);
     await expect(sheet.locator("[data-slot=save-failure]")).toBeFocused();
     await expect(notice).toBeInViewport({ ratio: 0.99 });
+    await expectNothingLost(page, save);
+    await expectAccessible(page, 320);
+    if (route !== "deals") return;
+
+    // The person may have been registered with the deal, and using the record that is found would create a second deal.
+    const found = { id: id(33), name: longName, whatsapp: "+5562999990000", reasons: ["whatsapp"] };
+    await page.route("**/api/contacts/matches", (request) => request.fulfill({ json: { data: [found] } }));
+    await save.click();
+    await expect(sheet.getByRole("heading", { name: "Esta pessoa já está cadastrada?" })).toBeFocused();
+    await expect(sheet.getByText("O negócio também pode já ter sido criado. Confira em Negócios antes de continuar.")).toBeInViewport();
     await expectNothingLost(page, save);
     await expectAccessible(page, 320);
   });

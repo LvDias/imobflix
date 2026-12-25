@@ -72,8 +72,8 @@ export function DealForm<Input extends FieldValues, Output>({
 }: DealFormProps & {
   form: UseFormReturn<Input, unknown, Output>;
   save: (values: Output) => Promise<unknown>;
-  // What to say when the answer of `save` was lost.
-  unconfirmed?: (error: Error) => string | undefined;
+  // What to say when the answer of `save` was lost, in the form or, after the person left it, in a notice.
+  unconfirmed?: (error: Error, hasLeft: boolean) => string | undefined;
   fieldNames?: () => Record<string, string>;
   before?: (values: Output) => Promise<boolean>;
   formRef?: React.Ref<HTMLFormElement>;
@@ -101,7 +101,7 @@ export function DealForm<Input extends FieldValues, Output>({
       }
       if (error instanceof ApiError && error.status === 404) void reload().catch(() => {});
       if (!(error instanceof Error)) return;
-      if (!saidLate(error, unconfirmed?.(error)) && !showFieldFailure(form, error, fieldNames?.())) setFailure(error);
+      if (!saidLate(error, unconfirmed?.(error, true)) && !showFieldFailure(form, error, fieldNames?.())) setFailure(error);
       return;
     }
     toast.success(done);
@@ -119,7 +119,7 @@ export function DealForm<Input extends FieldValues, Output>({
           if (!isSubmitting) void submit();
         }}
       >
-        {failure && <SaveFailure error={failure} unconfirmed={unconfirmed?.(failure)} onReload={onReload} />}
+        {failure && <SaveFailure error={failure} unconfirmed={unconfirmed?.(failure, false)} onReload={onReload} />}
         {children}
         <FormSheetFooter dirty={isDirty} pending={isSubmitting} pendingLabel={pendingLabel}>
           {saveLabel}

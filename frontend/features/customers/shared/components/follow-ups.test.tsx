@@ -551,12 +551,18 @@ describe("follow-ups", () => {
   });
 
   it("says with the form in sight that a new one may have been saved", async () => {
-    renderSignedIn(<Example change={{ create: () => Promise.reject(refusal(503)) }} fixed={{ contact: bia }} />);
+    const create = vi.fn<FollowUpSource["create"]>(() => Promise.reject(refusal(503)));
+    renderSignedIn(<Example change={{ create }} fixed={{ contact: bia }} />);
     const sheet = await fillNew();
     await press("Salvar");
     expect(await within(sheet).findByRole("alert")).toHaveTextContent(
-      /^Não deu para confirmar se foi salvo\. Confira antes de registrar de novo\.$/,
+      /^Não deu para confirmar se foi salvo\. Toque de novo em Salvar, sem mudar nada: não vai repetir\.$/,
     );
+    await press("Salvar");
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    const [[, first], [, second]] = create.mock.calls;
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
   });
 
   it("gives the reason when a discarded new one was refused", async () => {

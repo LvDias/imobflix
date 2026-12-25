@@ -636,9 +636,8 @@ describe("registering", () => {
     await fillRequired(dialog);
     const before = main().length;
     await save(dialog);
-    const check = "Confira em Imóveis antes de salvar de novo.";
     expect((await within(dialog).findByRole("alert")).textContent).toBe(
-      `Não deu para confirmar se o imóvel foi cadastrado. ${check}`,
+      "Não deu para confirmar se o imóvel foi cadastrado. Toque de novo em Salvar, sem mudar nada: ele não será cadastrado duas vezes.",
     );
     await waitFor(() => expect(main().length).toBeGreaterThan(before));
     await save(dialog);
@@ -646,7 +645,7 @@ describe("registering", () => {
     expect(within(dialog).queryByText(/Não deu para confirmar/)).not.toBeInTheDocument();
     expect(sent[0].action_id).toBe(sent[1].action_id);
     // For the page that takes the sheet away: the refusal says nothing of the first try.
-    const said = `O envio de “Cadastrar imóvel” pode ter sido salvo. ${check}`;
+    const said = `O envio de “Cadastrar imóvel” pode ter sido salvo. Confira em Imóveis antes de salvar de novo.`;
     expect(dialog.querySelector("[data-unconfirmed]")).toHaveAttribute("data-unconfirmed", said);
   });
 

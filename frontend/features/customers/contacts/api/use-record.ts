@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
@@ -39,9 +40,18 @@ export function useContactDeals(contactId: string) {
   });
 }
 
+// A reading that is turned off keeps what it already has, and the page that is open is not one of those left behind.
+// Called after the reading: before it is turned off, resetting would ask again.
+function useForgetWithout(isAllowed: boolean, area: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!isAllowed) void queryClient.resetQueries({ queryKey: ["customers", area] });
+  }, [area, isAllowed, queryClient]);
+}
+
 export function useContactProperties(contactId: string) {
   const { canRead } = usePropertyAccess();
-  return useInfiniteQuery({
+  const query = useInfiniteQuery({
     queryKey: ["customers", "contact-properties", contactId],
     enabled: canRead,
     queryFn: async ({ pageParam, signal }) => {
@@ -55,15 +65,17 @@ export function useContactProperties(contactId: string) {
     ...pages,
     select: joinPages,
   });
+  useForgetWithout(canRead, "contact-properties");
+  return query;
 }
 
 // Where the customer is a landlord, a tenant or a guarantor.
 export function useContactRentals(contactId: string) {
   const { canRead } = usePropertyAccess();
-  const canSeeDocuments = useCanSeeDocuments();
-  return useInfiniteQuery({
+  const isAllowed = useCanSeeDocuments() && canRead;
+  const query = useInfiniteQuery({
     queryKey: ["customers", "contact-rentals", contactId],
-    enabled: canRead && canSeeDocuments,
+    enabled: isAllowed,
     queryFn: async ({ pageParam, signal }) => {
       const { data, error, response } = await api.GET("/api/properties/rentals-of/{contact_id}", {
         params: { path: { contact_id: contactId }, query: { page: pageParam } },
@@ -75,6 +87,8 @@ export function useContactRentals(contactId: string) {
     ...pages,
     select: joinPages,
   });
+  useForgetWithout(isAllowed, "contact-rentals");
+  return query;
 }
 
 export function useRoleInDeal(dealId: string, contactId: string) {
