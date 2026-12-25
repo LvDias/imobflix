@@ -5,42 +5,76 @@ import { Delayed } from "@/components/shared/delayed";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Result } from "@/lib/formula/panel";
 import type { Numbers } from "../api/use-dashboard";
-import type { NumbersCard, PanelCard } from "../ready-panel";
-import { failed, monthBefore, noAccess, partial, periodText, spoken } from "../texts";
+import { entryOf, type Card } from "../catalog";
+import { failed, inPeriod, monthBefore, nameOf, noAccess, partial, periodText, spoken } from "../texts";
 import { Amount } from "./amount";
 import { MonthChart } from "./month-chart";
 import { Donut, PartBars } from "./parts";
 
+export const panelGrid = "grid gap-4 md:grid-cols-2 xl:grid-cols-4";
+const spans: Record<number, string> = {
+  2: "md:col-span-2",
+  3: "md:col-span-2 xl:col-span-3",
+  4: "md:col-span-2 xl:col-span-4",
+};
+
 export function PanelCardBox({
   card,
+  books,
   numbers,
   result,
   isReading,
+  tools,
+  lifted = false,
+  target = false,
+  children,
 }: {
-  card: PanelCard;
+  card: Card;
+  // More than one: the card says of which it is.
+  books: { id: string; name: string }[];
   numbers?: Numbers;
   result?: Result;
   isReading: boolean;
+  // While the person edits. The card then takes the focus of what was done to it.
+  tools?: React.ReactNode;
+  lifted?: boolean;
+  target?: boolean;
+  // In place of the numbers.
+  children?: React.ReactNode;
 }) {
   const id = useId();
+  const book = books.length > 1 && books.find((each) => each.id === card.filter?.book_id)?.name;
+  const period = numbers?.state === "ok" && periodText(numbers, card);
   return (
     <section
       aria-labelledby={id}
-      className={cn("flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground", card.width === 2 && "md:col-span-2")}
+      {...(tools && { "data-card": card.id, tabIndex: -1 })}
+      className={cn(
+        "flex min-w-0 scroll-mt-40 flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground",
+        spans[card.width],
+        lifted && "opacity-50",
+        target && "outline-2 outline-offset-2 outline-ring",
+      )}
     >
+      {tools}
       <div>
         <h2 id={id} className="text-sm font-semibold wrap-anywhere">
-          {card.title}
+          {nameOf(card)}
         </h2>
-        {numbers?.state === "ok" && <p className="text-xs text-muted-foreground first-letter:uppercase">{periodText(numbers)}</p>}
+        {(period || book) && (
+          <p className="text-xs wrap-anywhere text-muted-foreground first-letter:uppercase">{[period, book].filter(Boolean).join(" · ")}</p>
+        )}
       </div>
-      {"formula" in card ? (
-        result && <FormulaResult result={result} />
-      ) : isReading ? (
-        <Waiting className={card.chart === "number" ? "h-9 w-32" : "h-[220px] w-full"} />
-      ) : (
-        <CardNumbers card={card} numbers={numbers} />
-      )}
+      {children ||
+        (card.kind === "unknown" ? (
+          <Unread icon={CircleAlert}>{tools ? "Esta versão não conhece este cartão. Tire-o para salvar o painel." : "Esta versão não mostra este cartão."}</Unread>
+        ) : card.kind === "formula" ? (
+          result && <FormulaResult result={result} />
+        ) : isReading ? (
+          <Waiting className={card.chart === "number" ? "h-9 w-32" : "h-[220px] w-full"} />
+        ) : (
+          <CardNumbers card={card} numbers={numbers} />
+        ))}
     </section>
   );
 }
@@ -62,12 +96,20 @@ function Unread({ icon: Icon, children }: { icon: typeof Lock; children: React.R
 
 const bigNumber = "text-2xl font-semibold tabular-nums";
 
-function CardNumbers({ card, numbers }: { card: NumbersCard; numbers?: Numbers }) {
+function CardNumbers({ card, numbers }: { card: Card; numbers?: Numbers }) {
   if (numbers?.state === "no_access") return <Unread icon={Lock}>{noAccess}</Unread>;
   const main = numbers?.columns[0];
   if (numbers?.state !== "ok" || !main || !numbers.unit) return <Unread icon={CircleAlert}>{failed}</Unread>;
   const { unit, rows, columns, from } = numbers;
-  const note = !numbers.covers_everything && <p className="text-xs text-muted-foreground">{partial}</p>;
+  const { colors, empty } = entryOf(card) ?? { colors: ["var(--chart-1)", "var(--chart-2)"], empty: "Nada para mostrar" };
+  const note = (
+    <>
+      {Boolean(numbers.undated) && (
+        <p className="text-xs text-muted-foreground">Fora desta conta: {numbers.undated} sem o dia da perda.</p>
+      )}
+      {!numbers.covers_everything && <p className="text-xs text-muted-foreground">{partial}</p>}
+    </>
+  );
 
   if (card.chart === "number") {
     return (
@@ -86,11 +128,10 @@ function CardNumbers({ card, numbers }: { card: NumbersCard; numbers?: Numbers }
   }
   const isEmpty = !rows?.some(({ values }) => values.some(Boolean));
   if (!rows || isEmpty) {
-    const period = periodText(numbers);
     return (
       <>
         <p className="text-sm text-muted-foreground">
-          {card.empty} {from ? `em ${period}` : period}.
+          {empty} {inPeriod(numbers, card)}.
         </p>
         {note}
       </>
@@ -100,17 +141,18 @@ function CardNumbers({ card, numbers }: { card: NumbersCard; numbers?: Numbers }
     <>
       {card.chart === "donut" ? (
         <Donut rows={rows} unit={unit} total={main.total ?? 0} />
-      ) : card.asked.group_by === "month" ? (
+      ) : card.group_by === "month" ? (
         <MonthChart
-          title={card.title}
+          title={nameOf(card)}
+          tall={card.height > 2}
           rows={rows}
           columns={columns}
-          colors={card.colors}
+          colors={colors}
           unit={unit}
-          fact={`${card.title} em ${periodText(numbers)}. ${highest({ rows, columns, unit })}`}
+          fact={`${nameOf(card)}, ${periodText(numbers, card)}. ${highest({ rows, columns, unit })}`}
         />
       ) : (
-        <PartBars rows={rows} unit={unit} color={card.colors[0]} />
+        <PartBars rows={rows} unit={unit} color={colors[0]} />
       )}
       {note}
     </>

@@ -9,10 +9,11 @@ export type Asked = Reading["requestBody"]["content"]["application/json"]["cards
 export type Numbers = Reading["responses"]["200"]["content"]["application/json"]["data"][number];
 
 const dashboardsKey = ["dashboards"] as const;
+const numbersKey = [...dashboardsKey, "numbers"];
 export const isOfDashboards = ([feature]: QueryKey) => feature === dashboardsKey[0];
 export const dropDashboardsLeftBehind = (queryClient: QueryClient) => dropLeftBehind(queryClient, dashboardsKey);
 // The numbers on the screen go at once, and not when the next answer comes: the role that read them may see less now.
-export const readDashboardsAgain = (queryClient: QueryClient) => void queryClient.resetQueries({ queryKey: dashboardsKey });
+export const readDashboardsAgain = (queryClient: QueryClient) => void queryClient.resetQueries({ queryKey: numbersKey });
 
 // The key and the answer of the list of Financeiro, so that both read it once and lose it together.
 export function useBooks(enabled: boolean) {
@@ -22,7 +23,7 @@ export function useBooks(enabled: boolean) {
 // Read when the page opens and when the person asks. Nothing outlives the page: what was allowed then may not be now.
 export function useNumbers(cards: Asked[]) {
   return useQuery({
-    queryKey: [...dashboardsKey, "numbers", cards],
+    queryKey: [...numbersKey, cards],
     queryFn: ({ signal }) => answer(api.POST("/api/dashboard-numbers", { body: { cards }, signal })),
     enabled: cards.length > 0,
     gcTime: 0,

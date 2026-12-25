@@ -1,0 +1,141 @@
+import type { components } from "@/lib/api/schema";
+import type { Asked } from "./api/use-dashboard";
+
+type Schemas = components["schemas"];
+export type Card = Schemas["DashboardCardDto"];
+export type Chart = Schemas["DashboardChartDto"];
+type Source = Schemas["DashboardSourceDto"];
+type Measure = Schemas["DashboardMeasureDto"];
+type Grouping = Schemas["DashboardGroupingDto"];
+
+export type Area = "Financeiro" | "Negócios" | "Clientes" | "Imóveis" | "Aluguéis do mês";
+
+/** What a card may show. `empty` comes before the period, in a sentence. */
+export type Entry = {
+  area: Area;
+  title: string;
+  about: string;
+  source: Source;
+  measures: Measure[];
+  /** "series" is one number that may also be drawn by month. */
+  shows: "number" | "series" | Grouping;
+  chart: Chart;
+  colors: string[];
+  empty: string;
+};
+
+const [first, second, third, fourth] = [1, 2, 3, 4].map((place) => `var(--chart-${place})`);
+const finance = { area: "Financeiro", source: "finance_results" } as const;
+const lost = { area: "Negócios", source: "lost_deals", measures: ["count"], chart: "bar", colors: [second], empty: "Nenhum negócio perdido" } satisfies Partial<Entry>;
+const rental = { area: "Aluguéis do mês", source: "rental_month", shows: "number", chart: "number", colors: [], empty: "" } satisfies Partial<Entry>;
+
+/** Income and expense keep the colours that they have in Financeiro. */
+export const catalog: Entry[] = [
+  { ...finance, title: "Receitas", about: "O que entrou.", measures: ["income"], shows: "series", chart: "number", colors: [first], empty: "Nada recebido" },
+  { ...finance, title: "Gastos", about: "O que saiu.", measures: ["expense"], shows: "series", chart: "number", colors: [second], empty: "Nenhum gasto efetivado" },
+  { ...finance, title: "Resultado", about: "Receitas menos gastos.", measures: ["result"], shows: "series", chart: "number", colors: [fourth], empty: "Nada efetivado" },
+  { ...finance, title: "Receitas e gastos por mês", about: "Lado a lado, mês a mês.", measures: ["income", "expense"], shows: "month", chart: "bar", colors: [first, second], empty: "Nada efetivado" },
+  { ...finance, title: "Gastos por categoria", about: "Para onde vai o dinheiro.", measures: ["expense"], shows: "category", chart: "donut", colors: [second], empty: "Nenhum gasto efetivado" },
+  { ...finance, title: "Receitas por categoria", about: "De onde vem o dinheiro.", measures: ["income"], shows: "category", chart: "bar", colors: [first], empty: "Nada recebido" },
+  { area: "Negócios", title: "Negócios abertos por etapa", about: "O funil de agora.", source: "open_deals", measures: ["count"], shows: "stage", chart: "bar", colors: [third], empty: "Nenhum negócio aberto" },
+  { area: "Negócios", title: "Negócios fechados", about: "Quantos fecharam.", source: "closed_deals", measures: ["count"], shows: "series", chart: "number", colors: [third], empty: "Nenhum negócio fechado" },
+  { ...lost, title: "Perdidos por motivo", about: "Por que os negócios não fecharam.", shows: "reason" },
+  { ...lost, title: "Perdidos por mês", about: "Quando os negócios se perderam.", shows: "month" },
+  { area: "Clientes", title: "Clientes por origem", about: "De onde eles vêm. Cada cliente conta uma vez, pela origem do cadastro.", source: "customers", measures: ["count"], shows: "origin", chart: "donut", colors: [fourth], empty: "Nenhum cliente cadastrado" },
+  { area: "Clientes", title: "Clientes novos", about: "Quantos foram cadastrados.", source: "customers", measures: ["count"], shows: "series", chart: "number", colors: [fourth], empty: "Nenhum cliente cadastrado" },
+  { area: "Imóveis", title: "Imóveis por situação", about: "A carteira de agora.", source: "properties", measures: ["count"], shows: "status", chart: "bar", colors: [third], empty: "Nenhum imóvel cadastrado" },
+  { ...rental, title: "Aluguéis a receber", about: "O que os inquilinos ainda vão pagar.", measures: ["to_receive"] },
+  { ...rental, title: "Aluguéis em atraso", about: "O que já venceu e não foi pago.", measures: ["late"] },
+  { ...rental, title: "A repassar", about: "O que falta passar aos proprietários.", measures: ["to_transfer"] },
+  { ...rental, title: "Taxa de administração", about: "A sua parte dos aluguéis.", measures: ["fee"] },
+];
+
+export function entryOf({ source, measures, group_by }: Card) {
+  return catalog.find(
+    (entry) =>
+      entry.source === source &&
+      entry.measures.join() === measures?.join() &&
+      (entry.shows === "series" ? !group_by || group_by === "month" : (group_by ?? "number") === entry.shows),
+  );
+}
+
+export function chartsOf(entry: Entry): Chart[] {
+  if (entry.shows === "number") return ["number"];
+  if (entry.shows === "series") return ["number", "bar"];
+  return entry.shows === "month" ? ["bar"] : ["bar", "donut"];
+}
+
+export const periodNames: Record<string, string> = {
+  this_month: "Este mês",
+  last_month: "Mês passado",
+  this_year: "Este ano",
+  last_12_months: "Últimos 12 meses",
+  "": "Desde o início",
+};
+
+/** The first one is the period of a new card. The empty one is no period at all. */
+export function periodsOf({ source, group_by }: Pick<Card, "source" | "group_by">) {
+  if (source === "open_deals" || source === "properties") return [];
+  if (source === "rental_month") return ["this_month", "last_month"];
+  if (group_by === "month") return ["this_year", "last_12_months"];
+  const all = ["this_month", "last_month", "this_year", "last_12_months"];
+  return source === "lost_deals" || source === "customers" ? ["", ...all] : all;
+}
+
+/** The same card drawn in another way. A number becomes the months of a year, and back. */
+export function withChart(card: Card, entry: Entry, chart: Chart): Card {
+  if (entry.shows !== "series") return { ...card, chart };
+  const group_by = chart === "number" ? undefined : ("month" as const);
+  const periods = periodsOf({ source: card.source, group_by });
+  const period = periods.includes(card.period ?? "") ? card.period : periods[0] || undefined;
+  // Twelve months do not fit in a quarter of the page.
+  return { ...card, chart, group_by, period, width: group_by ? Math.max(card.width, 2) : card.width };
+}
+
+export function cardOf(entry: Entry, id: string, bookId?: string): Card {
+  const group_by = entry.shows === "number" || entry.shows === "series" ? undefined : entry.shows;
+  return {
+    id,
+    kind: "numbers",
+    title: entry.title,
+    width: group_by ? 2 : 1,
+    height: group_by ? 2 : 1,
+    chart: entry.chart,
+    source: entry.source,
+    measures: entry.measures,
+    group_by,
+    period: periodsOf({ source: entry.source, group_by })[0] || undefined,
+    filter: entry.area === "Financeiro" ? { book_id: bookId } : undefined,
+  };
+}
+
+/** Short: a formula cites a card by its code, and the server has a ceiling for the text. */
+export function freeId(cards: Card[]) {
+  let number = cards.length + 1;
+  while (cards.some(({ id }) => id === `c${number}`)) number++;
+  return `c${number}`;
+}
+
+/** The card itself and the formulas that calculate with it, directly or through another formula. */
+export function leavingWith(cards: Card[], id: string) {
+  const leaving = new Set([id]);
+  for (let before = 0; before !== leaving.size; ) {
+    before = leaving.size;
+    for (const card of cards) if ([...leaving].some((cited) => card.text?.includes(`{${cited}}`))) leaving.add(card.id);
+  }
+  return cards.filter((card) => leaving.has(card.id));
+}
+
+export function askedOf({ id, source, measures = [], group_by, period, filter }: Card): Asked[] {
+  if (!source) return [];
+  return [{ id, source, measures, group_by: group_by ?? undefined, period: period ?? undefined, filter: filter ?? undefined }];
+}
+
+/** Two arrangements that are the same give the same text, whoever wrote the empty fields. */
+export const written = (cards: Card[]) =>
+  JSON.stringify(
+    cards.map(({ id, kind, title, width, height, chart, source, measures, group_by, period, filter, text, format }) => [
+      id, kind, title || null, width, height, chart, source, measures ?? [], group_by, period,
+      filter?.book_id, filter?.category_id, filter?.stage_id, filter?.with_pending || null, text, format,
+    ]),
+  );

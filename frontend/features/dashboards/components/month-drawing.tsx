@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip } from "@/components/ui/chart";
 import type { Numbers } from "../api/use-dashboard";
@@ -12,15 +13,16 @@ export type MonthProps = {
   colors: string[];
   unit: Unit;
   fact: string;
+  tall: boolean;
 };
 
 // Only through import(): it brings the library of charts.
-export function MonthDrawing({ rows, columns, colors, unit, fact, wide }: MonthProps & { wide: boolean }) {
+export function MonthDrawing({ rows, columns, colors, unit, fact, tall, wide }: MonthProps & { wide: boolean }) {
   const config = Object.fromEntries(columns.map(({ label }, index) => [`value${index}`, { label, color: colors[index] }]));
   const data = rows.map(({ key, values }) => ({ key, ...Object.fromEntries(values.map((value, index) => [`value${index}`, value])) }));
   const rowOf = (key: unknown) => rows.find((row) => row.key === key);
   return (
-    <ChartContainer config={config} className="aspect-auto h-[220px] w-full">
+    <ChartContainer config={config} className={cn("aspect-auto w-full", tall ? "h-[360px]" : "h-[220px]")}>
       <BarChart
         accessibilityLayer
         role="img"

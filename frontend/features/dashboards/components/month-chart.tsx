@@ -21,7 +21,7 @@ export function MonthChart({ title, ...props }: MonthProps & { title: string }) 
       {asTable ? (
         <MonthTable title={title} {...props} />
       ) : (
-        <div className="min-h-[220px]">
+        <div className={props.tall ? "min-h-[360px]" : "min-h-[220px]"}>
           {Drawing ? (
             <Drawing {...props} wide={wide} />
           ) : failed ? (

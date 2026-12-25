@@ -1,5 +1,6 @@
 import { formatMoney } from "@/components/shared/money";
 import type { Numbers } from "./api/use-dashboard";
+import { entryOf, type Card } from "./catalog";
 
 export type Unit = NonNullable<Numbers["unit"]>;
 
@@ -10,12 +11,23 @@ export const partial = "Não cobre todos os livros.";
 const monthName = (day: string) =>
   new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(`${day.slice(0, 7)}-01`));
 
-/** "dezembro de 2026" for one month, "2026" for the year, "agora" for what has no period. */
-export function periodText({ from, to }: Pick<Numbers, "from" | "to">) {
-  if (!from || !to) return "agora";
+export const nameOf = (card: Card) =>
+  card.title || (card.kind === "formula" ? "Fórmula" : (entryOf(card)?.title ?? "Cartão de uma versão mais nova"));
+
+type Period = Pick<Numbers, "from" | "to">;
+const spans = ({ from, to }: Period) => Boolean(from && to && from.slice(0, 4) !== to.slice(0, 4));
+
+/** "dezembro de 2026" for one month, "2026" for the year, "agora" for what is always of now. */
+export function periodText({ from, to }: Period, { source }: Pick<Card, "source">) {
+  if (!from || !to) return source === "lost_deals" || source === "customers" ? "desde o início" : "agora";
   const year = from.slice(0, 4);
+  if (spans({ from, to })) return `${monthName(from)} de ${year} a ${monthName(to)} de ${to.slice(0, 4)}`;
   return from.slice(0, 7) === to.slice(0, 7) ? `${monthName(from)} de ${year}` : year;
 }
+
+/** The same, after "Nenhum gasto efetivado". */
+export const inPeriod = (period: Period, card: Pick<Card, "source">) =>
+  `${period.from ? (spans(period) ? "de " : "em ") : ""}${periodText(period, card)}`;
 
 export function monthBefore(day: string) {
   const date = new Date(`${day.slice(0, 7)}-01`);

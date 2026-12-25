@@ -1,0 +1,225 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { LayoutDashboard } from "lucide-react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/shared/empty-state";
+import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
+import { useAfterRedraw } from "@/components/shared/focus-next";
+import { isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
+import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
+import { SaveFailure } from "@/components/shared/save-failure";
+import { TermsChanged } from "@/components/shared/terms-watch";
+import { Button } from "@/components/ui/button";
+import { toTyped } from "@/lib/formula/panel";
+import type { Asked, Numbers } from "../api/use-dashboard";
+import { useSavePanel, type Panel } from "../api/use-saved-panel";
+import { engineCards } from "../calculation";
+import { askedOf, cardOf, freeId, leavingWith, written, type Card, type Entry } from "../catalog";
+import { nameOf } from "../texts";
+import type { Book } from "./card-form";
+import { CardGallery } from "./card-gallery";
+import { CardTools } from "./card-tools";
+import { panelGrid, PanelCardBox } from "./panel-card";
+import { useCardDrag } from "./use-card-drag";
+
+const maxNumbers = 24;
+
+export function PanelEditor({
+  start: startNow,
+  base: baseNow,
+  entries,
+  books,
+  bookId,
+  asked,
+  numbers,
+  isReading,
+  onReload,
+  onEnd,
+}: {
+  start: Card[];
+  base: Panel | null;
+  entries: Entry[];
+  books: Book[];
+  bookId?: string;
+  // What the numbers answer: a card that asks something else has none until the panel is saved.
+  asked: Asked[];
+  numbers?: Numbers[];
+  isReading: boolean;
+  onReload: () => Promise<unknown>;
+  onEnd: () => void;
+}) {
+  const router = useRouter();
+  // As they were when the editing began: read again meanwhile, a newer version would be written over without a word.
+  const [{ start, base }] = useState({ start: startNow, base: baseNow });
+  const [cards, setCards] = useState(start);
+  const [said, setSaid] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [exit, setExit] = useState<string>();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const afterRedraw = useAfterRedraw();
+  const saving = useSavePanel();
+  const sent = useRef<string>(undefined);
+  const lateFailure = useLateFailure(undefined, { name: "Painel" });
+  const dirty = written(cards) !== written(start);
+  const formulas = useMemo(() => engineCards(cards, undefined), [cards]);
+  const read = new Set(asked.map((each) => JSON.stringify(each)));
+  const count = cards.filter(({ kind }) => kind !== "formula").length;
+  useLeaveGuard(dirty, setExit);
+  useEffect(() => focusOnMount(headingRef.current), []);
+
+  const { drag, onPointerDown } = useCardDrag((id, over) => move(id, cards.findIndex((card) => card.id === over)));
+
+  const focusCard = (id?: string) => () =>
+    (listRef.current?.querySelector<HTMLElement>(`[data-card="${id}"]`) ?? headingRef.current)?.focus();
+
+  function change(next: Card[], text: string) {
+    setCards(next);
+    setSaid(text);
+    // What failed was another arrangement.
+    if (!saving.isPending) saving.reset();
+  }
+
+  function move(id: string, to: number) {
+    const card = cards.find((each) => each.id === id);
+    if (!card || to < 0) return;
+    const next = cards.filter((each) => each !== card);
+    next.splice(to, 0, card);
+    change(next, `${nameOf(card)}: posição ${to + 1} de ${cards.length}.`);
+  }
+
+  function remove(card: Card) {
+    const leaving = leavingWith(cards, card.id);
+    const after = cards.slice(cards.indexOf(card)).find((each) => !leaving.includes(each));
+    change(
+      cards.filter((each) => !leaving.includes(each)),
+      leaving.length === 1 ? `${nameOf(card)} saiu do painel.` : `${leaving.length} cartões saíram do painel.`,
+    );
+    afterRedraw(focusCard(after?.id));
+  }
+
+  function add(entry: Entry) {
+    // The book that the panel already uses: the person did not choose another one.
+    const used = cards.map(({ filter }) => filter?.book_id).find((id) => books.some((book) => book.id === id));
+    const card = cardOf(entry, freeId(cards), used ?? bookId);
+    change([...cards, card], `${entry.title} entrou no fim do painel.`);
+    return focusCard(card.id);
+  }
+
+  async function save() {
+    if (saving.isPending) return;
+    if (!dirty) return onEnd();
+    const text = written(cards);
+    // Not the callbacks of the mutation: they do not run on a page left behind.
+    try {
+      await saving.mutateAsync({ cards, base, mayBeSaved: sent.current === text });
+    } catch (error) {
+      sent.current = error instanceof Error && isUnconfirmed(error) ? text : undefined;
+      return void lateFailure(error);
+    }
+    toast.success("Painel salvo.");
+    onEnd();
+  }
+
+  return (
+    <div className="space-y-4">
+      <TermsChanged dirty={dirty} />
+      <div className="sticky top-14 z-30 -mx-1 space-y-3 border-b bg-background px-1 py-3 large-text:static lg:top-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="flex-[1_1_100%] text-base font-semibold md:flex-1"
+          >
+            Editar painel
+          </h2>
+          {count < maxNumbers ? (
+            <CardGallery entries={entries} cards={cards} onAdd={add} />
+          ) : (
+            <p className="text-sm text-muted-foreground">O painel já tem {maxNumbers} cartões, que é o máximo.</p>
+          )}
+          <Button variant="outline" className="h-11 md:h-9" onClick={() => (dirty ? setAsking(true) : onEnd())}>
+            Cancelar
+          </Button>
+          <Button className="h-11 md:h-9" aria-disabled={saving.isPending} onClick={() => void save()}>
+            {saving.isPending ? "Salvando…" : "Pronto"}
+          </Button>
+        </div>
+        {saving.error && (
+          <SaveFailure
+            key={saving.submittedAt}
+            error={saving.error}
+            staleText="Nada foi salvo: este painel mudou em outro lugar."
+            keepsTyped="Ao recarregar, as suas mudanças se perdem."
+            unconfirmed={maybeDone(saving.error, "o painel foi salvo", "toque de novo em Pronto")}
+            onReload={onReload}
+          />
+        )}
+      </div>
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+      {cards.length === 0 && (
+        <EmptyState icon={LayoutDashboard} title="O painel está vazio." description="Toque em Pôr cartão para escolher o que ele mostra." />
+      )}
+      <div ref={listRef} className={panelGrid}>
+        {cards.map((card, place) => {
+          const [now] = askedOf(card);
+          const isRead = Boolean(now) && read.has(JSON.stringify(now));
+          return (
+            <PanelCardBox
+              key={card.id}
+              card={card}
+              books={books}
+              numbers={isRead ? numbers?.find(({ id }) => id === card.id) : undefined}
+              isReading={isRead && isReading}
+              lifted={drag?.id === card.id}
+              target={drag !== null && drag.over === card.id && drag.id !== card.id}
+              tools={
+                <CardTools
+                  card={card}
+                  place={place}
+                  count={cards.length}
+                  leaving={leavingWith(cards, card.id).filter((each) => each !== card)}
+                  books={books}
+                  headingRef={headingRef}
+                  onPointerDown={(event) => onPointerDown(event, card.id)}
+                  onMove={(to, button) => {
+                    move(card.id, to);
+                    // The browser takes the focus from what changes place in the page.
+                    afterRedraw(() => button.focus());
+                  }}
+                  onApply={(changed) => change(cards.map((each) => (each === card ? changed : each)), `${nameOf(changed)} mudou.`)}
+                  onRemove={() => remove(card)}
+                />
+              }
+            >
+              {card.kind === "formula" ? (
+                <code className="text-sm wrap-anywhere">{toTyped(card.text ?? "", formulas)}</code>
+              ) : (
+                card.kind === "numbers" && !isRead && <p className="text-sm text-muted-foreground">O número aparece quando você tocar em Pronto.</p>
+              )}
+            </PanelCardBox>
+          );
+        })}
+      </div>
+      <LeaveDialog
+        open={asking || exit !== undefined}
+        onStay={() => {
+          setAsking(false);
+          setExit(undefined);
+        }}
+        onLeave={() => {
+          setAsking(false);
+          setExit(undefined);
+          onEnd();
+          if (exit) router.push(exit);
+        }}
+        fallbackFocus={headingRef}
+        title="Descartar as mudanças do painel?"
+        description="O painel volta a ser como estava."
+        leaveLabel="Descartar"
+      />
+    </div>
+  );
+}

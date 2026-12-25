@@ -1,6 +1,6 @@
 # Panel (`/painel`)
 
-The numbers of the work of a person on one page. This first part is the **ready panel**, the same for everyone who never assembled one. Editing, the other charts and the field of a formula come next. Texts marked † wait for the owner of the product.
+The numbers of the work of a person on one page. Who never assembled one gets the **ready panel**, the same for everyone, and changes it in "Editar painel" †. The other charts and the field of a formula come next. Texts marked † wait for the owner of the product.
 
 ## Menu
 
@@ -50,6 +50,29 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - **Bars and ring** have the name and the number of each part written beside them. The ring draws the five largest and "Demais" †, which is the rest of the total. When a part is below zero, bars take its place.
 - **Columns by month** have "Ver em tabela", as in Financeiro, and a sentence for screen readers with the highest month. The library of charts is downloaded only when the chart is seen; if its file does not come, the table still has the numbers.
 - Income and expense keep the colours of Financeiro.
+
+## Editing
+
+"Editar painel" † puts a bar at the top, which goes along with the page: "Pôr cartão" †, "Cancelar" and "Pronto" †. Nothing is saved before "Pronto", and "Cancelar" or another page asks first: "Descartar as mudanças do painel?" †
+
+- **On each card:** drag it by the handle, or "Mover para antes" and "Mover para depois" †, which do the same for the keyboard and for who hears the page; "Ajustar" † and "Tirar" †.
+- **"Ajustar cartão":** the title, how to show it, the period, the book when there is more than one, the width on a computer (a quarter, half, three quarters or the whole line) and, for the columns by month, the height. Only what changes something for that card is there.
+- **"Pôr cartão":** what the person opens, by area. The card goes to the end, with the book that the panel already uses. At most 24 cards of numbers.
+- **Numbers while editing:** the ones already read stay. A card that is new, or that asks for something else, says "O número aparece quando você tocar em Pronto." †: each reading counts for the limit of a minute, and an arrangement half done would spend them.
+- **A formula is written, not calculated**, so that a heavy one can always be changed. A card that a formula uses leaves with the formula, after a question that names it: the server refuses a formula that cites a card that is not there.
+- Without a change, "Pronto" sends nothing.
+
+### Saving
+
+- The first saving makes the panel of the person, and from then on the ready one is not shown. The book is of each card, and "Livro" leaves the top of the page; with more than one book, each card says its own.
+- **Changed in another place** (409): "Nada foi salvo: este painel mudou em outro lugar." † with "Recarregar". The version is the one of when the editing began, and not of a later reading.
+- **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made.
+- A card of a newer version of the site only offers "Tirar": the server does not save a panel with it.
+- The code of a new card is short (`c9`), because a formula cites cards by their codes and has a ceiling.
+
+### Not here
+
+One panel for each person, although the server keeps up to ten; the ready arrangements to choose from; and going back to the ready panel after the first saving.
 
 ## Layout
 

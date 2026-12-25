@@ -1,6 +1,7 @@
-import { calculate, type Source, type Unit } from "@/lib/formula/panel";
+import { calculate, type Card as EngineCard, type Source, type Unit } from "@/lib/formula/panel";
 import type { Numbers } from "./api/use-dashboard";
-import type { PanelCard } from "./ready-panel";
+import type { Card } from "./catalog";
+import { nameOf } from "./texts";
 
 function sourceOf(numbers: Numbers | undefined, isReading: boolean): Source {
   if (!numbers) return { state: isReading ? "loading" : "failed" };
@@ -23,13 +24,14 @@ function sourceOf(numbers: Numbers | undefined, isReading: boolean): Source {
   };
 }
 
-/** The result of each formula, from the last answer and never from an older one. Undefined while it did not come. */
-export function resultsOf(cards: PanelCard[], answer: Numbers[] | undefined) {
-  return calculate(
-    cards.map((card) =>
-      "formula" in card
-        ? { id: card.id, title: card.title, formula: card.formula, unit: card.unit }
-        : { id: card.id, title: card.title, source: sourceOf(answer?.find(({ id }) => id === card.id), !answer) },
-    ),
-  );
-}
+/** The cards as the formulas see them, with the numbers of the last answer. */
+export const engineCards = (cards: Card[], answer: Numbers[] | undefined): EngineCard[] =>
+  cards.map((card) => {
+    const { id, kind, text, format } = card;
+    const title = nameOf(card);
+    if (kind === "formula") return { id, title, formula: text ?? "", unit: format ?? "number" };
+    return { id, title, source: sourceOf(answer?.find((numbers) => numbers.id === id), !answer) };
+  });
+
+/** The result of each formula, from the last answer and never from an older one. */
+export const resultsOf = (cards: Card[], answer: Numbers[] | undefined) => calculate(engineCards(cards, answer));

@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
-import type { paths } from "../lib/api/schema";
+import type { components, paths } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
 import { expect, test } from "./test";
 
 type Reading = paths["/api/dashboard-numbers"]["post"];
 type Asked = Reading["requestBody"]["content"]["application/json"]["cards"][number];
+type Panel = components["schemas"]["DashboardDto"];
 type Numbers = Reading["responses"]["200"]["content"]["application/json"]["data"][number];
 
 const months = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -25,7 +26,7 @@ function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
     unit: source === "finance_results" ? "cents" : "count",
     from: period ? (isYear ? "2026-01-01" : "2026-12-01") : null,
     to: period ? "2026-12-31" : null,
-    group_label: group_by ? { month: "Mês", category: "Categoria", stage: "Etapa" }[group_by as string] : null,
+    group_label: { month: "Mês", category: "Categoria", stage: "Etapa" }[group_by as string] ?? null,
     columns: measures.map((measure) => ({
       label: labels[measure],
       total: totals[measure],
@@ -33,12 +34,13 @@ function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
     })),
     rows:
       group_by === "month"
-        ? months.map((label, index) => ({ key: `2026-${String(index + 1).padStart(2, "0")}`, label, values: values(index) }))
+        ? months.map((label, index) => ({ key: `2026-${String(index + 1).padStart(2, "0")}`, label: `${label} de 2026`, values: values(index) }))
         : group_by
           ? parts[group_by].map(([label, value]) => ({ key: label, label, values: [value] }))
           : null,
     is_whole: true,
     covers_everything: true,
+    undated: null,
   };
 }
 
@@ -47,12 +49,19 @@ async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers
     const { cards } = route.request().postDataJSON() as { cards: Asked[] };
     return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
   });
+  let panels: Panel[] = [];
+  await page.route("**/api/dashboards", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { data: panels } });
+    const day = "2026-12-25T12:00:00Z";
+    panels = [{ ...(route.request().postDataJSON() as Pick<Panel, "name" | "cards">), id: "painel", version: 1, created_at: day, updated_at: day }];
+    return route.fulfill({ status: 201, json: { data: panels[0] } });
+  });
   await page.goto("/painel");
   await expect(page.getByRole("heading", { level: 1, name: "Painel" })).toBeVisible();
 }
 
 const cardsOf = (page: Page) => page.locator("main section");
-const chartOf = (page: Page) => page.getByRole("img", { name: /^Receitas e gastos por mês em 2026\./ });
+const chartOf = (page: Page) => page.getByRole("img", { name: /^Receitas e gastos por mês, 2026\./ });
 
 for (const width of [360, 768, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -97,4 +106,65 @@ test("the menu leads to the panel on a phone", async ({ page }) => {
   await page.getByRole("dialog", { name: "Mais opções" }).getByRole("link", { name: "Painel" }).click();
   await expect(page).toHaveURL(/\/painel$/);
   await expect(cardsOf(page)).toHaveCount(8);
+});
+
+const titlesOf = (page: Page) => cardsOf(page).getByRole("heading", { level: 2 });
+const handleOf = (page: Page, name: string) => page.getByRole("region", { name, exact: true }).locator('[title="Arraste para mover"]');
+
+async function edit(page: Page) {
+  await open(page);
+  await expect(cardsOf(page)).toHaveCount(8);
+  await page.getByRole("button", { name: "Editar painel" }).click();
+  await expect(page.getByRole("heading", { name: "Editar painel" })).toBeFocused();
+}
+
+for (const width of [360, 768, 1280]) {
+  test(`the panel is edited at ${width}px, with no axe violations in the page and in its sheets`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await edit(page);
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Ajustar Resultado" }).click();
+    const sheet = page.getByRole("dialog", { name: "Ajustar cartão" });
+    await expectAccessible(page, width);
+    await sheet.getByRole("radio", { name: "Colunas por mês" }).click();
+    await sheet.getByRole("button", { name: "Aplicar" }).click();
+    await expect(page.getByRole("button", { name: "Ajustar Resultado" })).toBeFocused();
+    await page.getByRole("button", { name: "Pôr cartão" }).click();
+    await expectAccessible(page, width);
+    await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: "Pôr: Receitas por categoria" }).click();
+    const added = page.getByRole("region", { name: "Receitas por categoria" });
+    await expect(added).toBeFocused();
+    await expect(added).toBeInViewport();
+    // The bar of the editing goes along: saving is at hand from the last card too.
+    await page.getByRole("button", { name: "Pronto" }).click();
+    await expect(page.getByText("Painel salvo.")).toBeVisible();
+    await expect(cardsOf(page)).toHaveCount(9);
+    await expect(page.getByRole("img", { name: /^Resultado, 2026\./ })).toBeVisible();
+    await expect(added.getByText("Equipe")).toBeVisible();
+  });
+}
+
+test("a card is dragged to the place of another one", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await edit(page);
+  const start = await handleOf(page, "Resultado").boundingBox();
+  const target = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
+  if (!start || !target) throw new Error("The cards are not on the screen");
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
+  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
+  await page.mouse.up();
+  await expect(titlesOf(page).nth(0)).toHaveText("Resultado");
+  await expect(titlesOf(page).nth(1)).toHaveText("Receitas");
+});
+
+test("nothing of the editing is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await edit(page);
+  await expectNothingLost(page, page.getByRole("button", { name: "Pronto" }));
+  await page.getByRole("button", { name: "Pôr cartão" }).click();
+  await expect(page.getByRole("dialog", { name: "Pôr cartão" })).toBeVisible();
+  await expectNothingLost(page);
 });
