@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use auth::{ManagerGuard, Role, WorkspaceKind};
 use customers::{AccountManagers, Member, MemberDirectory, needs_answer_of};
-use shared_kernel::UseCaseError;
+use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
