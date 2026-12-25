@@ -140,8 +140,9 @@ test("on a phone one number is in a line, and the chart comes sooner", async ({ 
 });
 
 // A number wider than its card may still be on the screen: nothing cuts it there.
+// The buttons stay out: expectNothingLost measures them, and one may be hidden or have a part only for who hears it.
 async function expectNumbersInside(page: Page) {
-  const left = await page.locator("main section .font-semibold").evaluateAll((all) =>
+  const left = await page.locator("main section .font-semibold:not(button)").evaluateAll((all) =>
     all.flatMap((each) => {
       const card = each.closest("section")!.getBoundingClientRect();
       const range = document.createRange();
@@ -164,7 +165,7 @@ for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, withNothing);
-    await expect(page.getByText("Ainda não há números para mostrar.")).toBeVisible();
+    await expect(page.getByText("Ainda não há números para mostrar neste livro.")).toBeVisible();
     await expect(cardsOf(page)).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Novo lançamento" })).toBeInViewport();
     await expectAccessible(page, width);
@@ -174,7 +175,7 @@ for (const width of [360, 1280]) {
 test("nothing of the first panel is lost at 320px with large text", async ({ page }) => {
   await largeText(page);
   await open(page, withNothing);
-  await expect(page.getByText("Ainda não há números para mostrar.")).toBeVisible();
+  await expect(page.getByText("Ainda não há números para mostrar neste livro.")).toBeVisible();
   await expectNothingLost(page, page.getByRole("link", { name: "Novo lançamento" }));
 });
 

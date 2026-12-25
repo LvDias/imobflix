@@ -12,6 +12,8 @@ import { examplesFor, formatOf, functionNames, insertAt, suggestionsFor } from "
 import { SizeFields, widthName } from "./card-form";
 import { FormulaResult } from "./panel-card";
 
+// The title that a new formula is born with: nobody wrote it.
+const readyTitle = "Minha conta";
 // Each letter would calculate the whole panel.
 const pause = 400;
 const summary =
@@ -63,6 +65,8 @@ export function FormulaForm({
   const [size, setSize] = useState({ width: start.width, height: start.height });
   const [chosen, setChosen] = useState<Unit | undefined>(start.format ?? undefined);
   const [isTried, setTried] = useState(false);
+  // What the person had written, while an example is in its place.
+  const [replaced, setReplaced] = useState<{ typed: string; title: string; chosen: Unit | undefined }>();
   const [suggested, setSuggested] = useState<ReturnType<typeof suggestionsFor>>();
   const input = useRef<HTMLInputElement>(null);
   const caret = useRef<number>(undefined);
@@ -93,12 +97,29 @@ export function FormulaForm({
   const isBlank = settled.replace("=", "").trim() === "";
   const message = "message" in outcome && (!isBlank || isTried) ? outcome.message : undefined;
 
-  const shownTitle = title.replace(/\s+/g, " ").trim() || "Minha conta";
+  const shownTitle = title.replace(/\s+/g, " ").trim() || readyTitle;
 
   function write(text: string, at?: number) {
     caret.current = at;
     setTyped(text);
     setSuggested(undefined);
+    setReplaced(undefined);
+  }
+
+  const isOfExample = (text: string) => examples.some((example) => example.title === text.trim());
+
+  function putExample(example: (typeof examples)[number]) {
+    const isOwn = typed.replace("=", "").trim() !== "" && examples.every(({ text }) => text !== typed);
+    write(example.text, example.text.length);
+    setReplaced(isOwn ? { typed, title, chosen } : replaced);
+    if (shownTitle === readyTitle || isOfExample(title)) setTitle(example.title);
+    setChosen(example.format);
+  }
+
+  function undoExample(before: NonNullable<typeof replaced>) {
+    write(before.typed, before.typed.length);
+    if (isOfExample(title)) setTitle(before.title);
+    setChosen(before.chosen);
   }
 
   function insert(text: string, replaced = 0) {
@@ -143,6 +164,16 @@ export function FormulaForm({
           />
         )}
       </FormField>
+      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm empty:sr-only">
+        {replaced && (
+          <>
+            <span>O exemplo entrou no lugar da sua fórmula.</span>
+            <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => undoExample(replaced)}>
+              Desfazer
+            </Button>
+          </>
+        )}
+      </div>
       <section aria-label="Como vai ficar" className="space-y-1 rounded-lg border p-3">
         <h3 className="text-sm font-medium">Como vai ficar</h3>
         <div role="status">
@@ -172,11 +203,7 @@ export function FormulaForm({
                     type="button"
                     variant="ghost"
                     className={row}
-                    onClick={() => {
-                      write(example.text, example.text.length);
-                      setTitle(example.title);
-                      setChosen(example.format);
-                    }}
+                    onClick={() => putExample(example)}
                   >
                     <span>{example.title}</span>
                     <code className="text-xs wrap-anywhere text-muted-foreground">{example.text}</code>

@@ -26,6 +26,11 @@ function Picker() {
   return <DueMonthPicker month={month} last="2027-03" count={8} onChange={setMonth} />;
 }
 
+function Sums(props: { sums: MonthSums; hasToCheck: boolean }) {
+  const [showsOthers, setShowsOthers] = useState(false);
+  return <MonthSumsList {...props} showsOthers={showsOthers} onToggleOthers={() => setShowsOthers(!showsOthers)} />;
+}
+
 it("goes up to the last month that the API answers, and keeps the focus there", async () => {
   renderSignedIn(<Picker />);
   const next = screen.getByRole("button", { name: "Próximo mês" });
@@ -44,7 +49,7 @@ it("goes up to the last month that the API answers, and keeps the focus there", 
 
 it("shows only the sums that there are", () => {
   const sums: MonthSums = { toReceive: 0, late: 250_000, ofOwners: null, feeToReceive: null, advanced: 0, paidInExcess: 142_857 };
-  renderSignedIn(<MonthSumsList sums={sums} hasToCheck={false} />);
+  renderSignedIn(<Sums sums={sums} hasToCheck={false} />);
   expect(screen.getAllByRole("term").map(({ textContent }) => textContent)).toEqual([
     "A receber",
     "Em atraso",
@@ -56,7 +61,7 @@ it("shows only the sums that there are", () => {
 
 it("keeps the money out of its place on sight, with the others behind one line that says them", async () => {
   const sums: MonthSums = { toReceive: 700_000, late: 10_000, ofOwners: 225_000, feeToReceive: 0, advanced: 90_000, paidInExcess: 5_000 };
-  renderSignedIn(<MonthSumsList sums={sums} hasToCheck={false} />);
+  renderSignedIn(<Sums sums={sums} hasToCheck={false} />);
   const shown = () => screen.getAllByRole("term").map(({ textContent }) => textContent);
   const main = ["A receber", "Em atraso", "Adiantado por você", "Pago a mais por inquilinos"];
   expect(shown()).toEqual(main);
@@ -70,7 +75,7 @@ it("keeps the money out of its place on sight, with the others behind one line t
 
 it("shows the fee beside what is late, never added, and says what a month to check counts", () => {
   const sums: MonthSums = { toReceive: 0, late: 10_714, ofOwners: null, feeToReceive: 25_000, advanced: 0, paidInExcess: 0 };
-  renderSignedIn(<MonthSumsList sums={sums} hasToCheck />);
+  renderSignedIn(<Sums sums={sums} hasToCheck />);
   const of = (name: string) => screen.getByText(name, { selector: "dt" }).parentElement;
   expect(of("Em atraso")).toHaveTextContent("Em atrasoR$ 107,14De todos os meses.");
   expect(of("A receber")).toHaveTextContent("A receberR$ 0,00Neste mês.");

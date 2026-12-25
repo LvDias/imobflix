@@ -3,7 +3,7 @@
 import { Building2, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { createParser, parseAsInteger, useQueryStates } from "nuqs";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -30,6 +30,7 @@ const address = {
 export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
   const [{ mes, mostrar, pagina }, setAddress] = useQueryStates(address);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [showsOthers, setShowsOthers] = useState(false);
   const current = businessDate().slice(0, 7);
   const month = mes ?? current;
   const filter = mostrar ?? "all";
@@ -62,7 +63,17 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
         count={ofMonth?.counts.all}
         onChange={(next) => void setAddress({ mes: next === current ? null : next, pagina: null })}
       />
-      {!failed && (ofMonth ? <MonthSumsList sums={ofMonth.sums} hasToCheck={ofMonth.counts.toCheck > 0} /> : <LoadingSums />)}
+      {!failed &&
+        (ofMonth ? (
+          <MonthSumsList
+            sums={ofMonth.sums}
+            hasToCheck={ofMonth.counts.toCheck > 0}
+            showsOthers={showsOthers}
+            onToggleOthers={() => setShowsOthers(!showsOthers)}
+          />
+        ) : (
+          <LoadingSums />
+        ))}
       <RentalFilters
         value={filter}
         counts={sums.data?.counts}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Fold } from "@/components/shared/fold";
 import { RadioField } from "@/components/shared/radio-field";
@@ -77,8 +77,18 @@ export function DueMonthPicker({
 
 type Sum = [name: string, cents: number, help: string];
 
-export function MonthSumsList({ sums, hasToCheck }: { sums: MonthSums; hasToCheck: boolean }) {
-  const [showsOthers, setShowsOthers] = useState(false);
+export function MonthSumsList({
+  sums,
+  hasToCheck,
+  showsOthers,
+  onToggleOthers,
+}: {
+  sums: MonthSums;
+  hasToCheck: boolean;
+  // Kept by the page: this list leaves while another month loads.
+  showsOthers: boolean;
+  onToggleOthers: () => void;
+}) {
   const { ofOwners, feeToReceive } = sums;
   const main: Sum[] = [
     ["A receber", sums.toReceive, "Neste mês."],
@@ -120,7 +130,7 @@ export function MonthSumsList({ sums, hasToCheck }: { sums: MonthSums; hasToChec
           title="Outros valores"
           summary={summary.join(" · ")}
           isOpen={showsOthers}
-          onToggle={() => setShowsOthers(!showsOthers)}
+          onToggle={onToggleOthers}
         >
           <SumList sums={others} />
         </Fold>
