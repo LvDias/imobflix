@@ -54,16 +54,18 @@ export default function Page() {
         <FirstStepsBook />
         <FirstStepsProfile />
       </FirstCustomer>
-      <NextSteps>
-        <FirstStepsProperties />
-        <FirstStepsBook />
-      </NextSteps>
     </>
+  );
+  const end = (
+    <NextSteps>
+      <FirstStepsProperties />
+      <FirstStepsBook />
+    </NextSteps>
   );
   return (
     <>
       <TermsNotice />
-      <HomePage entries={entries} start={start} />
+      <HomePage entries={entries} start={start} end={end} />
     </>
   );
 }

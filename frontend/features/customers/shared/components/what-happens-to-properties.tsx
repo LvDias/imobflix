@@ -279,7 +279,10 @@ function Name({ property: { code, title, is_removed } }: { property: OwnedProper
   return `${code}, ${title}${is_removed ? " (removido)" : ""}`;
 }
 
+// The lists do not depend on the area being on: what is erased never comes back. Only the link does.
 function NewTab({ id, children }: { id: string; children: React.ReactNode }) {
+  const { canRead } = usePropertyAccess();
+  if (!canRead) return children;
   return (
     <a href={`/imoveis/${id}`} target="_blank" rel="noopener" className="text-primary underline">
       {children}
