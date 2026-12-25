@@ -5,6 +5,9 @@ import { expectAccessible } from "./axe";
 import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
+// A trace of what falls: the artifact of the CI says in which call it stopped.
+test.use({ trace: "retain-on-failure" });
+
 type Schemas = components["schemas"];
 type Line = Schemas["StatementLineDto"];
 
@@ -220,17 +223,21 @@ test("a file imported before, in part, says what starts unticked, at 320 px with
 });
 
 test("the keyboard skips the lines and imports", async ({ page }) => {
+  // Every wait with its own limit: this scene ran out of time twice without saying where. A key press takes no limit
+  // from the page, so it needs a step.
+  page.setDefaultTimeout(10_000);
+  const pressEnter = (where: string) =>
+    test.step(`Enter in ${where}`, () => page.keyboard.press("Enter"), { timeout: 5_000 });
   await visit(page, { search: inPreview, shown: [line(1), line(2)] });
   await page.getByLabel(/^Categoria de Linha 1,/).selectOption(sales);
   await page.getByLabel(/^Categoria de Linha 2,/).selectOption(sales);
   const skip = page.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" });
   await skip.focus();
   await expect(skip).toBeInViewport({ ratio: 1 });
-  // With its own limit: this scene once ran out of time without saying where.
   await test.step("axe reads the page with the link in sight", () => expectAccessible(page, 1280), { timeout: 15_000 });
-  await page.keyboard.press("Enter");
+  await pressEnter("the link that skips the lines");
   await expect(button(page, "Importar 2 lançamentos")).toBeFocused();
-  await page.keyboard.press("Enter");
+  await pressEnter("the button that imports");
   await expect(step(page, "Importação concluída")).toBeFocused();
 });
 
