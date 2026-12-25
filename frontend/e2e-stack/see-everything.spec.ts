@@ -10,6 +10,9 @@ test.use({ viewport: { width: 360, height: 800 } });
 const today = businessDate();
 const [year, month] = today.split("-").map(Number);
 const firstOfLastMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
+// As the server: what is due on a Saturday or a Sunday may be paid until the Monday.
+const daysToPay = { 6: 3, 0: 2 }[new Date(Date.UTC(year, month - 1, 25)).getUTCDay()] ?? 1;
+const isThisMonthLate = Number(today.slice(8)) >= 25 + daysToPay;
 const nameOf = (day: string) =>
   new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(day))
@@ -53,6 +56,7 @@ test("the script to see everything works step by step on a phone, and leaves not
   const lastMonth = region(page, nameOf(firstOfLastMonth));
   const area = region(page, "Imóvel e valores");
   const plans = region(page, "Plantas e preços");
+  const plan = (name: string) => plans.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
 
   await test.step("before: the three parts are there", async () => {
     await page.goto("/");
@@ -143,7 +147,7 @@ test("the script to see everything works step by step on a phone, and leaves not
     await control.getByRole("button", { name: "Começar controle" }).click();
     await expect(control).toBeHidden();
     await expect(monthRow(firstOfLastMonth)).toContainText("Em atraso");
-    await expect(monthRow(today)).toContainText(Number(today.slice(8)) > 25 ? "Em atraso" : "A vencer");
+    await expect(monthRow(today)).toContainText(isThisMonthLate ? "Em atraso" : "A vencer");
   });
 
   const paid = monthRow(firstOfLastMonth);
@@ -159,9 +163,10 @@ test("the script to see everything works step by step on a phone, and leaves not
 
   await test.step("3. from Início to the late month, received in two parts", async () => {
     await goTo("Início");
-    // From the 26th on, the month of today is late too, with the same house.
-    const late = region(page, /^Aluguéis em atraso/).getByRole("listitem").filter({ hasText: nameOf(firstOfLastMonth) });
-    await late.getByRole("link", { name: house }).click();
+    // The month of today may be late too, with the same house.
+    const late = region(page, /^Aluguéis em atraso/).getByRole("listitem").filter({ hasText: house });
+    await expect(late).toHaveCount(isThisMonthLate ? 2 : 1);
+    await late.filter({ hasText: nameOf(firstOfLastMonth) }).getByRole("link", { name: house }).click();
     await expect(paid).toBeFocused();
     await expect(paid).toHaveAttribute("aria-expanded", "true");
     await receive("2.500,00", "1.500,00");
@@ -218,18 +223,18 @@ test("the script to see everything works step by step on a phone, and leaves not
     await expect(heading(page, launch)).toBeVisible();
     for (const name of ["2 quartos", "3 quartos"]) {
       await button(page, "Adicionar planta").click();
-      const plan = sheet("Adicionar planta");
-      await plan.getByLabel("Nome da planta").fill(name);
-      await plan.getByLabel("Categoria").selectOption("Apartamento");
-      await plan.getByRole("radio", { name: "Disponível", exact: true }).click();
-      await plan.getByRole("button", { name: "Salvar" }).click();
-      await expect(plan).toBeHidden();
+      const added = sheet("Adicionar planta");
+      await added.getByLabel("Nome da planta").fill(name);
+      await added.getByLabel("Categoria").selectOption("Apartamento");
+      await added.getByRole("radio", { name: "Disponível", exact: true }).click();
+      await added.getByRole("button", { name: "Salvar" }).click();
+      await expect(added).toBeHidden();
       await expect(heading(page, name, 3)).toBeVisible();
     }
   });
 
-  const priceOf = (form: Locator, plan: string) =>
-    form.getByRole("group", { name: new RegExp(`^${plan}`) }).getByRole("textbox", { name: "Preço", exact: true });
+  const priceOf = (form: Locator, name: string) =>
+    form.getByRole("group", { name: new RegExp(`^${name}`) }).getByRole("textbox", { name: "Preço", exact: true });
 
   await test.step("4. the first price list, and a deal from the floor plan", async () => {
     await button(page, "Nova tabela").click();
@@ -240,8 +245,8 @@ test("the script to see everything works step by step on a phone, and leaves not
     await list.getByRole("button", { name: "Salvar tabela" }).click();
     await said(`Tabela salva. Vale desde ${formatDay(firstOfLastMonth)}.`);
     await expect(list).toBeHidden();
-    await expect(plans).toContainText("R$ 400.000,00");
-    await expect(plans).toContainText("R$ 580.000,00");
+    await expect(plan("2 quartos")).toContainText("R$ 400.000,00");
+    await expect(plan("3 quartos")).toContainText("R$ 580.000,00");
 
     await plans.getByRole("button", { name: "Criar negócio 2 quartos" }).click();
     const deal = sheet("Novo negócio");
@@ -268,8 +273,8 @@ test("the script to see everything works step by step on a phone, and leaves not
     await form.getByLabel("Entrada (opcional)").selectOption({ label: "Coluna D: Entrada" });
     await form.getByLabel("Parcela por mês (opcional)").selectOption({ label: "Coluna E: Parcela" });
     await next();
-    for (const plan of ["2 quartos", "3 quartos"]) {
-      await expect(form.getByLabel(plan, { exact: true }).locator("option:checked")).toHaveText(plan);
+    for (const name of ["2 quartos", "3 quartos"]) {
+      await expect(form.getByLabel(name, { exact: true }).locator("option:checked")).toHaveText(name);
     }
     await form.getByLabel("Cobertura", { exact: true }).selectOption({ label: "Não usar" });
     await next();
@@ -284,8 +289,8 @@ test("the script to see everything works step by step on a phone, and leaves not
     await form.getByRole("button", { name: "Salvar tabela" }).click();
     await said(`Tabela salva. Vale desde ${formatDay(today)}.`);
     await expect(form).toBeHidden();
-    await expect(plans).toContainText("R$ 420.000,00");
-    await expect(plans).toContainText("R$ 595.000,00");
+    await expect(plan("2 quartos")).toContainText("R$ 420.000,00");
+    await expect(plan("3 quartos")).toContainText("R$ 595.000,00");
     expect(await countLists()).toBe(2);
   });
 
