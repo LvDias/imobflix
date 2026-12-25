@@ -24,7 +24,8 @@ pub use copy::{
 };
 pub use departure::{
     CaptorLeaving, CapturedProperty, DepartedProperty, captor_leaves, is_in_the_only_copy,
-    list_captured, list_departed, lock_waiting, on_the_way, waiting_leave, would_waiting_leave,
+    list_captured, list_departed, lock_waiting, on_the_way, wait_for_who_left, waiting_leave,
+    would_waiting_leave,
 };
 pub use lost::{
     FilesOfProperty, PropertyLoss, StoredPropertyFile, accept_losses, files_of_property,

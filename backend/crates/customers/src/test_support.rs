@@ -474,6 +474,14 @@ impl OwnedProperties for NoProperties {
         Ok(Vec::new())
     }
 
+    async fn wait_for_who_left(
+        &self,
+        _: &mut PgConnection,
+        _: &[Uuid],
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn is_in_the_only_copy(
         &self,
         _: &mut PgConnection,

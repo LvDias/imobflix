@@ -130,6 +130,13 @@ pub trait OwnedProperties: Send + Sync {
         kept: &[Uuid],
     ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError>;
 
+    /// Whether any that left in one of these departures did not arrive yet.
+    async fn wait_for_who_left(
+        &self,
+        conn: &mut PgConnection,
+        departure_ids: &[Uuid],
+    ) -> Result<bool, UseCaseError>;
+
     /// Whether the person is in a property of a broker who left, which has no copy outside yet.
     async fn is_in_the_only_copy(
         &self,
@@ -387,6 +394,20 @@ const NAMED_THERE: &str =
     "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador.";
 const NAMED_IN_ONE_OF_A_BROKER: &str = "Este cliente está em um imóvel de corretor, que pode estar em Removidos. Um imóvel de corretor só aceita clientes que ele trouxe. Mude antes o lado do imóvel ou tire o cliente dele.";
 const NAMED_IN_YOURS: &str = "Este cliente está em um imóvel seu, que pode estar em Removidos. Um imóvel seu só aceita clientes que você trouxe. Mude antes o lado do imóvel ou tire o cliente dele.";
+
+/// For the e-mails to who left. One that only waits to leave does not count.
+pub async fn has_properties_that_wait(
+    conn: &mut PgConnection,
+    properties: &dyn OwnedProperties,
+    user_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let departures: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM customers.departures WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_all(&mut *conn)
+            .await?;
+    properties.wait_for_who_left(conn, &departures).await
+}
 
 /// A broker's own property only names customers that the broker brought. The caller holds these people,
 /// and `brought_by` is who will have brought them. `who` is told of the property when they see it.

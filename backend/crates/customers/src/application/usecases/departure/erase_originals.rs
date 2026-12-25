@@ -364,7 +364,13 @@ mod tests {
 
     #[async_trait]
     impl WaitingMailer for World {
-        async fn tell_who_left(&self, _: Uuid, _: Uuid, _: i64) -> Result<(), UseCaseError> {
+        async fn tell_who_left(
+            &self,
+            _: Uuid,
+            _: Uuid,
+            _: i64,
+            _: bool,
+        ) -> Result<(), UseCaseError> {
             unreachable!()
         }
 

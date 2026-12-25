@@ -9,6 +9,8 @@ pub struct WaitingEmail {
     pub id: Uuid,
     pub user_id: Uuid,
     pub customers: usize,
+    /// Properties of theirs wait too: never how many.
+    pub has_properties: bool,
     pub last_day: Date,
 }
 
@@ -57,6 +59,7 @@ pub trait WaitingMailer: Send + Sync {
         id: Uuid,
         user_id: Uuid,
         customers: i64,
+        has_properties: bool,
     ) -> Result<(), UseCaseError>;
     /// A customer who left with them asked the agency for something.
     async fn tell_of_request(&self, email: &RequestEmail) -> Result<(), UseCaseError>;

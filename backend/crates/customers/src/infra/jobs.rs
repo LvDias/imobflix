@@ -139,7 +139,10 @@ pub fn departure_notices(
     mailer: Arc<dyn WaitingMailer>,
 ) -> TellWhoLeftUseCase {
     TellWhoLeftUseCase {
-        departures: Arc::new(PostgresDepartureNoticeRepository::new(context.pool.clone())),
+        departures: Arc::new(PostgresDepartureNoticeRepository::new(
+            context.pool.clone(),
+            context.properties.clone(),
+        )),
         members: context.members.clone(),
         mailer,
     }

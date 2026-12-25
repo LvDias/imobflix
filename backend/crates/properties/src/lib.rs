@@ -26,7 +26,8 @@ pub use infra::database::ownership::{
     list_kept_files, list_owned, list_party_rental_files, list_party_rentals, list_pending_rentals,
     list_photos_to_arrive, list_to_copy, lock_for_departure, lock_owned, lock_waiting, move_owner,
     on_the_way, open_account, owns_any, package_keys_in_use, package_people, papers_to_arrive,
-    people_to_copy, photo_to_arrive, store_package, undo_loss, waiting_leave, would_waiting_leave,
+    people_to_copy, photo_to_arrive, store_package, undo_loss, wait_for_who_left, waiting_leave,
+    would_waiting_leave,
 };
 pub use infra::database::{
     DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, NamedCustomer,
