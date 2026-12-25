@@ -1,0 +1,53 @@
+name: Keyboard scene
+
+# Only for the branch that measures it. It never joins another one.
+on:
+  push:
+    branches: [local/keyboard-scene]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keyboard-scene
+  cancel-in-progress: true
+
+jobs:
+  keyboard-scene:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          E2E_FIXTURES: "1"
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Where it stops, one change at a time
+        run: make -C .. e2e-run E2E_ARGS="finance-import -g probe --workers=1 --output=test-results/probe --reporter=list"
+      - name: The scene alone, 10 times
+        if: ${{ !cancelled() }}
+        run: make -C .. e2e-run E2E_ARGS="finance-import -g skips --repeat-each=10 --output=test-results/alone --reporter=list"
+      - name: The scene with its neighbours
+        if: ${{ !cancelled() }}
+        run: make -C .. e2e-run E2E_ARGS="finance-import --grep-invert probe --output=test-results/neighbours --reporter=list"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: keyboard-scene
+          path: frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 3

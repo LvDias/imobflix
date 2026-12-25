@@ -485,3 +485,41 @@ test("Importar extrato in Lançamentos opens the import of the same book", async
   await expect(page.getByRole("combobox", { name: "Livro" })).toHaveValue("pessoal");
   await expect(step(page, "Escolha o extrato")).toBeVisible();
 });
+
+// Only in this branch: the same Enter with one thing changed at a time, and what the browser saw of it.
+for (const [name, readsAxe, comesBack, viaLocator] of [
+  ["no axe", false, false, false],
+  ["axe", true, false, false],
+  ["axe, and the page in front again", true, true, false],
+  ["no axe, and the key sent to the link", false, false, true],
+] as const) {
+  test(`probe: Enter in the link, ${name}`, async ({ page }) => {
+    page.on("console", (message) => message.text().startsWith("probe") && console.log(`${name} | ${message.text()}`));
+    await visit(page, { search: inPreview, shown: [line(1), line(2)] });
+    await page.getByLabel(/^Categoria de Linha 1,/).selectOption(sales);
+    await page.getByLabel(/^Categoria de Linha 2,/).selectOption(sales);
+    await page.evaluate(() => {
+      const label = (node: EventTarget | null) =>
+        node instanceof HTMLElement ? `${node.tagName} ${(node.textContent ?? "").slice(0, 30)}` : String(node);
+      for (const type of ["keydown", "keypress", "click", "keyup", "focusin", "focusout", "visibilitychange"]) {
+        document.addEventListener(type, (event) => console.log(`probe ${type} ${label(event.target)} ${Math.round(performance.now())}`), true);
+      }
+      window.addEventListener("blur", () => console.log("probe window blur"));
+    });
+    const skip = page.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" });
+    await skip.focus();
+    if (readsAxe) await expectAccessible(page, 1280);
+    if (comesBack) await page.bringToFront();
+    const press = viaLocator ? skip.press("Enter") : page.keyboard.press("Enter");
+    const answer = await Promise.race([
+      press.then(() => "answered", (error: Error) => `refused: ${error.message.split("\n")[0]}`),
+      new Promise((done) => setTimeout(() => done("no answer in 5 s"), 5_000)),
+    ]);
+    const now = await Promise.race([
+      page.evaluate(() => `${document.activeElement?.tagName} "${document.activeElement?.textContent?.slice(0, 40)}", ${document.visibilityState}, focus ${document.hasFocus()}, ${location.hash}`),
+      new Promise((done) => setTimeout(() => done("the page does not answer"), 5_000)),
+    ]);
+    console.log(`${name} | RESULT ${answer} | ${now}`);
+    await expect(button(page, "Importar 2 lançamentos")).toBeFocused();
+  });
+}
