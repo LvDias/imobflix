@@ -251,10 +251,12 @@ fn same_address([number, complement, street, block, unit]: [&str; 5]) -> String 
             "coalesce(properties.search_key(p.{column}) = properties.search_key({other}), TRUE)"
         )
     };
+    // Elsewhere the postal code already is of one street, which two people write in two ways.
     format!(
         "properties.search_key(p.street_number) = properties.search_key({number}) \
          AND properties.search_key(coalesce(p.complement, '')) \
-             = properties.search_key(coalesce({complement}, '')) AND {} AND {} AND {}",
+             = properties.search_key(coalesce({complement}, '')) \
+         AND (p.zip_code NOT LIKE '%000' OR {}) AND {} AND {}",
         same_when_both_have("street", street),
         same_when_both_have("block", block),
         same_when_both_have("unit", unit),

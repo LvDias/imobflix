@@ -874,7 +874,7 @@ async fn another_one_with_the_same_whole_address_or_registry_number_may_be_the_s
 
 /// A town may have one postal code for all its streets.
 #[sqlx::test(migrations = false)]
-async fn the_street_tells_two_apart_only_when_both_have_it(pool: PgPool) {
+async fn the_street_tells_two_apart_only_in_a_town_with_one_postal_code(pool: PgPool) {
     let scene = Scene::new(&pool).await;
     let at = |street: Option<&str>| PropertyData {
         zip_code: text("74000000"),
@@ -930,6 +930,26 @@ async fn the_street_tells_two_apart_only_when_both_have_it(pool: PgPool) {
     // One without a street may be any of them.
     scene.register(at(None)).await;
     assert_eq!(marked().await, 4);
+
+    // This postal code is of one street, whatever each person called it.
+    for street in ["R. das Flores", "Rua das Flores"] {
+        let data = PropertyData {
+            zip_code: text("74000010"),
+            ..at(Some(street))
+        };
+        scene.register(data).await;
+    }
+    assert_eq!(marked().await, 6);
+    let address = PropertyAddress {
+        zip_code: "74000010".into(),
+        number: "10".into(),
+        street: text("Rua Flores"),
+        complement: None,
+        block: None,
+        unit: None,
+    };
+    let found = scene.repository.list_matches(scene.seen(), &address, None);
+    assert_eq!(found.await.unwrap().len(), 2);
 }
 
 #[sqlx::test(migrations = false)]
