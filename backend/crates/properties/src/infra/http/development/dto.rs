@@ -73,7 +73,7 @@ impl From<RegisterDevelopmentBody> for RegisterDevelopmentRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Omit a field to keep the saved value. Null clears it, except in name, developer_name, category, state, city and district, where it is the same as omitting. A new developer_name chooses another developer for this development only: renameDeveloper corrects the name in all of them. private_notes must not have the name of a customer: anonymizing somebody does not look there"
+    description = "Omit a field to keep the saved value. Null clears it, except in name, developer_name, category, state, city and district, where it is the same as omitting. Send developer_name only when the person changed it: it chooses another developer, or a new one, for this development only, and renameDeveloper corrects the name in all of them. private_notes must not have the name of a customer: anonymizing somebody does not look there"
 )]
 pub struct UpdateDevelopmentBody {
     version: i64,

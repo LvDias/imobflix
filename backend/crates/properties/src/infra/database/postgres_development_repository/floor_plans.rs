@@ -135,16 +135,19 @@ pub(super) async fn read(
 async fn hold_development(
     conn: &mut PgConnection,
     record: &FloorPlanRecord,
+    is_changed: bool,
     changes_catalog: bool,
 ) -> Result<bool, UseCaseError> {
     let written = sqlx::query(
-        "UPDATE properties.developments SET updated_at = now(), \
+        "UPDATE properties.developments SET \
+         updated_at = CASE WHEN $4 THEN now() ELSE updated_at END, \
          catalog_version = catalog_version + CASE WHEN $3 THEN 1 ELSE 0 END \
          WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
     )
     .bind(record.workspace_id)
     .bind(record.development_id)
     .bind(changes_catalog)
+    .bind(is_changed)
     .execute(conn)
     .await?;
     Ok(written.rows_affected() > 0)
@@ -228,7 +231,7 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
     ) -> Result<Uuid, UseCaseError> {
         let record = floor_plan.record();
         let mut tx = self.pool.begin().await?;
-        if !hold_development(&mut tx, record, true).await? {
+        if !hold_development(&mut tx, record, true, true).await? {
             return Err(UseCaseError::Refused(
                 "Este empreendimento foi removido.".into(),
             ));
@@ -292,8 +295,23 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
         let is_removed = change.kind == DevelopmentEventKind::FloorPlanRemoved;
         // Who is typing a price list does not lose it because somebody checked the availability.
         let changes_catalog = is_removed || changed.iter().any(|field| *field != "availability");
+        let is_changed = is_removed || !changed.is_empty();
         let mut tx = self.pool.begin().await?;
-        if !hold_development(&mut tx, after, changes_catalog).await? {
+        if !hold_development(&mut tx, after, is_changed, changes_catalog).await? {
+            return Err(UseCaseError::Conflict("floor plan".into()));
+        }
+        // An old page is told so before anything of what it sent.
+        let is_current: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM properties.floor_plans WHERE workspace_id = $1 \
+             AND development_id = $2 AND id = $3 AND version = $4 AND deleted_at IS NULL)",
+        )
+        .bind(after.workspace_id)
+        .bind(after.development_id)
+        .bind(after.id)
+        .bind(change.before.record().version)
+        .fetch_one(&mut *tx)
+        .await?;
+        if !is_current {
             return Err(UseCaseError::Conflict("floor plan".into()));
         }
         if !is_removed {
@@ -303,8 +321,7 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
             "UPDATE properties.floor_plans SET version = $5, \
              deleted_at = CASE WHEN $6 THEN now() END, ({DATA_COLUMNS}) = \
              ROW ($7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) \
-             WHERE workspace_id = $1 AND development_id = $2 AND id = $3 AND version = $4 \
-             AND deleted_at IS NULL"
+             WHERE workspace_id = $1 AND development_id = $2 AND id = $3 AND version = $4"
         );
         let query = sqlx::query(AssertSqlSafe(sql))
             .bind(after.workspace_id)
@@ -313,11 +330,8 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
             .bind(change.before.record().version)
             .bind(after.version)
             .bind(is_removed);
-        let written = bind_data!(query, after).execute(&mut *tx).await?;
-        if written.rows_affected() == 0 {
-            return Err(UseCaseError::Conflict("floor plan".into()));
-        }
-        if is_removed || !changed.is_empty() {
+        bind_data!(query, after).execute(&mut *tx).await?;
+        if is_changed {
             record_event(&mut tx, event(change.kind, after, change.member_id)).await?;
         }
         outbox::publish(&mut tx, &change.audit).await?;

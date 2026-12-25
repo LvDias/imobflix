@@ -772,19 +772,23 @@ impl DevelopmentRepository for PostgresDevelopmentRepository {
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         hold_developers(&mut tx, renamed.workspace_id).await?;
-        let is_taken: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM properties.developers WHERE workspace_id = $1 \
-             AND id <> $2 AND name_key = properties.search_key($3))",
+        let is_listed: Option<bool> = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM properties.developments d \
+             WHERE d.workspace_id = v.workspace_id AND d.developer_id = v.id \
+             AND d.deleted_at IS NULL) FROM properties.developers v \
+             WHERE v.workspace_id = $1 AND v.id <> $2 AND v.name_key = properties.search_key($3)",
         )
         .bind(renamed.workspace_id)
         .bind(renamed.id)
         .bind(&renamed.name)
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if is_taken {
-            return Err(UseCaseError::Refused(
-                "Já existe uma construtora com este nome. Escolha-a na lista.".into(),
-            ));
+        if let Some(is_listed) = is_listed {
+            let message = match is_listed {
+                true => "Já existe uma construtora com este nome. Escolha-a na lista.",
+                false => "Já existe uma construtora com este nome, num empreendimento removido.",
+            };
+            return Err(UseCaseError::Refused(message.into()));
         }
         let written = sqlx::query(
             "UPDATE properties.developers SET name = $3, version = $4 \

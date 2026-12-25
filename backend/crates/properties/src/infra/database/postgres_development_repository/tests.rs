@@ -159,6 +159,11 @@ impl Scene {
         id
     }
 
+    async fn rename(&self, renamed: &Developer) -> Result<(), UseCaseError> {
+        let audit = developer_renamed(&self.ana, renamed).unwrap();
+        self.repository.rename_developer(renamed, audit).await
+    }
+
     async fn listed(&self, filter: DevelopmentFilter) -> Vec<String> {
         let page = PageRequest::default();
         let listed = self
@@ -403,10 +408,10 @@ async fn bedrooms_and_price_are_of_the_same_floor_plan_and_never_of_an_unavailab
         .register(DevelopmentData {
             developer_name: "Édifica Inventada".into(),
             delivery_month: Some(date!(2027 - 01 - 01)),
+            district: "Centro Fictício".into(),
             ..place("Beta", "Anápolis", Some(Works::Ready))
         })
         .await;
-    scene.register(place("Gama", "Goiânia", None)).await;
     let [alfa, beta] = [alfa, beta].map(|one| one.development.record().id);
     let one = scene.plan(alfa, sized("1 quarto", 48, 1)).await;
     let three = scene.plan(alfa, sized("3 quartos", 90, 3)).await;
@@ -423,19 +428,20 @@ async fn bedrooms_and_price_are_of_the_same_floor_plan_and_never_of_an_unavailab
     let gone = scene.plan(beta, gone).await;
     let two = scene.plan(beta, sized("2 quartos", 60, 2)).await;
     scene
-        .price_list(beta, TODAY, &[(gone, 100), (two, 200)])
+        .price_list(beta, TODAY, &[(gone, 100), (two, 500)])
         .await;
+    scene.register(place("Gama", "Goiânia", None)).await;
 
     let text = |value: &str| Some(value.to_string());
     let base = everything;
     for (filter, expected) in [
-        (base(), vec!["Beta", "Alfa", "Gama"]),
+        (base(), vec!["Gama", "Beta", "Alfa"]),
         (
             DevelopmentFilter {
                 sort: DevelopmentSort::PriceAsc,
                 ..base()
             },
-            vec!["Beta", "Alfa", "Gama"],
+            vec!["Alfa", "Beta", "Gama"],
         ),
         (
             DevelopmentFilter {
@@ -462,6 +468,13 @@ async fn bedrooms_and_price_are_of_the_same_floor_plan_and_never_of_an_unavailab
             DevelopmentFilter {
                 state: text("GO"),
                 city: text("anapolis"),
+                ..base()
+            },
+            vec!["Beta"],
+        ),
+        (
+            DevelopmentFilter {
+                district: text("CENTRO FICTICIO"),
                 ..base()
             },
             vec!["Beta"],
@@ -507,6 +520,117 @@ async fn bedrooms_and_price_are_of_the_same_floor_plan_and_never_of_an_unavailab
         let shown = format!("{filter:?}");
         assert_eq!(scene.listed(filter).await, expected, "{shown}");
     }
+
+    let account = scene.workspace_id();
+    let second = PageRequest::new(Some(2), Some(1)).unwrap();
+    let listed = scene
+        .repository
+        .list(account, &everything(), TODAY, second)
+        .await;
+    let (found, total) = listed.unwrap();
+    assert_eq!((found.len(), total), (1, 3));
+    assert_eq!(found[0].development.record().id, beta);
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_does_not_manage_sees_only_the_removed_ones_they_registered(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let broker = Scene {
+        ana: scene.ana.clone(),
+        ..Scene::of(&pool)
+    };
+    for (registered_by, name) in [(&scene, "Da Ana"), (&broker, "Do Caio")] {
+        let one = registered_by.register(named(name)).await.development;
+        let after = one.touched(1).unwrap();
+        let kind = DevelopmentEventKind::Removed;
+        scene.save(kind, &one, after).await.unwrap();
+    }
+    for (registered_by, expected) in [
+        (None, vec!["Do Caio", "Da Ana"]),
+        (Some(broker.member_id), vec!["Do Caio"]),
+        (Some(Uuid::now_v7()), vec![]),
+    ] {
+        let page = PageRequest::default();
+        let account = scene.workspace_id();
+        let listed = scene.repository.list_removed(account, registered_by, page);
+        let (removed, total) = listed.await.unwrap();
+        let names: Vec<&str> = removed.iter().map(|one| one.name.as_str()).collect();
+        assert_eq!(names, expected);
+        assert_eq!(total, expected.len() as u64);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn of_two_saves_of_the_same_page_at_once_only_one_enters(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let before = scene.register(tower()).await.development;
+    let save = |name: &str| {
+        let after = before.changed(1, named(name)).unwrap();
+        scene.save(DevelopmentEventKind::Updated, &before, after)
+    };
+    let (first, second) = tokio::join!(save("Primeiro"), save("Segundo"));
+    assert_ne!(first.is_ok(), second.is_ok());
+    assert_eq!(status(first.and(second)), 409);
+    let saved = scene.find(before.record().id).await.unwrap().development;
+    assert_eq!(saved.record().version, 2);
+}
+
+/// Until the other one waits for a lock.
+async fn somebody_waits(pool: &PgPool) {
+    for _ in 0..500 {
+        let is_waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if is_waiting {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("nobody waited");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rename_waits_for_who_is_choosing_the_same_name_and_is_refused(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let known = scene.register(tower()).await.developer;
+    let renamed = known.renamed(1, "Outra Exemplo".into()).unwrap();
+    let account = scene.workspace_id();
+    // As registering and changing the developer of a development do.
+    let mut choosing = pool.begin().await.unwrap();
+    hold_developers(&mut choosing, account).await.unwrap();
+    let name = "OUTRA exemplo";
+    choose_developer(&mut choosing, account, name)
+        .await
+        .unwrap();
+    let (refused, ()) = tokio::join!(scene.rename(&renamed), async {
+        somebody_waits(&pool).await;
+        choosing.commit().await.unwrap();
+    });
+    assert_eq!(status(refused), 409);
+
+    for round in 0..10 {
+        let own = scene.register(by(&format!("Construtora {round}"))).await;
+        let moved = scene.register(by(&format!("De passagem {round}"))).await;
+        let name = format!("Disputada {round}");
+        let renamed = own.developer.renamed(1, name.clone()).unwrap();
+        let (renaming, registered, changed) = tokio::join!(
+            scene.rename(&renamed),
+            scene.act(Uuid::now_v7(), by(&name)),
+            scene.update(moved.development.record().id, by(&name)),
+        );
+        registered.unwrap();
+        changed.unwrap();
+        if renaming.is_err() {
+            assert_eq!(status(renaming), 409);
+        }
+        let mut same = scene.developers().await;
+        same.retain(|one| *one == name);
+        assert_eq!(same.len(), 1);
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -542,7 +666,8 @@ async fn a_developer_lives_while_a_development_uses_it_even_a_removed_one(pool: 
     let taken = renamed.renamed(1, "construtora exemplo".into()).unwrap();
     let audit = developer_renamed(&scene.ana, &taken).unwrap();
     let refused = scene.repository.rename_developer(&taken, audit.clone());
-    assert_eq!(status(refused.await), 409);
+    let message = refused.await.unwrap_err().body().error.message;
+    assert!(message.contains("num empreendimento removido"), "{message}");
     let open = scene.find(id).await.unwrap().development;
     let renamed = renamed.renamed(1, "TERCEIRA Exemplo".into()).unwrap();
     let saved = scene.repository.rename_developer(&renamed, audit.clone());
@@ -638,12 +763,23 @@ async fn a_floor_plan_needs_a_free_name_a_place_among_the_100_and_its_own_versio
     let taken = of(second).changed(1, sized("2 Quartos", 90, 3), TODAY);
     let taken = scene.change_plan(kind, of(second), taken.unwrap()).await;
     assert_eq!(status(taken), 422);
+    let at = async || scene.find(id).await.unwrap().updated_at;
+    let before = at().await;
+    let again = of(second).checked(1, Availability::Available, TODAY);
+    let again = scene.change_plan(kind, of(second), again.unwrap()).await;
+    again.unwrap();
+    assert_eq!(at().await, before, "a check alone is not a change");
+    // An old page hears that before the name that it repeats.
+    let late = of(second).changed(1, sized("2 Quartos", 90, 3), TODAY);
+    let late = scene.change_plan(kind, of(second), late.unwrap()).await;
+    assert_eq!(status(late), 409);
     let checked = of(first).checked(1, Availability::FewUnits, TODAY).unwrap();
     let (one, other) = tokio::join!(
         scene.change_plan(kind, of(first), checked.clone()),
         scene.change_plan(kind, of(first), checked)
     );
     assert_ne!(one.is_ok(), other.is_ok());
+    assert!(at().await > before);
     let development = scene.find(id).await.unwrap().development;
     assert_eq!(development.record().catalog_version, 3);
 
