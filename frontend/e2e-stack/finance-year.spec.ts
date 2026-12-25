@@ -171,18 +171,38 @@ test("both books are kept on the screens, and every total matches the count by h
     await expect(page.getByText("Cobrança salva.")).toBeVisible();
     await expect(region(page, "Atrasado (1)")).toBeVisible();
 
-    await page.goto("/");
-    const block = page.getByRole("region", { name: /^Cobranças a vencer/ });
-    await expect(block.getByText("Internet")).toBeVisible();
-    await block.getByRole("button", { name: "Registrar pagamento de Internet" }).click();
-    const payment = dialog(page, "Registrar pagamento de Internet");
-    await expect(payment.getByText("Vencimento de 15/10/2026")).toBeVisible();
-    await expect(payment.getByLabel("Valor pago em reais")).toHaveValue("120,00");
-    await payment.getByLabel("Data do pagamento").fill("2026-10-15");
-    await payment.getByRole("button", { name: "Registrar pagamento" }).click();
-    await expect(page.getByText(/^Pagamento registrado\./)).toBeVisible();
-    const [charge] = await get<Schemas["ChargeDto"][]>(context, `/finance/books/${company.id}/charges`);
-    expect(charge).toMatchObject({ next_due_date: "2026-11-15" });
+    const pay = async () => {
+      await page.goto("/");
+      const block = page.getByRole("region", { name: /^Cobranças a vencer/ });
+      await expect(block.getByText("Internet")).toBeVisible();
+      await block.getByRole("button", { name: "Registrar pagamento de Internet" }).click();
+      const payment = dialog(page, "Registrar pagamento de Internet");
+      await expect(payment.getByText("Vencimento de 15/10/2026")).toBeVisible();
+      await expect(payment.getByLabel("Valor pago em reais")).toHaveValue("120,00");
+      await payment.getByLabel("Data do pagamento").fill("2026-10-15");
+      await payment.getByRole("button", { name: "Registrar pagamento" }).click();
+      await expect(page.getByText(/^Pagamento registrado\./)).toBeVisible();
+    };
+    const recorded = async () => {
+      const [charge] = await get<Schemas["ChargeDto"][]>(context, `/finance/books/${company.id}/charges`);
+      const entries = await get<Schemas["EntryDto"][]>(context, `/finance/books/${company.id}/entries?year=2026&text=Internet`);
+      return [charge.next_due_date, ...entries.map(({ date, amount, status }) => `${date} ${amount} ${status}`)];
+    };
+    const paid = ["2026-11-15", "2026-10-15 12000 settled"];
+    await pay();
+    expect(await recorded()).toEqual(paid);
+
+    // Undone, nothing of it stays in the book. The totals of the next steps count it once.
+    await page.goto(place("/avisos", company));
+    await button(page, "Internet").click();
+    await dialog(page, "Internet").getByRole("button", { name: "Desfazer último pagamento" }).click();
+    const question = page.getByRole("alertdialog");
+    await expect(question).toContainText(/O gasto de R\$\s120,00 será excluído e a cobrança volta ao vencimento de 15\/10\/2026\./);
+    await question.getByRole("button", { name: "Desfazer pagamento" }).click();
+    await expect(page.getByText("Pagamento desfeito.")).toBeVisible();
+    expect(await recorded()).toEqual(["2026-10-15"]);
+    await pay();
+    expect(await recorded()).toEqual(paid);
   });
 
   await test.step("the summary of the company matches, for the month and for the year", async () => {

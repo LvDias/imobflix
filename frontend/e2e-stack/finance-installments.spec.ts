@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
-import { addEntry, createBook, place, type Book } from "./finance";
+import { addEntry, createBook, createEntry, dialog, place, statement, type Book } from "./finance";
 import { forgetInvoicesOf } from "./stack";
 import { button, expect, get, heading, send, signUpOwner, test, type Schemas } from "./test";
 
@@ -163,5 +163,58 @@ test("a purchase saved before the change stays as it was until each part is move
     const saved = (await entriesOf(context, book)).filter(({ id }) => parts.some((part) => part.id === id));
     const shape = (entries: Entry[]) => entries.map(({ id, date, amount, version }) => [id, date, amount, version]).sort();
     expect(shape(saved)).toEqual(shape(parts));
+  });
+});
+
+/**
+ * Worked out by hand. Placa: 4 x 250,00, September to December. Anúncio: 2 x 100,00, November and December.
+ * Only the first part of each starts as settled, so 350,00 of the 1.200,00 are, whatever is removed later.
+ */
+test("removing one installment, or it and the next ones, takes only those out of the totals", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const book = await createBook(context, "Empresa", "business");
+  await createEntry(context, book, { category: "Marketing", date: "2026-09-10", amount: 100_000, description: "Placa", installments: 4 });
+  await createEntry(context, book, { category: "Marketing", date: "2026-11-10", amount: 20_000, description: "Anúncio", installments: 2 });
+  const left = async () =>
+    (await get<Entry[]>(context, `/finance/books/${book.id}/entries?year=2026&per_page=100`))
+      .map(({ description, date, amount, status }) => `${description} ${date} ${amount} ${status}`)
+      .sort();
+  const [placa, anuncio] = [
+    [
+      "Placa (1/4) 2026-09-10 25000 settled",
+      "Placa (2/4) 2026-10-10 25000 pending",
+      "Placa (3/4) 2026-11-10 25000 pending",
+      "Placa (4/4) 2026-12-10 25000 pending",
+    ],
+    ["Anúncio (1/2) 2026-11-10 10000 settled", "Anúncio (2/2) 2026-12-10 10000 pending"],
+  ];
+  const expectSpent = async (total: string) => {
+    await page.goto(place("", book, { ano: "2026", mes: "10" }));
+    await expect.poll(async () => (await statement(page, "Ano de 2026")).Gastos).toEqual([`-${total}`, "-350,00"]);
+  };
+  const remove = async (month: string, part: string, choice: RegExp) => {
+    await page.goto(place("/lancamentos", book, { ano: "2026", mes: month }));
+    await button(page, part).click();
+    await dialog(page, "Editar lançamento").getByRole("button", { name: "Excluir", exact: true }).click();
+    const question = page.getByRole("alertdialog", { name: "Excluir este lançamento?" });
+    await expect(question.getByRole("radio", { name: "Só esta" })).toBeChecked();
+    await question.getByRole("radio", { name: choice }).click();
+    await question.getByRole("button", { name: "Excluir lançamento" }).click();
+  };
+  expect(await left()).toEqual([...anuncio, ...placa]);
+  await expectSpent("1.200,00");
+
+  await test.step("only this one", async () => {
+    await remove("10", "Placa (2/4)", /^Só esta/);
+    await expect(page.getByText("Lançamento excluído.")).toBeVisible();
+    expect(await left()).toEqual([...anuncio, placa[0], placa[2], placa[3]]);
+    await expectSpent("950,00");
+  });
+
+  await test.step("this one and the next ones, and nothing of the other purchase of the same days", async () => {
+    await remove("11", "Placa (3/4)", /^Esta e as próximas/);
+    await expect(page.getByText("2 parcelas excluídas.")).toBeVisible();
+    expect(await left()).toEqual([...anuncio, placa[0]]);
+    await expectSpent("450,00");
   });
 });
