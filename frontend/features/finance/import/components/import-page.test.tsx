@@ -585,7 +585,7 @@ test("searches, and turns the pages", async () => {
   expect(await within(sheet).findByText("Nenhuma comissão aguardando com esta busca.")).toBeInTheDocument();
 });
 
-const commissionChanged = "Uma comissão escolhida mudou. Confira e importe de novo.";
+const commissionChanged = "Nada foi importado: uma comissão que você escolheu mudou no livro. Escolha a comissão de novo e importe.";
 
 test.each([
   ["changed: every one chosen in the list goes, because the API does not say which", () => problem(409, "commission_changed", commissionChanged), commissionChanged, 2],
