@@ -29,14 +29,14 @@ export function InvoiceBadge({ invoice: { status } }: { invoice: Pick<Invoice, "
 export function InvoiceAmount({ invoice: { total, pending, settled } }: { invoice: Pick<Invoice, "total" | "pending" | "settled"> }) {
   if (pending === 0 || settled === 0) {
     return (
-      <p className="text-xl font-semibold">
+      <p className="text-xl font-semibold wrap-anywhere large-text:text-lg">
         <Money cents={total} />
       </p>
     );
   }
   return (
     <p className="text-sm">
-      <Money cents={pending} className="text-xl font-semibold" /> a pagar de <Money cents={total} />. O restante já foi
+      <Money cents={pending} className="text-xl font-semibold wrap-anywhere large-text:text-lg" /> a pagar de <Money cents={total} />. O restante já foi
       pago.
     </p>
   );

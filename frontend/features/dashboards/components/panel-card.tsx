@@ -82,12 +82,12 @@ export function PanelCardBox({
         "relative flex min-w-0 scroll-mt-40 flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground",
         placeClass,
         // On a phone, one number is beside its name. What does not fit goes below.
-        isOneNumber && !tools && "max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1",
+        isOneNumber && !tools && "max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1 large-text:px-2",
         tools && cn("gap-2 md:cursor-grab", liftedClass),
       )}
     >
       {tools}
-      <div className={cn("flex items-start justify-between gap-2", isOneNumber && !tools && "max-md:min-w-0 max-md:flex-[1_1_8rem]")}>
+      <div className={cn("flex items-start justify-between gap-2", isOneNumber && !tools && "max-md:min-w-0 max-md:flex-[1_1_6rem]")}>
         <div className="min-w-0">
           <h2 id={id} className="text-sm font-semibold wrap-anywhere">
             {nameOf(card)}
@@ -132,7 +132,8 @@ function Unread({ icon: Icon, children }: { icon: typeof Lock; children: React.R
   );
 }
 
-const bigNumber = "text-2xl font-semibold tabular-nums";
+// With large text on a phone, an amount as large as this one would leave the card.
+const bigNumber = "text-2xl font-semibold wrap-anywhere tabular-nums large-text:text-lg";
 const beside = "max-md:ml-auto max-md:max-w-full";
 
 // Of an individual account there is nothing to tell apart.
@@ -216,7 +217,7 @@ export function FormulaResult({ result, isBeside = false }: { result: Result; is
   const { value, isPartial, notes } = result;
   return (
     <div className={isBeside ? beside : undefined}>
-      <p className={cn(bigNumber, "wrap-anywhere", isBeside && "max-md:text-right")}>
+      <p className={cn(bigNumber, isBeside && "max-md:text-right")}>
         {"text" in value ? (
           value.text
         ) : value.unit === "money" ? (
