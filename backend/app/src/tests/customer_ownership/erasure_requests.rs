@@ -104,7 +104,7 @@ pub(super) async fn days_later(pool: &PgPool, days: i64) {
     days_later_with(pool, storage, days).await;
 }
 
-async fn days_later_with(pool: &PgPool, storage: Arc<dyn Storage>, days: i64) {
+pub(super) async fn days_later_with(pool: &PgPool, storage: Arc<dyn Storage>, days: i64) {
     let auth = auth_context(
         pool.clone(),
         Arc::new(InMemoryEmailGateway::default()),
@@ -777,7 +777,7 @@ async fn the_routine_that_applies_a_request_empties_the_property_nobody_else_own
     app.close().await;
 }
 
-/// Nobody is there to answer a 409, so it goes to the end with what is true on the day.
+/// What was confirmed goes, with its files.
 #[sqlx::test(migrations = false)]
 async fn the_routine_erases_the_property_and_the_authorization_with_their_files(pool: PgPool) {
     let app = app_role_pool(&pool).await;

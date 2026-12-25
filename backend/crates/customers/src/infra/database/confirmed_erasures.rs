@@ -29,6 +29,30 @@ pub async fn items_to_erase(
     })
 }
 
+pub async fn of(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<ShownToErase, UseCaseError> {
+    let rows: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT kind, item_id FROM customers.confirmed_erasures \
+         WHERE workspace_id = $1 AND contact_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    let ids = |of: &str| {
+        let rows = rows.iter().filter(|(kind, _)| kind == of);
+        rows.map(|(_, id)| *id).collect()
+    };
+    Ok(ShownToErase {
+        property_ids: ids("property"),
+        authorization_ids: ids("authorization"),
+        rental_file_ids: ids("rental_file"),
+    })
+}
+
 /// The new set replaces the whole one before.
 pub async fn replace(
     conn: &mut PgConnection,

@@ -56,6 +56,8 @@ impl ListErasuresUseCase {
                 let is_manager = manages && !is_broker;
                 // The broker only learns that the account has something to decide.
                 let since = listed.question_since.filter(|_| is_open);
+                let items_since = listed.items_since.filter(|_| is_open);
+                listed.items_since = items_since.filter(|_| is_manager);
                 // The property may be one that they do not see, and a reason given only sometimes would tell it.
                 if !manages {
                     listed.kept_by = None;
@@ -76,9 +78,13 @@ impl ListErasuresUseCase {
                 ErasureView {
                     can_answer_closing: is_manager && is_open && is_waiting,
                     waits_for_answer: since.is_some(),
-                    is_late: is_manager && since.is_some_and(|since| is_question_late(since, now)),
-                    nobody_can_answer: reads_it
-                        && since.is_some()
+                    is_late: is_manager
+                        && [since, items_since]
+                            .into_iter()
+                            .flatten()
+                            .any(|since| is_question_late(since, now)),
+                    nobody_can_answer: (reads_it && since.is_some()
+                        || manages && items_since.is_some())
                         && !people.can_answer(listed.broker_member_id),
                     can_contest: writes && is_broker && changes && listed.terms.can_contest(now),
                     can_attach: is_manager && changes && listed.terms.can_attach(now),
