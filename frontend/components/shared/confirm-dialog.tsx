@@ -52,8 +52,16 @@ export function ConfirmDialog({
   children?: React.ReactNode;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // The question stays on the screen while it leaves, and a second press would confirm again, or after "Cancelar". Not inert,
+  // as a sheet is: the focus stays in it until it is gone, and the pages count on that.
+  const isOpen = useRef(false);
   return (
-    <AlertDialog onOpenChange={onOpenChange}>
+    <AlertDialog
+      onOpenChange={(open) => {
+        isOpen.current = open;
+        onOpenChange?.(open);
+      }}
+    >
       <AlertDialogTrigger asChild ref={triggerRef}>
         {trigger}
       </AlertDialogTrigger>
@@ -73,7 +81,13 @@ export function ConfirmDialog({
         {children}
         <AlertDialogFooter>
           <AlertDialogCancel className="h-11 md:h-9">{cancelLabel}</AlertDialogCancel>
-          <AlertDialogAction variant={destructive ? "destructive" : "default"} className="h-11 md:h-9" onClick={onConfirm}>
+          <AlertDialogAction
+            variant={destructive ? "destructive" : "default"}
+            className="h-11 md:h-9"
+            onClick={() => {
+              if (isOpen.current) onConfirm();
+            }}
+          >
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
