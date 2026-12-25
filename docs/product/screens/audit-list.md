@@ -29,7 +29,7 @@ Let the account owner see who changed what, when and through which channel. Read
 **≥ md (768 px): table.** shadcn `Table` inside a `Card`, wrapper `overflow-x-auto`. Columns: Data, Autor, Canal, Ação, Entidade, ID, and a last column with the "Ver alterações" ghost button. Rows 40 px, `text-sm`. Expanded changes render in a full-width row right below (`<td colSpan={7}>`). Table has a visually hidden `<caption>` "Registros de auditoria, página N de M".
 
 **< md: cards.** `<ul>` of cards, `p-4`, `gap-3`. Each card:
-- Line 1: Ação + Entidade in `font-semibold` (e.g. "Criou · contact"), Canal badge on the right.
+- Line 1: Ação + Entidade in `font-semibold` (e.g. "Criou · Cliente"), Canal badge on the right.
 - Line 2 (`text-sm text-muted-foreground`): Data · Autor.
 - Line 3 (`text-xs`): "ID " + short entity id.
 - Bottom: "Ver alterações" button, full width, `variant="ghost"`, 44 px. Expanded JSON below it.

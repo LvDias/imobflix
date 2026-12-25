@@ -52,7 +52,8 @@ describe("audit format", () => {
   it("labels the finance records and keeps the name of the others", () => {
     expect(entityLabel("finance.book_access")).toBe("Acesso ao livro");
     expect(entityLabel("finance.reserve_goal")).toBe("Meta de reserva");
-    expect(entityLabel("contact")).toBe("contact");
+    expect(entityLabel("contact")).toBe("Cliente");
+    expect(entityLabel("deal")).toBe("deal");
   });
 
   it("treats null and empty objects as no changes", () => {

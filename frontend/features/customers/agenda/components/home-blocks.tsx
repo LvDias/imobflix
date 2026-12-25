@@ -103,6 +103,8 @@ export function ErasuresBlock() {
   const rows = query.data.data
     .map((request) => ({
       request,
+      // The record of who was removed, or left with a broker, does not open.
+      hasRecord: !request.is_contact_removed && !request.is_only_agency_copy,
       isQuestion: (request.waits_for_answer || Boolean(request.items_waiting_since)) && !request.can_contest,
       since: request.waiting_since ?? request.items_waiting_since ?? "",
       until: (request.can_contest ? request.contest_until : request.attach_until) ?? "",
@@ -126,11 +128,11 @@ export function ErasuresBlock() {
       action={<BlockLink href="/clientes/apagamentos">Ver pedidos</BlockLink>}
     >
       <ul className="divide-y">
-        {rows.map(({ request, isQuestion, until }) => (
+        {rows.map(({ request, hasRecord, isQuestion, until }) => (
           <li key={request.id} className="space-y-1 py-3 text-sm wrap-anywhere">
             <p className="font-semibold">Apagar {erasedItem(request)}</p>
             <p>
-              {request.contact_name && request.is_contact_removed ? (
+              {request.contact_name && !hasRecord ? (
                 request.contact_name
               ) : request.contact_name ? (
                 <Link
@@ -147,7 +149,7 @@ export function ErasuresBlock() {
               {isQuestion ? (
                 <span className="flex flex-wrap items-center gap-x-2">
                   <Link
-                    href={request.is_contact_removed ? "/clientes/apagamentos" : `/clientes/${request.contact_id}`}
+                    href={hasRecord ? `/clientes/${request.contact_id}` : "/clientes/apagamentos"}
                     className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
                   >
                     {request.waits_for_answer ? "Responder" : "Conferir"}{" "}

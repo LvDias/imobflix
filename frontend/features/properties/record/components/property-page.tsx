@@ -160,7 +160,7 @@ export function PropertyPage({
   const canEdit = useCanEditProperty(property ?? {}) && Boolean(property);
   // The same for every reason and at any time: it tells nobody which one it was.
   const whereItWent = inAgency
-    ? "Ele pode ter sido removido ou ter saído da imobiliária com o corretor que captou."
+    ? "Ele pode ter sido removido, ter saído da imobiliária com o corretor que captou ou não estar mais disponível para você."
     : "Ele pode ter sido removido.";
   const refused = refusal && {
     title: refusal === "gone" ? "Não encontramos este imóvel" : pageForbidden.title,

@@ -302,7 +302,7 @@ describe("in an agency", () => {
     answerOverview();
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
     expect(
-      screen.getByText("Ele pode ter sido removido ou ter saído da imobiliária com o corretor que captou."),
+      screen.getByText("Ele pode ter sido removido, ter saído da imobiliária com o corretor que captou ou não estar mais disponível para você."),
     ).toBeInTheDocument();
     expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
     expect(screen.queryByText(/captador deste imóvel/)).not.toBeInTheDocument();

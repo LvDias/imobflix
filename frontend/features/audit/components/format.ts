@@ -41,6 +41,7 @@ const entityLabels: Record<string, string> = {
   "finance.commission": "Comissão",
   "finance.assistant_personal_books": "Financeiro pessoal na Ajuda com IA",
   "finance.assistant_consultation": "Consulta ao financeiro",
+  contact: "Cliente",
   property: "Imóvel",
   property_photo: "Foto de imóvel",
   property_document: "Arquivo de imóvel",
