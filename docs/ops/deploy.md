@@ -201,7 +201,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-These migrations are applied by the deploy, also with Imóveis, Empreendimentos and the departure of a broker off:
+These migrations are applied by the deploy, also with Imóveis, Empreendimentos, agencies and the departure of a broker off:
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -209,13 +209,14 @@ These migrations are applied by the deploy, also with Imóveis, Empreendimentos 
 | Locação | `20261228100000` | `properties/migrations/20261228100000_properties_rentals.sql` |
 | Empreendimentos | `20261228110000`, `20261228110100`, `20261228110200` | `properties/migrations/20261228110000_properties_developments.sql`, `properties/migrations/20261228110100_properties_development_photos.sql`, `customers/migrations/20261228110200_customers_deal_development.sql` |
 | Months of the rentals | `20261228120000` | `properties/migrations/20261228120000_properties_rental_months.sql` |
+| Properties of an agency | `20261228130000`, `20261228135000`, `20261228150000`, and `20261228140000` when the commit has it | `properties/migrations/20261228130000_properties_listing.sql`, `properties/migrations/20261228135000_properties_captor_history.sql`, `properties/migrations/20261228150000_properties_departure.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
 | Go back to | How | What is lost |
 |---|---|---|
 | a commit that has every migration already applied, these and any newer one | only the Git ref and **Deploy** | nothing |
-| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration |
+| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them |
 | a commit before `343ee25b` | never | |
 
 In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
