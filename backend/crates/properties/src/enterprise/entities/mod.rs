@@ -22,7 +22,10 @@ pub use floor_plan::{
 };
 pub use owners::OwnersChange;
 pub use photo::{Photo, PhotoPlace, PhotoRecord, placed};
-pub use price_list::{PlanPrice, PriceList, PriceListState, current_and_next};
+pub use price_list::{
+    Corrections, PlanPrice, PriceCorrection, PriceList, PriceListContent, PriceListDays,
+    PriceListState, TypedPrice, current_and_next, first_day_taken, without_price,
+};
 pub use property::{
     Missing, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE, property_code,
 };

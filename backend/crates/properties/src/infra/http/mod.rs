@@ -71,8 +71,8 @@ pub fn router(context: &PropertiesContext) -> Router {
 pub fn developments_router(context: &PropertiesContext) -> Router {
     let desk = development::desk(context);
     development::router(desk.clone())
-        .merge(floor_plan::router(desk))
-        .merge(price_list::router())
+        .merge(floor_plan::router(desk.clone()))
+        .merge(price_list::router(desk))
         .merge(development_photo::router())
         .layer(middleware::from_fn(hide_from_agencies))
 }

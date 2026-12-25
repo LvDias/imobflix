@@ -104,6 +104,13 @@ async fn each_role_changes_the_developments_as_the_matrix_says_with_the_api_role
     let other = json!({ "version": 1, "developer_name": "Outra Exemplo" });
     let (status, saved) = call(&router, &session, "PATCH", &uri, other).await;
     assert_eq!(status, 200, "{saved}");
+    let plan = json!({ "action_id": Uuid::now_v7(), "floor_plan": { "name": "Da titular",
+        "category": "apartment", "availability": "available" } });
+    let plans = format!("{uri}/floor-plans");
+    let (status, owner_plan) = call(&router, &session, "POST", &plans, plan).await;
+    assert_eq!(status, 201, "{owner_plan}");
+    let owner_plan = owner_plan["data"]["id"].clone();
+    let owner_session = session;
     sqlx::query("UPDATE auth.members SET workspace_id = $1 WHERE user_id = $2")
         .bind(owner.workspace_id)
         .bind(bia.user_id)
@@ -133,6 +140,24 @@ async fn each_role_changes_the_developments_as_the_matrix_says_with_the_api_role
             let removal = format!("{plans}/{id}?version=1");
             let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;
             assert_eq!(removed.0, remove, "{role}");
+        }
+        let (_, shown) = call(&router, &owner_session, "GET", &uri, Value::Null).await;
+        let version = shown["data"]["catalog_version"].as_i64().unwrap();
+        let prices = json!([{ "floor_plan_id": owner_plan, "price_cents": 100 }]);
+        let mut list = json!({ "action_id": Uuid::now_v7(), "catalog_version": version,
+            "starts_on": format!("2999-01-{:02}", version), "prices": prices });
+        let lists = format!("{uri}/price-lists");
+        let (listed, answer) = call(&router, &session, "POST", &lists, list.clone()).await;
+        assert_eq!(listed, write, "{role} {answer}");
+        if let Some(id) = answer["data"]["id"].as_str() {
+            let one = format!("{lists}/{id}");
+            list["catalog_version"] = json!(version + 1);
+            list["prices"][0]["price_cents"] = json!(200);
+            let (corrected, answer) = call(&router, &session, "PUT", &one, list).await;
+            assert_eq!(corrected, 200, "{role} {answer}");
+            let removal = format!("{one}?catalog_version={}", version + 2);
+            let (erased, answer) = call(&router, &session, "DELETE", &removal, Value::Null).await;
+            assert_eq!(erased, 204, "{role} {answer}");
         }
         let removal = format!("{uri}?version=2");
         let removed = call(&router, &session, "DELETE", &removal, Value::Null).await;

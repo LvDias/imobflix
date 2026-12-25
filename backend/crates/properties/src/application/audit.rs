@@ -1,5 +1,6 @@
 use serde_json::json;
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
+use uuid::Uuid;
 
 use crate::enterprise::entities::{
     Authorization, Developer, Development, Document, FloorPlan, Photo, Property, PropertyData,
@@ -61,6 +62,17 @@ pub fn floor_plan_event(
     let changes = changes.value("development_id", json!(record.development_id));
     AuditEntry::new(actor, action, "floor_plan", record.id, changes)
         .into_event(actor.workspace_id())
+}
+
+/// Never a price nor a day.
+pub fn price_list_event(
+    actor: &Actor,
+    action: AuditAction,
+    (development_id, id): (Uuid, Uuid),
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    let changes = changes.value("development_id", json!(development_id));
+    AuditEntry::new(actor, action, "price_list", id, changes).into_event(actor.workspace_id())
 }
 
 pub fn photo_event(
