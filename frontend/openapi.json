@@ -32300,7 +32300,10 @@
       },
       "ErasureAttemptDto": {
         "type": "object",
-        "description": "id when it was asked; the two dates when a closed deal keeps the data",
+        "description": "id when it was asked; the two dates when a closed deal or a rental that ended keeps the data",
+        "required": [
+          "of_rental"
+        ],
         "properties": {
           "allowed_on": {
             "type": [
@@ -32322,6 +32325,10 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "of_rental": {
+            "type": "boolean",
+            "description": "What keeps the data is a rental that ended, and closed_on is its end."
           }
         }
       },
@@ -32398,7 +32405,7 @@
       },
       "ErasureDto": {
         "type": "object",
-        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer",
+        "description": "The ids of people are of members. Without block and document_id, the whole customer. closed_by_id: who cancelled; null when the system did, because the customer was erased another way. contact_name, both reasons, closed_by_id, kept_by and document_kind are null when the reader does not see the customer now. The last day of each term still counts. retained_until: a closed deal or a rental that ended keeps the data, and the request waits for that day. closings, waiting_since, kept_anyway_until, is_late, refused_at and refused_by_id are only for who can answer",
         "required": [
           "id",
           "contact_id",
@@ -32566,6 +32573,17 @@
             ],
             "format": "date",
             "description": "While it waits for an answer: another closed deal keeps the data until this day even if the answer is no. The latest day, when there are several."
+          },
+          "kept_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KeptByDto",
+                "description": "Only while open. rental_in_force comes also before the term is over: nothing is erased while the rental lasts, and there is no date. The other two explain retained_until."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "nobody_can_answer": {
             "type": "boolean",
@@ -34809,6 +34827,14 @@
             "$ref": "#/components/schemas/JoinedWorkspaceDto"
           }
         }
+      },
+      "KeptByDto": {
+        "type": "string",
+        "enum": [
+          "deal",
+          "rental_in_force",
+          "ended_rental"
+        ]
       },
       "KeptPropertyFileDto": {
         "type": "object",
