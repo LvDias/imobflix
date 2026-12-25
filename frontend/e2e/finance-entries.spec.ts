@@ -132,6 +132,37 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
 
+for (const width of [320, 1280]) {
+  test(`a commission settled by mistake goes back to waiting with the day it is expected, at ${width}px`, async ({ page }) => {
+    await visit(page, december, width);
+    const commission = entry("comissao", { origin: "commission", description: "Comissão da Casa Inventada" });
+    const sent: Schemas["UpdateEntryBody"][] = [];
+    await page.route(/\/entries(\/comissao)?(\?.*)?$/, (route) => {
+      if (route.request().method() === "PUT") {
+        sent.push(route.request().postDataJSON());
+        return route.fulfill({ json: { data: commission } });
+      }
+      const totals = { income: 50_000, expense: 0, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
+      return route.fulfill({ json: { data: [commission], meta: { page: 1, per_page: 20, total: 1 }, totals } });
+    });
+    await page.reload();
+    await button(page, "Comissão da Casa Inventada").click();
+    const form = sheet(page, "Editar lançamento");
+    await form.getByRole("radio", { name: "Aguardando" }).click();
+    const date = form.getByLabel("Data", { exact: true });
+    await expect(date).toHaveValue("");
+    await expect(form.getByText("Informe em Data quando você espera receber.")).toBeVisible();
+    await button(page, "Salvar").click();
+    await expect(date).toBeFocused();
+    await expectAccessible(page, width);
+    await date.fill("2027-01-20");
+    await button(page, "Salvar").click();
+    await expect(form).toBeHidden();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ status: "pending", date: "2027-01-20" });
+  });
+}
+
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     const at = `${width}px ${colorScheme}`;

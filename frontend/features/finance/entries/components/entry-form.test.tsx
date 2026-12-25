@@ -14,6 +14,7 @@ import {
   people,
   press,
   proLabore,
+  sales,
   resetScene,
   scene,
   type,
@@ -222,6 +223,41 @@ describe("editing", () => {
       path: "books/empresa/entries/a",
       body: { version: 3, description: "Novo nome", category: people, subcategory: proLabore, note: "Nota", status: "settled" },
     });
+  });
+
+  it("asks when a commission is expected again, once it goes back to waiting", async () => {
+    scene.entries = [entryOf("a", { origin: "commission", group: "income", category: { id: sales, name: "Vendas diretas" } })];
+    openEntries();
+    await press("Lançamento a");
+    const pick = async (name: string) => userEvent.click(await screen.findByRole("radio", { name }));
+    await pick("Aguardando");
+    expect(screen.getByLabelText("Data")).toHaveValue("");
+    expect(screen.getByText("Informe em Data quando você espera receber.")).toBeInTheDocument();
+    await press("Salvar");
+    expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
+    expect(scene.sent).toEqual([]);
+
+    // Changing their mind gives the date back.
+    await pick("Efetivado");
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-12-10");
+    expect(screen.queryByText("Preencha este campo.")).not.toBeInTheDocument();
+
+    await pick("Aguardando");
+    await type("Data", "2026-12-30");
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent).toHaveLength(1));
+    expect(scene.sent[0].body).toMatchObject({ status: "pending", date: "2026-12-30" });
+  });
+
+  it.each([
+    ["an entry that is no commission", { origin: "statement" as const }, "Aguardando"],
+    ["a cancelled commission", { origin: "commission" as const }, "Cancelado"],
+  ])("keeps the date of %s", async (_, more, status) => {
+    scene.entries = [entryOf("a", more)];
+    openEntries();
+    await press("Lançamento a");
+    await userEvent.click(await screen.findByRole("radio", { name: status }));
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-12-10");
   });
 
   it("keeps a category, a subcategory and an account that left the settings", async () => {
