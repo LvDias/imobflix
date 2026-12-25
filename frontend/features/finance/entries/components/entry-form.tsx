@@ -384,8 +384,8 @@ function Folded({
           <ChevronDown className={cn("shrink-0", open && "rotate-180")} aria-hidden />
         </Button>
       )}
-      <div id={id} ref={contentRef} hidden={!open} className="space-y-6">
-        {open && children}
+      <div id={id} ref={contentRef} data-kept-hidden hidden={!open} className="space-y-6">
+        {children}
       </div>
     </div>
   );

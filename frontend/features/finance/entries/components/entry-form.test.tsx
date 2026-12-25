@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
 import { saveUnconfirmed } from "../../shared/messages";
 import {
   account,
@@ -79,7 +80,7 @@ describe("quick entry", () => {
     openEntries(newEntry);
     await waitFor(() => expect(screen.getByLabelText("Valor em reais")).toHaveFocus());
     expect(screen.getByRole("button", { name: /Hoje · Banco Exemplo · Efetivado/ })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByLabelText("Data")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Data")).not.toBeVisible();
     await fillQuick();
     await userEvent.type(screen.getByLabelText("Descrição"), "{Enter}");
     expect(await screen.findByText("Lançamento salvo.")).toBeInTheDocument();
@@ -226,7 +227,9 @@ describe("quick entry", () => {
     await fill("Descrição", "Anúncio");
     await pick("Categoria", "Marketing");
     // On the computer the account and the date are always in sight.
-    expect(sheet.queryAllByLabelText("Conta ou cartão")).toHaveLength(wide ? 1 : 0);
+    const source = await sheet.findByRole("combobox", { name: "Conta ou cartão", hidden: true });
+    if (wide) expect(source).toBeVisible();
+    else expect(source).not.toBeVisible();
     expect(sheet.queryAllByRole("button", { name: /Mudar$/ })).toHaveLength(wide ? 0 : 1);
     const details = sheet.getByRole("button", { name: /^Mais detalhes/ });
     expect(details).toHaveTextContent(/^Mais detalhesPix$/);
@@ -237,7 +240,11 @@ describe("quick entry", () => {
     await userEvent.click(sheet.getByRole("checkbox", { name: "Parcelar" }));
     await fill("Número de parcelas", "1");
     await userEvent.click(details);
-    expect(sheet.queryByLabelText("Forma")).not.toBeInTheDocument();
+    expect(sheet.getByLabelText("Forma")).not.toBeVisible();
+    // The still copy of the page, when the account changes in another tab.
+    const note = freezePage().copies.map((copy) => copy.querySelector("textarea")).find(Boolean)!;
+    expect(note).toHaveValue("Conferido");
+    expect(note.closest("[hidden]")).toBeNull();
     expect(details).toHaveTextContent(/^Mais detalhesBoleto · Mensal · com observação$/);
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(sheet.getByLabelText("Número de parcelas")).toHaveFocus());

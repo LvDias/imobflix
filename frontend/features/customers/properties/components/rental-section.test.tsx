@@ -502,7 +502,7 @@ describe("the rental of a property", () => {
     open();
     const sheet = await openSheet();
     await fillRequired(sheet);
-    expect(sheet.queryByLabelText("Próximo reajuste")).not.toBeInTheDocument();
+    expect(sheet.getByLabelText("Próximo reajuste")).not.toBeVisible();
     await save(sheet);
     expect(await sheet.findByText("Recusado pela API.")).toBeVisible();
     expect(sheet.getByLabelText("Próximo reajuste")).toHaveFocus();
@@ -732,7 +732,7 @@ describe("the rental of a property", () => {
     expect(sheet.getByLabelText("Nome")).toHaveValue("Davi Teste");
     expect(sheet.getByLabelText("WhatsApp")).toHaveValue(whatsapp);
     await userEvent.click(group);
-    expect(sheet.queryByLabelText("Nome")).not.toBeInTheDocument();
+    expect(sheet.getByLabelText("Nome")).not.toBeVisible();
     await userEvent.click(group);
     expect(sheet.getByLabelText("Nome")).toHaveValue("Davi Teste");
     expect(sheet.getByLabelText("WhatsApp")).toHaveValue(whatsapp);

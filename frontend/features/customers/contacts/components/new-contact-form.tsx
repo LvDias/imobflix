@@ -127,7 +127,7 @@ export function NewContactForm({
             Mais dados
             <ChevronDown className={more ? "rotate-180" : undefined} aria-hidden />
           </Button>
-          <div id={id} hidden={!more} className="space-y-6">
+          <div id={id} data-kept-hidden hidden={!more} className="space-y-6">
             <EmailField onChanged={clear} />
             <ProfilesField />
             <LabelsField />
