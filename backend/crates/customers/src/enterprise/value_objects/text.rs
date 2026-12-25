@@ -5,6 +5,8 @@ pub const TITLE: usize = 200;
 pub const LONG: usize = 2_000;
 pub const POLICY_URL: usize = 500;
 pub const MIN_YEAR: i32 = 1900;
+/// The same as `Amount::MAX_CENTS` of finance.
+pub const MAX_CENTS: i64 = 99_999_999_999;
 
 const STATES: [&str; 27] = [
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE",
@@ -41,6 +43,10 @@ pub fn cents(field: &str, value: Option<i64>) -> Result<Option<i64>, UseCaseErro
         Some(value) if value < 0 => Err(UseCaseError::validation(
             field,
             "Informe um valor igual ou maior que zero.",
+        )),
+        Some(value) if value > MAX_CENTS => Err(UseCaseError::validation(
+            field,
+            "Este valor passa do limite.",
         )),
         value => Ok(value),
     }
@@ -196,5 +202,12 @@ mod tests {
             field_of(cents("value_cents", Some(-1))),
             some("value_cents")
         );
+        assert_eq!(MAX_CENTS, 99_999_999_999);
+        let most = Some(MAX_CENTS);
+        assert_eq!(cents("value_cents", most).unwrap(), most);
+        for value in [MAX_CENTS + 1, i64::MAX] {
+            let refused = cents("value_cents", Some(value));
+            assert_eq!(field_of(refused), some("value_cents"));
+        }
     }
 }

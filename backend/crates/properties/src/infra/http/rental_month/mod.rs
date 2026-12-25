@@ -113,7 +113,7 @@ pub fn router(context: &PropertiesContext) -> Router {
         change: Arc::new(ChangeMonthUseCase::new(desk.clone())),
         list_changes: Arc::new(ListMonthChangesUseCase::new(desk.clone())),
         list_of_account: Arc::new(ListAccountMonthsUseCase::new(desk.clone())),
-        sum_account: Arc::new(SumAccountMonthsUseCase::new(desk)),
+        sum_account: Arc::new(SumAccountMonthsUseCase::new(desk.month_repository)),
     };
     Router::new()
         .route(

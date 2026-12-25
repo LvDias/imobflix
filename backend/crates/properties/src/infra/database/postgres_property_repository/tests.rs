@@ -335,6 +335,19 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
             });
             let who = format!("{permissions:?} {in_agency} {level:?}");
             assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
+            let counted = scene
+                .repository
+                .count_by(scope.seen(level), &filter, PropertyGroup::Status)
+                .await;
+            let mut by_status: HashMap<String, u64> = HashMap::new();
+            for one in stored.iter().map(Property::record) {
+                if expected.contains(&one.id) {
+                    *by_status
+                        .entry(one.status.as_str().to_string())
+                        .or_default() += 1;
+                }
+            }
+            assert_eq!(counted.unwrap(), by_status, "{who}");
             let places = scene.repository.list_places(scope.seen(level)).await;
             let places = places.unwrap().into_iter();
             let districts: Vec<_> = places.flat_map(|place| place.districts).collect();
@@ -395,6 +408,84 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
         let who = format!("{permissions:?} {in_agency}");
         assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_counts_are_the_totals_of_the_list_with_each_filter(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for (purpose, category, status) in [
+        (Purpose::Sale, Category::Apartment, "available"),
+        (Purpose::Rent, Category::Apartment, "reserved"),
+        (Purpose::SaleAndRent, Category::House, "available"),
+        (Purpose::SaleAndRent, Category::Lot, "off_market"),
+        (Purpose::Sale, Category::House, "sold"),
+    ] {
+        let data = PropertyData {
+            purpose,
+            category,
+            ..flat()
+        };
+        let id = scene.register(data).await.record().id;
+        sqlx::query("UPDATE properties.properties SET status = $1 WHERE id = $2")
+            .bind(status)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let gone = scene.register(flat()).await;
+    scene.touch(HistoryKind::Removed, &gone).await;
+
+    let page = PageRequest::default();
+    let total = async |filter: PropertyFilter| {
+        let listed = scene.repository.list(scene.seen(), &filter, page).await;
+        listed.unwrap().1
+    };
+    let counts = async |statuses: &[Status], group: PropertyGroup| {
+        let filter = PropertyFilter::of(statuses);
+        let counted = scene.repository.count_by(scene.seen(), &filter, group);
+        counted.await.unwrap()
+    };
+    for statuses in [Status::ALL, Status::ON_OFFER] {
+        let all = total(PropertyFilter::of(statuses)).await;
+        let by_status = counts(statuses, PropertyGroup::Status).await;
+        let by_purpose = counts(statuses, PropertyGroup::Purpose).await;
+        let by_category = counts(statuses, PropertyGroup::Category).await;
+        for by in [&by_status, &by_purpose, &by_category] {
+            assert_eq!(by.values().sum::<u64>(), all);
+        }
+        let of = |by: &HashMap<String, u64>, key: &str| by.get(key).copied().unwrap_or(0);
+        for status in statuses {
+            let listed = total(PropertyFilter::of(&[*status])).await;
+            assert_eq!(of(&by_status, status.as_str()), listed, "{status:?}");
+        }
+        for category in Category::ALL {
+            let filter = PropertyFilter {
+                category: Some(*category),
+                ..PropertyFilter::of(statuses)
+            };
+            let listed = total(filter).await;
+            assert_eq!(of(&by_category, category.as_str()), listed, "{category:?}");
+        }
+        // The list finds the ones for both in each of the two.
+        for kind in [PriceKind::Sale, PriceKind::Rent] {
+            let filter = PropertyFilter {
+                purpose: Some(kind),
+                ..PropertyFilter::of(statuses)
+            };
+            let counted = of(&by_purpose, kind.as_str()) + of(&by_purpose, "sale_and_rent");
+            assert_eq!(counted, total(filter).await, "{kind:?}");
+        }
+    }
+    assert_eq!(total(PropertyFilter::of(Status::ALL)).await, 5);
+    assert_eq!(total(PropertyFilter::of(Status::ON_OFFER)).await, 3);
+
+    let theirs = scene.of_another_account().seen();
+    let filter = PropertyFilter::of(Status::ALL);
+    let counted = scene
+        .repository
+        .count_by(theirs, &filter, PropertyGroup::Status);
+    assert!(counted.await.unwrap().is_empty());
 }
 
 #[sqlx::test(migrations = false)]

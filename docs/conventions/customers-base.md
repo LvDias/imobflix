@@ -140,6 +140,13 @@ These functions take a connection, so that an area composes them in its own tran
 - **A deal lost before `lost_on` existed has no day.** With a period it is in none of the groups, and `undated` counts the ones that the person sees. Without a period it is in its reason.
 - A customer counts once, by the source of the record. The source filter of the list finds more, because it also looks at the later leads.
 
+The module `properties` has two more, for the same dashboards:
+
+- `property_numbers(pool, is_open_to_agencies)`: how many properties by status, purpose and category, with the filter of the list (`count_by`). By status all of them count; by purpose and category, the available and the reserved ones, as the list opens. A property for sale and rent is in a group of its own.
+- **Only properties that the person sees whole count.** In an agency the list shows a broker also the ones of the team, so the number may be lower than the total of the list. `counted` says which ones are in it: all of an individual account, all of the agency, or the ones that the person captures. Who sees none whole, as the assistant of an agency, gets 403 and not zero.
+- `rental_month_numbers(pool)`: the same sums as `GET /properties/rental-months/summary`, from the same use case. It asks the same permissions, and an agency gets 404.
+- Neither goes through the routes, so whoever calls them checks `PROPERTIES_ENABLED` and `RENTAL_MONTHS_ENABLED`.
+
 ## Adding an area
 
 1. Folders of the area in `application/usecases/<area>`, `application/repositories/{traits,fakes}`, `infra/database/postgres_<area>_repository.rs`, `infra/http/<area>/mod.rs` with `router(&CustomersContext)` and `ApiDoc`.

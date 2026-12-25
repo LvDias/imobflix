@@ -10,6 +10,7 @@ pub mod list_matches;
 pub mod list_places;
 pub mod list_price_changes;
 pub mod list_removed;
+pub mod numbers;
 pub mod register;
 pub mod remove;
 pub mod restore;
