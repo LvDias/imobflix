@@ -565,10 +565,12 @@ for (const how of ["with the page in sight", "on the way back"]) {
         await page.goBack();
         await expect(page).toHaveURL(new RegExp(`${record}$`));
       }
+      // Both pages have this section. It goes away when the page knows about the permission, and not only when the answer arrives.
+      const files = page.locator("#arquivos").filter({ visible: true });
+      await expect(files).toHaveCount(1);
       isAllowed = false;
-      const read = page.waitForResponse("**/api/me");
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-      await read;
+      await expect(files).toHaveCount(0);
       if (how === "on the way back") await page.goForward();
       const lost = "Você não tem mais acesso aos documentos.";
       await expect(page.getByText(lost)).toHaveText(isTyped ? `${lost} O que você digitou não foi salvo.` : lost);
