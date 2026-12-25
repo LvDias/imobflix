@@ -235,7 +235,7 @@ describe("editing", () => {
     expect(screen.getByLabelText("Data")).toHaveValue("");
     expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Sem conta");
     expect(
-      screen.getByText("Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair."),
+      screen.getByText("Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair. Se entrou com outro valor, corrija também o Valor."),
     ).toBeInTheDocument();
     await press("Salvar");
     expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();

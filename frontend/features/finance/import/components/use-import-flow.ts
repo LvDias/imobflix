@@ -6,7 +6,7 @@ import { z } from "zod";
 import { failureText } from "@/components/shared/failure-text";
 import { submitFailed } from "@/components/shared/messages";
 import { ApiError } from "@/lib/api/client";
-import type { Book } from "../../shared/api/use-books";
+import { financeKey, type Book } from "../../shared/api/use-books";
 import { useCatalog, type Category } from "../../shared/api/use-catalog";
 import {
   confirmStatement,
@@ -16,7 +16,7 @@ import {
   type StatementImport,
   type StatementLine,
 } from "../api/imports";
-import { changedNumbers, counted, doneText, noChoices, type Choices, type ImportRow } from "../lines";
+import { changedNumbers, commissionOf, counted, doneText, noChoices, withTicks, type Choices, type ImportRow } from "../lines";
 import { suggestedColumns, type ColumnValues } from "../schemas/import";
 
 type Sent = { file: File; account: string; table?: StatementColumns };
@@ -29,6 +29,8 @@ export type ImportResult = {
   settled: number;
   // What each settled commission was planned for: the date in the book is now the one of the statement.
   planned: { description: string; date: string }[];
+  // The installments that took another amount: going back to Aguardando does not bring the expected one back.
+  otherAmounts: { entry_id: string; description: string; expected_amount: number; amount: number }[];
   newestOn: string;
   alreadyImported: number;
   withError: number;
@@ -146,20 +148,30 @@ export function useImportFlow(book: Book) {
         }));
       }
     }
-    if (failure.status !== 409) return change({ failure: failureText(failure) });
+    // Which one changed is not said: all are chosen again. Out, and not back to how they came: a new line would go in as
+    // money that is already in the book.
+    const isChanged = failure.detail?.code === "commission_changed";
+    const refusedLine = /^lines\[(\d+)\]\.settles_with_other_amount$/.exec(failure.detail?.field ?? "")?.[1];
+    const again = rows.filter((row, index) => row.other && (isChanged || index === Number(refusedLine)));
+    if (again.length > 0) {
+      setState((last) => ({ ...last, choices: { ...last.choices, ...withTicks(last.choices, again, false) } }));
+      void client.invalidateQueries({ queryKey: [...financeKey(book.id), "entries"] });
+    }
+    if (failure.status !== 409 && again.length === 0) return change({ failure: failureText(failure) });
     try {
       const { lines } = await client.fetchQuery({ ...query, staleTime: 0 });
       if (shown.current !== preview.id) return;
-      const numbers = changedNumbers(preview.lines, lines);
+      const changed = changedNumbers(preview.lines, lines);
+      const numbers = new Set([...changed, ...again.map(({ line }) => line.number)]);
       change({
-        changed: situationsChanged(numbers.length),
-        picked: numbers.length > 0 ? { filter: "mudaram", label: "Mudaram", numbers: new Set(numbers) } : undefined,
+        changed: again.length > 0 ? failure.detail?.message : situationsChanged(changed.length),
+        picked: numbers.size > 0 ? { filter: "mudaram", label: "Mudaram", numbers } : undefined,
       });
-      show(numbers.length > 0 ? "mudaram" : null);
+      show(numbers.size > 0 ? "mudaram" : null);
     } catch (reading) {
       if (shown.current !== preview.id) return;
       if (reading instanceof ApiError && reading.status === 404) drop(expired);
-      else change({ failure: failure.detail?.code === "refused" ? failure.detail.message : situationsChanged(0) });
+      else change({ failure: again.length > 0 || failure.detail?.code === "refused" ? failure.detail?.message : situationsChanged(0) });
     }
   };
 
@@ -173,14 +185,16 @@ export function useImportFlow(book: Book) {
       changed: undefined,
     }));
     try {
-      const { entries, settled_entries: settled, newest_on } = await confirmStatement(
+      const { entries, settled_entries: settled, newest_on, other_amounts: otherAmounts } = await confirmStatement(
         book.id,
         preview.id,
-        rows.map(({ line: { number, situation, similar }, settles, category }) =>
-          settles ? { number, situation, settles_entry_id: similar?.id } : { number, situation, category },
-        ),
+        rows.map(({ line: { number, situation, similar }, settles, other, category }) => {
+          if (other) return { number, situation, settles_with_other_amount: { entry_id: other.id, expected_amount: other.amount } };
+          return settles ? { number, situation, settles_entry_id: similar?.id } : { number, situation, category };
+        }),
       );
-      const isSettled = ({ similar }: StatementLine) => rows.some(({ settles, line }) => settles && line.similar?.id === similar?.id);
+      const commissions = rows.flatMap((row) => commissionOf(row) ?? []);
+      const isSettled = ({ similar }: StatementLine) => commissions.some(({ id }) => id === similar?.id);
       const count = (situation: string) => preview.lines.filter((line) => line.situation === situation).length;
       const [alreadyImported, withError] = [count("already_imported"), count("error")];
       const groups = categories.filter(({ id }) => rows.some(({ category }) => category === id)).map(({ group }) => group);
@@ -200,9 +214,8 @@ export function useImportFlow(book: Book) {
             steps: preview.format === "csv" ? 4 : 3,
             entries,
             settled,
-            planned: unanswered.current.has(preview.id)
-              ? []
-              : rows.flatMap(({ settles, line: { similar } }) => (settles && similar ? [similar] : [])),
+            planned: unanswered.current.has(preview.id) ? [] : commissions,
+            otherAmounts,
             newestOn: newest_on,
             alreadyImported,
             withError,

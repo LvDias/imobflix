@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -78,8 +79,9 @@ async function visit(
     if (pathname.endsWith("/confirmation")) {
       const chosen: Schemas["ChosenLineBody"][] = request.postDataJSON().lines;
       const { length } = chosen;
-      const settled = chosen.filter(({ settles_entry_id }) => settles_entry_id).length;
-      return route.fulfill({ json: { data: { entries: length - settled, settled_entries: settled, newest_on: "2026-12-10" } } });
+      const settled = chosen.filter((sent) => sent.settles_entry_id ?? sent.settles_with_other_amount).length;
+      const other_amounts = chosen.flatMap(({ settles_with_other_amount: seen }) => (seen ? [{ ...seen, description: longText, amount: most }] : []));
+      return route.fulfill({ json: { data: { entries: length - settled, settled_entries: settled, newest_on: "2026-12-10", other_amounts } } });
     }
     if (request.method() === "GET") return route.fulfill({ json: { data: { ...preview("csv"), id: pathname.split("/").at(-1) } } });
     if (request.postData()?.startsWith("Data") && !searchParams.has("date_column")) {
@@ -163,6 +165,65 @@ for (const width of [320, 768, 1280]) {
     await expectAccessible(page, width);
   });
 }
+
+const awaited = Array.from({ length: 21 }, (_, index) => ({
+  id: id(100 + index),
+  description: index === 0 ? longText : `Comissão ${index + 1}`,
+  date: "2026-11-10",
+  amount: most - 100_000,
+}));
+
+for (const width of [320, 768, 1280]) {
+  test(`a line settles a commission that came with another amount, only with the keyboard, at ${width}px`, async ({ page }) => {
+    await page.route(/\/finance\/books\/[^/]+\/entries\?/, (route) => {
+      const { searchParams } = new URL(route.request().url());
+      expect(searchParams.get("awaited_in")).toBe(bank);
+      const number = Number(searchParams.get("page"));
+      const data = awaited.slice((number - 1) * 20, number * 20);
+      return route.fulfill({ json: { data, meta: { page: number, per_page: 20, total: awaited.length }, totals: {} } });
+    });
+    await visit(page, { width, search: inPreview, shown: [line(1), line(2)] });
+    await page.getByLabel(/^Categoria de Linha 2,/).selectOption(marketing);
+    const trigger = button(page, /^É uma comissão, com outro valor: Linha 1,/);
+    await expect(button(page, /outro valor: Linha 2,/)).toHaveCount(0);
+    await trigger.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Escolher a comissão" });
+    await expect(sheet.getByRole("searchbox")).toBeFocused();
+    const chosen = sheet.getByRole("radio", { name: /^PIX RECEBIDO/ });
+    await chosen.press("Space");
+    await expect(chosen).toBeChecked();
+    await expect(sheet.getByText(/Diferença de R\$\s1\.000,00 a mais\./)).toHaveCount(1);
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Próxima" }).press("Enter");
+    await expect(sheet.getByRole("radio", { name: /^Comissão 21/ })).toBeVisible();
+    await sheet.getByRole("button", { name: "Usar esta comissão" }).press("Enter");
+    await expect(sheet).toHaveCount(0);
+    await expect(button(page, /^Trocar a comissão: Linha 1,/)).toBeFocused();
+    await expect(page.getByLabel(/^Categoria de Linha 1,/)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expectAccessible(page, width);
+    await button(page, "Importar 1 lançamento e efetivar 1 comissão").press("Enter");
+    await expect(step(page, "Importação concluída")).toBeFocused();
+    await expect(page.getByText("Entrou com outro valor:")).toBeVisible();
+    await expectAccessible(page, width);
+  });
+}
+
+test("large text loses nothing while a commission is chosen for a line", async ({ page }) => {
+  await largeText(page);
+  await page.route(/\/finance\/books\/[^/]+\/entries\?/, (route) =>
+    route.fulfill({ json: { data: awaited.slice(0, 20), meta: { page: 1, per_page: 20, total: awaited.length }, totals: {} } }),
+  );
+  await visit(page, { width: 320, search: inPreview, shown: [line(1)] });
+  await button(page, /^É uma comissão, com outro valor: Linha 1,/).click();
+  const sheet = page.getByRole("dialog", { name: "Escolher a comissão" });
+  await sheet.getByRole("radio", { name: /^PIX RECEBIDO/ }).click();
+  const use = sheet.getByRole("button", { name: "Usar esta comissão" });
+  await expectNothingLost(page, use);
+  await use.click();
+  await expect(sheet).toHaveCount(0);
+  await expectInReach(button(page, /^Desfazer a escolha: Linha 1,/));
+});
 
 for (const width of [360, 768, 1024, 1280]) {
   test(`the largest amounts fit at ${width}px`, async ({ page }) => {
