@@ -10818,6 +10818,7 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
+        /** @description awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
@@ -10826,8 +10827,7 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
-            /** @description Not received yet: when the line is it, leave the line out and settle the entry with the day of the line. */
-            is_awaited_commission: boolean;
+            kind: components["schemas"]["SimilarKindDto"];
         };
         SimilarIncomeDto: {
             /** Format: int64 */
@@ -10839,7 +10839,11 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
+            /** @description settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled. */
+            status: components["schemas"]["EntryStatusDto"];
         };
+        /** @enum {string} */
+        SimilarKindDto: "awaited_commission" | "invoice" | "charge" | "loan" | "other";
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
@@ -10965,7 +10969,7 @@ export interface components {
         StatementImportResponse: {
             data: components["schemas"]["StatementImportDto"];
         };
-        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same */
+        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same */
         StatementLineDto: {
             /** Format: int64 */
             amount?: number | null;

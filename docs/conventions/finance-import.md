@@ -52,11 +52,14 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
   - an income typed as Aguardando that is not of a commission, after 3 days;
   - a transfer recorded with another account, more than 3 days apart, or after the import, between accounts of one book or between books.
 - **The import first and the record after is not seen here.** Paying a charge, an installment or an invoice, or recording a transfer, does not look for a line already imported, so the amount enters twice and nothing warns. For a charge or a loan, the way out is to say in its form what was already paid, which creates no expense; for the others, remove the imported entry. Only the confirmation of a commission asks (see `finance-commissions.md`).
+- **Each file is compared by itself.** What explained a line of one file may explain another line of a later file, with the same amount and within the days above. That line starts unticked, with what it looks like beside it, and the person ticks it when it is something else.
 - A CSV line has no bank identifier: sent again, it is `similar`.
 
 ## Confirmation
 
 `StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
+
+Known limit: confirming a statement of 5,000 lines holds its book for about 0.3 s, measured in the cloud with 20,000 entries in the book. Whoever saves in that book waits for it, and with many saving at once other accounts may wait as long. There is no time limit on that wait. Measure again before raising the 5,000 lines.
 
 ## Files and data
 

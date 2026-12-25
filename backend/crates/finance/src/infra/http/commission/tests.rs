@@ -289,9 +289,23 @@ async fn an_income_like_an_installment_is_asked_about_only_to_who_reads_the_book
                 "amount": 455_000,
                 "date": "2026-12-20",
                 "description": "Pix Inventado",
+                "status": "settled",
                 "count": 1,
             },
         })
+    );
+    let awaited = "UPDATE finance.entries SET status = 'pending' WHERE description = $1";
+    sqlx::query(awaited)
+        .bind("Pix Inventado")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, asked) = scene.confirm(&scene.bia, &uri).await;
+    assert_eq!(status, 409);
+    let similar = &asked["error"]["similar_income"];
+    assert_eq!(
+        (&similar["id"], &similar["status"]),
+        (&id, &json!("pending"))
     );
     let (status, refused) = scene.confirm(&scene.caio, &uri).await;
     assert_eq!(status, 404);

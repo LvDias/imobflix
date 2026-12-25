@@ -10,7 +10,7 @@ use crate::application::action::Action;
 use crate::application::book_access::BookAccess;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::InMemoryFinanceMembers;
-use crate::application::repositories::traits::EntryRepository;
+use crate::application::repositories::traits::{EntryRepository, InvoiceRepository};
 use crate::application::usecases::statement_import::confirm::{
     ChosenLine, ConfirmStatementImportRequest, ConfirmStatementImportResponse,
     ConfirmStatementImportUseCase, ConfirmedStatement,
@@ -23,6 +23,7 @@ use crate::enterprise::entities::{Entry, EntryData};
 use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus, LineSituation};
 use crate::infra::database::{
     PostgresBookRepository, PostgresEntryListRepository, PostgresEntryRepository,
+    PostgresInvoiceRepository,
 };
 use crate::test_support::{Catalog, cents, insert_invoice_payment, migrated, owner};
 
@@ -653,6 +654,29 @@ async fn an_invoice_paid_after_the_preview_stops_the_import(pool: PgPool) {
     assert!(matches!(refused, Err(UseCaseError::Refused(_))));
     let still_there = scene.upload(&ofx(1)).await;
     assert_eq!(situations(&still_there), [LineSituation::Similar]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_invoice_undone_after_the_preview_stops_the_import(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let (account, day) = (scene.catalog.account, date!(2026 - 12 - 22));
+    let paid = scene.paid_invoice(account, day, &[100]).await;
+    let preview = scene.upload(&ofx(1)).await;
+    assert_eq!(preview.checked[0].similar, Some(paid));
+
+    let invoices = PostgresInvoiceRepository::new(scene.pool.clone());
+    let card = &scene.catalog.book.cards[0];
+    let payment = invoices.payment(card, paid).await.unwrap().unwrap();
+    invoices.undo(&scene.actor, card, &payment).await.unwrap();
+
+    let id = preview.statement.id;
+    let mut ticked = scene.confirmation(id, 1);
+    ticked.lines[0].situation = LineSituation::Similar;
+    let refused = ConfirmStatementImportUseCase::new(desk(&scene.pool))
+        .handle(&scene.actor, ticked)
+        .await;
+    assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+    assert_eq!(scene.confirm(id, 1).await.unwrap().entries, 1);
 }
 
 #[sqlx::test(migrations = false)]

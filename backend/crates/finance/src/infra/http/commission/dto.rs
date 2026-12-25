@@ -12,7 +12,9 @@ use crate::application::usecases::commission::list::{
 };
 use crate::enterprise::entities::{InstallmentPart, SimilarIncome};
 use crate::enterprise::value_objects::Amount;
-use crate::infra::http::dto::{CommissionIssueDto, CommissionStatusDto, business_date};
+use crate::infra::http::dto::{
+    CommissionIssueDto, CommissionStatusDto, EntryStatusDto, business_date,
+};
 use crate::infra::http::entry_dto::EntryReferenceDto;
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
@@ -221,6 +223,8 @@ struct SimilarIncomeDto {
     #[schema(value_type = String, format = Date)]
     date: Date,
     description: String,
+    /// settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled.
+    status: EntryStatusDto,
     /// How many there are, with this one, the nearest to an installment.
     count: usize,
 }
@@ -256,6 +260,7 @@ impl From<SimilarIncome> for ConfirmCommissionErrorBody {
                     amount: similar.amount.cents(),
                     date: similar.date,
                     description: similar.description,
+                    status: similar.status.into(),
                     count: similar.count,
                 },
             },
