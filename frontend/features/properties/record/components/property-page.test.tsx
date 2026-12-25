@@ -4,8 +4,11 @@ import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import { overviewKey, propertyKey, type Property, type PropertyListing } from "../../shared/api/use-properties";
+import { PropertiesWatch } from "../../shared/components/properties-watch";
 import { broker, flat, flatOverview, list, refuse, renderSignedIn, servePlaces, teamListing } from "../../shared/test-support";
 import type { DealSlots } from "./deal-slots";
 import { PropertyPage, type ExtraSection } from "./property-page";
@@ -1166,4 +1169,17 @@ describe("with deals", () => {
     expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
+});
+
+it("stops showing the property on the screen once the role changed and the API refuses it", async () => {
+  const { client } = renderSignedIn(<><PropertiesWatch /><PropertyPage id={flat.id} /></>, broker);
+  expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+  server.use(http.get(at, notFound));
+  act(() => {
+    client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) =>
+      user?.workspace ? { ...user, workspace: { ...user.workspace, role: "assistant" } } : undefined,
+    );
+  });
+  expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(flat.title);
 });
