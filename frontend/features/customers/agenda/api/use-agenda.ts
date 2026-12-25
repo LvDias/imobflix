@@ -112,10 +112,11 @@ export function useFollowUpsForHome() {
   });
 }
 
-export function useHasNoFollowUps(enabled: boolean) {
+// Null without any. The next one, when none is late or of today.
+export function useFirstFollowUp(enabled: boolean) {
   return useQuery({
-    queryKey: [...followUpsKey, "has-none"],
-    queryFn: async ({ signal }) => (await readFollowUps({ assignee: "me", per_page: 1 }, signal)).meta.total === 0,
+    queryKey: [...followUpsKey, "first"],
+    queryFn: async ({ signal }) => (await readFollowUps({ assignee: "me", per_page: 1 }, signal)).data[0] ?? null,
     enabled,
   });
 }

@@ -498,6 +498,8 @@ describe("Início", () => {
     await userEvent.click(await sheet.findByRole("button", { name: /Bia Inventada/ }));
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await within(today).findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+    expect(today).toHaveTextContent("O próximo:Ação amanha");
+    expect(within(today).getByRole("button", { name: "Concluir: Ação amanha" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Para hoje (0)" })).toHaveFocus());
   });
 
@@ -509,6 +511,7 @@ describe("Início", () => {
     );
     open();
     expect(await screen.findByText("Tudo em dia. Nada para hoje.")).toBeInTheDocument();
+    expect(screen.queryByText("O próximo:")).not.toBeInTheDocument();
   });
 
   it("says that all is done only after knowing that there are customers", async () => {

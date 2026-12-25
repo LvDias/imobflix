@@ -28,7 +28,7 @@ import {
   homeItems,
   useBirthdays,
   useFollowUpsForHome,
-  useHasNoFollowUps,
+  useFirstFollowUp,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -238,15 +238,15 @@ export function TodayBlock() {
   const late = query.data?.filter(({ due_on }) => due_on < businessDate()).slice(0, lateItems) ?? [];
   const more = (query.data?.length ?? 0) - today.length - late.length;
   const { count, hidden } = useRoutine(query.data?.length);
-  const none = useHasNoFollowUps(count === 0 && !hidden);
+  const next = useFirstFollowUp(count === 0 && !hidden);
   if (hidden) return null;
   return (
     <FollowUpProvider source={source}>
       <HomeBlock
         title="Para hoje"
-        count={count === 0 && none.isPending ? undefined : count}
+        count={count === 0 && next.isPending ? undefined : count}
         empty={
-          none.data ? (
+          next.data === null ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
                 Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.
@@ -254,7 +254,17 @@ export function TodayBlock() {
               <NewFollowUpButton headingRef={headingRef} />
             </div>
           ) : (
-            "Tudo em dia. Nada para hoje."
+            <div>
+              <p className="text-sm text-muted-foreground">Tudo em dia. Nada para hoje.</p>
+              {next.data && (
+                <>
+                  <p className="pt-3 text-sm text-muted-foreground">O próximo:</p>
+                  <ul>
+                    <FollowUpItem followUp={next.data} headingRef={headingRef} removable={false} />
+                  </ul>
+                </>
+              )}
+            </div>
           )
         }
         query={query}

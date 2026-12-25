@@ -31,10 +31,11 @@ export function HomePage({
     <div className="group/home space-y-6">
       <PageHeader title="Início" description={today.format(new Date())} />
       {start}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="peer min-w-0 empty:hidden">{first.block}</div>
+      {/* On a computer, the second column is there while something of it may come. With nothing, the first takes its place. */}
+      <div className="grid gap-6 lg:has-[>:last-child_:is(section,[data-loading])]:grid-cols-2">
+        <div className="peer min-w-0 empty:hidden lg:max-w-3xl">{first.block}</div>
         {others.length === 0 && (
-          <div className="hidden peer-empty:block lg:col-span-2">
+          <div className="hidden peer-empty:block">
             <EmptyState
               icon={House}
               title="Nada para mostrar no Início agora."
@@ -43,7 +44,7 @@ export function HomePage({
           </div>
         )}
         {/* What comes after a notice that is not known yet waits for it. */}
-        <div className="min-w-0 space-y-6 [&>:has([data-loading][hidden])~*]:hidden">
+        <div className="min-w-0 space-y-6 not-has-[section]:hidden [&>:has([data-loading][hidden])~*]:hidden">
           {others.map(({ id, block }) => (
             <div key={id} className="empty:hidden">
               {block}
