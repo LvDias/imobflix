@@ -4310,6 +4310,76 @@
         }
       }
     },
+    "/api/dashboard-numbers": {
+      "post": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "readDashboardNumbers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadDashboardNumbersBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book or category of another account, an invented one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardNumbersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, as `cards[2].period`: nothing is read. Up to 24 cards and 5 books",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 60 readings in one minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dashboards": {
       "get": {
         "tags": [
@@ -4406,7 +4476,7 @@
             }
           },
           "422": {
-            "description": "Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so",
+            "description": "Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers, which read up to 5 books, and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so",
             "content": {
               "application/json": {
                 "schema": {
@@ -37516,6 +37586,64 @@
           "contested"
         ]
       },
+      "DashboardAskDto": {
+        "type": "object",
+        "description": "A card of numbers without what only the page draws.",
+        "required": [
+          "id",
+          "source",
+          "measures"
+        ],
+        "properties": {
+          "filter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardFilterDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGroupingDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Chosen by the page and given back with the answer.",
+            "example": "income",
+            "maxLength": 36
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMeasureDto"
+            },
+            "description": "One, or two of money in groups, as income and expense by month.",
+            "maxItems": 2,
+            "minItems": 1
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.",
+            "example": "this_month"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DashboardSourceDto"
+          }
+        },
+        "additionalProperties": false
+      },
       "DashboardCardDto": {
         "type": "object",
         "required": [
@@ -37647,6 +37775,37 @@
           "table"
         ]
       },
+      "DashboardColumnDto": {
+        "type": "object",
+        "required": [
+          "label",
+          "total",
+          "previous_total"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "One word, which a formula writes as `[Título].Receitas`.",
+            "example": "Receitas"
+          },
+          "previous_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the month before. Null when the period is not one month."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of everything, also of what does not fit in `rows`. Null: there is no value yet, which is not zero."
+          }
+        }
+      },
       "DashboardDto": {
         "type": "object",
         "required": [
@@ -37755,6 +37914,121 @@
           "fee"
         ]
       },
+      "DashboardNumbersDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "unit",
+          "from",
+          "to",
+          "group_label",
+          "columns",
+          "rows",
+          "is_whole",
+          "covers_everything",
+          "undated"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardColumnDto"
+            },
+            "description": "One for each measure, in order. The first is the number of the card."
+          },
+          "covers_everything": {
+            "type": "boolean",
+            "description": "False: a part of what the card sums was not reached."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The days that the period meant now, both included. Null without a period."
+          },
+          "group_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One word. Null without `group_by`.",
+            "example": "Categoria"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_whole": {
+            "type": "boolean",
+            "description": "False: there were more than 1,000 rows, and only the first came."
+          },
+          "rows": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DashboardRowDto"
+            },
+            "description": "Null without `group_by`. By month, every month of the period comes, with zero where there was nothing."
+          },
+          "state": {
+            "$ref": "#/components/schemas/DashboardNumbersStateDto",
+            "description": "`no_access` never says why. `failed`: ask again. In both, nothing else comes."
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "undated": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lost deals without the day of the loss, which the period leaves out. Null in every other card.",
+            "minimum": 0
+          },
+          "unit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardUnitDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DashboardNumbersResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardNumbersDto"
+            },
+            "description": "One for each card, in the order of the request."
+          }
+        }
+      },
+      "DashboardNumbersStateDto": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "no_access",
+          "failed"
+        ]
+      },
       "DashboardResponse": {
         "type": "object",
         "required": [
@@ -37763,6 +38037,32 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/DashboardDto"
+          }
+        }
+      },
+      "DashboardRowDto": {
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "values"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A month as 2026-12, an id or a code."
+          },
+          "label": {
+            "type": "string",
+            "description": "The month comes whole, as \"Dezembro de 2026\"."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "In the order of `columns`."
           }
         }
       },
@@ -37776,6 +38076,13 @@
           "customers",
           "properties",
           "rental_month"
+        ]
+      },
+      "DashboardUnitDto": {
+        "type": "string",
+        "enum": [
+          "cents",
+          "count"
         ]
       },
       "DashboardsResponse": {
@@ -51037,6 +51344,23 @@
             }
           }
         }
+      },
+      "ReadDashboardNumbersBody": {
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardAskDto"
+            },
+            "description": "Of a stored dashboard, of the ready-made one or of one being arranged. Up to 24.",
+            "maxItems": 24
+          }
+        },
+        "additionalProperties": false
       },
       "ReadOnlyReasonDto": {
         "type": "string",

@@ -740,6 +740,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard-numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readDashboardNumbers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dashboards": {
         parameters: {
             query?: never;
@@ -6460,6 +6476,24 @@ export interface components {
         };
         /** @enum {string} */
         CustomerRequestReplyDto: "done" | "contested";
+        /** @description A card of numbers without what only the page draws. */
+        DashboardAskDto: {
+            filter?: components["schemas"]["DashboardFilterDto"] | null;
+            group_by?: components["schemas"]["DashboardGroupingDto"] | null;
+            /**
+             * @description Chosen by the page and given back with the answer.
+             * @example income
+             */
+            id: string;
+            /** @description One, or two of money in groups, as income and expense by month. */
+            measures: components["schemas"]["DashboardMeasureDto"][];
+            /**
+             * @description `this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.
+             * @example this_month
+             */
+            period?: string | null;
+            source: components["schemas"]["DashboardSourceDto"];
+        };
         DashboardCardDto: {
             chart?: components["schemas"]["DashboardChartDto"] | null;
             filter?: components["schemas"]["DashboardFilterDto"] | null;
@@ -6497,6 +6531,23 @@ export interface components {
         DashboardCardKindDto: "numbers" | "formula" | "unknown";
         /** @enum {string} */
         DashboardChartDto: "number" | "bar" | "line" | "area" | "donut" | "table";
+        DashboardColumnDto: {
+            /**
+             * @description One word, which a formula writes as `[Título].Receitas`.
+             * @example Receitas
+             */
+            label: string;
+            /**
+             * Format: int64
+             * @description Of the month before. Null when the period is not one month.
+             */
+            previous_total: number | null;
+            /**
+             * Format: int64
+             * @description Of everything, also of what does not fit in `rows`. Null: there is no value yet, which is not zero.
+             */
+            total: number | null;
+        };
         DashboardDto: {
             cards: components["schemas"]["DashboardCardDto"][];
             /** Format: date-time */
@@ -6525,11 +6576,58 @@ export interface components {
         DashboardGroupingDto: "month" | "category" | "stage" | "reason" | "origin" | "status" | "purpose" | "property_category";
         /** @enum {string} */
         DashboardMeasureDto: "income" | "expense" | "result" | "balance" | "count" | "value" | "to_receive" | "late" | "to_transfer" | "fee";
+        DashboardNumbersDto: {
+            /** @description One for each measure, in order. The first is the number of the card. */
+            columns: components["schemas"]["DashboardColumnDto"][];
+            /** @description False: a part of what the card sums was not reached. */
+            covers_everything: boolean;
+            /**
+             * Format: date
+             * @description The days that the period meant now, both included. Null without a period.
+             */
+            from: string | null;
+            /**
+             * @description One word. Null without `group_by`.
+             * @example Categoria
+             */
+            group_label: string | null;
+            id: string;
+            /** @description False: there were more than 1,000 rows, and only the first came. */
+            is_whole: boolean;
+            /** @description Null without `group_by`. By month, every month of the period comes, with zero where there was nothing. */
+            rows: components["schemas"]["DashboardRowDto"][] | null;
+            /** @description `no_access` never says why. `failed`: ask again. In both, nothing else comes. */
+            state: components["schemas"]["DashboardNumbersStateDto"];
+            /** Format: date */
+            to: string | null;
+            /**
+             * Format: int64
+             * @description Lost deals without the day of the loss, which the period leaves out. Null in every other card.
+             */
+            undated: number | null;
+            unit: components["schemas"]["DashboardUnitDto"] | null;
+        };
+        DashboardNumbersResponse: {
+            /** @description One for each card, in the order of the request. */
+            data: components["schemas"]["DashboardNumbersDto"][];
+        };
+        /** @enum {string} */
+        DashboardNumbersStateDto: "ok" | "no_access" | "failed";
         DashboardResponse: {
             data: components["schemas"]["DashboardDto"];
         };
+        DashboardRowDto: {
+            /** @description A month as 2026-12, an id or a code. */
+            key: string;
+            /** @description The month comes whole, as "Dezembro de 2026". */
+            label: string;
+            /** @description In the order of `columns`. */
+            values: number[];
+        };
         /** @enum {string} */
         DashboardSourceDto: "finance_results" | "open_deals" | "closed_deals" | "lost_deals" | "customers" | "properties" | "rental_month";
+        /** @enum {string} */
+        DashboardUnitDto: "cents" | "count";
         DashboardsResponse: {
             data: components["schemas"]["DashboardDto"][];
         };
@@ -10153,6 +10251,10 @@ export interface components {
             presentation?: string | null;
             professional_name?: string | null;
             specialties: string[];
+        };
+        ReadDashboardNumbersBody: {
+            /** @description Of a stored dashboard, of the ready-made one or of one being arranged. Up to 24. */
+            cards: components["schemas"]["DashboardAskDto"][];
         };
         /** @enum {string} */
         ReadOnlyReasonDto: "anonymized" | "personal_book";
@@ -15300,6 +15402,66 @@ export interface operations {
             };
         };
     };
+    readDashboardNumbers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadDashboardNumbersBody"];
+            };
+        };
+        responses: {
+            /** @description Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book or category of another account, an invented one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardNumbersResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, as `cards[2].period`: nothing is read. Up to 24 cards and 5 books */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 readings in one minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listDashboards: {
         parameters: {
             query?: never;
@@ -15387,7 +15549,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so */
+            /** @description Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers, which read up to 5 books, and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so */
             422: {
                 headers: {
                     [name: string]: unknown;
