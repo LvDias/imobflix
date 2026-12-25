@@ -1,0 +1,52 @@
+# Throwaway branch: measures the dashboard with 10, 30 and 60 people at the same time. Never joined.
+name: Measure dashboard with many people
+on:
+  workflow_dispatch:
+  push:
+    branches: ["local/measure-dashboard-people"]
+permissions:
+  contents: read
+jobs:
+  # Apart, so that the 20 minutes are of the measure. The dependencies are not the ones of main, so its cache does not serve.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t imobflix-api:e2e backend
+      - run: docker save imobflix-api:e2e | gzip > "$RUNNER_TEMP/api.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api
+          path: ${{ runner.temp }}/api.tar.gz
+          retention-days: 1
+  measure:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the image
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name api --dir "$RUNNER_TEMP"
+          gunzip -c "$RUNNER_TEMP/api.tar.gz" | docker load
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+      - name: Measure
+        run: sudo python3 -u .github/workflows/measure_dashboard_people.py "$GITHUB_STEP_SUMMARY"
+      - name: Say what the services wrote
+        if: always()
+        run: |
+          for name in imobflix-api imobflix-postgres imobflix-caddy; do
+            id=$(docker ps -aq --filter "label=com.docker.compose.service=$name")
+            docker inspect -f '{{.Name}} {{.State.Status}} killed={{.State.OOMKilled}}' "$id"
+            docker logs "$id" 2>&1 | grep -iE 'warn|error|fatal' | tail -n 15 || true
+          done
