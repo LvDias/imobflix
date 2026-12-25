@@ -95,18 +95,19 @@ impl NumbersOfScreens {
         }
 
         let value_of = |measure: &Measure, total: &customers::NumberTotal| match measure {
-            Measure::Value => total.value_cents,
-            _ => count(total.count),
-        };
-        let total = |measure: &Measure| {
-            let totals = || numbers.groups.iter().map(|group| &group.total);
             // Deals without any value: there is nothing to sum yet, and it is not zero.
-            let has_nothing_to_sum = *measure == Measure::Value
-                && totals().any(|total| total.count > 0)
-                && totals().all(|total| total.count == total.without_value);
-            (!has_nothing_to_sum)
-                .then(|| totals().map(|total| value_of(measure, total)).sum::<i64>())
+            Measure::Value => {
+                (total.count == 0 || total.count > total.without_value).then_some(total.value_cents)
+            }
+            _ => Some(count(total.count)),
         };
+        let mut all = customers::NumberTotal::default();
+        for group in &numbers.groups {
+            all.count += group.total.count;
+            all.value_cents += group.total.value_cents;
+            all.without_value += group.total.without_value;
+        }
+        let total = |measure: &Measure| value_of(measure, &all);
         let totals = ask.measures.iter().map(total).collect();
         let is_dated = ask.source == Source::LostDeals && period.is_some();
         let undated = is_dated.then_some(numbers.undated.count);
@@ -150,7 +151,7 @@ impl NumbersOfScreens {
         let row = |(key, total): (&'static str, u64)| ReadingRow {
             key: key.into(),
             name: Some(property_word(key).into()),
-            values: vec![count(total)],
+            values: vec![Some(count(total))],
         };
         Ok(Reading {
             totals: vec![Some(total)],
@@ -266,7 +267,7 @@ fn from_book(numbers: BookNumbers) -> Reading {
     let row = |row: BookRow| ReadingRow {
         key: row.key,
         name: row.name,
-        values: row.values,
+        values: row.values.into_iter().map(Some).collect(),
     };
     Reading {
         totals: numbers.totals.into_iter().map(Some).collect(),

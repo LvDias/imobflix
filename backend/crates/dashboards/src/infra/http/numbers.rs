@@ -85,8 +85,8 @@ struct DashboardRowDto {
     key: String,
     /// The month comes whole, as "Dezembro de 2026".
     label: String,
-    /// In the order of `columns`.
-    values: Vec<i64>,
+    /// In the order of `columns`. Null: there are deals and none has a value yet, which is not zero.
+    values: Vec<Option<i64>>,
 }
 
 #[derive(Serialize, ToSchema)]

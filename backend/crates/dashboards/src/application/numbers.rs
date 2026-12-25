@@ -42,7 +42,8 @@ pub struct ReadingRow {
     pub key: String,
     /// None in a month: this module names it.
     pub name: Option<String>,
-    pub values: Vec<i64>,
+    /// As in `totals`, also with None.
+    pub values: Vec<Option<i64>>,
 }
 
 /// Reads with the calculation and the access of the screen that each number comes from.

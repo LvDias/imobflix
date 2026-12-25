@@ -44,7 +44,7 @@ pub struct ColumnTotal {
 pub struct NamedRow {
     pub key: String,
     pub name: String,
-    pub values: Vec<i64>,
+    pub values: Vec<Option<i64>>,
 }
 
 struct Asked {
@@ -312,7 +312,7 @@ mod tests {
                 let row = |index: usize| ReadingRow {
                     key: format!("2026-{:02}", index % 12 + 1),
                     name: None,
-                    values: vec![1],
+                    values: vec![Some(1)],
                 };
                 let rows = if self.many_rows { 1_001 } else { 12 };
                 ask.category_id.is_none().then(|| Reading {

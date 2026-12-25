@@ -330,10 +330,18 @@ async fn the_cards_of_deals_and_customers_show_the_numbers_of_their_screens(pool
     let (status, answer) = call(&router, &session, "POST", &losing, lose).await;
     assert_eq!(status, 200, "{answer}");
     // One open deal, and without a value: that is not zero.
-    let cards = json!([value("a", "open_deals"), counted("b", "open_deals")]);
+    let by_stage = with(value("c", "open_deals"), "group_by", json!("stage"));
+    let cards = json!([
+        value("a", "open_deals"),
+        counted("b", "open_deals"),
+        by_stage
+    ]);
     let read_now = numbers(&router, &session, cards).await;
     assert_eq!(total(&read_now[0]), &Value::Null);
     assert_eq!(total(&read_now[1]), 1);
+    let stages = &read_now[2]["rows"];
+    assert_eq!(stages[0]["values"], json!([null]));
+    assert_eq!(stages[1]["values"], json!([0]), "a stage without deals");
 
     let (method, uri, mut body) = close(&nothing_yet, 1);
     body["closed_on"] = json!(clock::business_date(clock::now()).to_string());
