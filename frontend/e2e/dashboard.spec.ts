@@ -265,3 +265,10 @@ test("nothing of the formula is lost at 320px with large text", async ({ page })
   await expect(page.getByRole("listbox", { name: "Sugestões" })).toBeVisible();
   await expectNothingLost(page);
 });
+
+test("a card is saved as a spreadsheet", async ({ page }) => {
+  await open(page);
+  const saving = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar em planilha: Gastos por categoria" }).click();
+  expect((await saving).suggestedFilename()).toBe("imobflix-gastos-por-categoria.csv");
+});

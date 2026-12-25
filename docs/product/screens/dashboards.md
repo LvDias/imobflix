@@ -90,6 +90,10 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 One panel for each person, although the server keeps up to ten; and the ready arrangements to choose from.
 
+## "Baixar em planilha" †
+
+A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. **Limit:** the file does not say the period, nor that Financeiro only sums what was settled.
+
 ## A part without a value
 
 A month or a part may come without a value, which is not zero: it says "Ainda sem valor" in the bars and in the table, the ring becomes bars, and the sentence of the chart leaves it out. The card of properties says which ones it counts: "Todos os imóveis da imobiliária." † or "Só os imóveis em que você é o captador." †, and nothing in an individual account.
