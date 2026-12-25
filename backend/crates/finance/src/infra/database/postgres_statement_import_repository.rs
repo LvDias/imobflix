@@ -247,6 +247,14 @@ async fn insert_imported(
     imported: &[ImportedLine],
 ) -> Result<(), UseCaseError> {
     let entry_ids: Vec<Uuid> = imported.iter().map(|line| line.entry_id).collect();
+    // Of an entry that went back to Aguardando while it still kept its line.
+    sqlx::query(
+        "DELETE FROM finance.imported_lines WHERE workspace_id = $1 AND entry_id = ANY ($2)",
+    )
+    .bind(statement.workspace_id)
+    .bind(&entry_ids)
+    .execute(&mut *conn)
+    .await?;
     let bank_ids: Vec<&str> = imported.iter().map(|line| line.bank_id.as_str()).collect();
     let days: Vec<Date> = imported.iter().map(|line| line.date).collect();
     let cents: Vec<i64> = imported.iter().map(|line| line.cents).collect();
