@@ -141,7 +141,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                   {/* Marcar como efetivado asks only for the date. */}
                   <p className="leading-5!">
                     {hasCommissions
-                      ? "Comissão que caiu com outro valor (imposto, divisão): na própria linha, toque em É uma comissão, com outro valor. Nos outros casos, abra"
+                      ? "Comissão que caiu com outro valor (imposto, divisão): na própria linha, toque em “É uma comissão, com outro valor”. Nos outros casos, abra"
                       : "Se o valor caiu diferente (imposto, divisão), abra"}{" "}
                     o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, marque cada uma.
                   </p>
