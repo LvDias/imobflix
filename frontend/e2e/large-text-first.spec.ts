@@ -535,7 +535,6 @@ const ofPrivacy: typeof answers = [
     { id: id(33), name: "Caio Exemplo", whatsapp_last_digits: "0001", removed_at: occurred_at, takes_a_request: false, has_open_request: false },
   ] satisfies Schemas["RemovedContactDto"][])],
   [new RegExp(`^contacts/${other.id}$`), { data: other }],
-  [/\/merge-comparison$/, { data: { different: [] } }],
   [/\/anonymize$/, {
     data: {
       rentals: [],
@@ -858,6 +857,10 @@ test("large text loses nothing while a deal is moved to Perdido", async ({ page 
 
 test("large text loses nothing while two records are merged", async ({ page }) => {
   await open(page, `/clientes/${id(30)}`, ofPrivacy);
+  // A POST that only reads: `load` answers the GETs.
+  await page.route("**/api/contacts/*/merge-comparison", (route) =>
+    route.fulfill({ json: { data: { different: [] } } satisfies { data: Schemas["MergeComparisonDto"] } }),
+  );
   await button(page, "Unir com outro cadastro").click();
   const sheet = page.getByRole("dialog", { name: "Unir cadastros" });
   await sheet.getByRole("searchbox").fill("inventada");
