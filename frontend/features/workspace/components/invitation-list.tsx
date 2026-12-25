@@ -96,9 +96,9 @@ export function InvitationList({
 const purposeOf = ({ role }: Invitation) => (role ? roles[role].label : "Para criar conta");
 
 // The API never tells that it was used: it would say whether that e-mail has an account.
-function StaysNote({ invitation: { kind, is_expired } }: { invitation: Invitation }) {
-  if (kind !== "own_account" || is_expired) return null;
-  return <span className="block text-xs text-muted-foreground">Fica aqui até vencer, mesmo se já foi usado.</span>;
+function StaysNote({ invitation: { kind } }: { invitation: Invitation }) {
+  if (kind !== "own_account") return null;
+  return <span className="block text-xs text-muted-foreground">Fica aqui até ser cancelado. Não sabemos avisar se já foi usado.</span>;
 }
 
 function validity({ is_expired, expires_at }: Invitation) {

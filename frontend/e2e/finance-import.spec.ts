@@ -272,7 +272,7 @@ for (const isLarge of [false, true]) {
       /^As outras Novas começam marcadas/,
       /^Comissão que caiu com outro valor/,
       /^Desmarque os aluguéis/,
-      /^Uma linha pode ser um valor que já está no livro/,
+      /^Uma linha pode já estar no livro/,
       /^Uma linha parece repetida/,
     ];
     for (const text of inSight) await expect(note.getByText(text)).toBeVisible();
