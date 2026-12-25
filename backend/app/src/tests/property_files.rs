@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::property_owners::{AnonymizesMeanwhile, contact, property, set_owners, takes_the_role};
+use super::property_owners::{Act, ActsMeanwhile, contact, property, set_owners, takes_the_role};
 use super::uploads::upload;
 use super::*;
 
@@ -139,11 +139,11 @@ async fn files_leave_with_the_owner_also_one_on_its_way(pool: PgPool) {
             BodyLimits::default(),
         ))
     };
-    customers.storage = Arc::new(AnonymizesMeanwhile {
+    customers.storage = Arc::new(ActsMeanwhile {
         storage: storage.clone(),
         router,
         session: session.clone(),
-        contact_id: rui,
+        act: Act::Anonymize(rui),
     });
     let sending = showing_the_active_account(http::router(
         app.clone(),
