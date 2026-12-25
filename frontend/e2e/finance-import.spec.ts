@@ -3,7 +3,7 @@ import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectInReach, expectNothingLost, largeText } from "./large-text";
-import { expect, test } from "./test";
+import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 type Line = Schemas["StatementLineDto"];
@@ -187,13 +187,51 @@ test("a file imported before, in part, says what starts unticked, at 320 px with
   const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
   const shown = [before(11, "2026-12-05"), line(1), line(2), before(12, "2026-12-15"), line(3, { date: "2026-12-16" })];
   await visit(page, { width: 320, search: inPreview, shown });
-  await expect(page.getByText(/^Se você já tinha escolhido linhas aqui/)).toBeVisible();
-  await expect(page.getByText(/^Este arquivo já foi importado em parte\. As 2 Novas de 05\/12\/2026 a 15\/12\/2026/)).toBeVisible();
+  await expect(page.getByText(/^Se você já tinha começado a conferir/)).toBeVisible();
+  await expect(page.getByText(/^Parte deste arquivo já está no livro\. As 2 Novas de 05\/12\/2026 a 15\/12\/2026/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /^Linha 1,/ })).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: /^Linha 3,/ })).toBeChecked();
   await expectNothingLost(page);
   await expectAccessible(page, 320);
 });
+
+// Everything the notice can say at once. Its height goes to the log of the run, and from there to the screen spec.
+for (const isLarge of [false, true]) {
+  test(`the longest notice loses nothing ${isLarge ? "at 320 px with large text" : "at 360px"}`, async ({ page }) => {
+    const width = isLarge ? 320 : 360;
+    if (isLarge) await largeText(page);
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: { ...owner, rental_months_enabled: true } } }));
+    const before = (number: number, date: string) => line(number, { situation: "already_imported", date });
+    const similar = { id: id(80), date: "2026-12-09", description: longText, amount: most };
+    const shown = [
+      before(11, "2026-12-05"),
+      line(1),
+      line(2),
+      before(12, "2026-12-15"),
+      line(3, { date: "2026-12-16" }),
+      line(4, { situation: "similar", similar: { ...similar, kind: "other" } }),
+      line(5, { situation: "similar", similar: { ...similar, kind: "awaited_commission" } }),
+    ];
+    await visit(page, { width, search: inPreview, shown });
+    const note = page.getByRole("note");
+    const inSight = [
+      /^Se você já tinha começado a conferir/,
+      /^Parte deste arquivo já está no livro/,
+      /^As outras Novas começam marcadas/,
+      /^Comissão que caiu com outro valor/,
+      /^Desmarque os aluguéis/,
+      /^Uma linha pode ser a comissão/,
+      /^Uma linha parece repetida/,
+    ];
+    for (const text of inSight) await expect(note.getByText(text)).toBeVisible();
+    console.log(`Height of the longest notice, ${isLarge ? "320 px and large text" : "360 px"}: ${Math.round((await note.boundingBox())!.height)} px`);
+    if (isLarge) await expectNothingLost(page);
+    await note.getByText("Ver o que deixar de fora").click();
+    await expect(note.getByText(/^Desses aluguéis, entram no livro/)).toBeVisible();
+    if (isLarge) await expectNothingLost(page);
+    await expectAccessible(page, width);
+  });
+}
 
 const awaited = Array.from({ length: 21 }, (_, index) => ({
   id: id(100 + index),

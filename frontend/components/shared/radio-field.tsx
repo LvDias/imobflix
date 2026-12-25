@@ -26,7 +26,7 @@ export function RadioField({
         {legend}
       </FieldLegend>
       {help && (
-        <p id={`${id}-help`} className="text-sm text-muted-foreground">
+        <p id={`${id}-help`} className="text-sm wrap-anywhere text-muted-foreground">
           {help}
         </p>
       )}

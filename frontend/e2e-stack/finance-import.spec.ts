@@ -214,7 +214,7 @@ test("the second time, what was left out of the file starts out again, and only 
   await createAccount(context, company);
   const rent: Line = ["10", "2500.00", "R1", "Aluguel de terceiro"];
   const later: Line = ["20", "-60.00", "A6", "Placa nova"];
-  const lost = page.getByText(/^Se você já tinha escolhido linhas aqui/);
+  const lost = page.getByText(/^Se você já tinha começado a conferir/);
 
   await openPreview(page, company, [sale, rent, coffee]);
   await expect(lost).toHaveCount(0);

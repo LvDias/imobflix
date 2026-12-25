@@ -149,8 +149,8 @@ export function summaryOf(rows: ImportRow[]) {
 export function heldText(count: number, { first, last }: { first: string; last: string }) {
   const when = first === last ? `do dia ${shownDate(first)}` : `de ${shownDate(first)} a ${shownDate(last)}`;
   return count === 1
-    ? `Este arquivo já foi importado em parte. A Nova ${when} começa desmarcada: marque só se ela falta no livro.`
-    : `Este arquivo já foi importado em parte. As ${formatCount(count)} Novas ${when} começam desmarcadas: marque só o que falta.`;
+    ? `Parte deste arquivo já está no livro. A Nova ${when} começa desmarcada: marque só se ela falta no livro.`
+    : `Parte deste arquivo já está no livro. As ${formatCount(count)} Novas ${when} começam desmarcadas: marque só o que falta.`;
 }
 
 export const changedNumbers = (before: StatementLine[], after: StatementLine[]) =>
