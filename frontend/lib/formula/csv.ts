@@ -31,14 +31,15 @@ function ofResult(result: Extract<Result, { state: "ready" }>) {
 /**
  * The file of one card, as Excel in Portuguese opens it: `;` between cells, comma in the decimals, and the mark that keeps
  * the accents. `result` is what `calculate` gave to a card with a formula. Undefined while there is nothing to save:
- * loading, failed, without access, or only columns that say who a person is, which never leave.
+ * loading, failed, without access, or only columns that say who a person is, which never leave. `said` is what the screen
+ * says of the card, as its period: it goes at the end, before what the file says of itself.
  */
-export function csvOf(card: Card, result?: Result): string | undefined {
+export function csvOf(card: Card, result?: Result, said: string[] = []): string | undefined {
   const read = "formula" in card ? result : card.source;
   if (read?.state !== "ready") return undefined;
 
   const lines: string[][] = [];
-  const notes = "notes" in read ? [...read.notes] : [];
+  const notes = [...said, ...("notes" in read ? read.notes : [])];
   if ("unit" in read && isList(read)) {
     const kept = read.columns.flatMap((column, index) => (column.isPerson ? [] : [{ ...column, index }]));
     if (!kept.length) return undefined;
