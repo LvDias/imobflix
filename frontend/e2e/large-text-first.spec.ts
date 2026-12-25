@@ -930,7 +930,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   });
   const lines = [
     line(1),
-    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, is_awaited_commission: true } }),
+    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission" } }),
     line(3, { situation: "already_imported" }),
     line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   ];

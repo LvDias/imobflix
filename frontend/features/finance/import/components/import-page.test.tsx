@@ -34,7 +34,7 @@ const line = (number: number, more: Partial<Line> = {}): Line => ({
   situation: "new",
   ...more,
 });
-const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, is_awaited_commission: false };
+const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, kind: "other" as const };
 const someLines = [
   line(1),
   line(2),
@@ -301,7 +301,7 @@ test.each([
   const media = Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList;
   vi.spyOn(window, "matchMedia").mockReturnValue(media);
   onTestFinished(() => void vi.mocked(window.matchMedia).mockRestore());
-  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", is_awaited_commission: true };
+  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const };
   scene.lines = [line(1, { situation: "similar", similar: commission })];
   openPreview();
   expect(await row(1)).not.toBeChecked();
@@ -339,9 +339,10 @@ test.each([
   ],
 ])("the result reminds of %s left out, and leads to where they wait", async (_, days, text, links) => {
   const awaits = (number: number, date: string) =>
-    line(number, { situation: "similar", similar: { ...similar, date, is_awaited_commission: true } });
-  // The last one was ticked: it went in, and there is nothing to remind of.
-  scene.lines = [line(1), ...days.map((date, index) => awaits(3 + 2 * index, date)), awaits(9, "2025-01-05")];
+    line(number, { situation: "similar", similar: { ...similar, date, kind: "awaited_commission" as const } });
+  const invoice = line(11, { situation: "similar", similar: { ...similar, kind: "invoice" } });
+  // The commission of 2025 was ticked: it went in. The invoice stayed out, and is no commission. Nothing to remind of either.
+  scene.lines = [line(1), ...days.map((date, index) => awaits(3 + 2 * index, date)), awaits(9, "2025-01-05"), invoice];
   openPreview();
   await choose(/^Categoria de Linha 1,/, "Vendas");
   await userEvent.click(await row(9));
