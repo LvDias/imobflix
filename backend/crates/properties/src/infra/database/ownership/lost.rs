@@ -242,6 +242,24 @@ pub async fn give_up_file(
     Ok(true)
 }
 
+/// The property was copied. A file that came back is in the package, and losing it there is another loss.
+pub(super) async fn end_every_loss(
+    conn: &mut PgConnection,
+    property: &PropertyToCopy,
+    now: OffsetDateTime,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "UPDATE properties.departure_losses SET ended_at = $3 \
+         WHERE workspace_id = $1 AND property_id = $2 AND ended_at IS NULL",
+    )
+    .bind(property.workspace_id)
+    .bind(property.property_id)
+    .bind(now)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Of what no longer waits in the package, so that a decision never covers another loss.
 pub(super) async fn end_losses(
     conn: &mut PgConnection,
