@@ -87,7 +87,14 @@ const captorOf: Schemas["PropertyListingDto"] = {
 async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false, listing = captorOf, unavailable = false } = {}) {
   let property = inAgency ? { ...flat, listing } : flat;
   let deal: Schemas["DealDto"] = start;
-  const link = (lacks: boolean) => ({ id: flat.id, code: flat.code, is_removed: false, lacks_owner_in_deal: lacks });
+  const captor_follows = "following_captor_id" in listing ? listing.captor?.name : null;
+  const link = (lacks: boolean) => ({
+    id: flat.id,
+    code: flat.code,
+    is_removed: false,
+    lacks_owner_in_deal: lacks,
+    ...(inAgency && { captor_follows }),
+  });
   if (linked) deal = { ...deal, property_title: flat.title, linked_property: link(true) };
   if (unavailable) deal = { ...deal, property_title: flat.title, is_link_unavailable: true };
   const cards = Array.from({ length: 6 }, (_, index) => ({
@@ -285,7 +292,7 @@ test("a captor who opens the record of one of the owners includes that one", asy
 
 for (const width of [320, 1280]) {
   test(`a colleague of the captor sells the property without its owner, at ${width}px`, async ({ page }) => {
-    const listing = { ...captorOf, captor: { name: longName }, is_captor: false, sees_everything: false, can_edit: false };
+    const listing = { ...captorOf, captor: { name: longName }, is_captor: false, sees_everything: false, can_edit: false, following_captor_id: "captador" };
     await serve(page, { inAgency: true, listing });
     const asked: string[] = [];
     page.on("request", (request) => asked.push(new URL(request.url()).pathname));
@@ -294,15 +301,22 @@ for (const width of [320, 1280]) {
     await expect(page.getByRole("button", { name: "Criar negócio" })).toBeVisible();
     await expectAccessible(page, width);
 
+    await button(page, "Criar negócio").press("Enter");
+    await expect(page.getByRole("dialog", { name: "Novo negócio" })).toContainText(`${longName} vai acompanhar este negócio:`);
+    await expectAccessible(page, width);
+
     await page.goto("/negocios/negocio");
     await button(page, "Ligar a um imóvel").press("Enter");
     const sheet = page.getByRole("dialog", { name: "Ligar a um imóvel" });
     await sheet.getByRole("searchbox").fill("ap");
     await sheet.getByRole("button", { name: new RegExp(`^${longTitle}`) }).press("Enter");
     await expect(sheet).toContainText("Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio.");
+    await expect(sheet).toContainText(`${longName} vai acompanhar este negócio:`);
     await expectAccessible(page, width);
     await sheet.getByRole("button", { name: "Ligar imóvel" }).press("Enter");
     await expect(page.getByText("Imóvel ligado ao negócio.")).toBeVisible();
+    await expect(page.getByText(`${longName} pode acompanhar a etapa deste negócio.`)).toBeVisible();
+    await expectAccessible(page, width);
     expect(asked).not.toContain("/api/properties/imovel/owners");
   });
 }
@@ -314,6 +328,7 @@ for (const width of [320, 1280]) {
     const section = region(page, "Imóvel e valores");
     const notice = section.getByText("O imóvel ligado não está mais disponível para você. Os dados do negócio continuam.");
     await expect(notice).toBeVisible();
+    await expect(section).toContainText("Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio.");
     await expect(section).toContainText(longTitle);
     await expect(section.getByRole("link")).toHaveCount(0);
     await expect(section).not.toContainText("IM-0042");

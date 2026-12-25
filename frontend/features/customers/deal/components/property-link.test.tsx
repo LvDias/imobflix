@@ -216,6 +216,23 @@ describe("linking", () => {
     await waitFor(() => expect(changes).toEqual([{ version: 4, property_id: flat.id }]));
   });
 
+  it.each([
+    ["who is not in the deal", "membro-caio", true],
+    ["who is an assignee of it", "membro-ana", false],
+    ["who sees every deal", null, false],
+  ])("before linking, says what the captor will read: %s", async (_, following_captor_id, said) => {
+    const listing = { sees_everything: false, is_captor: false, captor: { name: "Caio Captador" }, following_captor_id };
+    found = { ...flat, listing };
+    open();
+    await choose();
+    const dialog = await screen.findByRole("dialog", { name: "Ligar a um imóvel" });
+    await within(dialog).findByRole("heading", { name: "O que muda no negócio" });
+    const text =
+      "Caio Captador vai acompanhar este negócio: vê a etapa, a data, o primeiro nome do cliente e a inicial do sobrenome. Não vê contato, valor nem anotações.";
+    if (said) expect(dialog).toHaveTextContent(text);
+    else expect(dialog).not.toHaveTextContent("vai acompanhar");
+  });
+
   it("asks for a property, and goes back to the search with the refusal", async () => {
     const message = "Este imóvel não está mais cadastrado.";
     server.use(http.patch("*/api/deals/:id", () => refuse(422, "validation", "property_id", message)));
@@ -292,6 +309,15 @@ describe("a linked property", () => {
     expect(document.body).toHaveFocus();
   });
 
+  it.each(["Caio Captador", null, undefined])("says who may follow the stage: %s", async (captor_follows) => {
+    const followed = { ...linked, captor_follows };
+    deal = { ...deal, linked_property: followed };
+    open();
+    const region = await section("Imóvel e valores");
+    if (captor_follows) expect(region).toHaveTextContent("Caio Captador pode acompanhar a etapa deste negócio.");
+    else expect(region).not.toHaveTextContent("acompanhar");
+  });
+
   it("says that it was removed, without a link to it", async () => {
     deal = { ...deal, linked_property: { ...linked, is_removed: true } };
     open();
@@ -303,6 +329,7 @@ describe("a linked property", () => {
 
   describe("of an agency, to a property that the person does not see any more", () => {
     const unavailable = "O imóvel ligado não está mais disponível para você. Os dados do negócio continuam.";
+    const mayFollow = "Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio.";
     beforeEach(() => {
       deal = { ...deal, linked_property: null, is_link_unavailable: true };
     });
@@ -317,6 +344,7 @@ describe("a linked property", () => {
       );
       open();
       expect(await screen.findByText(unavailable)).toBeInTheDocument();
+      expect(screen.getByText(mayFollow)).toBeInTheDocument();
       expect(screen.queryByText("Imóvel cadastrado")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Ligar a um imóvel" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Trocar o imóvel ligado" })).toBeInTheDocument();
@@ -326,6 +354,7 @@ describe("a linked property", () => {
       expect(changes).toEqual([{ version: 4, property_id: null }]);
       expect(await screen.findByRole("button", { name: "Ligar a um imóvel" })).toBeInTheDocument();
       expect(screen.queryByText(unavailable)).not.toBeInTheDocument();
+      expect(screen.queryByText(mayFollow)).not.toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("heading", { name: "Imóvel e valores" })).toHaveFocus());
     });
 
@@ -333,6 +362,7 @@ describe("a linked property", () => {
       deal = { ...deal, closed_on: "2026-12-20", missing: null };
       open();
       expect(await screen.findByText(unavailable)).toBeInTheDocument();
+      expect(screen.getByText(mayFollow)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Trocar|Desligar|Ligar a|Incluir/ })).not.toBeInTheDocument();
     });
   });

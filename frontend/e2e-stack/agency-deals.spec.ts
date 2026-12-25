@@ -62,7 +62,7 @@ async function signUpTeam(ana: BrowserContext, newContext: () => Promise<Browser
     street,
     notes: "Anotação inventada",
   });
-  return { bruno, caio, owner, house, password };
+  return { bruno, caio, captor, owner, house, password };
 }
 
 async function askToErase(by: BrowserContext, contactId: string, current_password: string) {
@@ -87,7 +87,7 @@ async function openQuestion(page: Page, owner: Contact) {
 }
 
 test("a broker sells the property of a colleague without learning of the request to erase its owner", async ({ context, newContext }) => {
-  const { bruno, caio, owner, house, password } = await signUpTeam(context, newContext, street);
+  const { bruno, caio, captor, owner, house, password } = await signUpTeam(context, newContext, street);
   const [buyer, other] = [await register(caio, "Bia Inventada"), await register(caio, "Davi Inventado")];
 
   await test.step("the owner of the agency asks to erase who owns the property", async () => {
@@ -120,8 +120,10 @@ test("a broker sells the property of a colleague without learning of the request
     await sheet.getByRole("searchbox").fill("Lago");
     await sheet.getByRole("button", { name: new RegExp(`^${title}`) }).click();
     await expect(sheet).toContainText(askCaptor);
+    await expect(sheet).toContainText(`${captor.name} vai acompanhar este negócio:`);
     await sheet.getByRole("button", { name: "Ligar imóvel" }).click();
     await expect(ofCaio.getByText("Imóvel ligado ao negócio.")).toBeVisible();
+    await expect(ofCaio.getByText(`${captor.name} pode acompanhar a etapa deste negócio.`)).toBeVisible();
     return id;
   });
 
