@@ -317,23 +317,6 @@ impl FloorPlanRepository for PostgresFloorPlanRepository {
         if written.rows_affected() == 0 {
             return Err(UseCaseError::Conflict("floor plan".into()));
         }
-        // The earlier lists keep its price.
-        if is_removed {
-            sqlx::query(
-                "DELETE FROM properties.price_list_prices r USING properties.price_lists l \
-                 WHERE l.workspace_id = r.workspace_id AND l.id = r.price_list_id \
-                 AND r.workspace_id = $1 AND r.floor_plan_id = $3 \
-                 AND NOT EXISTS (SELECT 1 FROM properties.price_lists later \
-                 WHERE later.workspace_id = $1 AND later.development_id = $2 \
-                 AND later.starts_on > l.starts_on AND later.starts_on <= $4)",
-            )
-            .bind(after.workspace_id)
-            .bind(after.development_id)
-            .bind(after.id)
-            .bind(change.today)
-            .execute(&mut *tx)
-            .await?;
-        }
         if is_removed || !changed.is_empty() {
             record_event(&mut tx, event(change.kind, after, change.member_id)).await?;
         }

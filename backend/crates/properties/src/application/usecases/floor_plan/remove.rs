@@ -1,4 +1,4 @@
-use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
+use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::audit::floor_plan_event;
@@ -40,7 +40,6 @@ impl RemoveFloorPlanUseCase {
         let change = FloorPlanChange {
             kind: DevelopmentEventKind::FloorPlanRemoved,
             member_id,
-            today: clock::business_date(clock::now()),
             audit: floor_plan_event(actor, AuditAction::Deleted, &after, changes)?,
             before,
             after,

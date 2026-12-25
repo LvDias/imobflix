@@ -3,7 +3,7 @@ pub mod remove;
 pub mod set_availability;
 pub mod update;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
+use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError};
 use uuid::Uuid;
 
 use super::development::DevelopmentDesk;
@@ -28,7 +28,6 @@ impl DevelopmentDesk {
         let change = FloorPlanChange {
             kind: DevelopmentEventKind::FloorPlanChanged,
             member_id: self.property_desk.member_id(actor).await?,
-            today: clock::business_date(clock::now()),
             audit: floor_plan_event(actor, AuditAction::Updated, &after, changes)?,
             before,
             after,

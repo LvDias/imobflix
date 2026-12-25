@@ -118,7 +118,6 @@ impl Scene {
             before: before.clone(),
             after,
             member_id: self.member_id,
-            today: TODAY,
             audit,
         };
         self.plans.save(change).await
@@ -333,7 +332,7 @@ async fn the_prices_shown_are_the_ones_of_the_last_list_that_started(pool: PgPoo
     };
     let small = scene.plan(id, small).await;
     let earlier = [(large, 1), (medium, 2), (small, 3)];
-    let earlier = scene.price_list(id, date!(2026 - 01 - 01), &earlier).await;
+    scene.price_list(id, date!(2026 - 01 - 01), &earlier).await;
     let current = [
         (large, 105_000_000),
         (medium, 59_600_000),
@@ -363,19 +362,20 @@ async fn the_prices_shown_are_the_ones_of_the_last_list_that_started(pool: PgPoo
     let overview = Overview::of(&found.floor_plans);
     assert_eq!(overview.lowest_price_cents, Some(59_600_000));
 
-    // The removed one leaves the current list and the waiting ones, never the earlier.
+    // The removed one leaves the page and no price is erased.
     let plan = &found.floor_plans[1].floor_plan;
     let kind = DevelopmentEventKind::FloorPlanRemoved;
     let after = plan.touched(1).unwrap();
     scene.change_plan(kind, plan, after).await.unwrap();
-    let left: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT price_list_id FROM properties.price_list_prices WHERE floor_plan_id = $1",
+    let left: Vec<i64> = sqlx::query_scalar(
+        "SELECT price_cents FROM properties.price_list_prices WHERE floor_plan_id = $1 \
+         ORDER BY price_cents",
     )
     .bind(medium)
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(left, [earlier]);
+    assert_eq!(left, [2, 4, 6, 59_600_000]);
     let found = scene.find(id).await.unwrap();
     assert_eq!(found.floor_plans.len(), 2);
     // The name is free again.
