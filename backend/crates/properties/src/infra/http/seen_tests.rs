@@ -284,6 +284,15 @@ impl Hidden {
         moved.execute(&self.scene.api.pool).await.unwrap();
     }
 
+    /// Its broker leaves the agency: the property goes too, or waits for a customer held by a deal.
+    async fn leaves(&self, captor: Uuid, has_gone: bool) {
+        self.belongs("captor", captor).await;
+        let leaving = "UPDATE properties.properties SET leaving_since = now(), \
+                       transferred_at = CASE WHEN $1 THEN now() END";
+        let leaving = sqlx::query(leaving).bind(has_gone);
+        leaving.execute(&self.scene.api.pool).await.unwrap();
+    }
+
     /// As one of the members of the account, whose name the answers have.
     async fn member(&self) -> Uuid {
         let context = &self.scene.api.context;
@@ -734,6 +743,21 @@ async fn a_repeated_property_is_told_only_to_who_manages_the_agency(pool: PgPool
     assert_eq!(managed_alone[2]["data"]["may_be_repeated_of"], json!([]));
     assert_eq!(managed[1]["meta"]["total"], 2);
     assert_eq!(managed[2]["data"]["may_be_repeated_of"][0]["id"], number);
+    // Once it left, the notice would say what the broker took.
+    let left = async |zip_code: &str| {
+        let undone = "UPDATE properties.properties SET leaving_since = NULL, transferred_at = NULL";
+        sqlx::query(undone).execute(&pool).await.unwrap();
+        twin(zip_code).await;
+        let left = "UPDATE properties.properties SET leaving_since = now(), transferred_at = now() \
+                    WHERE belongs_to = 'captor'";
+        sqlx::query(left).execute(&pool).await.unwrap();
+    };
+    left("75000000").await;
+    let elsewhere = read(&manager).await;
+    left("74000000").await;
+    assert_eq!(read(&manager).await, elsewhere);
+    assert_eq!(elsewhere[0]["meta"]["total"], 1);
+
     for (answers, expected) in [(&managed_alone, false), (&managed, true)] {
         for line in answers[0]["data"].as_array().unwrap() {
             assert_eq!(line["may_be_repeated"], expected);
@@ -781,4 +805,152 @@ async fn a_rental_is_not_offered_in_an_agency_while_none_can_be_registered(pool:
     ] {
         assert_eq!(offered(&who).await, false);
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_that_left_with_its_broker_does_not_exist_for_anybody(pool: PgPool) {
+    use crate::infra::database::{deal_copy, hold_property, hold_property_owners};
+    let hidden = Hidden::new(&pool).await;
+    let id: Uuid = hidden.id("id").parse().unwrap();
+    let captor = hidden.member().await;
+    let owner = hidden.person(&WHOLE, Uuid::now_v7());
+    let who_left = hidden.person(&BROKER, captor);
+    hidden.leaves(captor, true).await;
+    let before = hidden.trace().await;
+    for (role, who) in [("owner", &owner), ("who left", &who_left)] {
+        for route in routes_of(|path| path.starts_with("/properties/{id}")) {
+            let answer = hidden
+                .answer(who, &route, hidden.sample(&route), None)
+                .await;
+            let nowhere = Some(Uuid::now_v7());
+            let unknown = hidden.answer(who, &route, hidden.sample(&route), nowhere);
+            assert_eq!(answer, unknown.await, "{role} {route}");
+            assert_eq!(answer.0, 404, "{role} {route} {}", answer.1);
+        }
+        let lists = routes_of(|path| {
+            path.starts_with("/properties") && !path.contains("{id}") && !MONTHS.contains(&path)
+        });
+        for route in lists.iter().filter(|route| *route != "POST /properties") {
+            let sent = Hidden::sample_of_list(route);
+            let (status, answer) = hidden.answer(who, route, sent, None).await;
+            assert_eq!(
+                (status, &answer["data"]),
+                (200, &json!([])),
+                "{role} {route}"
+            );
+        }
+    }
+    let months = "GET /properties/rental-months";
+    let (status, answer) = hidden.answer(&owner, months, only(""), None).await;
+    assert_eq!((status, &answer["meta"]["total"]), (200, &json!(0)));
+    assert_eq!(hidden.trace().await, before);
+
+    // Neither in a deal, whose closing then keeps no owner.
+    assert!(deal_copy(&pool, &owner, id).await.unwrap().is_none());
+    let mut tx = pool.begin().await.unwrap();
+    let account = owner.workspace_id();
+    let version: i64 = sqlx::query_scalar("SELECT version FROM properties.properties")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let held = hold_property(&mut tx, account, id, version).await;
+    assert_eq!(held.unwrap_err().status(), 409);
+    let owners = hold_property_owners(&mut tx, account, id).await.unwrap();
+    assert!(owners.is_empty());
+    tx.rollback().await.unwrap();
+
+    // The data is still here: only who takes the customer out of the agency is not stopped by it.
+    let mut conn = pool.acquire().await.unwrap();
+    let rui = hidden.scene.rui;
+    assert!(!crate::owns_any(&mut conn, account, rui).await.unwrap());
+    assert!(crate::is_named(&mut conn, account, rui).await.unwrap());
+    let owned = crate::list_owned(&mut conn, account, rui).await.unwrap();
+    assert_eq!(owned.len(), 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_that_waits_to_leave_is_read_by_who_manages_and_written_by_nobody(pool: PgPool) {
+    let hidden = Hidden::new(&pool).await;
+    // The versions that the samples send, so that no write is refused only for being late.
+    for table in ["properties", "authorizations", "rentals"] {
+        let first = format!("UPDATE properties.{table} SET version = 1");
+        let first = sqlx::query(sqlx::AssertSqlSafe(first));
+        first.execute(&pool).await.unwrap();
+    }
+    let captor = Uuid::now_v7();
+    let owner = hidden.person(&WHOLE, Uuid::now_v7());
+    let who_left = hidden.person(&BROKER, captor);
+    let colleague = hidden.person(&BROKER, Uuid::now_v7());
+    let is_read = |route: &str| {
+        route.starts_with("GET ")
+            || route.ends_with("/reveals")
+            || route.ends_with("/penalty-previews")
+    };
+    let (reads, writes): (Vec<_>, Vec<_>) = routes_of(|path| path.starts_with("/properties/{id}"))
+        .into_iter()
+        .partition(|route| is_read(route));
+    hidden.leaves(captor, false).await;
+    let before = hidden.trace().await;
+    for route in &writes {
+        let (status, answer) = hidden
+            .answer(&owner, route, hidden.sample(route), None)
+            .await;
+        assert!(status < 500, "{route} {answer}");
+        assert_eq!(hidden.trace().await, before, "{route} {status} {answer}");
+    }
+    for who in [&who_left, &colleague] {
+        for route in reads.iter().chain(&writes) {
+            let answer = hidden.answer(who, route, hidden.sample(route), None).await;
+            assert_eq!(answer.0, 404, "{route} {}", answer.1);
+        }
+    }
+    assert_eq!(hidden.trace().await, before);
+    for route in &reads {
+        let (status, answer) = hidden
+            .answer(&owner, route, hidden.sample(route), None)
+            .await;
+        assert!(status != 404 && status < 500, "{route} {status} {answer}");
+    }
+
+    // The same writes are accepted while its broker stays, each one by another of the locks.
+    sqlx::query("UPDATE properties.properties SET leaving_since = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for route in [
+        "POST /properties/{id}/documents",
+        "POST /properties/{id}/rentals/{rental_id}/files",
+        "PATCH /properties/{id}/photos/{photo_id}",
+        "PUT /properties/{id}/rentals/{rental_id}/end",
+    ] {
+        hidden.belongs("captor", captor).await;
+        let before = hidden.trace().await;
+        let (status, answer) = hidden
+            .answer(&owner, route, hidden.sample(route), None)
+            .await;
+        assert!((200..300).contains(&status), "{route} {status} {answer}");
+        assert_ne!(hidden.trace().await, before, "{route}");
+    }
+}
+
+/// The routine has no broker to ask: a photo sent before the departure still goes with the property.
+#[sqlx::test(migrations = false)]
+async fn a_photo_is_finished_also_in_a_property_that_left(pool: PgPool) {
+    use crate::application::usecases::photo::prepare::PreparePhotoUseCase;
+    use crate::infra::database::PostgresPhotoRepository;
+    let hidden = Hidden::new(&pool).await;
+    hidden.leaves(Uuid::now_v7(), true).await;
+    let context = &hidden.scene.api.context;
+    let photos = PostgresPhotoRepository::new(pool.clone(), context.photo_space.clone());
+    let prepare = PreparePhotoUseCase::new(
+        std::sync::Arc::new(photos),
+        context.storage.clone(),
+        std::sync::Arc::new(crate::infra::images::WebpPreparer),
+    );
+    assert!(prepare.handle().await.unwrap());
+    let status: String = sqlx::query_scalar("SELECT status FROM properties.photos")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "ready");
 }

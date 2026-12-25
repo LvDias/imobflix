@@ -50,7 +50,7 @@ impl PostgresPropertyRepository {
     ) -> Result<Option<StoredProperty>, UseCaseError> {
         let sql = format!(
             "SELECT {} FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
-             AND (p.deleted_at IS NOT NULL) = $3 AND NOT ($3 AND p.anonymized_at IS NOT NULL)",
+             AND p.transferred_at IS NULL AND (p.deleted_at IS NOT NULL) = $3 AND NOT ($3 AND p.anonymized_at IS NOT NULL)",
             columns()
         );
         let row: Option<PropertyRow> = sqlx::query_as(AssertSqlSafe(sql))
@@ -171,7 +171,8 @@ pub(super) async fn touch(
 ) -> Result<(), UseCaseError> {
     let written = sqlx::query(
         "UPDATE properties.properties SET version = $4, updated_at = now() \
-         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL \
+         AND leaving_since IS NULL",
     )
     .bind(after.workspace_id)
     .bind(after.id)
@@ -457,7 +458,7 @@ impl PropertyRepository for PostgresPropertyRepository {
              deleted_at = CASE WHEN $6 THEN now() END, \
              removed_by_member_id = CASE WHEN $6 THEN $7::uuid END, ({}) = ROW ({}) \
              WHERE workspace_id = $1 AND id = $2 AND version = $3 \
-             AND (deleted_at IS NOT NULL) = $8",
+             AND (deleted_at IS NOT NULL) = $8 AND leaving_since IS NULL",
             DATA_COLUMNS.join(", "),
             placeholders(9)
         );

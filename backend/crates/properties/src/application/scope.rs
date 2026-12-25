@@ -82,7 +82,7 @@ impl Scope {
         match (self.agency_member_id, &property.listing) {
             (None, None) => Some(Access::Everything),
             (Some(_), Some(listing)) if self.can_read => {
-                if self.is_manager || self.is_captor(listing) {
+                if self.is_manager || (self.is_captor(listing) && !property.is_leaving) {
                     Some(Access::Everything)
                 } else {
                     // An emptied one would tell the team that its owner was anonymized.
@@ -152,8 +152,7 @@ impl Scope {
 
     /// `member_id` counts only in an individual account, where who registered it also removes it.
     pub fn can_remove(&self, member_id: Uuid, property: &PropertyRecord) -> bool {
-        self.can_write
-            && self.access(property) == Some(Access::Everything)
+        self.can_edit(property)
             && match &property.listing {
                 None => self.is_manager || property.registered_by_member_id == member_id,
                 Some(listing) => {
@@ -164,7 +163,7 @@ impl Scope {
     }
 
     pub fn can_edit(&self, property: &PropertyRecord) -> bool {
-        self.can_write && self.access(property) == Some(Access::Everything)
+        self.can_write && !property.is_leaving && self.access(property) == Some(Access::Everything)
     }
 
     pub fn can_change_captor(&self, listing: &Listing) -> bool {
@@ -294,6 +293,26 @@ mod tests {
         assert_eq!(access(BROKER, Some(me)), Some(Access::Everything));
         for permissions in [BROKER, ASSISTANT] {
             assert_eq!(access(permissions, colleague), None);
+        }
+    }
+
+    #[test]
+    fn a_property_that_waits_to_leave_is_only_read_and_only_by_who_manages() {
+        let (agency, me) = (Uuid::now_v7(), Uuid::now_v7());
+        let leaving = |captor| PropertyRecord {
+            is_leaving: true,
+            ..property(agency, me, listing(BelongsTo::Captor, Some(captor)))
+        };
+        for (permissions, expected) in [
+            (OWNER, Some(Access::Everything)),
+            (BROKER, None),
+            (ASSISTANT, None),
+        ] {
+            let scope = Scope::from(&actor(agency, permissions).in_agency(me));
+            for property in [leaving(me), leaving(Uuid::now_v7())] {
+                assert_eq!(scope.access(&property), expected);
+                assert!(!scope.can_edit(&property) && !scope.can_remove(me, &property));
+            }
         }
     }
 

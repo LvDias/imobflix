@@ -528,6 +528,8 @@ pub struct PropertyRecord {
     pub status: Status,
     pub version: i64,
     pub anonymized_at: Option<OffsetDateTime>,
+    /// Its broker left the agency, and it waits for a customer to go too: only read.
+    pub is_leaving: bool,
     pub data: PropertyData,
 }
 
@@ -551,6 +553,7 @@ impl Property {
             status: Status::Available,
             version: 1,
             anonymized_at: None,
+            is_leaving: false,
             data: data.checked(today)?,
         }))
     }

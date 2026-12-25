@@ -112,7 +112,7 @@ pub(super) async fn lock_property(
 ) -> Result<(), UseCaseError> {
     let is_closed: Option<bool> = sqlx::query_scalar(
         "SELECT deleted_at IS NOT NULL OR anonymized_at IS NOT NULL FROM properties.properties \
-         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+         WHERE workspace_id = $1 AND id = $2 AND leaving_since IS NULL FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(property_id)
@@ -136,7 +136,8 @@ pub(super) async fn lock_property_of_a_mistake(
 ) -> Result<(), UseCaseError> {
     let held: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM properties.properties \
-         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE",
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL \
+         AND leaving_since IS NULL FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(property_id)
@@ -255,7 +256,7 @@ pub(super) fn select(more: &str) -> String {
          AND o.contact_id = party.contact_id)) AS is_of_the_owners \
          FROM properties.rentals r JOIN properties.properties p \
          ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
-         WHERE r.workspace_id = $1 AND {more}",
+         WHERE r.workspace_id = $1 AND p.transferred_at IS NULL AND {more}",
         of("landlord"),
         of("tenant"),
         of("guarantor")

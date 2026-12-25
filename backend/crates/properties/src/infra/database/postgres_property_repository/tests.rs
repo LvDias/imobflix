@@ -253,10 +253,17 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
         })
     }));
     let mut stored = Vec::new();
-    for (listing, by, is_emptied) in listings
+    for (listing, by, is_emptied, is_leaving) in listings
         .into_iter()
         .flat_map(|listing| [(listing.clone(), me), (listing, colleague)])
         .flat_map(|(listing, by)| [(listing.clone(), by, false), (listing, by, true)])
+        .flat_map(|(listing, by, is_emptied)| {
+            let is_of_captor =
+                matches!(&listing, Some(listing) if listing.belongs_to == BelongsTo::Captor);
+            let leaving = is_of_captor.then(|| (listing.clone(), by, is_emptied, true));
+            [Some((listing, by, is_emptied, false)), leaving]
+        })
+        .flatten()
     {
         let data = PropertyData {
             district: format!("Bairro {:02}", stored.len()),
@@ -275,10 +282,14 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
                  status = 'off_market', title_is_manual = false WHERE id = $1";
             sqlx::query(emptied).bind(id).execute(&pool).await.unwrap();
         }
+        if is_leaving {
+            let leaving = "UPDATE properties.properties SET leaving_since = now() WHERE id = $1";
+            sqlx::query(leaving).bind(id).execute(&pool).await.unwrap();
+        }
         stored.push(scene.find(id).await.unwrap().property);
     }
 
-    let page = PageRequest::default();
+    let page = PageRequest::new(None, Some(100)).unwrap();
     let mut people = Vec::new();
     for permissions in [
         &[READ, WRITE, MANAGE, READ_DOCUMENTS][..],
@@ -398,6 +409,18 @@ async fn whose_it_is_and_the_captor_are_kept_through_a_change(pool: PgPool) {
             .repository
             .find_removed(scene.workspace_id(), found.record().id);
         assert_eq!(removed.await.unwrap().unwrap().record().listing, listing);
+    }
+    for (belongs_to, leaves, has_left) in [
+        ("agency", true, false),
+        ("agency", true, true),
+        ("captor", false, true),
+    ] {
+        let refused = sqlx::query(
+            "UPDATE properties.properties SET belongs_to = $1, captor_member_id = id, \
+             leaving_since = CASE WHEN $2 THEN now() END, transferred_at = CASE WHEN $3 THEN now() END",
+        );
+        let refused = refused.bind(belongs_to).bind(leaves).bind(has_left);
+        assert!(refused.execute(&pool).await.is_err(), "{belongs_to}");
     }
     for (belongs_to, captor) in [
         (None, Some(scene.member_id)),

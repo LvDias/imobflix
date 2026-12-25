@@ -98,7 +98,7 @@ struct OwnedRow {
     data: OwnedPropertyData,
 }
 
-/// Without the removed ones.
+/// Without the removed ones and the ones that left with their broker, which nobody could take the person out of.
 pub async fn owns_any(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -107,7 +107,8 @@ pub async fn owns_any(
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM properties.owners o JOIN properties.properties p \
          ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
-         WHERE o.workspace_id = $1 AND o.contact_id = $2 AND p.deleted_at IS NULL)",
+         WHERE o.workspace_id = $1 AND o.contact_id = $2 AND p.deleted_at IS NULL \
+         AND p.transferred_at IS NULL)",
     )
     .bind(workspace_id)
     .bind(contact_id)

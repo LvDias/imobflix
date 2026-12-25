@@ -37,6 +37,9 @@ UPDATE properties.code_counters SET last_number = 5;
 DELETE FROM properties.photos WHERE id = id('if', 1);
 UPDATE properties.photos SET caption = 'new', position = 1 WHERE id = id('if', 2);
 UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = id('m', 3) WHERE id = id('i', 3);
+-- And then leaves with them.
+UPDATE properties.properties SET leaving_since = '2026-01-02T12:00Z', transferred_at = '2026-01-03T12:00Z' WHERE id = id('i', 3);
+INSERT INTO properties.departure_properties VALUES (id('a', 1), id('dp', 1), id('i', 3), '2026-01-03T12:00Z');
 UPDATE properties.properties SET photos_version = 4 WHERE id = id('i', 2);
 INSERT INTO properties.properties (id, workspace_id, action_id, code_number, registered_by_member_id, purpose, category, status, title, title_is_manual,
     guarantees, state, city, district, reference_points, version, created_at, updated_at)

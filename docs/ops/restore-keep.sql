@@ -50,6 +50,14 @@ DO $$ BEGIN
             RAISE EXCEPTION 'an agency has properties: restore a version that has properties.properties.belongs_to';
         END IF;
     END IF;
+    -- Without the mark, the agency would read again what the broker took.
+    IF to_regclass('properties.properties') IS NOT NULL AND to_regclass('was_properties.properties') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('was_properties.properties') AND attname = 'leaving_since')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('properties.properties') AND attname = 'leaving_since') THEN
+        IF EXISTS (SELECT 1 FROM was_properties.properties WHERE leaving_since IS NOT NULL) THEN
+            RAISE EXCEPTION 'a property left an agency with its broker: restore a version that has properties.properties.leaving_since';
+        END IF;
+    END IF;
     IF to_regclass('customers.departure_packages') IS NULL AND to_regclass('was_customers.departure_packages') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_customers.departure_packages) THEN
             RAISE EXCEPTION 'customers wait for a broker who left: restore a version that has customers.departure_packages';
@@ -616,6 +624,12 @@ BEGIN
             AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_properties.properties'::regclass AND attname = 'belongs_to') THEN
             UPDATE properties.properties t SET belongs_to = w.belongs_to, captor_member_id = w.captor_member_id
               FROM was_properties.properties w WHERE w.id = t.id;
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.properties'::regclass AND attname = 'leaving_since')
+            AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_properties.properties'::regclass AND attname = 'leaving_since') THEN
+            UPDATE properties.properties t SET leaving_since = w.leaving_since, transferred_at = w.transferred_at
+              FROM was_properties.properties w WHERE w.id = t.id;
+            CALL pg_temp.replace_rows('properties.departure_properties', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
         END IF;
         INSERT INTO properties.price_changes
         SELECT w.* FROM was_properties.price_changes w JOIN was_properties.properties o ON o.id = w.property_id AND (o.deleted_at IS NOT NULL OR o.anonymized_at IS NOT NULL)

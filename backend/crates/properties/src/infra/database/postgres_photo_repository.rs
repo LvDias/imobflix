@@ -47,20 +47,24 @@ fn takes_no_photos(kind: PhotoKind) -> UseCaseError {
 }
 
 /// Every write of a photo waits here, and so does the removal of what has it. Gives the version
-/// of the photos.
+/// of the photos. `also_leaving` is of the routine that prepares: it finishes a photo also in a property that left
+/// with its broker, where nobody writes any more.
 async fn lock_owner(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     owner: PhotoOwner,
+    also_leaving: bool,
 ) -> Result<i64, UseCaseError> {
     let found: Option<(i64, bool)> = match owner {
         PhotoOwner::Property(id) => {
             sqlx::query_as(
                 "SELECT photos_version, deleted_at IS NOT NULL OR anonymized_at IS NOT NULL \
-                 FROM properties.properties WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+                 FROM properties.properties WHERE workspace_id = $1 AND id = $2 \
+                 AND ($3 OR leaving_since IS NULL) FOR UPDATE",
             )
             .bind(workspace_id)
             .bind(id)
+            .bind(also_leaving)
             .fetch_optional(conn)
             .await?
         }
@@ -112,7 +116,7 @@ async fn read_version(
     let sql = match owner {
         PhotoOwner::Property(_) => {
             "SELECT photos_version FROM properties.properties \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL"
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND transferred_at IS NULL"
         }
         PhotoOwner::Development(_) => {
             "SELECT photos_version FROM properties.developments \
@@ -253,7 +257,7 @@ async fn hold_room(
     space: &PhotoSpace,
 ) -> Result<Registered, UseCaseError> {
     let record = photo.record();
-    lock_owner(conn, record.workspace_id, record.owner).await?;
+    lock_owner(conn, record.workspace_id, record.owner, false).await?;
     let kind = record.owner.kind();
     let (_, column) = names(kind);
     let repeated: Option<Uuid> = sqlx::query_scalar(AssertSqlSafe(format!(
@@ -420,7 +424,7 @@ impl PhotoRepository for PostgresPhotoRepository {
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let version = lock_owner(&mut tx, workspace_id, owner).await?;
+        let version = lock_owner(&mut tx, workspace_id, owner, false).await?;
         if version != order.version {
             return Err(UseCaseError::Conflict("photos".into()));
         }
@@ -452,7 +456,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     ) -> Result<(), UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        lock_owner(&mut tx, record.workspace_id, record.owner, false).await?;
         let written = sqlx::query(
             "UPDATE properties.photos SET caption = $3, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2",
@@ -473,7 +477,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     async fn prepare_again(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        lock_owner(&mut tx, record.workspace_id, record.owner, false).await?;
         let written = sqlx::query(
             "UPDATE properties.photos SET status = 'preparing', attempts = 0, \
              next_attempt_at = now(), updated_at = now() \
@@ -493,7 +497,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     async fn remove(&self, photo: &Photo, audit: OutboxEvent) -> Result<(), UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        lock_owner(&mut tx, record.workspace_id, record.owner).await?;
+        lock_owner(&mut tx, record.workspace_id, record.owner, false).await?;
         let removed =
             sqlx::query("DELETE FROM properties.photos WHERE workspace_id = $1 AND id = $2")
                 .bind(record.workspace_id)
@@ -544,7 +548,7 @@ impl PhotoRepository for PostgresPhotoRepository {
     ) -> Result<Recorded, UseCaseError> {
         let record = photo.record();
         let mut tx = self.pool.begin().await?;
-        let locked = lock_owner(&mut tx, record.workspace_id, record.owner).await;
+        let locked = lock_owner(&mut tx, record.workspace_id, record.owner, true).await;
         let is_there: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM properties.photos WHERE workspace_id = $1 AND id = $2)",
         )

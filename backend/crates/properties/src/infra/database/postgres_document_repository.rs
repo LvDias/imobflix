@@ -63,7 +63,7 @@ pub async fn hold_property(
 ) -> Result<(), UseCaseError> {
     let is_closed: Option<bool> = sqlx::query_scalar(
         "SELECT deleted_at IS NOT NULL OR anonymized_at IS NOT NULL FROM properties.properties \
-         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+         WHERE workspace_id = $1 AND id = $2 AND leaving_since IS NULL FOR UPDATE",
     )
     .bind(workspace_id)
     .bind(property_id)
@@ -86,7 +86,7 @@ pub async fn find_property(
 ) -> Result<(), UseCaseError> {
     let is_here: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM properties.properties \
-         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL)",
+         WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND transferred_at IS NULL)",
     )
     .bind(workspace_id)
     .bind(property_id)

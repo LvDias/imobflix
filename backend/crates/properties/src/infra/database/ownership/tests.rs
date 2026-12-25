@@ -6,7 +6,7 @@ use super::*;
 use crate::test_support::migrated;
 
 /// Of a property that nobody else owns, once the person is anonymized (criterion 20).
-const STAYS: [&str; 17] = [
+const STAYS: [&str; 19] = [
     "action_id",
     "belongs_to",
     "captor_member_id",
@@ -16,6 +16,7 @@ const STAYS: [&str; 17] = [
     "created_at",
     "deleted_at",
     "id",
+    "leaving_since",
     "photos_version",
     "purpose",
     "registered_by_member_id",
@@ -23,6 +24,7 @@ const STAYS: [&str; 17] = [
     "rent_cents",
     "sale_price_cents",
     "state",
+    "transferred_at",
     "workspace_id",
 ];
 const CHANGES: [&str; 7] = [
@@ -98,9 +100,10 @@ const EXPORTED: [&str; 25] = [
 ];
 const FEATURE: &str = "a feature of the building, which criterion 19 does not list";
 const TERMS: &str = "a term of the offer, which criterion 19 does not list";
+const DEPARTURE: &str = "when the broker left with it, not the owner";
 const INTERNAL: &str = "of the system, and says nothing about the owner";
 const TEAM: &str = "who works in the account, not the owner";
-const NOT_EXPORTED: [(&str, &str); 31] = [
+const NOT_EXPORTED: [(&str, &str); 33] = [
     ("accepts_exchange", TERMS),
     ("accepts_financing", TERMS),
     ("action_id", INTERNAL),
@@ -123,6 +126,7 @@ const NOT_EXPORTED: [(&str, &str); 31] = [
     ("furnished", FEATURE),
     ("guarantees", TERMS),
     ("id", INTERNAL),
+    ("leaving_since", DEPARTURE),
     ("parking_spaces", FEATURE),
     (
         "photos_version",
@@ -141,6 +145,7 @@ const NOT_EXPORTED: [(&str, &str); 31] = [
     ("suites", FEATURE),
     ("title_is_manual", INTERNAL),
     ("total_area", FEATURE),
+    ("transferred_at", DEPARTURE),
     ("updated_at", INTERNAL),
     ("version", INTERNAL),
     ("workspace_id", INTERNAL),
@@ -157,12 +162,13 @@ async fn insert(conn: &mut PgConnection, account: Uuid, code: i32) -> Uuid {
          floor, built_in, furnished, private_bathroom, condominium_name, state, city, district, \
          zip_code, street, street_number, complement, block, unit, reference_points, description, \
          private_notes, registry_number, registry_number_hash, version, created_at, updated_at, \
-         deleted_at, removed_by_member_id, belongs_to, captor_member_id) \
+         deleted_at, removed_by_member_id, belongs_to, captor_member_id, leaving_since, \
+         transferred_at) \
          VALUES ($1, $2, $1, $3, $1, 'sale_and_rent', 'apartment', 'reserved', 'Reservado', true, \
          100, true, true, 200, '{deposit}', '2026-01-01', 1, 1, 'monthly', 1, 1, 2, 1, 1, 1, 1, 1, \
          1, 2000, true, true, 'Reservado', 'GO', 'Goiânia', 'Reservado', '74000000', 'Reservado', \
          '1', 'Reservado', 'R', '1', '{Reservado}', 'Reservado', 'Reservado', 'x', 'x', 4, now(), \
-         now(), now(), $1, 'agency', $1)",
+         now(), now(), $1, 'captor', $1, now(), now())",
     )
     .bind(id)
     .bind(account)
@@ -339,6 +345,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "authorization_signers: authorization_id contact_id workspace_id",
             "authorizations: action_id anonymized_signers content_type created_at ended_on ends_on exclusive_until fee_cents fee_percentage file_name given_to id is_exclusive property_id purpose registered_by_member_id sent_at size_bytes starts_on storage_key version workspace_id",
             "code_counters: last_number workspace_id",
+            "departure_properties: departure_id left_at property_id workspace_id",
             "developers: created_at id name name_key version workspace_id",
             "development_history: changed_at changed_by_member_id development_id floor_plan_id id kind price_list_id sections workspace_id",
             "developments: action_id catalog_version category city complement created_at deleted_at delivery_month description developer_id differentials district id name photos_version private_notes reference_points registered_by_member_id registration_number removed_by_member_id state street street_number updated_at version works workspace_id zip_code",

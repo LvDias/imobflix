@@ -1,4 +1,6 @@
 mod deal_copies;
+#[cfg(test)]
+mod departed_reads;
 pub mod ownership;
 mod photo_row;
 mod postgres_authorization_repository;

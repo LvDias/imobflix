@@ -42,7 +42,7 @@ impl RegistryNumberRepository for PostgresRegistryNumberRepository {
     ) -> Result<Option<RegistryNumber>, UseCaseError> {
         let stored: Option<Vec<u8>> = sqlx::query_scalar(
             "SELECT registry_number FROM properties.properties \
-             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+             WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL AND transferred_at IS NULL",
         )
         .bind(workspace_id)
         .bind(property_id)

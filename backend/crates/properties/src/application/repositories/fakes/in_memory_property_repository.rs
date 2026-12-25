@@ -95,8 +95,9 @@ impl InMemoryPropertyRepository {
 }
 
 fn includes(seen: SeenBy, record: &PropertyRecord) -> bool {
-    let is_captors =
-        |listing: &Listing| seen.member_id.is_some() && listing.captor_member_id == seen.member_id;
+    let is_captors = |listing: &Listing| {
+        seen.member_id.is_some() && listing.captor_member_id == seen.member_id && !record.is_leaving
+    };
     match (&record.listing, seen.reach) {
         (None, Reach::Account) => true,
         (None, Reach::Registered) => Some(record.registered_by_member_id) == seen.member_id,

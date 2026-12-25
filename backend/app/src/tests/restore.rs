@@ -371,6 +371,14 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     .await
     .unwrap();
     assert_eq!(listing.as_deref(), Some("captor"));
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM properties.departure_properties d JOIN properties.properties p \
+         ON p.id = d.property_id AND p.transferred_at = d.left_at AND p.leaving_since IS NOT NULL",
+    )
+    .fetch_one(&restored)
+    .await
+    .unwrap();
+    assert_eq!(left, 1);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
@@ -429,6 +437,45 @@ async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(p
     .unwrap_err();
     assert!(
         refused.to_string().contains("an agency has properties"),
+        "{refused}"
+    );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_departures_of_properties_goes_on_only_while_none_left(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+    }
+    run(
+        &restored,
+        "ALTER TABLE properties.properties DROP COLUMN leaving_since CASCADE, DROP COLUMN transferred_at CASCADE; \
+         DROP TABLE properties.departure_properties",
+    )
+    .await;
+    let keep = KEEP.replace("imobflix_before", &current);
+    run(&restored, &keep).await;
+    run(
+        &pool,
+        "UPDATE properties.properties SET belongs_to = 'captor', captor_member_id = id('m', 3), \
+         leaving_since = now() WHERE id = id('i', 3)",
+    )
+    .await;
+    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep))
+        .execute(&restored)
+        .await
+        .unwrap_err();
+    assert!(
+        refused.to_string().contains("a property left an agency"),
         "{refused}"
     );
     restored.close().await;

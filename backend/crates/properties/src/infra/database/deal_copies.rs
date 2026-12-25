@@ -41,7 +41,7 @@ struct DealCopyRow {
     owner_ids: Vec<Uuid>,
 }
 
-/// Removed ones too. The caller has checked that the account has properties and that the reader may see them.
+/// Removed ones too, but not one that left with its broker. The caller has checked that the account has properties and that the reader may see them.
 pub async fn deal_copy(
     pool: &PgPool,
     actor: &Actor,
@@ -53,7 +53,7 @@ pub async fn deal_copy(
          anonymized_at IS NOT NULL AS is_anonymized, purpose, category, title, \
          sale_price_cents, coalesce({}, FALSE) AS shows_owners, ARRAY(SELECT contact_id FROM properties.owners \
          WHERE workspace_id = $1 AND property_id = $2) AS owner_ids \
-         FROM properties.properties p WHERE workspace_id = $1 AND id = $2",
+         FROM properties.properties p WHERE workspace_id = $1 AND id = $2 AND transferred_at IS NULL",
         seen_by("p", 3)
     );
     let row = sqlx::query_as(AssertSqlSafe(row))
@@ -89,7 +89,8 @@ pub async fn hold_property(
 ) -> Result<(), UseCaseError> {
     sqlx::query(
         "SELECT 1 FROM properties.properties \
-         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL FOR SHARE",
+         WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL \
+         AND transferred_at IS NULL FOR SHARE",
     )
     .bind(workspace_id)
     .bind(id)
@@ -100,14 +101,17 @@ pub async fn hold_property(
     .ok_or_else(|| UseCaseError::Conflict("property".into()))
 }
 
+/// None once the property left with its broker.
 pub async fn property_owners(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     id: Uuid,
 ) -> Result<Vec<Uuid>, UseCaseError> {
     Ok(sqlx::query_scalar(
-        "SELECT contact_id FROM properties.owners \
-         WHERE workspace_id = $1 AND property_id = $2 ORDER BY contact_id",
+        "SELECT o.contact_id FROM properties.owners o JOIN properties.properties p \
+         ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
+         WHERE o.workspace_id = $1 AND o.property_id = $2 AND p.transferred_at IS NULL \
+         ORDER BY o.contact_id",
     )
     .bind(workspace_id)
     .bind(id)
