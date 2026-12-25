@@ -26,7 +26,9 @@ pub use outbox::{
 };
 pub use pagination::{PageMeta, PageRequest};
 pub use storage::{InMemoryStorage, S3Config, S3Storage, Storage};
-pub use uploaded_file::{FileType, MAX_FILE_BYTES, UploadedFile, file_name_of_headers, is_heic};
+pub use uploaded_file::{
+    FileType, HEIC_REFUSED, MAX_FILE_BYTES, UploadedFile, file_name_of_headers, is_heic,
+};
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     let mut migrator = sqlx::migrate!("./migrations");

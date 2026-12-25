@@ -18,7 +18,7 @@ const maxBytes = 10 * 1024 * 1024;
 function fileProblem(file: File) {
   if (isHeic(file)) return heicRefused();
   if (file.type && !imageTypes.includes(file.type)) return "Este arquivo não é uma imagem JPG, PNG ou WebP.";
-  if (file.size > maxBytes) return "A foto passa de 10 MB. Escolha outra.";
+  if (file.size > maxBytes) return "A foto passa de 10 MB. Envie uma versão menor ou um print dela.";
 }
 
 function uploadFailure(error: Error) {
