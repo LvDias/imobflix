@@ -3,10 +3,10 @@
 import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
-  askToIncludeOwner,
   canEnterDeal,
   ownerIsOut,
   useLinkedOwners,
+  whyNobodyEnters,
 } from "@/features/customers/shared/api/use-linked-owners";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
@@ -43,7 +43,7 @@ export function IncludeOwners({
   const hasNobody = owners.data?.some(canEnterDeal) === false;
   const nobody = (
     <p className="text-sm">
-      {ownerIsOut} {askToIncludeOwner}
+      {ownerIsOut} {whyNobodyEnters(owners.data ?? [])}
     </p>
   );
   if (!linked_property || ((!offers || owners.isPending) && !control.sheet.open)) return null;

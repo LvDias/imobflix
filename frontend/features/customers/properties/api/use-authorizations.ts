@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { rereadPropertyAfter } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
@@ -71,15 +72,7 @@ type OnProgress = Parameters<typeof sendWithProgress>[0];
 export function useAuthorizationWrites(id: string) {
   const queryClient = useQueryClient();
 
-  // Also after a refusal: it often means that something changed meanwhile.
-  async function done(request: Promise<unknown>) {
-    try {
-      await request;
-    } finally {
-      void queryClient.invalidateQueries({ queryKey: ["properties"] });
-      await queryClient.invalidateQueries({ queryKey: authorizationsKey });
-    }
-  }
+  const done = (request: Promise<unknown>) => rereadPropertyAfter(queryClient, authorizationsKey, request);
 
   return {
     readAgain: () => queryClient.invalidateQueries({ queryKey: [...authorizationsKey, id] }),

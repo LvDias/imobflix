@@ -7,10 +7,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   askCaptorOfOwner,
-  askToIncludeOwner,
   canEnterDeal,
   ownerIsOut,
   useLinkedOwners,
+  whyNobodyEnters,
 } from "@/features/customers/shared/api/use-linked-owners";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
@@ -72,8 +72,8 @@ export function OwnerNotice({
                   ? `${onlyOwner.name}, proprietário do imóvel, não está neste negócio.`
                   : ownerIsOut}
               </strong>{" "}
-              {owners?.length === 0
-                ? askToIncludeOwner
+              {query.data && owners?.length === 0
+                ? whyNobodyEnters(query.data)
                 : "Se a venda é dele, inclua antes de fechar: depois, os participantes ficam bloqueados."}
             </p>
             {!owners && query.isError && (

@@ -227,6 +227,24 @@ describe("the authorization of a property", () => {
     expect(givenTo).toHaveValue("Outra Corretora");
   });
 
+  // What the page of the property reads then may close the sheet, and only one that is not sending says what was lost.
+  it("reads the property again after a refusal only when the form knows of it", async () => {
+    answerTo("put", "/atual", () => refuse(403, "forbidden"));
+    const { client } = open();
+    const wasSending: boolean[] = [];
+    client.setQueryData(["properties", "record", "imovel", "overview"], {});
+    client.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "invalidate" || event.query.queryKey[0] !== "properties") return;
+      wasSending.push(document.querySelector("[data-slot=form-sheet-footer][data-pending]") !== null);
+    });
+    await press(/^Corrigir/);
+    const sheet = await dialog("Corrigir autorização");
+    await userEvent.type(sheet.getByLabelText("A quem foi dada"), " Nova");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(wasSending).not.toHaveLength(0));
+    expect(wasSending).not.toContain(true);
+  });
+
   const signed = () => new NodeFile(["%PDF"], "nova.pdf", { type: "application/pdf" }) as unknown as File;
   const gone = "Esta autorização não existe mais. O que você digitou não foi salvo.";
 

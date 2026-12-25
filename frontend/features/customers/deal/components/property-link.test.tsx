@@ -329,6 +329,20 @@ describe("a linked property", () => {
     expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
   });
 
+  it("says that the owner was removed from the customers, and asks nobody for it", async () => {
+    server.use(
+      http.get("*/api/properties/:id/owners", () =>
+        HttpResponse.json({ data: { property_version: 1, owners: [{ ...rui, whatsapp: null, is_removed: true }] } }),
+      ),
+    );
+    open();
+    const parties = within(await section("Participantes"));
+    const text = "O proprietário do imóvel não está neste negócio. O cadastro do proprietário foi removido de Clientes.";
+    expect(await parties.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(/Peça ao titular/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+  });
+
   it("says it in the sheet when the owners were only read there", async () => {
     owners = [{ contact_id: null, name: "Lia Inventada" }];
     server.use(http.get("*/api/properties/:id/owners", () => HttpResponse.json({}, { status: 500 })));
