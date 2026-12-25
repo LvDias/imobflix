@@ -236,7 +236,7 @@ async fn a_page_left_behind_does_not_undo_what_changed_elsewhere(pool: PgPool) {
         assert_eq!(refused["error"]["code"], "refused");
         assert_eq!(
             refused["error"]["message"],
-            "Este follow-up mudou em outro lugar. Confira e edite de novo."
+            "Este follow-up mudou em outro lugar. Feche, confira e edite de novo."
         );
         assert_eq!(stored(&pool).await, before, "{field}");
 

@@ -1187,7 +1187,7 @@ Decided by the Maestro; the product owner may review it:
 
 ## 2026-12-25 — A follow-up edited in two places
 
-- **Editing says what the person saw.** `seen` in `PUT /follow-ups/{id}` has the six fields as they were on the screen. When the follow-up is no longer so, nothing is saved: 409 `refused`, "Este follow-up mudou em outro lugar. Confira e edite de novo.". No version and no migration.
+- **Editing says what the person saw.** `seen` in `PUT /follow-ups/{id}` has the six fields as they were on the screen. When the follow-up is no longer so, nothing is saved: 409 `refused`, "Este follow-up mudou em outro lugar. Feche, confira e edite de novo.". No version and no migration.
 - **All six, and not only the action and the date:** a page left behind also gave the follow-up back to who had it before.
 - **The same save sent again is not a change:** it answers 200 and writes nothing.
 - **Without `seen` the last save wins, as before,** so that a page opened before the update keeps saving.

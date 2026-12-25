@@ -109,7 +109,9 @@ pub fn assignee_without_access(deal_id: Option<Uuid>) -> UseCaseError {
 }
 
 pub fn changed_elsewhere() -> UseCaseError {
-    UseCaseError::Refused("Este follow-up mudou em outro lugar. Confira e edite de novo.".into())
+    UseCaseError::Refused(
+        "Este follow-up mudou em outro lugar. Feche, confira e edite de novo.".into(),
+    )
 }
 
 fn scope_of_assignee(actor: &Actor, members: &[Member], data: &FollowUpData) -> Option<Scope> {

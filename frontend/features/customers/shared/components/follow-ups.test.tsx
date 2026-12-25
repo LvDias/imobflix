@@ -652,7 +652,7 @@ describe("follow-ups", () => {
     expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
   });
 
-  const changedElsewhere = "Este follow-up mudou em outro lugar. Confira e edite de novo.";
+  const changedElsewhere = "Este follow-up mudou em outro lugar. Feche, confira e edite de novo.";
   const refuseChanged = () =>
     Promise.reject(
       new ApiError(new Response(null, { status: 409 }), { error: { code: "refused", field: null, message: changedElsewhere } }),
