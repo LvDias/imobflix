@@ -19,13 +19,13 @@ const monthName = (months: number) =>
     .format(new Date(firstOf(months)))
     .replace(/^./, (first) => first.toUpperCase());
 
-/** A rental of R$ 2.500,00 that Ana manages for 10%, receiving the rent herself. */
-async function registerRental(context: BrowserContext) {
+/** A rental of R$ 2.500,00 that Ana manages for 10%, receiving the rent herself unless `changes` says otherwise. */
+async function registerRental(context: BrowserContext, changes: Partial<Schemas["PropertyRentalTerms"]> = {}) {
   const [owner, tenant] = [
     await send<Schemas["ContactDto"]>(context, "POST", "/contacts", { name: "Olga Inventada", whatsapp: newPhone() }),
     await send<Schemas["ContactDto"]>(context, "POST", "/contacts", { name: "Tomás Inventado", whatsapp: newPhone() }),
   ];
-  const { id, version } = await send<Schemas["PropertyDto"]>(context, "POST", "/properties", {
+  const { id, code, version } = await send<Schemas["PropertyDto"]>(context, "POST", "/properties", {
     action_id: randomUUID(), purpose: "rent", category: "house", state: "GO", city: "Goiânia", district: "Centro", rent_cents: 250_000,
   });
   await send(context, "PUT", `/properties/${id}/owners`, { version, contact_ids: [owner.id] });
@@ -34,10 +34,11 @@ async function registerRental(context: BrowserContext) {
     kind: "residential", starts_on: firstOf(-3), has_no_end: true, landlord_ids: [owner.id], tenant_ids: [tenant.id],
     rent_cents: 250_000, due_day: 10,
     management: { rent_receiver: "broker", fee_percentage: "10", fee_base: "rent", transfer_day: 15 },
+    ...changes,
   } satisfies Schemas["PropertyRentalTerms"];
   await send(context, "POST", `/properties/${id}/rentals?action_id=${randomUUID()}`, { property_version, terms });
   const [rental] = await get<Schemas["PropertyRentalDto"][]>(context, `/properties/${id}/rentals`);
-  return { owner, propertyId: id, path: `/properties/${id}/rentals/${rental.id}`, rentalId: rental.id };
+  return { code, owner, propertyId: id, path: `/properties/${id}/rentals/${rental.id}`, rentalId: rental.id };
 }
 
 test("the control is turned on, and a month is received in parts, transferred, returned, corrected and dismissed", async ({
@@ -219,5 +220,146 @@ test("another account sees nothing of the months, and changes nothing", async ({
   await page.goto(`/imoveis/${propertyId}?locacao=${rentalId}&mes=${month}`);
   await expect(heading(page, "Não encontramos este imóvel")).toBeVisible();
   await expect(page.getByText(owner.name)).toHaveCount(0);
+
+  // Neither in what is of the whole account.
+  for (const address of ["rental-months?filter=late", "rental-months?filter=to_transfer", `rental-months?due_month=${month}`, "rental-month-notices?kind=late", "rental-month-notices?kind=transfer"]) {
+    expect(await get(other, `/properties/${address}`), address).toEqual([]);
+  }
+  expect(await get(other, `/properties/rental-months/summary?due_month=${month}`)).toMatchObject({
+    to_receive_cents: 0, late_cents: 0, to_transfer_cents: null, advanced_cents: 0, excess_cents: 0,
+    counts: { all: 0, late: 0, to_transfer: 0 },
+  });
+  await page.goto("/imoveis/alugueis?mostrar=atraso");
+  await expect(page.getByText("Nenhum aluguel em atraso.")).toBeVisible();
   expect(await read()).toEqual(before);
+});
+
+test("from the notices of Início, the late rents are received, the brokerage and the fee are taken, and the owner is paid", async ({
+  page,
+  context,
+}) => {
+  await signUpOwner(context, "Ana");
+  const month = monthOf(-1);
+  const name = monthName(-1);
+  const brokerage_cents = 100_000;
+  const mine = await registerRental(context, { brokerage_cents });
+  const direct = await registerRental(context, {
+    brokerage_cents,
+    management: { rent_receiver: "landlord", fee_percentage: "10", fee_base: "rent" },
+  });
+  for (const { path } of [mine, direct]) {
+    await send(context, "PUT", `${path}/month-control`, { rental_version: 1, first_month: month, charged_month: "current" });
+    // Late or not by the day of the test: out of the way.
+    const { rental_version } = await get<Detail>(context, `${path}/months/${monthOf(0)}`);
+    await send(context, "POST", `${path}/months/${monthOf(0)}/dismissal`, { rental_version, month_version: 0 });
+  }
+  const sums = () => get<Schemas["AccountRentalMonthSummaryDto"]>(context, `/properties/rental-months/summary?due_month=${month}`);
+  const detail = ({ path }: typeof mine) => get<Detail>(context, `${path}/months/${month}`);
+  const linkOf = (place: Locator, { code }: typeof mine) =>
+    place.getByRole("listitem").filter({ hasText: code }).getByRole("link");
+  const list = page.getByRole("main");
+  const late = region(page, /^Aluguéis em atraso/);
+  const toTransfer = region(page, /^Repasses para fazer/);
+  const row = region(page, "Locação").getByRole("button", { name: new RegExp(`^${name}`) });
+  const open = region(page, name);
+  const sum = (label: string) => page.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
+
+  async function save(opener: RegExp, title: string, submit: string, fill: (sheet: Locator) => Promise<unknown>) {
+    await open.getByRole("button", { name: opener }).click();
+    const sheet = page.getByRole("dialog", { name: title });
+    await fill(sheet);
+    await sheet.getByRole("button", { name: submit }).click();
+    await expect(sheet).toBeHidden();
+  }
+  const amount = (sheet: Locator) => sheet.getByLabel("Valor", { exact: true });
+
+  await test.step("Início says what is late, and leads to all of it", async () => {
+    await page.goto("/");
+    await expect(heading(page, /^Aluguéis em atraso \(2\)/, 2)).toBeVisible();
+    await expect(late.getByText(new RegExp(`^${name} · venceu em 10/`))).toHaveCount(2);
+    await expect(toTransfer).toHaveCount(0);
+    await late.getByRole("link", { name: "Ver aluguéis em atraso" }).click();
+    await expect(heading(page, "Aluguéis do mês")).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Em atraso \(2\)/ })).toBeChecked();
+    // Of the one paid straight to the owner, only the fee is hers.
+    await expect(sum("Em atraso")).toContainText("R$ 2.750,00");
+    await expect(sum("De proprietários com você")).toContainText("R$ 0,00");
+  });
+
+  await test.step("the rent comes in, on the day that it came", async () => {
+    await linkOf(list, mine).click();
+    await expect(row).toBeFocused();
+    await save(/^Registrar recebimento/, "Registrar recebimento", "Salvar recebimento", async (sheet) => {
+      await expect(amount(sheet)).toHaveValue("2.500,00");
+      await sheet.getByLabel("Dia do recebimento").fill(`${month}-10`);
+    });
+    await expect(row).toContainText("A repassar: R$ 2.250,00");
+  });
+
+  await test.step("Início asks for the transfer, and the page of the month has it", async () => {
+    await page.goto("/");
+    await expect(heading(page, /^Aluguéis em atraso \(1\)/, 2)).toBeVisible();
+    await expect(heading(page, /^Repasses para fazer \(1\)/, 2)).toBeVisible();
+    await expect(toTransfer.getByText(new RegExp(`^${name} · desde 15/`))).toBeVisible();
+    await toTransfer.getByRole("link", { name: "Ver repasses" }).click();
+    await expect(page.getByRole("radio", { name: /^A repassar \(1\)/ })).toBeChecked();
+    await expect(sum("De proprietários com você")).toContainText("R$ 2.250,00");
+    await expect(linkOf(list, direct)).toHaveCount(0);
+    await linkOf(list, mine).click();
+    await expect(row).toBeFocused();
+  });
+
+  await test.step("the brokerage is deducted from the transfer, and the rest is passed on", async () => {
+    await save(/^Registrar desconto/, "Registrar desconto do repasse", "Salvar desconto", async (sheet) => {
+      await sheet.getByLabel("Motivo do desconto").selectOption({ label: "Corretagem da locação" });
+      await expect(sheet.getByText("Faltam R$ 1.000,00 da comissão. Neste mês cabem R$ 1.000,00.")).toBeVisible();
+      await expect(amount(sheet)).toHaveValue("1.000,00");
+    });
+    await expect(row).toContainText("A repassar: R$ 1.250,00");
+    await save(/^Registrar repasse/, "Registrar repasse", "Salvar repasse", (sheet) =>
+      expect(amount(sheet)).toHaveValue("1.250,00"),
+    );
+    await expect(row).not.toContainText("A repassar");
+    expect(await detail(mine)).toMatchObject({ deducted_cents: 100_000, transferred_cents: 125_000, to_transfer_cents: 0 });
+    expect(await get(context, `${mine.path}/month-control`)).toMatchObject({ brokerage_missing_cents: 0 });
+  });
+
+  await test.step("of the rent paid to the owner, the brokerage and the fee are recorded apart", async () => {
+    await page.goto(`/imoveis/${direct.propertyId}?locacao=${direct.rentalId}&mes=${month}`);
+    await expect(row).toBeFocused();
+    await save(/^Registrar pagamento/, "Registrar pagamento ao proprietário", "Salvar pagamento", (sheet) =>
+      expect(amount(sheet)).toHaveValue("2.500,00"),
+    );
+    await expect(row).toContainText("Taxa a receber: R$ 250,00");
+    await save(/^Registrar taxa/, "Registrar taxa recebida", "Salvar taxa", async (sheet) => {
+      await sheet.getByRole("radio", { name: "Corretagem da locação" }).click();
+      await expect(amount(sheet)).toHaveValue("1.000,00");
+    });
+    await expect(open.getByText(/^Taxa recebida: Corretagem da locação · R\$ 1\.000,00/)).toBeVisible();
+    // The brokerage does not pay the fee of the month.
+    await expect(row).toContainText("Taxa a receber: R$ 250,00");
+    await save(/^Registrar taxa/, "Registrar taxa recebida", "Salvar taxa", (sheet) =>
+      expect(amount(sheet)).toHaveValue("250,00"),
+    );
+    await expect(row).not.toContainText("Taxa a receber");
+    expect(await detail(direct)).toMatchObject({ fee_to_receive_cents: 0, received_fee_cents: 25_000 });
+  });
+
+  await test.step("nothing is left to do, and the month keeps both", async () => {
+    expect(await sums()).toMatchObject({
+      to_receive_cents: 0, late_cents: 0, to_transfer_cents: 0, advanced_cents: 0, excess_cents: 0,
+      counts: { all: 2, late: 0, to_transfer: 0 },
+    });
+    await page.goto("/imoveis/alugueis");
+    await page.getByRole("button", { name: "Mês anterior" }).click();
+    await expect(page.getByText(new RegExp(`^Vencem em ${name}$`, "i"))).toBeVisible();
+    for (const one of [mine, direct]) await expect(linkOf(list, one)).toContainText("Pago");
+    await page.getByRole("radio", { name: /^A repassar/ }).click();
+    await expect(page.getByText("Nada para repassar agora.")).toBeVisible();
+    const notices = ["late", "transfer"].map((kind) => page.waitForResponse((response) => response.url().includes(`rental-month-notices?kind=${kind}`)));
+    await page.goto("/");
+    await Promise.all(notices);
+    await expect(late).toHaveCount(0);
+    await expect(toTransfer).toHaveCount(0);
+  });
 });

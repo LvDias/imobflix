@@ -185,7 +185,6 @@ async function serve(
         changed_by: { name: "Ana Exemplo" },
         content: {
           type: "record",
-          version: 1,
           is_removed: false,
           kind: record.kind,
           on: record.on,
