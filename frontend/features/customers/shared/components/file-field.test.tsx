@@ -12,7 +12,14 @@ const choose = (file: File) => user.upload(screen.getByLabelText("Arquivo"), fil
 
 function Form() {
   const [file, setFile] = useState<File | null>(null);
-  return <FileField label="Pedido" help="PDF." file={file} onChange={setFile} disabled={false} ref={null} />;
+  const [error, setError] = useState<string>();
+  return (
+    <>
+      <FileField label="Pedido" help="PDF." file={file} error={error} onChange={setFile} disabled={false} ref={null} />
+      <button onClick={() => setFile(null)}>Esvaziar</button>
+      <button onClick={() => setError("O arquivo foi recusado.")}>Enviar</button>
+    </>
+  );
 }
 
 it("announces the refusal of a file, and again when the next one is refused too", async () => {
@@ -33,4 +40,23 @@ it("says which file was refused when another one stays, until that one is taken 
   expect(screen.getByText(/^pedido.pdf/)).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Tirar arquivo" }));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("does not say that a file stays after the form empties it", async () => {
+  render(<Form />);
+  await choose(pdf);
+  await choose(heic);
+  await user.click(screen.getByRole("button", { name: "Esvaziar" }));
+  expect(screen.queryByText(/o arquivo de antes continua/)).not.toBeInTheDocument();
+});
+
+it("gives its place to the refusal of the file that was sent, and takes it back for the next one", async () => {
+  render(<Form />);
+  await choose(pdf);
+  await choose(heic);
+  await user.click(screen.getByRole("button", { name: "Enviar" }));
+  expect(screen.getByText("O arquivo foi recusado.")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await choose(heic);
+  expect(screen.getByRole("alert")).toHaveTextContent(heicDocumentRefused);
 });

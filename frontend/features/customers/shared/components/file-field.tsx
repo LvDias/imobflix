@@ -24,14 +24,16 @@ export function FileField({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { press, showProblem } = useProblemInSight();
-  const [refused, setRefused] = useState<string>();
+  // Said over the file and the error of that moment: another file, or a newer error of the form, takes its place.
+  const [refusal, setRefusal] = useState<{ text: string; file: File | null; error?: string }>();
+  const refused = refusal?.file === file && refusal.error === error ? refusal.text : undefined;
   const [tries, setTries] = useState(0);
 
   function choose(chosen: File | undefined) {
     if (!chosen) return;
     const problem = fileProblem(chosen);
     const kept = file ? `${chosen.name} não entrou, e o arquivo de antes continua. ` : "";
-    setRefused(problem && kept + problem);
+    setRefusal(problem ? { text: kept + problem, file, error } : undefined);
     setTries(tries + 1);
     if (!problem) onChange(chosen);
   }
@@ -93,7 +95,6 @@ export function FileField({
                 variant="outline"
                 className="h-11 md:h-9"
                 onClick={() => {
-                  setRefused(undefined);
                   onChange(null);
                   document.getElementById(id)?.focus();
                 }}
