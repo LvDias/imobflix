@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { isAnonymized } from "@/features/customers/shared/api/use-lost-participants";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { isRestricted, RestrictedData } from "@/features/customers/shared/components/restricted-data";
@@ -191,7 +192,7 @@ function PartyRow({
             <ConfirmDialog
               trigger={<EditButton label="Remover do negócio" of={`: ${name}`} />}
               title={`Remover ${name} deste negócio?`}
-              description="O cadastro do cliente continua."
+              description={left_on || isAnonymized({ name }) ? "Só este negócio muda." : "O cadastro do cliente continua."}
               confirmLabel="Remover"
               onConfirm={() => void remove()}
               headingRef={afterRef}

@@ -59,7 +59,12 @@ const entityLabels: Record<string, string> = {
 };
 
 export const channelLabel = (channel: string) => channelLabels[channel] ?? channel;
-export const actionLabel = (action: string) => actionLabels[action] ?? action;
+// What the agency kept of who left, which goes by itself: nobody excluded it.
+const isByTerm = (changes: unknown) =>
+  typeof changes === "object" && changes !== null && "copy_of_who_left_erased" in changes;
+
+export const actionLabel = (action: string, changes?: unknown) =>
+  isByTerm(changes) ? "Apagou pelo prazo" : (actionLabels[action] ?? action);
 export const entityLabel = (entity: string) => entityLabels[entity] ?? entity;
 export const shortId = (id: string) => id.slice(0, 8);
 

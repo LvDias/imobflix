@@ -18,6 +18,12 @@ describe("audit format", () => {
     expect(actionLabel("merged")).toBe("merged");
   });
 
+  it("says that the copy of who left went by the term, and not that somebody excluded it", () => {
+    expect(actionLabel("deleted", { copy_of_who_left_erased: true })).toBe("Apagou pelo prazo");
+    expect(actionLabel("deleted", { title: ["Casa", null] })).toBe("Excluiu");
+    expect(actionLabel("deleted", null)).toBe("Excluiu");
+  });
+
   it("labels the records of properties", () => {
     expect(["property", "property_photo", "property_document", "property_authorization"].map(entityLabel)).toEqual([
       "Imóvel",

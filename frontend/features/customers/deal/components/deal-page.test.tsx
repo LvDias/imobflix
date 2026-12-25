@@ -177,6 +177,19 @@ describe("a possible duplicate", () => {
     expect(within(parties).getAllByText(/foi entregue/)).toHaveLength(1);
   });
 
+  it.each([
+    ["left with the broker", { name: "Cliente que saiu da imobiliária", whatsapp: null, left_on: "2026-12-21" }, "Só este negócio muda."],
+    ["was erased", { name: "Pessoa removida" }, "Só este negócio muda."],
+    ["is still there", {}, "O cadastro do cliente continua."],
+  ])("does not promise a record that is not there: %s", async (_, change, text) => {
+    deal = { ...deal, parties: deal.parties.map((party) => (party.is_main ? party : { ...party, ...change })) };
+    show(owner, "agency");
+    const parties = await section("Participantes");
+    const { name } = deal.parties.find(({ is_main }) => !is_main)!;
+    await userEvent.click(within(parties).getByRole("button", { name: `Remover do negócio : ${name}` }));
+    expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(text);
+  });
+
   it("tells the others whom to ask, and takes the mark away", async () => {
     server.use(
       http.delete("*/api/deals/:id/possible-duplicate", () => {

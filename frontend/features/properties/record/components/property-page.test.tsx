@@ -112,6 +112,7 @@ describe("record", () => {
     server.use(http.get(at, notFound));
     const { unmount } = open();
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
+    expect(screen.getByText("Ele pode ter sido removido.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis");
     unmount();
     server.use(http.get(at, () => refuse(400)));
@@ -300,6 +301,9 @@ describe("in an agency", () => {
     expect(screen.queryByText(/não foi salvo|captador deste imóvel/)).not.toBeInTheDocument();
     answerOverview();
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Ele pode ter sido removido ou ter saído da imobiliária com o corretor que captou."),
+    ).toBeInTheDocument();
     expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
     expect(screen.queryByText(/captador deste imóvel/)).not.toBeInTheDocument();
   });
