@@ -35,7 +35,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 
 - **Remove:** 409 `refused` while one is in force. Once ended, it does not hold the customer. The message only speaks of a rental to who has `customer:document`; anyone else reads that the customer cannot leave now.
 - **Merge:** always moves. The same person may be left as landlord and tenant.
-- **Export:** each rental with the roles of the person, dates and amounts, what only the landlord agreed on only to a landlord, and never the other parties.
+- **Export:** each rental with the roles of the person, dates and amounts, what only the landlord agreed on only to a landlord, and never the other parties. The reason of the ending and the index are written by hand and may speak of another party: the export says only that they exist.
 - **Anonymize:** 409 `refused` while one is in force, and until 5 years after its last ending [to confirm with the lawyer]. The only owner of a property with a rental in force is refused too, even without being in it, or nobody could end it. After the 5 years, the link, the reason, the index and both files go with the first person erased. The rental of the others stays. The preview lists the files, and a file that is not in the list sent back is 409.
 - **A property emptied with its owner keeps the rentals of the others,** with their people, history and files. The address leaves the property: the signed contract is the proof of which one it was.
 - **Limit:** with `PROPERTIES_ENABLED` off, who is in a rental in force cannot be anonymized. Turn it on, end the rental and anonymize.

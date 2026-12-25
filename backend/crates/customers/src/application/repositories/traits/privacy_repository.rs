@@ -276,7 +276,8 @@ pub struct ExportedRental {
     /// Before any adjustment.
     pub rent_cents: i64,
     pub adjustments: Vec<ExportedRentAdjustment>,
-    pub adjustment_index: Option<String>,
+    /// Without the text, which may speak of another party.
+    pub has_adjustment_index: bool,
     pub next_adjustment_on: Option<Date>,
     pub condominium_fee_cents: Option<i64>,
     pub property_tax_cents: Option<i64>,

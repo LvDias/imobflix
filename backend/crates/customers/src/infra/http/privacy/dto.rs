@@ -742,7 +742,7 @@ struct ExportedLandlordTermsDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason: there is a written reason, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property"
+    description = "A rental the person is or was in, without the other parties. roles are landlord, tenant and guarantor. kind is residential, commercial or vacation. rent_cents is the rent before the adjustments. has_ending_reason and has_adjustment_index: there is a written reason, or index, left out because it may speak of somebody else. landlord comes only for a landlord. The files are opened in the property"
 )]
 struct ExportedRentalDto {
     #[schema(example = "IM-0042")]
@@ -757,7 +757,7 @@ struct ExportedRentalDto {
     ended_on: Option<Date>,
     rent_cents: i64,
     adjustments: Vec<ExportedRentAdjustmentDto>,
-    adjustment_index: Option<String>,
+    has_adjustment_index: bool,
     #[serde(with = "iso_date::option")]
     next_adjustment_on: Option<Date>,
     condominium_fee_cents: Option<i64>,
@@ -792,7 +792,7 @@ impl From<ExportedRental> for ExportedRentalDto {
             ended_on: rental.ended_on,
             rent_cents: rental.rent_cents,
             adjustments: adjustments.collect(),
-            adjustment_index: rental.adjustment_index,
+            has_adjustment_index: rental.has_adjustment_index,
             next_adjustment_on: rental.next_adjustment_on,
             condominium_fee_cents: rental.condominium_fee_cents,
             property_tax_cents: rental.property_tax_cents,

@@ -1,6 +1,6 @@
 mod dto;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 use std::sync::Arc;
 
@@ -53,6 +53,7 @@ use crate::application::usecases::rental::preview_penalty::{
 use crate::application::usecases::rental::register::{
     RegisterRentalRequest, RegisterRentalUseCase,
 };
+use crate::application::usecases::rental::remove::{RemoveRentalRequest, RemoveRentalUseCase};
 use crate::application::usecases::rental::undo_adjustment::{
     UndoRentalAdjustmentRequest, UndoRentalAdjustmentUseCase,
 };
@@ -88,6 +89,7 @@ struct RentalRoutes {
     register: Arc<RegisterRentalUseCase>,
     get_situation: Arc<GetRentalSituationUseCase>,
     correct: Arc<CorrectRentalUseCase>,
+    remove: Arc<RemoveRentalUseCase>,
     list_changes: Arc<ListRentalChangesUseCase>,
     adjust: Arc<AdjustRentalUseCase>,
     undo_adjustment: Arc<UndoRentalAdjustmentUseCase>,
@@ -114,6 +116,10 @@ pub fn router(context: &PropertiesContext) -> Router {
         register: Arc::new(RegisterRentalUseCase::new(desk.clone())),
         get_situation: Arc::new(GetRentalSituationUseCase::new(desk.clone())),
         correct: Arc::new(CorrectRentalUseCase::new(desk.clone())),
+        remove: Arc::new(RemoveRentalUseCase::new(
+            desk.clone(),
+            context.storage.clone(),
+        )),
         list_changes: Arc::new(ListRentalChangesUseCase::new(desk.clone())),
         adjust: Arc::new(AdjustRentalUseCase::new(desk.clone())),
         undo_adjustment: Arc::new(UndoRentalAdjustmentUseCase::new(desk.clone())),
@@ -337,16 +343,22 @@ async fn correct_property_rental(
     )
 )]
 async fn remove_property_rental(
+    State(state): State<RentalRoutes>,
     actor: Actor,
     ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
     query: Result<Query<PropertyRentalVersionQuery>, QueryRejection>,
 ) -> Result<StatusCode, UseCaseError> {
     require_documents(&actor)?;
     actor.require(MANAGE)?;
-    rental_ids(ids)?;
-    let _ = query?;
-    // shortcut: comes in the slice of the files, which it erases too
-    Err(UseCaseError::NotFound("property rental"))
+    let (property_id, id) = rental_ids(ids)?;
+    let Query(query) = query?;
+    let request = RemoveRentalRequest {
+        property_id,
+        id,
+        version: query.version,
+    };
+    state.remove.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

@@ -123,6 +123,7 @@ options!(RentalRole {
     Tenant = "tenant",
     Guarantor = "guarantor",
 });
+options!(RentalFileKind { Contract = "contract", Inspection = "inspection" });
 options!(RentReceiver { Broker = "broker", Landlord = "landlord" });
 options!(RentalFeeBase { Rent = "rent", RentAndCharges = "rent_and_charges" });
 options!(RentalEventKind {

@@ -11,6 +11,7 @@ pub mod list_notices;
 pub mod list_of_contact;
 pub mod preview_penalty;
 pub mod register;
+pub mod remove;
 pub mod undo_adjustment;
 pub mod undo_ending;
 
@@ -20,7 +21,7 @@ use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
 use time::Date;
 use uuid::Uuid;
 
-use super::property::{PropertyDesk, WRITE};
+use super::property::{MANAGE, PropertyDesk, WRITE};
 use crate::application::audit::property_event;
 use crate::application::ports::{OwnerContact, OwnerDirectory};
 use crate::application::repositories::traits::{PropertyMove, RentalRepository};
@@ -33,6 +34,7 @@ pub struct RentalView {
     pub contacts: Vec<OwnerContact>,
     pub today: Date,
     pub steps: RentalSteps,
+    pub can_remove: bool,
 }
 
 #[derive(Clone)]
@@ -76,6 +78,7 @@ impl RentalDesk {
                 .collect(),
             rental,
             today,
+            can_remove: actor.require(MANAGE).is_ok(),
         };
         Ok(rentals.into_iter().map(view).collect())
     }

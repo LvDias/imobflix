@@ -71,7 +71,7 @@ impl OwnedProperties for PropertiesOfCustomers {
                         percentage: one.percentage,
                     })
                     .collect(),
-                adjustment_index: rental.adjustment_index,
+                has_adjustment_index: rental.has_adjustment_index,
                 next_adjustment_on: rental.next_adjustment_on,
                 condominium_fee_cents: rental.condominium_fee_cents,
                 property_tax_cents: rental.property_tax_cents,

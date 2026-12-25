@@ -4,6 +4,7 @@ mod owners;
 mod photo;
 mod property;
 mod rental;
+mod rental_file;
 
 pub use authorization::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
@@ -19,3 +20,4 @@ pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,
     RentalFee, RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
 };
+pub use rental_file::{RentalFile, RentalFileRecord};
