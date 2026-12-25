@@ -59,13 +59,14 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties and images of developments and floor plans, together, per person in an hour, apart from the daily limits above |
 | `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties and images of developments and floor plans, together, per account and 20 GB in the whole server, originals and versions. The other files of a property and the signed authorizations are not counted, only limited to 50 files per property and by the daily limits above. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, and with Imóveis off too, no file of any kind can be sent when the disk has less than 20% free, and nothing is erased |
 | `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | leave out: `1536m`, `768m` and `1280m`, the most memory that the API, the site and Caddy may use. Above it the service is stopped and starts again by itself, and what was in progress has to be sent again. Never below these values. The API needs `3g` before `PROPERTIES_ENABLED`. **The server must have room for the sum:** "Memory of the server", below |
+| `API_CPUS` | leave out: `2`, the most processor cores that the API may use. The server must have at least that: "Memory of the server", below |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
 | `AUTH_HMAC_KEY`, `AUTH_ENCRYPTION_KEY`, `AUTH_JWT_KEY` | three different secrets |
 | `AUTH_JWT_PREVIOUS_KEY` | leave out: only while `AUTH_JWT_KEY` is being changed (`access-token-keys.md`) |
 | `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
 | `RUST_LOG` | leave out: `info` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
-| `ALERT_EMAIL` | who receives the spending alert, the one of the space of photos, and the one that a broker who left was not told of a request of a customer. Required before the departure is on: without it the alert is only in the log |
+| `ALERT_EMAIL` | required: without it the deploy does not start. Who receives the alerts of the operation: the spending on codes by WhatsApp, the space of the photos, the disk of the server, the queue of events that stopped (`gateways.md`), and, with the departure of a broker on, a notice that did not go out or a file that is missing. A mailbox that somebody reads every day |
 | `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
 | `WHATSAPP_GATEWAY` | `cloud_api` or `baileys` |
 | `EVOLUTION_GLOBAL_API_KEY`, `EVOLUTION_META_WEBHOOK_TOKEN`, `EVOLUTION_WEBHOOK_KEY` | three different secrets |
@@ -201,7 +202,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-These migrations are applied by the deploy, also with Imóveis, Empreendimentos, agencies and the departure of a broker off:
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 18 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -221,7 +222,7 @@ These migrations are applied by the deploy, also with Imóveis, Empreendimentos,
 | Go back to | How | What is lost |
 |---|---|---|
 | a commit that has every migration already applied, these and any newer one | only the Git ref and **Deploy** | nothing |
-| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it, the requests to change its side and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them |
+| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the ones of the files and the authorizations (`20261225140000` and `20261225140100`), also every file and signed authorization of a property. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it, the requests to change its side and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them |
 | a commit before `343ee25b` | never | |
 
 In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
