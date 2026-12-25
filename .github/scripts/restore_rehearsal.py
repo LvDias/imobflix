@@ -8,11 +8,16 @@ First with nobody out of the agency, and then with a broker who left it after th
 entered after the copy loses the membership, and gets a property back only when the same person is invited again.
 
 Limits: the version does not change on the way back, and one without the tables of an agency is only imitated, by taking
-them out of the restored database. What waits for the broker who left stays off, and so does its arrival. The days to
+them out of the restored database. The days to
 contest a request to erase end because the database is told so, and so does the copy of who left wait to be confirmed
 again. A plain restore never gets to that copy: it stops when somebody left. The files of the photos of who was erased
 are only looked at in the database after a plain restore, because the API erases them up to an hour later.
 The developments, and the months of the rentals, enter when this version has them.
+
+At the end another broker leaves, before the copy, and the properties are delivered: one whole, one without a file that
+no copy has, and two whose only owner asked to be erased and got no answer, one in each way back. The 24 hours of a
+decision and the days to answer end because the database is told so. The end of the 30 days of the agency is only the
+mark that it leaves, because no production has that switch yet. No photo leaves with a broker here.
 """
 import glob
 import hashlib
@@ -46,6 +51,7 @@ RESTORE = "Restore"
 REQUESTS = "Requests to erase and the chat"
 ONE_FILE = "Files that left the bucket"
 GIVE_BACK = "Give the property back to its broker"
+LOST_FILE = "A file of a property"
 CLOSE, COPY = "1. Close the site", "4. Copy the current database"
 BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot go back", "7. Open again"
 CHECK = "4. Check"
@@ -60,7 +66,8 @@ PAYMENTS = "FROM properties.rental_month_records"
 NOT_NEEDED = {
     (PLAIN, RESTORE): [],
     (PLAIN, REQUESTS): [],
-    (PLAIN, ONE_FILE): ["FROM properties.departure_package_files f"],
+    (PLAIN, ONE_FILE): [],
+    (AFTER, LOST_FILE): [],
     (AFTER, GIVE_BACK): [],
     (AFTER, CLOSE): [],
     (AFTER, COPY): [],
@@ -91,7 +98,9 @@ USED = {
         "DROP DATABASE imobflix_before",
     ],
     (PLAIN, REQUESTS): ["DO $$ BEGIN", "SELECT DISTINCT u.email", "SELECT w.name AS agency"],
-    (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN", "test -s files-to-put-back.txt"],
+    (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN",
+                        "test -s files-to-put-back.txt", "FROM properties.departure_package_files f"],
+    (AFTER, LOST_FILE): ["lost-property-files show", "AS outside", "lost-property-files accept", "lost-property-files undo"],
     (AFTER, GIVE_BACK): ["> brokers.sql"],
     (AFTER, CLOSE): ["docker stop"],
     (AFTER, COPY): ["pg_dump"],
@@ -183,7 +192,7 @@ class Terminal:
             "postgres container": "imobflix-postgres", "postgres": "imobflix-postgres", "caddy": "imobflix-caddy",
             "api container": "imobflix-api", "api": "imobflix-api", "rustfs container": "imobflix-rustfs",
         }
-        for name in set(re.findall(r"<([a-z][a-z0-9 ]*)>", command)):
+        for name in set(re.findall(r"<([a-z][a-z0-9_ ]*)>", command)):
             value = values.get(name.replace(" ", "_")) or (container(names[name]) if name in names else None)
             value = value or {"project": "imobflix", "date": f"{datetime.now():%Y-%m-%d}"}.get(name)
             if value is None:
@@ -398,6 +407,26 @@ def compose(*arguments, folder=ROOT):
 def deploy(folder=ROOT):
     """What the button of EasyPanel does with the same commit."""
     compose("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit", folder=folder)
+
+
+def turn(switch, value):
+    """In the panel: it counts from the next Deploy."""
+    with open(f"{WORK}/panel.env", encoding="utf-8") as file:
+        lines = [line for line in file if not line.startswith(f"{switch}=")]
+    with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
+        file.writelines([*lines, f"{switch}={value}\n"])
+
+
+def expect_from_the_routines(sql, wanted, what):
+    """They run when the API starts, and then once an hour. A property may need three times."""
+    for _ in range(5):
+        shell("docker", "restart", container("imobflix-api"))
+        deploy()
+        for _ in range(20):
+            if psql(sql) == wanted:
+                return expect(wanted, wanted, what)
+            time.sleep(1)
+    expect(psql(sql), wanted, what)
 
 
 def prepare(switches):
@@ -775,10 +804,13 @@ class Agency:
         expect_that(wanted != before, "the membership of Nara is another one")
         expect(self.state(), wanted, f"{when}, only the property of Nara changed")
 
+    @staticmethod
+    def leave(broker):
+        version = broker.ok("GET", "/departure-preview")["version"]
+        return broker.ok("POST", "/member-departures/start", {"version": version, "current_password": broker.password})["id"]
+
     def let_bia_leave(self):
-        version = self.bia.ok("GET", "/departure-preview")["version"]
-        body = {"version": version, "current_password": self.bia.password}
-        self.departure = self.bia.ok("POST", "/member-departures/start", body)["id"]
+        self.departure = self.leave(self.bia)
         fates = psql("SELECT count(*) FILTER (WHERE transferred_at IS NOT NULL), count(*) FILTER (WHERE transferred_at IS NULL), "
                      "(SELECT count(*) FROM properties.side_requests WHERE status = 'open') "
                      "FROM properties.properties WHERE leaving_since IS NOT NULL")
@@ -793,6 +825,91 @@ class Agency:
         listed = [f"/properties/{one['id']}" for one in self.dora.ok("GET", "/properties?status=all&per_page=100")]
         expect((self.taken in listed, self.without_captor in listed), (False, True), f"{when}, the list of the agency does not have it")
         expect([one["id"] for one in self.bia.ok("GET", "/departures")], [self.departure], f"{when}, Bia still has the page of the departure")
+
+
+class Delivery:
+    """Davi leaves the agency of Dora with four properties, each with one owner and one file. They are named by the owner."""
+
+    def __init__(self, agency):
+        self.dora, self.davi = agency.dora, Person()
+        self.davi.sign_up("Davi")
+        agency.enter(self.davi)
+        self.customers, self.properties, self.documents, self.contents = {}, {}, {}, {}
+        for name in ("Ugo", "Iris", "Zeca", "Hugo"):
+            self.customers[name] = self.davi.customer(f"{name} Inventada", ownership="me")
+            address = self.davi.property(self.customers[name], belongs_to="captor")
+            self.contents[name] = pdf(f"matricula {name}")
+            document = self.davi.upload(f"{address}/documents?kind=registry_record", "matricula.pdf", self.contents[name])
+            self.properties[name], self.documents[name] = address.split("/")[-1], document["id"]
+        self.id = agency.leave(self.davi)
+        self.sign_in()
+
+    def sign_in(self):
+        self.dora.sign_in()
+        self.davi.sign_in()
+
+    def of(self, *names):
+        return f"departure_id = '{self.id}' AND property_id IN ({', '.join(repr(self.properties[name]) for name in names)})"
+
+    def request(self, column, name):
+        return f"SELECT {column} FROM customers.departure_requests WHERE departure_id = '{self.id}' AND contact_id = '{self.customers[name]}'"
+
+    def expect_waiting(self, names, what):
+        sql = f"SELECT count(*) FROM properties.departure_packages WHERE content IS NOT NULL AND arrived_at IS NULL AND {self.of(*names)}"
+        expect(psql(sql), str(len(names)), what)
+
+    def let_the_request_end(self, name):
+        """The customer asks the agency, and Davi does not answer."""
+        customer = self.customers[name]
+        leaves = what_leaves(self.dora.ok("GET", f"/contacts/{customer}/erasure-items"))
+        body = {"kind": "erasure", "current_password": self.dora.password, **leaves}
+        self.dora.ok("POST", f"/member-departures/{self.id}/customers/{customer}/requests", body)
+        expect_from_the_routines(self.request("told_at IS NOT NULL", name), "t", f"Davi is told that {name} asked to be erased")
+        psql("UPDATE customers.departure_requests SET created_at = created_at - interval '40 days', told_at = told_at - interval '40 days', "
+             f"answer_until = answer_until - 40, answer_at_most = answer_at_most - 40 WHERE contact_id = '{customer}'")
+        expect_from_the_routines(self.request("answer", name), "expired", f"the request of {name} ended without an answer")
+
+    def expect_copied(self, names, what):
+        sql = f"SELECT count(*) FROM properties.departure_packages WHERE content IS NOT NULL AND {self.of(*self.properties)}"
+        expect_from_the_routines(sql, str(len(names)), what)
+        self.expect_waiting(names, f"{what}: {', '.join(names)}")
+
+    def expect_arrived(self, names, what):
+        sql = ("SELECT count(*) FROM properties.arrivals WHERE package_id IN "
+               f"(SELECT id FROM properties.departure_packages WHERE {self.of(*self.properties)})")
+        expect_from_the_routines(sql, str(len(names)), what)
+        rows = psql(f"SELECT property_id, arrived_as FROM properties.departure_packages WHERE arrived_as IS NOT NULL AND {self.of(*self.properties)}")
+        there = dict(row.split("|") for row in rows.split("\n"))
+        expect(set(there), {self.properties[name] for name in names}, f"{what}: {', '.join(names)}")
+        listed = {one["id"] for one in self.davi.ok("GET", "/properties?status=all&per_page=100")}
+        expect(listed, set(there.values()), "Davi has only them in the individual account")
+        for name in names:
+            address = f"/properties/{there[self.properties[name]]}"
+            files = [digest(self.davi.ok("POST", f"{address}/documents/{one['id']}/reveals")["url"])
+                     for one in self.davi.ok("GET", f"{address}/documents")]
+            missing = self.davi.ok("GET", f"{address}/arrival")["missing_files_count"]
+            wanted = ([], 1) if name == "Iris" else ([hashlib.sha256(self.contents[name]).hexdigest()], 0)
+            expect((files, missing), wanted, f"the property of {name} has the files it should")
+        self.expect_waiting(["Zeca", "Hugo"], "the properties of who got no answer still wait whole, and do not arrive")
+
+    def paths(self, terminal, name):
+        """Where the file is outside and in the agency, as the guide shows."""
+        shown = terminal.run(AFTER, LOST_FILE, "AS outside", departure_id=self.id, property_id=self.properties[name])
+        [outside], [original] = (re.findall(rf"{owner}/\S+", shown) for owner in (self.id, self.dora.workspace))
+        return outside, original
+
+    def go_on_without_the_file_of_iris(self, terminal):
+        names = {"departure_id": self.id, "property_id": self.properties["Iris"]}
+        document = self.documents["Iris"]
+        shown = terminal.run(AFTER, LOST_FILE, "lost-property-files show", **names)
+        expect_that(f"{document} document outside not copied yet, original missing" in shown, "the command shows the file that nobody has")
+
+        def accept():
+            answer = terminal.run(AFTER, LOST_FILE, "lost-property-files accept", **names, who="Operacao", id=document)
+            return re.search(r"^decision (\S+)$", answer, re.M)[1]
+
+        terminal.run(AFTER, LOST_FILE, "lost-property-files undo", decision_id=accept())
+        psql(f"UPDATE properties.departure_losses SET decided_at = decided_at - interval '25 hours' WHERE id = '{accept()}'")
 
 
 def the_site_is_closed():
@@ -814,6 +931,10 @@ def open_again(terminal, account):
     account.ana.sign_in()
 
 
+def lose(file):
+    shell("docker", "run", "--rm", "--network", "none", "--volumes-from", container("imobflix-rustfs"), "postgres:18.7", "rm", "-rf", file)
+
+
 def put_one_file_back(terminal, account):
     """Loses the file of a customer, and takes only it out of the copy, which also has the files of Rui."""
     terminal.folder = f"{BACKUPS}/restored"
@@ -822,7 +943,7 @@ def put_one_file_back(terminal, account):
         [lost] = [f"/data/imobflix-private/{line}" for line in file.read().split()]
     before = bucket()
     expect_that(lost in before, "the guide lists the file of the customer, and only it")
-    shell("docker", "run", "--rm", "--network", "none", "--volumes-from", container("imobflix-rustfs"), "postgres:18.7", "rm", "-r", lost)
+    lose(lost)
     expect(before - bucket(), {lost}, "the file of the customer is lost")
     terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
     expect(bucket(), before, "only the file of the customer is back")
@@ -974,7 +1095,7 @@ def go_back_after_a_departure(terminal, account, agency, copy):
 def use_this_copy(copy):
     """`latest` may be the current state: the guide says to use the ID."""
     text, commands = GUIDES[PLAIN][RESTORE]
-    GUIDES[PLAIN][RESTORE] = (text, [command.replace("./backup.sh restore latest", f"./backup.sh restore {copy}") for command in commands])
+    GUIDES[PLAIN][RESTORE] = (text, [re.sub(r"(\./backup\.sh restore) \S+", rf"\1 {copy}", command) for command in commands])
 
 
 def put_the_copy_in_place(terminal, copy):
@@ -1071,6 +1192,92 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
 
 
+def new_copy():
+    shell(f"{BACKUPS}/backup.sh")
+    copy, _ = newest_copy()
+    use_this_copy(copy)
+    return copy
+
+
+def restore_before_the_properties_are_copied(terminal, account, delivery):
+    """A plain restore stops when a property was copied, so this one comes before."""
+    print("\n=== Restore, with somebody who asked to be erased after the copy and got no answer", flush=True)
+    copy = new_copy()
+    delivery.let_the_request_end("Zeca")
+    expect(put_the_copy_in_place(terminal, copy)[-1], "CHECKED", "step 4 ended with `CHECKED`")
+    left = terminal.run(PLAIN, RESTORE, "> departures.sql").strip().split("\n")
+    expect((left[-1], [line for line in left if line.startswith("left after the copy")]), ("CHECKED", []), "nobody left after the copy")
+    asked = f"not erased yet, asked in the agency|{delivery.dora.workspace}|{delivery.customers['Zeca']}"
+    expect_that(asked in left, "the guide shows who asked in the agency")
+    expect(psql(delivery.request("answer", "Zeca")), "expired", "the request came back, and nobody answered it")
+    terminal.run(PLAIN, RESTORE, "UPDATE auth.sessions")
+    expect(terminal.run(PLAIN, REQUESTS, "DO $$ BEGIN").split(), ["DO"], "the requests to erase and the chat answered `DO`")
+    open_again(terminal, account)
+    delivery.sign_in()
+    terminal.folder = WORK
+    terminal.run(PLAIN, RESTORE, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
+
+
+def deliver_the_properties(terminal, delivery):
+    """The answer is the copy of before anything arrived, and where the file of Ugo was in it."""
+    print("\n=== Deliver the properties of who left", flush=True)
+    key_of_iris = psql(f"SELECT workspace_id || '/' || storage_key FROM properties.documents WHERE id = '{delivery.documents['Iris']}'")
+    lose(f"/data/imobflix-private/{key_of_iris}")
+    turn("DEPARTURE_PACKAGES_ENABLED", "true")
+    delivery.expect_copied(["Ugo", "Zeca", "Hugo"], "the ones with every file are copied, also without an answer to the request")
+    of_iris = f"Imóvel: {delivery.properties['Iris']}"
+    expect(mail_sent("operation@example.com", "falta arquivo de imóvel", of_iris), of_iris, "the operation is told of the one that waits")
+    delivery.go_on_without_the_file_of_iris(terminal)
+    delivery.expect_copied(["Ugo", "Iris", "Zeca", "Hugo"], "a day after the decision the other one is copied")
+    outside, original = delivery.paths(terminal, "Ugo")
+
+    turn("DEPARTURE_PACKAGES_ENABLED", "false")
+    deploy()
+    body = {"name": "Conta do Davi", "document_type": "cpf", "document": new_cpf()}
+    delivery.davi.ok("POST", "/workspaces", body)
+    delivery.davi.sign_in()
+    copy = new_copy()
+    delivery.let_the_request_end("Hugo")
+    turn("DEPARTURE_PACKAGES_ENABLED", "true")
+    delivery.expect_arrived(["Ugo", "Iris"], "the properties arrive")
+    for file in (outside, original):
+        lose(f"/data/imobflix-private/{file}")
+    psql(f"UPDATE properties.departure_properties SET original_erased_at = now() WHERE {delivery.of('Ugo')}")
+    return copy, outside
+
+
+def go_back_before_the_arrival(terminal, account, delivery, copy, outside):
+    print("\n=== Go back to before the properties arrived", flush=True)
+    turn("DEPARTURE_PACKAGES_ENABLED", "false")
+    restore_beside(terminal, copy, "step-4-packages")
+    listed = [id for what, id in lost_in(keep(terminal)) if what == "file of a property that arrives again, to put back"]
+    expect(len(listed), 1, "step 6 lists the file of Ugo, to put back")
+    delivery.expect_waiting(["Zeca", "Hugo"], "the properties of who got no answer are kept whole")
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+
+    terminal.folder = f"{BACKUPS}/restored"
+    terminal.run(PLAIN, ONE_FILE, "customers.contact_documents d WHERE d.id IN", id=listed[0])
+    terminal.run(PLAIN, ONE_FILE, "FROM properties.departure_package_files f", id=listed[0])
+    with open(f"{terminal.folder}/files-to-put-back.txt", encoding="utf-8") as file:
+        expect(file.read().split(), [outside], "the guide finds where it was, and only it")
+    before = bucket()
+    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
+    expect(bucket() - before, {f"/data/imobflix-private/{outside}"}, "only the file of Ugo is back")
+
+    open_again(terminal, account)
+    delivery.sign_in()
+    turn("DEPARTURE_PACKAGES_ENABLED", "true")
+    delivery.expect_arrived(["Ugo"], "the property of Ugo arrives again")
+    # It is copied again from the agency, and the decision was only about the first copy.
+    delivery.go_on_without_the_file_of_iris(terminal)
+    delivery.expect_arrived(["Ugo", "Iris"], "and the one of Iris, decided again")
+
+    terminal.folder = WORK
+    terminal.run(AFTER, OPEN, "rm -r /opt/imobflix-backup/restored")
+    terminal.run(AFTER, OPEN, "DROP DATABASE <name>", name="imobflix_before")
+
+
 def main():
     check_guides()
     if sys.argv[1:] == ["--check"]:
@@ -1097,6 +1304,11 @@ def main():
     stop_a_restore_after_a_departure(terminal, agency, copy)
     refuse_a_version_without(terminal, agency, copy)
     go_back_after_a_departure(terminal, account, agency, copy)
+
+    delivery = Delivery(agency)
+    restore_before_the_properties_are_copied(terminal, account, delivery)
+    copy, outside = deliver_the_properties(terminal, delivery)
+    go_back_before_the_arrival(terminal, account, delivery, copy, outside)
     print("\nBoth guides brought back what they say. Rui did not come back, and neither did what left with Bia.")
 
 
