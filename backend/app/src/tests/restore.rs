@@ -1296,3 +1296,29 @@ async fn every_column_was_considered_in_the_way_back(pool: PgPool) {
          if its table is already in production, decide whether the column enters the refusal at the top of the script"
     );
 }
+
+#[sqlx::test(migrations = false)]
+async fn a_plain_restore_stops_before_anything_while_a_property_was_copied(pool: PgPool) {
+    let stop = command_between(
+        "DO 'BEGIN IF to_regclass(''properties.departure_packages",
+        "\" \\",
+    );
+    let stops = async || {
+        let stop = sqlx::raw_sql(stop).execute(&pool).await;
+        stop.err().map(|error| error.to_string())
+    };
+    // A version from before the copies has nothing to lose.
+    assert_eq!(stops().await, None);
+    migrate(&pool).await.unwrap();
+    assert_eq!(stops().await, None);
+    // Also one that already arrived: the backup may not know it, and would deliver it again.
+    let copied = "INSERT INTO properties.departure_packages \
+                  (id, workspace_id, departure_id, property_id, checked_at, arrived_at, arrived_as) \
+                  SELECT id, id, id, id, now(), now(), id FROM gen_random_uuid() id";
+    run(&pool, copied).await;
+    let refused = stops().await.unwrap();
+    assert!(refused.contains("properties were copied"), "{refused}");
+    // It is the first thing that is read, and what it stops is only written after it.
+    let first = command_between("-qAt \\\n     -c \"", "\" \\\n     -c \"SELECT");
+    assert!(first.ends_with(stop), "{first}");
+}
