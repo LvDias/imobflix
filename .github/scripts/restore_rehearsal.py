@@ -1237,7 +1237,7 @@ class Closed(Account):
         shell("docker", "restart", container("imobflix-api"))
         deploy()
         self.expect_nothing_left("after `erase`")
-        expect(self.caio.call("DELETE", f"/contacts/{self.removed_later}")[0], 204, "Caio changes something after the copy")
+        expect(self.caio.call("DELETE", f"/contacts/{self.removed_later}")[0], 200, "Caio changes something after the copy")
 
     def bills_are_told(self, when):
         """The e-mail about bills only goes out from 8 h on, in Brasília."""
