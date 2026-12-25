@@ -1,10 +1,10 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. Luan answers the three questions at the end, and P7a may then be planned. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end; the question still open there does not hold P7a. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
-Marks, as in `properties.md`: **[B]** in the brief. **[R]** our recommendation. **[M]** left to the Maestro, reversible. **[Qn]** follows question n. **[confirmar]** legal or council reading. **†** a text of the screen that waits for review. "P 20" is criterion 20 of `properties.md`.
+Marks, as in `properties.md`: **[B]** in the brief. **[R]** our recommendation. **[M]** left to the Maestro, reversible. **[L]** decided by the product owner. **[confirmar]** legal or council reading. **†** a text of the screen that waits for review. "P 20" is criterion 20 of `properties.md`.
 
 ## The idea that decides the rest
 
@@ -118,7 +118,7 @@ In an agency, to be confirmed with P3: the whole team sees; only titular and adm
 ### Reservations
 
 36. A reservation is of **one unit and one open deal,** and through the deal it has the customer: there is no name, telephone nor free text in it. A deal has one at a time. It says what the developer confirmed: the screen warns "Isto não reserva na construtora. Registre aqui depois que ela confirmar." †
-37. **The end is required:** day and time, in the future, in `America/Sao_Paulo`, with no suggested term, because each developer has its own [Q2]. "Renovar" † gives a new end, and the history keeps both.
+37. **The end is required:** day and time, in the future, in `America/Sao_Paulo`, with no suggested term, because each developer has its own [L]. "Renovar" † gives a new end, and the history keeps both.
 38. **Two at the same time:** the database accepts one open reservation per unit. The second person gets 409, "Esta unidade acabou de ser reservada." †, with nothing written and the current situation on the screen. Test: 20 simultaneous requests give one reservation and 19 refusals. Other interested deals may stay linked to the unit, without a queue and without an order.
 39. **At the end, nothing is released in silence** [R, Q2]. The unit shows "Reserva vencida" † and asks for "Renovar", "Liberar" or "Vendida". Meanwhile it does not block: a new reservation for another deal is accepted and closes the expired one in the same write. No routine is needed, because expired is read from the time.
     - The same happens when the deal was lost, removed or left without that unit: "O negócio desta reserva não está mais aberto." †
@@ -176,11 +176,9 @@ In no fixed order: files (book, price list in PDF, specifications); typing many 
 
 What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13) and beside a perspective (23); the confirmation before reserving without the registration (7); the unit that stays when the deal has another buyer, and during the 5 years (41).
 
-## Perguntas para o Luan
+## Decisions of the product owner, 2026-12-25
 
-1. **Quando você vende um lançamento, basta ter a planta e o preço, ou você precisa acompanhar apartamento por apartamento (101, 102, 103)?**
-   *Recomendação:* começar pela planta e pela tabela de preços, que você já usa em toda conversa. As unidades vêm logo depois, e só as que você estiver negociando, porque quem sabe o estoque de verdade é a construtora.
-2. **Quando a construtora reserva uma unidade para o seu cliente, quanto tempo dura, e o que acontece quando o prazo acaba?**
-   *Recomendação:* você digita até quando vale, o Imobflix avisa um dia antes e, no fim, pergunta se renova, libera ou vendeu. Ele não solta a unidade sozinho.
-3. **Como a tabela de preços chega até você (PDF, planilha, aplicativo ou WhatsApp), e de quanto em quanto tempo ela muda?**
-   *Recomendação:* no começo, digitar o preço de cada planta, com a data em que a tabela começa e a data em que vence. Se ela muda todo mês e tem muitas plantas, ler a planilha passa na frente das unidades.
+1. **The floor plan and the price come first (P7a),** without following unit by unit. The units come in P7b, only the ones being negotiated.
+2. **The end of a reservation is typed by the person** (P7b). Imobflix says one day before, and at the end asks whether it was renewed, released or sold. It never releases a unit by itself.
+
+**Still open:** how the price list reaches the broker (PDF, spreadsheet, app or WhatsApp), and how often it changes. Until then the price of each floor plan is typed, with the start and the end of the list. If the list changes every month and has many plans, reading the spreadsheet comes before the units.
