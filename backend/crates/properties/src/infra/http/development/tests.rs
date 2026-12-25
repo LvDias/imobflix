@@ -379,6 +379,8 @@ async fn a_price_list_is_saved_corrected_and_removed(pool: PgPool) {
     let waiting = waiting.await;
     let listed = api.ok(&ana, "GET", &lists, Value::Null).await;
     assert_eq!(listed["data"][0]["state"], "waiting");
+    assert_eq!(listed["data"][0]["can_remove"], true);
+    assert_eq!(listed["data"][1]["can_remove"], false);
     assert_eq!(listed["meta"]["total"], 2);
     let removal = format!("{lists}/{}?catalog_version=5", id_of(&waiting));
     api.ok(&ana, "DELETE", &removal, Value::Null).await;

@@ -109,7 +109,9 @@ pub struct PriceListVersionQuery {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "saved_by is null when the person left the account")]
+#[schema(
+    description = "saved_by is null when the person left the account. can_remove: it never started, not even before a correction of its first day"
+)]
 pub struct PriceListDto {
     id: Uuid,
     state: PriceListStateDto,
@@ -120,11 +122,13 @@ pub struct PriceListDto {
     saved_by: Option<PropertyAuthorDto>,
     #[serde(with = "time::serde::rfc3339")]
     saved_at: OffsetDateTime,
+    can_remove: bool,
 }
 
 impl PriceListDto {
     pub fn new(list: PriceList, state: PriceListState, saved_by: Option<String>) -> Self {
         Self {
+            can_remove: state == PriceListState::Waiting && !list.started_before_a_correction,
             id: list.id,
             state: state.into(),
             starts_on: list.starts_on.to_string(),

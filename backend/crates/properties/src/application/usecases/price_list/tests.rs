@@ -266,6 +266,31 @@ async fn only_a_list_that_did_not_start_is_removed() {
 }
 
 #[tokio::test]
+async fn moving_the_first_day_of_a_list_that_started_does_not_let_it_be_removed() {
+    let tower = Tower::new().await;
+    let owner = &tower.scene.owner;
+    let started = tower.saved(days(0, None)).await.price_list.id;
+    let moved = tower.correct(owner, started, days(1, None), priced(tower.plan, 100));
+    let moved = moved.await.unwrap().stored;
+    assert_eq!(moved.state, PriceListState::Waiting);
+    assert!(moved.price_list.started_before_a_correction);
+    let version = tower.version().await;
+    assert_eq!(status(tower.remove(owner, started, version).await), 409);
+    let waiting = tower.saved(days(2, None)).await.price_list.id;
+    let moved = tower.correct(owner, waiting, days(3, None), priced(tower.plan, 100));
+    assert!(
+        !moved
+            .await
+            .unwrap()
+            .stored
+            .price_list
+            .started_before_a_correction
+    );
+    let version = tower.version().await;
+    tower.remove(owner, waiting, version).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_list_is_noticed_5_days_before_its_end_until_a_newer_one() {
     let tower = Tower::new().await;
     let owner = &tower.scene.owner;
