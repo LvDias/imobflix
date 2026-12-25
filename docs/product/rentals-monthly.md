@@ -1,6 +1,6 @@
 # The month of a rental: P4c
 
-**Status, 2026-12-25: proposal, only the rules. Nothing here is approved to build.** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. The product owner answered the three questions on 2026-12-25 ("Decisions", at the end), so the first slice may be planned. Track: Full (migrations, isolation, money of third parties, and later a second module).
+**Status, 2026-12-25: the first slice, P4c1, is approved to build by the product owner. P4c2 and P4c3 are only rules, for now.** It details P4c of `properties.md` and follows the rules of P4a there, criteria 64 and 83 to 88: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P4c2 and P4c3 come before their code. The product owner answered the three questions on 2026-12-25 ("Decisions", at the end). Track: Full (migrations, isolation, money of third parties, and later a second module).
 
 Goal: the broker who manages rentals knows, on any day, who did not pay, what has to be passed on to each owner, and what the fee of the month is.
 

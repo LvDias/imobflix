@@ -1,6 +1,6 @@
 # Screens: the month of a rental (P4c1)
 
-**Status, 2026-12-25: proposal, only the texts, before the code.** Rules: `../rentals-monthly.md`; "R 19" is criterion 19 there. Contract screens: `properties.md`, "Locação" (P4a), whose words, sheets, permissions and patterns hold here. Every text in Portuguese is †. The contract of the API is the backend's and wins: "What the API answers" is a request, not a contract.
+**Status, 2026-12-25: approved to build by the product owner.** Rules: `../rentals-monthly.md`; "R 19" is criterion 19 there. Contract screens: `properties.md`, "Locação" (P4a), whose words, sheets, permissions and patterns hold here. Every text in Portuguese is †. The contract of the API is the backend's and wins: "What the API answers" is a request, not a contract.
 
 The texts follow the decisions of the product owner of 2026-12-25, at the end of the rules.
 
