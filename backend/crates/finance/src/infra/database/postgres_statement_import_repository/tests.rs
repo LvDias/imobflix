@@ -1,6 +1,9 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use shared_kernel::Actor;
+use sqlx::postgres::PgPoolOptions;
 use time::Duration;
 use time::macros::{date, datetime};
 use tokio::task::JoinHandle;
@@ -25,6 +28,7 @@ use crate::infra::database::{
     PostgresBookRepository, PostgresEntryListRepository, PostgresEntryRepository,
 };
 use crate::test_support::{Catalog, cents, migrated, owner};
+use crate::year_tests::desk::Desk;
 
 const NOW: OffsetDateTime = datetime!(2026-12-23 12:00 UTC);
 
@@ -612,4 +616,118 @@ async fn the_largest_file_is_imported_whole(pool: PgPool) {
     let confirmed = scene.confirm(preview.statement.id, 5_000).await.unwrap();
     assert_eq!(confirmed.entries, 5_000);
     assert_eq!(scene.counts().await, (5_000, 5_000, 0, 5_001));
+}
+
+const OLD_ENTRIES: i64 = 20_000;
+
+async fn filled(pool: &PgPool) -> Arc<Scene> {
+    let scene = Scene::new(pool.clone()).await;
+    sqlx::query(
+        "INSERT INTO finance.entries (id, workspace_id, book_id, entry_group, category_id, \
+         entry_date, description, payment_method, amount_cents, status, frequency, origin, \
+         version) \
+         SELECT gen_random_uuid(), $1, $2, 'expense', $3, date '2025-01-01' + (n % 365)::int, \
+         'Lançamento inventado ' || n, 'pix', 1000 + n, 'settled', 'once', 'manual', 1 \
+         FROM generate_series(1, $4) AS n",
+    )
+    .bind(scene.actor.workspace_id())
+    .bind(scene.catalog.book.book_id)
+    .bind(scene.catalog.category(EntryGroup::Expense))
+    .bind(OLD_ENTRIES)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query("ANALYZE finance.entries")
+        .execute(pool)
+        .await
+        .unwrap();
+    Arc::new(scene)
+}
+
+/// Calls again and again until the import ends, so one call always starts right after the lock.
+fn slowest_until<F>(
+    is_over: &Arc<AtomicBool>,
+    call: impl Fn() -> F + Send + Sync + 'static,
+) -> JoinHandle<(std::time::Duration, usize)>
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    let is_over = is_over.clone();
+    tokio::spawn(async move {
+        let (mut slowest, mut calls) = (std::time::Duration::ZERO, 0);
+        while !is_over.load(Ordering::Relaxed) {
+            let start = Instant::now();
+            call().await;
+            slowest = slowest.max(start.elapsed());
+            calls += 1;
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        (slowest, calls)
+    })
+}
+
+/// Run by measure-import-lock.yml, with the pool of the API: 10 connections.
+#[ignore = "only measures"]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn measures_how_long_an_import_holds_the_book() {
+    let url = std::env::var("DATABASE_URL").unwrap();
+    let pool = PgPoolOptions::new().connect(&url).await.unwrap();
+    let elsewhere = filled(&pool).await;
+    let reader = Arc::new(Desk::new(&pool, elsewhere.actor.clone()));
+    let other_book = elsewhere.catalog.book.book_id;
+
+    for (lines, writers) in [(300, 1), (5_000, 1), (5_000, 12)] {
+        for round in 1..=3 {
+            let scene = filled(&pool).await;
+            let id = scene.upload(&ofx(lines)).await.statement.id;
+            let write = |scene: Arc<Scene>| async move {
+                let data = EntryData {
+                    amount: cents(1),
+                    ..scene.catalog.entry(EntryGroup::Expense)
+                };
+                scene.store(data).await;
+            };
+            let read = move |reader: Arc<Desk>| async move {
+                assert_eq!(
+                    reader.list(other_book, None, vec![]).await.meta.total,
+                    20_000
+                );
+            };
+            println!("{lines} lines, {writers} saving in the same book, round {round}");
+            let start = Instant::now();
+            write(scene.clone()).await;
+            let quiet_write = start.elapsed();
+            let start = Instant::now();
+            read(reader.clone()).await;
+            println!(
+                "  alone: save {quiet_write:?}, read elsewhere {:?}",
+                start.elapsed()
+            );
+
+            let is_over = Arc::new(AtomicBool::new(false));
+            let saving: Vec<_> = (0..writers)
+                .map(|_| {
+                    let scene = scene.clone();
+                    slowest_until(&is_over, move || write(scene.clone()))
+                })
+                .collect();
+            let reader = reader.clone();
+            let reading = slowest_until(&is_over, move || read(reader.clone()));
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            let start = Instant::now();
+            let confirmed = scene.confirm(id, lines).await.unwrap();
+            let whole = start.elapsed();
+            is_over.store(true, Ordering::Relaxed);
+            assert_eq!(confirmed.entries, lines);
+            let mut slowest_save = std::time::Duration::ZERO;
+            for writer in saving {
+                slowest_save = slowest_save.max(writer.await.unwrap().0);
+            }
+            let (slowest_read, reads) = reading.await.unwrap();
+            println!(
+                "  whole confirmation {whole:?}, slowest save in the book {slowest_save:?}, \
+                 slowest read elsewhere {slowest_read:?} of {reads}"
+            );
+        }
+    }
 }

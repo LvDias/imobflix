@@ -1,0 +1,45 @@
+# Throwaway branch: measures how long confirming a statement holds the book, on invented data. Never joined.
+name: Measure import lock
+on:
+  workflow_dispatch:
+  push:
+    branches: ["local/measure-import-lock"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: imobflix
+          POSTGRES_PASSWORD: imobflix-ci
+          POSTGRES_DB: imobflix
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U imobflix"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://imobflix:imobflix-ci@127.0.0.1:5432/imobflix
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal
+          rustup default 1.97.1
+      - name: Build as in production
+        run: cargo test --locked --release -p finance --lib --no-run
+      - name: Measure
+        run: >-
+          cargo test --locked --release -p finance --lib
+          measures_how_long_an_import_holds_the_book -- --ignored --nocapture

@@ -1,4 +1,4 @@
-mod desk;
+pub mod desk;
 mod fictional;
 mod redemption;
 mod speed;

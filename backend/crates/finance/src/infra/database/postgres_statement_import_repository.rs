@@ -338,7 +338,9 @@ impl StatementImportRepository for PostgresStatementImportRepository {
         if taken.rows_affected() != 1 {
             return Err(UseCaseError::NotFound("statement import"));
         }
+        let asked = std::time::Instant::now();
         hold_book_and_account(&mut tx, statement).await?;
+        let (waited, held) = (asked.elapsed(), std::time::Instant::now());
         if read_history(&mut tx, statement).await? != *confirmation.known_history {
             return Err(UseCaseError::Conflict("statement import".into()));
         }
@@ -346,6 +348,10 @@ impl StatementImportRepository for PostgresStatementImportRepository {
         insert_imported(&mut tx, statement, confirmation.imported).await?;
         outbox::publish(&mut tx, confirmation.event).await?;
         tx.commit().await?;
+        println!(
+            "  waited for the book {waited:?}, HELD IT {:?}",
+            held.elapsed()
+        );
         Ok(ids)
     }
 
