@@ -1,16 +1,15 @@
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use customers::{
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedLandlordMonth, ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument,
-    ExportedPropertyPhoto, ExportedRentAdjustment, ExportedRental, ExportedRentalMonth,
-    ExportedRentalTransfer, ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile,
-    KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
-    PersonRentalFile, PropertiesLeaving, PropertiesPreview, PropertyAuthorizations, PropertyFile,
-    PropertyPackage, PropertyToCopy, RentalLink,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
+    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedLandlordMonth,
+    ExportedLandlordTerms, ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto,
+    ExportedRentAdjustment, ExportedRental, ExportedRentalMonth, ExportedRentalTransfer,
+    ExportedTenantMonth, ExportedTenantReceipt, KeptPropertyFile, KeptPropertyPhotos,
+    OwnedProperties, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
+    PropertiesLeaving, PropertiesPreview, PropertyArrival, PropertyAuthorizations, PropertyFile,
+    PropertyFileArriving, PropertyPackage, PropertyToCopy, RentalLink,
 };
-use properties::Disk;
+use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -20,7 +19,52 @@ use uuid::Uuid;
 pub struct PropertiesOfCustomers {
     pub encryption: Encryption,
     /// None in a departure, which copies nothing.
-    pub disk: Option<Arc<dyn Disk>>,
+    pub photo_space: Option<PhotoSpace>,
+}
+
+impl PropertiesOfCustomers {
+    fn photo_space(&self) -> Result<&PhotoSpace, UseCaseError> {
+        self.photo_space
+            .as_ref()
+            .ok_or_else(|| UseCaseError::Internal("the copies need the space of the disk".into()))
+    }
+}
+
+fn arriving_file(file: properties::ArrivingFile) -> PropertyFileArriving {
+    PropertyFileArriving {
+        id: file.id,
+        storage_key: file.storage_key,
+        new_key: file.new_key,
+        sha256: file.sha256,
+        content_type: file.content_type,
+    }
+}
+
+fn copied_file(file: &PropertyFileArriving) -> properties::ArrivingFile {
+    let file = file.clone();
+    properties::ArrivingFile {
+        id: file.id,
+        storage_key: file.storage_key,
+        new_key: file.new_key,
+        sha256: file.sha256,
+        content_type: file.content_type,
+    }
+}
+
+fn arrived_files(files: properties::ArrivedFiles) -> ArrivedPropertyFiles {
+    ArrivedPropertyFiles {
+        unused: files.unused,
+        delivered: files.delivered,
+    }
+}
+
+fn arriving_photo(photo: ArrivingPropertyPhoto) -> properties::ArrivingPhoto {
+    properties::ArrivingPhoto {
+        package_id: photo.package_id,
+        workspace_id: photo.workspace_id,
+        of_id: photo.of_id,
+        file_id: photo.file_id,
+    }
 }
 
 fn to_copy(property: &PropertyToCopy) -> properties::PropertyToCopy {
@@ -212,10 +256,11 @@ impl OwnedProperties for PropertiesOfCustomers {
     }
 
     fn has_room_for(&self, bytes: i64) -> Result<bool, UseCaseError> {
-        let disk = self.disk.as_ref().ok_or_else(|| {
-            UseCaseError::Internal("the copies need the space of the disk".into())
-        })?;
-        Ok(disk.space()?.has_room_for(bytes.unsigned_abs()))
+        Ok(self
+            .photo_space()?
+            .disk
+            .space()?
+            .has_room_for(bytes.unsigned_abs()))
     }
 
     async fn store_package(
@@ -258,6 +303,121 @@ impl OwnedProperties for PropertiesOfCustomers {
         keys: &[String],
     ) -> Result<Vec<String>, UseCaseError> {
         properties::package_keys_in_use(conn, departure_id, keys).await
+    }
+
+    async fn list_arriving(
+        &self,
+        conn: &mut PgConnection,
+    ) -> Result<Vec<ArrivingProperty>, UseCaseError> {
+        let arriving = properties::list_arriving(conn).await?;
+        let arriving = arriving.into_iter().map(|property| ArrivingProperty {
+            package_id: property.package_id,
+            workspace_id: property.workspace_id,
+            departure_id: property.departure_id,
+            property_id: property.property_id,
+            arrived_as: property.arrived_as,
+            user_id: Uuid::nil(),
+        });
+        Ok(arriving.collect())
+    }
+
+    async fn package_people(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError> {
+        properties::package_people(conn, package_id).await
+    }
+
+    async fn hold_package(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        properties::hold_package(conn, package_id).await
+    }
+
+    async fn open_account(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+    ) -> Result<(), UseCaseError> {
+        properties::open_account(conn, workspace_id).await
+    }
+
+    async fn papers_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError> {
+        let papers = properties::papers_to_arrive(conn, &self.encryption, package_id).await?;
+        Ok(papers.into_iter().map(arriving_file).collect())
+    }
+
+    async fn arrive(
+        &self,
+        conn: &mut PgConnection,
+        arrival: PropertyArrival<'_>,
+    ) -> Result<ArrivedPropertyFiles, UseCaseError> {
+        let property = arrival.property;
+        let papers: Vec<_> = arrival.papers.iter().map(copied_file).collect();
+        let arrival = properties::PropertyArrival {
+            arriving: &properties::ArrivingProperty {
+                package_id: property.package_id,
+                workspace_id: property.workspace_id,
+                departure_id: property.departure_id,
+                property_id: property.property_id,
+                arrived_as: property.arrived_as,
+            },
+            workspace_id: arrival.workspace_id,
+            member_id: arrival.broker.id,
+            broker_name: &arrival.broker.name,
+            linked: arrival.linked,
+            papers: &papers,
+            now: arrival.now,
+        };
+        let arrived = properties::arrive_property(conn, &self.encryption, arrival).await?;
+        Ok(arrived_files(arrived))
+    }
+
+    async fn erase_package(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        properties::erase_package(conn, package_id, now).await
+    }
+
+    async fn photos_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        properties::list_photos_to_arrive(conn, &self.encryption, package_id).await
+    }
+
+    async fn photo_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        photo: ArrivingPropertyPhoto,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError> {
+        let (space, photo) = (self.photo_space()?, arriving_photo(photo));
+        let files = properties::photo_to_arrive(conn, &self.encryption, space, photo).await?;
+        Ok(files.into_iter().map(arriving_file).collect())
+    }
+
+    async fn arrive_photo(
+        &self,
+        conn: &mut PgConnection,
+        photo: ArrivingPropertyPhoto,
+        copied: &[PropertyFileArriving],
+    ) -> Result<ArrivedPropertyFiles, UseCaseError> {
+        let (space, photo) = (self.photo_space()?, arriving_photo(photo));
+        let copied: Vec<_> = copied.iter().map(copied_file).collect();
+        let arrived =
+            properties::arrive_photo(conn, &self.encryption, space, photo, &copied).await?;
+        Ok(arrived_files(arrived))
     }
 
     async fn last_copies(

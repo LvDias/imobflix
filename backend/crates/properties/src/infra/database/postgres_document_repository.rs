@@ -211,7 +211,11 @@ impl DocumentRepository for PostgresDocumentRepository {
     }
 
     async fn workspace_ids(&self) -> Result<Vec<Uuid>, UseCaseError> {
-        let ids = sqlx::query_scalar("SELECT DISTINCT workspace_id FROM properties.properties");
+        // A first property may have been on its way, with files and no line yet.
+        let ids = sqlx::query_scalar(
+            "SELECT workspace_id FROM properties.code_counters \
+             UNION SELECT workspace_id FROM properties.properties",
+        );
         Ok(ids.fetch_all(&self.pool).await?)
     }
 

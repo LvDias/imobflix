@@ -44,7 +44,7 @@ impl ListRentalChangesUseCase {
             .await?;
         let names = self.desk.property_desk.names(workspace_id).await?;
         let named = |change: RentalChange| {
-            let name = names.get(&change.member_id).cloned();
+            let name = change.member_id.and_then(|id| names.get(&id).cloned());
             (change, name)
         };
         Ok(ListRentalChangesResponse {

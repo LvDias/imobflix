@@ -838,7 +838,7 @@ impl From<NamedRemoved> for RemovedPropertyDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Without from_cents the price was informed, without to_cents it was taken out"
+    description = "Without from_cents the price was informed, without to_cents it was taken out. Without both, somebody else changed it before the property arrived"
 )]
 struct PropertyPriceDto {
     kind: PropertyPriceKindDto,
@@ -857,7 +857,9 @@ impl From<PriceChange> for PropertyPriceDto {
 }
 
 #[derive(Serialize, ToSchema)]
-#[schema(description = "changed_by is null when the person left the account")]
+#[schema(
+    description = "changed_by is null when the person left the account, or when it was before the property arrived"
+)]
 pub struct PropertyPriceChangeDto {
     #[serde(flatten)]
     price: PropertyPriceDto,
@@ -885,11 +887,12 @@ enum PropertyHistoryKindDto {
     StatusChanged,
     Removed,
     Restored,
+    Arrived,
 }
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized"
+    description = "price comes only with price_changed, from_status and to_status with status_changed, sections with updated. changed_by is null when the person left the account, or when the property changed because its owner was anonymized, or when it was before the property arrived. What somebody else changed before it arrived has no statuses, and sections is empty"
 )]
 pub struct PropertyHistoryDto {
     kind: PropertyHistoryKindDto,
@@ -921,13 +924,14 @@ impl From<NamedHistory> for PropertyHistoryDto {
             HistoryEvent::Registered => PropertyHistoryKindDto::Registered,
             HistoryEvent::Removed => PropertyHistoryKindDto::Removed,
             HistoryEvent::Restored => PropertyHistoryKindDto::Restored,
+            HistoryEvent::Arrived => PropertyHistoryKindDto::Arrived,
             HistoryEvent::PriceChanged(price) => {
                 history.price = Some(price.into());
                 PropertyHistoryKindDto::PriceChanged
             }
             HistoryEvent::StatusChanged { from, to } => {
-                history.from_status = Some(from.into());
-                history.to_status = Some(to.into());
+                history.from_status = from.map(Into::into);
+                history.to_status = to.map(Into::into);
                 PropertyHistoryKindDto::StatusChanged
             }
             HistoryEvent::Updated(sections) => {

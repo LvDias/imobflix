@@ -90,6 +90,7 @@ options!(HistoryKind {
     StatusChanged = "status_changed",
     Removed = "removed",
     Restored = "restored",
+    Arrived = "arrived",
 });
 options!(Section {
     PurposeAndTitle = "purpose_and_title",

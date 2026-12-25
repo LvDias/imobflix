@@ -8,9 +8,10 @@ use uuid::Uuid;
 
 use crate::application::ports::{Member, RegisteredProperty};
 use crate::application::repositories::traits::{
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
-    PropertiesPreview, PropertyFile, PropertyToCopy,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
+    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
+    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
+    PropertyFile, PropertyFileArriving, PropertyToCopy,
 };
 use crate::application::scope::{READ_ALL_PERMISSION, Scope};
 use crate::enterprise::entities::{
@@ -236,6 +237,79 @@ pub fn no_properties() -> Arc<dyn OwnedProperties> {
 
 #[async_trait::async_trait]
 impl OwnedProperties for NoProperties {
+    async fn list_arriving(
+        &self,
+        _: &mut PgConnection,
+    ) -> Result<Vec<ArrivingProperty>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn package_people(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn hold_package(&self, _: &mut PgConnection, _: Uuid) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn open_account(&self, _: &mut PgConnection, _: Uuid) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn papers_to_arrive(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn arrive(
+        &self,
+        _: &mut PgConnection,
+        _: PropertyArrival<'_>,
+    ) -> Result<ArrivedPropertyFiles, UseCaseError> {
+        Ok(ArrivedPropertyFiles::default())
+    }
+
+    async fn erase_package(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn photos_to_arrive(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn photo_to_arrive(
+        &self,
+        _: &mut PgConnection,
+        _: ArrivingPropertyPhoto,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError> {
+        Ok(Vec::new())
+    }
+
+    async fn arrive_photo(
+        &self,
+        _: &mut PgConnection,
+        _: ArrivingPropertyPhoto,
+        _: &[PropertyFileArriving],
+    ) -> Result<ArrivedPropertyFiles, UseCaseError> {
+        Ok(ArrivedPropertyFiles::default())
+    }
+
     async fn list_to_copy(
         &self,
         _: &mut PgConnection,

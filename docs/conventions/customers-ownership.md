@@ -176,13 +176,25 @@ With a row there, keep the new indexes or restore the backup made before the dep
 
 ## The copy of a property that left
 
-`usecases/departure::CopyPropertiesUseCase` makes one package of each property that left (`properties.departure_packages`), after the packages of the customers and with the same switch. What goes is decided in `properties/infra/database/ownership/copy.rs`, column by column with `departure_columns.rs`. Delivering it comes later.
+`usecases/departure::CopyPropertiesUseCase` makes one package of each property that left (`properties.departure_packages`), after the packages of the customers and with the same switch. What goes is decided in `properties/infra/database/ownership/copy.rs`, column by column with `departure_columns.rs`. Delivering it is the next section.
 
 - **Whole or not at all, and once.** The files are copied to the folder of the departure and compared by SHA-256; then one transaction locks the people and the property, reads everything again and writes the package. When a file, a person or a photo changed meanwhile, nothing is written, the copies of that run are erased at once and the next run starts over. A photo also has to be the one that was sent, by the SHA-256 recorded then. The cleanup of the folder erases, after 12 hours, what a run that stopped in the middle left.
 - **It waits** for a photo that is being prepared, for a rental in force, for a file that the storage does not have (logged with the id of the departure only) and for room: the files of a property never take the disk below what is kept free.
 - **Only who left in the same departure goes.** Anyone else, and who was erased, is only counted. Whose request ended without an answer does not go either, except an owner when no other one goes: what happens to the property then is not decided. A file that they signed or that names them stays, without key and without name in the package. Their part of the history and the reason of the end of the rental stay too.
 - **Who goes is in a table and never in the content,** so an erasure finds them without opening the package.
 - **The agency is not told:** no event is recorded, and nothing of the property changes. An erasure of the agency after the package was checked empties only its own copy.
+
+## The arrival of a property
+
+`usecases/departure::ArrivePropertiesUseCase` delivers each package to the individual account of who left, after the customers and in the same routine. `properties/infra/database/ownership/arrival.rs` writes it, from the columns of `departure_columns.rs`.
+
+- **After its people.** It waits until each one in the package arrived or was erased. A person is found through the package of the customer and any merge in the new account. Who was erased or removed there is not linked, and what is only theirs does not come. **When every owner was erased, the property never arrives** and its package is erased: it would bring an address that they asked to erase. An owner who was only removed there does not stop it.
+- **Order of the locks:** the people in the agency, the package, their records in the new account (`FOR SHARE`), and then the property. What was read before the locks is read again.
+- **One transaction for the property and its files, and one for each photo,** in the order of the album. A photo waits, with the ones after it, for room in the account or for one of the 40 places. The same photo, already sent there by the person, does not repeat.
+- **What is new there:** every id, the code, the author (nobody, in what came before) and the keys of the files. An authorization given to the agency ends on the day the broker left; one given in the name of the broker goes on. A rental without one of its people arrives as after an erasure: counted, and without the reason, the index and the files. `arrivals.missing_files` has the kinds that did not come.
+- **No event** of a new property, a price or a rental. The audit of the new account has one line, without where it came from, and the agency learns nothing.
+- **The cleanup** of the files also visits an account that has no property yet: `open_account` gives it a counter of codes before the first file is copied.
+- **After a restore** that lost the arrival of a customer, their property waits.
 
 ## Who waits without an individual account
 

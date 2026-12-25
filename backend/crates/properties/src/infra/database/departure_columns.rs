@@ -29,7 +29,7 @@ const fn stays(table: &'static str, stays: &'static str) -> Decided {
 pub(super) const DECIDED: &[Decided] = &[
     stays(
         "arrivals",
-        "arrived_at missing_files package_id property_id workspace_id",
+        "arrived_at authorization_state has_rental_without_party missing_files package_id property_id reviewed_at workspace_id",
     ),
     Decided {
         table: "authorization_events",
@@ -166,9 +166,9 @@ pub(super) const DECIDED: &[Decided] = &[
     },
     Decided {
         table: "rental_month_records",
-        goes: "amount_cents happened_on kind late_charges_cents month reason removed_at",
+        goes: "amount_cents created_at happened_on kind late_charges_cents month reason removed_at",
         goes_on_a_condition: "contact_id",
-        stays: "action_id created_at has_arrived id recorded_by_member_id removed_by_member_id rental_id workspace_id",
+        stays: "action_id has_arrived id recorded_by_member_id removed_by_member_id rental_id workspace_id",
     },
     Decided {
         table: "rental_months",

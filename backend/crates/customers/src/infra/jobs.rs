@@ -9,6 +9,7 @@ use tokio::time::sleep;
 use crate::application::ports::{OwnerNoticeMailer, WaitingMailer};
 use crate::application::usecases::contact_document::clean_up::CleanUpContactDocumentsUseCase;
 use crate::application::usecases::departure::arrive::ArriveUseCase;
+use crate::application::usecases::departure::arrive_properties::ArrivePropertiesUseCase;
 use crate::application::usecases::departure::broker_request::BrokerRequestUseCase;
 use crate::application::usecases::departure::clean_up::CleanUpPackagesUseCase;
 use crate::application::usecases::departure::copy::CopyDeparturesUseCase;
@@ -30,7 +31,8 @@ use crate::infra::database::{
     PostgresDepartureNoticeRepository, PostgresDeparturePackageRepository,
     PostgresDepartureRequestRepository, PostgresErasureRequestRepository, PostgresHoldRepository,
     PostgresLostFileRepository, PostgresOriginalTermRepository, PostgresOwnerNoticeRepository,
-    PostgresPrivacyRepository, PostgresPropertyCopyRepository, PostgresWaitingTermRepository,
+    PostgresPrivacyRepository, PostgresPropertyArrivalRepository, PostgresPropertyCopyRepository,
+    PostgresWaitingTermRepository,
 };
 
 const EMAIL_INTERVAL: Duration = Duration::from_secs(300);
@@ -106,6 +108,17 @@ pub fn departure_arrivals(context: &CustomersContext) -> ArriveUseCase {
         arrivals: Arc::new(PostgresArrivalRepository::new(
             context.pool.clone(),
             context.encryption.clone(),
+        )),
+        members: context.members.clone(),
+        storage: context.storage.clone(),
+    }
+}
+
+pub fn departure_property_arrivals(context: &CustomersContext) -> ArrivePropertiesUseCase {
+    ArrivePropertiesUseCase {
+        arrivals: Arc::new(PostgresPropertyArrivalRepository::new(
+            context.pool.clone(),
+            context.properties.clone(),
         )),
         members: context.members.clone(),
         storage: context.storage.clone(),
@@ -228,6 +241,7 @@ struct Deliveries {
     copies: CopyDeparturesUseCase,
     property_copies: CopyPropertiesUseCase,
     arrivals: ArriveUseCase,
+    property_arrivals: ArrivePropertiesUseCase,
 }
 
 /// What delivers the customers to who left.
@@ -251,6 +265,7 @@ pub fn package_routines(
             copies: departure_copies(context),
             property_copies: departure_property_copies(context),
             arrivals: departure_arrivals(context),
+            property_arrivals: departure_property_arrivals(context),
         }),
         originals: erases.then(|| departure_originals(context, mailer.clone())),
         waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
@@ -289,6 +304,9 @@ impl Deliveries {
         }
         if let Err(error) = self.arrivals.handle(now).await {
             tracing::error!(%error, "nobody arrived, will run again");
+        }
+        if let Err(error) = self.property_arrivals.handle(now).await {
+            tracing::error!(%error, "no property arrived, will run again");
         }
     }
 }

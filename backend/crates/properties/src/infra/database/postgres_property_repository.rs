@@ -96,8 +96,10 @@ impl HistoryRow {
 
     fn event(&self) -> Result<HistoryEvent, UseCaseError> {
         let status = |value: &Option<String>| {
-            let status = value.as_deref().and_then(Status::parse);
-            stored("history.status", status)
+            let status = value.as_deref();
+            status
+                .map(|status| stored("history.status", Status::parse(status)))
+                .transpose()
         };
         if self.price_kind.is_some() {
             return Ok(HistoryEvent::PriceChanged(self.price()?));
@@ -107,6 +109,7 @@ impl HistoryRow {
                 HistoryKind::Registered => HistoryEvent::Registered,
                 HistoryKind::Removed => HistoryEvent::Removed,
                 HistoryKind::Restored => HistoryEvent::Restored,
+                HistoryKind::Arrived => HistoryEvent::Arrived,
                 HistoryKind::StatusChanged => HistoryEvent::StatusChanged {
                     from: status(&self.from_status)?,
                     to: status(&self.to_status)?,
@@ -398,6 +401,20 @@ pub(super) fn places(rows: Vec<(String, String, Vec<String>)>) -> Vec<StatePlace
         .collect()
 }
 
+pub(super) async fn next_code(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<i32, UseCaseError> {
+    Ok(sqlx::query_scalar(
+        "INSERT INTO properties.code_counters AS counter (workspace_id, last_number) \
+         VALUES ($1, 1) ON CONFLICT (workspace_id) \
+         DO UPDATE SET last_number = counter.last_number + 1 RETURNING last_number",
+    )
+    .bind(workspace_id)
+    .fetch_one(conn)
+    .await?)
+}
+
 #[async_trait]
 impl PropertyRepository for PostgresPropertyRepository {
     async fn register(
@@ -409,14 +426,7 @@ impl PropertyRepository for PostgresPropertyRepository {
     ) -> Result<Uuid, UseCaseError> {
         let record_ = property.record();
         let mut tx = self.door.open(actor).await?;
-        let code_number: i32 = sqlx::query_scalar(
-            "INSERT INTO properties.code_counters AS counter (workspace_id, last_number) \
-             VALUES ($1, 1) ON CONFLICT (workspace_id) \
-             DO UPDATE SET last_number = counter.last_number + 1 RETURNING last_number",
-        )
-        .bind(record_.workspace_id)
-        .fetch_one(&mut *tx)
-        .await?;
+        let code_number = next_code(&mut tx, record_.workspace_id).await?;
         let sql = format!(
             "INSERT INTO properties.properties (workspace_id, id, action_id, code_number, \
              registered_by_member_id, status, belongs_to, captor_member_id, version, created_at, \
@@ -766,10 +776,9 @@ impl PropertyRepository for PostgresPropertyRepository {
             .history_rows(workspace_id, id, "WHERE price_kind IS NOT NULL", page)
             .await?;
         let lines = rows.iter().map(|row| {
-            let member_id = row.changed_by_member_id;
             Ok(PricedLine {
                 price: row.price()?,
-                changed_by_member_id: stored("price_changes.changed_by_member_id", member_id)?,
+                changed_by_member_id: row.changed_by_member_id,
                 changed_at: row.changed_at,
             })
         });

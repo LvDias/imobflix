@@ -1,5 +1,6 @@
 pub mod arrival_card;
 pub mod arrive;
+pub mod arrive_properties;
 pub mod broker_request;
 pub mod clean_up;
 pub mod copy;

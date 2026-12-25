@@ -290,9 +290,10 @@ impl PropertyRepository for InMemoryPropertyRepository {
             HistoryKind::Registered => events.push(HistoryEvent::Registered),
             HistoryKind::Removed => events.push(HistoryEvent::Removed),
             HistoryKind::Restored => events.push(HistoryEvent::Restored),
+            HistoryKind::Arrived => events.push(HistoryEvent::Arrived),
             HistoryKind::StatusChanged => events.push(HistoryEvent::StatusChanged {
-                from: before.record().status,
-                to: after.record().status,
+                from: Some(before.record().status),
+                to: Some(after.record().status),
             }),
         }
         events.extend(prices.into_iter().map(HistoryEvent::PriceChanged));
@@ -444,7 +445,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
         let prices = prices.filter_map(|line| match line.event {
             HistoryEvent::PriceChanged(price) => Some(PricedLine {
                 price,
-                changed_by_member_id: line.changed_by_member_id?,
+                changed_by_member_id: line.changed_by_member_id,
                 changed_at: line.changed_at,
             }),
             _ => None,

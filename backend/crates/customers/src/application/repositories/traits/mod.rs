@@ -23,6 +23,7 @@ mod owner_notice_repository;
 mod ownership_repository;
 mod ownership_request_repository;
 mod privacy_repository;
+mod property_arrival_repository;
 mod property_copy_repository;
 mod site_lead_repository;
 mod stage_repository;
@@ -99,6 +100,10 @@ pub use privacy_repository::{
     KeptPropertyPhotos, KeptValue, MergeResult, OwnedProperty, PendingRental, PersonRental,
     PersonRentalFile, PrivacyRepository, PropertiesPreview, PropertyAuthorizations, RemovedContact,
     RentalLink, SamePerson, SharedDeal, ShownToErase,
+};
+pub use property_arrival_repository::{
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, PropertyArrivalRepository,
+    PropertyFileArriving,
 };
 pub use property_copy_repository::{
     PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,

@@ -39,7 +39,8 @@ impl ListPriceChangesUseCase {
             .await?;
         let names = self.desk.names(workspace_id).await?;
         let named = |line: PricedLine| {
-            let name = names.get(&line.changed_by_member_id).cloned();
+            let author = line.changed_by_member_id;
+            let name = author.and_then(|id| names.get(&id).cloned());
             (line, name)
         };
         Ok(ListPriceChangesResponse {

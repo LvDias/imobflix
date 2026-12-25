@@ -80,8 +80,8 @@ mod tests {
             );
         }
         let change = HistoryEvent::StatusChanged {
-            from: Status::Available,
-            to: Status::Sold,
+            from: Some(Status::Available),
+            to: Some(Status::Sold),
         };
         assert_eq!(scene.history(id).await, [change, HistoryEvent::Registered]);
     }

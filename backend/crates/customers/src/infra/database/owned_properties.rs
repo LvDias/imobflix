@@ -4,10 +4,12 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::application::ports::Member;
 use crate::application::repositories::traits::{
-    DepartedProperty, DepartureProperty, ErasedProperties, Exported, ExportedAuthorization,
-    ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
-    PropertiesPreview, PropertyFile, PropertyFileCopy, PropertyToCopy,
+    ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, DepartedProperty,
+    DepartureProperty, ErasedProperties, Exported, ExportedAuthorization, ExportedProperty,
+    ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental, PropertiesPreview,
+    PropertyFile, PropertyFileArriving, PropertyFileCopy, PropertyToCopy,
 };
 use crate::enterprise::entities::AgencyMember;
 
@@ -19,6 +21,18 @@ pub struct PropertyPackage<'a> {
     /// Of them, who goes with the broker.
     pub going: &'a [Uuid],
     pub files: &'a [PropertyFileCopy],
+    pub now: OffsetDateTime,
+}
+
+/// Into the individual account, once its people are there.
+pub struct PropertyArrival<'a> {
+    pub property: &'a ArrivingProperty,
+    pub workspace_id: Uuid,
+    /// Who left, in that account.
+    pub broker: &'a Member,
+    /// Of each one in the account it left, the record there. Who has none did not arrive or was erased.
+    pub linked: &'a [(Uuid, Uuid)],
+    pub papers: &'a [PropertyFileArriving],
     pub now: OffsetDateTime,
 }
 
@@ -150,6 +164,73 @@ pub trait OwnedProperties: Send + Sync {
         departure_id: Uuid,
         keys: &[String],
     ) -> Result<Vec<String>, UseCaseError>;
+
+    /// With content, or with photos left. `user_id` is left empty.
+    async fn list_arriving(
+        &self,
+        conn: &mut PgConnection,
+    ) -> Result<Vec<ArrivingProperty>, UseCaseError>;
+
+    /// Everyone who goes with it, by id, and whether they own it.
+    async fn package_people(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<(Uuid, bool)>, UseCaseError>;
+
+    /// Until the end of the transaction. False when it was delivered or erased.
+    async fn hold_package(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<bool, UseCaseError>;
+
+    /// Before any file is copied to it, so that the cleanup looks there.
+    async fn open_account(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+    ) -> Result<(), UseCaseError>;
+
+    async fn papers_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError>;
+
+    /// The caller holds the package and every record in `linked`.
+    async fn arrive(
+        &self,
+        conn: &mut PgConnection,
+        arrival: PropertyArrival<'_>,
+    ) -> Result<ArrivedPropertyFiles, UseCaseError>;
+
+    /// The caller holds the package. Answers the files of it, to erase.
+    async fn erase_package(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Vec<String>, UseCaseError>;
+
+    async fn photos_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        package_id: Uuid,
+    ) -> Result<Vec<Uuid>, UseCaseError>;
+
+    async fn photo_to_arrive(
+        &self,
+        conn: &mut PgConnection,
+        photo: ArrivingPropertyPhoto,
+    ) -> Result<Vec<PropertyFileArriving>, UseCaseError>;
+
+    async fn arrive_photo(
+        &self,
+        conn: &mut PgConnection,
+        photo: ArrivingPropertyPhoto,
+        copied: &[PropertyFileArriving],
+    ) -> Result<ArrivedPropertyFiles, UseCaseError>;
 
     /// Each person in a property that left or waits to leave, and when the last copy of theirs was checked.
     /// None: one of them has no copy yet. Of every account without `workspace_id`.

@@ -461,7 +461,7 @@ enum PropertyRentalMonthChangeContentDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "changed_by is who recorded or changed it, null when the person left the account"
+    description = "changed_by is who recorded or changed it, null when the person left the account, or when it was before the property arrived"
 )]
 struct PropertyRentalMonthChangeDto {
     id: Uuid,
@@ -514,9 +514,8 @@ impl From<ListMonthChangesResponse> for PropertyRentalMonthChangeListResponse {
         let dto = |line: MonthHistoryLine| PropertyRentalMonthChangeDto {
             id: line.id,
             content: content(line.content),
-            changed_by: listed
-                .authors
-                .get(&line.member_id)
+            changed_by: (line.member_id)
+                .and_then(|id| listed.authors.get(&id))
                 .map(|name| PropertyAuthorDto { name: name.clone() }),
             changed_at: line.occurred_at,
         };

@@ -114,7 +114,8 @@ pub struct AddressMatch {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PricedLine {
     pub price: PriceChange,
-    pub changed_by_member_id: Uuid,
+    /// None in what happened before the property arrived.
+    pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
 }
 
@@ -123,15 +124,21 @@ pub enum HistoryEvent {
     Registered,
     Updated(Vec<Section>),
     PriceChanged(PriceChange),
-    StatusChanged { from: Status, to: Status },
+    /// Without them when somebody else changed it before the property arrived.
+    StatusChanged {
+        from: Option<Status>,
+        to: Option<Status>,
+    },
     Removed,
     Restored,
+    /// In the individual account of a broker who left an agency.
+    Arrived,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryLine {
     pub event: HistoryEvent,
-    /// None when it came from the erasure of the owner.
+    /// None when it came from the erasure of the owner, and in what happened before the property arrived.
     pub changed_by_member_id: Option<Uuid>,
     pub changed_at: OffsetDateTime,
 }

@@ -333,7 +333,7 @@ async fn was_done(
 ) -> Result<bool, UseCaseError> {
     let record = update.rental.record();
     let is_this_one: Option<bool> = sqlx::query_scalar(
-        "SELECT rental_id = $3 AND month = $4 AND kind = $5 AND member_id = $6 FROM (\
+        "SELECT rental_id = $3 AND month = $4 AND kind = $5 AND member_id IS NOT DISTINCT FROM $6 FROM (\
          SELECT rental_id, month, kind, recorded_by_member_id AS member_id \
          FROM properties.rental_month_records WHERE workspace_id = $1 AND action_id = $2 \
          UNION ALL SELECT rental_id, month, kind, member_id \
@@ -531,7 +531,7 @@ struct HistoryRow {
     new_condominium_fee_cents: Option<i64>,
     new_property_tax_cents: Option<i64>,
     new_fee_cents: Option<i64>,
-    member_id: Uuid,
+    member_id: Option<Uuid>,
     occurred_at: OffsetDateTime,
 }
 
