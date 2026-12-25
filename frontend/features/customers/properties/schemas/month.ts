@@ -63,7 +63,7 @@ export type MonthDetail = MonthSummary & {
   // One who left the rental stays while there is something passed on to them.
   landlords: { id: string; name: string; transferred: number; isLandlord: boolean }[];
   // Who to write to about a late rent that goes through the broker, and nobody otherwise.
-  lateTenants: { id: string; name: string; phone: string }[];
+  lateTenants: { id: string; type: "person" | "company"; name: string; phone: string }[];
   // Of the whole rental, and what fits in this month.
   brokerage: { missing: number; fits: number } | null;
   // What the API lets this person do now.
