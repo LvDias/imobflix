@@ -38,6 +38,8 @@ let saved: { method: string; body: { version?: number; name: string; cards: Card
 // The answer of a saving, when it is not the panel.
 let refusal: (() => Response | Promise<Response>) | undefined;
 let removal: () => Response;
+// Holds the reading of the panels.
+let reread: Promise<void> | undefined;
 let status: number;
 let answered: Promise<void> | undefined;
 
@@ -48,6 +50,7 @@ beforeEach(() => {
   panels = [];
   saved = [];
   refusal = undefined;
+  reread = undefined;
   removal = () => new HttpResponse(null, { status: 204 });
   role = "owner";
   status = 200;
@@ -76,7 +79,10 @@ function open(address = "") {
   server.use(
     http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
     http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
-    http.get("*/api/dashboards", () => HttpResponse.json({ data: panels })),
+    http.get("*/api/dashboards", async () => {
+      await reread;
+      return HttpResponse.json({ data: panels });
+    }),
     http.post("*/api/dashboards", ({ request }) => save("POST", request)),
     http.put("*/api/dashboards/painel", ({ request }) => save("PUT", request)),
     http.delete("*/api/dashboards/painel", () => {
@@ -461,6 +467,29 @@ describe("the editing", () => {
     await press("Descartar");
     await waitFor(() => expect(titles()).toHaveLength(7));
     expect(screen.getByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+  });
+
+  it("does not close a new editing when the reading of the one given up arrives late", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => HttpResponse.error();
+    await press("Pronto");
+    await screen.findByRole("alert");
+    let release = () => {};
+    reread = new Promise((resolve) => (release = resolve));
+    await press("Cancelar");
+    await press("Descartar");
+    await press("Editar painel");
+    await press("Tirar Resultado");
+    await press("Tirar todos");
+    const before = titles();
+    panels = [panelOf([])];
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByRole("heading", { name: "Editar painel" })).toBeInTheDocument();
+    expect(titles()).toEqual(before);
   });
 
   it("offers no period to a card that it would not change", async () => {

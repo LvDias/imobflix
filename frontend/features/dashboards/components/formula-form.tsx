@@ -40,7 +40,11 @@ export function FormulaForm({
     () => (isNew ? [...engine, { id, title: "Fórmula", formula: "", unit: "number" }] : engine),
     [engine, id, isNew],
   );
-  const others = all.filter((card) => card.id !== id);
+  // Not at each letter: the examples read every formula of the panel again.
+  const { others, names, examples } = useMemo(() => {
+    const others = all.filter((card) => card.id !== id);
+    return { others, names: namesOf(others), examples: examplesFor(id, all) };
+  }, [all, id]);
   const [first] = useState(() => (isNew ? "=" : toTyped(start.text ?? "", all)));
   const [typed, setTyped] = useState(first);
   const [settled, setSettled] = useState(first);
@@ -134,8 +138,6 @@ export function FormulaForm({
     });
   }
 
-  const examples = examplesFor(id, all);
-  const names = namesOf(others);
   return (
     <form noValidate className="space-y-6" onSubmit={submit}>
       <div className="relative">

@@ -195,7 +195,10 @@ export function PanelEditor({
             staleText="Nada foi salvo: este painel mudou em outro lugar."
             keepsTyped="Ao recarregar, as suas mudanças se perdem."
             unconfirmed={maybeDone(saving.error, "o painel foi salvo", "toque de novo em Pronto")}
-            onReload={onReload}
+            onReload={async () => {
+              await onReload();
+              onEnd();
+            }}
           />
         )}
       </div>
