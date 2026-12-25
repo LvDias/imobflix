@@ -53,10 +53,11 @@ it("shows version, placeholder and the other page, with support as plain text wh
   expect(screen.getByRole("link", { name: "Política de privacidade" })).toHaveAttribute("href", "/privacidade");
 });
 
-it("links the word suporte when the support e-mail is configured", () => {
+it("shows the address of the support when it is configured", () => {
   vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "suporte@exemplo.com");
   open(<LegalInForce document="terms" />);
-  expect(screen.getByRole("link", { name: "suporte" })).toHaveAttribute("href", "mailto:suporte@exemplo.com");
+  expect(screen.getByRole("link", { name: "suporte@exemplo.com" })).toHaveAttribute("href", "mailto:suporte@exemplo.com");
+  expect(screen.getByText(/^Dúvidas\?/)).toHaveTextContent("Dúvidas? Escreva para suporte@exemplo.com.");
 });
 
 it("shows the text in force, the way to the one that comes and to the previous ones", async () => {

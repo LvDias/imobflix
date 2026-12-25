@@ -4,12 +4,12 @@ Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
 
 ## Password step (`/entrar`)
 
-- `h1`: "Entrar"
+- `h1`: "Entrar". Below it: "Imobflix: clientes, negócios e finanças do corretor de imóveis." †
 - "E-mail": `type="email"`, `autocomplete="username"`.
 - "Senha": `PasswordField`, `autocomplete="current-password"`, no password rules.
 - Link after the password: "Esqueci minha senha" → `/recuperar-senha`.
 - Button: "Entrar" / "Entrando…"
-- Below: "Ainda não tem cadastro? **Fazer cadastro**".
+- Below: "Ainda não tem cadastro? **Fazer cadastro**". Then, when there is a support e-mail, "Dúvidas? Escreva para {suporte}." †
 
 ### States
 
@@ -34,7 +34,7 @@ Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
 - Text: "Digite um dos códigos que você guardou ao ativar a verificação. Cada um funciona uma vez."
 - Text input, label "Código de recuperação", `autocomplete="off"`, `autocapitalize="none"`, `spellcheck="false"`. Case, spaces and hyphens are ignored.
 - Button-link: "Usar o aplicativo autenticador".
-- Help: "Perdeu o celular e os códigos? Fale com o suporte."
+- Help: "Perdeu o celular e os códigos? Escreva para {suporte}." †
 
 ### States
 

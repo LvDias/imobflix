@@ -13,7 +13,7 @@ import { FormField } from "@/components/shared/form-field";
 import { requiredField } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SubmitButton } from "@/components/shared/submit-button";
-import { SupportContact } from "@/components/shared/support-contact";
+import { SupportAddress } from "@/components/shared/support-contact";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
@@ -128,7 +128,7 @@ export function SecondStepPage({ returnTo }: { returnTo: string }) {
       <div className="flex flex-col items-start gap-2">
         {kind === "recovery" && (
           <p className="text-sm">
-            Perdeu o celular e os códigos? <SupportContact />
+            Perdeu o celular e os códigos? <SupportAddress />
           </p>
         )}
         <Button type="button" variant="link" className="h-11 px-0" disabled={!interactive} onClick={switchKind}>
