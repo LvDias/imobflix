@@ -32,7 +32,7 @@ impl Months {
         Self {
             uri: format!("{}/rentals/{id}", scene.flat),
             id: id.parse().unwrap(),
-            landlord: saved["landlords"][0]["id"].as_str().unwrap().into(),
+            landlord: saved["landlords"][0]["contact_id"].as_str().unwrap().into(),
             scene,
         }
     }
