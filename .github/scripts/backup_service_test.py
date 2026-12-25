@@ -82,6 +82,14 @@ backup.restic, backup.email, sys.stdout = fake_restic, lambda subject, text: sen
 # The code asks for the time again after the copy: it gets the one of the test.
 backup.datetime = types.SimpleNamespace(datetime=type("Clock", (datetime.datetime,), {"now": classmethod(lambda cls, tz=None: moment.astimezone(tz))}),
                                         timezone=datetime.timezone, timedelta=datetime.timedelta)
+# The first of all fails, and the next one is the one that tells that the backup is on.
+moment, broken["backup"] = at("2026-12-20T12:00:00Z"), 3
+try:
+    backup.run(moment)
+    raise AssertionError("a copy that failed three times did not fail")
+except backup.Failed:
+    assert (did.count("init"), kept, sent) == (1, [], []), (kept, sent)
+waited.clear()
 for day in range(21, 29):
     for hour in ("05:00", "06:30", "06:31", "12:00"):
         moment = at(f"2026-12-{day}T{hour}:00Z")

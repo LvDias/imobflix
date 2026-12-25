@@ -190,17 +190,17 @@ def copy_it(*arguments):
 
 def run(now):
     listed = restic("snapshots", "--json", "--no-lock", accept=[NO_REPOSITORY])
-    is_new = listed.returncode == NO_REPOSITORY
-    if is_new:
+    if listed.returncode == NO_REPOSITORY:
         restic("init")
+    copies = [] if listed.returncode == NO_REPOSITORY else of_this_site(json.loads(listed.stdout), now)[0]
     asked = os.environ.get("BACKUP_NOW", "")
-    is_missing, is_asked = what_to_do(now, [] if is_new else of_this_site(json.loads(listed.stdout), now)[0], asked)
+    is_missing, is_asked = what_to_do(now, copies, asked)
     if not is_missing and not is_asked:
         return say("a cópia do dia já existe")
     copy_it("--host", "imobflix", "--group-by", "host", *(["--tag", f"now-{asked}"] if is_asked else []),
             "--stdin-filename", "imobflix.tar", "--stdin-from-command", "--", sys.executable, os.path.abspath(__file__), "stream")
     say(f"backup finished: {datetime.datetime.now(BRASILIA):%d/%m/%Y %H:%M}" + (f" ({asked})" if is_asked else ""))
-    if is_new:
+    if not copies:
         email("Imobflix: a cópia de segurança está ligada", "A primeira cópia terminou.")
     try:
         after_the_copy(is_missing and last_due(now).weekday() == 0)
