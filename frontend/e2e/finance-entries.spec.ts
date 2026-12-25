@@ -135,7 +135,7 @@ const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
 for (const width of [320, 1280]) {
   test(`a commission settled by mistake goes back to waiting with the day it is expected, at ${width}px`, async ({ page }) => {
     await visit(page, december, width);
-    const commission = entry("comissao", { origin: "commission", description: "Comissão da Casa Inventada" });
+    const commission = entry("comissao", { origin: "commission", description: "Comissão da Casa Inventada", account: { id: "errada", name: "Conta errada" } });
     const sent: Schemas["UpdateEntryBody"][] = [];
     await page.route(/\/entries(\/comissao)?(\?.*)?$/, (route) => {
       if (route.request().method() === "PUT") {
@@ -151,7 +151,8 @@ for (const width of [320, 1280]) {
     await form.getByRole("radio", { name: "Aguardando" }).click();
     const date = form.getByLabel("Data", { exact: true });
     await expect(date).toHaveValue("");
-    await expect(form.getByText("Informe em Data quando você espera receber.")).toBeVisible();
+    await expect(form.getByLabel("Conta ou cartão")).toHaveValue("");
+    await expect(form.getByText(/^Informe em Data quando você espera receber\. Em Conta ou cartão, deixe Sem conta/)).toBeVisible();
     await button(page, "Salvar").click();
     await expect(date).toBeFocused();
     await expectAccessible(page, width);
@@ -159,7 +160,7 @@ for (const width of [320, 1280]) {
     await button(page, "Salvar").click();
     await expect(form).toBeHidden();
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ status: "pending", date: "2027-01-20" });
+    expect(sent[0]).toMatchObject({ status: "pending", date: "2027-01-20", account: null });
   });
 }
 

@@ -58,7 +58,8 @@ const fieldNames = { account: "source", card: "source" };
 const foldedFields = ["source", "date", "status", "subcategory", "payment_method", "installments", "frequency", "note"] as const;
 const cardHelp = "O gasto conta no mês da compra, mesmo que a fatura vença depois.";
 const cardStatusHelp = "Fica aguardando até você registrar o pagamento da fatura.";
-const plannedHelp = "Informe em Data quando você espera receber.";
+const plannedHelp =
+  "Informe em Data quando você espera receber. Em Conta ou cartão, deixe Sem conta até o dinheiro cair.";
 const frequencyHelp = "Só para consulta. Não cria outros lançamentos. Para ser avisado todo mês, use Cobranças.";
 
 function defaultsOf(entry: Entry | undefined, draft: EntryDraft | undefined, startingSource: string): EntryInput {
@@ -385,13 +386,20 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
     name: ["type", "category", "source", "date", "status"],
   });
   const card = cardIn(source);
-  // Settling changed the date to the one of the money, and the planned one is no longer in the entry.
+  // Settling put in it the day and the account of the money, and the planned date is no longer in the entry. With the account
+  // of a wrong statement, the right one would not find the commission.
   const isUndone = entry?.origin === "commission" && entry.status === "settled" && status === "pending";
   const changeStatus = (next: EntryStatus) => {
     form.setValue("status", next, { shouldDirty: true });
     if (entry?.origin !== "commission" || entry.status !== "settled") return;
-    if (next === "pending" && date === entry.date) form.setValue("date", "", { shouldDirty: true });
-    if (next !== "pending" && !date) form.setValue("date", entry.date, { shouldDirty: true, shouldValidate: true });
+    const settledIn = sourceOf(entry);
+    if (next === "pending") {
+      if (date === entry.date) form.setValue("date", "", { shouldDirty: true });
+      if (source === settledIn) form.setValue("source", "", { shouldDirty: true });
+    } else if (status === "pending") {
+      if (!date) form.setValue("date", entry.date, { shouldDirty: true, shouldValidate: true });
+      if (!source) form.setValue("source", settledIn, { shouldDirty: true });
+    }
   };
   const subcategories = withCurrent(
     category ? subcategoriesOf(catalog, category) : [],
