@@ -52,7 +52,8 @@ function OfRequests({ departure, until, query }: { departure: MyDeparture; until
       <p className="text-sm">
         Um cliente pediu para apagar dados.{" "}
         <strong className="font-semibold">
-          Responda até o fim do dia {formatDay(until)}. Sem resposta, os dados são apagados.
+          Responda até o fim do dia {formatDay(until)}. Sem resposta, os dados são apagados quando nada mais
+          obrigar a guardá-los.
         </strong>
       </p>
     </HomeBlock>
