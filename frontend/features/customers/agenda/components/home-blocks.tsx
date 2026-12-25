@@ -257,7 +257,7 @@ export function TodayBlock() {
       >
         <ul className="divide-y">
           {query.data?.data.map((followUp) => (
-            <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} />
+            <FollowUpItem key={followUp.id} followUp={followUp} headingRef={headingRef} reach />
           ))}
         </ul>
       </HomeBlock>

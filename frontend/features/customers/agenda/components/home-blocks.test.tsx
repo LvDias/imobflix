@@ -59,6 +59,14 @@ describe("Início", () => {
     expect(screen.queryByText("Comece pelo primeiro cliente")).not.toBeInTheDocument();
   });
 
+  it("calls who is for today without opening the record", async () => {
+    const contact = { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" };
+    serveFollowUps(() => [followUp("hoje", 0, { contact })]);
+    open();
+    const today = await screen.findByRole("region", { name: "Para hoje (1)" });
+    expect(within(today).getByRole("link", { name: "Ligar: Bia Inventada" })).toHaveAttribute("href", "tel:+5562999990000");
+  });
+
   it("counts every late one and today's, and the next one takes the place of who was completed", async () => {
     let rows = [...Array.from({ length: 105 }, (_, index) => followUp(`velho-${index}`, -2)), followUp("hoje", 0)];
     serveFollowUps(() => rows);
