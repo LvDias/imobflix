@@ -538,6 +538,10 @@ test("a late month goes from Início to paid and transferred, and a record is re
   await sheet.getByRole("button", { name: "Salvar repasse" }).press("Enter");
   await expect(sheet).toBeHidden();
   await expect(row(page)).not.toContainText("A repassar");
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Repasse registrado." });
+  await expect(notice).toContainText("A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.");
+  await notice.getByRole("button", { name: "Fechar" }).press("Enter");
+  await expect(notice).toHaveCount(0);
 
   await month(page).getByRole("button", { name: /^Remover este repasse/ }).press("Enter");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
@@ -595,6 +599,7 @@ test("when the owner receives the rent, only the fee is recorded", async ({ page
   await month(page).getByRole("button", { name: /^Registrar taxa/ }).press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "Salvar taxa" }).press("Enter");
   await expect(row(page)).not.toContainText("Taxa a receber");
+  await expect(page.getByText("Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.")).toBeVisible();
 });
 
 // Types an amount in the sheet of what came in and saves it by keyboard.
