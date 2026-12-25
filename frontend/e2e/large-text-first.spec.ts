@@ -680,7 +680,7 @@ const ofKind: Record<"individual" | "agency", typeof answers> = {
   ],
 };
 // The server gives the permissions of Imóveis with the switch on or off.
-async function signIn(page: Page, kind: keyof typeof ofKind, properties_enabled: boolean) {
+async function signIn(page: Page, kind: keyof typeof ofKind, properties_enabled: boolean, more: Partial<Schemas["CurrentUserDto"]> = {}) {
   const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write", "property:manage"];
   const data = {
     ...owner,
@@ -688,6 +688,7 @@ async function signIn(page: Page, kind: keyof typeof ofKind, properties_enabled:
     can_register_properties: properties_enabled,
     workspaces: owner.workspaces?.map((account) => ({ ...account, kind })),
     workspace: { ...owner.workspace, permissions },
+    ...more,
   };
   await page.route("**/api/me", (route) => route.fulfill({ json: { data } }));
   await page.setViewportSize({ width: 360, height: 800 });
@@ -722,6 +723,103 @@ test("with Imóveis turned on, the stages say what the captor of a property sees
   await load(page, "/configuracoes/funil", ofKind.agency);
   await expect(page.getByText(/^O captador de um imóvel vê só estas etapas/)).toBeVisible();
 });
+
+const noProperties: typeof answers = [
+  [/^properties$/, listed([])],
+  [/^properties\/(authorization|rental)-notices$/, listed([])],
+];
+const lateMonth: Schemas["AccountRentalMonthDto"] = {
+  code: "IM-0001",
+  title,
+  property_id: id(110),
+  rental_id: id(111),
+  month: {
+    month: "2026-11",
+    version: 0,
+    situation: "late",
+    rent_receiver: "broker",
+    total_cents: 250_000,
+    due_on: "2026-11-10",
+    days_late: 12,
+    missing_cents: 250_000,
+    excess_cents: 0,
+    to_transfer_cents: 0,
+    transfer_on: null,
+    advanced_cents: 0,
+    fee_to_receive_cents: 0,
+  },
+};
+const asAdmin = { ...owner.workspace!, role: "admin" };
+
+// The same person, account and page twice, with only one switch different. `read` is there both times, and what the
+// switch asks the API for is answered only with it on: asked for before, it would be unknown.
+const switches: {
+  name: string;
+  kind: keyof typeof ofKind;
+  hasProperties: boolean;
+  path: string;
+  account?: Partial<Schemas["CurrentUserDto"]>;
+  on: Partial<Schemas["CurrentUserDto"]>;
+  own: typeof answers;
+  ofSwitch: typeof answers;
+  read: string;
+  link: string;
+}[] = [
+  {
+    name: "Empreendimentos",
+    kind: "individual",
+    hasProperties: true,
+    path: "/",
+    on: { developments_enabled: true },
+    own: noProperties,
+    ofSwitch: [[/^developments(\/price-list-notices)?$/, listed([])]],
+    read: "Cadastrar imóvel",
+    link: "Cadastrar empreendimento",
+  },
+  {
+    name: "the months of the rentals",
+    kind: "individual",
+    hasProperties: true,
+    path: "/",
+    on: { rental_months_enabled: true },
+    own: noProperties,
+    ofSwitch: [[/^properties\/rental-month-notices$/, listed([lateMonth])]],
+    read: "Cadastrar imóvel",
+    link: "Ver aluguéis em atraso",
+  },
+  {
+    // The owner of an agency has no departure: only somebody else finds the way out.
+    name: "departures",
+    kind: "agency",
+    hasProperties: false,
+    path: "/configuracoes/membros",
+    account: { workspace: asAdmin },
+    on: { departures_enabled: true },
+    own: [[/^members$/, listed([{ ...members[0], role: "admin" }, { ...members[1], role: "owner" }] satisfies Schemas["MemberDto"][])]],
+    ofSwitch: [],
+    read: caio.name,
+    link: "Ver o que acontece",
+  },
+];
+
+for (const { name, kind, hasProperties, path, account, on, own, ofSwitch, read, link } of switches) {
+  test(`only with its own switch turned on, ${name} is named in ${path}: ${kind}`, async ({ page }) => {
+    const shown = page.getByText(read).filter({ visible: true }).first();
+    const way = page.getByRole("link", { name: link, exact: true });
+
+    await signIn(page, kind, hasProperties, account);
+    await load(page, path, [...own, ...ofKind[kind]]);
+    await expect(shown).toBeVisible();
+    await expect(way).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(nameOfNew);
+
+    await signIn(page, kind, hasProperties, { ...account, ...on });
+    await load(page, path, [...ofSwitch, ...own, ...ofKind[kind]]);
+    await expect(shown).toBeVisible();
+    await expect(way.first()).toBeVisible();
+    expect(await page.locator("body").innerText()).toMatch(nameOfNew);
+  });
+}
 
 const submitOf = (page: Page) => page.getByRole("dialog").locator("[data-slot=form-sheet-footer] button[type=submit]");
 const button = (page: Page, name: string | RegExp) =>
