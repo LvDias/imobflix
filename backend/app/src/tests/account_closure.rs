@@ -25,6 +25,15 @@ fn script(step: &str, person: &Person, asked_at: &str) -> String {
     sql
 }
 
+/// What the `sed` of the guide makes of a step.
+fn preview(sql: &str) -> String {
+    let lines = sql.lines().filter(|line| !line.starts_with("LOCK TABLE "));
+    let kept: Vec<&str> = lines
+        .map(|line| if line == "COMMIT;" { "ROLLBACK;" } else { line })
+        .collect();
+    kept.join("\n")
+}
+
 /// In a connection of its own, as psql: what fails leaves nothing open. Answers with how many lines it showed.
 async fn run(pool: &PgPool, sql: String) -> Result<usize, String> {
     let mut connection = pool.acquire().await.unwrap().detach();
@@ -207,8 +216,11 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
     let app = app_role_pool(&pool).await;
     let router = router(app.clone());
     let (ana, _, _) = two_accounts(&pool, &router).await;
-    // The command of the guide that makes the preview, and the one line it changes.
-    assert!(GUIDE.contains("sed 's/^COMMIT;$/ROLLBACK;/' erase-account.sql"));
+    // The command of the guide that makes the preview, and the two lines it touches.
+    assert!(
+        GUIDE.contains("sed -e '/^LOCK TABLE /d' -e 's/^COMMIT;$/ROLLBACK;/' erase-account.sql")
+    );
+    assert_eq!(SCRIPT.matches("\nLOCK TABLE ").count(), 1);
     // Where that line is not whole, as with the line ends of Windows, neither command sends anything.
     let sent: Vec<&str> = GUIDE
         .lines()
@@ -226,7 +238,7 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
 
     for name in ["close", "reopen"] {
         let before = everything(&pool).await;
-        let shown = run(&pool, ending(script(name, &ana, "now"), "\nROLLBACK;\n")).await;
+        let shown = run(&pool, preview(&script(name, &ana, "now"))).await;
         assert!(shown.unwrap() > 2, "{name}");
         assert_eq!(everything(&pool).await, before, "{name}");
         let cut = run(
@@ -239,6 +251,32 @@ async fn the_preview_and_a_step_cut_in_the_middle_change_nothing(pool: PgPool) {
         step(&pool, name, &ana).await.unwrap();
     }
     app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_preview_waits_for_no_other_account_and_a_step_does(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let bia = Person::bia(&pool, "owner").await;
+    for name in ["close", "reopen", "erase"] {
+        let mut theirs = pool.begin().await.unwrap();
+        let saved = "UPDATE auth.members SET updated_at = now() WHERE user_id = $1";
+        let saved = sqlx::query(saved).bind(bia.user_id).execute(&mut *theirs);
+        assert_eq!(saved.await.unwrap().rows_affected(), 1);
+        let whole = script(name, &ana, ASKED).replace("'10s'", "'200ms'");
+        let shown = run(&pool, preview(&whole)).await;
+        assert!(
+            shown.as_ref().is_ok_and(|lines| *lines > 0),
+            "{name}: {shown:?}"
+        );
+        let error = run(&pool, whole).await.unwrap_err();
+        assert!(error.contains("lock timeout"), "{name}: {error}");
+        theirs.rollback().await.unwrap();
+        run(&pool, script(name, &ana, ASKED)).await.unwrap();
+        if name == "reopen" {
+            run(&pool, script("close", &ana, ASKED)).await.unwrap();
+        }
+    }
 }
 
 #[sqlx::test(migrations = false)]
@@ -799,7 +837,8 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
     let person = [&[ana.user_id][..], &of_ana].concat();
 
     let ending = |end: &str| script("erase", &ana, ASKED).replace("\nCOMMIT;\n", end);
-    assert!(run(&pool, ending("\nROLLBACK;\n")).await.unwrap() > 100);
+    let seen = run(&pool, preview(&script("erase", &ana, ASKED))).await;
+    assert!(seen.unwrap() > 100);
     assert_eq!(whole_database(&pool).await, before);
     let cut = run(&pool, ending("\nSELECT 1 / 0;\n")).await.unwrap_err();
     assert!(cut.contains("division by zero"), "{cut}");
@@ -1175,7 +1214,7 @@ async fn the_profile_files_of_others_in_the_folder_of_the_account_are_counted_an
     run(&pool, script("close", &ana, ASKED)).await.unwrap();
     let theirs = "profile files of other people in the folder, which stay";
     let erase = script("erase", &ana, ASKED);
-    let preview = erase.replace("\nCOMMIT;\n", "\nROLLBACK;\n");
+    let preview = preview(&erase);
     assert_eq!(shown(&pool, preview.clone(), theirs).await, Some(2));
     assert_eq!(shown(&pool, erase, theirs).await, Some(2));
     let left: Vec<Uuid> = sqlx::query_scalar(

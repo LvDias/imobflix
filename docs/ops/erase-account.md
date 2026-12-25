@@ -16,17 +16,17 @@ From here on use only the `id`.
 
 ## 3. See what would change
 
-Copy `docs/ops/erase-account.sql` to an empty folder on the server and work from it. The preview is the step itself, undone at the end:
+Copy `docs/ops/erase-account.sql` to an empty folder on the server and work from it. The preview is the step itself, undone at the end and without the lock that makes the other accounts wait:
 
 ```
-grep -qx 'COMMIT;' erase-account.sql && sed 's/^COMMIT;$/ROLLBACK;/' erase-account.sql | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -v step=close -v person=<id> -v asked_at=now -U imobflix -d imobflix
+grep -qx 'COMMIT;' erase-account.sql && sed -e '/^LOCK TABLE /d' -e 's/^COMMIT;$/ROLLBACK;/' erase-account.sql | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -v step=close -v person=<id> -v asked_at=now -U imobflix -d imobflix
 ```
 
-Nothing at all means that the file was changed while being copied: copy it again, and never run the `sed` alone, because the step would be applied. It shows how much of each thing changes. An empty `account` is somebody without an account of their own: only their login closes. An `ERROR` with `nothing changed` says everything that is in the way. Do not work around it: ask for help. While it runs, previews included, some requests of every account wait: "Who waits", below. An `ERROR` with `lock timeout` or `deadlock detected` changed nothing either: run it again.
+Nothing at all means that the file was changed while being copied: copy it again, and never run the `sed` alone, because the step would be applied. It shows how much of each thing changes. An empty `account` is somebody without an account of their own: only their login closes. An `ERROR` with `nothing changed` says everything that is in the way. Do not work around it: ask for help. It makes only this person and this account wait. If somebody joins or leaves the account at that moment, a count may be one more or one less than what the step changes. An `ERROR` with `lock timeout` or `deadlock detected` changed nothing either: run it again.
 
 ### Who waits
 
-From the start to the end of a preview, a `close`, a `reopen` or an `erase`, **in every account and not only in this one**, these wait or fail:
+A preview makes no other account wait. From the start to the end of a `close`, a `reopen` or an `erase`, **in every account and not only in this one**, these wait or fail:
 
 - creating an account;
 - creating, sending again, cancelling or accepting an invitation;
@@ -41,7 +41,23 @@ Entering, reading and saving customers go on as always in the other accounts. Th
 grep -qx 'COMMIT;' erase-account.sql && { cat erase-account.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -v step=close -v person=<id> -v asked_at=now -U imobflix -d imobflix
 ```
 
-**It worked only if it ends with `APPLIED`.** Nothing at all means that the file was changed while being copied.
+**It worked if it ends with `APPLIED`. Without `APPLIED`, do not conclude anything: look, as below.** Nothing at all, when nobody interrupted it, means that the file was changed while being copied.
+
+### If it was interrupted
+
+**Do not interrupt a `close`, a `reopen` or an `erase`:** the database goes on by itself, and may still apply it. If it was interrupted, or the connection fell, do not run it again yet. First wait until this shows `0`. It counts every `psql` at work, so close any other one:
+
+```
+docker exec <postgres> psql -U imobflix -d imobflix -Atc "SELECT count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND application_name = 'psql' AND state <> 'idle'"
+```
+
+Then read what was done, and write it in the list:
+
+```
+docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT workspace_id, user_id, asked_at, erase_from, withdrawn_at, erased_at FROM auth.account_closures WHERE user_id = '<id>' ORDER BY asked_at DESC"
+```
+
+Only the first line counts, which is the last request. With `withdrawn_at` empty, the `close` was applied; with a day in `withdrawn_at`, the `reopen`; with a day in `erased_at`, the `erase`. If it does not show what the step does, or there is no line, nothing changed: run the step again. The exception is an `erase` repeated after a restore, whose day was already there: run it again in any case.
 
 ## 5. Write it down outside the database
 
@@ -61,8 +77,8 @@ Before the data is erased, confirm who is asking again, see the preview of step 
    docker exec <rustfs container> find /data/imobflix-private/<account> -name xl.meta | wc -l
    ```
 
-2. With more than 2,000 customers, first create the four indexes of "A large account", below. See the preview of step 3, with `-v step=erase` in place of `-v step=close` and `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`. It shows how many rows leave each table, and how many `profile files of other people in the folder, which stay`: the photo or the CRECI card that somebody else sent while they had this account open is theirs, and still in use. The later of the two days, the one of the list and the one of the database, is the one that counts, so with `now` it always refuses.
-3. Run step 4 with the same two values. **It worked only if it ends with `APPLIED`** and with a day in `erased_at`. Item 2 and this one take the same time each, and "Who waits", above, holds for both: choose an hour with little use. If the four indexes were created, remove them now, **also when this failed or was interrupted.**
+2. With more than 2,000 customers, first create the four indexes of "A large account", below. See the preview of step 3, with `-v step=erase` in place of `-v step=close` and `-v asked_at='<asked_at of the list>'` in place of `-v asked_at=now`. It shows how many rows leave each table, and how many `profile files of other people in the folder, which stay`: the photo or the CRECI card that somebody else sent while they had this account open is theirs, and still in use. The later of the two days, the one of the list and the one of the database, is the one that counts, so with `now` it always refuses. If the preview refuses, remove the four indexes now.
+3. Run step 4 with the same two values. **It worked if it ends with `APPLIED`** and with a day in `erased_at`. Without `APPLIED`, do not conclude anything: look, as in "If it was interrupted", above. Do not interrupt it: the database goes on by itself, and may still apply it. Item 2 and this one take the same time each, and during this one "Who waits", above, holds: choose an hour with little use. If the four indexes were created, remove them now, **also when this failed or was interrupted.**
 4. Write `erase` in the list as the last step. The line stays there for as long as a copy from before this day exists.
 5. Two days later, run the command of item 1 and the preview of item 2 again. The cleanup of the files goes by the day each one was sent, and runs by itself. **Only when the count is exactly the number of `profile files of other people` tell the person that it is finished:** almost always both are `0`. `No such file or directory` with `0` is right only if item 1 found the folder. With any other number, ask for help. **Delete nothing by hand:** what is left may be the photo of somebody else.
 
@@ -76,7 +92,7 @@ Before the data is erased, confirm who is asking again, see the preview of step 
 
 Measured once, with invented data, on a computer with a fast disk and up to 1.5 GB for the database: the server may take longer. The cleanup of the files is apart and was not measured. For each customer and each deal erased, the database reads the whole history of the account again, so twice the customers with twice the history is about four times as long. The limit of 2,000 customers is a prudent choice, not a measure.
 
-Count them, also the removed ones:
+Count them, also the removed ones. An empty `account` has no customers: skip this.
 
 ```
 docker exec <postgres> psql -U imobflix -d imobflix -c "SELECT count(*) FROM customers.contacts WHERE workspace_id = '<account>'"
