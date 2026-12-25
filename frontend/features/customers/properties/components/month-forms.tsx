@@ -625,7 +625,7 @@ export function RentalControlForm({
       {!start.isOn && (
         <p className="text-sm">
           {start.way === "account"
-            ? "O aluguel que passa pela sua conta não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação."
+            ? "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação."
             : "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá."}
         </p>
       )}

@@ -312,7 +312,7 @@ test("says that the rents of others are not of the person, only with the control
   openPreview();
   expect(
     await screen.findByText(
-      "Desmarque os aluguéis que você administra e os repasses aos proprietários: esse dinheiro não é seu. Do aluguel, entram no livro só a sua taxa e a comissão da locação.",
+      "Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.",
     ),
   ).toBeInTheDocument();
 });

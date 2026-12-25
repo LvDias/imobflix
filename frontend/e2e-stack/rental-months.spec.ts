@@ -276,7 +276,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
   await test.step("Início says what is late, and leads to all of it", async () => {
     await page.goto("/");
     await expect(heading(page, /^Aluguéis em atraso \(2\)/, 2)).toBeVisible();
-    await expect(late.getByText(new RegExp(`^${name} · venceu em 10/`))).toHaveCount(2);
+    await expect(late.getByText(new RegExp(`· ${name} · venceu em 10/`))).toHaveCount(2);
     await expect(toTransfer).toHaveCount(0);
     await late.getByRole("link", { name: "Ver aluguéis em atraso" }).click();
     await expect(heading(page, "Aluguéis do mês")).toBeVisible();
@@ -300,7 +300,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await page.goto("/");
     await expect(heading(page, /^Aluguéis em atraso \(1\)/, 2)).toBeVisible();
     await expect(heading(page, /^Repasses para fazer \(1\)/, 2)).toBeVisible();
-    await expect(toTransfer.getByText(new RegExp(`^${name} · desde 15/`))).toBeVisible();
+    await expect(toTransfer.getByText(new RegExp(`· ${name} · desde 15/`))).toBeVisible();
     await toTransfer.getByRole("link", { name: "Ver repasses" }).click();
     await expect(page.getByRole("radio", { name: /^A repassar \(1\)/ })).toBeChecked();
     await expect(sum("De proprietários com você")).toContainText("R$ 2.250,00");
@@ -311,7 +311,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
 
   await test.step("the brokerage is deducted from the transfer, and the rest is passed on", async () => {
     await save(/^Registrar desconto/, "Registrar desconto do repasse", "Salvar desconto", async (sheet) => {
-      await sheet.getByLabel("Motivo do desconto").selectOption({ label: "Corretagem da locação" });
+      await sheet.getByLabel("Motivo do desconto").selectOption({ label: "Comissão da locação" });
       await expect(sheet.getByText("Faltam R$ 1.000,00 da comissão. Neste mês cabem R$ 1.000,00.")).toBeVisible();
       await expect(amount(sheet)).toHaveValue("1.000,00");
     });
@@ -332,10 +332,10 @@ test("from the notices of Início, the late rents are received, the brokerage an
     );
     await expect(row).toContainText("Taxa a receber: R$ 250,00");
     await save(/^Registrar taxa/, "Registrar taxa recebida", "Salvar taxa", async (sheet) => {
-      await sheet.getByRole("radio", { name: "Corretagem da locação" }).click();
+      await sheet.getByRole("radio", { name: "Comissão da locação" }).click();
       await expect(amount(sheet)).toHaveValue("1.000,00");
     });
-    await expect(open.getByText(/^Taxa recebida: Corretagem da locação · R\$ 1\.000,00/)).toBeVisible();
+    await expect(open.getByText(/^Taxa recebida: Comissão da locação · R\$ 1\.000,00/)).toBeVisible();
     // The brokerage does not pay the fee of the month.
     await expect(row).toContainText("Taxa a receber: R$ 250,00");
     await save(/^Registrar taxa/, "Registrar taxa recebida", "Salvar taxa", (sheet) =>

@@ -75,4 +75,4 @@ First block of the page for those with `finance:access` and at least one book; f
 - **Empty:** `CircleCheck`, "Nenhuma cobrança para ver agora." No button.
 - **Loading:** 3 skeleton rows. **Error:** one line, "Não foi possível carregar as cobranças." with "Tentar novamente"; the rest of Início keeps working.
 - 360 px: list with the button below each text. ≥ md: one line each, inside a `Card`.
-- Início keeps its title; the "Disponível em breve" placeholder leaves the page. If Phase 2 has already put blocks there, this one comes after the follow-ups; if not, it is the only content.
+- Início keeps its title; the "Disponível em breve" placeholder leaves the page. If Phase 2 has already put blocks there, this one comes after the follow-ups and what is late in the rentals (order in `phase-2-agenda.md`); if not, it is the only content.

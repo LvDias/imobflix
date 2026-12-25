@@ -88,7 +88,7 @@ export const reasonTexts: Record<DeductionReason | FeeKind, string> = {
   condominium: "Condomínio",
   propertyTax: "IPTU",
   repair: "Conserto",
-  brokerage: "Corretagem da locação",
+  brokerage: "Comissão da locação",
   other: "Outro",
   administration: "Administração",
 };

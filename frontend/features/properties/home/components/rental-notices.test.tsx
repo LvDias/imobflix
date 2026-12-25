@@ -51,7 +51,7 @@ describe("rentals to follow, on Início", () => {
     ];
     renderSignedIn(<RentalNoticesBlock />, both);
     const rows = await screen.findAllByRole("listitem");
-    expect(rows.map((row) => row.querySelector("p:nth-of-type(2)")?.textContent)).toEqual([
+    expect(rows.map((row) => row.querySelector("p")?.textContent?.replace("IM-0001 · ", ""))).toEqual([
       "Prazo terminou em 15/12/2026. Diga o que aconteceu.",
       "Reajuste era em 15/12/2026",
       "Garantia terminou em 15/12/2026",
@@ -89,14 +89,14 @@ describe("rentals to follow, on Início", () => {
   it("asks the captor in an agency too, where nobody registers a property yet", async () => {
     notices = [notice("a", {}), renewal];
     renderSignedIn(<RentalNoticesBlock />, both, true, false, "agency", false);
-    expect(await screen.findByText("Prazo terminou em 15/12/2026. Diga o que aconteceu.")).toBeInTheDocument();
+    expect(await screen.findByText("· Prazo terminou em 15/12/2026. Diga o que aconteceu.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Entendi/ })).toBeInTheDocument();
   });
 
   it("asks nothing from who cannot change", async () => {
     notices = [notice("a", {}), renewal];
     renderSignedIn(<RentalNoticesBlock />, ["property:read", "property:write"]);
-    expect(await screen.findByText("Prazo terminou em 15/12/2026.")).toBeInTheDocument();
+    expect(await screen.findByText("· Prazo terminou em 15/12/2026.")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

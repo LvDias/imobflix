@@ -42,7 +42,8 @@ export function HomePage({
             />
           </div>
         )}
-        <div className="min-w-0 space-y-6">
+        {/* What comes after a notice that is not known yet waits for it. */}
+        <div className="min-w-0 space-y-6 [&>:has([data-loading][hidden])~*]:hidden">
           {others.map(({ id, block }) => (
             <div key={id} className="empty:hidden">
               {block}

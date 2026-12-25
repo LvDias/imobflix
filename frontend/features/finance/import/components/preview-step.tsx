@@ -146,8 +146,8 @@ function Preview({ preview, categories, flow, headingRef }: Props & { preview: S
               </p>
               {hasRentalMonths && (
                 <p className="mt-1 leading-5!">
-                  Desmarque os aluguéis que você administra e os repasses aos proprietários: esse dinheiro não é seu. Do
-                  aluguel, entram no livro só a sua taxa e a comissão da locação.
+                  Desmarque os aluguéis de imóveis de outras pessoas e os repasses aos proprietários: esse dinheiro não é
+                  seu. Desses aluguéis, entram no livro só a sua taxa e a comissão da locação.
                 </p>
               )}
               {similar > 0 && (

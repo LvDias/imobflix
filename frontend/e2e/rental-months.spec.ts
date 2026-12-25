@@ -427,6 +427,50 @@ for (const width of [320, 1280]) {
   }
 }
 
+for (const width of [320, 1280]) {
+  test(`what is late comes before what is of the next weeks, and nothing jumps over it at ${width}px`, async ({ page }) => {
+    await serve(page);
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(/\/api\/properties\/rental-month-notices\?(.*&)?kind=late/, async (route) => {
+      await late;
+      await route.fallback();
+    });
+    await page.route("**/api/properties/authorization-notices?*", (route) =>
+      route.fulfill({
+        json: {
+          data: [{ property_id: "p", code: "IM-0001", title, purposes: ["rent"], ends_on: "2026-12-28", has_ended: false, is_urgent: true }],
+          meta: { page: 1, per_page: 5, total: 9 },
+        },
+      }),
+    );
+    // Without any customer Início does not show the blocks of the day.
+    await page.route(/\/api\/contacts\?per_page=1$/, (route) =>
+      route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
+    );
+    const authorizations = page.getByRole("region", { name: "Autorizações vencendo ou vencidas (9)" });
+    const stopped = page.getByRole("heading", { name: /^Negócios parados/ });
+    const read = page.waitForResponse("**/api/properties/authorization-notices?*");
+    await open(page, "/", width);
+    await read;
+    await expect(page.getByRole("heading", { name: /^Para hoje/ })).toBeVisible();
+    // They wait for the notice that comes before them.
+    await expect(stopped).toBeHidden();
+    await expect(authorizations).toBeHidden();
+    answer();
+    await expect(authorizations).toBeVisible();
+    await expect(stopped).toBeVisible();
+    const titles = await page.getByRole("heading", { level: 2 }).allTextContents();
+    const places = ["Para hoje", "Aluguéis em atraso", "Aniversários de hoje", "Negócios parados", "Autorizações vencendo"].map((name) =>
+      titles.findIndex((text) => text.startsWith(name)),
+    );
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    await expect(authorizations.getByRole("link", { name: "Ver imóveis (mais 8)" })).toBeVisible();
+    await expectAccessible(page, width);
+  });
+}
+
 test("a late month goes from Início to paid and transferred, and a record is removed", async ({ page }) => {
   await serve(page);
   await open(page, "/", 360);

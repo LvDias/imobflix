@@ -52,17 +52,20 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 
 Replaces the placeholder. `h1` "Início", with today's date as the description ("terça-feira, 22 de dezembro").
 
-**Blocks.** Each is a `Card` with `h2`, up to 5 items, and its own request, loading, empty and error. They share only the frame, `HomeBlock` (title, number, content, link), and a list with order and permission; a new module adds one entry. **Phase 3 adds "Cobranças a vencer" there, between 1 and 2.** One block failing never affects another.
+**Blocks.** Each is a `Card` with `h2`, up to 5 items, and its own request, loading, empty and error. They share only the frame, `HomeBlock` (title, number, content, link), and a list with order and permission; a new module adds one entry. **The order is by what cannot wait:** "Para hoje", "Aluguéis em atraso", "Repasses para fazer", "Cobranças a vencer", "Aniversários de hoje", "Negócios parados", and then what is of the next weeks: authorizations, rentals, price lists, and the deals of others in the properties of the reader. The same on the phone, on the computer and for who hears the page. One block failing never affects another.
 
 | Order | Block | Items | Link | Empty |
 |---|---|---|---|---|
-| 1 | "Para hoje" | the reader's late and today's follow-ups, late first, as `FollowUpItem` | "Ver agenda" → `/agenda` | "Tudo em dia. Nada para hoje.", or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
-| 2 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
-| 3 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
+| 1 | "Para hoje" | the reader's follow-ups: up to 5 of today, then up to 3 of the days before, the oldest first, as `FollowUpItem`. The number is of all of them | "Ver agenda" → `/agenda`, or "Ver agenda (mais 4)" † with how many are not there | "Tudo em dia. Nada para hoje.", or, for a reader without any open follow-up, "Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia." † with "Novo follow-up", which opens the form right there |
+| 2 | "Aniversários de hoje" | name (link to the customer), WhatsApp, "faz 42 anos" | "Ver próximos" → `/agenda?ver=aniversarios` | "Ninguém faz aniversário hoje." |
+| 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | "Nenhum negócio parado." |
 
 - Follow-ups can be completed right here.
+- **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Atrasado". The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right.
+- **Nothing jumps.** A block that shows only when it has something may arrive late. Until its first answer, the blocks after it wait; a failure does not hold them.
+- **How many are not there.** The link to the whole list says it: "Ver imóveis (mais 4)" †.
 - **Loading:** 3 rows per block. **Error in a block:** "Não foi possível carregar." + "Tentar novamente", small, inside the card.
 - **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp, você cadastra o cliente e abre o primeiro negócio dele." †, "Cadastrar cliente e negócio" † → `/negocios?novo=1`, which opens the form. Limit: the sheet is still called "Novo negócio", because other places open it too. Below, as lines with a link, only what is still missing:
   - for who can create books and sees none: "Para receber as suas comissões e controlar o dinheiro" † → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
