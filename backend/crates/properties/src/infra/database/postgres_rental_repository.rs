@@ -15,7 +15,8 @@ use crate::application::repositories::traits::{
     RentedProperty,
 };
 use crate::enterprise::entities::{
-    Adjustment, Ending, Management, Rental, RentalFee, RentalRecord, RentalTerms, property_code,
+    Adjustment, Ending, Management, NOT_THE_OWNER, Rental, RentalFee, RentalRecord, RentalTerms,
+    property_code,
 };
 use crate::enterprise::value_objects::{
     HistoryKind, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalGuarantee,
@@ -44,10 +45,8 @@ impl PostgresRentalRepository {
         let held = self
             .owner_lock
             .hold(conn, update.actor, update.added_parties);
-        let is_undoing = update.event.as_ref().map(|event| event.kind);
-        let is_undoing = is_undoing == Some(RentalEventKind::EndingUndone);
         held.await.map_err(|error| match error {
-            UseCaseError::NotFound(_) if is_undoing => UseCaseError::Refused(
+            UseCaseError::NotFound(_) if is_undoing_ending(update) => UseCaseError::Refused(
                 "Uma pessoa desta locação não está mais cadastrada. O encerramento não pode ser desfeito."
                     .into(),
             ),
@@ -59,6 +58,11 @@ impl PostgresRentalRepository {
         })?;
         lock_property(conn, record.workspace_id, record.property_id).await
     }
+}
+
+fn is_undoing_ending(update: &RentalUpdate<'_>) -> bool {
+    let event = update.event.as_ref();
+    event.is_some_and(|event| event.kind == RentalEventKind::EndingUndone)
 }
 
 /// Every write of a rental waits here, and so does everything that needs to know whether one is in
@@ -165,8 +169,11 @@ async fn check_landlords(
     .bind(record.property_id)
     .fetch_all(conn)
     .await?;
-    match update.added_landlords.iter().all(|id| owners.contains(id)) {
-        true => Ok(()),
+    if update.added_landlords.iter().all(|id| owners.contains(id)) {
+        return Ok(());
+    }
+    match is_undoing_ending(update) {
+        true => Err(UseCaseError::Refused(NOT_THE_OWNER.into())),
         false => Err(UseCaseError::validation(
             "landlord_ids",
             "Escolha entre os proprietários deste imóvel.",
@@ -186,7 +193,11 @@ fn select(more: &str) -> String {
     format!(
         "SELECT r.*, {}, {}, {}, p.code_number, p.title, p.deleted_at IS NOT NULL AS is_property_removed, \
          NOT EXISTS (SELECT 1 FROM properties.rentals later WHERE later.workspace_id = r.workspace_id \
-         AND later.property_id = r.property_id AND later.created_at > r.created_at) AS is_last \
+         AND later.property_id = r.property_id AND later.created_at > r.created_at) AS is_last, \
+         NOT EXISTS (SELECT 1 FROM properties.rental_parties party WHERE party.workspace_id = r.workspace_id \
+         AND party.rental_id = r.id AND party.role = 'landlord' AND NOT EXISTS (SELECT 1 \
+         FROM properties.owners o WHERE o.workspace_id = r.workspace_id AND o.property_id = r.property_id \
+         AND o.contact_id = party.contact_id)) AS is_of_the_owners \
          FROM properties.rentals r JOIN properties.properties p \
          ON p.workspace_id = r.workspace_id AND p.id = r.property_id \
          WHERE r.workspace_id = $1 AND {more}",
@@ -236,6 +247,7 @@ struct RentalRow {
     title: String,
     is_property_removed: bool,
     is_last: bool,
+    is_of_the_owners: bool,
 }
 
 impl RentalRow {
@@ -299,6 +311,7 @@ impl RentalRow {
             }),
             is_renewal_dismissed: self.is_renewal_dismissed,
             is_last: self.is_last,
+            is_of_the_owners: self.is_of_the_owners,
             anonymized_parties: self.anonymized_parties,
             registered_by_member_id: self.registered_by_member_id,
             version: self.version,
@@ -489,10 +502,9 @@ async fn record_event(
     let record = update.rental.record();
     if let Some(event) = &update.event {
         let is = |kind| event.kind == kind;
-        let ending = record
-            .ending
-            .as_ref()
-            .filter(|_| is(RentalEventKind::Ended));
+        let ending = record.ending.as_ref();
+        let has_new_ending =
+            is(RentalEventKind::Ended) || event.fields.contains(&RentalField::EndedOn);
         let ends_on = record.terms.ends_on;
         sqlx::query(
             "INSERT INTO properties.rental_events (id, workspace_id, rental_id, kind, fields, \
@@ -515,9 +527,14 @@ async fn record_event(
             AdjustmentChange::Undone(id) => *id,
         }))
         .bind(ends_on.filter(|_| is(RentalEventKind::Renewed)))
-        .bind(ending.map(|ending| ending.ended_on))
         .bind(
             ending
+                .filter(|_| has_new_ending)
+                .map(|ending| ending.ended_on),
+        )
+        .bind(
+            ending
+                .filter(|_| is(RentalEventKind::Ended))
                 .and_then(|ending| ending.penalty)
                 .map(|[_, cents]| cents),
         )

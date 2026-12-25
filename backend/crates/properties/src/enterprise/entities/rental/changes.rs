@@ -15,6 +15,8 @@ use crate::enterprise::value_objects::rental_math::{
 use crate::enterprise::value_objects::{RentalField, RentalKind, text};
 
 const ENDED: &str = "Esta locação já foi encerrada.";
+/// The rental would be in force with who cannot end it by leaving the property.
+pub const NOT_THE_OWNER: &str = "O proprietário desta locação não está mais neste imóvel. O encerramento não pode ser desfeito.";
 const ERASED: &str = "Os dados de uma pessoa desta locação foram apagados, e ela não muda mais.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,12 +99,15 @@ impl Rental {
             can_renew: ends_on.is_some_and(|end| end <= today + NOTICE_OF_END),
             can_go_on_without_end: self.state(today) == RentalState::EndPassed,
             can_end: is_in_force && record.terms.starts_on <= today,
-            can_undo_ending: !is_in_force && record.is_last && record.anonymized_parties == 0,
+            can_undo_ending: !is_in_force
+                && record.is_last
+                && record.is_of_the_owners
+                && record.anonymized_parties == 0,
         }
     }
 
-    /// Only to fix a mistake. With an adjustment, the rent sent has to be the one of today, which the
-    /// page shows, and stays as it is.
+    /// Only to fix a mistake. With an adjustment, the rent sent has to be the one of today, or the last
+    /// one of a rental that ended, which the page shows, and stays as it is.
     pub fn corrected(
         &self,
         expected_version: i64,
@@ -388,6 +393,9 @@ impl Rental {
         }
         if !next.is_last {
             return refused("Outra locação já foi registrada neste imóvel.");
+        }
+        if !next.is_of_the_owners {
+            return refused(NOT_THE_OWNER);
         }
         Ok(Self(RentalRecord {
             ending: None,
@@ -694,6 +702,10 @@ mod tests {
         for changed in [
             RentalRecord {
                 is_last: false,
+                ..ended.record().clone()
+            },
+            RentalRecord {
+                is_of_the_owners: false,
                 ..ended.record().clone()
             },
             RentalRecord {

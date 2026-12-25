@@ -41,7 +41,7 @@ pub struct RentalUpdate<'a> {
     pub rental: &'a Rental,
     /// The ones who have to be customers now: who enters it, or everybody when an ending is undone.
     pub added_parties: &'a [Uuid],
-    /// The ones who have to own the property now.
+    /// The ones who have to own the property now: who enters it, or every landlord when an ending is undone.
     pub added_landlords: &'a [Uuid],
     pub property: PropertyMove,
     /// Without one the history says nothing.

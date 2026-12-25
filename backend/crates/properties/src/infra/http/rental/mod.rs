@@ -567,7 +567,7 @@ async fn end_property_rental(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: the rental changed after the page was read. refused, with the message to show: another rental was registered, the property is not for rent any more or was removed, or somebody of the rental was", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read. refused, with the message to show: another rental was registered, the property is not for rent any more or was removed, somebody of the rental was, or a landlord does not own the property any more", body = ErrorBody),
         (status = 422, description = "Field version", body = ErrorBody),
     )
 )]
