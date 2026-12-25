@@ -1152,7 +1152,7 @@ async fn only_a_request_passed_on_that_ended_in_an_erasure_hides_a_customer(pool
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
-async fn keep_from(pool: &PgPool, restored: &PgPool) -> Vec<sqlx::postgres::PgRow> {
+pub(super) async fn keep_from(pool: &PgPool, restored: &PgPool) -> Vec<sqlx::postgres::PgRow> {
     let current: String = sqlx::query_scalar("SELECT current_database()")
         .fetch_one(pool)
         .await
@@ -1315,7 +1315,7 @@ async fn a_property_that_left_with_its_broker_is_neither_lost_nor_delivered_twic
             "53 arrived 0/1 emptied 0/0 erased",
             "54 waits 2/1 emptied 0/0 erased",
             "55 to copy 0/0 street 55 1/1",
-            "56 arrived 0/1 emptied 0/0 erased",
+            "56 arrived 1/1 emptied 0/0 erased",
             "57 arrived 0/1 emptied 0/0 erased",
             "58 waits 2/1 lost 0/0",
             "59 to copy 0/0 lost 0/0",

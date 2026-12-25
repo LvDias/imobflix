@@ -21,7 +21,7 @@ const WAITING: &str = "SELECT concat( \
 
 impl Asked {
     /// The backup of this instant, already restored in another database.
-    async fn backup(&self) -> Asked {
+    pub(super) async fn backup(&self) -> Asked {
         let options = (*self.pool.connect_options()).clone();
         let current = options.get_database().unwrap().to_string();
         let name = format!("restored_{}", Uuid::now_v7().simple());
@@ -111,7 +111,7 @@ impl Asked {
         }
     }
 
-    async fn dropped(self, current: &Asked) {
+    pub(super) async fn dropped(self, current: &Asked) {
         let name = self.pool.connect_options();
         let name = name.get_database().unwrap();
         self.app.close().await;
@@ -240,6 +240,9 @@ async fn who_arrived_and_was_erased_after_the_copy_does_not_arrive_again(pool: P
     let once = text(&restored.pool, WAITING).await;
     assert_eq!(restored.checks_who_left(&current).await, ["CHECKED"]);
     assert_eq!(text(&restored.pool, WAITING).await, once, "twice");
+    let erased =
+        "SELECT contact_id::text FROM customers.departure_packages WHERE erased_at IS NOT NULL";
+    assert_eq!(text(&restored.pool, erased).await, first.to_string());
     only_the_other_arrives(&restored, first).await;
     assert_eq!(text(&restored.pool, FOLLOW_UPS_THERE).await, "0");
     restored.dropped(&current).await;

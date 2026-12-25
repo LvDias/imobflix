@@ -178,14 +178,15 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
              JOIN customers.contacts c ON c.id = r.contact_id) asked
     WHERE asked.state = 'erased' OR asked.how = 'asked in the agency';
    WITH gone AS (
-       SELECT p.departure_id, p.contact_id, 'arrived_at' AS ending FROM customers.arrivals a
+       SELECT p.departure_id, p.contact_id, CASE WHEN kept.anonymized_at IS NULL THEN 'arrived_at' ELSE 'erased_at' END AS ending, false AS while_waiting
+         FROM customers.arrivals a
          JOIN customers.departure_packages p ON p.id = a.package_id
          JOIN customers.contacts c ON c.id = a.contact_id
          JOIN customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
         WHERE kept.anonymized_at IS NOT NULL OR kept.deleted_at IS NOT NULL
        UNION
-       SELECT departure_id, contact_id, 'erased_at' FROM customers.departure_packages WHERE erased_at IS NOT NULL)
-   SELECT format(step.command, gone.departure_id, gone.contact_id, gone.ending) FROM gone CROSS JOIN (VALUES
+       SELECT departure_id, contact_id, 'erased_at', true FROM customers.departure_packages WHERE erased_at IS NOT NULL)
+   SELECT format(step.command, gone.departure_id, gone.contact_id, gone.ending, gone.while_waiting) FROM gone CROSS JOIN (VALUES
        (1, 'INSERT INTO customers.departure_packages AS p (id, workspace_id, departure_id, contact_id, checked_at, %3$I)
             SELECT gen_random_uuid(), workspace_id, departure_id, contact_id, now(), now() FROM customers.departure_contacts WHERE departure_id = %1$L AND contact_id = %2$L
             ON CONFLICT (departure_id, contact_id) DO UPDATE SET content = NULL, %3$I = now() WHERE p.content IS NOT NULL;'),
@@ -194,7 +195,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
        (3, 'DELETE FROM customers.departure_package_files f USING customers.departure_packages p
              WHERE p.departure_id = %1$L AND p.contact_id = %2$L AND p.content IS NULL AND f.package_id = p.id;'),
        (4, 'DELETE FROM customers.departure_package_files f USING customers.departure_packages p, customers.contact_documents t
-             WHERE %3$L = ''erased_at'' AND p.departure_id = %1$L AND f.package_id = p.id AND t.id = f.document_id AND t.contact_id IS NULL
+             WHERE %4$L::boolean AND p.departure_id = %1$L AND f.package_id = p.id AND t.id = f.document_id AND t.contact_id IS NULL
                AND t.deal_id IN (SELECT deal_id FROM customers.deal_parties WHERE contact_id = %2$L
                      UNION ALL SELECT v.deal_id FROM customers.activities v JOIN customers.contacts c ON c.id = v.contact_id
                                 WHERE v.kind = ''party_removed'' AND (c.id = %2$L OR c.merged_into_id = %2$L));'),

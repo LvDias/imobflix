@@ -2,6 +2,7 @@
 use super::property_copies::encryption;
 use super::*;
 use crate::tests::property_owners::property;
+use crate::tests::restore::keep_from;
 
 /// What the individual account has.
 const THERE: &str = "WITH w AS (SELECT id FROM auth.workspaces WHERE kind = 'individual' AND name = 'Conta Inventada') \
@@ -200,6 +201,80 @@ async fn a_property_arrives_after_a_restore_that_lost_its_owner(pool: PgPool) {
         "properties 1, owners 0, authorizations 0, rentals 1 lost 1, files 1, photos 1"
     );
     assert_eq!((asked.stored_there().await, asked.files().await), (4, 0));
+}
+
+/// Rui arrived after the backup and was erased in the individual account. The property still waited in the agency, for
+/// its rental to end, and is only copied after the full restore.
+async fn restored_after_rui_was_erased(asked: &Asked) -> Asked {
+    asked
+        .run("UPDATE properties.rentals SET ended_on = NULL, ending_reason = NULL")
+        .await;
+    asked.copy().await;
+    asked.open_account(&asked.people[1]).await;
+    let mut restored = asked.backup().await;
+    restored.context.storage = asked.context.storage.clone();
+    asked.arrive().await;
+    let erased = "UPDATE customers.contacts SET anonymized_at = now(), deleted_at = now() WHERE id = \
+         (SELECT a.contact_id FROM customers.arrivals a JOIN customers.departure_packages k ON k.id = a.package_id \
+         JOIN customers.contacts c ON c.id = k.contact_id WHERE c.name = 'Cliente Inventada')";
+    let erased = sqlx::query(erased).execute(&asked.pool).await.unwrap();
+    assert_eq!(erased.rows_affected(), 1);
+    keep_from(&asked.pool, &restored.pool).await;
+    restored
+        .run("UPDATE properties.rentals SET ended_on = '2025-01-01', ending_reason = 'Fim'")
+        .await;
+    restored.copy_properties().await;
+    let waits = "SELECT count(content)::text FROM properties.departure_packages";
+    assert_eq!(text(&restored.pool, waits).await, "1");
+    restored
+}
+
+const ERASED_PACKAGES: &str =
+    "SELECT concat(count(erased_at), ' of ', count(*)) FROM properties.departure_packages";
+
+#[sqlx::test(migrations = false)]
+async fn a_property_copied_after_a_restore_does_not_bring_the_address_of_who_was_erased(
+    pool: PgPool,
+) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let restored = restored_after_rui_was_erased(&asked).await;
+    restored.arrive_properties().await;
+    assert_eq!(restored.there().await, NOTHING);
+    assert_eq!(text(&restored.pool, ERASED_PACKAGES).await, "1 of 1");
+    restored.dropped(&asked).await;
+}
+
+/// Lia owns it with Rui and is only erased after the restore, while she waits.
+#[sqlx::test(migrations = false)]
+async fn a_restore_between_the_two_owners_who_were_erased_changes_nothing(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    let lia = register(
+        &asked.router,
+        &asked.of_ana,
+        "Lia Inventada",
+        Some("agency"),
+    )
+    .await;
+    for sql in [
+        "INSERT INTO customers.departure_contacts (workspace_id, departure_id, contact_id, left_at) \
+         SELECT workspace_id, id, $1, now() FROM customers.departures",
+        "INSERT INTO properties.owners SELECT workspace_id, id, $1, id, now() FROM properties.properties",
+    ] {
+        let added = sqlx::query(sql).bind(lia).execute(&asked.pool).await;
+        assert_eq!(added.unwrap().rows_affected(), 1);
+    }
+    let restored = restored_after_rui_was_erased(&asked).await;
+    restored.arrive_properties().await;
+    assert_eq!(text(&restored.pool, ERASED_PACKAGES).await, "0 of 1");
+    let erased = "INSERT INTO customers.departure_packages (id, workspace_id, departure_id, contact_id, checked_at, erased_at) \
+         SELECT gen_random_uuid(), workspace_id, id, $1, now(), now() FROM customers.departures \
+         ON CONFLICT (departure_id, contact_id) DO UPDATE SET content = NULL, erased_at = now()";
+    let erased = sqlx::query(erased).bind(lia).execute(&restored.pool).await;
+    assert_eq!(erased.unwrap().rows_affected(), 1);
+    restored.arrive_properties().await;
+    assert_eq!(restored.there().await, NOTHING);
+    assert_eq!(text(&restored.pool, ERASED_PACKAGES).await, "1 of 1");
+    restored.dropped(&asked).await;
 }
 
 /// Only the package says when it left, and the authorization of the agency still ends.

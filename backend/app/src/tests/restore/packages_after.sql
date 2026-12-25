@@ -2,8 +2,8 @@
 SELECT a_package(n) FROM unnest(ARRAY[52, 53, 55, 56, 61]) n;
 SELECT a_property(n + 100, 2, n) FROM unnest(ARRAY[52, 53, 54, 55, 56, 57, 61]) n;
 SELECT an_arrival(n) FROM unnest(ARRAY[52, 53, 54, 55, 56, 57, 61]) n;
--- Every photo of these arrived. The one of 54 still waits.
-DELETE FROM properties.departure_package_files WHERE package_id IN (SELECT id('pk', n) FROM unnest(ARRAY[53, 55, 56, 57, 61]) n);
+-- Every photo of these arrived. The ones of 53, 54, 56 and 57 still wait.
+DELETE FROM properties.departure_package_files WHERE package_id IN (SELECT id('pk', n) FROM unnest(ARRAY[55, 61]) n);
 UPDATE properties.departure_properties SET original_erased_at = now() WHERE property_id IN (SELECT id('i', n) FROM generate_series(53, 61) n WHERE n <> 60);
 INSERT INTO properties.departure_properties (workspace_id, departure_id, property_id, left_at, original_erased_at)
 VALUES (id('a', 1), id('x', 1), id('i', 56), now() - interval '20 days', now());

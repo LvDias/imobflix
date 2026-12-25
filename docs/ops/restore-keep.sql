@@ -555,6 +555,13 @@ DO $$ BEGIN
             RETURNING p.departure_id, p.contact_id)
             INSERT INTO arriving_again SELECT * FROM again
             UNION ALL SELECT departure_id, contact_id FROM by_the_term WHERE comes_from = 'package';
+            -- With no arrival to say it, only the package tells who was erased there from who was removed: a property
+            -- of theirs that is still to arrive would bring the address.
+            UPDATE customers.departure_packages p SET erased_at = p.arrived_at, arrived_at = NULL
+              FROM was_customers.arrivals w JOIN was_customers.contacts c ON c.id = w.contact_id
+              JOIN was_customers.contacts kept ON kept.id = coalesce(c.merged_into_id, c.id)
+             WHERE w.package_id = p.id AND p.arrived_at IS NOT NULL AND kept.anonymized_at IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM customers.arrivals a WHERE a.package_id = p.id);
             -- They had read that there was no term: until the new arrival there is one, and it starts now.
             IF to_regclass('customers.departure_requests') IS NOT NULL THEN
                 UPDATE customers.departure_requests r SET answer_until = current_date + 10, answer_at_most = NULL, told_at = NULL, next_tell_at = NULL
@@ -931,6 +938,12 @@ DO $$ BEGIN
     INSERT INTO properties.departure_package_files SELECT * FROM package_files_of_properties;
     INSERT INTO properties.departure_package_rentals SELECT * FROM package_rentals_of_properties;
     CALL pg_temp.replace_rows('properties.arrivals', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
+    -- The property arrived and does not arrive again: nobody would deliver its photos, and without a line the cleanup
+    -- erases them. The ones with nowhere to come from stay, for who enters the property again.
+    DELETE FROM properties.departure_package_files f USING properties.departure_packages k
+     WHERE k.id = f.package_id AND k.arrived_at IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM properties.arrivals a WHERE a.package_id = k.id)
+       AND NOT EXISTS (SELECT 1 FROM properties_again g WHERE g.package_id = k.id AND g.comes_from = 'nowhere');
     -- Of whom every owner was erased since: it would bring the address that they asked to erase.
     CREATE TEMP TABLE erased_people ON COMMIT DROP AS
     SELECT k.contact_id FROM was_customers.departure_packages k
