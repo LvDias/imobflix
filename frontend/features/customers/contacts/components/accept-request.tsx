@@ -119,6 +119,8 @@ export function AcceptRequest({
               className="h-11 aria-disabled:opacity-50 md:h-9"
               aria-disabled={!ready}
               onClick={(event) => {
+                // Still on the screen while it leaves.
+                if (!open) return;
                 if (ready) onAccept(contact.version, broker.is_current_user && losesOnGiving(origin, broker));
                 else event.preventDefault();
               }}

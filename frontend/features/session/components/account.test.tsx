@@ -12,6 +12,7 @@ import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { leavePage } from "@/lib/api/send";
 import { keepLostAccount, signOut, useCurrentUser } from "@/lib/session";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { SessionGuard } from "./session-guard";
 
@@ -415,6 +416,17 @@ describe("the link of the daily e-mail", () => {
     expect(switched).toEqual([]);
     await press("Ficar na conta atual");
     await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
+    expect(switched).toEqual([]);
+  });
+
+  it("does not switch while the question leaves after staying", async () => {
+    holdLeavingSheets();
+    visit(b.id);
+    openGuard(a.id);
+    const question = within(await screen.findByRole("alertdialog"));
+    await press("Ficar na conta atual");
+    await userEvent.click(question.getByRole("button", { name: "Abrir a conta" }));
+    expect(question.queryByText("Trocando…")).not.toBeInTheDocument();
     expect(switched).toEqual([]);
   });
 

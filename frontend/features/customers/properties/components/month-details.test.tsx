@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { ana, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import type { MonthChange, MonthDetail } from "../schemas/month";
 import { MonthChanges, MonthDetails, MonthRow, type MonthWrites } from "./month-details";
 import { january, paid, receipt } from "./month-test-support";
@@ -207,6 +208,16 @@ it("undoes a dismissal and lands on the row of the month", async () => {
 });
 
 describe("the records of a month", () => {
+  it("does not remove while the question leaves after Cancelar", async () => {
+    holdLeavingSheets();
+    open(january(), [receipt()]);
+    await userEvent.click(screen.getByRole("button", { name: /^Remover este recebimento/ }));
+    const question = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(question.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    expect(writes.remove).not.toHaveBeenCalled();
+  });
+
   it("removes one, and says what it was", async () => {
     const record = receipt();
     open(january(), [record]);

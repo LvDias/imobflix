@@ -1,5 +1,5 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { heldRequest } from "@/test/late-failure";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
@@ -380,6 +381,24 @@ describe("accepting", () => {
     expect(box.getByText("Você deixa de ver este cliente na hora.")).toBeInTheDocument();
     await userEvent.click(box.getByRole("button", { name: "Aceitar pedido" }));
     await waitFor(() => expect(sent).toEqual([{ version: 4 }]));
+  });
+
+  it("accepts once while the question leaves, and not after Cancelar", async () => {
+    origin = { ...ofAgency, open_request: { ...toAnswer, to: "broker", requested_by_id: "caio" } };
+    const { gone } = holdLeavingSheets();
+    openRecord();
+    const cancelled = (await dialog()).getByRole("button", { name: "Aceitar pedido" });
+    await press("Cancelar");
+    await userEvent.click(cancelled);
+    await gone(screen.getByRole("alertdialog"));
+    const accept = (await dialog()).getByRole("button", { name: "Aceitar pedido" });
+    expect(sent).toEqual([]);
+    // With no wait between them: the answer takes the question away.
+    fireEvent.click(accept);
+    expect(screen.getByRole("alertdialog")).toHaveAttribute("data-state", "closed");
+    fireEvent.click(accept);
+    expect(await screen.findByText("Pedido aceito.")).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
   });
 
   it("does not accept while the record is being read", async () => {
