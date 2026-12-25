@@ -99,7 +99,7 @@ describe("list", () => {
   });
 
   it("asks for the filters of the address, and says that bedrooms and price are of one floor plan", async () => {
-    open("obra=ready&quartos=2&de=50000000&ate=100&ordem=price_asc");
+    open("obra=pronto&quartos=2&de=50000000&ate=100&ordem=menor-preco");
     await screen.findByRole("link", { name: inventado.name });
     expect(asked[0]).toEqual({
       page: "1",
