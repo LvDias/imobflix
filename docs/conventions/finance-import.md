@@ -39,7 +39,7 @@ Never stored: `StatementImport::checked` computes them from `StatementHistory`, 
 
 ## Confirmation
 
-`StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR UPDATE` on the account and reads the history again. If it is not the one the use case saw, 409. So two previews of the same file never enter twice, and an entry of that account typed meanwhile is seen. An entry without an account does not wait for that lock: saved at the same instant, it is not seen, as if it had been typed right after.
+`StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
 
 ## Files and data
 

@@ -181,10 +181,20 @@ async fn read_full_until(
     .await?)
 }
 
-async fn hold_account(
+/// Who creates or edits an entry shares its book first, so none is saved until the import ends.
+async fn hold_book_and_account(
     conn: &mut PgConnection,
     statement: &StatementImport,
 ) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "SELECT 1 FROM finance.books WHERE workspace_id = $1 AND id = $2 \
+         AND deleted_at IS NULL FOR NO KEY UPDATE",
+    )
+    .bind(statement.workspace_id)
+    .bind(statement.book_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or_else(|| UseCaseError::Conflict("statement book".into()))?;
     sqlx::query(
         "SELECT 1 FROM finance.accounts WHERE workspace_id = $1 AND book_id = $2 AND id = $3 \
          AND deleted_at IS NULL FOR UPDATE",
@@ -328,7 +338,7 @@ impl StatementImportRepository for PostgresStatementImportRepository {
         if taken.rows_affected() != 1 {
             return Err(UseCaseError::NotFound("statement import"));
         }
-        hold_account(&mut tx, statement).await?;
+        hold_book_and_account(&mut tx, statement).await?;
         if read_history(&mut tx, statement).await? != *confirmation.known_history {
             return Err(UseCaseError::Conflict("statement import".into()));
         }
