@@ -112,7 +112,7 @@ def fill_ana():
         time.sleep(1)
     [commission] = commissions
     ana.ok("POST", f"/finance/commissions/{commission['id']}/confirmation", {
-        "amount": 1_000_000, "book": books[0], "category": company["Vendas diretas"], "date": "2026-11-30"})
+        "amount": 1_000_000, "book": books[0], "category": company["Vendas diretas"], "date": "2026-11-30", "installments": 1})
 
     ana.pages = [
         "/me", "/stages", "/labels", "/contacts?per_page=100", "/deals?per_page=100", "/deals/board", f"/deals/{going}/checklist",
