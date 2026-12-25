@@ -265,10 +265,36 @@ test("the back button of the browser returns to the last list", async ({ page })
   await expect(page.getByText("Ficam fora de todos os totais até você confirmar.")).toBeVisible();
 });
 
+for (const width of [320, 1280]) {
+  test(`the owner creates the book from the commissions and is back to review them at ${width} px`, async ({ page }) => {
+    const books: Schemas["BookDto"][] = [];
+    await page.route("**/api/finance/starting-categories?*", (route) =>
+      route.fulfill({ json: { data: [{ name: "Vendas diretas", group: "income" }] } }),
+    );
+    await page.route("**/api/finance/books", (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { data: books } });
+      const { name, kind } = route.request().postDataJSON() as Schemas["RegisterBookBody"];
+      books.push({ id: "novo", name, kind, version: 1, member_ids: [] });
+      return route.fulfill({ status: 201, json: { data: books[0] } });
+    });
+    await visit(page, { width });
+    await page.getByRole("link", { name: "Criar livro" }).click();
+    const sheet = page.getByRole("dialog", { name: "Criar livro" });
+    await expect(sheet.getByRole("radio", { name: "Empresa (PJ)" })).toBeChecked();
+    await expect(sheet.getByLabel("Nome do livro")).toHaveValue("Empresa");
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Criar livro" }).click();
+    await expect(page).toHaveURL(/\/financeiro\/comissoes\?livro=novo$/);
+    await expect(button(page, /^Revisar/).first()).toBeVisible();
+    await expect(page.getByText(/^As comissões entram num livro/).filter({ visible: true })).toHaveCount(0);
+    await expectAccessible(page, width);
+  });
+}
+
 test("without a company book the owner creates one, and the others ask for access", async ({ page }) => {
   await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: [] } }));
   await visit(page, { width: 360 });
-  await expect(page.getByText("Crie um livro da empresa para confirmar as comissões.")).toBeVisible();
+  await expect(page.getByText(/^As comissões entram num livro do tipo Empresa \(PJ\)/)).toBeVisible();
   await expect(button(page, /^Revisar/)).toHaveCount(0);
   await expectAccessible(page, 360);
 
