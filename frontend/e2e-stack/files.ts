@@ -26,7 +26,7 @@ export const address = async (context: BrowserContext, path: string) => (await s
 /** What the storage answers to these addresses: 404 means that the object is gone. */
 export const statuses = (request: APIRequestContext, urls: string[]) => Promise.all(urls.map(async (url) => (await request.get(url)).status()));
 
-export async function choose(page: Page, opener: Locator, file: ReturnType<typeof picture>) {
+export async function choose(page: Page, opener: Locator, file: { name: string; mimeType: string; buffer: Buffer }) {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), opener.click()]);
   await chooser.setFiles(file);
 }
