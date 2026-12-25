@@ -256,8 +256,15 @@ test("a customer that was removed does not take the person away from another pag
   await expect(value).toHaveValue("650.000,00");
 });
 
-for (const isSaved of [true, false]) {
-  test(`the transfer opened while the entry is sent stays, and the entry ${isSaved ? "was saved" : "failed"}`, async ({ page }) => {
+// The answer of a server failure says nothing about the entry: it may have been saved. A refusal says that it was not.
+const mayBeSaved = "O envio de “Novo lançamento” pode ter sido salvo. Confira antes de repetir.";
+
+for (const [what, reply, text] of [
+  ["was saved", saved, "Lançamento salvo."],
+  ["was refused", failure(409, "conflict"), "O envio de “Novo lançamento” falhou."],
+  ["may have been saved", failure(500, "internal"), mayBeSaved],
+] as const) {
+  test(`the transfer opened while the entry is sent stays, and the entry ${what}`, async ({ page }) => {
     const { sent, answer } = await serve(page);
     await page.goto(newEntry.url);
     const form = sheet(page, "Novo lançamento");
@@ -270,17 +277,27 @@ for (const isSaved of [true, false]) {
     await press(form, "Registre como transferência");
     const transfer = sheet(page, "Transferência entre livros");
     await transfer.getByLabel("Valor em reais").fill("70,00");
-    answer.resolve(isSaved ? saved : failure(500, "internal"));
+    answer.resolve(reply);
     // The person never left the page.
-    await expect(page.getByText(isSaved ? "Lançamento salvo." : "O envio de “Novo lançamento” falhou.", { exact: true })).toHaveCount(1);
+    await expect(page.getByText(text, { exact: true })).toHaveCount(1);
     await page.waitForTimeout(500);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+    await expect(page.getByText(/falhou/)).toHaveCount(what === "was refused" ? 1 : 0);
     await expect(transfer.getByLabel("Valor em reais")).toHaveValue("70,00");
   });
 }
 
-for (const [what, reply, text] of [
-  ["failure", failure(500, "internal"), "O problema é nosso"],
-  ["conflict", failure(409, "conflict"), "Sua alteração não foi salva, porque estes dados mudaram em outro lugar."],
+for (const [what, reply, texts, onReturn] of [
+  ["failure", failure(500, "internal"), [mayBeSaved], "Não deu para confirmar se foi salvo. Confira antes de repetir."],
+  [
+    "conflict",
+    failure(409, "conflict"),
+    [
+      "Sua alteração não foi salva, porque estes dados mudaram em outro lugar.",
+      "O envio de “Novo lançamento” falhou depois que você saiu da página.",
+    ],
+    "Estes dados foram alterados em outro lugar.",
+  ],
 ] as const) {
   test(`a ${what} of the finance area tells which form it was, and nothing about a list that is not on screen`, async ({ page }) => {
     const { sent, answer } = await serve(page);
@@ -292,11 +309,14 @@ for (const [what, reply, text] of [
     answer.resolve(reply);
     const notice = page.locator("[data-sonner-toast]");
     await expect(notice).toHaveCount(1);
-    await expect(notice).toContainText(text);
-    await expect(notice).toContainText("O envio de “Novo lançamento” falhou depois que você saiu da página.");
+    for (const text of texts) await expect(notice).toContainText(text);
+    if (what === "failure") await expect(notice).not.toContainText("falhou");
     await expect(notice).not.toContainText("A lista já mostra");
     await page.goBack();
-    await expect(sheet(page, "Novo lançamento").locator("[data-slot=save-failure]")).toBeFocused();
+    const inForm = sheet(page, "Novo lançamento").locator("[data-slot=save-failure]");
+    await expect(inForm).toBeFocused();
+    await expect(inForm).toContainText(onReturn);
+    expect(sent).toHaveLength(1);
   });
 }
 
