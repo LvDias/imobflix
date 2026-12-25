@@ -20,7 +20,7 @@ use self::dto::{
 };
 use super::property::dto::PropertyPageQuery;
 use super::property::{page, property_id};
-use crate::application::usecases::property::{READ, WRITE, require_documents};
+use crate::application::usecases::property::{MANAGE, READ, WRITE, require_documents};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -28,6 +28,7 @@ use crate::application::usecases::property::{READ, WRITE, require_documents};
     register_property_rental,
     get_property_rental_situation,
     correct_property_rental,
+    remove_property_rental,
     list_property_rental_changes,
     adjust_property_rental,
     undo_property_rental_adjustment,
@@ -53,7 +54,7 @@ pub fn router() -> Router {
         )
         .route(
             "/properties/{id}/rentals/{rental_id}",
-            put(correct_property_rental),
+            put(correct_property_rental).delete(remove_property_rental),
         )
         .route(
             "/properties/{id}/rentals/{rental_id}/changes",
@@ -210,6 +211,33 @@ async fn correct_property_rental(
     may_change(&actor)?;
     rental_ids(ids)?;
     body?;
+    no_rental()
+}
+
+#[utoipa::path(
+    delete,
+    path = "/properties/{id}/rentals/{rental_id}",
+    tag = "property rental",
+    operation_id = "removePropertyRental",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path), PropertyRentalVersionQuery),
+    responses(
+        (status = 204, description = "For a rental registered by mistake: it, its history and its files are gone, with nothing to undo it, and it no longer holds its parties. The property is off the market if this one was in force, unless it was sold"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:manage or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read", body = ErrorBody),
+        (status = 422, description = "Field version", body = ErrorBody),
+    )
+)]
+async fn remove_property_rental(
+    actor: Actor,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    query: Result<Query<PropertyRentalVersionQuery>, QueryRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    require_documents(&actor)?;
+    actor.require(MANAGE)?;
+    rental_ids(ids)?;
+    query?;
     no_rental()
 }
 

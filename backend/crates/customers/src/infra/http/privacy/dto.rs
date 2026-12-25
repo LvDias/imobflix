@@ -103,6 +103,9 @@ pub struct AnonymizeContactBody {
     /// The ids of every line of erased_property_authorizations, as the preview showed them. Without it, a customer with any authorization to erase answers 409 conflict.
     #[serde(default)]
     pub erased_authorization_ids: Vec<Uuid>,
+    /// The ids of every line of erased_rental_files, as the preview showed them. Without it, a customer with any file of a rental to erase answers 409 conflict.
+    #[serde(default)]
+    pub erased_rental_file_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -300,6 +303,8 @@ struct HoldingRentalDto {
     property_id: Uuid,
     #[schema(example = "IM-0042")]
     code: String,
+    /// The page of the property does not open.
+    is_property_removed: bool,
     /// In force, with the end gone by: somebody has to say whether it was renewed, goes on or ended.
     has_end_passed: bool,
     #[serde(serialize_with = "iso_date::option::serialize")]
@@ -314,9 +319,33 @@ struct HoldingRentalDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum RentalFileKindDto {
+    Contract,
+    Inspection,
+}
+
+/// Without the name of the file, which may have the one of another party.
+#[derive(Serialize, ToSchema)]
+#[allow(dead_code)]
+struct ErasedRentalFileDto {
+    id: Uuid,
+    property_id: Uuid,
+    #[schema(example = "IM-0042")]
+    code: String,
+    is_property_removed: bool,
+    kind: RentalFileKindDto,
+    #[serde(with = "time::serde::rfc3339")]
+    sent_at: OffsetDateTime,
+}
+
+#[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     /// The rentals that do not let the customer be erased today: in force, or ended less than 5 years ago.
     rentals: Vec<HoldingRentalDto>,
+    /// The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them.
+    erased_rental_files: Vec<ErasedRentalFileDto>,
     deals_with_other_people: Vec<SharedDealDto>,
     /// What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand.
     properties: Vec<OwnedPropertyDto>,
@@ -367,6 +396,7 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
             data: AnonymizationPreviewDto {
                 // shortcut: always empty, until the rules of the rental read them
                 rentals: Vec::<HoldingRentalDto>::new(),
+                erased_rental_files: Vec::<ErasedRentalFileDto>::new(),
                 deals_with_other_people,
                 properties: preview.properties.into_iter().map(Into::into).collect(),
                 same_person: same_person.collect(),
