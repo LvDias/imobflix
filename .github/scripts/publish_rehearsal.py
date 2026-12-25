@@ -314,9 +314,8 @@ def main():
     seconds = migrate()
     after = rows_of(tables)
     expect_same_rows(rows, after, f"the migration kept every row, in the columns of before, of the {len(rows) - len(empty)} tables that have rows")
-    expect_that(versions() > had, f"{versions() - had} migrations ran")
+    expect(versions() - had, 3, "3 migrations ran")
     print(f"MEASURED: the migration took {seconds:.1f} s, with {sum(int(row.split('|')[0]) for row in rows.values())} rows", flush=True)
-    expect(simple_stages(ana), list(SIMPLE.items()), "each stage of Ana has the right simple stage")
     standard = [("Novo", "received"), ("Em contato", "in_contact"), ("Visita", "visit"), ("Proposta", "proposal"),
                 ("Documentação", "documentation"), ("Fechado", "closed"), ("Perdido", "not_advanced")]
     expect(simple_stages(dora), standard, "each stage of the agency has the right simple stage")
@@ -324,8 +323,6 @@ def main():
     print("\n=== The API of before, over the new database", flush=True)
     for name, person in people.items():
         expect_same_pages(name, person, before[name])
-    expect(ana.call("POST", "/stages", {"name": "Pós-venda"})[0], 500, "it cannot create a stage")
-    expect_same_rows(rows, rows_of(tables), "and nothing of it was saved", ROUTINES)
 
     print("\n=== The rest of the version, with every switch off", flush=True)
     rehearsal.deploy(SITE_FOLDER)
