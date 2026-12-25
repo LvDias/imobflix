@@ -57,7 +57,7 @@ test.describe("desktop keyboard", () => {
     await expect(skip).toBeFocused();
     await expect(skip).toBeInViewport();
 
-    const order = [brandName, "Início", "Clientes", "Negócios", "Agenda", "Financeiro", "Afiliados", "Publicações", "Configurações"];
+    const order = [brandName, "Início", "Painel", "Clientes", "Negócios", "Agenda", "Financeiro", "Afiliados", "Publicações", "Configurações"];
     for (const name of order) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name, exact: true }).filter({ visible: true })).toBeFocused();
@@ -142,7 +142,7 @@ test.describe("mobile keyboard", () => {
     await open(page, "/", 360);
     await page.getByRole("button", { name: "Mais", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Mais opções" });
-    await expect(sheet.getByRole("link")).toHaveText(["Agenda", "Afiliados", "Publicações", "Configurações"]);
+    await expect(sheet.getByRole("link")).toHaveText(["Painel", "Agenda", "Afiliados", "Publicações", "Configurações"]);
     await sheet.getByRole("link", { name: "Agenda" }).focus();
     await page.keyboard.press("Enter");
     await expect(sheet).toBeHidden();

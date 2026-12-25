@@ -1,0 +1,59 @@
+# Panel (`/painel`)
+
+The numbers of the work of a person on one page. This first part is the **ready panel**, the same for everyone who never assembled one. Editing, the other charts and the field of a formula come next. Texts marked † wait for the owner of the product.
+
+## Menu
+
+"Painel" † comes after "Início". On the phone it is in "Mais", and takes a direct place only when the role cannot open the four usual ones.
+
+## Cards of the ready panel
+
+| Card | Reads | Period | Drawn as | Width |
+|---|---|---|---|---|
+| "Receitas" † | income of the book | this month | number | 1 |
+| "Gastos" † | expenses of the book | this month | number | 1 |
+| "Resultado" † | income less expenses | this month | number | 1 |
+| "Quanto sobra de cada receita" † | the formula `=SE([Receitas]=0; 0; [Resultado]/[Receitas])` | | percentage | 1 |
+| "Receitas e gastos por mês" † | both | this year | columns | 2 |
+| "Gastos por categoria" † | expenses | this month | ring | 2 |
+| "Negócios abertos por etapa" † | how many | now | bars | 2 |
+| "Negócios fechados por mês" † | how many | this year | columns | 2 |
+
+- Who does not open Financeiro (`finance:access`) or Negócios (`customer:read`) gets the panel **without** those cards, and nothing is asked about them. With neither: "Nada para mostrar no painel." †
+- Money is only what was settled, and a line above the cards says so: "Em reais, só o que já foi efetivado." †
+- **Book:** one at a time, chosen in "Livro" when there is more than one; `livro` in the address, as in Financeiro. A book that is not in the list opens the first one. Without any book: "Os números do Financeiro aparecem aqui quando você tiver um livro." † and "Abrir Financeiro".
+
+## Reading
+
+- One request for all the cards, when the page opens and with "Atualizar" †. Nothing by itself: no interval, and nothing on the way back to the tab.
+- **Nothing outlives the page or a refusal.** When the reading as a whole fails, the older numbers leave the screen: it may have failed because they are not of the person any more. The key of the reading holds the cards, so a permission that is lost takes its numbers with it.
+- A formula uses only the last answer (`lib/formula/panel.ts`). A card without access or that failed makes the formula say the same, and never a number.
+
+## States of a card
+
+| State | Text |
+|---|---|
+| Loading | a grey block, after 200 ms |
+| No access, for any reason | "Você não tem mais acesso a estes dados." † |
+| Failed | "Não foi possível ler estes dados." † |
+| Without a value yet | "Ainda sem valor" †, never zero |
+| Everything is zero | "Nenhum gasto efetivado em dezembro de 2026." †, "Nenhum negócio aberto agora." † and so on |
+| Does not cover every book | the number and "Não cobre todos os livros." † |
+
+The whole reading: "Não foi possível ler os números do painel." †; after too many: "Muitas atualizações seguidas. Espere um minuto e tente de novo." †
+
+## Numbers and charts
+
+- A number shows the month before in reais, "Em novembro: R$ 3.200,00" †, and not a percentage: in the first days of a month it would always look like a fall.
+- **Bars and ring** have the name and the number of each part written beside them. The ring draws the five largest and "Demais" †, which is the rest of the total. When a part is below zero, bars take its place.
+- **Columns by month** have "Ver em tabela", as in Financeiro, and a sentence for screen readers with the highest month. The library of charts is downloaded only when the chart is seen; if its file does not come, the table still has the numbers.
+- Income and expense keep the colours of Financeiro.
+
+## Layout
+
+One column on the phone, two from 768 px and four from 1280 px. At 320 px with the text at 200% nothing is cut.
+
+## Limits
+
+- The numbers of a card and of the page it comes from may differ for a moment: the panel does not read again by itself.
+- For the cards that come next: a customer counts once, by the origin of the registration, while the filter of the list also looks at the later contacts and may find more; and lost deals without a day are told apart from the ones of each month.

@@ -9,6 +9,7 @@ Frame every signed-in page: navigation to the nine areas, the brand, and the mai
 | Label | Route | lucide icon | Phase 0 |
 |---|---|---|---|
 | Início | `/` | `House` | placeholder |
+| Painel | `/painel` | `LayoutDashboard` | `dashboards.md` |
 | Clientes | `/clientes` | `Users` | placeholder |
 | Negócios | `/negocios` | `KanbanSquare` | placeholder |
 | Agenda | `/agenda` | `CalendarDays` | came in Phase 2 |
@@ -27,7 +28,7 @@ The list lives in one array in `components/shared` and feeds both the sidebar an
 **< lg: top bar + bottom bar.**
 - Top bar (56 px, sticky, `bg-background` with bottom border): brand name and, on the right, the active account.
 - Bottom bar (64 px + `env(safe-area-inset-bottom)`, fixed, `bg-sidebar`, top border): `<nav aria-label="Principal">` with five equal items, icon above a `text-xs` label: **Início, Clientes, Negócios, Financeiro, Mais**. A placeholder never takes a direct place: Imóveis takes the fourth one, and Financeiro goes to "Mais", when Imóveis is turned on. If the role cannot open one of the four, the next item of the menu that it opens, and that is ready, takes the place. In this bar a counter sits on the corner of the icon and the label is only the name; the accessible name still says it: "Financeiro, 12 para ver".
-- "Mais" opens a `Sheet` from the bottom with the remaining items (Agenda, Imóveis, Afiliados, Publicações, Configurações) as full-width 48 px rows. Title "Mais opções" (`SheetTitle`). Choosing an item closes the sheet.
+- "Mais" opens a `Sheet` from the bottom with the remaining items (Painel, Agenda, Imóveis, Afiliados, Publicações, Configurações) as full-width 48 px rows. Title "Mais opções" (`SheetTitle`). Choosing an item closes the sheet.
 - Content gets `pb-20` so nothing hides under the bar.
 
 **Why a bottom bar and not a hamburger sheet:** the broker uses the phone daily for leads, follow-ups and deals; those areas must be one thumb tap away and always visible. Four direct items plus "Mais" keeps labels readable at 360 px (72 px per item). A hamburger hides everything behind two taps.

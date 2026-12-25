@@ -1,0 +1,100 @@
+import type { Page } from "@playwright/test";
+import type { paths } from "../lib/api/schema";
+import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
+import { expect, test } from "./test";
+
+type Reading = paths["/api/dashboard-numbers"]["post"];
+type Asked = Reading["requestBody"]["content"]["application/json"]["cards"][number];
+type Numbers = Reading["responses"]["200"]["content"]["application/json"]["data"][number];
+
+const months = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const labels: Record<string, string> = { income: "Receitas", expense: "Gastos", result: "Resultado", count: "Quantidade" };
+const totals: Record<string, number> = { income: 4_300_000, expense: 1_471_000, result: 2_829_000, count: 26 };
+const parts: Record<string, [string, number][]> = {
+  category: [["Equipe", 420_000], ["Marketing e anúncios em portais de imóveis de todo o estado", 410_000], ["Impostos", 380_000], ["Escritório", 155_000], ["Transporte", 86_000], ["Outros", 20_000]],
+  stage: [["Novo", 9], ["Em contato", 7], ["Visita", 5], ["Proposta", 3], ["Documentação", 2]],
+};
+
+function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
+  const isYear = period === "this_year";
+  const values = (month: number) => measures.map((measure) => (measure === "count" ? month % 5 : totals[measure] - month * 90_000));
+  return {
+    id,
+    state: "ok",
+    unit: source === "finance_results" ? "cents" : "count",
+    from: period ? (isYear ? "2026-01-01" : "2026-12-01") : null,
+    to: period ? "2026-12-31" : null,
+    group_label: group_by ? { month: "Mês", category: "Categoria", stage: "Etapa" }[group_by as string] : null,
+    columns: measures.map((measure) => ({
+      label: labels[measure],
+      total: totals[measure],
+      previous_total: period === "this_month" ? totals[measure] - 120_000 : null,
+    })),
+    rows:
+      group_by === "month"
+        ? months.map((label, index) => ({ key: `2026-${String(index + 1).padStart(2, "0")}`, label, values: values(index) }))
+        : group_by
+          ? parts[group_by].map(([label, value]) => ({ key: label, label, values: [value] }))
+          : null,
+    is_whole: true,
+    covers_everything: true,
+  };
+}
+
+async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers) {
+  await page.route("**/api/dashboard-numbers", (route) => {
+    const { cards } = route.request().postDataJSON() as { cards: Asked[] };
+    return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
+  });
+  await page.goto("/painel");
+  await expect(page.getByRole("heading", { level: 1, name: "Painel" })).toBeVisible();
+}
+
+const cardsOf = (page: Page) => page.locator("main section");
+const chartOf = (page: Page) => page.getByRole("img", { name: /^Receitas e gastos por mês em 2026\./ });
+
+for (const width of [360, 768, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the panel has its eight cards and no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await open(page);
+      await expect(cardsOf(page)).toHaveCount(8);
+      await expect(page.getByText("65,79%")).toBeVisible();
+      await expect(chartOf(page)).toBeVisible();
+      await expectAccessible(page, width);
+      const widths = await cardsOf(page).evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().width)));
+      // One column on the phone, two from the tablet and four on a computer: a wide card takes two.
+      if (width === 360) expect(new Set(widths).size).toBe(1);
+      else expect(widths[4]).toBeGreaterThan(widths[0] * 1.9);
+      await page.getByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }).click();
+      await expect(page.getByRole("table", { name: "Receitas e gastos por mês" }).getByRole("row")).toHaveCount(13);
+      await expectAccessible(page, width);
+    });
+  }
+}
+
+test("nothing of the panel is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page);
+  await expect(chartOf(page)).toBeVisible();
+  await expectNothingLost(page, page.getByRole("button", { name: "Atualizar" }));
+});
+
+test("a card without access says it, at 320px with large text too", async ({ page }) => {
+  await largeText(page);
+  await open(page, (numbers) => (numbers.id === "income" ? { ...numbers, state: "no_access", columns: [], rows: null } : numbers));
+  await expect(page.getByText("Você não tem mais acesso a estes dados.")).toHaveCount(2);
+  await expectNothingLost(page);
+});
+
+test("the menu leads to the panel on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await open(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mais", exact: true }).click();
+  await page.getByRole("dialog", { name: "Mais opções" }).getByRole("link", { name: "Painel" }).click();
+  await expect(page).toHaveURL(/\/painel$/);
+  await expect(cardsOf(page)).toHaveCount(8);
+});
