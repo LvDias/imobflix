@@ -17,6 +17,8 @@ pub struct HeldDeal {
 pub struct HoldTakes {
     pub deal: bool,
     pub customer: bool,
+    /// One of the broker who left, that waited for a customer.
+    pub property: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

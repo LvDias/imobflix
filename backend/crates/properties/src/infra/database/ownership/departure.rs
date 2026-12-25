@@ -6,6 +6,7 @@ use uuid::Uuid;
 use super::linked_to;
 use crate::application::audit::{captor_left, property_departed};
 use crate::enterprise::entities::property_code;
+use crate::enterprise::value_objects::{HistoryKind, Section};
 
 /// One that the person who leaves captures.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +154,25 @@ pub async fn captor_leaves(
     .fetch_all(&mut *conn)
     .await?;
     without_captor.sort_unstable();
+    if !without_captor.is_empty() {
+        let ids: Vec<Uuid> = without_captor.iter().map(|_| Uuid::now_v7()).collect();
+        let author = actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
+        sqlx::query(
+            "INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, \
+             changed_by_member_id, changed_at) \
+             SELECT line.id, $1, line.property_id, $4, ARRAY[$5], $6, $7 \
+             FROM unnest($2::uuid[], $3::uuid[]) AS line (id, property_id)",
+        )
+        .bind(workspace_id)
+        .bind(ids)
+        .bind(&without_captor)
+        .bind(HistoryKind::Updated.as_str())
+        .bind(Section::Captor.as_str())
+        .bind(author)
+        .bind(now)
+        .execute(&mut *conn)
+        .await?;
+    }
 
     let mut events = Vec::new();
     for (ids, status) in [(going, "left"), (waiting, "held")] {
@@ -164,6 +184,99 @@ pub async fn captor_leaves(
         events.push(captor_left(actor, departure_id, captor, &without_captor)?);
     }
     outbox::publish_all(conn, &events).await
+}
+
+/// At the end of a hold: the property the deal sells and every one that waits in these departures, in one statement
+/// by id. In two, two closings could each hold what the other sells. The caller holds the customers and the deal.
+pub async fn lock_waiting(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    departure_ids: &[Uuid],
+    sold: Option<Uuid>,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "SELECT 1 FROM properties.properties WHERE workspace_id = $1 AND id IN (SELECT $3::uuid \
+         UNION ALL SELECT property_id FROM properties.departure_properties \
+         WHERE workspace_id = $1 AND departure_id = ANY ($2) AND left_at IS NULL) ORDER BY id FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(departure_ids)
+    .bind(sold)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Of a waiting property `p` and its row `d` in the departure $2: nobody of $3 is in it. One that was emptied
+/// meanwhile goes too, or it would wait for ever.
+fn waits_for_nobody() -> String {
+    format!(
+        "p.workspace_id = d.workspace_id AND p.id = d.property_id AND d.workspace_id = $1 \
+         AND d.departure_id = $2 AND d.left_at IS NULL AND NOT ({})",
+        linked_to("$3")
+    )
+}
+
+/// Whether `waiting_leave` would take one, once only `held` are still held by this departure.
+pub async fn would_waiting_leave(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    departure_id: Uuid,
+    held: &[Uuid],
+) -> Result<bool, UseCaseError> {
+    let leaves = format!(
+        "SELECT EXISTS (SELECT FROM properties.departure_properties d, properties.properties p WHERE {})",
+        waits_for_nobody()
+    );
+    Ok(sqlx::query_scalar(AssertSqlSafe(leaves))
+        .bind(workspace_id)
+        .bind(departure_id)
+        .bind(held)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// The ones of this departure with none of `held` in them leave, and the answer is whether any did. The caller
+/// called `lock_waiting`, and read `held` after it.
+pub async fn waiting_leave(
+    conn: &mut PgConnection,
+    actor: &Actor,
+    departure_id: Uuid,
+    held: &[Uuid],
+    now: OffsetDateTime,
+) -> Result<bool, UseCaseError> {
+    let workspace_id = actor.workspace_id();
+    let leaves = format!(
+        "UPDATE properties.departure_properties d SET left_at = $4 FROM properties.properties p WHERE {} \
+         RETURNING d.property_id",
+        waits_for_nobody()
+    );
+    let mut going: Vec<Uuid> = sqlx::query_scalar(AssertSqlSafe(leaves))
+        .bind(workspace_id)
+        .bind(departure_id)
+        .bind(held)
+        .bind(now)
+        .fetch_all(&mut *conn)
+        .await?;
+    if going.is_empty() {
+        return Ok(false);
+    }
+    going.sort_unstable();
+    sqlx::query(
+        "UPDATE properties.properties SET transferred_at = $3, version = version + 1, updated_at = $3 \
+         WHERE workspace_id = $1 AND id = ANY ($2)",
+    )
+    .bind(workspace_id)
+    .bind(&going)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    let events: Vec<_> = going
+        .iter()
+        .map(|id| property_departed(actor, *id, departure_id, "left"))
+        .collect::<Result<_, _>>()?;
+    outbox::publish_all(conn, &events).await?;
+    Ok(true)
 }
 
 /// By code, with whether each one already left. Nothing else is said, so the page does not change when the agency

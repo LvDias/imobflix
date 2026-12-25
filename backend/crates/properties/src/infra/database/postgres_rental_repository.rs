@@ -2,68 +2,107 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use rust_decimal::Decimal;
-use shared_kernel::{Actor, AuditAction, AuditChanges, PageRequest, UseCaseError, clock, outbox};
+use shared_kernel::{AuditAction, AuditChanges, PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::OwnerLock;
+use super::owner_lock::{HeldCustomer, OwnerLock, has_all, refuse_brought_by_another};
 use super::postgres_property_repository::insert_event;
 use super::property_row::stored;
 use super::seen_by::{bind_seen, seen as seen_by};
+use super::write_door::{WriteDoor, lock_in_agency};
 use crate::application::audit::rental_event;
 use crate::application::repositories::traits::{
     AdjustmentChange, PropertyMove, RentalChange, RentalEvent, RentalRepository, RentalUpdate,
     RentedProperty,
 };
-use crate::application::scope::SeenBy;
+use crate::application::scope::{SeenBy, Writer};
+use crate::application::usecases::rental::list_of;
 use crate::enterprise::entities::{
     Adjustment, Ending, Management, NOT_THE_OWNER, Rental, RentalFee, RentalRecord, RentalTerms,
     property_code,
 };
 use crate::enterprise::value_objects::{
     HistoryKind, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalGuarantee,
-    RentalKind,
+    RentalKind, RentalRole,
 };
 
 const IN_FORCE: &str = "Este imóvel já tem uma locação em vigor. Encerre antes de registrar outra.";
 
+const NOT_THERE: &str =
+    "Uma pessoa desta locação não está mais cadastrada. O encerramento não pode ser desfeito.";
+const GONE: &str = "Um destes clientes não está mais cadastrado. Confira as pessoas da locação.";
+/// One text for every reason: the person does not see who it is about.
+const NOT_NOW: &str =
+    "Este proprietário não pode entrar na locação agora. Fale com o titular ou um administrador.";
+const ASKED_TO_BE_ERASED: &str = "Há um pedido aberto para apagar os dados deste cliente. Só o titular ou um administrador que não trouxe o cliente pode colocar esta pessoa na locação.";
+const OF_ANOTHER: &str = "Este cliente não foi trazido pelo corretor deste imóvel. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
+const NOT_AN_OWNER: &str =
+    "Esta pessoa não é mais proprietária deste imóvel. Confira os locadores.";
+
 pub struct PostgresRentalRepository {
     pool: PgPool,
+    door: WriteDoor,
     owner_lock: Arc<dyn OwnerLock>,
 }
 
 impl PostgresRentalRepository {
-    pub fn new(pool: PgPool, owner_lock: Arc<dyn OwnerLock>) -> Self {
-        Self { pool, owner_lock }
+    pub fn new(door: impl Into<WriteDoor>, owner_lock: Arc<dyn OwnerLock>) -> Self {
+        let door = door.into();
+        Self {
+            pool: door.pool.clone(),
+            door,
+            owner_lock,
+        }
     }
 
-    /// Customers first, then the property, and only then the rental (ADR 0004).
+    /// After the door, the customers first, then the property, and only then the rental (ADR 0004).
     async fn hold(
         &self,
         conn: &mut PgConnection,
         update: &RentalUpdate<'_>,
     ) -> Result<(), UseCaseError> {
         let record = update.rental.record();
-        let (actor, ids) = (update.actor, update.added_parties);
+        let (writer, entering) = (update.writer, update.entering);
         // Who comes back with the ending was already in the rental.
         let is_undoing_ending = is_undoing_ending(update);
         let held = match is_undoing_ending {
-            true => self.owner_lock.hold(conn, actor, ids).await,
-            false => self.owner_lock.hold_for_rental(conn, actor, ids).await,
+            true => self.owner_lock.hold(conn, writer.actor, entering).await?,
+            false => {
+                let held = self
+                    .owner_lock
+                    .hold_for_rental(conn, writer.actor, entering);
+                held.await?
+            }
         };
-        held.map_err(|error| match error {
-            UseCaseError::NotFound(_) if is_undoing_ending => UseCaseError::Refused(
-                "Uma pessoa desta locação não está mais cadastrada. O encerramento não pode ser desfeito."
-                    .into(),
-            ),
-            UseCaseError::NotFound(_) => UseCaseError::validation(
-                "tenant_ids",
-                "Um destes clientes não está mais cadastrado. Confira as pessoas da locação.",
-            ),
-            error => error,
-        })?;
-        lock_property(conn, record.workspace_id, record.property_id).await
+        if !has_all(&held, &entering.ids()) {
+            return Err(match has_all(&held, &entering.seen) {
+                _ if is_undoing_ending => UseCaseError::Refused(NOT_THERE.into()),
+                true => UseCaseError::Refused(NOT_NOW.into()),
+                false => UseCaseError::validation("tenant_ids", GONE),
+            });
+        }
+        let lists = RentalRole::ALL.iter().map(|role| {
+            let parties = record.terms.parties().filter(|(theirs, _)| theirs == role);
+            let ids: Vec<Uuid> = parties.map(|(_, id)| id).collect();
+            (list_of(*role), ids)
+        });
+        let lists: Vec<_> = lists.collect();
+        for (field, ids) in &lists {
+            let is_asked = |one: &HeldCustomer| one.is_asked_to_be_erased && ids.contains(&one.id);
+            if held.iter().any(is_asked) {
+                return Err(UseCaseError::validation(field, ASKED_TO_BE_ERASED));
+            }
+        }
+        lock_in_agency(conn, writer, record.property_id).await?;
+        lock_property(conn, record.workspace_id, record.property_id).await?;
+        if !is_undoing_ending {
+            for (field, ids) in &lists {
+                refuse_brought_by_another(writer, &held, (field, ids), OF_ANOTHER)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -228,8 +267,13 @@ async fn check_landlords(
     if update.added_landlords.iter().all(|id| owners.contains(id)) {
         return Ok(());
     }
+    let referred = &update.entering.referred;
     match is_undoing_ending(update) {
         true => Err(UseCaseError::Refused(NOT_THE_OWNER.into())),
+        // They were an owner when the page gave their reference.
+        false if !referred.iter().all(|id| owners.contains(id)) => {
+            Err(UseCaseError::Refused(NOT_AN_OWNER.into()))
+        }
         false => Err(UseCaseError::validation(
             "landlord_ids",
             "Escolha entre os proprietários deste imóvel.",
@@ -720,7 +764,7 @@ impl RentalRepository for PostgresRentalRepository {
 
     async fn register(&self, update: RentalUpdate<'_>) -> Result<Rental, UseCaseError> {
         let record = update.rental.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold(&mut tx, &update).await?;
         if let Some(earlier) = repeated(&mut tx, update.rental).await? {
             return Ok(earlier);
@@ -766,7 +810,7 @@ impl RentalRepository for PostgresRentalRepository {
         let record = update.rental.record();
         let ending = record.ending.as_ref();
         let penalty = ending.and_then(|ending| ending.penalty);
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(update.writer.actor).await?;
         self.hold(&mut tx, &update).await?;
         let query = sqlx::query(
             "UPDATE properties.rentals SET version = $4, kind = $5, starts_on = $6, \
@@ -815,15 +859,16 @@ impl RentalRepository for PostgresRentalRepository {
 
     async fn remove(
         &self,
-        actor: &Actor,
+        writer: &Writer<'_>,
         rental: &Rental,
         property: PropertyMove,
         member_id: Uuid,
         mut changes: AuditChanges,
     ) -> Result<Vec<String>, UseCaseError> {
         let record = rental.record();
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self.door.open(writer.actor).await?;
         // A file on its way waits here too, so none is left without its rental.
+        lock_in_agency(&mut tx, writer, record.property_id).await?;
         lock_property_of_a_mistake(&mut tx, record.workspace_id, record.property_id).await?;
         let files: Vec<(Uuid, String)> = sqlx::query_as(
             "SELECT id, storage_key FROM properties.rental_files WHERE workspace_id = $1 AND rental_id = $2 \
@@ -852,7 +897,7 @@ impl RentalRepository for PostgresRentalRepository {
             let ids: Vec<_> = ids.iter().map(Uuid::to_string).collect();
             changes = changes.value("rental_file_ids", ids);
         }
-        let audit = rental_event(actor, AuditAction::Deleted, rental, changes)?;
+        let audit = rental_event(writer.actor, AuditAction::Deleted, rental, changes)?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(keys)

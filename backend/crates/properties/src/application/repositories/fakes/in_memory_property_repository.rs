@@ -11,7 +11,9 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::{Reach, SeenBy};
 use crate::enterprise::entities::{Listing, Property, PropertyRecord};
-use crate::enterprise::value_objects::{BelongsTo, HistoryKind, PriceKind, RegistryNumber};
+use crate::enterprise::value_objects::{
+    BelongsTo, HistoryKind, PriceKind, RegistryNumber, Section,
+};
 
 pub(super) struct Row {
     action_id: Uuid,
@@ -84,7 +86,7 @@ impl InMemoryPropertyRepository {
         })
     }
 
-    fn history(&self, workspace_id: Uuid, id: Uuid) -> Vec<HistoryLine> {
+    pub fn history(&self, workspace_id: Uuid, id: Uuid) -> Vec<HistoryLine> {
         let of_property = |row: &Row| {
             let is_it = row.stored.property.record().id == id;
             is_it.then(|| row.history.iter().rev().cloned().collect::<Vec<_>>())
@@ -188,6 +190,7 @@ fn is_of(listing: Option<&Listing>, filter: &PropertyFilter) -> bool {
 impl PropertyRepository for InMemoryPropertyRepository {
     async fn register(
         &self,
+        actor: &Actor,
         property: &Property,
         action_id: Uuid,
         audit: OutboxEvent,
@@ -203,7 +206,12 @@ impl PropertyRepository for InMemoryPropertyRepository {
             .filter(of_workspace)
             .find(|row| row.action_id == action_id);
         if let Some(row) = repeated {
-            return Ok(row.stored.property.record().id);
+            let first = row.stored.property.record();
+            let is_theirs = |id: Uuid| id == first.registered_by_member_id;
+            return match actor.agency_member_id().is_none_or(is_theirs) {
+                true => Ok(first.id),
+                false => Err(UseCaseError::NotFound("property")),
+            };
         }
         let prices = property.data().informed_prices().into_iter();
         let mut events = vec![HistoryEvent::Registered];
@@ -289,6 +297,19 @@ impl PropertyRepository for InMemoryPropertyRepository {
         events.extend(prices.into_iter().map(HistoryEvent::PriceChanged));
         row.history.extend(lines(events, change.member_id));
         self.events.lock().unwrap().push(change.audit);
+        Ok(())
+    }
+
+    async fn change_captor(
+        &self,
+        _: &Actor,
+        _: Uuid,
+        change: PropertyChange,
+    ) -> Result<(), UseCaseError> {
+        let event = HistoryEvent::Updated(vec![Section::Captor]);
+        let PropertyChange { before, after, .. } = change;
+        self.change(&before, after, event, change.member_id, |_| {})?;
+        self.publish(change.audit);
         Ok(())
     }
 

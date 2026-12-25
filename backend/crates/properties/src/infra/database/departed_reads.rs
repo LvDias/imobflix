@@ -42,6 +42,7 @@ const DECIDED: [(&str, &[Decision]); 18] = [
             ("export_owned", 3, REACHES),
             ("linked_to", 4, REACHES),
             ("lock_linked", 1, REACHES),
+            ("captors_naming", 1, HIDES),
             ("advance", 1, REACHES),
             ("move_owner", 2, REACHES),
             ("erase_owner", 4, REACHES),
@@ -66,12 +67,23 @@ const DECIDED: [(&str, &[Decision]); 18] = [
         "ownership/departure.rs",
         &[
             ("list_captured", 14, REFUSES),
-            ("captor_leaves", 3, "is what makes it leave"),
+            ("captor_leaves", 4, "is what makes it leave"),
             (
                 "list_departed",
                 2,
                 "says only its code, on the page of the departure",
             ),
+            (
+                "lock_waiting",
+                2,
+                "locks the one a deal sells and the ones that wait",
+            ),
+            (
+                "would_waiting_leave",
+                1,
+                "says whether one that waits would leave, and not which",
+            ),
+            ("waiting_leave", 2, "is what makes one that waits leave"),
             ("is_in_the_only_copy", 1, REACHES),
         ],
     ),
@@ -172,6 +184,7 @@ const DECIDED: [(&str, &[Decision]); 18] = [
             ("filtered", 1, HIDES),
             ("register", 2, NEW),
             ("save", 1, REFUSES),
+            ("change_captor", 1, HELD),
             ("list_removed", 1, HIDES),
             ("list_repeated", 1, HIDES),
             ("list_captors", 1, HIDES),
@@ -248,7 +261,17 @@ const DECIDED: [(&str, &[Decision]); 18] = [
         "property_row.rs",
         &[("columns", 1, "of a property that the query already chose")],
     ),
-    ("write_door.rs", &[("lock_property", 1, REFUSES)]),
+    (
+        "write_door.rs",
+        &[
+            ("lock_property", 1, REFUSES),
+            (
+                "refuse_own_properties",
+                1,
+                "of who is still in the agency, and theirs did not leave",
+            ),
+        ],
+    ),
 ];
 
 const TABLES: [&str; 11] = [

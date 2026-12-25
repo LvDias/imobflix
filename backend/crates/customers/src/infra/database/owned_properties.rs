@@ -9,6 +9,7 @@ use crate::application::repositories::traits::{
     ExportedProperty, ExportedRental, ExportedRentalTransfer, OwnedProperty, PersonRental,
     PropertiesPreview,
 };
+use crate::enterprise::entities::AgencyMember;
 
 /// What a departure decided of the properties of the broker, once their people are held or go.
 pub struct PropertiesLeaving<'a> {
@@ -57,6 +58,34 @@ pub trait OwnedProperties: Send + Sync {
         actor: &Actor,
         leaving: PropertiesLeaving<'_>,
     ) -> Result<(), UseCaseError>;
+
+    /// At the end of a hold, once: the property the deal sells and all that wait in these departures.
+    async fn lock_waiting(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_ids: &[Uuid],
+        sold: Option<Uuid>,
+    ) -> Result<(), UseCaseError>;
+
+    /// Whether one that waits in this departure would leave, once only `held` are held.
+    async fn would_waiting_leave(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        departure_id: Uuid,
+        held: &[Uuid],
+    ) -> Result<bool, UseCaseError>;
+
+    /// They leave, after `lock_waiting`. Answers whether any did.
+    async fn waiting_leave(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        departure_id: Uuid,
+        held: &[Uuid],
+        now: OffsetDateTime,
+    ) -> Result<bool, UseCaseError>;
 
     /// The ones of the broker in a departure, by code.
     async fn list_departed(
@@ -121,6 +150,14 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
     ) -> Result<bool, UseCaseError>;
 
+    /// The captors of the brokers' own properties, also of removed ones, that name any of these people.
+    async fn captors(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, UseCaseError>;
+
     async fn list(
         &self,
         conn: &mut PgConnection,
@@ -166,4 +203,33 @@ pub trait OwnedProperties: Send + Sync {
         contact_id: Uuid,
         now: OffsetDateTime,
     ) -> Result<ErasedProperties, UseCaseError>;
+}
+
+/// For who may not see the property.
+const NAMED_THERE: &str =
+    "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador.";
+const NAMED_IN_ONE_OF_A_BROKER: &str = "Este cliente está em um imóvel de corretor, que pode estar em Removidos. Um imóvel de corretor só aceita clientes que ele trouxe. Mude antes o lado do imóvel ou tire o cliente dele.";
+const NAMED_IN_YOURS: &str = "Este cliente está em um imóvel seu, que pode estar em Removidos. Um imóvel seu só aceita clientes que você trouxe. Mude antes o lado do imóvel ou tire o cliente dele.";
+
+/// A broker's own property only names customers that the broker brought. The caller holds these people,
+/// and `brought_by` is who will have brought them. `who` is told of the property when they see it.
+pub async fn refuse_named_by_another_captor(
+    properties: &dyn OwnedProperties,
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+    brought_by: Option<Uuid>,
+    who: Option<AgencyMember>,
+) -> Result<(), UseCaseError> {
+    let mut captors = properties.captors(conn, workspace_id, contact_ids).await?;
+    captors.retain(|captor| Some(*captor) != brought_by);
+    if captors.is_empty() {
+        return Ok(());
+    }
+    let message = match who {
+        Some(who) if who.is_manager => NAMED_IN_ONE_OF_A_BROKER,
+        Some(who) if captors.iter().all(|captor| *captor == who.id) => NAMED_IN_YOURS,
+        _ => NAMED_THERE,
+    };
+    Err(UseCaseError::Refused(message.into()))
 }

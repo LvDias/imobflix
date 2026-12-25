@@ -86,6 +86,13 @@ describe("rentals to follow, on Início", () => {
     expect(screen.queryByRole("heading", { name: /Locações para acompanhar/ })).not.toBeInTheDocument();
   });
 
+  it("asks the captor in an agency too, where nobody registers a property yet", async () => {
+    notices = [notice("a", {}), renewal];
+    renderSignedIn(<RentalNoticesBlock />, both, true, false, "agency", false);
+    expect(await screen.findByText("Prazo terminou em 15/12/2026. Diga o que aconteceu.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Entendi/ })).toBeInTheDocument();
+  });
+
   it("asks nothing from who cannot change", async () => {
     notices = [notice("a", {}), renewal];
     renderSignedIn(<RentalNoticesBlock />, ["property:read", "property:write"]);

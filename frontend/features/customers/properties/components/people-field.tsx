@@ -22,7 +22,7 @@ import { requiredOwnership, toOwnership } from "@/features/customers/shared/sche
 import { registerOwner } from "../api/use-property";
 import type { Customer } from "../schemas/property";
 import { maxPeople, noDraft, type PersonDraft } from "../schemas/rental";
-import { CaptorsOnly, OriginField, type NewPersonOrigin } from "./new-person-origin";
+import { CaptorsOnly, NotYoursToRemove, OriginField, type NewPersonOrigin } from "./new-person-origin";
 
 type Texts = { legend: string; help: string; add: string; full: string };
 
@@ -78,24 +78,27 @@ export function PeopleField({
       <p className="text-sm text-muted-foreground">{help}</p>
       {people.length > 0 && (
         <ul className="divide-y rounded-md border">
-          {people.map(({ id, name }) => (
+          {people.map(({ id, name, isUnseen }) => (
             <li key={id} className="flex min-h-11 items-center justify-between gap-3 px-3 py-1 text-sm">
               <span className="min-w-0 font-semibold wrap-anywhere">{name}</span>
-              <Button
-                variant="outline"
-                type="button"
-                className="h-11 md:h-9"
-                onClick={() => {
-                  onChange((now) => now.filter((person) => person.id !== id));
-                  focusBox();
-                }}
-              >
-                Tirar<span className="sr-only">: {name}</span>
-              </Button>
+              {!isUnseen && (
+                <Button
+                  variant="outline"
+                  type="button"
+                  className="h-11 md:h-9"
+                  onClick={() => {
+                    onChange((now) => now.filter((person) => person.id !== id));
+                    focusBox();
+                  }}
+                >
+                  Tirar<span className="sr-only">: {name}</span>
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {people.some(({ isUnseen }) => isUnseen) && <NotYoursToRemove />}
       {error && <FieldProblem>{error}</FieldProblem>}
       {showsSearch && (
         <ContactSearch

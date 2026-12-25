@@ -192,7 +192,7 @@ impl Authorization {
         }
     }
 
-    fn at_version(&self, version: i64) -> Result<AuthorizationRecord, UseCaseError> {
+    pub fn at_version(&self, version: i64) -> Result<AuthorizationRecord, UseCaseError> {
         if self.0.version != version {
             return Err(UseCaseError::Conflict("property authorization".into()));
         }

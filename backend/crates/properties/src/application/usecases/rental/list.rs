@@ -39,7 +39,6 @@ impl ListRentalsUseCase {
         let is_open =
             property.record().anonymized_at.is_none() && property.data().purpose.has_rent();
         let can_register = is_open
-            && Scope::from(actor).has_open_writes()
             && Scope::from(actor).can_edit(property.record())
             && repository.is_free(workspace_id, id).await?;
         Ok(ListRentalsResponse {

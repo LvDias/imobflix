@@ -35,7 +35,8 @@ export function RentalNoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const { data: user } = useCurrentUser();
-  const canChange = Boolean(user?.can_register_properties && user.workspace?.permissions.includes("customer:document"));
+  // The API only tells of a rental to who sees all of its property, so the permissions say the rest.
+  const canChange = ["property:write", "customer:document"].every((one) => user?.workspace?.permissions.includes(one));
   const query = useRentalNotices();
   // Here, because the row leaves, and with the last one so does the whole block.
   const afterRedraw = useAfterRedraw();

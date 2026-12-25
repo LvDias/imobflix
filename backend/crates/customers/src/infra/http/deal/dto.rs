@@ -480,6 +480,9 @@ pub struct DealHoldDto {
     /// Marking it lost, releasing it or the end of the term takes the deal out of the agency, also when the customer
     /// stays for another held deal: warn, and send confirms_deal_leaves. Closing never does.
     deal_leaves: bool,
+    /// Closing it, marking it lost or releasing it also takes a property of the broker out of the agency: warn, and
+    /// send confirms_property_leaves. Which one is not said.
+    property_leaves: bool,
 }
 
 impl From<DealView> for DealDto {
@@ -548,6 +551,7 @@ impl From<DealView> for DealDto {
                 leaving_contact_ids: hold.leaving_contact_ids,
                 leaves_outside_deal: hold.leaves_outside_deal,
                 deal_leaves: hold.deal_leaves,
+                property_leaves: hold.property_leaves,
             }),
         }
     }

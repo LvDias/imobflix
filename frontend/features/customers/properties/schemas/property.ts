@@ -4,7 +4,8 @@ import type { LeadSource } from "@/features/customers/shared/components/lead-sou
 import { missingOwnership, ownership } from "@/features/customers/shared/schemas/ownership";
 import { text } from "@/features/customers/shared/schemas/text";
 
-export type Customer = { id: string; name: string };
+// `isUnseen`: the id is only a reference, and the API does not let this person take them out.
+export type Customer = { id: string; name: string; isUnseen?: boolean };
 
 export const newOwnerSchema = (ownerIds: string[]) =>
   z

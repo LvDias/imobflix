@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{Actor, Channel, UseCaseError};
 use sqlx::PgPool;
@@ -5,17 +7,19 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure_hold::{self, Held, HoldEnd};
+use super::owned_properties::OwnedProperties;
 use super::{hold_facts, membership};
 use crate::application::repositories::traits::{HeldDeal, HoldRelease, HoldRepository};
 use crate::application::scope::Scope;
 
 pub struct PostgresHoldRepository {
     pool: PgPool,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresHoldRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self { pool, properties }
     }
 }
 
@@ -56,8 +60,9 @@ impl HoldRepository for PostgresHoldRepository {
         .bind(deal_id)
         .execute(&mut *tx)
         .await?;
+        let by = (&actor, self.properties.as_ref());
         let end = HoldEnd::Expired;
-        departure_hold::end(&mut tx, &actor, deal_id, Some(departure_id), end, now).await?;
+        departure_hold::end(&mut tx, by, deal_id, Some(departure_id), end, now).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -84,10 +89,7 @@ impl HoldRepository for PostgresHoldRepository {
         if version != release.version {
             return Err(UseCaseError::Conflict("deal".into()));
         }
-        if departure_hold::of_deal(&mut tx, workspace_id, deal_id)
-            .await?
-            .is_none()
-        {
+        if !departure_hold::is_held(&mut tx, (workspace_id, deal_id)).await? {
             return Err(UseCaseError::Refused(
                 "Este negócio não está retido.".into(),
             ));
@@ -95,7 +97,8 @@ impl HoldRepository for PostgresHoldRepository {
         let by = scope.agency_member_id();
         hold_facts::end_all(&mut tx, workspace_id, &[deal_id], by, now).await?;
         let how = HoldEnd::Released;
-        let takes = departure_hold::end(&mut tx, actor, deal_id, None, how, now).await?;
+        let by = (actor, self.properties.as_ref());
+        let takes = departure_hold::end(&mut tx, by, deal_id, None, how, now).await?;
         departure_hold::refuse_unconfirmed(takes, release.confirmed)?;
         tx.commit().await?;
         Ok(())

@@ -1,8 +1,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use customers::{Limits, NamedContact, OPENINGS_PER_PERSON, REVEALS_PER_PERSON};
-use properties::{OwnerContact, OwnerDirectory, OwnerLock, RevealLimit};
+use customers::{HeldContact, Limits, NamedContact, OPENINGS_PER_PERSON, REVEALS_PER_PERSON};
+use properties::{
+    Entering, HeldCustomer, OwnerContact, OwnerDirectory, OwnerLock, RevealLimit, UnseenPerson,
+};
 use shared_kernel::{Actor, Encryption, UseCaseError};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -60,6 +62,36 @@ impl OwnerDirectory for CustomersAsOwners {
         });
         Ok(of_property.collect())
     }
+
+    async fn list_unseen(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<UnseenPerson>, UseCaseError> {
+        let shown = customers::contact_names_in_record(&self.pool, actor, ids).await?;
+        let unseen = ids.iter().filter_map(|id| {
+            let contact = shown.iter().find(|contact| contact.id == *id);
+            if contact.is_some_and(|contact| contact.is_seen) {
+                return None;
+            }
+            Some(UnseenPerson {
+                id: *id,
+                reference: self.reference(actor, property_id, *id)?,
+                is_shown: contact.is_some(),
+            })
+        });
+        Ok(unseen.collect())
+    }
+}
+
+fn held(contacts: Vec<HeldContact>) -> Vec<HeldCustomer> {
+    let held = contacts.into_iter().map(|contact| HeldCustomer {
+        id: contact.id,
+        brought_by: contact.owner_member_id,
+        is_asked_to_be_erased: contact.is_asked_to_be_erased,
+    });
+    held.collect()
 }
 
 #[async_trait]
@@ -68,18 +100,22 @@ impl OwnerLock for CustomersAsOwners {
         &self,
         conn: &mut PgConnection,
         actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<(), UseCaseError> {
-        customers::hold_contacts(conn, actor, ids).await
+        entering: &Entering,
+    ) -> Result<Vec<HeldCustomer>, UseCaseError> {
+        let (seen, referred) = (&entering.seen, &entering.referred);
+        let contacts = customers::hold_contacts(conn, actor, seen, referred).await?;
+        Ok(held(contacts))
     }
 
     async fn hold_for_rental(
         &self,
         conn: &mut PgConnection,
         actor: &Actor,
-        ids: &[Uuid],
-    ) -> Result<(), UseCaseError> {
-        customers::hold_for_rental(conn, actor, ids).await
+        entering: &Entering,
+    ) -> Result<Vec<HeldCustomer>, UseCaseError> {
+        let (seen, referred) = (&entering.seen, &entering.referred);
+        let contacts = customers::hold_for_rental(conn, actor, seen, referred).await?;
+        Ok(held(contacts))
     }
 }
 

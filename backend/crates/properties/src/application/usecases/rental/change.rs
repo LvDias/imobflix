@@ -6,12 +6,15 @@ use uuid::Uuid;
 
 use super::{RentalDesk, RentalView, distinct, property_move};
 use crate::application::audit::rental_event;
+use crate::application::people::{Entering, PropertyPeople};
 use crate::application::repositories::traits::{AdjustmentChange, RentalEvent, RentalUpdate};
+use crate::application::scope::Writer;
 use crate::application::usecases::property::{WRITE, require_documents};
 use crate::enterprise::entities::{Property, Rental};
 use crate::enterprise::value_objects::{RentalEventKind, RentalField, RentalRole, Status};
 
-pub(super) struct Found {
+pub(super) struct Found<'a> {
+    pub writer: Writer<'a>,
     pub property: Property,
     pub rental: Rental,
     pub today: Date,
@@ -28,6 +31,8 @@ pub(super) struct Change {
     /// Whether everybody in it has to be a customer still, and every landlord an owner, and not only who
     /// enters now.
     pub holds_everybody: bool,
+    /// Who the actor does not see of who may enter.
+    pub people: PropertyPeople,
 }
 
 impl Change {
@@ -39,6 +44,7 @@ impl Change {
             adjustment: None,
             status: None,
             holds_everybody: false,
+            people: PropertyPeople::default(),
         }
     }
 }
@@ -85,22 +91,24 @@ fn audited(before: &Rental, change: &Change) -> AuditChanges {
 }
 
 impl RentalDesk {
-    pub(super) async fn found(
+    pub(super) async fn found<'a>(
         &self,
-        actor: &Actor,
+        actor: &'a Actor,
         property_id: Uuid,
         id: Uuid,
-    ) -> Result<Found, UseCaseError> {
+    ) -> Result<Found<'a>, UseCaseError> {
         require_documents(actor)?;
         actor.require(WRITE)?;
 
-        let property = self.property_desk.find(actor, property_id).await?.property;
+        let property = self.property_desk.find_to_write(actor, property_id);
+        let property = property.await?.property;
         let rental = self
             .rental_repository
             .find(actor.workspace_id(), property_id, id)
             .await?
             .ok_or(UseCaseError::NotFound("property rental"))?;
         Ok(Found {
+            writer: Writer::of(actor, property.record()),
             property,
             rental,
             today: clock::business_date(clock::now()),
@@ -110,7 +118,7 @@ impl RentalDesk {
     pub(super) async fn save(
         &self,
         actor: &Actor,
-        found: Found,
+        found: Found<'_>,
         change: Change,
     ) -> Result<RentalView, UseCaseError> {
         let (before, after) = (&found.rental, &change.after);
@@ -122,8 +130,16 @@ impl RentalDesk {
             true => everybody(after),
             false => without(everybody(after), &everybody(before)),
         };
+        // In an agency nobody who comes back with the ending has to be seen by who undoes it.
+        let entering = match change.holds_everybody && actor.agency_member_id().is_some() {
+            true => Entering {
+                seen: Vec::new(),
+                referred: added,
+            },
+            false => change.people.entering(added),
+        };
         if !change.holds_everybody {
-            self.check_customers(actor, &after.record().terms, &added)
+            self.check_customers(actor, &after.record().terms, &entering.seen)
                 .await?;
         }
         let landlords = of_role(before, RentalRole::Landlord);
@@ -140,9 +156,9 @@ impl RentalDesk {
         };
         let changes = audited(before, &change);
         let update = RentalUpdate {
-            actor,
+            writer: &found.writer,
             rental: after,
-            added_parties: &added,
+            entering: &entering,
             added_landlords: &added_landlords,
             property: property_move(actor, found.property, property)?,
             event: change.kind.map(|kind| RentalEvent {

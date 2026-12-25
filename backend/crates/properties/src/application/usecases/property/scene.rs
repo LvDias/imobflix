@@ -162,7 +162,7 @@ impl Scene {
             .await
     }
 
-    async fn register_as(
+    pub async fn register_as(
         &self,
         actor: &Actor,
         action_id: Uuid,

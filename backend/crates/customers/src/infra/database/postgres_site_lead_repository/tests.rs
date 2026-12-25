@@ -10,6 +10,7 @@ use crate::enterprise::value_objects::{LeadSource, LegalBasis};
 use crate::infra::database::{PostgresDealQuery, PostgresLeadFormRepository};
 use crate::test_support::{
     activities_of_deal, actor, encryption, insert_contact, insert_deal, lead_form_data,
+    no_properties,
 };
 
 const KNOWN: &str = "62900000001";
@@ -112,7 +113,7 @@ async fn a_visitor_enters_at_the_top_of_novo_and_comes_back_to_the_same_deal(poo
     site.repository.receive(&first).await.unwrap();
     assert_eq!(site.counts().await, [2, 2, 1, 1]);
 
-    let query = PostgresDealQuery::new(pool.clone());
+    let query = PostgresDealQuery::new(pool.clone(), no_properties());
     let filter = DealFilter::default();
     let page = PageRequest::default();
     let (cards, _) = query

@@ -59,7 +59,9 @@ impl Scene {
     async fn register(&self, data: PropertyData) -> Property {
         let property = self.new_property(data);
         let event = self.event(&property);
-        let id = self.repository.register(&property, Uuid::now_v7(), event);
+        let id = self
+            .repository
+            .register(&self.ana, &property, Uuid::now_v7(), event);
         self.find(id.await.unwrap()).await.unwrap().property
     }
 
@@ -280,7 +282,9 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
             ..scene.new_property(data).record().clone()
         });
         let event = scene.event(&property);
-        let id = scene.repository.register(&property, Uuid::now_v7(), event);
+        let id = scene
+            .repository
+            .register(&scene.ana, &property, Uuid::now_v7(), event);
         let id = id.await.unwrap();
         if is_emptied {
             let emptied = "UPDATE properties.properties SET anonymized_at = now(), \
@@ -406,7 +410,9 @@ async fn whose_it_is_and_the_captor_are_kept_through_a_change(pool: PgPool) {
             ..scene.new_property(flat()).record().clone()
         });
         let event = scene.event(&property);
-        let id = scene.repository.register(&property, Uuid::now_v7(), event);
+        let id = scene
+            .repository
+            .register(&scene.ana, &property, Uuid::now_v7(), event);
         let found = scene.find(id.await.unwrap()).await.unwrap().property;
         assert_eq!(found.record().listing, listing);
         scene.touch(HistoryKind::Removed, &found).await;
@@ -460,7 +466,9 @@ async fn a_repeated_action_at_the_same_time_saves_once(pool: PgPool) {
     let register = async || {
         let property = scene.new_property(flat());
         let event = scene.event(&property);
-        let saved = scene.repository.register(&property, action_id, event);
+        let saved = scene
+            .repository
+            .register(&scene.ana, &property, action_id, event);
         saved.await.unwrap()
     };
     let (first, second) = tokio::join!(register(), register());

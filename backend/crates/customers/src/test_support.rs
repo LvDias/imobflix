@@ -266,6 +266,37 @@ impl OwnedProperties for NoProperties {
         Ok(())
     }
 
+    async fn lock_waiting(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+        _: Option<Uuid>,
+    ) -> Result<(), UseCaseError> {
+        Ok(())
+    }
+
+    async fn would_waiting_leave(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
+    async fn waiting_leave(
+        &self,
+        _: &mut PgConnection,
+        _: &Actor,
+        _: Uuid,
+        _: &[Uuid],
+        _: OffsetDateTime,
+    ) -> Result<bool, UseCaseError> {
+        Ok(false)
+    }
+
     async fn list_departed(
         &self,
         _: &mut PgConnection,
@@ -326,6 +357,15 @@ impl OwnedProperties for NoProperties {
 
     async fn is_named(&self, _: &mut PgConnection, _: Uuid, _: Uuid) -> Result<bool, UseCaseError> {
         Ok(false)
+    }
+
+    async fn captors(
+        &self,
+        _: &mut PgConnection,
+        _: Uuid,
+        _: &[Uuid],
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        Ok(Vec::new())
     }
 
     async fn list(

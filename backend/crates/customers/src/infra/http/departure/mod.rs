@@ -62,7 +62,10 @@ pub fn router(context: &CustomersContext) -> Router {
         .route("/deals/{id}/release", post(release_deal))
         .with_state(DepartureState {
             release: Arc::new(ReleaseHoldUseCase {
-                holds: Arc::new(PostgresHoldRepository::new(context.pool.clone())),
+                holds: Arc::new(PostgresHoldRepository::new(
+                    context.pool.clone(),
+                    context.properties.clone(),
+                )),
             }),
             preview: Arc::new(PreviewDepartureUseCase::new(
                 departures.clone(),

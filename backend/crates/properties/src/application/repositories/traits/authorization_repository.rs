@@ -3,6 +3,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::application::people::Entering;
 use crate::application::scope::{SeenBy, Writer};
 use crate::enterprise::entities::Authorization;
 use crate::enterprise::value_objects::{AuthorizationEventKind, AuthorizationField, PriceKind};
@@ -33,8 +34,8 @@ pub struct AuthorizationNotice {
 pub struct AuthorizationUpdate<'a> {
     pub writer: &'a Writer<'a>,
     pub authorization: &'a Authorization,
-    /// The ones that have to own the property now.
-    pub added_signers: &'a [Uuid],
+    /// The signers that have to own the property now.
+    pub entering: &'a Entering,
     /// Whether its purpose has to be one of the property.
     pub is_new_purpose: bool,
     pub event: AuthorizationEvent,

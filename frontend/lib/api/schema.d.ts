@@ -8559,7 +8559,7 @@ export interface components {
         };
         /** @enum {string} */
         PropertyAuthorizationStandingDto: "scheduled" | "in_force" | "expiring" | "expired" | "ended" | "replaced";
-        /** @description signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage */
+        /** @description signer_ids: from 1 to 10 owners of the property. One of ends_on and has_no_end has to be chosen. exclusive_until only when is_exclusive. At most one of fee_cents and fee_percentage. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. */
         PropertyAuthorizationTerms: {
             /** Format: date */
             ends_on?: string | null;
@@ -8714,7 +8714,7 @@ export interface components {
             data: components["schemas"]["PropertySummaryDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the routes that write are closed to the agencies, can_edit and can_change_captor are false */
+        /** @description Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the route that changes the captor is closed to the agencies, can_change_captor is false */
         PropertyListingDto: {
             belongs_to: components["schemas"]["PropertyBelongsToDto"];
             can_change_captor: boolean;
@@ -9379,7 +9379,7 @@ export interface components {
          * @enum {string}
          */
         PropertyRentalStateDto: "starts_later" | "in_force" | "end_passed" | "ended";
-        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee */
+        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord */
         PropertyRentalTerms: {
             adjustment_index?: string | null;
             /** Format: int64 */
@@ -10225,7 +10225,7 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
         };
-        /** @description Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property */
+        /** @description Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. Nobody of those is taken out without being seen: 422 */
         SetPropertyOwnersBody: {
             contact_ids: string[];
             /** Format: int64 */
@@ -28717,7 +28717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28726,7 +28726,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28735,7 +28735,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: the property was removed, lost the data of its owner, or already has 100. server_full, with the message to show: the disk is almost full */
+            /** @description refused: the property was removed, lost the data of its owner, or already has 100, or, in an agency, who was sent by a reference cannot enter now. server_full, with the message to show: the disk is almost full */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -28744,7 +28744,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved */
+            /** @description Field signer_ids (also when the property has no owner), given_to, purpose, exclusive_until, starts_on, ends_on, fee, file or file_name. Nothing was saved. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28856,7 +28856,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -28865,7 +28865,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -28883,7 +28883,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The fields of the registration. Who already gave it may stay after leaving the property */
+            /** @description The fields of the registration. Who already gave it may stay after leaving the property, and who the person does not see cannot be taken out */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -29655,7 +29655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description No permission or no workspace yet */
+            /** @description No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29682,7 +29682,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed */
+            /** @description Field contact_ids: more than 10, repeated, or a customer that is not in this workspace or was removed. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30434,7 +30434,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30443,7 +30443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30452,7 +30452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read */
+            /** @description refused, with the message to show: it already has a rental in force, was removed, is only for sale, lost the data of its owner, or there is an open request to erase the data of one of the people, and only an owner or an admin who did not bring the customer registers it. conflict: the property changed after the page was read. In an agency also refused when who was sent by a reference cannot enter now, and conflict when the captor or what the person may do changed meanwhile */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -30461,7 +30461,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more */
+            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30555,7 +30555,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30564,7 +30564,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30582,7 +30582,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property */
+            /** @description The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property, and who the person does not see cannot be taken out */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -30632,7 +30632,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30695,7 +30695,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30704,7 +30704,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30766,7 +30766,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30775,7 +30775,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30900,7 +30900,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30909,7 +30909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -30972,7 +30972,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -30981,7 +30981,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31042,7 +31042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -31051,7 +31051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32130,7 +32130,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32139,7 +32139,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -32198,7 +32198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Without property:write or customer:document, or not the web channel */
+            /** @description Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -32207,7 +32207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Not found in this workspace, properties are turned off, or the account is an agency */
+            /** @description Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it */
             404: {
                 headers: {
                     [name: string]: unknown;

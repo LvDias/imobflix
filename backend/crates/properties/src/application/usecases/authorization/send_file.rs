@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use super::{AuthorizationDesk, AuthorizationView, SentFile, read_file};
 use crate::application::audit::authorization_event;
+use crate::application::people::Entering;
 use crate::application::repositories::traits::{AuthorizationEvent, AuthorizationUpdate};
 use crate::application::usecases::document::erase_file;
 use crate::application::usecases::property::{WRITE, require_documents};
@@ -58,7 +59,7 @@ impl SendAuthorizationFileUseCase {
         let update = AuthorizationUpdate {
             writer: &writer,
             authorization: &after,
-            added_signers: &[],
+            entering: &Entering::default(),
             is_new_purpose: false,
             event: AuthorizationEvent {
                 kind,

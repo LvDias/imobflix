@@ -39,10 +39,18 @@ async fn a_request_passed_on_waits_for_the_rental_and_5_years_more(pool: PgPool)
     waits_for_the_rental(&asked, async || asked.broker_requests(0).await).await;
 }
 
+/// In a rental they are in a property, so the 5 years do not end it by themselves.
 #[sqlx::test(migrations = false)]
-async fn the_term_waits_for_the_rental_and_5_years_more(pool: PgPool) {
+async fn the_term_keeps_who_is_in_a_rental_also_after_the_5_years(pool: PgPool) {
     let (asked, _) = rented(pool).await;
-    waits_for_the_rental(&asked, async || asked.originals(40).await).await;
+    for years_ago in [None, Some(4), Some(5)] {
+        rental_ended(&asked.pool, years_ago).await;
+        asked.originals(40).await;
+        assert_eq!(asked.copies().await, KEPT, "{years_ago:?}");
+    }
+    asked.run("DELETE FROM properties.rental_parties").await;
+    asked.originals(40).await;
+    assert_eq!(asked.copies().await, ERASED);
 }
 
 /// The rental let the person be erased until a write that holds the same row ends.

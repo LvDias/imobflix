@@ -1,3 +1,5 @@
+use shared_kernel::Storage;
+
 use super::uploads::{JPG, upload};
 use super::*;
 
@@ -25,7 +27,7 @@ pub(super) fn switched(
     configured(pool, config)
 }
 
-fn configured(pool: &PgPool, config: AuthConfig) -> Router {
+pub(super) fn configured(pool: &PgPool, config: AuthConfig) -> Router {
     configured_with(pool, config, Arc::new(InMemoryStorage::default()))
 }
 
@@ -353,11 +355,12 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 107);
+        assert_eq!(answered, 108);
     }
 }
 
-/// Without any property, an agency reads its lists. The writes have an id, so the tests of the module open them.
+/// Without any property, an agency reads its lists and registers. The other writes have an id, so the tests of the
+/// module open them.
 /// The developments and the months stay closed with the key on.
 #[sqlx::test(migrations = false)]
 async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool: PgPool) {
@@ -373,7 +376,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
         let (_, me) = get_as(&router, &session, "/api/me").await;
         for (flag, expected) in [
             ("properties_enabled", agency_properties_enabled),
-            ("can_register_properties", false),
+            ("can_register_properties", agency_properties_enabled),
             ("developments_enabled", false),
             ("rental_months_enabled", false),
         ] {
@@ -412,13 +415,14 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
                 "get /api/properties/places",
                 "get /api/properties/removed",
                 "get /api/properties/rental-notices",
+                "post /api/properties",
                 "post /api/properties/matches",
                 "post /api/properties/matches/registry-number",
             ],
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 107);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 108);
     }
 }
 
@@ -725,4 +729,318 @@ async fn the_migration_changes_no_row_that_existed(pool: PgPool) {
     let after = assistant_locks::stored(&pool).await;
     assert!(after.starts_with(&before));
     assert_ne!(after, before);
+}
+
+const MEMBERSHIP: &str =
+    "SELECT pg_advisory_xact_lock(hashtextextended('customers.members:' || $1::text, 0))";
+
+/// An agency with the key on: Bia and Caio are brokers.
+struct Agency {
+    pool: PgPool,
+    router: Router,
+    of_ana: String,
+    of_bia: String,
+    of_caio: String,
+    ana_id: Uuid,
+    bia_id: Uuid,
+    caio_id: Uuid,
+}
+
+impl Agency {
+    async fn new(pool: &PgPool) -> Self {
+        let config = AuthConfig {
+            agency_properties_enabled: true,
+            ..auth_config()
+        };
+        let router = configured(&app_role_pool(pool).await, config);
+        let (_, [ana, bia, caio]) = customer_ownership::agency(pool).await;
+        let ana_id = customer_ownership::member_of(pool, &ana).await;
+        let bia_id = customer_ownership::member_of(pool, &bia).await;
+        let caio_id = customer_ownership::member_of(pool, &caio).await;
+        let mut conn = pool.acquire().await.unwrap();
+        for member in [bia_id, caio_id] {
+            set_role(&mut conn, member, "broker").await;
+        }
+        drop(conn);
+        Self {
+            pool: pool.clone(),
+            of_ana: ana.sign_in(&router).await,
+            of_bia: bia.sign_in(&router).await,
+            of_caio: caio.sign_in(&router).await,
+            ana_id,
+            bia_id,
+            caio_id,
+            router,
+        }
+    }
+
+    async fn register(&self, session: &str, belongs_to: &str) -> (u16, Value) {
+        let body = of_side(belongs_to);
+        call(&self.router, session, "POST", "/api/properties", body).await
+    }
+
+    async fn role(&self, member: Uuid, role: &str) -> (u16, Value) {
+        let uri = format!("/api/members/{member}");
+        let body = json!({ "role": role });
+        call(&self.router, &self.of_ana, "PATCH", &uri, body).await
+    }
+
+    async fn give(&self, session: &str, id: &str, version: i64, to: Uuid) -> (u16, Value) {
+        let uri = format!("/api/properties/{id}/captor");
+        let body = json!({ "version": version, "member_id": to });
+        call(&self.router, session, "PUT", &uri, body).await
+    }
+
+    async fn count(&self, sql: &'static str) -> i64 {
+        let count = sqlx::query_scalar(sql);
+        count.fetch_one(&self.pool).await.unwrap()
+    }
+
+    async fn events(&self) -> i64 {
+        self.count("SELECT count(*) FROM kernel.outbox").await
+    }
+
+    /// Changes the role of `member` in a transaction that ends only when `sent` waits for it.
+    async fn while_the_role_changes(
+        &self,
+        member: Uuid,
+        role: &str,
+        sent: impl Future<Output = (u16, Value)>,
+    ) -> (u16, Value) {
+        let mut changing = self.pool.begin().await.unwrap();
+        let alone = sqlx::query(MEMBERSHIP).bind(member);
+        alone.execute(&mut *changing).await.unwrap();
+        set_role(&mut changing, member, role).await;
+        let (answer, ()) = tokio::join!(sent, async {
+            deal_properties::wait_for(&self.pool, "%pg_advisory_xact_lock_shared%", 1).await;
+            changing.commit().await.unwrap();
+        });
+        answer
+    }
+}
+
+fn of_side(belongs_to: &str) -> Value {
+    let mut property = body();
+    property["belongs_to"] = json!(belongs_to);
+    property
+}
+
+fn id_in(answer: &(u16, Value)) -> String {
+    assert!((200..300).contains(&answer.0), "{}", answer.1);
+    answer.1["data"]["id"].as_str().unwrap().to_owned()
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_registers_in_an_agency_captures_the_property(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    for (session, belongs_to) in [
+        (&agency.of_ana, "agency"),
+        (&agency.of_ana, "captor"),
+        (&agency.of_bia, "captor"),
+    ] {
+        let created = agency.register(session, belongs_to).await;
+        assert_eq!(created.0, 201, "{}", created.1);
+        let listing = &created.1["data"]["listing"];
+        assert_eq!(listing["belongs_to"], belongs_to);
+        assert_eq!(listing["is_captor"], true);
+    }
+    let property = of_side("agency");
+    let send = async |session: &str| {
+        let sent = call(
+            &agency.router,
+            session,
+            "POST",
+            "/api/properties",
+            property.clone(),
+        );
+        sent.await
+    };
+    let first = id_in(&send(&agency.of_bia).await);
+    assert_eq!(id_in(&send(&agency.of_bia).await), first);
+    let before = agency.events().await;
+    // The owner sees the property, and still is not told that the key is of somebody else.
+    for session in [&agency.of_ana, &agency.of_caio] {
+        let repeated = send(session).await;
+        assert_eq!(repeated.0, 404, "{}", repeated.1);
+    }
+    let without_side = call(
+        &agency.router,
+        &agency.of_bia,
+        "POST",
+        "/api/properties",
+        body(),
+    );
+    let without_side = without_side.await;
+    assert_eq!(without_side.0, 422, "{}", without_side.1);
+    assert_eq!(without_side.1["error"]["field"], "belongs_to");
+    let mut conn = pool.acquire().await.unwrap();
+    set_role(&mut conn, agency.caio_id, "assistant").await;
+    drop(conn);
+    let refused = agency.register(&agency.of_caio, "agency").await;
+    assert_eq!(refused.0, 403, "{}", refused.1);
+    assert_eq!(agency.events().await, before);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_of_the_agency_goes_to_another_captor(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    let id = id_in(&agency.register(&agency.of_bia, "agency").await);
+    let own = id_in(&agency.register(&agency.of_bia, "captor").await);
+    let read = async |session: &str| {
+        let uri = format!("/api/properties/{id}");
+        get_as(&agency.router, session, &uri).await
+    };
+    let mut conn = pool.acquire().await.unwrap();
+    let before = agency.events().await;
+    for (session, property, version, to, expected, what) in [
+        (&agency.of_bia, &id, 1, agency.caio_id, 403, "forbidden"),
+        (&agency.of_ana, &own, 1, agency.caio_id, 403, "forbidden"),
+        (&agency.of_ana, &id, 9, agency.caio_id, 409, "conflict"),
+        (&agency.of_ana, &id, 1, Uuid::now_v7(), 422, "member_id"),
+    ] {
+        let refused = agency.give(session, property, version, to).await;
+        let error = &refused.1["error"];
+        let found = error["field"].as_str().or(error["code"].as_str());
+        assert_eq!((refused.0, found), (expected, Some(what)), "{}", refused.1);
+    }
+    for role in ["assistant", "finance"] {
+        set_role(&mut conn, agency.caio_id, role).await;
+        let refused = agency.give(&agency.of_ana, &id, 1, agency.caio_id).await;
+        assert_eq!(refused.0, 422, "{role} {}", refused.1);
+    }
+    set_role(&mut conn, agency.caio_id, "broker").await;
+    let given = agency.give(&agency.of_ana, &id, 1, agency.caio_id);
+    let meanwhile = agency.while_the_role_changes(agency.caio_id, "assistant", given);
+    let meanwhile = meanwhile.await;
+    assert_eq!(meanwhile.0, 422, "{}", meanwhile.1);
+    assert_eq!(agency.events().await, before);
+
+    set_role(&mut conn, agency.caio_id, "broker").await;
+    for version in [1, 2] {
+        let given = agency.give(&agency.of_ana, &id, version, agency.caio_id);
+        let given = given.await;
+        assert_eq!(given.0, 200, "{}", given.1);
+        assert_eq!(given.1["data"]["version"], 2);
+    }
+    assert_eq!(agency.events().await, before + 1);
+    assert_eq!(read(&agency.of_bia).await.0, 404);
+    let (status, seen) = read(&agency.of_caio).await;
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(seen["data"]["listing"]["is_captor"], true);
+    let uri = format!("/api/properties/{id}/history");
+    let (_, history) = get_as(&agency.router, &agency.of_ana, &uri).await;
+    let last = &history["data"][0];
+    let changed = (&last["kind"], &last["sections"]);
+    assert_eq!(changed, (&json!("updated"), &json!(["captor"])));
+    let audited: String = sqlx::query_scalar(
+        "SELECT payload::text FROM kernel.outbox WHERE payload::text LIKE '%captor_member_id%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for member in [agency.bia_id, agency.caio_id] {
+        assert!(audited.contains(&member.to_string()), "{audited}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_still_captures_their_own_property_keeps_a_role_that_captures(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    let own = id_in(&agency.register(&agency.of_bia, "captor").await);
+    id_in(&agency.register(&agency.of_bia, "agency").await);
+    for role in ["assistant", "finance"] {
+        let refused = agency.role(agency.bia_id, role).await;
+        assert_eq!(refused.0, 409, "{}", refused.1);
+        assert_eq!(refused.1["error"]["code"], "refused");
+        let message = refused.1["error"]["message"].as_str().unwrap();
+        assert!(
+            message.starts_with(
+                "Esta pessoa ainda cuida de imóveis próprios nesta conta. Ela precisa"
+            ),
+            "{message}"
+        );
+        // Somebody else's do not count.
+        assert_eq!(agency.role(agency.caio_id, role).await.0, 200);
+    }
+    for role in ["admin", "broker"] {
+        assert_eq!(agency.role(agency.bia_id, role).await.0, 200);
+    }
+    let uri = format!("/api/properties/{own}?version=1");
+    let removed = call(&agency.router, &agency.of_bia, "DELETE", &uri, Value::Null).await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    // The one of the agency only stays without somebody who captures it.
+    assert_eq!(agency.role(agency.bia_id, "assistant").await.0, 200);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_registration_and_a_change_of_role_see_each_other(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    let registering = agency.register(&agency.of_caio, "captor");
+    let late = agency.while_the_role_changes(agency.caio_id, "assistant", registering);
+    let late = late.await;
+    assert_eq!(late.0, 409, "{}", late.1);
+    assert_eq!(late.1["error"]["code"], "refused");
+    let properties = "SELECT count(*) FROM properties.properties";
+    assert_eq!(agency.count(properties).await, 0);
+
+    let mut held = pool.begin().await.unwrap();
+    let stop = sqlx::query("LOCK TABLE kernel.outbox IN SHARE MODE");
+    stop.execute(&mut *held).await.unwrap();
+    let (created, changed, ()) = tokio::join!(
+        agency.register(&agency.of_bia, "captor"),
+        async {
+            deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
+            agency.role(agency.bia_id, "assistant").await
+        },
+        async {
+            deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
+            held.commit().await.unwrap();
+        }
+    );
+    assert_eq!(created.0, 201, "{}", created.1);
+    assert_eq!(changed.0, 409, "{}", changed.1);
+    let broker = "SELECT count(*) FROM auth.members WHERE role = 'broker'";
+    assert_eq!(agency.count(broker).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn of_two_admins_who_change_each_other_only_the_first_does(pool: PgPool) {
+    let agency = Agency::new(&pool).await;
+    let mut conn = pool.acquire().await.unwrap();
+    for member in [agency.bia_id, agency.caio_id] {
+        set_role(&mut conn, member, "admin").await;
+    }
+    drop(conn);
+    let before = agency.events().await;
+    let mut held = pool.begin().await.unwrap();
+    for member in [agency.bia_id, agency.caio_id] {
+        let alone = sqlx::query(MEMBERSHIP).bind(member);
+        alone.execute(&mut *held).await.unwrap();
+    }
+    let demote = |session: &str, member: Uuid| {
+        let uri = format!("/api/members/{member}");
+        let body = json!({ "role": "broker" });
+        deal_properties::spawn(&agency.router, session, "PATCH", uri, body)
+    };
+    let first = demote(&agency.of_bia, agency.caio_id);
+    customer_ownership::wait_for_locks(&pool, 1).await;
+    let second = demote(&agency.of_caio, agency.bia_id);
+    customer_ownership::wait_for_locks(&pool, 2).await;
+    held.commit().await.unwrap();
+    let first = first.await.unwrap();
+    assert_eq!(first.0, 200, "{}", first.1);
+    let second = second.await.unwrap();
+    assert_eq!(second.0, 409, "{}", second.1);
+    let roles: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, role FROM auth.members")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    for (member, role) in [
+        (agency.ana_id, "owner"),
+        (agency.bia_id, "admin"),
+        (agency.caio_id, "broker"),
+    ] {
+        assert!(roles.contains(&(member, role.into())), "{roles:?}");
+    }
+    assert_eq!(agency.events().await, before + 1);
 }

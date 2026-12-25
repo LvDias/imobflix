@@ -2,7 +2,7 @@ use super::*;
 use crate::application::audit::ownership_request_event;
 use crate::enterprise::entities::Contact;
 use crate::enterprise::value_objects::Origin;
-use crate::test_support::{actor, encryption, full_contact_data};
+use crate::test_support::{actor, encryption, full_contact_data, no_properties};
 
 #[sqlx::test(migrations = "./migrations")]
 async fn another_workspace_neither_opens_answers_nor_lists_a_request(pool: PgPool) {
@@ -18,7 +18,7 @@ async fn another_workspace_neither_opens_answers_nor_lists_a_request(pool: PgPoo
     contacts::insert(&mut conn, &encryption(), &contact, Some(origin))
         .await
         .unwrap();
-    let repository = PostgresOwnershipRequestRepository::new(pool.clone());
+    let repository = PostgresOwnershipRequestRepository::new(pool.clone(), no_properties());
     let manager = |workspace_id| actor(workspace_id, &[]).in_agency(Uuid::now_v7());
     let [own, foreign] = [manager(workspace_id), manager(elsewhere)];
     let team = [AgencyMember {

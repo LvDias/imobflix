@@ -24,6 +24,9 @@ pub trait ManagerGuard: Send + Sync {
         author: Uuid,
     ) -> Result<(), UseCaseError>;
 
+    /// Runs with the membership of `after` held, which is what the person will be, before any row.
+    async fn check_role(&self, conn: &mut PgConnection, after: &Actor) -> Result<(), UseCaseError>;
+
     /// Runs in the transaction that takes the role away, with every manager held.
     async fn check(
         &self,
@@ -214,6 +217,13 @@ impl MemberRepository for PostgresMemberRepository {
                 .await?;
             let held = guard.hold_member(&mut tx, before.workspace_id(), before.id(), author);
             held.await?;
+            // Another manager may have changed who asks, while this one waited.
+            let now = current_actor(&mut tx, before.workspace_id(), author).await?;
+            if !now.is_some_and(|now| actor.still_holds(&now)) {
+                return Ok(false);
+            }
+            let next = after.actor(Channel::Web);
+            guard.check_role(&mut tx, &next).await?;
         }
         if !is_manager(after) {
             self.check_leaving(&mut tx, before).await?;

@@ -11,7 +11,9 @@ use crate::enterprise::entities::{
 };
 use crate::enterprise::value_objects::{LeadIntent, PartyRole};
 use crate::infra::database::PostgresStageRepository;
-use crate::test_support::{actor, buyer, deal_with, encryption, insert_contact, insert_deal};
+use crate::test_support::{
+    actor, buyer, deal_with, encryption, insert_contact, insert_deal, no_properties,
+};
 
 struct Scene {
     pool: PgPool,
@@ -30,6 +32,7 @@ async fn scene(pool: PgPool) -> Scene {
             pool.clone(),
             encryption(),
             Arc::new(InMemoryPropertyDirectory::default()),
+            no_properties(),
         ),
         stages: PostgresStageRepository::new(pool.clone())
             .list(workspace_id)

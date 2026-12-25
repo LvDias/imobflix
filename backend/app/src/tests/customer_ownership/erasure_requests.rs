@@ -997,10 +997,11 @@ async fn only_who_manages_and_did_not_bring_the_customer_rents_to_who_asked_to_b
     let holds = async |person: &Person, contact: Uuid| {
         let actor = renting(&pool, workspace_id, person).await;
         let mut tx = app.begin().await.unwrap();
-        customers::hold_for_rental(&mut tx, &actor, &[contact]).await
+        customers::hold_for_rental(&mut tx, &actor, &[contact], &[]).await
     };
     for (person, contact) in [(&bia, of_the_broker), (&caio, of_the_admin)] {
-        assert!(holds(person, contact).await.is_ok(), "nobody asked");
+        let held = holds(person, contact).await.unwrap();
+        assert!(!held[0].is_asked_to_be_erased, "nobody asked");
     }
 
     let whole = [
@@ -1021,22 +1022,15 @@ async fn only_who_manages_and_did_not_bring_the_customer_rents_to_who_asked_to_b
         (&ana, of_the_broker, false),
         (&ana, of_the_admin, false),
     ] {
-        let held = holds(person, contact).await;
-        match is_refused {
-            true => assert!(
-                matches!(&held, Err(UseCaseError::Refused(message)) if message.starts_with("Há um pedido aberto")),
-                "{held:?}"
-            ),
-            false => assert!(held.is_ok(), "{held:?}"),
-        }
+        let held = holds(person, contact).await.unwrap();
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].is_asked_to_be_erased, is_refused, "{held:?}");
     }
     let uri = format!("/api/erasure-requests/{}/cancel", requests[0]);
     let (status, answer) = call(&router, &of_ana, "POST", &uri, Value::Null).await;
     assert_eq!(status, 204, "{answer}");
-    assert!(
-        holds(&bia, of_the_broker).await.is_ok(),
-        "not open any more"
-    );
+    let held = holds(&bia, of_the_broker).await.unwrap();
+    assert!(!held[0].is_asked_to_be_erased, "not open any more");
 }
 
 async fn renting(pool: &PgPool, workspace_id: Uuid, person: &Person) -> Actor {
@@ -1070,8 +1064,8 @@ async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(p
         let property = property_of(&pool, workspace_id, &[]).await;
         let mut rental = pool.begin().await.unwrap();
         if is_rental_first {
-            let held = customers::hold_for_rental(&mut rental, &actor, &[contact]).await;
-            assert!(held.is_ok(), "{held:?}");
+            let held = customers::hold_for_rental(&mut rental, &actor, &[contact], &[]).await;
+            assert!(!held.unwrap()[0].is_asked_to_be_erased);
             rent(&mut *rental, workspace_id, property, contact).await;
             let saves = async {
                 wait_for_locks(&pool, 1).await;
@@ -1094,7 +1088,7 @@ async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(p
             .unwrap();
         let rents = async {
             wait_for_locks(&pool, 1).await;
-            customers::hold_for_rental(&mut rental, &actor, &[contact]).await
+            customers::hold_for_rental(&mut rental, &actor, &[contact], &[]).await
         };
         let goes_on = async {
             wait_for_locks(&pool, 2).await;
@@ -1103,10 +1097,7 @@ async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(p
         let asks = ask_to_erase(&router, &of_ana, contact, &fields);
         let ((status, answer), rented, ()) = tokio::join!(asks, rents, goes_on);
         assert_eq!(status, 201, "{answer}");
-        assert!(
-            matches!(rented, Err(UseCaseError::Refused(_))),
-            "{rented:?}"
-        );
+        assert!(rented.unwrap()[0].is_asked_to_be_erased);
     }
 }
 

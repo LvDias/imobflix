@@ -1,9 +1,10 @@
 use shared_kernel::{Actor, AuditAction, AuditChanges, UseCaseError, clock};
 use uuid::Uuid;
 
-use super::{RentalDesk, RentalView, distinct, property_move};
+use super::{RentalDesk, RentalView, distinct, property_move, with_ids};
 use crate::application::audit::rental_event;
 use crate::application::repositories::traits::{RentalEvent, RentalUpdate};
+use crate::application::scope::Writer;
 use crate::application::usecases::property::{WRITE, require_documents};
 use crate::enterprise::entities::{Rental, RentalRecord, RentalTerms};
 use crate::enterprise::value_objects::{RentalEventKind, Status};
@@ -37,15 +38,18 @@ impl RegisterRentalUseCase {
         actor.require(WRITE)?;
 
         let (workspace_id, property_id) = (actor.workspace_id(), request.property_id);
-        let property = self.desk.property_desk.find(actor, property_id).await?;
-        let property = property.property;
+        let property = self.desk.property_desk.find_to_write(actor, property_id);
+        let property = property.await?.property;
+        let writer = Writer::of(actor, property.record());
+        let people = self.desk.people(actor, property_id, &[]).await?;
+        let terms = with_ids(&people, request.terms, None)?;
         let rental = Rental::new(RentalRecord {
             id: Uuid::now_v7(),
             workspace_id,
             property_id,
             action_id: request.action_id,
-            term_started_on: request.terms.starts_on,
-            terms: request.terms,
+            term_started_on: terms.starts_on,
+            terms,
             adjustments: Vec::new(),
             ending: None,
             is_renewal_dismissed: false,
@@ -68,16 +72,16 @@ impl RegisterRentalUseCase {
                 }
                 let record = rental.record();
                 let parties = record.terms.parties().map(|(_, id)| id).collect();
-                let parties = distinct(parties);
+                let entering = people.entering(distinct(parties));
                 self.desk
-                    .check_customers(actor, &record.terms, &parties)
+                    .check_customers(actor, &record.terms, &entering.seen)
                     .await?;
                 let after = property.with_rental(request.property_version, Status::Rented)?;
                 let changes = AuditChanges::new().value("kind", record.terms.kind.as_str());
                 let update = RentalUpdate {
-                    actor,
+                    writer: &writer,
                     rental: &rental,
-                    added_parties: &parties,
+                    entering: &entering,
                     added_landlords: &record.terms.landlord_ids,
                     property: property_move(actor, property, after)?,
                     event: Some(RentalEvent {
