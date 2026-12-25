@@ -1,5 +1,5 @@
 import { isList, namesOf, toSaved, type Card as EngineCard, type Unit } from "@/lib/formula/panel";
-import { plain } from "@/lib/formula/read";
+import { plain, tokensOf, treeOf, type Node } from "@/lib/formula/read";
 import type { Card } from "./catalog";
 
 export const functionNames = [
@@ -65,10 +65,54 @@ export function insertAt(formula: string, caret: number, text: string, typed = 0
   return { text: before + put + after, caret: put.endsWith("()") ? end - 1 : put === text ? end : end + 1 };
 }
 
-/** Until the person says how to show it: money divided by money is a part, and what only counts has no "R$". */
+/** What a part of a formula is of. "plain" is a number typed, which takes the kind of what is beside it. */
+type Kind = "money" | "count" | "ratio" | "plain" | "unknown";
+
+const together = (kinds: Kind[]) =>
+  kinds.reduce((one, other) => (one === other || other === "plain" ? one : one === "plain" ? other : "unknown"), "plain");
+
+function kindOf(node: Node, cards: Card[]): Kind {
+  const of = (each: Node) => kindOf(each, cards);
+  switch (node.type) {
+    case "reference": {
+      const { kind, format, measures } = cards.find(({ id }) => id === node.id) ?? {};
+      if (kind === "formula") return format === "money" ? "money" : format === "percent" ? "ratio" : "unknown";
+      return measures?.[0] === "count" ? "count" : "money";
+    }
+    case "negate":
+      return of(node.of);
+    case "math": {
+      const [left, right] = [of(node.left), of(node.right)];
+      if (node.sign === "+" || node.sign === "-") return together([left, right]);
+      if (left === "unknown" || right === "unknown") return "unknown";
+      if (node.sign === "/") {
+        if (left === right) return left === "plain" ? "plain" : "ratio";
+        if (right === "plain") return left;
+        return left === "money" || right === "ratio" ? left : "unknown";
+      }
+      // By a number typed, a part is no longer one: it is perhaps already the 83 of 83%.
+      if (left === "ratio" && right === "ratio") return "ratio";
+      const [other, amount] = left === "plain" || left === "ratio" ? [left, right] : [right, left];
+      if (amount === "plain" || amount === "ratio") return amount === other ? "plain" : "unknown";
+      return other === "plain" || other === "ratio" ? amount : amount === other ? "unknown" : "money";
+    }
+    case "call": {
+      const [first, second, third] = node.items;
+      if (node.name === "CONT.NÚM") return "count";
+      if (node.name === "SE") return together([of(second), of(third)]);
+      if (node.name === "ARRED") return of(first);
+      return node.name === "SOMASE" ? of(third) : together(node.items.map(of));
+    }
+    default:
+      return "plain";
+  }
+}
+
+/**
+ * How to show the result until the person says it: like divided by like is a percentage. What cannot be told is a number,
+ * and never money.
+ */
 export function formatOf(saved: string, cards: Card[]): Unit {
-  const isMoney = ({ kind, format, measures }: Card) => (kind === "formula" ? format === "money" : measures?.[0] !== "count");
-  const cited = cards.filter(({ id }) => saved.includes(`{${id}}`));
-  if (!cited.some(isMoney)) return "number";
-  return cited.some((card) => isMoney(card) && new RegExp(`/\\s*\\{${card.id}\\}`).test(saved)) ? "percent" : "money";
+  const kind = kindOf(treeOf(tokensOf(saved, "saved")), cards);
+  return kind === "money" ? "money" : kind === "ratio" ? "percent" : "number";
 }

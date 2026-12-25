@@ -90,7 +90,7 @@ export function FormulaForm({
 
   const outcome = useMemo(() => toSaved(settled, id, all), [settled, id, all]);
   const saved = "saved" in outcome ? outcome.saved : undefined;
-  const unit = chosen ?? formatOf(saved ?? "", cards);
+  const unit = chosen ?? (saved === undefined ? "number" : formatOf(saved, cards));
   const result = useMemo(
     () => (saved === undefined ? undefined : calculate(all.map((card) => (card.id === id ? { id, title: card.title, formula: saved, unit } : card))).get(id)),
     [saved, unit, all, id],
