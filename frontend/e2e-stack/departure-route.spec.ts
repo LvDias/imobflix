@@ -395,8 +395,8 @@ test("a held deal has its commission and its contest answered, and ends closed, 
   });
 
   await test.step("after its last day a hold no longer closes, and the routine takes the customer and the deal", async () => {
-    endHoldTerm(departure, late);
     const { version, property_title } = await get<Deal>(context, `/deals/${late}`);
+    endHoldTerm(departure, late);
     const tooLate = await call(context, "POST", `/deals/${late}/close`, {
       version,
       property_title,
@@ -584,6 +584,8 @@ test("a hold that ends with the yes open erases nothing until the owner reads it
   const password = sheet.getByLabel("Senha atual", { exact: true });
   await expect(sheet.getByText(/^Todos os dados do cliente são apagados/)).toBeVisible();
   await password.fill(owner.password);
+  const ofTheAgency = () => databaseDump().split("\n").find((line) => line.startsWith("INSERT INTO customers.contacts ") && line.includes(customer.id));
+  expect(ofTheAgency()).toContain(customer.name);
   await release(context, deal);
   const answers: number[] = [];
   page.on("response", (response) => {
@@ -606,8 +608,7 @@ test("a hold that ends with the yes open erases nothing until the owner reads it
   await test.step("only the copy of the agency goes: the customer still arrives", async () => {
     await send(broker, "POST", "/workspaces", { name: bruno.account, document_type: "cpf", document: bruno.cpf });
     const names = async () => (await get<Contact[]>(broker, "/contacts")).map(({ name }) => name);
-    const ofTheAgency = () => databaseDump().split("\n").find((line) => line.startsWith("INSERT INTO customers.contacts ") && line.includes(customer.id));
-    expect(ofTheAgency()).toContain(customer.name);
+    // The yes already erased the copy of the agency if the routine of another test had checked the package.
     await withErasuresApplied(() => expect.poll(names, { timeout: 40_000 }).toEqual([customer.name]));
     // It waits for the checked package, which may come after this routine: the next one tries again.
     await withErasuresApplied(() => expect.poll(ofTheAgency, { timeout: 40_000 }).not.toContain(customer.name));

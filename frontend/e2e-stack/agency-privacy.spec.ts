@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
-import { databaseDump, endContestTerm, newCpf, routinesUntil, storeAgencyProperty, webUrl } from "./stack";
+import { databaseDump, endContestTerm, newCpf, resetLimits, routinesUntil, storeAgencyProperty, webUrl } from "./stack";
 import { address, button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 300_000 });
@@ -154,21 +154,25 @@ test("nothing of a property is erased with a customer before who asked read that
   });
 });
 
-test("the copy of who left with a broker waits in Quem saiu until what leaves is read again", async ({ context, newContext }) => {
-  const { bruno, caio, broker, owner, cpf, password, register, comesToOwn } = await signUpTeam(context, newContext, "Nara Inventada");
+/**
+ * The broker leaves, the agency records the request, and only then the customer comes to own another property.
+ * The agency loses its copy at once when the package of who left is ready, and any test beside this one may start the
+ * routines that make it: then `isErased`, as it has to be, and nothing is left to confirm.
+ */
+async function askWithOneMoreAfter(ana: BrowserContext, newContext: () => Promise<BrowserContext>) {
+  const { bruno, caio, broker, owner, cpf, password, register, comesToOwn } = await signUpTeam(ana, newContext, "Nara Inventada");
   const mark = newPhone();
   const titles = [`Casa Inventada da Praia ${mark}`, `Lote Inventado do Morro ${mark}`] as const;
   const street = `Rua Inventada do Segredo ${mark}`;
-  const secrets = [...titles, street];
   const first = await register(titles[0]);
-  const waiting = () => get<Schemas["ErasureToConfirmDto"][]>(context, toConfirm);
-  const page = await context.newPage();
+  const waiting = () => get<Schemas["ErasureToConfirmDto"][]>(ana, toConfirm);
+  const page = await ana.newPage();
 
   const departure = await test.step("the broker leaves with the customer, and the house of the agency stays", async () => {
     const { version } = await get<Schemas["DeparturePreviewDto"]>(bruno, "/departure-preview");
     const { id } = await send<{ id: string }>(bruno, "POST", "/member-departures/start", { version, current_password: broker.password });
-    expect((await call(context, "GET", `/contacts/${owner.id}`)).status).toBe(404);
-    expect(await isEmptied(context, first)).toBe(false);
+    expect((await call(ana, "GET", `/contacts/${owner.id}`)).status).toBe(404);
+    expect(await isEmptied(ana, first)).toBe(false);
     return id;
   });
 
@@ -189,7 +193,23 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     expect(await waiting()).toEqual([]);
   });
 
+  const isErasedAtOnce = await isEmptied(ana, first);
   const second = comesToOwn(titles[1], street);
+  // Read after the other property is there: from now on, what is not erased has to wait.
+  const isErased = await isEmptied(ana, first);
+  if (isErased) console.log(`The package was ready: the copy was erased ${isErasedAtOnce ? "by the request" : "by a routine right after it"}.`);
+  return { ana, bruno, caio, broker, owner, password, titles, secrets: [...titles, street], first, second, waiting, page, departure, isErased };
+}
+
+test("the copy of who left with a broker waits in Quem saiu until what leaves is read again", async ({ newContext }) => {
+  let asked = await askWithOneMoreAfter(await newContext(), newContext);
+  for (let again = 0; asked.isErased && again < 2; again++) {
+    resetLimits();
+    asked = await askWithOneMoreAfter(await newContext(), newContext);
+  }
+  const { ana, bruno, caio, broker, owner, password, titles, secrets, first, second, waiting, page, departure, isErased } = asked;
+  expect(isErased, "the copy of the agency was erased before the other property, in three accounts").toBe(false);
+
   const pageOfWhoLeft = async () => [
     (await call(bruno, "GET", `/departures/${departure}`)).body,
     (await call(bruno, "GET", `/departures/${departure}/requests`)).body,
@@ -197,9 +217,9 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
   const before = await test.step("the routine erases nothing, and tells only who can answer", async () => {
     await routinesUntil(async () => (await waiting()).length > 0);
     expect(await waiting()).toMatchObject([{ contact_id: owner.id, customer_name: owner.name, departure_id: departure, broker_name: broker.name }]);
-    for (const property of [first, second]) expect(await isEmptied(context, property)).toBe(false);
+    for (const property of [first, second]) expect(await isEmptied(ana, property)).toBe(false);
     for (const secret of secrets) expect(linesWith([secret])).not.toEqual([]);
-    expect(await noticesOf(context)).toMatchObject([{ waits_in_departures: true }]);
+    expect(await noticesOf(ana)).toMatchObject([{ waits_in_departures: true }]);
     expect(await noticesOf(caio)).toEqual([]);
     expect((await call(caio, "GET", toConfirm)).status).toBe(403);
     return pageOfWhoLeft();
@@ -219,9 +239,9 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
   });
 
   await test.step("then the copy of the agency goes, with the two properties", async () => {
-    await routinesUntil(async () => (await isEmptied(context, first)) && (await isEmptied(context, second)));
+    await routinesUntil(async () => (await isEmptied(ana, first)) && (await isEmptied(ana, second)));
     expect(await waiting()).toEqual([]);
-    expect(await noticesOf(context)).toMatchObject([{ waits_in_departures: false }]);
+    expect(await noticesOf(ana)).toMatchObject([{ waits_in_departures: false }]);
     expect(linesWith(secrets)).toEqual([]);
   });
 });
