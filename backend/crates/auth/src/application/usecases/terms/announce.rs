@@ -51,7 +51,7 @@ impl AnnounceTermsUseCase {
                  que vale a partir de {day}.\n\n\
                  Leia os textos:\n{url}/termos/{version}\n{url}/privacidade/{version}\n\n\
                  Para aceitar, entre no Imobflix. A partir de {day}, você só volta a usar sua \
-                 conta depois de aceitar. Nada é apagado enquanto isso.\n\n\
+                 conta depois de aceitar. Não aceitar não apaga nada.\n\n\
                  O Imobflix nunca pede sua senha ou código por e-mail.\n",
                 url = self.web_url,
                 version = announcement.version
