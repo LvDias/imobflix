@@ -9,7 +9,7 @@ Uses `access-shared.md`. Criteria 27, 42 to 46, 57. Most brokers work alone, so 
 
 **List "Pessoas na conta"**, Titular first, then by name: name, role `Badge` (`secondary`), "Você" on the person's own row. The e-mail appears only to Titular and Administrador.
 
-**List "Convites pendentes"** (Titular and Administrador only): e-mail, role, "Expira em 28/12/2026" or "Expirado", buttons "Reenviar" and "Cancelar convite". The invitation only to create an account has "Para criar conta" † in place of the role and, until it expires, "Fica aqui até vencer, mesmo se já foi usado." †: the API never says that it was used, because that would tell whether the e-mail has an account.
+**List "Convites pendentes"** (Titular and Administrador only): e-mail, role, "Expira em 28/12/2026" or "Expirado", buttons "Reenviar" and "Cancelar convite". The invitation only to create an account has "Para criar conta" † in place of the role and, also when expired, "Fica aqui até ser cancelado. Não sabemos avisar se já foi usado." †: the API never says that it was used, because that would tell whether the e-mail has an account.
 
 ### Roles, as explained on screen
 

@@ -206,7 +206,7 @@ describe("invite", () => {
     server.use(
       http.post("*/api/invitations", async ({ request }) => {
         sent = await request.json();
-        invitations = [{ ...pending, kind: "own_account", role: undefined }];
+        invitations = [{ ...pending, kind: "own_account", role: undefined, is_expired: true }];
         return HttpResponse.json({ data: invitations[0] }, { status: 201 });
       }),
     );
@@ -218,7 +218,8 @@ describe("invite", () => {
     const list = await invited();
     expect(sent).toEqual({ email: "davi@exemplo.com", kind: "own_account" });
     expect(within(list).getByText("Para criar conta")).toBeInTheDocument();
-    expect(within(list).getByText("Fica aqui até vencer, mesmo se já foi usado.")).toBeInTheDocument();
+    expect(within(list).getByText("Expirado")).toBeInTheDocument();
+    expect(within(list).getByText("Fica aqui até ser cancelado. Não sabemos avisar se já foi usado.")).toBeInTheDocument();
     expect(within(list).getByRole("button", { name: /^Reenviar/ })).toBeInTheDocument();
   });
 
