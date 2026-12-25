@@ -508,6 +508,56 @@ function launchWrites(path: string, ids: Account["ids"]) {
   return writes;
 }
 
+const panel = (name: string, book: string): Schemas["RegisterDashboardBody"] => ({
+  name,
+  cards: [
+    {
+      id: "expense", kind: "numbers", title: name, width: 3, height: 3, chart: "number",
+      source: "finance_results", measures: ["expense"], period: "this_month", filter: { book_id: book },
+    },
+  ],
+});
+
+/** The numbers of the active account are only its own, and what is of the other one is as if it did not exist. */
+async function readNumbers(context: BrowserContext, active: Account, other: Account) {
+  const count = (id: string, source: "customers" | "open_deals", filter?: Schemas["DashboardFilterDto"]): Schemas["DashboardAskDto"] => ({
+    id, source, measures: ["count"], filter,
+  });
+  const expense = (id: string, filter: Schemas["DashboardFilterDto"]): Schemas["DashboardAskDto"] => ({
+    id, source: "finance_results", measures: ["expense"], period: "this_month", filter,
+  });
+  const available = (id: string, book_id: string, card_id: string): Schemas["DashboardAskDto"] => ({
+    id, source: "credit_card", measures: ["available"], filter: { book_id, card_id },
+  });
+  const cards = [
+    count("customers", "customers"),
+    count("deals", "open_deals"),
+    count("stage", "open_deals", { stage_id: active.ids.stages }),
+    expense("book", { book_id: active.book }),
+    expense("category", { book_id: active.book, category_id: active.categories.expense }),
+    available("card", active.book, active.ids.cards),
+    count("their-stage", "open_deals", { stage_id: other.ids.stages }),
+    expense("their-book", { book_id: other.book }),
+    expense("their-category", { book_id: active.book, category_id: other.categories.expense }),
+    available("their-card", active.book, other.ids.cards),
+    available("their-card-and-book", other.book, other.ids.cards),
+  ];
+  const numbers = await send<Schemas["DashboardNumbersDto"][]>(context, "POST", "/dashboard-numbers", { cards });
+  const lists = await Promise.all(["/contacts", "/deals"].map((path) => get<unknown[]>(context, `${path}?per_page=100`)));
+  expect(numbers.map(({ id, state, columns }) => [id, state, columns[0]?.total])).toEqual([
+    ["customers", "ok", lists[0].length],
+    ["deals", "ok", lists[1].length],
+    ["stage", "ok", 0],
+    ["book", "ok", 100],
+    ["category", "ok", 100],
+    ["card", "ok", 500_000],
+    ...["their-stage", "their-book", "their-category", "their-card", "their-card-and-book"].map((id) => [id, "no_access", undefined]),
+  ]);
+  expect(numbers.flatMap(({ credit_card }) => credit_card?.name ?? [])).toEqual([`Cartão ${active.mark}`]);
+  for (const text of [other.mark, other.name]) expect(JSON.stringify(numbers)).not.toContain(text);
+  return { cards };
+}
+
 /** One record of each kind in the active account, with its mark in every text. */
 async function fillAccount(context: BrowserContext, mark: string): Promise<Account> {
   const { workspace, workspaces } = await me(context);
@@ -554,12 +604,14 @@ async function fillAccount(context: BrowserContext, mark: string): Promise<Accou
   const personal = await createBook(context, `Pessoal ${mark}`, "personal");
   expect((await sendFile(context, { contact_id: contact }, `contrato-${mark}.pdf`)).status()).toBe(201);
   const entry = await createEntry(context, book, { category: "Marketing", date: today, amount: 100, description: `Gasto ${mark}` });
+  ids.cards = await create(`/finance/books/${book.id}/cards`, { name: `Cartão ${mark}`, limit: 500_000, closing_day: 10, due_day: 20 });
   const charge = await create(`/finance/books/${book.id}/charges`, {
     action_id: randomUUID(), name: `Cobrança ${mark}`, payment_method: "pix", amount: 100, frequency: "monthly", due_day: 10, notice_day: 5,
     category: book.category("Marketing"), responsible: member.id, notify: true, paid_until: "2026-09-10",
   });
   await expect.poll(async () => (await auditRecords(context)).map(({ entity_id }) => entity_id), { timeout: 30_000 }).toContain(charge);
   const [record] = await auditRecords(context);
+  ids.dashboards = await create("/dashboards", panel(`Painel ${mark}`, book.id));
   return {
     id,
     kind,
@@ -762,6 +814,8 @@ test("nothing of one account shows or changes in another of the same person", as
       ["DELETE", `/invitations/${other.ids.invitations}`],
       ["PATCH", `/members/${other.ids.members}`, { role: "assistant" }],
       ["DELETE", `/finance/books/${other.book}/entries/${other.ids.entries}?version=1`],
+      ["PUT", `/dashboards/${other.ids.dashboards}`, { version: 1, ...panel("Trocado", active.book) }],
+      ["DELETE", `/dashboards/${other.ids.dashboards}`],
     ];
     if (other.ids.properties) {
       const property = `/properties/${other.ids.properties}`;
@@ -777,6 +831,7 @@ test("nothing of one account shows or changes in another of the same person", as
       expect((await sendRentalFile(context, `${property}/rentals/${other.ids.rentals}`)).status()).toBe(404);
       expect((await sendAuthorizationFile(context, `${property}/authorizations/${other.ids.authorizations}`)).status()).toBe(404);
     }
+    const asked = await readNumbers(context, active, other);
     const answered = [];
     for (const [method, path, data] of writes) answered.push([method, path, (await call(context, method, path, data)).status]);
     expect(answered).toEqual(writes.map(([method, path]) => [method, path, 404]));
@@ -808,6 +863,8 @@ test("nothing of one account shows or changes in another of the same person", as
     }
     const saved = await context.request.post(`${webUrl}/api/contacts`, { headers: late, data: { name: "Perdido", whatsapp: newPhone() } });
     expect([saved.status(), ((await saved.json()) as Failure).error.code]).toEqual([409, "workspace_changed"]);
+    const numbers = await context.request.post(`${webUrl}/api/dashboard-numbers`, { headers: late, data: asked });
+    expect([numbers.status(), ((await numbers.json()) as Failure).error.code]).toEqual([409, "workspace_changed"]);
   }
   for (const account of [own, agency]) {
     await open(context, account.id);

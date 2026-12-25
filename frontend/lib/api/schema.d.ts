@@ -6501,7 +6501,7 @@ export interface components {
             group_by?: components["schemas"]["DashboardGroupingDto"] | null;
             /**
              * Format: int32
-             * @description From 1 to 3.
+             * @description In steps of the grid.
              */
             height: number;
             /**
@@ -6523,7 +6523,7 @@ export interface components {
             title?: string | null;
             /**
              * Format: int32
-             * @description From 1 to 4. The cards fill the grid in the order of the list.
+             * @description In columns of a grid of 12. The cards fill it in the order of the list.
              */
             width: number;
         };
@@ -6550,6 +6550,18 @@ export interface components {
         };
         /** @enum {string} */
         DashboardCountedDto: "account" | "agency" | "captured";
+        /**
+         * @description The credit card as its screen shows it, in cents. `available` is negative when the limit is exceeded. `invoice` is
+         *     the oldest one with something pending or, with nothing pending, the open one.
+         */
+        DashboardCreditCardDto: {
+            /** Format: int64 */
+            available: number;
+            invoice: components["schemas"]["DashboardInvoiceDto"];
+            /** Format: int64 */
+            limit: number;
+            name: string;
+        };
         DashboardDto: {
             cards: components["schemas"]["DashboardCardDto"][];
             /** Format: date-time */
@@ -6565,6 +6577,11 @@ export interface components {
         DashboardFilterDto: {
             /** Format: uuid */
             book_id?: string | null;
+            /**
+             * Format: uuid
+             * @description A credit card of the book. Only in `credit_card`, which always has it.
+             */
+            card_id?: string | null;
             /** Format: uuid */
             category_id?: string | null;
             /** Format: uuid */
@@ -6576,14 +6593,33 @@ export interface components {
         DashboardFormatDto: "money" | "number" | "percent";
         /** @enum {string} */
         DashboardGroupingDto: "month" | "category" | "stage" | "reason" | "origin" | "status" | "purpose" | "property_category";
+        /** @description In cents, as `InvoiceSummaryDto`: total = pending + settled. */
+        DashboardInvoiceDto: {
+            /** Format: date */
+            closing_on: string;
+            /** Format: date */
+            due_on: string;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            pending_count: number;
+            /** Format: int64 */
+            settled: number;
+            status: components["schemas"]["DashboardInvoiceStatusDto"] | null;
+            /** Format: int64 */
+            total: number;
+        };
         /** @enum {string} */
-        DashboardMeasureDto: "income" | "expense" | "result" | "balance" | "count" | "value" | "to_receive" | "late" | "to_transfer" | "fee";
+        DashboardInvoiceStatusDto: "open" | "closed" | "late" | "paid";
+        /** @enum {string} */
+        DashboardMeasureDto: "income" | "expense" | "result" | "balance" | "count" | "value" | "to_receive" | "late" | "to_transfer" | "fee" | "to_pay" | "available";
         DashboardNumbersDto: {
             /** @description One for each measure, in order. The first is the number of the card. */
             columns: components["schemas"]["DashboardColumnDto"][];
             counted: components["schemas"]["DashboardCountedDto"] | null;
             /** @description False: a part of what the card sums was not reached. */
             covers_everything: boolean;
+            credit_card: components["schemas"]["DashboardCreditCardDto"] | null;
             /**
              * Format: date
              * @description The days that the period meant now, both included. Null without a period, and in the sums of the rentals that are of every month: only what is to be received is of one month.
@@ -6628,7 +6664,7 @@ export interface components {
             values: (number | null)[];
         };
         /** @enum {string} */
-        DashboardSourceDto: "finance_results" | "open_deals" | "closed_deals" | "lost_deals" | "customers" | "properties" | "rental_month";
+        DashboardSourceDto: "finance_results" | "open_deals" | "closed_deals" | "lost_deals" | "customers" | "properties" | "rental_month" | "credit_card";
         /** @enum {string} */
         DashboardUnitDto: "cents" | "count";
         DashboardsResponse: {
@@ -15418,7 +15454,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book or category of another account, an invented one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed` */
+            /** @description Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book, category or credit card of another account, an invented or a removed one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed` */
             200: {
                 headers: {
                     [name: string]: unknown;

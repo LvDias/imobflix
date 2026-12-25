@@ -1,3 +1,5 @@
+import { formatDay } from "@/components/shared/business-date";
+import { invoiceName, invoiceStatuses } from "@/components/shared/invoice";
 import { formatMoney } from "@/components/shared/money";
 import type { Numbers } from "./api/use-dashboard";
 import { entryOf, type Card } from "./catalog";
@@ -5,6 +7,7 @@ import { entryOf, type Card } from "./catalog";
 export type Unit = NonNullable<Numbers["unit"]>;
 
 export const noAccess = "Você não tem mais acesso a estes dados.";
+export const creditCardGone = "Este cartão de crédito foi excluído ou você não tem mais acesso a ele.";
 export const failed = "Não foi possível ler estes dados.";
 export const partial = "Não cobre todos os livros.";
 
@@ -42,6 +45,17 @@ export const spoken = (value: number, unit: Unit) =>
 /** Cut and not rounded, as in Financeiro. */
 export const share = (part: number, whole: number) =>
   `${(Math.trunc((part * 1000) / whole) / 10).toLocaleString("pt-BR", { minimumFractionDigits: 1 })}%`;
+
+/** For the file of a credit card, which has only one number. */
+export function creditCardNotes({ name, limit, invoice }: NonNullable<Numbers["credit_card"]>, { measures }: Pick<Card, "measures">) {
+  const { status, closing_on, due_on } = invoice;
+  return [
+    `Cartão de crédito: ${name}`,
+    measures?.[0] === "available"
+      ? `Limite: ${spoken(limit, "cents")}.`
+      : `F${invoiceName(invoice).slice(1)}${status ? `, ${invoiceStatuses[status].label.toLowerCase()}` : ""}. Fecha em ${formatDay(closing_on)} e vence em ${formatDay(due_on)}.`,
+  ];
+}
 
 /** For who hears a chart by month. */
 export function highest({ rows, columns, unit }: { rows: NonNullable<Numbers["rows"]>; columns: Numbers["columns"]; unit: Unit }) {

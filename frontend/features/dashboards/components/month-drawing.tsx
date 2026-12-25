@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip } from "@/components/ui/chart";
 import type { Numbers } from "../api/use-dashboard";
@@ -15,16 +14,15 @@ export type MonthProps = {
   colors: string[];
   unit: Unit;
   fact: string;
-  tall: boolean;
 };
 
 // Only through import(): it brings the library of charts.
-export function MonthDrawing({ chart, rows, columns, colors, unit, fact, tall, wide, isLargeText }: MonthProps & { wide: boolean; isLargeText: boolean }) {
+export function MonthDrawing({ chart, rows, columns, colors, unit, fact, wide, isLargeText }: MonthProps & { wide: boolean; isLargeText: boolean }) {
   const config = Object.fromEntries(columns.map(({ label }, index) => [`value${index}`, { label, color: colors[index] }]));
   const data = rows.map(({ key, values }) => ({ key, ...Object.fromEntries(values.map((value, index) => [`value${index}`, value])) }));
   const rowOf = (key: unknown) => rows.find((row) => row.key === key);
   return (
-    <ChartContainer config={config} className={cn("aspect-auto w-full", tall ? "h-[360px]" : "h-[220px]")}>
+    <ChartContainer config={config} className="absolute inset-0 aspect-auto">
       <ComposedChart
         accessibilityLayer
         role="img"

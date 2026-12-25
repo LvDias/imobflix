@@ -4328,7 +4328,7 @@
         },
         "responses": {
           "200": {
-            "description": "Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book or category of another account, an invented one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed`",
+            "description": "Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book, category or credit card of another account, an invented or a removed one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed`",
             "content": {
               "application/json": {
                 "schema": {
@@ -37696,8 +37696,9 @@
           "height": {
             "type": "integer",
             "format": "int32",
-            "description": "From 1 to 3.",
-            "minimum": 0
+            "description": "In steps of the grid.",
+            "maximum": 12,
+            "minimum": 3
           },
           "id": {
             "type": "string",
@@ -37750,8 +37751,9 @@
           "width": {
             "type": "integer",
             "format": "int32",
-            "description": "From 1 to 4. The cards fill the grid in the order of the list.",
-            "minimum": 0
+            "description": "In columns of a grid of 12. The cards fill it in the order of the list.",
+            "maximum": 12,
+            "minimum": 3
           }
         },
         "additionalProperties": false
@@ -37814,6 +37816,32 @@
           "captured"
         ]
       },
+      "DashboardCreditCardDto": {
+        "type": "object",
+        "description": "The credit card as its screen shows it, in cents. `available` is negative when the limit is exceeded. `invoice` is\nthe oldest one with something pending or, with nothing pending, the open one.",
+        "required": [
+          "name",
+          "limit",
+          "available",
+          "invoice"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/DashboardInvoiceDto"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "DashboardDto": {
         "type": "object",
         "required": [
@@ -37862,6 +37890,14 @@
             ],
             "format": "uuid"
           },
+          "card_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A credit card of the book. Only in `credit_card`, which always has it."
+          },
           "category_id": {
             "type": [
               "string",
@@ -37907,6 +37943,65 @@
           "property_category"
         ]
       },
+      "DashboardInvoiceDto": {
+        "type": "object",
+        "description": "In cents, as `InvoiceSummaryDto`: total = pending + settled.",
+        "required": [
+          "closing_on",
+          "due_on",
+          "status",
+          "total",
+          "pending",
+          "pending_count",
+          "settled"
+        ],
+        "properties": {
+          "closing_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "settled": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardInvoiceStatusDto",
+                "description": "Null when the invoice closed with nothing in it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DashboardInvoiceStatusDto": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed",
+          "late",
+          "paid"
+        ]
+      },
       "DashboardMeasureDto": {
         "type": "string",
         "enum": [
@@ -37919,7 +38014,9 @@
           "to_receive",
           "late",
           "to_transfer",
-          "fee"
+          "fee",
+          "to_pay",
+          "available"
         ]
       },
       "DashboardNumbersDto": {
@@ -37936,7 +38033,8 @@
           "is_whole",
           "covers_everything",
           "undated",
-          "counted"
+          "counted",
+          "credit_card"
         ],
         "properties": {
           "columns": {
@@ -37960,6 +38058,17 @@
           "covers_everything": {
             "type": "boolean",
             "description": "False: a part of what the card sums was not reached."
+          },
+          "credit_card": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardCreditCardDto",
+                "description": "With both measures of `credit_card`. Null in every other card."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "from": {
             "type": [
@@ -38098,7 +38207,8 @@
           "lost_deals",
           "customers",
           "properties",
-          "rental_month"
+          "rental_month",
+          "credit_card"
         ]
       },
       "DashboardUnitDto": {

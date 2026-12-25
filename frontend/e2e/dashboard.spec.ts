@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import type { components, paths } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
@@ -17,7 +17,16 @@ const parts: Record<string, [string, number][]> = {
   stage: [["Novo", 9], ["Em contato", 7], ["Visita", 5], ["Proposta", 3], ["Documentação", 2]],
 };
 
+const creditCard: NonNullable<Numbers["credit_card"]> = {
+  name: "Cartão Azul de um banco com o nome bem comprido",
+  limit: 800_000,
+  available: -35_000,
+  invoice: { closing_on: "2026-12-05", due_on: "2026-12-12", status: "late", total: 134_000, pending: 9_000, pending_count: 1, settled: 125_000 },
+};
+const nothing = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null, counted: null } as const;
+
 function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
+  if (source === "credit_card") return { ...nothing, id, unit: "cents", columns: [{ label: "Fatura", total: creditCard.invoice.pending, previous_total: null }], credit_card: creditCard };
   const isYear = period === "this_year";
   const values = (month: number) => measures.map((measure) => (measure === "count" ? month % 5 : totals[measure] - month * 90_000));
   return {
@@ -42,14 +51,16 @@ function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
     covers_everything: true,
     undated: null,
     counted: null,
+    credit_card: null,
   };
 }
 
-async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers) {
+async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers, creditCards: { id: string; name: string; invoice: { due_on: string } }[] = []) {
   await page.route("**/api/dashboard-numbers", (route) => {
     const { cards } = route.request().postDataJSON() as { cards: Asked[] };
     return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
   });
+  await page.route("**/api/finance/books/*/cards", (route) => route.fulfill({ json: { data: creditCards } }));
   let panels: Panel[] = [];
   await page.route("**/api/dashboards", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { data: panels } });
@@ -77,9 +88,10 @@ for (const width of [360, 768, 1280]) {
       await expect(amountsOf(page).first()).toBeVisible();
       await expectAccessible(page, width);
       const widths = await cardsOf(page).evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().width)));
-      // One column on the phone, two from the tablet and four on a computer: a wide card takes two.
+      // One column on the phone, two cards in a line from the tablet and four on a computer.
       if (width === 360) expect(new Set(widths).size).toBe(1);
-      else expect(widths[4]).toBeGreaterThan(widths[0] * 1.9);
+      if (width === 768) expect(widths[4]).toBe(widths[0]);
+      if (width === 1280) expect(widths[4]).toBeGreaterThan(widths[0] * 1.9);
       await page.getByRole("button", { name: /^Ver em tabela ?: Receitas e gastos por mês$/ }).click();
       await expect(page.getByRole("table", { name: "Receitas e gastos por mês" }).getByRole("row")).toHaveCount(13);
       await expectAccessible(page, width);
@@ -118,6 +130,16 @@ test("the menu leads to the panel on a phone", async ({ page }) => {
 const titlesOf = (page: Page) => cardsOf(page).getByRole("heading", { level: 2 });
 const handleOf = (page: Page, name: string) => page.getByRole("region", { name, exact: true }).locator('[title="Arraste para mover"]');
 
+// The shadow that shows where the card in the hand will land.
+const placeOf = (page: Page) => page.locator("[data-place]");
+const cardOf = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+
+async function boxOf(place: Locator) {
+  const box = await place.boundingBox();
+  if (!box) throw new Error("It is not on the screen");
+  return { ...box, middle: { x: box.x + box.width / 2, y: box.y + box.height / 2 } };
+}
+
 async function edit(page: Page) {
   await open(page);
   await expect(cardsOf(page)).toHaveCount(8);
@@ -141,6 +163,13 @@ for (const width of [360, 768, 1280]) {
     await expectAccessible(page, width);
     await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: /^Pôr ?: Receitas por categoria$/ }).click();
     const added = page.getByRole("region", { name: "Receitas por categoria" });
+    if (width >= 768) {
+      // With the mouse it comes along, until a click puts it.
+      await expect(placeOf(page)).toBeVisible();
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(placeOf(page)).toHaveCount(0);
+    }
     await expect(added).toBeFocused();
     await expect(added).toBeInViewport();
     // The bar of the editing goes along: saving is at hand from the last card too.
@@ -152,19 +181,79 @@ for (const width of [360, 768, 1280]) {
   });
 }
 
-test("a card is dragged to the place of another one", async ({ page }) => {
+test("a card goes with the mouse, and Escape gives everything back", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await edit(page);
-  const start = await handleOf(page, "Resultado").boundingBox();
-  const target = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
-  if (!start || !target) throw new Error("The cards are not on the screen");
-  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 8 });
-  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
+  const start = await boxOf(handleOf(page, "Resultado"));
+  const before = await boxOf(cardOf(page, "Resultado"));
+  const target = await boxOf(cardOf(page, "Receitas"));
+  const drag = async () => {
+    await page.mouse.move(start.middle.x, start.middle.y);
+    await page.mouse.down();
+    await page.mouse.move(start.middle.x - 37, start.middle.y + 23, { steps: 4 });
+    await expect(placeOf(page)).toBeVisible();
+    // It is where the hand is, and not in a place of the grid.
+    await expect.poll(async () => Math.round((await boxOf(cardOf(page, "Resultado"))).x - before.x)).toBe(-37);
+    await page.mouse.move(target.middle.x, target.middle.y, { steps: 8 });
+    await expect(placeOf(page)).toHaveCSS("order", "0");
+  };
+  await drag();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(placeOf(page)).toHaveCount(0);
+  await expect(titlesOf(page).nth(0)).toHaveText("Receitas");
+  await expect(page.getByRole("heading", { name: "Editar painel" })).toBeVisible();
+  await expect.poll(async () => Math.round((await boxOf(cardOf(page, "Resultado"))).x - before.x)).toBe(0);
+  await drag();
   await page.mouse.up();
   await expect(titlesOf(page).nth(0)).toHaveText("Resultado");
   await expect(titlesOf(page).nth(1)).toHaveText("Receitas");
+});
+
+test("a card is pulled by its corner, and no card is laid over another", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await edit(page);
+  const card = cardOf(page, "Receitas");
+  const before = await boxOf(card);
+  await page.mouse.move(before.x + before.width, before.y + before.height);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width + 150, before.y + before.height + 90, { steps: 6 });
+  await expect(placeOf(page)).toBeVisible();
+  await expect.poll(async () => Math.round((await boxOf(card)).width - before.width)).toBe(150);
+  await page.mouse.up();
+  await expect(placeOf(page)).toHaveCount(0);
+  await expect(page.getByText(/^Receitas: posição 1 de 8, largura \d+ de 12, altura \d+ de 12\.$/)).toBeAttached();
+  expect((await boxOf(card)).height).toBeGreaterThan(before.height + 50);
+  const boxes = await cardsOf(page).evaluateAll((cards) => cards.map((each) => each.getBoundingClientRect()).map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
+  for (const [index, a] of boxes.entries())
+    for (const b of boxes.slice(index + 1)) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+});
+
+test("a new card is born under the mouse, and one press gives its place and its size", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await edit(page);
+  const first = await boxOf(cardOf(page, "Receitas"));
+  const put = async () => {
+    await page.getByRole("button", { name: "Pôr cartão" }).click();
+    await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: /^Pôr ?: Receitas por categoria$/ }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(placeOf(page)).toBeVisible();
+  };
+  await put();
+  await page.keyboard.press("Escape");
+  await expect(cardsOf(page)).toHaveCount(8);
+  await expect(page.getByRole("heading", { name: "Editar painel" })).toBeFocused();
+  await put();
+  await page.mouse.move(first.x + 28, first.y + 22, { steps: 6 });
+  await expect(placeOf(page)).toHaveCSS("order", "0");
+  await page.mouse.down();
+  await page.mouse.move(first.x + 500, first.y + 330, { steps: 8 });
+  await page.mouse.up();
+  await expect(titlesOf(page).nth(0)).toHaveText("Receitas por categoria");
+  await expect(cardOf(page, "Receitas por categoria")).toBeFocused();
+  expect((await boxOf(cardOf(page, "Receitas por categoria"))).width).toBeGreaterThan(first.width * 1.5);
 });
 
 test("nothing of the editing is lost at 320px with large text", async ({ page }) => {
@@ -212,27 +301,57 @@ async function touchOf(context: BrowserContext, page: Page, browserName: string)
     );
 }
 
-test("a card is dragged with the finger on a phone, and the page does not scroll under it", async ({ browser, browserName, baseURL }) => {
+async function onPhone(browser: Browser, baseURL: string | undefined, scene: (page: Page, context: BrowserContext) => Promise<void>) {
   const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 390, height: 800 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   await page.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
   await page.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));
   await edit(page);
-  const touch = await touchOf(context, page, browserName);
-  const handle = await handleOf(page, "Gastos").boundingBox();
-  const above = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
-  if (!handle || !above) throw new Error("The cards are not on the screen");
-  const x = handle.x + handle.width / 2;
-  const from = handle.y + handle.height / 2;
-  const to = above.y + above.height / 2;
-  const scrolled = await page.evaluate(() => window.scrollY);
-  await touch("start", x, from);
-  for (const share of [0.3, 0.6, 1]) await touch("move", x, from + (to - from) * share);
-  await expect(page.getByRole("region", { name: "Receitas", exact: true })).toHaveCSS("outline-style", "solid");
-  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
-  await touch("end", x, to);
-  await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
+  await scene(page, context);
   await context.close();
+}
+
+test("a card is dragged with the finger on a phone, and the page does not scroll under it", async ({ browser, browserName, baseURL }) => {
+  await onPhone(browser, baseURL, async (page, context) => {
+    const touch = await touchOf(context, page, browserName);
+    const handle = await handleOf(page, "Gastos").boundingBox();
+    const above = await page.getByRole("region", { name: "Receitas", exact: true }).boundingBox();
+    if (!handle || !above) throw new Error("The cards are not on the screen");
+    const x = handle.x + handle.width / 2;
+    const from = handle.y + handle.height / 2;
+    const to = above.y + above.height / 2;
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await touch("start", x, from);
+    for (const share of [0.3, 0.6, 1]) await touch("move", x, from + (to - from) * share);
+    await expect(placeOf(page)).toHaveCSS("order", "0");
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await touch("end", x, to);
+    await expect(titlesOf(page).nth(0)).toHaveText("Gastos");
+  });
+});
+
+test("a card is pulled by the middle of its bottom with the finger on a phone", async ({ browser, browserName, baseURL }) => {
+  await onPhone(browser, baseURL, async (page, context) => {
+    const touch = await touchOf(context, page, browserName);
+    const card = await boxOf(cardOf(page, "Receitas"));
+    const bottom = card.y + card.height - 2;
+    // What the page was told, to say why when it fails: a touch taken by the browser ends with "pointercancel".
+    await page.evaluate(() => {
+      const told: string[] = [];
+      Object.assign(window, { told });
+      for (const name of ["pointerdown", "pointermove", "pointerup", "pointercancel", "blur", "resize"])
+        window.addEventListener(name, (event) => told.push(event instanceof PointerEvent ? `${name} ${Math.round(event.clientY)}` : name), true);
+    });
+    // The browser knows where a finger does not scroll only after it has drawn.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await touch("start", card.middle.x, bottom);
+    for (const share of [0.5, 1]) await touch("move", card.middle.x, bottom + 120 * share);
+    await expect(placeOf(page)).toBeVisible();
+    await touch("end", card.middle.x, bottom + 120);
+    await expect(placeOf(page)).toHaveCount(0);
+    const told = await page.evaluate(() => (window as unknown as { told: string[] }).told.join(", "));
+    expect(Math.round((await boxOf(cardOf(page, "Receitas"))).height - card.height), told).toBeGreaterThan(100);
+  });
 });
 
 for (const width of [360, 1280]) {
@@ -279,4 +398,35 @@ test("a card is saved as a spreadsheet", async ({ page }) => {
   const saving = page.waitForEvent("download");
   await page.getByRole("button", { name: "Baixar em planilha: Gastos por categoria" }).click();
   expect((await saving).suggestedFilename()).toBe("imobflix-gastos-por-categoria.csv");
+});
+
+const oneCreditCard = [{ id: "11111111-1111-4111-8111-111111111111", ...creditCard }];
+
+for (const width of [360, 1280]) {
+  test(`the credit card is in the ready panel and is put again at ${width}px, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, undefined, oneCreditCard);
+    await expect(cardsOf(page)).toHaveCount(9);
+    const invoice = cardOf(page, "Fatura do cartão");
+    await expect(invoice).toContainText("Fecha em 05/12/2026");
+    await expect(invoice.getByRole("link", { name: /^Ver faturas de Cartão Azul/ })).toHaveAttribute("href", /cartao=.+&fatura=2026-12-05$/);
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Editar painel" }).click();
+    await page.getByRole("button", { name: "Pôr cartão" }).click();
+    const sheet = page.getByRole("dialog", { name: "Pôr cartão" });
+    await expect(sheet.getByRole("button", { name: /^Pôr ?: Limite disponível: Cartão Azul/ })).toBeAttached();
+    await expectAccessible(page, width);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Ajustar Fatura do cartão" }).click();
+    await expect(page.getByRole("dialog", { name: "Ajustar cartão" }).getByLabel("Qual cartão de crédito")).toHaveValue(oneCreditCard[0].id);
+    await expectAccessible(page, width);
+  });
+}
+
+test("nothing of the credit card is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, undefined, oneCreditCard);
+  await expect(cardOf(page, "Fatura do cartão")).toContainText("Limite ultrapassado");
+  await expectNothingLost(page, page.getByRole("link", { name: /^Ver faturas de Cartão Azul/ }));
 });

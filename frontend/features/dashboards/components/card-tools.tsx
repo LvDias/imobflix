@@ -15,7 +15,6 @@ export function CardTools({
   leaving,
   form,
   headingRef,
-  onPointerDown,
   onMove,
   onRemove,
 }: {
@@ -26,7 +25,6 @@ export function CardTools({
   leaving: Card[];
   form: (close: () => void) => React.ReactNode;
   headingRef: React.RefObject<HTMLElement | null>;
-  onPointerDown: (event: React.PointerEvent) => void;
   onMove: (to: number, button: HTMLElement) => void;
   onRemove: () => void;
 }) {
@@ -55,13 +53,13 @@ export function CardTools({
     );
   };
   return (
-    <div className="-mx-2 -mt-2 flex flex-wrap items-center">
-      {/* For the finger and the mouse: the two buttons beside it do the same for everyone. */}
+    <div className="relative z-10 -mx-2 -mt-2 flex flex-wrap items-center">
+      {/* For the finger: the mouse takes the card anywhere, and the two buttons beside it do the same for everyone. */}
       <span
         aria-hidden
         title="Arraste para mover"
+        data-grip
         className="flex size-11 cursor-grab touch-none items-center justify-center text-muted-foreground select-none md:size-9"
-        onPointerDown={onPointerDown}
       >
         <GripVertical className="size-4" />
       </span>

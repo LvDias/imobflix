@@ -11,7 +11,7 @@ const valueOf = ({ values }: Rows[number]) => values[0] ?? 0;
 export function PartBars({ rows, unit, color }: Props & { color: string }) {
   const longest = Math.max(...rows.map((row) => Math.abs(valueOf(row))));
   return (
-    <ul className="space-y-3 text-sm">
+    <ul className="flex flex-1 flex-col justify-evenly gap-3 text-sm">
       {rows.map((row) => (
         <li key={row.key} className="space-y-1">
           <p className="flex justify-between gap-4 large-text:flex-wrap">
@@ -46,7 +46,7 @@ export function Donut({ rows, unit, total }: Props & { total: number }) {
   const percent = (value: number) => (value / total) * 100;
   const gap = parts.length > 1 ? 0.8 : 0;
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+    <div className="flex flex-1 flex-wrap content-center items-center gap-x-6 gap-y-4">
       <svg aria-hidden viewBox="0 0 100 100" className="mx-auto size-36 shrink-0 -rotate-90">
         {parts.map(({ key, value, color }, index) => (
           <circle

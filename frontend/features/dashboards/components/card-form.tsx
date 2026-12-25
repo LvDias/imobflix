@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { leastOf, type Size } from "../arrange";
+import { useCreditCards } from "../api/use-dashboard";
 import { asksPeriod, chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
 
 export type Book = { id: string; name: string };
@@ -22,40 +25,78 @@ const nameOfChart = (chart: Chart, { shows }: Entry) => {
   return shows === "series" ? `${name} por mês` : name;
 };
 const widths = [
-  [1, "Um quarto da linha"],
-  [2, "Metade da linha"],
-  [3, "Três quartos da linha"],
-  [4, "Linha inteira"],
+  [3, "Um quarto da linha"],
+  [4, "Um terço da linha"],
+  [6, "Metade da linha"],
+  [8, "Dois terços da linha"],
+  [9, "Três quartos da linha"],
+  [12, "Linha inteira"],
 ] as const;
 const heights = [
-  [2, "Normal"],
-  [3, "Alto"],
+  [4, "Baixo"],
+  [8, "Normal"],
+  [12, "Alto"],
 ] as const;
 
-export function WidthField({ value, onChange }: { value: number; onChange: (width: number) => void }) {
+/** The same that the edges of the card do for the mouse and the finger. */
+export function SizeFields({ card, onChange }: { card: Card; onChange: (size: Partial<Size>) => void }) {
+  const least = leastOf(card);
   return (
-    <FormField label="Largura no computador" help="No celular, cada cartão ocupa a tela toda.">
-      {(control) => (
-        <NativeSelect {...control} value={value} onChange={(event) => onChange(Number(event.target.value))}>
-          {widths.map(([width, name]) => (
-            <NativeSelectOption key={width} value={width}>
-              {name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      )}
-    </FormField>
+    <>
+      <FormField label="Largura no computador" help="No celular, cada cartão ocupa a tela toda.">
+        {(control) => (
+          <SizeSelect {...control} value={Math.max(card.width, least.width)} least={least.width} sizes={widths} onChange={(width) => onChange({ width })} />
+        )}
+      </FormField>
+      <FormField label="Altura">
+        {(control) => (
+          <SizeSelect {...control} value={Math.max(card.height, least.height)} least={least.height} sizes={heights} onChange={(height) => onChange({ height })} />
+        )}
+      </FormField>
+    </>
+  );
+}
+
+function SizeSelect({
+  value,
+  least,
+  sizes,
+  onChange,
+  ...control
+}: Omit<React.ComponentProps<typeof NativeSelect>, "value" | "onChange" | "size"> & {
+  value: number;
+  least: number;
+  sizes: readonly (readonly [number, string])[];
+  onChange: (value: number) => void;
+}) {
+  return (
+    <NativeSelect {...control} value={value} onChange={(event) => onChange(Number(event.target.value))}>
+      {/* The hand may have left it between two of these. */}
+      {!sizes.some(([size]) => size === value) && <NativeSelectOption value={value}>Como está agora</NativeSelectOption>}
+      {sizes
+        .filter(([size]) => size >= least)
+        .map(([size, name]) => (
+          <NativeSelectOption key={size} value={size}>
+            {name}
+          </NativeSelectOption>
+        ))}
+    </NativeSelect>
   );
 }
 
 export function CardForm({ start, books, onApply }: { start: Card; books: Book[]; onApply: (card: Card) => void }) {
   const [card, setCard] = useState(start);
-  const [isMissingBook, setMissingBook] = useState(false);
+  const [isTried, setTried] = useState(false);
   const entry = entryOf(card);
   const charts = entry ? chartsOf(entry) : [];
   const periods = periodsOf(card);
   const bookId = books.find(({ id }) => id === card.filter?.book_id)?.id;
-  const asksBook = card.source === "finance_results" && books.length > 0 && (books.length > 1 || !bookId);
+  const isCredit = card.source === "credit_card";
+  const asksBook = (card.source === "finance_results" || isCredit) && books.length > 0 && (books.length > 1 || !bookId);
+  const creditCards = useCreditCards(isCredit ? bookId : undefined);
+  // While the list does not come, the one that the card has still counts.
+  const cardId = card.filter?.card_id;
+  const creditId = creditCards.data ? creditCards.data.find(({ id }) => id === cardId)?.id : cardId;
   const change = (part: Partial<Card>) => setCard({ ...card, ...part });
 
   return (
@@ -64,7 +105,8 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        if (asksBook && !bookId) return setMissingBook(true);
+        setTried(true);
+        if ((asksBook && !bookId) || (isCredit && !creditId)) return;
         onApply({ ...card, title: card.title?.replace(/\s+/g, " ").trim() || (entry?.title ?? start.title) });
       }}
     >
@@ -95,9 +137,9 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
         </FormField>
       )}
       {asksBook && (
-        <FormField label="Livro" error={isMissingBook && !bookId ? "Escolha um livro." : undefined}>
+        <FormField label="Livro" error={isTried && !bookId ? "Escolha um livro." : undefined}>
           {(control) => (
-            <NativeSelect {...control} value={bookId ?? ""} onChange={(event) => change({ filter: { ...card.filter, book_id: event.target.value } })}>
+            <NativeSelect {...control} value={bookId ?? ""} onChange={(event) => change({ filter: { ...card.filter, book_id: event.target.value, card_id: undefined } })}>
               {!bookId && <NativeSelectOption value="">Escolha</NativeSelectOption>}
               {books.map(({ id, name }) => (
                 <NativeSelectOption key={id} value={id}>
@@ -108,13 +150,18 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
           )}
         </FormField>
       )}
-      <WidthField value={card.width} onChange={(width) => change({ width })} />
-      {card.group_by === "month" && card.chart !== "table" && (
-        <FormField label="Altura do gráfico">
+      {isCredit && bookId && (
+        <FormField
+          label="Qual cartão de crédito"
+          help={creditCards.data?.length === 0 ? "Nenhum cartão neste livro." : undefined}
+          error={isTried && !creditId ? "Escolha um cartão de crédito." : creditCards.isError ? "Não foi possível carregar os cartões." : undefined}
+        >
           {(control) => (
-            <NativeSelect {...control} value={Math.max(card.height, 2)} onChange={(event) => change({ height: Number(event.target.value) })}>
-              {heights.map(([height, name]) => (
-                <NativeSelectOption key={height} value={height}>
+            <NativeSelect {...control} value={creditId ?? ""} onChange={(event) => change({ filter: { ...card.filter, card_id: event.target.value || undefined } })}>
+              {!creditId && <NativeSelectOption value="">{creditCards.isPending ? "Carregando…" : "Escolha"}</NativeSelectOption>}
+              {creditId && !creditCards.data && <NativeSelectOption value={creditId}>Como está agora</NativeSelectOption>}
+              {creditCards.data?.map(({ id, name }) => (
+                <NativeSelectOption key={id} value={id}>
                   {name}
                 </NativeSelectOption>
               ))}
@@ -122,6 +169,12 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
           )}
         </FormField>
       )}
+      {isCredit && creditCards.isError && (
+        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => void creditCards.refetch()}>
+          Tentar novamente
+        </Button>
+      )}
+      <SizeFields card={card} onChange={change} />
       <FormSheetFooter dirty={written([card]) !== written([start])} pending={false}>
         Aplicar
       </FormSheetFooter>

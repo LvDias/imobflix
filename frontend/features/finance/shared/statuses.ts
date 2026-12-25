@@ -5,9 +5,7 @@ import {
   BellOff,
   CircleAlert,
   CircleCheck,
-  CircleDashed,
   Clock,
-  Lock,
   TriangleAlert,
 } from "lucide-react";
 import type { Status } from "@/components/shared/status-badge";
@@ -18,13 +16,6 @@ export const entryStatuses = status({
   settled: { label: "Efetivado", icon: CircleCheck, tone: "success" },
   pending: { label: "Aguardando", icon: Clock, tone: "muted" },
   cancelled: { label: "Cancelado", icon: Ban, tone: "muted" },
-});
-
-export const invoiceStatuses = status({
-  open: { label: "Aberta", icon: CircleDashed, tone: "muted" },
-  closed: { label: "Fechada", icon: Lock, tone: "warning" },
-  late: { label: "Atrasada", icon: CircleAlert, tone: "destructive" },
-  paid: { label: "Paga", icon: CircleCheck, tone: "success" },
 });
 
 export const chargeStatuses = status({

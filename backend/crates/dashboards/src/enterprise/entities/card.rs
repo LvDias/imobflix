@@ -7,8 +7,9 @@ use crate::enterprise::value_objects::{
     CardKind, Chart, Format, Grouping, Measure, Period, Source,
 };
 
-const COLUMNS: u16 = 4;
-const MAX_HEIGHT: u16 = 3;
+/// In steps of the grid, which has 12 columns. Small steps, so that a card follows the hand that drags its edge.
+pub const MIN_SIZE: u16 = 3;
+const MAX_SIZE: u16 = 12;
 const MAX_MEASURES: usize = 2;
 const MAX_ID: usize = 36;
 const MAX_TITLE: usize = 60;
@@ -32,6 +33,8 @@ pub struct CardData {
     pub book_id: Option<Uuid>,
     pub category_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
+    /// A credit card of the book.
+    pub card_id: Option<Uuid>,
     /// Counts also what is not settled yet.
     pub with_pending: bool,
     pub text: Option<String>,
@@ -68,7 +71,9 @@ struct Offer {
 }
 
 fn offer(source: Source) -> Offer {
-    use Measure::{Balance, Count, Expense, Fee, Income, Late, ToReceive, ToTransfer, Value};
+    use Measure::{
+        Available, Balance, Count, Expense, Fee, Income, Late, ToPay, ToReceive, ToTransfer, Value,
+    };
     let (measures, groups, period): (&[Measure], &[Grouping], Asks) = match source {
         Source::FinanceResults => (
             &[Income, Expense, Measure::Result, Balance],
@@ -98,6 +103,7 @@ fn offer(source: Source) -> Offer {
             Asks::Nothing,
         ),
         Source::RentalMonth => (&[ToReceive, Late, ToTransfer, Fee], &[], Asks::OneMonth),
+        Source::CreditCard => (&[ToPay, Available], &[], Asks::Nothing),
     };
     Offer {
         measures,
@@ -126,14 +132,14 @@ impl Card {
             "Use até 60 caracteres no título.",
         )?;
         require(
-            (1..=COLUMNS).contains(&data.width),
+            (MIN_SIZE..=MAX_SIZE).contains(&data.width),
             "width",
-            "Escolha uma largura de 1 a 4.",
+            "Escolha uma largura de 3 a 12.",
         )?;
         require(
-            (1..=MAX_HEIGHT).contains(&data.height),
+            (MIN_SIZE..=MAX_SIZE).contains(&data.height),
             "height",
-            "Escolha uma altura de 1 a 3.",
+            "Escolha uma altura de 3 a 12.",
         )?;
         match data.kind {
             CardKind::Numbers => check_numbers(&data)?,
@@ -219,10 +225,16 @@ fn check_numbers(data: &CardData) -> Result<(), UseCaseError> {
     )?;
 
     let is_finance = source == Source::FinanceResults;
+    let is_credit_card = source == Source::CreditCard;
     require(
-        data.book_id.is_some() == is_finance,
+        data.book_id.is_some() == (is_finance || is_credit_card),
         "filter.book_id",
         "Escolha um livro do Financeiro.",
+    )?;
+    require(
+        data.card_id.is_some() == is_credit_card,
+        "filter.card_id",
+        "Escolha um cartão de crédito.",
     )?;
     require(
         data.category_id.is_none() || is_finance && is_of_a_category,
@@ -250,6 +262,7 @@ fn check_formula(data: &mut CardData) -> Result<(), UseCaseError> {
         || data.book_id.is_some()
         || data.category_id.is_some()
         || data.stage_id.is_some()
+        || data.card_id.is_some()
         || data.with_pending;
     require(!has_numbers, "source", "Um cartão de fórmula não lê dados.")?;
     let text = without_invisible(data.text.as_deref().unwrap_or_default());
@@ -280,8 +293,8 @@ pub mod tests {
             id: id.into(),
             kind: CardKind::Numbers,
             title: None,
-            width: 4,
-            height: 2,
+            width: 6,
+            height: 4,
             chart: Some(Chart::Number),
             source: Some(Source::OpenDeals),
             measures: vec![Measure::Count],
@@ -290,6 +303,7 @@ pub mod tests {
             book_id: None,
             category_id: None,
             stage_id: None,
+            card_id: None,
             with_pending: false,
             text: None,
             format: None,
@@ -313,6 +327,16 @@ pub mod tests {
             measures: vec![Measure::Income],
             period: Some(Period::ThisMonth),
             book_id: Some(Uuid::nil()),
+            ..numbers(id)
+        }
+    }
+
+    fn credit_card(id: &str) -> CardData {
+        CardData {
+            source: Some(Source::CreditCard),
+            measures: vec![Measure::ToPay],
+            book_id: Some(Uuid::nil()),
+            card_id: Some(Uuid::nil()),
             ..numbers(id)
         }
     }
@@ -358,6 +382,11 @@ pub mod tests {
                 measures: vec![Measure::Late],
                 period: Some(Period::LastMonth),
                 ..numbers("a")
+            },
+            credit_card("a"),
+            CardData {
+                measures: vec![Measure::Available],
+                ..credit_card("a")
             },
         ];
         for data in good {
@@ -522,6 +551,56 @@ pub mod tests {
                     ..numbers("a")
                 },
             ),
+            (
+                "measures",
+                CardData {
+                    measures: vec![Measure::ToPay, Measure::Available],
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "group_by",
+                CardData {
+                    group_by: month,
+                    chart: Some(Chart::Bar),
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "period",
+                CardData {
+                    period: Some(Period::ThisMonth),
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "filter.book_id",
+                CardData {
+                    book_id: None,
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "filter.card_id",
+                CardData {
+                    card_id: None,
+                    ..credit_card("a")
+                },
+            ),
+            (
+                "filter.card_id",
+                CardData {
+                    card_id: id,
+                    ..finance("a")
+                },
+            ),
+            (
+                "filter.with_pending",
+                CardData {
+                    with_pending: true,
+                    ..credit_card("a")
+                },
+            ),
         ];
         for (field, data) in bad {
             assert_eq!(refused(data).as_deref(), Some(field));
@@ -535,13 +614,13 @@ pub mod tests {
             height,
             ..numbers("a")
         };
-        Card::new(sized(1, 1)).unwrap();
-        Card::new(sized(4, 3)).unwrap();
+        Card::new(sized(3, 3)).unwrap();
+        Card::new(sized(12, 12)).unwrap();
         for (field, data) in [
-            ("width", sized(0, 1)),
-            ("width", sized(5, 1)),
-            ("height", sized(1, 0)),
-            ("height", sized(1, 4)),
+            ("width", sized(2, 3)),
+            ("width", sized(13, 3)),
+            ("height", sized(3, 2)),
+            ("height", sized(3, 13)),
         ] {
             assert_eq!(refused(data).as_deref(), Some(field));
         }

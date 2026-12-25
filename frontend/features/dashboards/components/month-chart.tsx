@@ -18,11 +18,11 @@ export function MonthChart({ title, ...props }: MonthProps & { title: string }) 
   // The same as the variant `large-text` of globals.css.
   const isLargeText = useMediaQuery("(width < 20rem)");
   return (
-    <div className="space-y-3">
+    <div className="flex flex-1 flex-col gap-3">
       {asTable ? (
         <NumbersTable title={title} head="Mês" {...props} />
       ) : (
-        <div className={props.tall ? "min-h-[360px]" : "min-h-[220px]"}>
+        <div className="relative flex min-h-28 flex-1 flex-col">
           {Drawing ? (
             <Drawing {...props} wide={wide} isLargeText={isLargeText} />
           ) : failed ? (
@@ -38,12 +38,12 @@ export function MonthChart({ title, ...props }: MonthProps & { title: string }) 
           ) : (
             <Delayed>
               <span className="sr-only">Carregando o gráfico…</span>
-              <Skeleton className="h-[220px] w-full" />
+              <Skeleton className="w-full flex-1" />
             </Delayed>
           )}
         </div>
       )}
-      <Button ref={buttonRef} variant="outline" className="h-11 md:h-9" onClick={() => setAsTable(!asTable)}>
+      <Button ref={buttonRef} variant="outline" className="h-11 self-start md:h-9" onClick={() => setAsTable(!asTable)}>
         {asTable ? "Ver em gráfico" : "Ver em tabela"}
         <span className="sr-only">: {title}</span>
       </Button>

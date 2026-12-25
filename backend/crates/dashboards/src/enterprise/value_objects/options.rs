@@ -31,6 +31,7 @@ pub enum Source {
     Customers,
     Properties,
     RentalMonth,
+    CreditCard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +46,8 @@ pub enum Measure {
     Late,
     ToTransfer,
     Fee,
+    ToPay,
+    Available,
 }
 
 /// None of them is a person: a card never says how much each colleague did.

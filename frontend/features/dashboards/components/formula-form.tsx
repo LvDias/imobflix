@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { calculate, namesOf, toSaved, toTyped, type Card as EngineCard, type Unit } from "@/lib/formula/panel";
 import type { Card } from "../catalog";
 import { examplesFor, formatOf, functionNames, insertAt, suggestionsFor } from "../formula-writing";
-import { WidthField } from "./card-form";
+import { SizeFields } from "./card-form";
 import { FormulaResult } from "./panel-card";
 
 // Each letter would calculate the whole panel.
@@ -21,6 +21,7 @@ export function FormulaForm({
   isNew,
   cards,
   engine,
+  detailOf,
   isReading,
   submitLabel,
   onApply,
@@ -30,6 +31,8 @@ export function FormulaForm({
   // Of the panel. A new formula is not there yet.
   cards: Card[];
   engine: EngineCard[];
+  // What tells apart two cards with the same title.
+  detailOf: (cardId: string) => string | undefined;
   isReading: boolean;
   submitLabel: string;
   onApply: (card: Card) => void;
@@ -49,7 +52,7 @@ export function FormulaForm({
   const [typed, setTyped] = useState(first);
   const [settled, setSettled] = useState(first);
   const [title, setTitle] = useState(start.title ?? "");
-  const [width, setWidth] = useState(start.width);
+  const [size, setSize] = useState({ width: start.width, height: start.height });
   const [chosen, setChosen] = useState<Unit | undefined>(start.format ?? undefined);
   const [isTried, setTried] = useState(false);
   const [suggested, setSuggested] = useState<ReturnType<typeof suggestionsFor>>();
@@ -102,7 +105,7 @@ export function FormulaForm({
     onApply({
       ...start,
       title: title.replace(/\s+/g, " ").trim() || "Minha conta",
-      width,
+      ...size,
       text: now.saved,
       format: chosen ?? formatOf(now.saved, cards),
     });
@@ -118,7 +121,10 @@ export function FormulaForm({
             autoCapitalize="none"
             className="font-mono"
             value={typed}
-            options={(suggested?.found ?? []).map((one) => ({ ...one, key: one.text }))}
+            options={(suggested?.found ?? []).map((one) => {
+              const cited = [...names].find(([, name]) => one.text === `[${name}]`)?.[0];
+              return { ...one, about: (cited && detailOf(cited)) || one.about, key: one.text };
+            })}
             onType={(text, field) => {
               write(text);
               setSuggested(suggestionsFor(text.slice(0, field.selectionStart ?? text.length), others));
@@ -149,6 +155,7 @@ export function FormulaForm({
           {[...names].map(([card, name]) => (
             <Button key={card} type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal wrap-anywhere md:min-h-9" onClick={() => insert(`[${name}]`)}>
               {name}
+              {detailOf(card) && ` · ${detailOf(card)}`}
             </Button>
           ))}
         </div>
@@ -209,9 +216,9 @@ export function FormulaForm({
           { value: "percent", label: "Porcentagem (%)" },
         ]}
       />
-      <WidthField value={width} onChange={setWidth} />
+      <SizeFields card={{ ...start, ...size }} onChange={(part) => setSize({ ...size, ...part })} />
       <FormSheetFooter
-        dirty={typed !== first || title !== (start.title ?? "") || width !== start.width || chosen !== (start.format ?? undefined)}
+        dirty={typed !== first || title !== (start.title ?? "") || size.width !== start.width || size.height !== start.height || chosen !== (start.format ?? undefined)}
         pending={false}
       >
         {submitLabel}

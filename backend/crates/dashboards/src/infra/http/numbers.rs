@@ -11,7 +11,9 @@ use time::Date;
 use utoipa::ToSchema;
 
 use super::{MAX_BODY_BYTES, cards_of};
-use crate::application::numbers::{Counted, NumberReader, ReadingLimit};
+use crate::application::numbers::{
+    Counted, CreditCard, Invoice, InvoiceStatus, NumberReader, ReadingLimit,
+};
 use crate::application::usecases::numbers::read::{
     CardNumbers, CardState, NamedRow, ReadNumbersUseCase, ReadyNumbers,
 };
@@ -64,6 +66,43 @@ enum DashboardCountedDto {
     Agency,
     /// Only the ones that the person captures.
     Captured,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum DashboardInvoiceStatusDto {
+    Open,
+    Closed,
+    Late,
+    Paid,
+}
+
+/// In cents, as `InvoiceSummaryDto`: total = pending + settled.
+#[derive(Serialize, ToSchema)]
+struct DashboardInvoiceDto {
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    closing_on: Date,
+    #[serde(with = "business_date")]
+    #[schema(value_type = String, format = Date)]
+    due_on: Date,
+    /// Null when the invoice closed with nothing in it.
+    #[schema(required = true)]
+    status: Option<DashboardInvoiceStatusDto>,
+    total: i64,
+    pending: i64,
+    pending_count: i64,
+    settled: i64,
+}
+
+/// The credit card as its screen shows it, in cents. `available` is negative when the limit is exceeded. `invoice` is
+/// the oldest one with something pending or, with nothing pending, the open one.
+#[derive(Serialize, ToSchema)]
+struct DashboardCreditCardDto {
+    name: String,
+    limit: i64,
+    available: i64,
+    invoice: DashboardInvoiceDto,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -121,6 +160,9 @@ struct DashboardNumbersDto {
     /// Which properties are in the numbers, for the card to say it. Null in every other card.
     #[schema(required = true)]
     counted: Option<DashboardCountedDto>,
+    /// With both measures of `credit_card`. Null in every other card.
+    #[schema(required = true)]
+    credit_card: Option<DashboardCreditCardDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -144,6 +186,7 @@ impl From<CardNumbers> for DashboardNumbersDto {
             covers_everything: true,
             undated: None,
             counted: None,
+            credit_card: None,
         };
         let ready = match card.state {
             CardState::Ready(ready) => ready,
@@ -159,6 +202,7 @@ impl From<CardNumbers> for DashboardNumbersDto {
             is_whole,
             undated,
             counted,
+            credit_card,
         } = ready;
         Self {
             id: card.id,
@@ -189,6 +233,37 @@ impl From<CardNumbers> for DashboardNumbersDto {
                 Counted::Agency => DashboardCountedDto::Agency,
                 Counted::Captured => DashboardCountedDto::Captured,
             }),
+            credit_card: credit_card.map(Into::into),
+        }
+    }
+}
+
+impl From<CreditCard> for DashboardCreditCardDto {
+    fn from(card: CreditCard) -> Self {
+        Self {
+            name: card.name,
+            limit: card.limit,
+            available: card.available,
+            invoice: card.invoice.into(),
+        }
+    }
+}
+
+impl From<Invoice> for DashboardInvoiceDto {
+    fn from(invoice: Invoice) -> Self {
+        Self {
+            closing_on: invoice.closing_on,
+            due_on: invoice.due_on,
+            status: invoice.status.map(|status| match status {
+                InvoiceStatus::Open => DashboardInvoiceStatusDto::Open,
+                InvoiceStatus::Closed => DashboardInvoiceStatusDto::Closed,
+                InvoiceStatus::Late => DashboardInvoiceStatusDto::Late,
+                InvoiceStatus::Paid => DashboardInvoiceStatusDto::Paid,
+            }),
+            total: invoice.pending + invoice.settled,
+            pending: invoice.pending,
+            pending_count: invoice.pending_count,
+            settled: invoice.settled,
         }
     }
 }
@@ -215,6 +290,8 @@ fn measure_label(measure: Measure) -> &'static str {
         Measure::Late => "Atraso",
         Measure::ToTransfer => "Repassar",
         Measure::Fee => "Taxa",
+        Measure::ToPay => "Fatura",
+        Measure::Available => "Disponível",
     }
 }
 
@@ -238,7 +315,7 @@ fn group_label(group: Grouping) -> &'static str {
     operation_id = "readDashboardNumbers",
     request_body = ReadDashboardNumbersBody,
     responses(
-        (status = 200, description = "Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book or category of another account, an invented one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed`", body = DashboardNumbersResponse),
+        (status = 200, description = "Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book, category or credit card of another account, an invented or a removed one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed`", body = DashboardNumbersResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No workspace yet", body = ErrorBody),
         (status = 422, description = "Invalid field, as `cards[2].period`: nothing is read. Up to 24 cards and 5 books", body = ErrorBody),

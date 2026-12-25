@@ -4,7 +4,10 @@ mod enterprise;
 mod infra;
 
 pub use application::members::DashboardMembers;
-pub use application::numbers::{Ask, Counted, NumberReader, Reading, ReadingLimit, ReadingRow};
+pub use application::numbers::{
+    Ask, Counted, CreditCard, Invoice, InvoiceStatus, NumberReader, Reading, ReadingLimit,
+    ReadingRow,
+};
 pub use context::DashboardsContext;
 pub use enterprise::entities::{Card, CardData, Dashboard, StoredCard};
 pub use enterprise::value_objects::{Grouping, Measure, Source, Span};

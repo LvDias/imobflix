@@ -11,10 +11,12 @@ use crate::application::repositories::traits::{
 };
 use crate::application::usecases::charge::ChargeDesk;
 use crate::application::usecases::commission::CommissionDesk;
+use crate::application::usecases::invoice::InvoiceDesk;
 use crate::enterprise::value_objects::BookKind;
 use crate::infra::database::{
     PostgresBookRepository, PostgresChargeRepository, PostgresCommissionRepository,
-    PostgresEntryListRepository, PostgresEntryRepository, PostgresTransferRepository,
+    PostgresEntryListRepository, PostgresEntryRepository, PostgresInvoiceRepository,
+    PostgresTransferRepository,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +116,15 @@ impl FinanceContext {
             self.members.clone(),
             self.entry_repository(),
             Arc::new(PostgresChargeRepository::new(self.pool.clone())),
+        )
+    }
+
+    pub(crate) fn invoice_desk(&self) -> InvoiceDesk {
+        InvoiceDesk::new(
+            self.book_access(),
+            self.entry_repository(),
+            Arc::new(PostgresEntryListRepository::new(self.pool.clone())),
+            Arc::new(PostgresInvoiceRepository::new(self.pool.clone())),
         )
     }
 
