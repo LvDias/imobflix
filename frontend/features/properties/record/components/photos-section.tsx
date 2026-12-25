@@ -225,7 +225,7 @@ function PhotoCard({
       aria-label={`${capitalized(name)} de ${count}`}
       className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-sm"
     >
-      <div className="relative flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
+      <div className="relative flex aspect-4/3 min-h-fit items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
         <PhotoImage photo={photo} position={position} album={album} />
         {is_cover && <Badge className="absolute top-2 left-2">Capa</Badge>}
       </div>

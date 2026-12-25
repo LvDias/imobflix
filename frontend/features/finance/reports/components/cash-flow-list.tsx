@@ -23,7 +23,7 @@ export function CashFlowList({ data, part }: { data: CashFlow; part: keyof Total
         Mês a mês
       </h2>
       <div className="border-b pb-3 text-sm">
-        <p className="flex justify-between gap-4">
+        <p className="flex justify-between gap-4 large-text:flex-wrap">
           Saldo inicial <Money cents={amount[part]} />
         </p>
         <OpeningBalanceNote balance={data.opening_balance} />
@@ -82,17 +82,17 @@ function PeriodRow({
         onClick={() => setOpen(!open)}
         className="w-full space-y-1 py-3 text-left"
       >
-        <span className="flex items-center justify-between gap-4">
+        <span className="flex items-center justify-between gap-4 large-text:flex-wrap">
           <span className="font-semibold">
             {title}
             {isCurrent && <span className="font-normal text-muted-foreground"> (mês atual)</span>}
           </span>
           <ChevronDown aria-hidden className={cn("size-4 shrink-0", open && "rotate-180")} />
         </span>{" "}
-        <span className="flex justify-between gap-4">
+        <span className="flex justify-between gap-4 large-text:flex-wrap">
           {balanceLabel} <Money cents={statement.balance[part]} />
         </span>{" "}
-        <span className="flex justify-between gap-4">
+        <span className="flex justify-between gap-4 large-text:flex-wrap">
           Acumulado <Money cents={statement.accumulated[part]} />
         </span>
       </button>
@@ -100,7 +100,7 @@ function PeriodRow({
         <div id={id} className="pb-3 pl-4">
           <dl>
             {detailLines.map(({ key, label, sign }) => (
-              <div key={key} className="flex justify-between gap-4 py-1">
+              <div key={key} className="flex justify-between gap-4 py-1 large-text:flex-wrap">
                 <dt>{label}</dt>
                 <dd className="text-right">
                   <Money cents={statement[key].counted} sign={sign} />

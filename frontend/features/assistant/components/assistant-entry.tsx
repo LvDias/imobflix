@@ -214,12 +214,12 @@ function FirstUse({ outdated, onSamePage }: { outdated: boolean; onSamePage: () 
       <Link
         href={settingsPath}
         onClick={onSamePage}
-        className="inline-flex h-11 items-center rounded-md text-sm text-primary underline md:h-auto"
+        className="inline-flex min-h-11 items-center rounded-md text-sm text-primary underline md:min-h-0"
       >
         Ler o texto completo
       </Link>
       {accept.error && <SaveFailure key={accept.submittedAt} error={accept.error} />}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 large-text:grid-cols-1">
         <SubmitButton pending={accept.isPending} pendingLabel="Continuando…">
           Continuar
         </SubmitButton>

@@ -125,7 +125,7 @@ export function DealsPage({ EndingSheet }: { EndingSheet?: React.ComponentType<E
         <div className="min-w-0 flex-1 lg:max-xl:contents">
           <DealFilters deals={deals} searchRef={searchRef} open={filtering} onOpenChange={setFiltering} />
         </div>
-        <nav aria-label="Ver negócios em" className="flex lg:mt-7">
+        <nav aria-label="Ver negócios em" className="flex lg:mt-7 large-text:flex-wrap">
           <ViewLink href={deals.boardLink} active={!showsList}>
             <KanbanSquare aria-hidden />
             Quadro

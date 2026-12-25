@@ -60,7 +60,7 @@ export function OpeningBalancesSection({ book, headingRef }: Props) {
             {typedYears.length === 0 && <p className="text-sm">Nenhum saldo inicial informado.</p>}
             <Rows>
               {balances.map((balance) => (
-                <li key={balance.year} className="flex items-center justify-between gap-3 px-4 py-2">
+                <li key={balance.year} className="flex items-center justify-between gap-3 px-4 py-2 large-text:flex-wrap">
                   <div className="min-w-0 text-sm">
                     <p className="text-base font-semibold md:text-sm">
                       {balance.year} · <Money cents={balance.amount.counted} />
