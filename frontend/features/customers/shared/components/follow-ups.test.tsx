@@ -192,6 +192,30 @@ describe("follow-ups", () => {
   });
 
   it.each([
+    ["after a try without an answer", true],
+    ["not when somebody was faster", false],
+  ])("still opens the next one when the API says that it was already completed: %s", async (_, isLost) => {
+    const complete = vi.fn<FollowUpSource["complete"]>(() => Promise.reject(refusal(409)));
+    if (isLost) complete.mockRejectedValueOnce(new Error("rede"));
+    const create = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ complete, create }} items={[late]} />);
+    await press(`Concluir: ${late.action}`);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Criar o próximo follow-up" }));
+    await press("Concluir");
+    if (isLost) {
+      await screen.findByRole("alert");
+      await press("Concluir");
+    }
+    const notice = "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista.";
+    expect((await screen.findAllByText(notice))[0]).toBeInTheDocument();
+    if (isLost) {
+      const sheet = await screen.findByRole("dialog", { name: "Novo follow-up" });
+      expect(within(sheet).getByLabelText("O que fazer?")).toHaveValue(late.action);
+    } else await closed();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["with a deal", late, undefined, 1],
     ["without a deal", next, undefined, 0],
     ["in the page of the deal", late, { deal: late.deal }, 0],
@@ -590,7 +614,7 @@ describe("follow-ups", () => {
 
   it.each([
     [404, "Este follow-up já foi concluído ou removido."],
-    [409, "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."],
+    [409, "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista."],
   ])("reloads the list when someone was faster (%s)", async (status, message) => {
     let listUpdated = () => {};
     const reload = vi.fn(() => new Promise<void>((resolve) => (listUpdated = resolve)));
@@ -610,6 +634,8 @@ describe("follow-ups", () => {
     ["Editar", "Editar follow-up", "Salvar", true],
     ["Passar", "Passar follow-up", "Salvar", true],
   ])("says that %s failed after being discarded", async (action, title, send, asks) => {
+    const unconfirmed =
+      action === "Concluir" ? "Não deu para confirmar se o follow-up foi concluído. Confira na lista antes de repetir." : undefined;
     const { held, release } = heldRequest();
     const fail = () => held.then(() => Promise.reject(new Error("rede")));
     renderSignedIn(<Example change={{ complete: fail, update: fail }} handOver />);
@@ -617,7 +643,7 @@ describe("follow-ups", () => {
     const sheet = await screen.findByRole("dialog");
     if (action === "Editar") await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
     if (action === "Passar") await userEvent.click(await within(sheet).findByRole("radio", { name: /Ana Exemplo/ }));
-    await expectFailureAfterDiscarding(sheet, { send, asks, title, release });
+    await expectFailureAfterDiscarding(sheet, { send, asks, title, release, unconfirmed });
   });
 
   it.each([
@@ -674,7 +700,9 @@ describe("follow-ups", () => {
     await press(`Concluir: ${late.action}`);
     await screen.findByRole("dialog");
     await press("Concluir");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o follow-up foi concluído. Verifique sua conexão e toque de novo em Concluir, sem mudar nada: não vai repetir.",
+    );
     expect(screen.getByText(late.action, { selector: "li p" })).toBeInTheDocument();
   });
 });

@@ -82,6 +82,10 @@ export function FollowUpProvider({
     setOpen(true);
   }
 
+  function showNext({ action, contact, deal, assignee }: FollowUp) {
+    show({ kind: "create", start: { action, contact, deal, assignee } });
+  }
+
   function close() {
     shown.current = null;
     setOpen(false);
@@ -91,7 +95,7 @@ export function FollowUpProvider({
     const changed = error instanceof ApiError && error.status === 409;
     toast.error(
       changed
-        ? "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."
+        ? "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista."
         : "Este follow-up já foi concluído ou removido.",
     );
     await source.reload().catch(() => {});
@@ -183,19 +187,20 @@ export function FollowUpProvider({
         )}
         {step.kind === "complete" && (
           <CompletionForm
-            onComplete={(result) => source.complete(step.followUp.id, result)}
+            onComplete={(result) => readAgainIfUnsure(source, source.complete(step.followUp.id, result))}
             onCompleted={(another) => {
-              const { action, contact, deal, assignee } = step.followUp;
+              const { deal } = step.followUp;
               // Not over the next follow-up, nor in the page of that deal.
               toast.success("Follow-up concluído.", deal && !another && !fixed?.deal ? toDeal(deal.id) : undefined);
               finish(step, () => {
-                if (another) show({ kind: "create", start: { action, contact, deal, assignee } });
+                if (another) showNext(step.followUp);
                 else close();
               });
             }}
-            onGone={async (error) => {
+            onGone={async (error, opensNext) => {
               await reportGone(error);
-              finish(step, close);
+              const isDone = error instanceof ApiError && error.status === 409;
+              finish(step, () => (opensNext && isDone ? showNext(step.followUp) : close()));
             }}
           />
         )}
@@ -246,20 +251,22 @@ const toDeal = (id: string) => {
   };
 };
 
+// The notice asks to check the list, which has to show what was saved.
+async function readAgainIfUnsure(source: FollowUpSource, request: Promise<unknown>) {
+  try {
+    await request;
+  } catch (error) {
+    if (error instanceof Error && isUnconfirmed(error)) void source.reload().catch(() => {});
+    throw error;
+  }
+}
+
 function NewFollowUpForm({
   source,
   ...props
 }: Pick<React.ComponentProps<typeof FollowUpForm>, "fixed" | "start" | "onSaved"> & { source: FollowUpSource }) {
   const actionId = useActionId();
-  async function create(values: FollowUpValues) {
-    try {
-      await source.create(values, actionId(values));
-    } catch (error) {
-      // The notice asks to check the list, which has to show what was saved.
-      if (error instanceof Error && isUnconfirmed(error)) void source.reload();
-      throw error;
-    }
-  }
+  const create = (values: FollowUpValues) => readAgainIfUnsure(source, source.create(values, actionId(values)));
   return <FollowUpForm {...props} source={source} unconfirmed={maybeRegistered} onSave={create} />;
 }
 

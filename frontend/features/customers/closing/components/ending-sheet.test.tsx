@@ -625,11 +625,11 @@ describe("closing", () => {
     expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
     answers.end = () => refuse(409, "conflict");
     await confirm();
-    expect(await screen.findByText("Este negócio foi alterado por outra pessoa.")).toBeInTheDocument();
+    expect(await screen.findByText("Este negócio mudou em outro lugar.")).toBeInTheDocument();
     deal = { ...ready, version: 5, property_title: "Outro título" };
     await press("Recarregar");
     await waitFor(() => expect(screen.getByLabelText("Título do imóvel")).toHaveValue("Outro título"));
-    expect(screen.queryByText("Este negócio foi alterado por outra pessoa.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Este negócio mudou em outro lugar.")).not.toBeInTheDocument();
   });
 
   it("closes the sheet when the reload shows that the deal is already closed", async () => {
@@ -696,7 +696,7 @@ describe("closing", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     release();
-    expect(await screen.findByText("O negócio não foi fechado: outra pessoa o alterou antes.")).toBeInTheDocument();
+    expect(await screen.findByText("O negócio não foi fechado: ele mudou em outro lugar antes.")).toBeInTheDocument();
   });
 
   it("keeps the CPF being typed when someone else completes the address", async () => {
@@ -1165,7 +1165,7 @@ describe("losing a deal without a hold, with its page reading behind", () => {
     await act(readAgain);
     expect(await screen.findByText("Versão 5")).toBeInTheDocument();
     await press("Marcar como perdido");
-    const conflict = await screen.findByText("Este negócio foi alterado por outra pessoa.");
+    const conflict = await screen.findByText("Este negócio mudou em outro lugar.");
     expect(onClose).not.toHaveBeenCalled();
     await press("Recarregar");
     await waitFor(() => expect(conflict).not.toBeInTheDocument());
@@ -1220,8 +1220,8 @@ describe("losing and reopening", () => {
   });
 
   it.each([
-    ["lose", "perdido", "Marcar como perdido", "O negócio não foi marcado como perdido: outra pessoa o alterou antes."],
-    ["reopen", "visita", "Reabrir negócio", "O negócio não foi reaberto: outra pessoa o alterou antes."],
+    ["lose", "perdido", "Marcar como perdido", "O negócio não foi marcado como perdido: ele mudou em outro lugar antes."],
+    ["reopen", "visita", "Reabrir negócio", "O negócio não foi reaberto: ele mudou em outro lugar antes."],
   ] as const)("says what was not done when someone changed the deal first (%s)", async (ending, stage, send, text) => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -1539,7 +1539,7 @@ describe("on a page left behind", () => {
 
   it.each([
     [500, "internal", /^Não foi possível concluir/, /^Não foi possível concluir/],
-    [409, "conflict", "O negócio não foi marcado como perdido: outra pessoa o alterou antes.", "Este negócio foi alterado por outra pessoa."],
+    [409, "conflict", "O negócio não foi marcado como perdido: ele mudou em outro lugar antes.", "Este negócio mudou em outro lugar."],
   ])("shows a failure (%s) that arrived meanwhile in a notice and in the sheet, which can send again", async (status, code, notice, inSheet) => {
     await openLose();
     const release = held("lose", () => refuse(status, code));

@@ -78,7 +78,7 @@ test("who only takes part in a suspended account reaches the form of their own, 
   await expectInReach(page.getByRole("link", { name: "Criar conta individual" }));
   await page.getByRole("link", { name: "Criar conta individual" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Criar conta individual" })).toBeVisible();
-  await expect(page.getByLabel("CPF")).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "CPF" })).toBeEnabled();
   await expect(page).toHaveURL("/criar-conta?tipo=individual");
 });
 

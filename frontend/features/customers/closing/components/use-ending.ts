@@ -8,7 +8,7 @@ import { takesData } from "@/features/customers/shared/components/hold";
 import type { components } from "@/lib/api/schema";
 import { useClosingWrites, type Deal } from "../api/use-closing";
 
-export const changedByOthers = "Este negócio foi alterado por outra pessoa.";
+export const changedElsewhere = "Este negócio mudou em outro lugar.";
 
 export const inClosedSheet = (element: HTMLElement | null) =>
   !element || element.closest("[data-state=closed]") !== null;
@@ -99,7 +99,7 @@ export function useEnding({
         if (place === "shown" || place === "hidden") refused(error);
         if (place === "closed") await leave();
         if (place !== "shown" && error instanceof Error) {
-          toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));
+          toast.error(lateFailureText(error, `${undone}: ele mudou em outro lugar antes.`));
         }
         // Still open on the page left behind: whoever comes back finds it there too.
         if (place !== "closed" && !showsInField(error) && error instanceof Error) setFailure(error);
