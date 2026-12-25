@@ -19,13 +19,14 @@ pub(super) struct Found {
 
 pub(super) struct Change {
     pub after: Rental,
-    /// Without one the history says nothing, only the audit does.
+    /// None when somebody dismissed the notice of the renewal: the history says nothing, only the audit.
     pub kind: Option<RentalEventKind>,
     pub fields: Vec<RentalField>,
     pub adjustment: Option<AdjustmentChange>,
     /// Of the property.
     pub status: Option<Status>,
-    /// Whether everybody in it has to be a customer still, and not only who enters now.
+    /// Whether everybody in it has to be a customer still, and every landlord an owner, and not only who
+    /// enters now.
     pub holds_everybody: bool,
 }
 
@@ -55,11 +56,18 @@ fn without(ids: Vec<Uuid>, others: &[Uuid]) -> Vec<Uuid> {
 /// Of who was replaced, both ids and no name.
 fn audited(before: &Rental, change: &Change) -> AuditChanges {
     let mut changes = AuditChanges::new();
-    if let Some(kind) = change.kind {
-        changes = changes.value("event", kind.as_str());
-    }
+    let kind = change.kind.map(RentalEventKind::as_str);
+    changes = changes.value("event", kind.unwrap_or("renewal_dismissed"));
     for field in &change.fields {
         changes = changes.changed(field.as_str());
+    }
+    // The 5 years of everybody in it are counted from this date.
+    if change.fields.contains(&RentalField::EndedOn) {
+        let dates = [before, &change.after].map(|rental| {
+            let ending = rental.record().ending.as_ref();
+            ending.map(|ending| ending.ended_on.to_string())
+        });
+        changes = changes.value(RentalField::EndedOn.as_str(), dates.to_vec());
     }
     for role in RentalRole::ALL {
         let [old, new] = [before, &change.after].map(|rental| of_role(rental, *role));
@@ -119,7 +127,10 @@ impl RentalDesk {
                 .await?;
         }
         let landlords = of_role(before, RentalRole::Landlord);
-        let added_landlords = without(of_role(after, RentalRole::Landlord), &landlords);
+        let added_landlords = match change.holds_everybody {
+            true => landlords,
+            false => without(of_role(after, RentalRole::Landlord), &landlords),
+        };
 
         // The version of the page is the one of the rental, and the one of the property is of now.
         let property_version = found.property.record().version;

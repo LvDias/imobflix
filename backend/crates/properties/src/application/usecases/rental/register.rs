@@ -50,6 +50,7 @@ impl RegisterRentalUseCase {
             ending: None,
             is_renewal_dismissed: false,
             is_last: true,
+            is_of_the_owners: true,
             anonymized_parties: 0,
             registered_by_member_id: self.desk.property_desk.member_id(actor).await?,
             version: 1,

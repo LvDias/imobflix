@@ -7,7 +7,7 @@ use shared_kernel::UseCaseError;
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-pub use changes::{AdjustmentForm, EndingForm, NewRent, RentalSteps};
+pub use changes::{AdjustmentForm, EndingForm, NOT_THE_OWNER, NewRent, RentalSteps};
 
 use super::property::MAX_CENTS;
 use crate::enterprise::value_objects::{
@@ -259,6 +259,8 @@ pub struct RentalRecord {
     pub is_renewal_dismissed: bool,
     /// Whether no other one was registered in the property after it.
     pub is_last: bool,
+    /// Whether every landlord still owns the property.
+    pub is_of_the_owners: bool,
     pub anonymized_parties: i16,
     pub registered_by_member_id: Uuid,
     pub version: i64,
@@ -322,8 +324,11 @@ impl Rental {
         }
     }
 
-    /// An adjustment may be recorded before the day it starts.
+    /// An adjustment may be recorded before the day it starts, and one that starts after the ending was
+    /// never the rent.
     pub fn rent_on(&self, day: Date) -> i64 {
+        let ending = self.0.ending.as_ref();
+        let day = ending.map_or(day, |ending| day.min(ending.ended_on));
         let mut started = self.0.adjustments.iter().filter(|one| one.starts_on <= day);
         started
             .next_back()
@@ -440,6 +445,7 @@ mod tests {
             ending: None,
             is_renewal_dismissed: false,
             is_last: true,
+            is_of_the_owners: true,
             anonymized_parties: 0,
             registered_by_member_id: Uuid::now_v7(),
             version: 1,
@@ -628,6 +634,19 @@ mod tests {
         assert_eq!(adjusted.rent_on(date!(2028 - 01 - 01)), 262_050);
         assert_eq!(adjusted.fee_on(date!(2028 - 01 - 01)), Some(26_205));
         assert_eq!(rental(terms()).unwrap().fee_on(TODAY), None);
+
+        // Ended before the adjustment: neither the rent nor the fee ever was the new one.
+        let ended = Rental::restore(RentalRecord {
+            ending: Some(Ending {
+                ended_on: date!(2027 - 12 - 15),
+                reason: None,
+                penalty: None,
+            }),
+            ..adjusted.record().clone()
+        });
+        let later = date!(2028 - 02 - 01);
+        assert_eq!(ended.rent_on(later), 250_000);
+        assert_eq!(ended.fee_on(later), Some(25_000));
     }
 
     #[test]

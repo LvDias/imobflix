@@ -16,6 +16,6 @@ pub use property::{
     Missing, PriceChange, Property, PropertyData, PropertyRecord, RENTAL_IN_FORCE, property_code,
 };
 pub use rental::{
-    Adjustment, AdjustmentForm, Ending, EndingForm, Management, NewRent, Rental, RentalFee,
-    RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
+    Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,
+    RentalFee, RentalNotice, RentalNoticeKind, RentalRecord, RentalState, RentalSteps, RentalTerms,
 };
