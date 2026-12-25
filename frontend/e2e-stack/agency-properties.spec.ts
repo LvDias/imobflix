@@ -109,8 +109,16 @@ test("the owner of the agency, the captor and a colleague read the same property
   });
 
   await test.step("the captor changes with the page open: it keeps only the overview, and says why", async () => {
-    const { version } = await get<Schemas["PropertyDto"]>(context, `/properties/${agencys}`);
-    await send(context, "PUT", `/properties/${agencys}/captor`, { version, member_id: idOf(caioName) });
+    await button(ofAna, "Trocar captador").click();
+    const form = ofAna.getByRole("dialog", { name: "Trocar captador" });
+    await form.getByRole("radio", { name: caioName }).click();
+    await expect(form.getByText(`${brunoName} deixa de ver, se não for titular ou administrador.`)).toBeVisible();
+    await form.getByRole("button", { name: "Salvar" }).click();
+    await expect(ofAna.getByText("Captador alterado.").first()).toBeVisible();
+    await expect(form).toBeHidden();
+    await expect(captation(ofAna)).toContainText(caioName);
+    await expect(button(ofAna, "Trocar captador")).toBeFocused();
+    await expect(region(ofAna, "Histórico")).toContainText("Captador alterado");
     // As in the browser: it starts at the document and bubbles to the window.
     await ofTheCaptor.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
     await expect(ofTheCaptor.getByText("Você não é mais o captador deste imóvel.")).toBeVisible();
