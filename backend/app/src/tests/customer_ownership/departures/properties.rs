@@ -595,6 +595,16 @@ async fn captured_meanwhile(pool: &PgPool, capturing: Capturing) {
         };
         let total = async || text(pool, "SELECT count(*)::text FROM properties.properties").await;
         let existing = total().await;
+        // The version, the history and the audit.
+        let marks = async || {
+            let marks = "SELECT concat_ws(' ', version, \
+                         (SELECT count(*) FROM properties.history WHERE property_id = $1), \
+                         (SELECT count(*) FROM kernel.outbox WHERE payload::text LIKE '%' || $1::text || '%')) \
+                         FROM properties.properties WHERE id = $1";
+            let marks = sqlx::query_scalar::<_, String>(marks).bind(property);
+            marks.fetch_one(pool).await.unwrap()
+        };
+        let unwritten = marks().await;
         let mine = preview(&router, &session, "").await;
         let writes = async {
             if let Capturing::Registers = capturing {
@@ -621,6 +631,10 @@ async fn captured_meanwhile(pool: &PgPool, capturing: Capturing) {
                 (existing, holder),
                 "{case}"
             );
+            if let Capturing::Receives = capturing {
+                assert_eq!(written.1["error"]["code"], "conflict", "{case}");
+                assert_eq!(marks().await, unwritten, "{case}");
+            }
             continue;
         }
         let (written, left) = one_behind_the_other(pool, writes, leaves).await;
@@ -636,6 +650,10 @@ async fn captured_meanwhile(pool: &PgPool, capturing: Capturing) {
             .unwrap();
         let holder = Some(after).filter(|holder| *holder != leaver_id);
         assert_eq!(captor().await, holder, "{case}");
+        let of_who_left = "SELECT count(*)::text FROM properties.properties p \
+                           JOIN customers.departures d ON d.member_id = p.captor_member_id \
+                           WHERE p.transferred_at IS NULL";
+        assert_eq!(text(pool, of_who_left).await, "0", "{case}");
         let gone =
             "SELECT count(*)::text FROM properties.properties WHERE transferred_at IS NOT NULL";
         let expected = match capturing {
