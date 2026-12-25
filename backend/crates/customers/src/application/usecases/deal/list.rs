@@ -4,14 +4,16 @@ use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
+use super::property_link::{linked_floor_plans, require_developments};
 use super::{CardView, DealSearch};
-use crate::application::ports::MemberDirectory;
+use crate::application::ports::{MemberDirectory, PropertyDirectory};
 use crate::application::queries::{DealFilter, DealQuery, DealSort};
 
 pub struct ListDealsRequest {
     pub search: DealSearch,
     pub contact_id: Option<Uuid>,
     pub property_id: Option<Uuid>,
+    pub development_id: Option<Uuid>,
     pub stage_id: Option<Uuid>,
     pub stopped: bool,
     pub sort: DealSort,
@@ -26,6 +28,7 @@ pub struct ListDealsResponse {
 pub struct ListDealsUseCase {
     deal_query: Arc<dyn DealQuery>,
     members: Arc<dyn MemberDirectory>,
+    properties: Arc<dyn PropertyDirectory>,
     stopped_after: Duration,
 }
 
@@ -33,11 +36,13 @@ impl ListDealsUseCase {
     pub fn new(
         deal_query: Arc<dyn DealQuery>,
         members: Arc<dyn MemberDirectory>,
+        properties: Arc<dyn PropertyDirectory>,
         stopped_after: Duration,
     ) -> Self {
         Self {
             deal_query,
             members,
+            properties,
             stopped_after,
         }
     }
@@ -48,12 +53,17 @@ impl ListDealsUseCase {
         request: ListDealsRequest,
     ) -> Result<ListDealsResponse, UseCaseError> {
         actor.require("customer:read")?;
+        let properties = self.properties.as_ref();
+        if request.development_id.is_some() {
+            require_developments(properties, actor, "development_id")?;
+        }
 
         let now = clock::now();
         let members = self.members.list(actor.workspace_id()).await?;
         let filter = DealFilter {
             contact_id: request.contact_id,
             property_id: request.property_id,
+            development_id: request.development_id,
             stage_id: request.stage_id,
             stopped_since: request.stopped.then(|| now - self.stopped_after),
             ..request.search.into_filter(actor, &members)?
@@ -62,11 +72,13 @@ impl ListDealsUseCase {
             .deal_query
             .list(actor.into(), &filter, request.sort, request.page)
             .await?;
+        let ids = cards.iter().filter_map(|card| card.floor_plan_id).collect();
+        let floor_plans = linked_floor_plans(properties, actor, ids).await?;
 
         Ok(ListDealsResponse {
             data: cards
                 .into_iter()
-                .map(|card| CardView::new(card, &members, now, self.stopped_after))
+                .map(|card| CardView::new(card, &members, now, self.stopped_after, &floor_plans))
                 .collect(),
             meta: request.page.meta(total),
         })
@@ -76,7 +88,7 @@ impl ListDealsUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
     use crate::application::queries::fakes::{InMemoryDealQuery, card};
     use crate::enterprise::value_objects::StageKind;
     use crate::test_support::actor;
@@ -92,6 +104,7 @@ mod tests {
         let use_case = ListDealsUseCase::new(
             query.clone(),
             Arc::new(InMemoryMemberDirectory::default()),
+            Arc::new(InMemoryPropertyDirectory::default()),
             Duration::days(7),
         );
         let [contact_id, property_id] = [Uuid::now_v7(); 2].map(Some);
@@ -103,6 +116,7 @@ mod tests {
             },
             contact_id,
             property_id,
+            development_id: None,
             stage_id: None,
             stopped: true,
             sort: DealSort::LongestStopped,

@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use self::dto::{
     BoardQuery, BoardResponse, CreateDealBody, DealListResponse, DealResponse, ListDealsQuery,
-    PlaceDealBody, SavedDealResponse, UpdateDealBody, refuse_development,
+    PlaceDealBody, SavedDealResponse, UpdateDealBody,
 };
 use crate::application::usecases::deal::board::{GetBoardRequest, GetBoardUseCase};
 use crate::application::usecases::deal::get::{GetDealRequest, GetDealUseCase};
@@ -65,11 +65,13 @@ pub fn router(context: &CustomersContext) -> Router {
             stages.clone(),
             query.clone(),
             members.clone(),
+            context.property_directory.clone(),
             stopped_after,
         )),
         list: Arc::new(ListDealsUseCase::new(
             query.clone(),
             members.clone(),
+            context.property_directory.clone(),
             stopped_after,
         )),
         get: Arc::new(GetDealUseCase::new(
@@ -156,10 +158,10 @@ async fn list_deals(
     query: Result<Query<ListDealsQuery>, QueryRejection>,
 ) -> Result<Json<DealListResponse>, UseCaseError> {
     let Query(query) = query?;
-    refuse_development(query.development_id, None)?;
     let request = ListDealsRequest {
         contact_id: query.contact_id,
         property_id: query.property_id,
+        development_id: query.development_id,
         stage_id: query.stage_id,
         stopped: query.stopped.unwrap_or_default(),
         sort: query.sort.map(Into::into).unwrap_or_default(),

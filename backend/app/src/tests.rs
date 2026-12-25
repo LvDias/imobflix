@@ -51,6 +51,7 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod deal_developments;
 mod deal_properties;
 mod old_data;
 mod own_data;
@@ -262,6 +263,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
+        has_developments: auth.developments_enabled(),
     });
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
