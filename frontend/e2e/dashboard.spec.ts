@@ -117,6 +117,27 @@ test("a card without access says it, at 320px with large text too", async ({ pag
   await expectNothingLost(page);
 });
 
+test("on a phone one number is in a line, and the chart comes sooner", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  for (const [name, text] of [["Receitas", "Receitas"], ["Quanto sobra de cada receita", "Quanto sobra de cada receita"]]) {
+    const card = cardOf(page, name);
+    const title = await boxOf(card.getByRole("heading", { name: text }));
+    const number = await boxOf(card.locator(".text-2xl"));
+    expect(number.x).toBeGreaterThan(title.x + title.width);
+    expect(number.y).toBeLessThan(title.y + title.height);
+    expect((await boxOf(card)).height).toBeLessThan(130);
+  }
+  const chart = cardOf(page, "Receitas e gastos por mês");
+  // As tall as they would be on a computer, the four numbers alone would take 640.
+  expect((await boxOf(chart)).y - (await boxOf(cardOf(page, "Receitas"))).y).toBeLessThan(560);
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Receitas", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Gastos por categoria" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Receitas", exact: true })).toBeVisible();
+});
+
 const withNothing = (numbers: Numbers): Numbers => ({
   ...numbers,
   columns: numbers.columns.map((column) => ({ ...column, total: 0, previous_total: null })),

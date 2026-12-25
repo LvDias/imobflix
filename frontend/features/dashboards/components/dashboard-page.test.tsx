@@ -203,6 +203,20 @@ describe("the ready panel", () => {
     });
   });
 
+  it("on a phone gives one number only the height of its text, but never in a panel that the person arranged", async () => {
+    const steps = async (name: string) => (await card(name)).style.getPropertyValue("--phone-steps");
+    open();
+    expect(await steps("Receitas")).toBe("2");
+    expect(await steps("Quanto sobra de cada receita")).toBe("2");
+    expect(await steps("Gastos por categoria")).toBe("8");
+    await userEvent.click(screen.getByRole("button", { name: "Editar painel" }));
+    expect(await steps("Receitas")).toBe("4");
+    await userEvent.click(screen.getByRole("button", { name: "Tirar Negócios fechados por mês" }));
+    await userEvent.click(screen.getByRole("button", { name: "Pronto" }));
+    await screen.findByRole("button", { name: "Editar painel" });
+    expect(await steps("Receitas")).toBe("4");
+  });
+
   it("gives the numbers of a chart in a table", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }));

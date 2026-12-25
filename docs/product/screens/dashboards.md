@@ -123,7 +123,7 @@ One panel for each person, although the server keeps up to ten; and the ready ar
 
 ## "Baixar em planilha" †
 
-A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. Of a credit card it always says the credit card and the book, and the invoice: "Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027." † or, of the limit, "Limite: R$ 8.000,00." † The name of the book and of the credit card are never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
+A button in the corner of each card that has numbers, also with a formula, and not while editing. On a phone, not in a card of one number. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. Of a credit card it always says the credit card and the book, and the invoice: "Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027." † or, of the limit, "Limite: R$ 8.000,00." † The name of the book and of the credit card are never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
 
 ## A part without a value
 
@@ -135,6 +135,7 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 
 - **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5; the invoice of a credit card, 4 × 5, and its limit, 3 × 5. A smaller size that was saved is shown with the smallest one.
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
+- **One number on a phone** is in a line: its name and period at the left, the number at the right. In the ready panel, which nobody arranged, it is as tall as its text. In a saved panel the height of the person counts. It has no "Baixar em planilha" there, only from 768 px.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 
 At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs. With large text on a phone it is not there: the amounts are in "Ver em tabela" and at the touch of a month, and the months are written every second or third, never one over the other.

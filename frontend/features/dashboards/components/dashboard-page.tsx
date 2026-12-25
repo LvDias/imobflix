@@ -175,6 +175,7 @@ export function DashboardPage() {
                     numbers={numbers.data?.find(({ id }) => id === card.id)}
                     result={results.get(card.id)}
                     isReading={numbers.isPending}
+                    isReady={!panel}
                   />
                 ))}
               </div>
