@@ -27,7 +27,7 @@ import { developmentKey, useDevelopment, type Development } from "../api/use-dev
 import { expiredText, lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
 import type { DevelopmentDealSlots } from "./deal-slots";
-import { expiredList } from "./development-cards";
+import { expiredList } from "../expired-list";
 import { FloorPlansSection, usePlanEditor } from "./floor-plans-section";
 import { HistorySection } from "./history-section";
 import { LocationSection } from "./location-section";
