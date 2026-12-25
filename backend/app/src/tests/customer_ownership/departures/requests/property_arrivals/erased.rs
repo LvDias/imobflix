@@ -81,7 +81,7 @@ async fn a_yes_erases_the_only_owner_and_the_property_that_waits(pool: PgPool) {
     asked.run(ASKED).await;
     let bia = &asked.people[1];
     let answered = asked.answer(bia, done()).await;
-    let expected = json!({ "data": { "kept_until": null } });
+    let expected = json!({ "data": { "kept_until": null, "waits_for_rental": false } });
     assert_eq!(answered, (200, expected));
     assert_eq!(asked.packaged().await, "1 0 0");
     asked.clean_up().await;
@@ -139,7 +139,100 @@ async fn who_never_answered_erases_the_customer_and_not_the_property(pool: PgPoo
     assert_eq!(asked.read(&asked.people[1]).await["answer"], "expired");
     let waits = "SELECT count(content)::text FROM customers.departure_packages";
     assert_eq!(text(&asked.pool, waits).await, "0");
+    asked.open_account(&asked.people[1]).await;
+    for _ in 0..2 {
+        asked.arrive().await;
+        asked.arrive_properties().await;
+        assert_eq!(asked.there().await, NOTHING);
+        assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
+    }
+
+    // Written by a restore, for who was erased in the individual account before the silence.
+    asked
+        .run("UPDATE customers.departure_packages SET erased_at = erased_at - interval '1 day'")
+        .await;
+    asked.arrive_properties().await;
+    assert_eq!(asked.there().await, NOTHING);
+    assert_eq!(asked.packaged().await, "1 0 0");
+}
+
+/// Nobody knows when it ends, so nothing is erased and no day is said.
+#[sqlx::test(migrations = false)]
+async fn a_rental_in_force_keeps_the_customer_without_a_day(pool: PgPool) {
+    let asked = Asked::with_a_whole_property(pool).await;
+    asked
+        .run("UPDATE properties.rentals SET ended_on = NULL, ending_reason = NULL")
+        .await;
+    asked.copy().await;
+    asked.run(ASKED).await;
+    let bia = &asked.people[1];
+    let expected = json!({ "data": { "kept_until": null, "waits_for_rental": true } });
+    assert_eq!(asked.answer(bia, done()).await, (200, expected));
+    assert_eq!(asked.read(bia).await["waits_for_rental"], true);
+    asked.reaches_the_account().await;
+    asked.settle(400).await;
+    let waits = "SELECT concat_ws(' ', count(content), (SELECT count(*) FROM customers.arrivals)) \
+                 FROM customers.departure_packages";
+    assert_eq!(text(&asked.pool, waits).await, "1 0");
+
+    asked
+        .run(
+            "UPDATE properties.rentals SET starts_on = '2010-01-01', term_started_on = '2010-01-01', \
+             ended_on = current_date - interval '6 years', ending_reason = 'Fim'",
+        )
+        .await;
+    asked.settle(0).await;
+    assert_eq!(text(&asked.pool, waits).await, "0 0");
+    assert_eq!(asked.read(bia).await["waits_for_rental"], false);
+}
+
+/// The only owner asks in the new account, before the property is there.
+async fn erased_there_before_the_property(pool: PgPool, rental: &'static str) -> (Asked, u16) {
+    let asked = Asked::rented(pool, rental).await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    asked.reaches_the_account().await;
+    let session = asked.people[1].sign_in(&asked.router).await;
+    let rui = asked.arrived().await;
+    let status = anonymize(&asked.router, &session, &rui, RUI).await;
+    (asked, status.as_u16())
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_of_4_years_ago_on_the_way_keeps_who_arrived(pool: PgPool) {
+    let (asked, status) = erased_there_before_the_property(pool, RENTED_LATELY).await;
+    assert_eq!(status, 409);
+    let session = asked.people[1].sign_in(&asked.router).await;
+    let rui = asked.arrived().await;
+    let uri = format!("/api/contacts/{rui}/anonymize");
+    let (_, preview) = get_as(&asked.router, &session, &uri).await;
+    let day = "SELECT ((current_date - interval '4 years') + interval '5 years')::date::text";
+    let day = json!(text(&asked.pool, day).await);
+    let said = &preview["data"];
+    assert_eq!(
+        (&said["kept_until"], &said["waits_for_rental"]),
+        (&day, &json!(false))
+    );
+
+    // Erased all the same, as a restore may write it: the property waits for the day.
+    asked.run(ERASE_RUI).await;
+    asked.arrive_properties().await;
+    assert_eq!(asked.there().await, NOTHING);
     assert_eq!(asked.packaged().await, "1 6 0 landlord,owner,signer");
+    asked
+        .run("UPDATE properties.departure_package_rentals SET ended_on = current_date - interval '6 years'")
+        .await;
+    asked.arrive_properties().await;
+    assert_eq!(asked.packaged().await, "1 0 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rental_of_6_years_ago_on_the_way_keeps_nobody(pool: PgPool) {
+    let (asked, status) = erased_there_before_the_property(pool, RENTED_LONG_AGO).await;
+    assert_eq!(status, 204);
+    asked.arrive_properties().await;
+    assert_eq!(asked.there().await, NOTHING);
+    assert_eq!(asked.packaged().await, "1 0 0");
 }
 
 #[sqlx::test(migrations = false)]

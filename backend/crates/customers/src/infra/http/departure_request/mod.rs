@@ -155,7 +155,7 @@ async fn list_customer_requests(
     params(("id" = Uuid, Path), ("request_id" = Uuid, Path)),
     request_body = AnswerCustomerRequestBody,
     responses(
-        (status = 200, description = "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now or on kept_until; it cannot be undone", body = AnsweredCustomerRequestResponse),
+        (status = 200, description = "Recorded, once. The agency is told only of a contest about a held customer. done erases what waits for this person when the request is to erase, also from the properties that wait, now, on kept_until, or later with waits_for_rental; it cannot be undone", body = AnsweredCustomerRequestResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 404, description = "Not a departure of this person, or not a request of it", body = ErrorBody),
         (status = 409, description = "refused, with the message to show: already answered, done for a customer who is already in the account of this person, or it is late to contest. conflict: the written request, or the customer in the account of this person, arrived after the page was read", body = ErrorBody),

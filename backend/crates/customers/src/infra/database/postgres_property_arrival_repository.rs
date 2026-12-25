@@ -7,7 +7,8 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::departure_package::request::kept_until;
+use super::departure_package::request::kept_by_rental;
+use super::departure_requests::was_never_answered;
 use super::owned_properties::{OwnedProperties, PropertyArrival};
 use crate::application::ports::Member;
 use crate::application::repositories::traits::{
@@ -35,6 +36,8 @@ enum There {
     /// Or lost in a restore, and will not arrive any more.
     Removed,
     Erased,
+    /// Erased only because nobody answered.
+    Silent,
 }
 
 #[derive(sqlx::FromRow)]
@@ -42,6 +45,7 @@ struct ThereRow {
     contact_id: Uuid,
     is_lost: bool,
     was_erased: bool,
+    was_silent: bool,
     is_packaged: bool,
     has_arrived: bool,
     has_arrival: bool,
@@ -52,6 +56,9 @@ struct ThereRow {
 
 impl ThereRow {
     fn there(&self) -> There {
+        if self.was_silent {
+            return There::Silent;
+        }
         if self.was_erased || self.is_anonymized == Some(true) {
             return There::Erased;
         }
@@ -78,24 +85,25 @@ async fn where_are(
     workspace_id: Uuid,
     people: &[Uuid],
 ) -> Result<Vec<(Uuid, There)>, UseCaseError> {
-    let rows: Vec<ThereRow> = sqlx::query_as(
+    let was_silent = was_never_answered("k");
+    let rows: Vec<ThereRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT person.id AS contact_id, c.id IS NULL AS is_lost, k.id IS NOT NULL AS is_packaged, \
          k.arrived_at IS NOT NULL AS has_arrived, \
          EXISTS (SELECT FROM customers.arrivals any_account WHERE any_account.package_id = k.id) AS has_arrival, \
          CASE WHEN k.id IS NOT NULL THEN k.erased_at IS NOT NULL ELSE c.anonymized_at IS NOT NULL \
          OR (c.id IS NULL AND EXISTS (SELECT FROM customers.departure_requests r WHERE r.workspace_id = $1 \
          AND r.departure_id = $2 AND r.contact_id = person.id AND r.kind = 'erasure' AND r.block IS NULL \
-         AND r.document_id IS NULL AND r.answer = 'done')) END AS was_erased, \
+         AND r.document_id IS NULL AND r.answer = 'done')) END AS was_erased, {was_silent} AS was_silent, \
          kept.id AS record_id, kept.anonymized_at IS NOT NULL AS is_anonymized, kept.deleted_at IS NOT NULL AS is_removed \
          FROM unnest($3::uuid[]) AS person (id) \
          LEFT JOIN customers.contacts c ON c.workspace_id = $1 AND c.id = person.id \
-         LEFT JOIN LATERAL (SELECT k.id, k.arrived_at, k.erased_at FROM customers.departure_packages k WHERE k.departure_id = $2 \
+         LEFT JOIN LATERAL (SELECT k.id, k.workspace_id, k.departure_id, k.contact_id, k.arrived_at, k.erased_at FROM customers.departure_packages k WHERE k.departure_id = $2 \
          AND k.contact_id IN (person.id, c.merged_into_id) ORDER BY k.contact_id = person.id DESC LIMIT 1) k ON true \
          LEFT JOIN customers.arrivals a ON a.workspace_id = $4 AND a.package_id = k.id \
          LEFT JOIN customers.contacts own ON own.workspace_id = $4 AND own.id = a.contact_id \
          LEFT JOIN customers.contacts kept ON kept.workspace_id = $4 AND kept.id = coalesce(own.merged_into_id, own.id) \
-         ORDER BY person.id",
-    )
+         ORDER BY person.id"
+    )))
     .bind(property.workspace_id)
     .bind(property.departure_id)
     .bind(people)
@@ -115,6 +123,19 @@ fn was_erased_with(people: &[(Uuid, bool)], there: &[(Uuid, There)]) -> bool {
     let owners = people.iter().filter(|(_, is_owner)| *is_owner);
     let mut owners = owners.peekable();
     owners.peek().is_some() && owners.all(|(id, _)| there.contains(&(*id, There::Erased)))
+}
+
+/// Every owner is gone, and nobody said yes for one of them: what becomes of the property is not decided [to confirm].
+fn is_undecided(people: &[(Uuid, bool)], there: &[(Uuid, There)]) -> bool {
+    let owners = |what: There| {
+        let there = there.iter();
+        there
+            .filter(move |(id, now)| *now == what && people.contains(&(*id, true)))
+            .count()
+    };
+    let silent = owners(There::Silent);
+    let all = people.iter().filter(|(_, is_owner)| *is_owner).count();
+    silent > 0 && silent + owners(There::Erased) == all
 }
 
 fn ids_of(people: &[(Uuid, bool)]) -> Vec<Uuid> {
@@ -161,8 +182,11 @@ impl PropertyArrivalRepository for PostgresPropertyArrivalRepository {
             return Ok(Some(Vec::new()));
         }
         // It waits, and who was erased does not wait with it.
-        if there.iter().any(|(_, there)| *there == There::OnTheWay) {
-            let has_erased = there.iter().any(|(_, there)| *there == There::Erased);
+        if is_undecided(&people, &there) || there.iter().any(|(_, there)| *there == There::OnTheWay)
+        {
+            let has_erased = there
+                .iter()
+                .any(|(_, there)| matches!(there, There::Erased | There::Silent));
             return Ok(has_erased.then(Vec::new));
         }
         self.properties.open_account(&mut tx, workspace_id).await?;
@@ -224,7 +248,27 @@ impl PropertyArrivalRepository for PostgresPropertyArrivalRepository {
         // Another query after the lock: one that was merged, erased or removed meanwhile is seen now. A record that
         // was not held is only there after a merge, and the next round follows it.
         let there = where_are(&mut tx, property, workspace_id, &ids).await?;
-        if was_erased_with(&people, &there) {
+        let (is_undecided, is_erased) = (
+            is_undecided(&people, &there),
+            was_erased_with(&people, &there),
+        );
+        let (mut gone, mut keeps_an_owner) = (Vec::new(), false);
+        for (contact_id, there) in &there {
+            if *there != There::Erased && (*there != There::Silent || is_undecided) {
+                continue;
+            }
+            let departed = Departed {
+                workspace_id: property.workspace_id,
+                departure_id: property.departure_id,
+                contact_id: *contact_id,
+            };
+            let kept = kept_by_rental(&mut tx, self.properties.as_ref(), departed, now).await?;
+            match kept {
+                None => gone.push(departed),
+                Some(_) => keeps_an_owner |= people.contains(&(*contact_id, true)),
+            }
+        }
+        if is_erased && !keeps_an_owner {
             let delivered = self
                 .properties
                 .erase_package(&mut tx, package_id, now)
@@ -233,22 +277,12 @@ impl PropertyArrivalRepository for PostgresPropertyArrivalRepository {
             let unused = papers.iter().map(|file| file.new_key.clone()).collect();
             return Ok(ArrivedPropertyFiles { unused, delivered });
         }
-        if there.iter().any(|(_, there)| *there == There::OnTheWay) {
+        if is_erased || is_undecided || there.iter().any(|(_, there)| *there == There::OnTheWay) {
             let mut delivered = Vec::new();
-            for (contact_id, _) in there.iter().filter(|(_, there)| *there == There::Erased) {
-                let departed = Departed {
-                    workspace_id: property.workspace_id,
-                    departure_id: property.departure_id,
-                    contact_id: *contact_id,
-                };
+            for departed in gone {
                 let properties = self.properties.as_ref();
-                if kept_until(&mut tx, properties, departed, now)
-                    .await?
-                    .is_none()
-                {
-                    let files = properties.erase_from_packages(&mut tx, departed, true, now);
-                    delivered.extend(files.await?);
-                }
+                let files = properties.erase_from_packages(&mut tx, departed, true, now);
+                delivered.extend(files.await?);
             }
             tx.commit().await?;
             let unused = papers.iter().map(|file| file.new_key.clone()).collect();
@@ -260,7 +294,7 @@ impl PropertyArrivalRepository for PostgresPropertyArrivalRepository {
                 There::OnTheWay => {}
                 There::Linked(record) if !records.contains(record) => return Err(changed()),
                 There::Linked(record) => linked.push((*id, *record)),
-                There::Removed | There::Erased => {}
+                There::Removed | There::Erased | There::Silent => {}
             }
         }
         let arrival = PropertyArrival {
@@ -342,5 +376,22 @@ mod tests {
         assert!(!was_erased_with(&people, &erased(&[ana, rui])));
         // Nobody owned it.
         assert!(!was_erased_with(&[(rui, false)], &erased(&[ana, bia, rui])));
+    }
+
+    #[test]
+    fn a_property_waits_when_an_owner_never_answered_and_none_is_left() {
+        let [ana, bia, rui] = [1, 2, 3].map(Uuid::from_u128);
+        let people = [(ana, true), (bia, true), (rui, false)];
+        let undecided = |of_ana, of_bia, of_rui| {
+            is_undecided(&people, &[(ana, of_ana), (bia, of_bia), (rui, of_rui)])
+        };
+        assert!(undecided(There::Silent, There::Erased, There::Removed));
+        assert!(undecided(There::Silent, There::Silent, There::Removed));
+        assert!(!undecided(There::Erased, There::Erased, There::Silent));
+        assert!(!undecided(
+            There::Silent,
+            There::Linked(bia),
+            There::Removed
+        ));
     }
 }

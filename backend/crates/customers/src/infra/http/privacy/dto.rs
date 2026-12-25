@@ -9,9 +9,9 @@ use crate::application::repositories::traits::{
     ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRental,
-    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantReceipt, KeptPropertyFile,
-    KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental, PersonRental, PersonRentalFile,
-    PropertyAuthorizations,
+    ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantReceipt, KeptByRental,
+    KeptPropertyFile, KeptPropertyPhotos, KeptValue, OwnedProperty, PendingRental, PersonRental,
+    PersonRentalFile, PropertyAuthorizations,
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
@@ -424,6 +424,12 @@ struct AnonymizationPreviewDto {
     erased_property_authorizations: Vec<ErasedPropertyAuthorizationsDto>,
     /// Photos or files of a property that only the person owns are still on the way from the agency this person left, and are erased too.
     erases_waiting_files: bool,
+    /// Anonymizing is refused before this day: a rental that ended less than 5 years ago, of a property still on the way from the agency this person left. Null without one, and with waits_for_rental.
+    #[serde(serialize_with = "iso_date::option::serialize")]
+    #[schema(value_type = Option<String>, format = Date)]
+    kept_until: Option<Date>,
+    /// Anonymizing is refused, without a day to say: the customer is in the rental in force of a property still on the way.
+    waits_for_rental: bool,
     /// The last day to contest a request made today, for the whole customer or one item. Null when erasing needs no request.
     #[serde(serialize_with = "iso_date::option::serialize")]
     #[schema(value_type = Option<String>, format = Date)]
@@ -457,6 +463,7 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
             departure_id: from.departure_id,
             contact_id: from.contact_id,
         });
+        let kept_on_the_way = preview.in_properties.kept_on_the_way;
         let today = preview.today;
         let rentals = preview.rentals.into_iter();
         let rentals = rentals.map(|rental| HoldingRentalDto::new(rental, today));
@@ -497,6 +504,8 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
                     .map(Into::into)
                     .collect(),
                 erases_waiting_files: preview.in_properties.erases_waiting_files,
+                kept_until: kept_on_the_way.and_then(KeptByRental::until),
+                waits_for_rental: kept_on_the_way == Some(KeptByRental::InForce),
                 contest_until: preview.contest_until,
                 arrived_from: arrived_from.collect(),
             },

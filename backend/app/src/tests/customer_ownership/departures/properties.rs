@@ -431,13 +431,18 @@ async fn each_property_goes_waits_or_stays_by_its_side_and_its_people(pool: PgPo
         assert_eq!(status, StatusCode::OK, "{page}");
         pages.push(page["properties"].clone());
     }
-    let has_left: Vec<_> = pages[0].as_array().unwrap().iter().collect();
-    assert_eq!(has_left.len(), 3);
-    for (listed, expected) in has_left.iter().zip([true, true, false]) {
+    let agency = pages[1].as_array().unwrap();
+    assert_eq!(agency.len(), 3);
+    for (listed, expected) in agency.iter().zip([true, true, false]) {
         assert_eq!(listed["has_left"], expected);
         assert_eq!(listed.as_object().unwrap().len(), 2, "{listed}");
     }
-    assert_eq!(pages[0], pages[1]);
+    // Only who left is told what the property became in their account.
+    let mut hers = agency.clone();
+    for listed in &mut hers {
+        listed["arrived_as"] = Value::Null;
+    }
+    assert_eq!(pages[0], json!(hers));
 
     // Only who manages is told which ones are without anyone.
     for (session, expected) in [(&of_ana, vec![stays.to_string()]), (&of_caio, vec![])] {

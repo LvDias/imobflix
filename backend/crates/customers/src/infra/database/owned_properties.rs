@@ -48,6 +48,13 @@ pub struct PropertiesLeaving<'a> {
     pub now: OffsetDateTime,
 }
 
+/// The rentals of a customer in the properties that wait for the broker who left.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RentalsOnTheWay {
+    pub has_one_in_force: bool,
+    pub ended_on: Option<Date>,
+}
+
 /// The properties of who the transaction already holds. The implementation locks them by id,
 /// after the contacts and the deals (ADR 0004).
 #[async_trait]
@@ -224,12 +231,12 @@ pub trait OwnedProperties: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<Vec<String>, UseCaseError>;
 
-    /// When the last rental of theirs ended, in the properties of this departure that did not arrive.
-    async fn last_rental_on_the_way(
+    /// Theirs, in the properties of this departure that did not arrive.
+    async fn rentals_on_the_way(
         &self,
         conn: &mut PgConnection,
         departed: Departed,
-    ) -> Result<Option<Date>, UseCaseError>;
+    ) -> Result<RentalsOnTheWay, UseCaseError>;
 
     /// Out of every copy of a property that did not arrive. The one they owned alone goes whole, unless
     /// `keeps_theirs`. The caller holds the person. Answers the files, to erase in the folder of the departure.

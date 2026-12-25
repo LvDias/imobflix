@@ -8,7 +8,7 @@ use customers::{
     KeptPropertyPhotos, OwnedProperties, OwnedProperty, PendingRental, PersonRental,
     PersonRentalFile, PropertiesLeaving, PropertiesOnTheWay, PropertiesPreview, PropertyArrival,
     PropertyAuthorizations, PropertyFile, PropertyFileArriving, PropertyPackage, PropertyToCopy,
-    RentalLink,
+    RentalLink, RentalsOnTheWay,
 };
 use properties::PhotoSpace;
 use shared_kernel::{Actor, Encryption, UseCaseError};
@@ -429,12 +429,16 @@ impl OwnedProperties for PropertiesOfCustomers {
         properties::erase_package(conn, package_id, now).await
     }
 
-    async fn last_rental_on_the_way(
+    async fn rentals_on_the_way(
         &self,
         conn: &mut PgConnection,
         departed: Departed,
-    ) -> Result<Option<Date>, UseCaseError> {
-        properties::last_rental_on_the_way(conn, on_the_way(departed)).await
+    ) -> Result<RentalsOnTheWay, UseCaseError> {
+        let rentals = properties::rentals_on_the_way(conn, on_the_way(departed)).await?;
+        Ok(RentalsOnTheWay {
+            has_one_in_force: rentals.has_one_in_force,
+            ended_on: rentals.ended_on,
+        })
     }
 
     async fn erase_from_packages(
@@ -697,6 +701,7 @@ impl OwnedProperties for PropertiesOfCustomers {
             rental_files: rental_files.collect(),
             pending_rentals: pending.collect(),
             erases_waiting_files,
+            kept_on_the_way: None,
         })
     }
 

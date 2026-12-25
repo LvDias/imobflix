@@ -12,7 +12,7 @@ use super::hold_facts;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::postgres_departure_repository::{PASSED_ON, people_of};
-use crate::application::repositories::traits::{Erased, ErasedProperties};
+use crate::application::repositories::traits::{Departed, Erased, ErasedProperties};
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
 
 const OPEN_ERASURE: &str =
@@ -139,6 +139,35 @@ pub async fn last_closing(
         .await?)
 }
 
+const RENTED_ON_THE_WAY: &str = "Esta pessoa está na locação em vigor de um imóvel que ainda não chegou a esta conta. \
+     Os dados dela só podem ser apagados depois que a locação acabar.";
+
+/// Who a customer who arrived was in the accounts that the broker left, also after a merge here.
+pub async fn came_from(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<Vec<Departed>, UseCaseError> {
+    let rows: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(
+        "SELECT p.workspace_id, p.departure_id, p.contact_id FROM customers.arrivals a \
+         JOIN customers.departure_packages p ON p.id = a.package_id \
+         JOIN customers.contacts own ON own.workspace_id = a.workspace_id AND own.id = a.contact_id \
+         WHERE a.workspace_id = $1 AND (own.id = $2 OR own.merged_into_id = $2)",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_all(conn)
+    .await?;
+    let rows = rows.into_iter();
+    Ok(rows
+        .map(|(workspace_id, departure_id, contact_id)| Departed {
+            workspace_id,
+            departure_id,
+            contact_id,
+        })
+        .collect())
+}
+
 /// What the rentals of a person do to their data.
 pub struct Rented {
     /// What to do first, while one is in force.
@@ -147,7 +176,8 @@ pub struct Rented {
     pub ended_on: Option<Date>,
 }
 
-/// Only to show, unless the caller holds the properties: before that a rental may start or change.
+/// Also of the properties that did not arrive yet, for who came with a broker. Only to show, unless the caller holds the
+/// properties: before that a rental may start or change.
 pub async fn rented(
     conn: &mut PgConnection,
     properties: &dyn OwnedProperties,
@@ -158,10 +188,18 @@ pub async fn rented(
     let today = clock::business_date(now);
     let rentals = properties.list_rentals(conn, workspace_id, contact_id);
     let rentals = rentals.await?;
-    Ok(Rented {
+    let mut rented = Rented {
         refusal: rentals.iter().find_map(|one| one.refusal(today)),
         ended_on: rentals.iter().filter_map(|one| one.ended_on).max(),
-    })
+    };
+    for departed in came_from(conn, workspace_id, contact_id).await? {
+        let waiting = properties.rentals_on_the_way(conn, departed).await?;
+        if waiting.has_one_in_force && rented.refusal.is_none() {
+            rented.refusal = Some(RENTED_ON_THE_WAY.into());
+        }
+        rented.ended_on = rented.ended_on.max(waiting.ended_on);
+    }
+    Ok(rented)
 }
 
 /// What waits for a broker who left is stored apart from the copy of the agency (criterion 72).

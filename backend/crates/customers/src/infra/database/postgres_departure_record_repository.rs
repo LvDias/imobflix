@@ -8,7 +8,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::departure_requests::{last_day, waits_to_be_erased};
+use super::departure_requests::{last_day, waits_to_be_erased, was_never_answered};
 use super::owned_properties::OwnedProperties;
 use super::postgres_departure_repository::erased_on_request;
 use super::postgres_waiting_term_repository::waiting_of;
@@ -494,15 +494,16 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
     ) -> Result<HashMap<Uuid, ArrivalProgress>, UseCaseError> {
         let ids: Vec<Uuid> = departures.iter().map(|(_, id)| *id).collect();
         let mut conn = self.pool.acquire().await?;
-        // Who was not copied yet waits too. Who waits for the day to be erased is not late.
+        // Who was not copied yet waits too. Who waits to be erased is not late, and neither is the property of
+        // who never answered.
         type Counted = (Uuid, i64, i64, i64, Option<OffsetDateTime>, Vec<Uuid>);
-        let is_kept = waits_to_be_erased("l");
+        let (is_kept, is_silent) = (waits_to_be_erased("l"), was_never_answered("k"));
         let customers: Vec<Counted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT way.departure_id, count(*) FILTER (WHERE way.waits), count(way.arrived_at), \
              count(way.documents_erased_on) FILTER (WHERE way.waits), \
              min(way.since) FILTER (WHERE way.waits AND NOT way.is_kept), \
-             coalesce(array_agg(way.contact_id) FILTER (WHERE way.is_kept), '{{}}') FROM ( \
-             SELECT l.departure_id, l.contact_id, {is_kept} AS is_kept, k.arrived_at, k.documents_erased_on, coalesce(k.checked_at, l.left_at) AS since, \
+             coalesce(array_agg(way.contact_id) FILTER (WHERE way.is_kept OR way.is_silent), '{{}}') FROM ( \
+             SELECT l.departure_id, l.contact_id, {is_kept} AS is_kept, {is_silent} AS is_silent, k.arrived_at, k.documents_erased_on, coalesce(k.checked_at, l.left_at) AS since, \
              k.content IS NOT NULL OR (k.id IS NULL AND c.anonymized_at IS NULL) AS waits \
              FROM customers.departure_contacts l \
              JOIN customers.contacts c ON c.workspace_id = l.workspace_id AND c.id = l.contact_id \
