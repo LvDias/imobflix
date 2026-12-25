@@ -311,8 +311,8 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByRole("dialog").getByRole("heading", { name: "Autorizações para anunciar" })).toBeVisible();
         await page.getByLabel("Senha atual", { exact: true }).fill("senha inventada");
         await expectAccessible(page, width);
-        await page.getByRole("dialog").getByRole("button", { name: "Registrar pedido" }).click();
-        await expect(page.getByText("Pedido registrado. O corretor responde na página da saída dele.")).toBeFocused();
+        await page.getByRole("dialog").getByRole("button", { name: "Registrar e apagar" }).click();
+        await expect(page.getByText("Pedido registrado. A cópia da imobiliária não depende da resposta do corretor: ele responde só sobre a cópia dele.")).toBeFocused();
         await expect(page.getByLabel("CPF, CNPJ ou WhatsApp inteiro")).toHaveValue("");
       });
 

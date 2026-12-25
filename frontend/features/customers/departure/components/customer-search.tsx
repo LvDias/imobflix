@@ -23,6 +23,8 @@ type Props<Found> = {
   nobody: string;
   // Always the same words, whatever happened to the customer.
   recordedText: React.ReactNode;
+  // Of an erasure, when recording it already erases something.
+  erasureRecordedText?: React.ReactNode;
   numberHelp?: string;
   // Two people may use the same WhatsApp: the name of who asks tells them apart.
   nameHelp?: string;
@@ -40,6 +42,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
   intro,
   nobody,
   recordedText,
+  erasureRecordedText = recordedText,
   numberHelp,
   nameHelp,
   search: read,
@@ -52,7 +55,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
   const { errors, isSubmitting } = form.formState;
   const [found, setFound] = useState<Found[]>();
   const [chosen, setChosen] = useState<{ key: string; contactId: string; request: RequestOf }>();
-  const [isRecorded, setRecorded] = useState(false);
+  const [recorded, setRecorded] = useState<Parameters<RecordRequestProps["onDone"]>[0]>();
   const [failure, setFailure] = useState<Error>();
   const recordedRef = useRef<HTMLParagraphElement>(null);
   const visit = useRef(0);
@@ -65,7 +68,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
       reset();
       setFound(undefined);
       setChosen(undefined);
-      setRecorded(false);
+      setRecorded(undefined);
       setFailure(undefined);
     },
     [reset],
@@ -74,7 +77,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
   async function search({ number, name }: SearchedCustomer) {
     const { current } = visit;
     setFound(undefined);
-    setRecorded(false);
+    setRecorded(undefined);
     setFailure(undefined);
     try {
       const people = await read({ number: number.trim(), name: name.trim() });
@@ -89,7 +92,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
     <Section title={title}>
       <p className="text-sm">{intro}</p>
       <p ref={recordedRef} role="status" tabIndex={-1} className="text-sm font-medium wrap-anywhere empty:sr-only">
-        {isRecorded && recordedText}
+        {recorded && (recorded === "erasure" ? erasureRecordedText : recordedText)}
       </p>
       {failure && <SaveFailure error={failure} />}
       <form noValidate className="space-y-4 md:max-w-md" onSubmit={(event) => void form.handleSubmit(search)(event)}>
@@ -149,7 +152,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
                   className={buttonClass}
                   aria-label={`Registrar pedido: ${labelOf(customer)}`}
                   onClick={({ currentTarget }) => {
-                    setRecorded(false);
+                    setRecorded(undefined);
                     setChosen({
                       contactId: customer.contact_id,
                       key: `${customer.contact_id} ${labelOf(customer)}`,
@@ -171,10 +174,10 @@ export function CustomerSearch<Found extends { contact_id: string }>({
           {...chosen.request}
           contactId={chosen.contactId}
           sheet={sheet}
-          onDone={() => {
+          onDone={(kind) => {
             reset();
             setFound(undefined);
-            setRecorded(true);
+            setRecorded(kind);
             landOn(() => recordedRef.current);
             sheet.onOpenChange(false);
           }}

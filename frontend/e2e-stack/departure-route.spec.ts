@@ -483,7 +483,8 @@ async function recordOnPage(page: Page, title: string, number: string, name: str
   await sheet.getByRole("radio", { name: "note" in asked ? "Corrigir dados" : "Apagar dados" }).click();
   if ("note" in asked) await sheet.getByLabel("O que corrigir").fill(asked.note);
   else if (asked.password) await sheet.getByLabel("Senha atual", { exact: true }).fill(asked.password);
-  await sheet.getByRole("button", { name: "Registrar pedido" }).click();
+  // Only the agency types a password, and what it had goes at once.
+  await sheet.getByRole("button", { name: "password" in asked ? "Registrar e apagar" : "Registrar pedido" }).click();
   await expect(search.getByText(/^Pedido (enviado à imobiliária|registrado)\./)).toBeVisible();
 }
 
