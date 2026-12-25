@@ -305,3 +305,15 @@ describe("entries that another action controls", () => {
     expect(sheet).toHaveTextContent("Marketing");
   });
 });
+
+it("keeps the focus on the failure, and not on the amount, on the way back to the page", async () => {
+  const { leave, comeBack } = openEntries(newEntry);
+  await fillQuick();
+  scene.refusal = { status: 500, code: "internal", message: "x" };
+  await press("Salvar");
+  await screen.findByText(/Não foi possível concluir/);
+  leave();
+  comeBack();
+  const failure = (await screen.findByText(/Não foi possível concluir/)).closest("[data-slot=save-failure]");
+  await waitFor(() => expect(failure).toHaveFocus());
+});
