@@ -43,7 +43,7 @@ import type { OnTyped } from "./use-lost-documents";
 import type { SheetControl } from "./use-sheet";
 
 type Preview = components["schemas"]["AnonymizationPreviewDto"];
-type Retained = { closed_on: string; allowed_on: string };
+type Retained = { closed_on: string; allowed_on: string; of_rental: boolean };
 type Asked = {
   contact: Person;
   // Who brought the customer, when the page knows.
@@ -178,7 +178,10 @@ function AskSteps(props: AskProps & { openingId: string }) {
   if (retained) {
     return (
       <Notice title="Nada foi pedido">
-        Este cliente participou de um negócio fechado em {formatDay(retained.closed_on)}. Precisamos guardar estes dados
+        {retained.of_rental
+          ? "Esta pessoa estava em uma locação encerrada em"
+          : "Este cliente participou de um negócio fechado em"}{" "}
+        {formatDay(retained.closed_on)}. Precisamos guardar estes dados
         até {formatDay(retained.allowed_on)}.
       </Notice>
     );
@@ -319,7 +322,7 @@ function AskForm({
           const description =
             "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página.";
           toast.error(
-            "Nada foi pedido: um negócio fechado guarda estes dados.",
+            `Nada foi pedido: ${retained.of_rental ? "uma locação encerrada" : "um negócio fechado"} guarda estes dados.`,
             hasLeft() ? noticeElsewhere(description, openRecord) : { ...lastingNotice, description },
           );
         }

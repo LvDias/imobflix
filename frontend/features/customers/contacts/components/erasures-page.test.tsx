@@ -338,6 +338,15 @@ describe("attaching", () => {
     expect(sent[0]).not.toContain("current_password");
   });
 
+  it("does not say that attaching erases the data while a rental lasts", async () => {
+    rows = [row("1", { ...late, attach_needs_password: true, kept_by: "rental_in_force" })];
+    open();
+    await press("Anexar pedido escrito");
+    expect(await screen.findByRole("button", { name: "Anexar" })).toHaveAccessibleDescription(
+      "Uma locação em vigor guarda estes dados. Nada é apagado enquanto ela durar.",
+    );
+  });
+
   it("warns and asks for the password when attaching erases soon after", async () => {
     rows = [row("1", { ...late, attach_needs_password: true })];
     open();

@@ -225,14 +225,17 @@ it("asks for the document when the API says that it is missing, and keeps the re
   expect(screen.getByLabelText("Senha atual")).toHaveValue("");
 });
 
-it("says until when a closed deal keeps the data, and that nothing was asked", async () => {
-  answer = () => HttpResponse.json({ data: { closed_on: "2026-12-22", allowed_on: "2031-12-22" } });
+it.each([
+  ["a closed deal", false, /negócio fechado em 22\/12\/2026.*até 22\/12\/2031/],
+  ["a rental that ended", true, /locação encerrada em 22\/12\/2026.*até 22\/12\/2031/],
+])("says until when %s keeps the data, and that nothing was asked", async (_, of_rental, text) => {
+  answer = () => HttpResponse.json({ data: { closed_on: "2026-12-22", allowed_on: "2031-12-22", of_rental } });
   open();
   await press("Pedir para apagar");
   await fill();
   await press("Enviar pedido");
   expect(await screen.findByRole("heading", { name: "Nada foi pedido" })).toHaveFocus();
-  expect(screen.getByText(/negócio fechado em 22\/12\/2026.*até 22\/12\/2031/)).toBeInTheDocument();
+  expect(screen.getByText(text)).toBeInTheDocument();
 });
 
 it("puts a wrong password on its field, and does not promise what it cannot confirm", async () => {

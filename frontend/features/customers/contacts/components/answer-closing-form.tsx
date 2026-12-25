@@ -17,7 +17,7 @@ import { SheetClose } from "@/components/ui/sheet";
 import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { useMemberName } from "@/features/customers/shared/api/use-ownership";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
-import { erasedItem } from "@/features/customers/shared/components/erasure-status";
+import { erasedItem, isRented, whileRented } from "@/features/customers/shared/components/erasure-status";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { MemberName } from "@/features/customers/shared/components/member-name";
 import { ApiError } from "@/lib/api/client";
@@ -202,17 +202,19 @@ function Answer({
   const isContested = Boolean(request.contested_at) && !request.attached_at;
   // The term to contest is over, and nothing else stops the erasure. A copy left by who went with the broker has no term.
   const erasesNow =
-    !keptUntil && (request.is_only_agency_copy || (!isContested && request.attach_needs_password));
+    !keptUntil &&
+    !isRented(request) && (request.is_only_agency_copy || (!isContested && request.attach_needs_password));
   const erasure = `${request.is_only_agency_copy ? "A cópia que ficou na imobiliária é apagada" : "Os dados são apagados"} em seguida. Não dá para desfazer.`;
   const many = asked.length > 1;
   const yesHelp = "O pedido espera até essa data. Depois do Sim, só reabrir o negócio volta atrás.";
 
   function effectOfNo() {
+    if (isRented(request)) return whileRented;
     if (keptUntil) {
       const rest = confirmed.length > 1 ? ` e de mais ${confirmed.length - 1}` : "";
       const cause = holder
         ? `do negócio já confirmado: ${holder.property_title ?? noTitle}${rest}`
-        : `de ${earlierDeal}`;
+        : `de ${request.kept_by === "ended_rental" ? "uma locação encerrada" : earlierDeal}`;
       return `Mesmo com o Não, os dados continuam guardados até ${formatDay(keptUntil)}, por causa ${cause}.`;
     }
     if (erasesNow) return erasure;

@@ -110,6 +110,28 @@ describe("status of a request to erase", () => {
     await shows(over, false, text);
   });
 
+  it("says that a rental that ended keeps the data, and not a deal", async () => {
+    const kept = { kept_by: "ended_rental", retained_until: "2031-03-10" } as const;
+    const container = await shows(kept, false, "Uma locação encerrada guarda estes dados. Eles só podem ser apagados a partir de 10/03/2031.");
+    expect(container).not.toHaveTextContent("negócio");
+  });
+
+  it.each<[string, Partial<ErasureRequest>, string]>([
+    ["the term runs", {}, "contestar até o fim do dia 03/01/2027."],
+    ["the document came", attached, "anexado por Ana Exemplo em 01/01/2027."],
+    ["it was contested", { ...contested, ...attached }, "O pedido escrito foi anexado por Ana Exemplo em 01/01/2027."],
+    ["the term is over", { contest_until: "2027-01-02" }, ""],
+    ["a deal keeps it too", { retained_until: "2031-03-10" }, ""],
+    ["the customer left with the broker", { is_only_agency_copy: true }, "Este pedido apaga só a cópia que ficou na imobiliária."],
+  ])("promises no erasure and no date while a rental lasts, when %s", async (_, over, text) => {
+    for (const isBroker of [true, false]) {
+      const container = await shows({ ...over, kept_by: "rental_in_force" }, isBroker, text);
+      expect(container).toHaveTextContent(/^Uma locação em vigor guarda estes dados\. Nada é apagado enquanto ela durar\./);
+      expect(container).not.toHaveTextContent(/são apagados|serão apagados|em breve|a partir de|negócio/);
+      container.remove();
+    }
+  });
+
   it("never says that data will be erased while the document may still come", async () => {
     const text = (await shows({ ...contested, contest_until: "2027-01-02" }, true, "Se não anexar, nada é apagado."))
       .textContent;

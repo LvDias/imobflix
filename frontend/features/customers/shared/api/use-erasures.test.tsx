@@ -79,7 +79,7 @@ describe("requests to erase", () => {
   });
 
   it("tells apart data that a closed deal keeps from a request that was made", async () => {
-    const retained = { closed_on: "2026-03-10", allowed_on: "2031-03-10" };
+    const retained = { closed_on: "2026-03-10", allowed_on: "2031-03-10", of_rental: false };
     server.use(http.post("*/api/contacts/:id/erasure-requests", () => HttpResponse.json({ data: retained })));
     open();
     expect(await writes.ask(contact, { reason: "x", password: "y" }, sending)).toEqual({ retained });

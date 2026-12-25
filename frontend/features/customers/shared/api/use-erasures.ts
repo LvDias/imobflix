@@ -83,14 +83,14 @@ export function useErasureWrites() {
 
   return {
     readAgain,
-    // With `retained`, a closed deal keeps the data and nothing was asked.
+    // With `retained`, a closed deal or a rental that ended keeps the data and nothing was asked.
     async ask(
       contactId: string,
       { reason, password, target, file }: { reason: string; password: string; target?: ErasureTarget; file?: File },
       onProgress: OnProgress,
     ) {
       try {
-        const { id, closed_on, allowed_on } = await answer(
+        const { id, closed_on, allowed_on, of_rental } = await answer(
           api.POST("/api/contacts/{id}/erasure-requests", {
             params: { path: { id: contactId } },
             body: { reason, current_password: password },
@@ -98,7 +98,7 @@ export function useErasureWrites() {
             fetch: sendWithProgress(onProgress),
           }),
         );
-        return closed_on && allowed_on ? { retained: { closed_on, allowed_on } } : { id };
+        return closed_on && allowed_on ? { retained: { closed_on, allowed_on, of_rental } } : { id };
       } finally {
         await readAgain();
       }

@@ -70,7 +70,7 @@ With an open request for the same item, the button is not there: the notice of s
 | 422 `reason`, `current_password`, `file` | on the field, with focus. The password is emptied, the rest stays |
 | 422 `target` | form alert |
 | 429 | form alert, shared text; what was typed stays |
-| 200 with `closed_on` and `allowed_on` | the form gives way to: "Nada foi pedido", "Este cliente participou de um negócio fechado em {closed_on}. Precisamos guardar estes dados até {allowed_on}.", "Entendi" |
+| 200 with `closed_on` and `allowed_on` | the form gives way to: "Nada foi pedido", "Este cliente participou de um negócio fechado em {closed_on}. Precisamos guardar estes dados até {allowed_on}.", "Entendi". With `of_rental`: "Esta pessoa estava em uma locação encerrada em {closed_on}." † in place of the first sentence |
 | 409 `refused`, needs the document | API message on the file, which becomes required, with focus. The reason stays |
 | 409 `refused`, others | API message; requests and record are read again behind the sheet |
 | 403, 404, network | shared. After a lost answer: "Não deu para confirmar se o pedido foi enviado. Confira na ficha antes de tentar de novo.", in a notice if the sheet was discarded meanwhile. Contesting and attaching say the same of theirs, in that notice |
@@ -92,6 +92,7 @@ First line, always: "{quem pediu} pediu em 23/12/2026." Then the situation below
 | **E.** Kept by a closed deal (`retained_until`) | "Um negócio fechado guarda estes dados. Eles só podem ser apagados a partir de {retained_until}." | the same |
 | **F.** Open, with the term over and nothing left to do | "O prazo terminou. Os dados serão apagados em breve." | the same |
 
+- **Kept by a rental** (`kept_by`): `ended_rental` is E with "Uma locação encerrada guarda estes dados." †; `rental_in_force` comes also before the term is over, with no date: "Uma locação em vigor guarda estes dados. Nada é apagado enquanto ela durar." † before the situation, which then keeps who may do what and until when, and leaves out every sentence that says that the data is erased. The same sentence takes the place of what an attachment or a "Não" does, and goes after what a contest does.
 - E comes before the others. F: open, no `can_contest`, and `contest_until` before today, with either no contest or the document attached. If `attach_until` is over without the document: "O prazo para anexar terminou. O pedido vai ser encerrado, e nada será apagado."
 - "Motivo da contestação: {texto}" after "Motivo".
 - To the broker, in A: "Se você concorda, não precisa fazer nada. Você continua atendendo o cliente normalmente."

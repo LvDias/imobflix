@@ -19,7 +19,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { useErasureWrites, type ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { erasedItem, erasureHeadingId } from "@/features/customers/shared/components/erasure-status";
+import { erasedItem, erasureHeadingId, isRented, whileRented } from "@/features/customers/shared/components/erasure-status";
 import { FileField } from "@/features/customers/shared/components/file-field";
 import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { text } from "@/features/customers/shared/schemas/text";
@@ -175,6 +175,7 @@ function ContestForm({ request, onDone }: FormProps) {
               apagado.
             </p>
           )}
+          {isRented(request) && <p className="mt-2">{whileRented}</p>}
         </div>
       </div>
       <FormField
@@ -239,7 +240,9 @@ function AttachForm({ request, onDone }: FormProps) {
           Anexe o documento em que {request.contact_name ?? "a pessoa"} pede para apagar os dados.
         </p>
         <p id={`${formId}-effect`} role="status">
-          {erasesNow ? (
+          {isRented(request) ? (
+            whileRented
+          ) : erasesNow ? (
             <strong className="font-semibold">
               Ao anexar, os dados são apagados em seguida. Não dá para desfazer.
             </strong>
