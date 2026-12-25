@@ -224,6 +224,7 @@ def after_the_copy(has_summary):
         if ahead:
             raise Failed(f"{ahead} com data no futuro: nenhuma antiga foi apagada")
         with_lock("forget", "--group-by", "host", "--keep-within", f"{days}d", "--prune", "--max-unused", "0")
+        say("limpeza das cópias antigas: feita")
 
 
 def fail(cause):

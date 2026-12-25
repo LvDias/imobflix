@@ -519,11 +519,14 @@ def cut():
     set_and_deploy(BACKUP_NOW="mine", BACKUP_KEEP_DAYS="7")
     for name in (None, "second"):
         expect_that(wait_for_the_end(minutes=15, name=name).startswith("backup finished"), "one of the two finished")
-    for _ in range(180):
-        if not any("restic" in shell("docker", "top", name, "-eo", "pid,args") for name in ("second", container(SERVICE))):
+    # One waits for the other, 5 minutes at a time, with nothing running meanwhile.
+    for _ in range(240):
+        cleaned = [bool(re.search("^(limpeza das cópias antigas: feita|AVISO: .*)$", log(name), re.M)) for name in (None, "second")]
+        if all(cleaned):
             break
         time.sleep(5)
-    expect([line for name in (None, "second") for line in ends(name) if line.startswith("ERRO")], [], "neither failed, also in the cleaning")
+    expect(cleaned, [True, True], "both cleanings ended")
+    expect(re.findall("^(?:ERRO|AVISO).*", log() + log("second"), re.M), [], "neither failed, also in the cleaning")
     LOGS.append(log("second"))
     tags = [tag for one in copies() for tag in one.get("tags") or []]
     expect(sorted(tags), ["now-first", "now-killed", "now-mine", "now-other", "now-replacing"], "every copy is there")
