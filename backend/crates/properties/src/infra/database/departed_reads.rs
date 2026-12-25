@@ -22,7 +22,7 @@ const OTHER: &str = "of a development, which does not leave";
 /// The function, how many of its lines name one of the tables, and what they do.
 type Decision = (&'static str, usize, &'static str);
 
-const DECIDED: [(&str, &[Decision]); 22] = [
+const DECIDED: [(&str, &[Decision]); 23] = [
     (
         "deal_copies.rs",
         &[

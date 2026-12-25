@@ -470,6 +470,7 @@ impl OwnedProperties for NoProperties {
         &self,
         _: &mut PgConnection,
         _: &[Uuid],
+        _: &[Uuid],
     ) -> Result<Vec<(Uuid, PropertiesOnTheWay)>, UseCaseError> {
         Ok(Vec::new())
     }
