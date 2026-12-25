@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -174,6 +174,7 @@ function RequestNotice({
   const writes = useRequestWrites(contact.id);
   const [pending, setPending] = useState<RequestAction>();
   const landingRef = useRemovalLanding();
+  const question = useWhenClosed();
   const name = broker && <MemberName id={broker} />;
 
   // A question closed by itself leaves the focus on the alert that says why.
@@ -183,7 +184,12 @@ function RequestNotice({
     },
   };
 
-  async function end(action: RequestAction, write: () => Promise<unknown>, losesRecord = false) {
+  // The question of accepting leaves the focus on the alert by itself.
+  async function end(
+    action: RequestAction,
+    write: () => Promise<unknown>,
+    { losesRecord = false, closed }: { losesRecord?: boolean; closed?: Promise<void> },
+  ) {
     landingRef.current = headingRef.current;
     setPending(action);
     onFailure(undefined);
@@ -203,6 +209,7 @@ function RequestNotice({
     } catch (error) {
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await writes.readAgain();
       if (!(error instanceof Error)) return;
+      await closed;
       if (here.current) onFailure(error);
       else {
         toast.error(isConflict(error) ? changedText : failureText(error), {
@@ -257,7 +264,7 @@ function RequestNotice({
               readAgain={writes.readAgain}
               onQuestion={onQuestion}
               onAccept={(version, losesRecord) =>
-                void end("accept", () => writes.accept(request.id, version), losesRecord)
+                void end("accept", () => writes.accept(request.id, version), { losesRecord })
               }
               onChanged={() => onFailure(changedWhileReading)}
               headingRef={headingRef}
@@ -270,7 +277,8 @@ function RequestNotice({
               description="Quem trouxe o cliente continua como está. Outro pedido pode ser feito depois."
               confirmLabel={asks.refuse}
               destructive={false}
-              onConfirm={() => void end("refuse", () => writes.refuse(request.id))}
+              onConfirm={() => void end("refuse", () => writes.refuse(request.id), { closed: question.closed() })}
+              onClosed={question.onClosed}
               onOpenChange={onQuestion}
               headingRef={returnRef}
             />
@@ -283,7 +291,8 @@ function RequestNotice({
               confirmLabel={asks.cancel}
               cancelLabel="Voltar"
               destructive={false}
-              onConfirm={() => void end("cancel", () => writes.cancel(request.id))}
+              onConfirm={() => void end("cancel", () => writes.cancel(request.id), { closed: question.closed() })}
+              onClosed={question.onClosed}
               onOpenChange={onQuestion}
               headingRef={returnRef}
             />

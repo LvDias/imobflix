@@ -745,6 +745,14 @@ for (const width of [320, 360, 1280]) {
       await expect(listed.getByRole("alert")).toHaveText(refusal);
       await expect(listed.getByRole("alert").locator("xpath=ancestor::*[@tabindex='-1'][1]")).toBeFocused();
       await expectAccessible(page, width);
+
+      // The answer comes while the question is still leaving, and the question does not take the focus back.
+      await page.emulateMedia({ colorScheme, reducedMotion: "no-preference" });
+      await listed.getByRole("button", { name: "Aceitar" }).press("Enter");
+      await dialog.getByRole("button", { name: "Aceitar pedido" }).press("Enter");
+      await expect(dialog).toHaveCount(0);
+      await expect(listed.getByRole("alert")).toHaveText(refusal);
+      await expect(listed.getByRole("alert").locator("xpath=ancestor::*[@tabindex='-1'][1]")).toBeFocused();
     });
   }
 }
