@@ -932,7 +932,7 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   });
   const lines = [
     line(1),
-    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, is_awaited_commission: true } }),
+    line(2, { situation: "similar", similar: { id: id(80), date: "2026-12-09", description: longText, amount: most, kind: "awaited_commission" } }),
     line(3, { situation: "already_imported" }),
     line(4, { situation: "error", date: null, amount: null, direction: null, reason: "Data inválida: 31/02/2026" }),
   ];
@@ -960,6 +960,21 @@ test("large text loses nothing while a statement is imported", async ({ page }) 
   await button(page, "Importar 1 lançamento").click();
   await expect(step(page, "Importação concluída")).toBeVisible();
   await expectNothingLost(page);
+});
+
+test("large text loses nothing while the money of a commission may already be in the book", async ({ page }) => {
+  await open(page, "/financeiro/comissoes");
+  const similar_income = { id: id(80), amount: most, date: "2026-12-10", description: longText, count: 2, status: "settled" };
+  await page.route("**/api/finance/commissions/*/confirmation", (route) =>
+    route.fulfill({ status: 409, json: { error: { code: "similar_income", message: "Já existe.", field: null, similar_income } } }),
+  );
+  await button(page, /^Revisar /).click();
+  await submitOf(page).click();
+  await expect(page.getByRole("group", { name: "Este dinheiro já está no livro?" })).toBeFocused();
+  await expectNothingLost(page, button(page, "É outro dinheiro"));
+  await button(page, "É esta comissão").click();
+  await expect(page.getByRole("group", { name: "Para não contar duas vezes" })).toBeFocused();
+  await expectNothingLost(page, button(page, "Voltar"));
 });
 
 test("large text loses nothing while the cell phone is changed", async ({ page }) => {

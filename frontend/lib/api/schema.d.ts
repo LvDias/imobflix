@@ -5842,6 +5842,22 @@ export interface components {
             /** Format: int32 */
             installments?: number | null;
             parts?: components["schemas"]["CommissionPartBody"][] | null;
+            /**
+             * Format: uuid
+             * @description After the answer 409 with the code `similar_income`, the id that came in it, when the person said that it is other money. If another one is the nearest by then, the answer is 409 again.
+             */
+            similar_income_id?: string | null;
+        };
+        /** @description similar_income comes only with the code similar_income; every other 409 has the usual shape */
+        ConfirmCommissionErrorBody: {
+            error: components["schemas"]["ConfirmCommissionErrorDetail"];
+        };
+        ConfirmCommissionErrorDetail: {
+            /** @example similar_income */
+            code: string;
+            field?: string | null;
+            message: string;
+            similar_income?: components["schemas"]["SimilarIncomeDto"];
         };
         ConfirmContactChangeBody: {
             /** @example 123456 */
@@ -10802,6 +10818,7 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
+        /** @description awaited_commission is not received yet: when the line is it, leave the line out and settle the entry with the day of the line. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
@@ -10810,9 +10827,23 @@ export interface components {
             description: string;
             /** Format: uuid */
             id: string;
-            /** @description Not received yet: when the line is it, leave the line out and settle the entry with the day of the line. */
-            is_awaited_commission: boolean;
+            kind: components["schemas"]["SimilarKindDto"];
         };
+        SimilarIncomeDto: {
+            /** Format: int64 */
+            amount: number;
+            /** @description How many there are, with this one, the nearest to an installment. */
+            count: number;
+            /** Format: date */
+            date: string;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            /** @description settled: the money came in on date. pending: it did not come in yet, and date is only the planned day. Never cancelled. */
+            status: components["schemas"]["EntryStatusDto"];
+        };
+        /** @enum {string} */
+        SimilarKindDto: "awaited_commission" | "invoice" | "charge" | "loan" | "other";
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
@@ -10938,7 +10969,7 @@ export interface components {
         StatementImportResponse: {
             data: components["schemas"]["StatementImportDto"];
         };
-        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book that looks the same */
+        /** @description amount is in cents, always positive: direction says if the money comes in. reason explains an error, and similar is the entry of the book, or the payment of an invoice, that looks the same */
         StatementLineDto: {
             /** Format: int64 */
             amount?: number | null;
@@ -23792,13 +23823,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed */
+            /** @description Nothing was saved. refused: already reviewed, or the deal was reopened. conflict: it changed during the confirmation, or the book or the category was removed. similar_income: the chosen book already has an income with the amount of an installment, up to 60 days from it, that is of no commission nor transfer */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorBody"];
+                    "application/json": components["schemas"]["ConfirmCommissionErrorBody"];
                 };
             };
             /** @description Nothing was saved. Fields book, category, amount, date, installments, parts, parts[i].date, parts[i].amount, or accepts_difference when the parts do not add up to amount */

@@ -88,10 +88,20 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (situation === "already_imported") return "Importada antes nesta conta bancária.";
   if (situation === "error") return reason ?? undefined;
   if (situation !== "similar" || !similar) return undefined;
-  if (similar.is_awaited_commission) {
-    return `Pode ser a comissão que você espera: ${similar.description}, prevista para ${shownDate(similar.date)}. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.`;
+  const { amount, description, kind } = similar;
+  const date = shownDate(similar.date);
+  switch (kind) {
+    case "awaited_commission":
+      return `Pode ser a comissão que você espera: ${description}, prevista para ${date}. Se for, não importe esta linha: marque a comissão como Efetivado com a data do extrato.`;
+    // No entry: `id` is of the payment, and `description` the name of the card.
+    case "invoice":
+      return `Parece o pagamento da fatura de ${description}, já registrado em ${date}. Se for, não importe esta linha.`;
+    case "charge":
+    case "loan":
+      return `Parece ${description}, já registrada em ${date}. Se for, não importe esta linha.`;
+    default:
+      return `Parecida com ${description}, ${date}, R$\u00a0${formatMoney(amount)}.`;
   }
-  return `Parecida com ${similar.description}, ${shownDate(similar.date)}, R$\u00a0${formatMoney(similar.amount)}.`;
 }
 
 export const dateText = ({ date }: StatementLine) => (date ? shownDate(date) : "Data não lida");

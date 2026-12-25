@@ -3,7 +3,8 @@ use utoipa::ToSchema;
 
 use crate::enterprise::value_objects::{
     BookKind, BudgetStatus, CommissionIssue, CommissionStatus, EntryGroup, EntryStatus, Frequency,
-    LineSituation, MissingTarget, OpeningSource, OriginKind, PaymentMethod, Risk, StatementFormat,
+    LineSituation, MissingTarget, OpeningSource, OriginKind, PaymentMethod, Risk, SimilarKind,
+    StatementFormat,
 };
 
 macro_rules! option_dto {
@@ -123,6 +124,16 @@ option_dto!(
 
 option_dto!(StatementFormatDto, StatementFormat { Ofx, Csv });
 option_dto!(
+    SimilarKindDto,
+    SimilarKind {
+        AwaitedCommission,
+        Invoice,
+        Charge,
+        Loan,
+        Other
+    }
+);
+option_dto!(
     LineSituationDto,
     LineSituation {
         New,
@@ -169,6 +180,7 @@ mod tests {
             OpeningSourceDto, OpeningSource;
             StatementFormatDto, StatementFormat;
             LineSituationDto, LineSituation;
+            SimilarKindDto, SimilarKind;
         );
     }
 

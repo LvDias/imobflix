@@ -10,7 +10,7 @@ use crate::application::action::Action;
 use crate::application::book_access::BookAccess;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::ports::InMemoryFinanceMembers;
-use crate::application::repositories::traits::EntryRepository;
+use crate::application::repositories::traits::{EntryRepository, InvoiceRepository};
 use crate::application::usecases::statement_import::confirm::{
     ChosenLine, ConfirmStatementImportRequest, ConfirmStatementImportResponse,
     ConfirmStatementImportUseCase, ConfirmedStatement,
@@ -23,8 +23,9 @@ use crate::enterprise::entities::{Entry, EntryData};
 use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus, LineSituation};
 use crate::infra::database::{
     PostgresBookRepository, PostgresEntryListRepository, PostgresEntryRepository,
+    PostgresInvoiceRepository,
 };
-use crate::test_support::{Catalog, cents, migrated, owner};
+use crate::test_support::{Catalog, cents, insert_invoice_payment, migrated, owner};
 
 const NOW: OffsetDateTime = datetime!(2026-12-23 12:00 UTC);
 
@@ -534,6 +535,148 @@ async fn only_an_awaited_commission_is_read_up_to_60_days_apart(pool: PgPool) {
     assert_eq!(found, ids[..2]);
     assert_eq!(situations(&preview), [LineSituation::Similar]);
     assert_eq!(preview.checked[0].similar, Some(ids[0]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn payments_are_read_up_to_10_days_apart_and_purchases_on_a_card_never(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let (charge, loan) = (
+        EntryOrigin::Charge(Uuid::now_v7()),
+        EntryOrigin::Loan(Uuid::now_v7()),
+    );
+    let (first, last) = (date!(2026 - 12 - 12), date!(2027 - 01 - 01));
+    let mut ids = Vec::new();
+    for (date, origin) in [
+        (first, charge),
+        (last, loan),
+        (first.previous_day().unwrap(), charge),
+        (last.next_day().unwrap(), loan),
+        (first, EntryOrigin::Manual),
+    ] {
+        let data = EntryData {
+            date,
+            origin,
+            amount: cents(100),
+            status: EntryStatus::Settled,
+            ..scene.catalog.entry(EntryGroup::Expense)
+        };
+        ids.push(scene.store(data).await.id());
+    }
+    for origin in [EntryOrigin::Manual, charge] {
+        let data = EntryData {
+            date: date!(2026 - 12 - 22),
+            origin,
+            amount: cents(100),
+            status: EntryStatus::Pending,
+            ..scene.catalog.card_entry()
+        };
+        scene.store(data).await;
+    }
+    let preview = scene.upload(&ofx(1)).await;
+    let history = scene.repository.history(&preview.statement).await.unwrap();
+    let found: Vec<Uuid> = history.entries.iter().map(Entry::id).collect();
+    assert_eq!(found, ids[..2]);
+    assert_eq!(situations(&preview), [LineSituation::Similar]);
+}
+
+impl Scene {
+    async fn paid_invoice(&self, account_id: Uuid, paid_on: Date, amounts: &[i64]) -> Uuid {
+        let card = &self.catalog.book.cards[0];
+        let id = insert_invoice_payment(&self.pool, card, account_id, paid_on).await;
+        for amount in amounts {
+            let data = EntryData {
+                date: date!(2026 - 11 - 20),
+                amount: cents(*amount),
+                status: EntryStatus::Settled,
+                invoice_payment_id: Some(id),
+                ..self.catalog.card_entry()
+            };
+            self.store(data).await;
+        }
+        id
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_invoice_is_read_by_its_total_its_account_and_the_day_it_was_paid(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let (this, other) = (scene.catalog.account, scene.other_account().await);
+    let (first, last) = (date!(2026 - 12 - 19), date!(2026 - 12 - 25));
+    let whole = scene.paid_invoice(this, first, &[60, 40]).await;
+    let single = scene.paid_invoice(this, last, &[100]).await;
+    let before = first.previous_day().unwrap();
+    scene.paid_invoice(this, before, &[100]).await;
+    let after = last.next_day().unwrap();
+    scene.paid_invoice(this, after, &[100]).await;
+    scene.paid_invoice(this, first, &[60, 41]).await;
+    scene.paid_invoice(other, first, &[100]).await;
+    let undone = scene.paid_invoice(this, first, &[100]).await;
+    sqlx::query("UPDATE finance.invoice_payments SET deleted_at = now() WHERE id = $1")
+        .bind(undone)
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+
+    let preview = scene.upload(&ofx(1)).await;
+    assert_eq!(situations(&preview), [LineSituation::Similar]);
+    let statement = preview.statement;
+    let read = async |statement: &StatementImport| -> Vec<(Uuid, i64)> {
+        let history = scene.repository.history(statement).await.unwrap();
+        let invoices = history.invoices.iter();
+        invoices
+            .map(|invoice| (invoice.payment_id, invoice.total))
+            .collect()
+    };
+    assert_eq!(read(&statement).await, [(whole, 100), (single, 100)]);
+    for elsewhere in [
+        StatementImport {
+            workspace_id: Uuid::now_v7(),
+            ..statement.clone()
+        },
+        StatementImport {
+            book_id: Uuid::now_v7(),
+            ..statement.clone()
+        },
+    ] {
+        assert!(read(&elsewhere).await.is_empty());
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_invoice_paid_after_the_preview_stops_the_import(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(1)).await.statement.id;
+    let account = scene.catalog.account;
+    scene
+        .paid_invoice(account, date!(2026 - 12 - 22), &[100])
+        .await;
+    let refused = scene.confirm(id, 1).await;
+    assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+    let still_there = scene.upload(&ofx(1)).await;
+    assert_eq!(situations(&still_there), [LineSituation::Similar]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_invoice_undone_after_the_preview_stops_the_import(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let (account, day) = (scene.catalog.account, date!(2026 - 12 - 22));
+    let paid = scene.paid_invoice(account, day, &[100]).await;
+    let preview = scene.upload(&ofx(1)).await;
+    assert_eq!(preview.checked[0].similar, Some(paid));
+
+    let invoices = PostgresInvoiceRepository::new(scene.pool.clone());
+    let card = &scene.catalog.book.cards[0];
+    let payment = invoices.payment(card, paid).await.unwrap().unwrap();
+    invoices.undo(&scene.actor, card, &payment).await.unwrap();
+
+    let id = preview.statement.id;
+    let mut ticked = scene.confirmation(id, 1);
+    ticked.lines[0].situation = LineSituation::Similar;
+    let refused = ConfirmStatementImportUseCase::new(desk(&scene.pool))
+        .handle(&scene.actor, ticked)
+        .await;
+    assert!(matches!(refused, Err(UseCaseError::Refused(_))));
+    assert_eq!(scene.confirm(id, 1).await.unwrap().entries, 1);
 }
 
 #[sqlx::test(migrations = false)]

@@ -185,6 +185,76 @@ test("confirms in parts with the keyboard and gives the focus back to the list",
   await expect(page).toHaveURL(new RegExp(`/financeiro/lancamentos\\?livro=empresa&comissao=${id(1)}`));
 });
 
+for (const width of [320, 360, 1280]) {
+  test(`asks whether the money is already in the book, and keeps the form on the way back at ${width}px`, async ({ page }) => {
+    await visit(page, { width });
+    const income: Schemas["EntryDto"] = {
+      id: id(70),
+      version: 1,
+      date: "2026-12-10",
+      description: `Pix ${"inventado".repeat(8)}`,
+      group: "income",
+      category: { id: id(90), name: "Vendas diretas" },
+      payment_method: "pix",
+      amount: most,
+      status: "settled",
+      frequency: "once",
+      origin: "manual",
+      is_linked: false,
+      has_hidden_side: false,
+    };
+    let removed = false;
+    await page.route(/\/api\/finance\/books\/empresa\/entries(\/.*)?(\?.*)?$/, (route) => {
+      if (route.request().method() === "DELETE") {
+        removed = true;
+        return route.fulfill({ json: { data: income } });
+      }
+      const totals = { income: 0, expense: 0, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
+      const data = removed ? [] : [income];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, totals } });
+    });
+    const bodies: Schemas["ConfirmCommissionBody"][] = [];
+    await page.route("**/api/finance/commissions/*/confirmation", (route) => {
+      bodies.push(route.request().postDataJSON());
+      if (bodies.length > 1) return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed" }) } });
+      const { amount, date, description, status } = income;
+      const similar_income = { id: income.id, amount, date, description, status, count: 2 };
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "similar_income", message: "Já existe uma receita deste valor.", field: null, similar_income } },
+      });
+    });
+    await openReview(page, "2");
+    await button(page, "Confirmar comissão").click();
+    const question = sheetOf(page).getByRole("group", { name: "Este dinheiro já está no livro?" });
+    await expect(question).toBeFocused();
+    await expect(question).toContainText("já tem 2 receitas parecidas");
+    await expectAccessible(page, width);
+    expect(await question.evaluate((box) => box.scrollWidth - box.clientWidth)).toBeLessThanOrEqual(0);
+
+    await question.getByRole("button", { name: "É esta comissão" }).click();
+    const steps = sheetOf(page).getByRole("group", { name: "Para não contar duas vezes" });
+    await expect(steps).toBeFocused();
+    await expectAccessible(page, width);
+    await steps.getByRole("link", { name: "Ver receitas do mês" }).click();
+    await expect(page).toHaveURL(/lancamentos\?livro=empresa&ano=2026&mes=12&grupo=receita/);
+    await button(page, income.description).click();
+    await button(page, "Excluir").click();
+    await button(page, "Excluir lançamento").click();
+    await expect.poll(() => removed).toBe(true);
+    await expect(button(page, income.description)).toHaveCount(0);
+    await page.goBack();
+    await expect(steps).toBeVisible();
+    await expect(sheetOf(page).getByLabel("Receber em")).toHaveValue("2");
+    await sheetOf(page).getByLabel("Data da 1ª parcela").fill("2026-12-10");
+    await button(page, "Confirmar comissão").click();
+    await expect(page.getByText("Comissão confirmada.")).toBeVisible();
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1].parts?.[0].date).toBe("2026-12-10");
+    expect(bodies[1]).not.toHaveProperty("similar_income_id");
+  });
+}
+
 test("the back button of the browser returns to the last list", async ({ page }) => {
   await visit(page);
   await page.getByRole("navigation", { name: "Comissões" }).getByRole("link", { name: "Encerradas" }).click();

@@ -367,6 +367,36 @@ impl Ledger {
         }
     }
 
+    fn payment(&mut self, day: Date, amount: i64, origin: EntryOrigin) -> CheckedLine {
+        let data = EntryData {
+            date: day,
+            amount: cents(amount),
+            status: EntryStatus::Settled,
+            origin,
+            ..self.catalog.entry(EntryGroup::Expense)
+        };
+        let entry = Entry::new(&self.catalog.book, data).unwrap();
+        self.history.entries.push(entry.clone());
+        CheckedLine {
+            situation: Similar,
+            similar: Some(entry.id()),
+        }
+    }
+
+    fn invoice(&mut self, paid_on: Date, total: i64) -> CheckedLine {
+        let payment_id = Uuid::now_v7();
+        self.history.invoices.push(PaidInvoice {
+            payment_id,
+            card: "Cartão".into(),
+            paid_on,
+            total,
+        });
+        CheckedLine {
+            situation: Similar,
+            similar: Some(payment_id),
+        }
+    }
+
     fn import(&mut self, day: Date, amount: i64, bank_id: &str) {
         let entry_id = self.add(EntryGroup::Expense, day, amount);
         self.history.imported.push(ImportedLine {
@@ -511,4 +541,77 @@ fn an_entry_up_to_3_days_apart_comes_before_an_awaited_commission() {
     };
     let lines = [("20261020", "5000.00", "A"), ("20261021", "5000.00", "B")];
     assert_eq!(ledger.check(&lines), [typed, awaited]);
+}
+
+#[test]
+fn a_payment_recorded_here_explains_what_went_out_up_to_10_days_apart() {
+    let id = Uuid::now_v7();
+    for origin in [EntryOrigin::Charge(id), EntryOrigin::Loan(id)] {
+        let mut ledger = Ledger::new();
+        let paid = ledger.payment(date!(2026 - 10 - 20), 120_000, origin);
+        for (day, amount, expected) in [
+            ("20261020", "-1200.00", paid),
+            ("20261010", "-1200.00", paid),
+            ("20261030", "-1200.00", paid),
+            ("20261009", "-1200.00", New.into()),
+            ("20261031", "-1200.00", New.into()),
+            ("20261015", "-1200.01", New.into()),
+            ("20261015", "1200.00", New.into()),
+        ] {
+            let line = [(day, amount, "A")];
+            assert_eq!(ledger.check(&line), [expected], "{day} {amount}");
+        }
+        let months = [("20261018", "-1200.00", "A"), ("20261118", "-1200.00", "B")];
+        assert_eq!(ledger.check(&months), [paid, New.into()]);
+    }
+}
+
+#[test]
+fn the_payment_of_an_invoice_explains_one_line_up_to_3_days_apart() {
+    let mut ledger = Ledger::new();
+    let paid = ledger.invoice(date!(2026 - 10 - 20), 250_000);
+    for (day, amount, expected) in [
+        ("20261020", "-2500.00", paid),
+        ("20261017", "-2500.00", paid),
+        ("20261023", "-2500.00", paid),
+        ("20261016", "-2500.00", New.into()),
+        ("20261024", "-2500.00", New.into()),
+        ("20261020", "-2500.01", New.into()),
+        ("20261020", "2500.00", New.into()),
+    ] {
+        let line = [(day, amount, "A")];
+        assert_eq!(ledger.check(&line), [expected], "{day} {amount}");
+    }
+    let twice = [("20261020", "-2500.00", "A"), ("20261020", "-2500.00", "B")];
+    assert_eq!(ledger.check(&twice), [paid, New.into()]);
+}
+
+#[test]
+fn a_purchase_on_a_card_never_explains_a_line_of_the_account() {
+    let mut ledger = Ledger::new();
+    let data = EntryData {
+        date: date!(2026 - 10 - 20),
+        amount: cents(5_000),
+        ..ledger.catalog.card_entry()
+    };
+    let purchase = Entry::new(&ledger.catalog.book, data).unwrap();
+    ledger.history.entries.push(purchase);
+    let line = [("20261020", "-50.00", "A")];
+    assert_eq!(ledger.situations(&line), [New]);
+}
+
+#[test]
+fn each_line_takes_the_nearest_whatever_its_kind() {
+    let mut ledger = Ledger::new();
+    let charge = EntryOrigin::Charge(Uuid::now_v7());
+    let near = ledger.payment(date!(2026 - 10 - 18), 5_000, charge);
+    let far = ledger.payment(date!(2026 - 10 - 11), 5_000, charge);
+    let invoice = ledger.invoice(date!(2026 - 10 - 20), 5_000);
+    let lines = [
+        ("20261020", "-50.00", "A"),
+        ("20261020", "-50.00", "B"),
+        ("20261020", "-50.00", "C"),
+        ("20261020", "-50.00", "D"),
+    ];
+    assert_eq!(ledger.check(&lines), [invoice, near, far, New.into()]);
 }

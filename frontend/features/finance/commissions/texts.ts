@@ -1,6 +1,6 @@
 import { formatMoney } from "@/components/shared/money";
 import { shownDate } from "../shared/periods";
-import type { Commission, Confirmation } from "./api/commissions";
+import type { Commission, Confirmation, SimilarIncome } from "./api/commissions";
 
 const namesOf = ({ deal }: Commission) => [deal.property_title, deal.buyer_name].filter(Boolean);
 
@@ -22,6 +22,21 @@ export function receivedText({ entries: { settled_count, pending_count } }: Comm
 }
 
 export const confirmed = "Comissão confirmada. Quando receber, marque como efetivado em Lançamentos.";
+
+// The person removed an equal income, which had come in: the installment still waits. It says only what the person typed, and
+// the day only when it is the one of that income.
+export function leftToSettleText({ amount, date, parts }: Confirmation, income: SimilarIncome) {
+  const typed = parts ?? [{ amount, date }];
+  const sameDay = typed.find((part) => part.date === income.date);
+  const part = sameDay ?? typed.find((part) => part.amount === income.amount);
+  const which = part ? ` de R$\u00a0${formatMoney(part.amount)}` : "";
+  const day = sameDay ? `, com a data ${shownDate(income.date)}` : "";
+  return `Comissão confirmada. Falta marcar a parcela${which} como efetivado${day}.`;
+}
+
+// For who already left the form: no value, day or description.
+export const similarIncomeAsked =
+  "A comissão não foi confirmada: o livro já tem uma receita parecida. Revise a comissão para conferir.";
 
 export function confirmationText({ status, amount, book }: Commission, asked: Confirmation) {
   if (status === "reopened") return "O negócio foi reaberto, e os lançamentos desta comissão passaram para Cancelado.";

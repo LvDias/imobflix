@@ -11,8 +11,8 @@ use crate::application::repositories::traits::{
     OPEN_PREVIEWS_MAX, StatementConfirmation, StatementImportRepository,
 };
 use crate::enterprise::entities::{
-    AWAITED_COMMISSION_DAYS, ImportedLine, SIMILAR_DAYS, StatementHistory, StatementImport,
-    StatementLine,
+    AWAITED_COMMISSION_DAYS, ImportedLine, PAYMENT_DAYS, PaidInvoice, SIMILAR_DAYS,
+    StatementHistory, StatementImport, StatementLine,
 };
 use crate::enterprise::value_objects::StatementFormat;
 
@@ -99,8 +99,9 @@ async fn read_history(
     conn: &mut PgConnection,
     statement: &StatementImport,
 ) -> Result<StatementHistory, UseCaseError> {
-    let (Some(near), Some(far)) = (
+    let (Some(near), Some(payments), Some(far)) = (
         statement.period(SIMILAR_DAYS),
+        statement.period(PAYMENT_DAYS),
         statement.period(AWAITED_COMMISSION_DAYS),
     ) else {
         return Ok(StatementHistory::default());
@@ -132,8 +133,10 @@ async fn read_history(
         entry_columns!(),
         " FROM finance.entries WHERE workspace_id = $1 AND book_id = $2 \
          AND (account_id = $3 OR account_id IS NULL) AND entry_date BETWEEN $7 AND $8 \
-         AND (entry_date BETWEEN $4 AND $5 OR (origin = 'commission' AND status = 'pending')) \
-         AND amount_cents = ANY ($6) AND status <> 'cancelled' AND deleted_at IS NULL ORDER BY id"
+         AND (entry_date BETWEEN $4 AND $5 OR (origin = 'commission' AND status = 'pending') \
+         OR (origin IN ('charge', 'loan') AND entry_date BETWEEN $9 AND $10)) \
+         AND amount_cents = ANY ($6) AND status <> 'cancelled' AND card_id IS NULL \
+         AND deleted_at IS NULL ORDER BY id"
     ))
     .bind(statement.workspace_id)
     .bind(statement.book_id)
@@ -143,11 +146,32 @@ async fn read_history(
     .bind(&amounts)
     .bind(far.0)
     .bind(far.1)
-    .fetch_all(conn)
+    .bind(payments.0)
+    .bind(payments.1)
+    .fetch_all(&mut *conn)
     .await?
     .into_iter()
     .map(TryInto::try_into)
     .collect::<Result<_, UseCaseError>>()?;
+    let invoices: Vec<(Uuid, String, Date, i64)> = sqlx::query_as(
+        "SELECT payment.id, card.name, payment.paid_on, sum(entry.amount_cents)::bigint \
+         FROM finance.cards AS card JOIN finance.invoice_payments AS payment \
+         ON payment.workspace_id = card.workspace_id AND payment.book_id = card.book_id \
+         AND payment.card_id = card.id JOIN finance.entries AS entry \
+         ON entry.workspace_id = payment.workspace_id AND entry.invoice_payment_id = payment.id \
+         WHERE card.workspace_id = $1 AND card.book_id = $2 AND payment.account_id = $3 \
+         AND payment.paid_on BETWEEN $4 AND $5 AND payment.deleted_at IS NULL \
+         AND entry.deleted_at IS NULL GROUP BY payment.id, card.name \
+         HAVING sum(entry.amount_cents)::bigint = ANY ($6) ORDER BY payment.id",
+    )
+    .bind(statement.workspace_id)
+    .bind(statement.book_id)
+    .bind(statement.account_id)
+    .bind(near.0)
+    .bind(near.1)
+    .bind(&amounts)
+    .fetch_all(conn)
+    .await?;
     Ok(StatementHistory {
         imported: imported
             .into_iter()
@@ -159,6 +183,15 @@ async fn read_history(
             })
             .collect(),
         entries,
+        invoices: invoices
+            .into_iter()
+            .map(|(payment_id, card, paid_on, total)| PaidInvoice {
+                payment_id,
+                card,
+                paid_on,
+                total,
+            })
+            .collect(),
     })
 }
 

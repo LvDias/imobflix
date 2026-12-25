@@ -32,14 +32,34 @@ Under `/finance/books/{book_id}/statement-imports`:
 Never stored: `StatementImport::checked` computes them from `StatementHistory`, on every reading and again in the confirmation.
 
 - `already_imported`: account, bank identifier, date and amount equal to a row of `finance.imported_lines` whose entry was not removed. That table keeps what the bank sent, so editing the entry changes nothing.
-- `similar`: an entry of the book with the same amount and direction, of this account or of none, not cancelled, up to 3 days apart. One entry explains one line, the nearest first.
-- **An awaited commission is searched further,** up to 60 days before or after (`AWAITED_COMMISSION_DAYS`), and only for money that came in and that the 3 days did not explain: an entry of a commission, still Aguardando, with the same amount, of this account or of none. It is also `similar`, so the line is shown and starts unticked. It is safer than ticked: the awaited commission already counts in the total of the month, and importing the line too would count it twice. `similar.is_awaited_commission` tells the screen, also within the 3 days, to ask for the commission to be settled with the day of the line. The 60 days are a choice, with no measure behind it.
-- **What this does not recognize:** an amount that arrives lower, with a tax or a fee taken out; several installments in one deposit; and a commission already settled by hand with a day more than 3 days from the one of the bank. The line comes as `new`, already ticked. With equal installments, the entry shown may be the next one.
+- `similar`: something of the book with the same amount and direction, of this account or of none, not cancelled. Each one explains one line, the nearest first. The line is shown and starts unticked, and is never refused: the person may still tick it. `similar.kind` says what it is, and `SimilarKind` how far it is searched, before or after:
+
+  | `kind` | What it is | Days |
+  |---|---|---|
+  | `awaited_commission` | installment of a commission, still Aguardando | 60 (`AWAITED_COMMISSION_DAYS`) |
+  | `charge`, `loan` | payment of a Conta a pagar or of an installment, already recorded | 10 (`PAYMENT_DAYS`) |
+  | `invoice` | payment of a card invoice, already recorded, by this account | 3 (`SIMILAR_DAYS`) |
+  | `other` | any other entry, also a commission already settled | 3 |
+
+- **An awaited commission:** it already counts in the total of the month, and importing the line too would count it twice. The screen asks for the commission to be settled with the day of the line. The 60 days are a choice, with no measure behind it.
+- **A payment of a charge or of a loan** is often recorded days after it was made. The limit is 10 days and not more, because the one of the next month has the same amount.
+- **An invoice** is not an entry: `similar.id` is the payment, `description` the name of the card and `amount` the sum of its purchases, which already count. An undone payment, or one by another account, is not read.
+- **A purchase on a card is never `similar`.** It leaves the account only with its invoice, so a line of the account with the same amount is something else.
+- **What this does not recognize,** so the line comes as `new`, already ticked, and may count twice:
+  - an amount that is not the same: a tax or a fee taken out, interest, a discount, or several payments in one line;
+  - an invoice not yet paid in the system, because only its payment is read;
+  - a payment, a commission settled by hand or an entry typed further apart than the days above; with equal installments, the entry shown may be the next one;
+  - an income typed as Aguardando that is not of a commission, after 3 days;
+  - a transfer recorded with another account, more than 3 days apart, or after the import, between accounts of one book or between books.
+- **The import first and the record after is not seen here.** Paying a charge, an installment or an invoice, or recording a transfer, does not look for a line already imported, so the amount enters twice and nothing warns. For a charge or a loan, the way out is to say in its form what was already paid, which creates no expense; for the others, remove the imported entry. Only the confirmation of a commission asks (see `finance-commissions.md`).
+- **Each file is compared by itself.** What explained a line of one file may explain another line of a later file, with the same amount and within the days above. That line starts unticked, with what it looks like beside it, and the person ticks it when it is something else.
 - A CSV line has no bank identifier: sent again, it is `similar`.
 
 ## Confirmation
 
 `StatementImportRepository::confirm` runs in one transaction: it claims the action (the id of the import), deletes the preview, takes `FOR NO KEY UPDATE` on the book and `FOR UPDATE` on the account, in this order, and reads the history again. If it is not the one the use case saw, 409. Every write that creates or edits an entry takes `FOR SHARE` on its book first (`write_entries`). So two previews of the same file never enter twice, and an entry saved meanwhile is seen, also one without an account, as the ones of a commission. The other writes of that book wait while the import is saved; reading does not.
+
+Known limit: confirming a statement of 5,000 lines holds its book for about 0.3 s, measured in the cloud with 20,000 entries in the book. Whoever saves in that book waits for it, and with many saving at once other accounts may wait as long. There is no time limit on that wait. Measure again before raising the 5,000 lines.
 
 ## Files and data
 

@@ -195,7 +195,7 @@ export function useImportFlow(book: Book) {
             notSelected: Math.max(0, preview.lines.length - entries - alreadyImported - withError),
             awaited: preview.lines
               .filter(({ number }) => !rows.some(({ line }) => line.number === number))
-              .flatMap(({ similar }) => (similar?.is_awaited_commission ? [similar.date] : [])),
+              .flatMap(({ similar }) => (similar?.kind === "awaited_commission" ? [similar.date] : [])),
             betweenBooks: book.kind === "business" && groups.some((group) => group === "contribution" || group === "withdrawal"),
           },
         }),

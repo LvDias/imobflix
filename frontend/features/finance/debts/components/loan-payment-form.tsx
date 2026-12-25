@@ -106,11 +106,23 @@ function Fields({ bookId, loan, headingRef, onClose, categories }: Props & { cat
         control={form.control}
         name="date"
         render={({ field, fieldState }) => (
-          <DateField {...field} label="Data do pagamento" error={fieldState.error?.message} />
+          <DateField
+            {...field}
+            label="Data do pagamento"
+            help="O dia em que o dinheiro saiu da conta."
+            error={fieldState.error?.message}
+          />
         )}
       />
       <SelectField form={form} name="category" label="Categoria" options={optionsOf(categories)} />
-      <p className="text-sm text-muted-foreground">Cria um gasto e reduz o saldo devedor.</p>
+      <div className="space-y-2 text-sm text-muted-foreground">
+        <p>Cria um gasto e reduz o saldo devedor.</p>
+        <p>
+          Se esta parcela já entrou pela importação do extrato, não registre de novo: edite o empréstimo, mude “Parcelas já
+          pagas” para {number}
+          {number < seen.total_installments && " e atualize “Vencimento da próxima parcela”"}.
+        </p>
+      </div>
     </RecordForm>
   );
 }
