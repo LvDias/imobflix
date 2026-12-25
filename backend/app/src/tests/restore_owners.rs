@@ -462,7 +462,12 @@ async fn the_rentals_come_back_as_they_are_now_and_hold_whoever_was_in_them(pool
     let newer = contact(&current, &session, person("Nova Inquilina")).await;
     let left_alone = rent(who, &new, &[&rui, &newer]).await;
     let guessed = rent(who, &of_both, &[&rui, &twin]).await;
-    let lost_flat = property(&current, &session, json!({ "purpose": "rent" })).await;
+    let lost_flat = property(
+        &current,
+        &session,
+        json!({ "purpose": "rent", "sale_price_cents": null }),
+    )
+    .await;
     let set = set_owners(&current, &session, &lost_flat, (1, &[&rui])).await;
     assert_eq!(set.0, 200, "{}", set.1);
     let lost = rent(who, &lost_flat, &[&rui, &newer]).await;
@@ -535,7 +540,12 @@ async fn after_a_plain_restore_a_rental_ends_again_before_its_people_are_erased(
     let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
     let rui = contact(&old, &session, person("Rui")).await;
     let lia = contact(&old, &session, person("Lia")).await;
-    let id = property(&old, &session, json!({ "purpose": "rent" })).await;
+    let id = property(
+        &old,
+        &session,
+        json!({ "purpose": "rent", "sale_price_cents": null }),
+    )
+    .await;
     let set = set_owners(&old, &session, &id, (1, &[&rui])).await;
     assert_eq!(set.0, 200, "{}", set.1);
     let rental = rent((&old, &session), &id, &[&rui, &lia]).await;

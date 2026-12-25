@@ -769,7 +769,7 @@ async fn only_the_authorizations_that_were_shown_are_erased(pool: PgPool) {
         let shown = shown_to_go(&router, &session, &rui, "Rui Inventado").await;
         let with = |ids: Value| {
             json!({ "name": "Rui Inventado", "erased_property_ids": [],
-                "erased_authorization_ids": ids })
+                "erased_authorization_ids": ids, "erased_rental_file_ids": [] })
         };
         assert_eq!(shown, with(json!([alone])));
 
