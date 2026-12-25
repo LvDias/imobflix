@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { businessDate } from "@/components/shared/business-date";
+import { businessDate, formatDay } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
@@ -461,7 +461,7 @@ describe("AgendaPage", () => {
     await userEvent.selectOptions(await screen.findByLabelText("Negócio (opcional)"), await screen.findByRole("option", { name: "Casa Aberta" }));
     expect(screen.queryByRole("option", { name: "Casa Fechada" })).not.toBeInTheDocument();
     await press("Salvar");
-    expect(await screen.findByText("Follow-up salvo.")).toBeInTheDocument();
+    expect(await screen.findByText(`Follow-up salvo. Ele aparece no Início em ${formatDay(businessDate(1))}.`)).toBeInTheDocument();
     expect(created).toHaveBeenCalledWith({
       action_id: expect.any(String),
       action: "Marcar visita",

@@ -250,7 +250,7 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
     await dialog.getByLabel("O que fazer?").fill("Ligar para a Bia");
     await dialog.getByRole("button", { name: "Amanhã" }).click();
     await dialog.getByRole("button", { name: "Salvar" }).click();
-    await expect(page.getByText("Follow-up salvo.")).toBeVisible();
+    await expect(page.getByText(/^Follow-up salvo\. Ele aparece no Início em /)).toBeVisible();
     await page.goto("/agenda");
     await button(page, "Concluir: Ligar para a Bia").click();
     await dialog.getByLabel("Como foi? (opcional)").fill("Vai visitar no sábado");
@@ -429,7 +429,7 @@ test("one click saves a follow-up before the members arrive", async ({ page, con
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(sheet.getByRole("button", { name: "Salvando…" })).toBeVisible();
   release();
-  await expect(page.getByText("Follow-up salvo.")).toBeVisible();
+  await expect(page.getByText(/^Follow-up salvo\. Ele aparece no Início em /)).toBeVisible();
   const saved = await get<Schemas["FollowUpDto"][]>(context, `/follow-ups?deal_id=${id}`);
   expect(saved.map(({ action }) => action)).toEqual(["Ligar para a Bia"]);
 });

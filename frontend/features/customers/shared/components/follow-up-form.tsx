@@ -5,7 +5,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { isValidDate } from "@/components/shared/business-date";
+import { businessDate, formatDay, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
@@ -41,6 +41,13 @@ export type FollowUpStart = Partial<DueDate> & {
   assignee?: { id: string; name: string } | null;
 };
 
+// Início shows only what is of the person and up to today: one of another day is out of sight until then.
+function savedText(dueOn: string, isMine: boolean) {
+  if (dueOn <= businessDate()) return "Follow-up salvo.";
+  const day = formatDay(dueOn);
+  return isMine ? `Follow-up salvo. Ele aparece no Início em ${day}.` : `Follow-up salvo para ${day}.`;
+}
+
 export function FollowUpForm({
   source,
   fixed,
@@ -60,7 +67,7 @@ export function FollowUpForm({
   // As in `useLateFailure`.
   unconfirmed?: string;
   onSave: (values: FollowUpValues) => Promise<unknown>;
-  onSaved: () => void;
+  onSaved: (said: string) => void;
   onGone?: (error: unknown) => Promise<void>;
 }) {
   const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
@@ -116,7 +123,7 @@ export function FollowUpForm({
       else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
-    onSaved();
+    onSaved(savedText(values.due_on, Boolean(currentMemberId) && assignee_id === currentMemberId));
   }, (missing) => {
     if (membersArriving && Object.keys(missing).join() === "assignee_id") wait();
   });

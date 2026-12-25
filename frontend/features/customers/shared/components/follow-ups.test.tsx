@@ -496,6 +496,22 @@ describe("follow-ups", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: `Editar: ${next.action}` })).toHaveFocus());
   });
 
+  // 01:00 of the 23rd in London is still the 22nd in São Paulo.
+  it.each([
+    ["the person themself, for tomorrow", ana, "2026-12-23", "Follow-up salvo. Ele aparece no Início em 23/12/2026."],
+    ["somebody else", late.assignee, "2026-12-23", "Follow-up salvo para 23/12/2026."],
+    ["nobody", null, "2026-12-23", "Follow-up salvo para 23/12/2026."],
+    ["the person themself, for today", ana, "2026-12-22", "Follow-up salvo."],
+  ])("says the day when it is not shown today, without a name: %s", async (_, assignee, due_on, said) => {
+    vi.setSystemTime(new Date("2026-12-23T01:00:00Z"));
+    renderSignedIn(<Example items={[{ ...next, due_on, assignee }]} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Editar/ }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Editar follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), " baixa");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
   it("removes after asking and moves the focus on", async () => {
     renderSignedIn(<Example />);
     await press(`Remover: ${late.action}`);

@@ -21,7 +21,7 @@ It is a button and not a checkbox, because it opens a step.
 
 A new one starts in "O que fazer?"; editing starts at the title, so a phone does not open the keyboard over what is there.
 
-A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo.".
+A past date is accepted, with the note "Esta data já passou. O follow-up vai aparecer como atrasado.". Toast "Follow-up salvo."; for a later day, in São Paulo, "Follow-up salvo. Ele aparece no Início em 26/12/2026." †, and with somebody else responsible, or nobody, "Follow-up salvo para 26/12/2026." †. No name in it.
 
 † A new follow-up discarded while sending, when it is not known whether it was saved (no answer, or an error of the server): the toast is "Não deu para confirmar se foi salvo. Confira antes de registrar de novo.", and the lists are read again. A refusal keeps the text of `FormSheet`, with its reason. "Registrar contato" does the same. With the form in sight, both say "Não deu para confirmar se foi salvo. Toque de novo em Salvar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †: the same content repeats its code.
 
