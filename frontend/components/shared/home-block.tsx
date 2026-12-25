@@ -7,6 +7,9 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Delayed } from "./delayed";
 
+// Of a link to the whole list: how many are not in the block.
+export const withMore = (text: string, more: number) => (more > 0 ? `${text} (mais ${more})` : text);
+
 export function HomeBlock({
   title,
   count,

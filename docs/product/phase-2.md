@@ -133,7 +133,7 @@ Sources: `docs/delivery/decisions.md`, which wins over the brief; brief sections
 51. Completing a follow-up asks for an optional result, which becomes an activity, and offers to create the next one.
 52. The agenda shows late, today and next follow-ups, starting with the user's own and with a filter for other people. The open follow-ups of someone who left the workspace appear to the owner and the admin as "Sem responsável" and can be handed over.
 53. The agenda shows the birthdays of the next 30 days, across the turn of the year. A February 29 birthday appears on February 28 in common years.
-54. Início shows today's and late follow-ups of the user, stopped deals (their own paginated read, longest stopped first) and today's birthdays, each with a link (A22). Each block loads and fails on its own, because other modules will add blocks later.
+54. Início shows today's and late follow-ups of the user, today's first, stopped deals (their own paginated read, longest stopped first) and today's birthdays, each with a link (A22). Each block loads and fails on its own, because other modules will add blocks later.
 55. Follow-ups give no e-mail or WhatsApp in this phase (A12).
 
 ### Documents
