@@ -1,4 +1,4 @@
-# Developments, P7a: development, floor plans, price list, images, deal
+# Developments, P7a and P7a2: development, floor plans, price list, images, deal
 
 Source: `docs/product/developments.md`, criteria 1 to 32 and 45 to 50. **Approved to build by the product owner on 2026-12-25.** Uses `properties.md` of this folder (list, registering, record, "Fotos", linking a deal) and `phase-2-shared.md` (editing by section, `FormSheet`, 409, common states): **what is not said here is as there.** Every text is new and waits for review; **[confirmar]** as in the spec. Units, reservations and files are not rendered, not even as "em breve".
 
@@ -101,7 +101,7 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 | None | "Nenhuma tabela de preços." |
 | No floor plan yet | "Cadastre uma planta para informar os preços.", without "Nova tabela" |
 
-Buttons: "Nova tabela" (`outline`), "Corrigir tabela", "Todas as tabelas (4)". Once there is a list, `text-sm`: "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." **[confirmar]**
+Buttons: "Nova tabela" (`outline`), "Importar planilha" † (where "Nova tabela" is), "Corrigir tabela", "Todas as tabelas (4)". Once there is a list, `text-sm`: "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." **[confirmar]**
 
 **The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons: "Criar negócio", "Conferi agora", "Editar", "Imagens (2)", "Remover", each with the name of the plan for screen readers. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
 
@@ -135,6 +135,48 @@ One `FormSheet`, wider from lg.
 - Lost answer with the sheet closed: "Não deu para confirmar se a tabela foi salva. Confira em Plantas e preços antes de digitar de novo."
 - "Corrigir tabela" has the same fields, for the list in force, and says "Use para consertar um erro ou pôr o preço de uma planta nova. Se a construtora mudou os preços, crie uma nova tabela." "Corrigir" is on each one of "Todas as tabelas" too.
 - Emptying a price: "Esta planta fica sem preço nesta tabela.", polite.
+
+### "Importar planilha" (P7a2, every text †)
+
+One `FormSheet`, in steps, each with its heading, which takes the focus, "Continuar" and "Voltar". It ends in the form of "Nova tabela".
+
+1. **"Escolha o arquivo".** "Planilha da construtora em XLSX ou CSV, até 5 MB. PDF não: esse ainda é digitado." "O arquivo é lido aqui no seu navegador. Ele não é enviado nem guardado." "Se a planilha usa fórmulas, abra e salve no Excel antes de importar." Button "Escolher arquivo"; polite "Lendo a planilha…"; "Cancelar" stops it.
+2. **"Qual aba tem os preços?"** only with more than one. A hidden one: "{nome} (oculta no Excel)".
+3. **"O que há em cada coluna?"** The first 20 rows, in a region that scrolls by the keyboard, with the letters and the numbers of the spreadsheet. "Linha dos títulos" (or "Sem títulos"), "Planta" (help "O tipo, e não o número da unidade."), "Preço", "Entrada (opcional)", "Parcela por mês (opcional)" (both start at "Não usar"). Nothing is chosen beforehand. With something hidden: "A planilha tem partes ocultas no Excel. Confira se não são preços antigos."
+   - **"Como estão os preços nesta planilha?",** a step of its own, only when an amount of the connected columns is text with three digits after its only separator, which can be read in two ways. "Quanto é 596.000?", with an example of the spreadsheet: "596.000 é R$ 596.000,00" and "596.000 é R$ 596,00". Nothing chosen; "Escolha como ler os preços." Help: "A resposta vale para todos os valores escritos assim." "596.000,00" and "596,00" are never asked about. In step 6 the question stays above the prices, with the answer: "Trocar a resposta refaz os valores que você ainda não mudou."
+4. **"Qual é a planta de cada linha?"** One choice for each different text of the column, with its rows and prices: "Linhas 5 e 6: R$ 800.000,00 a R$ 850.000,00." The options are "Não usar" and the floor plans. The same name comes chosen and says "Sugestão pelo nome igual. Confira." until it is changed. "Uma planta que falta aqui precisa ser cadastrada antes no empreendimento. Nenhuma é criada pela planilha." Rows without any value: "Sem nenhum valor, de fora: linhas 3 e 9."
+5. **"Qual preço vale para a planta?"** only for the ones with more than one price: "O menor: R$ …", "O maior: R$ …", each with its rows, and "Deixar vazio e digitar". Nothing chosen.
+6. **"Confira antes de salvar":** the form, with "Os valores vieram da planilha, e nada foi salvo ainda. O que ela não trouxe ficou vazio." Each floor plan says under its name where the price came from and what was not understood:
+
+| Case | Text |
+|---|---|
+| Where it came from | "Preço da planilha, linhas 3 e 4." |
+| Nothing for this one | "A planilha não trouxe preço para esta planta." |
+| Prices that differ, none chosen | "A planilha tem 3 preços diferentes para esta planta. Digite o certo." |
+| Down payment or installment that differs in the rows of the price | "A entrada muda entre estas linhas. Digite a certa." |
+| Rounded, a number of the spreadsheet with more than two decimals | "Linha 14: arredondado para R$ 531.029,93.", "Linha 14, entrada: …"; only of the amounts that were used |
+| A row | "Linha 14: sem valor.", "Linha 14: o valor tem mais de duas casas. Digite o preço certo." (a text; "o valor certo" in the other columns), "Linha 14: o valor pode ser lido de duas formas.", "Linha 14: o valor não serve como preço.", "Linha 14: fórmula sem resultado.", "Linha 14: entrada maior que o preço.", "Linha 14, parcela: …"; five, and then "Mais 3 avisos como estes." |
+
+| Problem | Text |
+|---|---|
+| Above 5 MB | "O arquivo passa de 5 MB." |
+| Type | "Escolha uma planilha XLSX ou CSV." |
+| Password or old Excel | "Este arquivo tem senha ou está no formato antigo do Excel. Salve como XLSX, sem senha." |
+| Macros | "Arquivos com macros não são aceitos. Salve como XLSX." |
+| Too many rows, columns or bytes inside | "A planilha é grande demais. Deixe só a tabela de preços e tente de novo." |
+| Damaged or too slow | "Não foi possível ler este arquivo. Tente salvar de novo no Excel, ou digite a tabela." |
+| Nothing in it | "Esta aba não tem dados." |
+| Old browser | "Atualize o navegador para importar. Digitar continua funcionando." |
+| Column of the price without values | "Esta coluna não tem valores depois dos títulos." |
+| More than 200 different floor plans | "Esta coluna tem 312 textos diferentes. Escolha a que diz o tipo da planta, e não a unidade." |
+
+- Closing from step 2 on asks first. Leaving the page drops the spreadsheet: on the way back, "A planilha foi fechada quando você saiu da página. Escolha o arquivo de novo." The form of step 6 stays, as any typed text.
+- A hidden row says so wherever it is named: "linhas 4 e 9 (oculta)".
+- "Voltar" to the columns reads the file again, because the other columns already left the memory, and keeps the five choices. "Voltar" in step 6 goes to the last step with its choices. When something was changed in step 6, it asks first: "Descartar o que você mudou aqui?", "As datas e os preços que você digitou serão perdidos. As escolhas da planilha continuam."
+- Who leaves the page in step 6 and comes back still has the prices, but not the spreadsheet. "Voltar" then always asks: "Descartar estes preços?", "A planilha foi fechada quando você saiu da página. Para voltar, será preciso escolher o arquivo de novo." †
+- Closing asks also while the last list is read for step 6, and when that reading fails.
+- A long name is cut at 80 characters, and breaks at 320 px.
+- **409** in step 6: the values of the spreadsheet stay, also one equal to the price of before.
 
 **"Todas as tabelas",** `Sheet`, each with "Corrigir": the one in force is marked "Em vigor" or "Vencida", the others newest first, "01/12/2026 a 31/12/2026", who saved and when; opened, the prices of each plan, and "Alterações" with old and new values: "2 quartos com suíte: R$ 590.000,00 → R$ 596.000,00". Read "de … para …". "Carregar mais". A list that did not start yet comes first, under "Ainda não começou", with "Remover" too: "Remover a tabela de 01/02/2027?", "Ela ainda não começou. A atual continua.", or only "Ela ainda não começou." when it is the only one. Toast "Tabela removida." The focus goes to the next list, or to the title of the sheet when none is left.
 
