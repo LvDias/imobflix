@@ -853,7 +853,7 @@ describe("registering", () => {
       const { client } = open("?novo=1");
       const dialog = await sheet();
       await userEvent.click(within(dialog).getByRole("radio", { name: "Venda" }));
-      await userEvent.selectOptions(within(dialog).getByLabelText("Categoria"), "Casa");
+      await userEvent.click(within(dialog).getByRole("radio", { name: "Casa" }));
       await next(dialog, where);
       await userEvent.type(within(dialog).getByLabelText("Estado (UF)"), "SP");
       arrive();
