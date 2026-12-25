@@ -91,7 +91,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 ### Received, in part, late
 
 12. **"Registrar recebimento"** †: day, today or earlier, and amount, proposed as what is missing. A month accepts several. Beside the amount, "Multa e juros" (optional), counted apart: they never pay the rent of the month. What is above the amount missing is refused (422): "Passa do que falta neste mês. Se houver multa e juros, informe ao lado." †
-13. **The situation is calculated, never stored:**
+13. **The situation is calculated, never stored.** In 13, 16 and 17, "received" is always **what was received less what was returned to the tenant** (11):
 
     | Situation | When |
     |---|---|
@@ -101,19 +101,19 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
     | "Dispensado" | 10 |
 
     **"Pago em parte" is not a situation:** it is said beside one of the first two, "Faltam R$ 1.000,00" †, so that a late rest never looks solved.
-14. **A record is not edited:** "Remover registro" † asks for a confirmation and the person records it again. The history keeps day, amount, author and that it was removed. The same for returns, deductions, transfers and fees. A receipt whose removal would leave less than what was already returned (11) is not removed (409): the return goes first.
+14. **A record is not edited:** "Remover registro" † asks for a confirmation and the person records it again. The history keeps day, amount, author and that it was removed. The same for returns, deductions, transfers and fees. A receipt is not removed (409) when **the excess** would become less than what was already returned (11): the return goes first.
 15. **Late charges in this slice are typed.** The screen does not calculate nor suggest any. The calculation is P4c3 (28).
 
 ### The fee and the transfer
 
 16. **Fee of the month,** from the contract: the fixed amount, or the percentage over the base of P 64 calculated with the amounts of this month. The base does not depend on who pays condominium and IPTU: paid directly, they enter it with the proportion of the month (6). A fixed fee is whole in the first and last months, **up to the rent of the month.**
-    - **The part already earned follows what the tenant paid until now:** fee × all that was received ÷ amount of the month, to the cent, less what was already earned. Never receipt by receipt, which would leave a cent over. What is above the month earns nothing, so it never passes the whole fee.
+    - **The part already earned follows what the tenant paid until now:** fee × all that was received, less what was returned, ÷ amount of the month, to the cent, less what was already earned. Never receipt by receipt, which would leave a cent over. What is above the month earns nothing, so it never passes the whole fee.
     - Late charges have no fee and go to the owner. [Q2]
-17. **"A repassar"** † = received, up to the amount of the month, + late charges − part of the fee − deductions − already transferred. A deduction has an amount and one of these kinds, without free text: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". The brokerage is offered from the contract, **in one or more parts until its total,** and each part is never above what is to transfer in that month.
+17. **"A repassar"** † = received, less what was returned, up to the amount of the month, + late charges − part of the fee − deductions − already transferred. A deduction has an amount and one of these kinds, without free text: "Condomínio", "IPTU", "Conserto", "Corretagem da locação", "Outro". The brokerage is offered from the contract, **in one or more parts until its total,** and each part is never above what is to transfer in that month.
 18. **Day of the transfer:** each receipt has its own, the first day of transfer of the contract on or after the due date; received after it, the day of the receipt. The screen and the notice show the oldest one still to be done. Transfers pay the oldest first. Without a day in the contract, "A repassar" shows with no date and no notice.
-19. **"Registrar repasse"** †: day, today or earlier, amount, proposed as what is missing, and to whom. **Above "A repassar"** it asks for a confirmation of its own, `confirms_advance`: "Este valor passa do que há para repassar. O resto vai ficar como adiantado." † Then the month shows "Você adiantou R$ 2.250,00." † until the tenant pays. The same for a deduction above it, other than the brokerage. [Q3]
+19. **"Registrar repasse"** †: day, today or earlier, amount, proposed as what is missing, and to whom. **Above "A repassar"** it asks for a confirmation of its own, `confirms_advance`: "Este valor passa do que há para repassar. O resto vai ficar como adiantado." † Then the month shows "Você adiantou R$ 2.250,00." † while what was transferred and deducted passes what there is to transfer: the tenant paying covers it, and a month that went down may create it. The same for a deduction above it, other than the brokerage. [Q3]
 20. **Several landlords:** each transfer goes to one of them, chosen in it. With only one landlord, already chosen. The month shows how much each one received; it does not say how much is of each, because P4a does not keep the shares. Dividing by percentage is for later (rule in "Left for later").
-21. **The tenant pays the owner directly:** 12 to 15 are the same, with "Pago ao proprietário". There is no transfer and no deduction. The part of the fee already earned is "Taxa a receber" †, and "Registrar taxa" † records day and amount, whole or in part, and its kind: "Administração" or "Corretagem da locação". No notice, because the contract has no day for it.
+21. **The tenant pays the owner directly:** 12 to 15 are the same, with "Pago ao proprietário". There is no transfer and no deduction. The part of the fee already earned is "Taxa a receber" †, and "Registrar taxa" † records day and amount, whole or in part, and its kind: "Administração" or "Corretagem da locação". **The brokerage does not reduce "Taxa a receber",** which is only of the administration; its total adds what was deducted in the first way and recorded in the second. A fee above what there is to receive, of its kind, is refused (422). No notice, because the contract has no day for it.
 22. **Changing who receives,** in "Corrigir": months with something recorded keep the way they had. With "Você administra este aluguel?" back to no, there are no new months nor notices, and **what is missing in the months already recorded can still be recorded.**
 
 ### Where it shows
@@ -139,14 +139,14 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
       - The return from a backup of the review and of its entry, when only one side comes back, is decided and rehearsed: never an entry twice, nor a fee lost in silence.
       - The brokerage has a unique key of its own, the record of its deduction, apart from the ones of the fee.
     - The text of the entry is "Taxa de administração, IM-0042, janeiro de 2027". †
-    - Removing the receipt, or changing the month, corrects or cancels a review not answered. With one already confirmed, it creates a pending issue **with the difference,** as a commission of a reopened deal, and the entry is not touched.
+    - Removing the receipt, **the deduction of the brokerage or the "Taxa recebida",** or changing the month, corrects or cancels a review not answered. With one already confirmed, it creates a pending issue **with the difference,** as a commission of a reopened deal, and the entry is not touched.
     - **With the statement of the bank imported,** the rent that came in and the transfer that went out are left unticked, and the fee was already confirmed: 2.500,00 in and 2.250,00 out are the 250,00 of the entry. The import always says, to every account with Imóveis on: "Aluguel de inquilino e repasse não são seus: deixe desmarcados." † In the second way, the fee comes in alone and the import marks it as similar to the entry.
     - The one who sees the review follows Financeiro (`finance:access` and the book), and it shows the property only by its code.
     - A fee already typed by hand: "Já está no Financeiro" † closes the review without an entry.
 
 ## P4c3. Late charges, statement and receipt
 
-28. **Calculated late charges:** two optional fields of the control, "Multa por atraso (%)" † and "Juros ao mês (%)" †, without a suggested number. Penalty: once, over what was missing at the due date. Interest: simple, by day, a month being 30 days, over what was missing until each receipt, from the due date or from the receipt before it, **rounded once in each receipt.** Never over each other. None of them when it is paid until the Monday of 5. It is **a calculation, not a charge:** the person may change or give it up. No monetary correction. **[confirmar]**
+28. **Calculated late charges:** two optional fields of the control, "Multa por atraso (%)" † and "Juros ao mês (%)" †, without a suggested number. Penalty: once, over what is still missing after the due date or, on a weekend, after the Monday of 5. Interest: simple, by day, a month being 30 days, over what was missing until each receipt, always counted from the due date, also on a weekend, or from the receipt before it, **rounded once in each receipt.** Never over each other. None of them when it is paid until the Monday of 5. It is **a calculation, not a charge:** the person may change or give it up. No monetary correction. **[confirmar]**
 29. **Statement of the owner and receipt of the tenant** in PDF, by month, each one with its own data only: the statement does not have the record of the tenant, and the receipt does not have the fee. The law asks for a receipt that says each amount (art. 22, VI). **Conditions of `security-qa`:** made when asked and never stored, only with `customer:document`, in the audit without amount or name, and the name of the file has no name of a person. Nothing is sent by Imobflix. **[confirmar]**
 
 ## What erases, exports, joins and comes back
@@ -154,7 +154,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 30. **Anonymizing.** The months follow their rental: while it holds a party (in force, or 5 years from the end, P 88), they are held too, and an open debt adds nothing to that period **[confirmar]**. After it, amounts and dates stay and **the transfers and fees lose to whom and from whom they were.** No field here has free text.
     - **Who left the contract by "Corrigir" is found by the transfers and fees too,** when anonymizing, joining, exporting and holding: with one recorded, they are held as the ones of the contract are **[confirmar]**. The erasure locks that property as well.
     - A removed record (14) holds nobody, and loses to whom it was in the same way. **The history of the month never keeps to whom.**
-    - **After a party is anonymized, nothing more is recorded in that rental** (409), and it leaves the notices, the late ones and the sums of 24. The preview says before, when there is money to transfer: "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." †
+    - **After a party is anonymized, nothing more is recorded in that rental** (409), and it leaves the notices, the late ones and the sums of 24. The preview says before, when there is money to transfer: "Ainda há dinheiro a repassar nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." †; and, when there is an excess not returned: "Ainda há dinheiro a devolver ao inquilino nesta locação. Depois de anonimizar, nada mais pode ser registrado nela." †
     - Every record locks the property, and checks under the lock that nobody was anonymized and that who receives is a landlord. Test: a transfer recorded during the erasure, 20 times: it is refused, or it is there without the person.
     - The test that looks at every table of `properties` fails until the new ones are decided (ADR 0004).
 31. **"Excluir registro"** of P 86 is refused (409) while the rental has a receipt, a return, a deduction, a transfer or a fee recorded: "Esta locação tem pagamentos registrados. Remova os registros antes." † Removed records do not count. It is checked under the lock of the property. Limit: with `RENTAL_MONTHS_ENABLED` off it is still refused, and the records cannot be removed until it is on.
@@ -163,7 +163,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
     - The landlord gets what was received, the fee, the deductions and only the transfers made to them. Who left the contract gets the transfers made to them, and nothing else.
     - The guarantor gets nothing of the months.
 33. **Joining two customers** moves the transfers and fees with the parties of the rental, also the ones of who already left it, in the same transaction. Test: the same person receives twice in one month, and the sum does not change.
-34. **Removing the property or its owner** is as in P4a: refused while in force. **Removing a property is refused (409, without names) while there is money to transfer in it,** also of a rental that ended. An owner with money still to be transferred, in a rental that ended, is held by 30.
+34. **Removing the property or its owner** is as in P4a: refused while in force. **Removing a property is refused (409, without names) while there is money to transfer in it, or an excess not returned to the tenant,** also of a rental that ended. An owner with money still to be transferred, in a rental that ended, is held by 30.
 35. **Coming back from a backup.** The new tables enter `grants.sql`, `restore-keep.sql` and its rehearsal.
     - Complete return (`docs/ops/restore-after-changes.md`): months and every record of 12 to 21 stay as they are today, with their rental, never as in the backup. **When there are months recorded and the version being restored does not have these tables, it stops with ERROR before changing anything,** or they would be lost in silence.
     - A merge that is undone, and a person erased after the backup, are treated in the transfers and fees as in the parties of the rental.
@@ -182,7 +182,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 | Case | Result |
 |---|---|
 | Entry on 16/01/2027 | January: 16 of 31 days, R$ 1.290,32, due 10/02/2027. Fee R$ 129,03, transfer R$ 1.161,29 on 15/02/2027 |
-| The same with "O próprio mês" | January is due 16/01/2027, not 10/01. It is a Saturday: late only from 19/01/2027, a Tuesday, and then "há 3 dias" † |
+| The same with "O próprio mês" | January is due 16/01/2027, not 10/01. It is a Saturday: late only from 19/01/2027, a Tuesday, and then "há 3 dias" †. The transfer is on 15/02/2027: the 15th of January is before the due date |
 | Leaving on 12/02/2027, February not paid | 12 of 28 days, R$ 1.071,43, due 10/03/2027 |
 | Adjustment to R$ 2.620,50 on 16/01/2028 | January 2028: 15 days of the old and 16 of the new, R$ 2.562,19. February 2028, R$ 2.620,50 |
 | Due day 31, month due in February 2027 | due 28/02/2027, a Sunday: late from 02/03/2027 |
@@ -196,10 +196,11 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 | Transfer of R$ 2.250,00 before receiving | asks for the confirmation, "Você adiantou R$ 2.250,00"; after the tenant pays, nothing to transfer |
 | Second way, tenant paid R$ 1.500,00 of R$ 2.500,00 | "Taxa a receber: R$ 150,00", no transfer |
 | Brokerage of R$ 2.500,00, deducted from February on | R$ 2.250,00 in February, with nothing to transfer, and R$ 250,00 in March, with R$ 2.000,00 to transfer |
-
 | Two rentals: one with R$ 900,00 missing to transfer, another with R$ 2.250,00 advanced | "De proprietários com você: R$ 900,00", "Adiantado por você: R$ 2.250,00" |
 | Two landlords, received R$ 2.500,00, transferred R$ 1.000,00 to one and R$ 500,00 to the other | R$ 750,00 with the broker, whoever it is for |
 | "O próprio mês", February paid R$ 2.500,00, leaving on 12/02/2027 | until "Usar este valor", nothing changes and "Pelo contrato, este mês seria R$ 1.071,43." After it: fee R$ 107,14, to transfer R$ 964,29, "Pago a mais: R$ 1.428,57", out of both sums. Returned R$ 1.000,00: R$ 428,57 left; another return of R$ 500,00 is refused |
+| The same, with R$ 1.000,00 returned, and the ending undone, "Usar este valor" back to R$ 2.500,00 | received R$ 1.500,00: "Faltam R$ 1.000,00", fee R$ 150,00, to transfer R$ 1.350,00 |
+| Month of R$ 1.071,43, received R$ 1.500,00 and R$ 1.000,00, returned R$ 1.000,00 | removing the receipt of R$ 1.000,00 is refused: the excess would be R$ 428,57, less than what was returned |
 | The same, with March paid too | by the contract, March is R$ 0,00: no fee, and "Pago a mais: R$ 2.500,00" |
 | Fixed fee of R$ 250,00, entry on 31/01/2027 | January is R$ 80,65, and the fee R$ 80,65 |
 | Two receipts of R$ 500,05 in a month of R$ 2.500,00 | fee R$ 50,01 and R$ 50,00, which add to R$ 100,01, not R$ 100,02 |
