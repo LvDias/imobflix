@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { refusalOf } from "@/components/shared/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { answer } from "./answer";
@@ -63,6 +64,8 @@ export function useRequestWrites(contactId: string) {
       await readAgain(contactId);
       return queryClient.getQueryData<Contact>(queryKey)?.version;
     },
+    // After reading again: the page may still have to draw that the record is gone.
+    isGone: () => refusalOf(queryClient.getQueryState(queryKey)?.error) !== undefined,
     forget() {
       queryClient.removeQueries({ queryKey });
       void readAgain(contactId);

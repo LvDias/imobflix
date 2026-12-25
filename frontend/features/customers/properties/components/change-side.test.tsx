@@ -3,15 +3,19 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useRef } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import type { Property } from "../api/use-property";
 import type { SideRequest } from "../api/use-side-requests";
 import { ChangeSide } from "./change-side";
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push }) }));
 
 type Listing = NonNullable<Property["listing"]>;
 
@@ -199,6 +203,27 @@ describe("changing whose the property is", () => {
     release();
     expect(await screen.findByText(said)).toBeInTheDocument();
     expect(screen.queryAllByText(/chegou depois que você saiu da página/)).toHaveLength(isLate ? 1 : 0);
+    expect(screen.getByText(/É de um imóvel que você abriu antes\. Veja qual em “Abrir ficha”\.$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Abrir ficha"));
+    expect(push).toHaveBeenCalledWith("/imoveis/imovel");
+  });
+
+  it("says that the answer was lost also when the property is not given any more", async () => {
+    request = { ...pedido, can_answer: true };
+    const { client } = show();
+    const queryKey = ["properties", "record", "imovel"];
+    const gone = new ApiError(new Response(null, { status: 404 }), { error: { code: "not_found", field: null, message: "x" } });
+    let isGone = false;
+    const queryFn = () => (isGone ? Promise.reject(gone) : Promise.resolve("ficha"));
+    await client.fetchQuery({ queryKey, queryFn, retry: false });
+    answer = () => {
+      isGone = true;
+      return refuse(502, "internal", "x");
+    };
+    await press(await ask("Aceitar"), "Aceitar pedido");
+    const said = "Não deu para confirmar se o pedido foi aceito. Seu acesso a este imóvel mudou.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByText("Abrir ficha")).not.toBeInTheDocument();
   });
 
   it("does not ask about a property that waits for a departure", async () => {
