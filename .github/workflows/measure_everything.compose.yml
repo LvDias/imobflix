@@ -1,0 +1,28 @@
+# On top of deploy/compose.prod.yml: the codes of a sign-up go to Mailpit, nothing leaves the machine, and no site.
+services:
+  imobflix-migrate:
+    build: !reset null
+    image: imobflix-api:e2e
+  imobflix-api:
+    build: !reset null
+    image: imobflix-api:e2e
+    environment:
+      APP_ENV: development
+      EMAIL_GATEWAY: mailpit
+      WHATSAPP_GATEWAY: mailpit
+      MAILPIT_URL: http://mailpit:8025
+  imobflix-web:
+    build: !reset null
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ["caddy", "respond", "--listen", ":3000", "--body", "site"]
+    cap_add: [NET_BIND_SERVICE]
+    tmpfs: [/data, /config]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+  imobflix-caddy:
+    ports:
+      - "127.0.0.1:3400:80"
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
