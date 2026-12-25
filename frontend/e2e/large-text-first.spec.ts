@@ -1147,7 +1147,7 @@ test("large text loses nothing while two records are merged", async ({ page }) =
 test("large text loses nothing while a statement is imported", async ({ page }) => {
   // With the longest warning: the one of the rents too.
   await signIn(page, "individual", true, { rental_months_enabled: true });
-  await open(page, "/financeiro/importar?livro=empresa");
+  await open(page, "/financeiro/importar?livro=empresa", [[/^properties\/rental-month-notices$/, listed([lateMonth])]]);
   const line = (number: number, more: Partial<Schemas["StatementLineDto"]> = {}): Schemas["StatementLineDto"] => ({
     number,
     date: "2026-12-10",
