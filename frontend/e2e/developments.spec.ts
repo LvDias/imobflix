@@ -417,7 +417,10 @@ for (const size of middleSizes) {
     await page.goto(`/imoveis/empreendimentos/${record.id}`);
     await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
     await expectInPlace(page);
-    await page.getByRole("button", { name: "Nova tabela" }).click();
-    await expectInPlace(page, page.getByRole("dialog", { name: "Nova tabela" }).getByRole("button", { name: "Salvar tabela" }));
+    // The notice of the expired list offers it too.
+    await page.getByRole("region", { name: "Plantas e preços" }).getByRole("button", { name: "Nova tabela" }).click();
+    const newList = page.getByRole("dialog", { name: "Nova tabela" });
+    await expect(newList.getByLabel("Preço").first()).toBeVisible();
+    await expectInPlace(page, newList.getByRole("button", { name: "Salvar tabela" }));
   });
 }

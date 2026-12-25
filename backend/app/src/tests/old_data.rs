@@ -226,10 +226,12 @@ async fn turning_properties_on_and_off_loses_nothing_of_before_nor_of_the_proper
         let uri = format!("/api/contacts/{id}/exports");
         let (status, export) = call(&off, &session, "POST", &uri, Value::Null).await;
         assert_eq!(status, 200, "{export}");
-        let count = |list: &str| export["data"][list].as_array().unwrap().len();
+        // An empty list does not come in the file.
+        let count = |list: &str| export["data"][list].as_array().map_or(0, Vec::len);
         assert_eq!(
             (count("properties"), count("rentals")),
-            (properties, rentals)
+            (properties, rentals),
+            "{export}"
         );
     }
     let uri = format!("/api/contacts/{sol}");

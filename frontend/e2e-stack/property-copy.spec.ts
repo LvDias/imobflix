@@ -333,7 +333,10 @@ test("who asked to be erased does not arrive with the properties, and who was er
   const copies = () => propertyCopies(departure);
   await routinesUntil(async () => Object.keys(copies()).length === 4);
 
-  await test.step("the agency records the four requests", async () => {
+  const ofTheAgency = () => databaseDump().split("\n").find((line) => line.startsWith("INSERT INTO customers.contacts ") && line.includes(hugo.id));
+
+  await test.step("the agency records the four requests, which erase only its own copy, before any answer", async () => {
+    expect(ofTheAgency()).toContain(hugo.name);
     for (const { id } of [nara, olga, lia, hugo]) {
       const items = await get<Schemas["ErasureItemsDto"]>(context, `/contacts/${id}/erasure-items`);
       await send(context, "POST", `/member-departures/${departure}/customers/${id}/requests`, {
@@ -344,6 +347,10 @@ test("who asked to be erased does not arrive with the properties, and who was er
         erased_rental_file_ids: items.erased_rental_files.map((one) => one.id),
       } satisfies Schemas["RecordCustomerRequestBody"]);
     }
+    // At once, or by the routine when the package was not checked yet.
+    await routinesUntil(async () => !ofTheAgency()?.includes(hugo.name));
+    expect(ofTheAgency()).toContain("Pessoa removida");
+    expect(copies()).toEqual({ [ofNara]: "waiting", [ofBoth]: "waiting", [ofLia]: "waiting", [ofHugo]: "waiting" });
   });
 
   const requests = () => get<Request[]>(bruno, `/departures/${departure}/requests`);
@@ -375,11 +382,8 @@ test("who asked to be erased does not arrive with the properties, and who was er
     expect(copies()).toMatchObject({ [ofBoth]: "waiting", [ofLia]: "waiting" });
   });
 
-  await test.step("the fourth is contested, and only the copy of the agency is erased", async () => {
+  await test.step("the fourth is contested, and what waits is kept", async () => {
     await answerTo(hugo, { answer: "contested", reason: "Motivo inventado", saw_document: false });
-    const ofTheAgency = () => databaseDump().split("\n").find((line) => line.startsWith("INSERT INTO customers.contacts ") && line.includes(hugo.id));
-    expect(ofTheAgency()).toContain(hugo.name);
-    await routinesUntil(async () => !ofTheAgency()?.includes(hugo.name));
     expect(copies()).toMatchObject({ [ofHugo]: "waiting" });
   });
 
