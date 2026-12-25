@@ -45,6 +45,7 @@ export function FollowUpForm({
   fixed,
   start,
   keepsNobody = false,
+  startsInText = true,
   unconfirmed,
   onSave,
   onSaved,
@@ -54,6 +55,7 @@ export function FollowUpForm({
   fixed?: Pick<FollowUpStart, "contact" | "deal">;
   start: FollowUpStart;
   keepsNobody?: boolean;
+  startsInText?: boolean;
   // As in `useLateFailure`.
   unconfirmed?: string;
   onSave: (values: FollowUpValues) => Promise<unknown>;
@@ -122,7 +124,17 @@ export function FollowUpForm({
     <form ref={formRef} noValidate className="space-y-6" onSubmit={submit} {...giveUpProps}>
       {failure && <SaveFailure error={failure} />}
       <FormField label="O que fazer?" error={errors.action?.message}>
-        {(field) => <Input {...field} {...register("action")} autoComplete="off" autoFocus />}
+        {(field) => (
+          <Input
+            {...field}
+            {...register("action")}
+            autoComplete="off"
+            autoFocus={startsInText}
+            // The text of the follow-up before this one: typing takes its place. In the field already when the focus arrives.
+            defaultValue={start.action}
+            onFocus={({ target }) => startsInText && target.value === start.action && target.select()}
+          />
+        )}
       </FormField>
       <Controller
         control={control}

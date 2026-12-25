@@ -2087,7 +2087,7 @@ for (const failure of ["is still loading", "fails"]) {
       },
     });
     await page.goto(`/negocios/${uuid("d1")}`);
-    await page.getByRole("region", { name: "Participantes" }).getByRole("link", { name: "Bia Teste" }).click();
+    await page.getByRole("region", { name: "Participantes" }).getByRole("link", { name: "Bia Teste", exact: true }).click();
     await page.getByRole("button", { name: "Editar Perfil e origem" }).click();
     const sheet = page.getByRole("dialog").filter({ visible: true });
     await sheet.getByRole("checkbox", { name: "VIP" }).click();

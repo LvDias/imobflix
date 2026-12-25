@@ -81,6 +81,19 @@ describe("data", () => {
     expect(newDeal).toHaveAttribute("href", `/negocios?novo=1&cliente=${bia.id}`);
   });
 
+  it.each([
+    ["+5562999990000", "https://wa.me/5562999990000"],
+    ["+351912345678", "https://wa.me/351912345678"],
+  ])("writes to %s and calls it, saying to whom", async (whatsapp, address) => {
+    contact = { ...bia, whatsapp };
+    open();
+    const data = within(await section("Contato"));
+    const write = data.getByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
+    expect(write).toHaveAttribute("href", address);
+    expect(write).toHaveAttribute("rel", "noopener noreferrer");
+    expect(data.getByRole("link", { name: `Ligar: ${bia.name}` })).toHaveAttribute("href", `tel:${whatsapp}`);
+  });
+
   it("asks a company for a CNPJ, and not for RG or birth date", async () => {
     contact = { ...bia, contact_type: "company", document: null, rg: null };
     open();
