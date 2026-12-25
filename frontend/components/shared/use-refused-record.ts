@@ -2,7 +2,7 @@ import { useQueryClient, type QueryKey, type UseQueryResult } from "@tanstack/re
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { shownElement, shownTitle } from "@/components/shared/shown-element";
+import { shownTitle } from "@/components/shared/shown-element";
 import { useUnsavedText } from "@/components/shared/use-unsaved-text";
 import { ApiError } from "@/lib/api/client";
 import { dropLeftBehind } from "./drop-left-behind";
@@ -55,9 +55,10 @@ export function useErasedRecord(
     // Only of the sheets of this page: not the draft of the assistant, nor a sheet of the page that comes after it.
     // One that is sending has its own notice of what came of it.
     const sheet = `[data-slot=form-sheet-footer][data-page="${id}"][data-dirty]:not([data-pending])`;
-    const typed = document.querySelector(sheet);
-    if (typed) loss.current = lossOf(typed);
-    else loss.current = hasUnsavedText({ ignoresSending: true }) ? lossOf(shownElement("form[data-unconfirmed]")) : undefined;
+    const typed = new Set(document.querySelectorAll(sheet));
+    // Something else may hold the browser, such as photos on their way: it only counts with nothing typed.
+    const isHeld = hasUnsavedText({ ignoresSending: true, into: typed });
+    loss.current = lossOf([...typed], isHeld && typed.size === 0);
   });
 
   const hear = useEffectEvent((key: QueryKey) => {

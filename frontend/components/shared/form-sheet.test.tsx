@@ -164,7 +164,12 @@ describe("useLateFailure", () => {
     useEffect(() => {
       sending.fail = () => setSaid(saidLate(new Error("Falhou")) ? "only in the notice" : "in the form");
     });
-    return <p>{said}</p>;
+    return (
+      <>
+        <p>{said}</p>
+        {!name && <FormSheetFooter dirty={false} pending={false} />}
+      </>
+    );
   }
   function Page({ isLeft = false, isClosed = false }) {
     return (
@@ -184,6 +189,16 @@ describe("useLateFailure", () => {
     act(() => sending.fail());
     expect(screen.getByText("in the form")).toBeInTheDocument();
     expect(screen.queryByText(/falhou depois/)).not.toBeInTheDocument();
+  });
+
+  it("still knows, on the page left behind, that the answer was lost", async () => {
+    const { rerender } = render(<Page />);
+    rerender(<Page isLeft />);
+    act(() => sending.fail());
+    expect(document.querySelector("[data-unconfirmed]")).toHaveAttribute(
+      "data-unconfirmed",
+      "O envio de “Contato” pode ter sido salvo. Confira antes de repetir.",
+    );
   });
 
   it("says it on another page, and the form that was left keeps the failure", async () => {

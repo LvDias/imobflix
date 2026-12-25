@@ -25,7 +25,13 @@ export function EntrySheet({
   const { category, subcategory, note } = entry;
   const installment = installmentText(entry);
   return (
-    <RecordSheet trigger={trigger} title={entry.description} description={`Livro: ${bookLabel(book)}`} headingRef={headingRef}>
+    <RecordSheet
+      trigger={trigger}
+      title={entry.description}
+      noticeName="Lançamento"
+      description={`Livro: ${bookLabel(book)}`}
+      headingRef={headingRef}
+    >
       {(close) => (
         <>
           <Facts>

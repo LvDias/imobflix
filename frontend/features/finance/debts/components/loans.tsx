@@ -96,6 +96,7 @@ function LoanName({ book, loan, headingRef }: RowProps) {
     <RecordSheet
       trigger={<RowButton>{loan.name}</RowButton>}
       title={loan.name}
+      noticeName="Empréstimo"
       description={`Livro: ${bookLabel(book)}`}
       headingRef={headingRef}
     >
@@ -132,6 +133,7 @@ function OpenLoan({ book, loan, headingRef }: RowProps) {
           </Button>
         }
         title={`Registrar parcela paga de ${loan.name}`}
+        noticeName="Registrar parcela paga"
         description={`Livro: ${bookLabel(book)}`}
         headingRef={headingRef}
       >

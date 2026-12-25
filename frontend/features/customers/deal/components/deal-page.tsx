@@ -84,11 +84,11 @@ export function DealPage({
         focusNext(null, shownTitle());
       });
     }
-    const descriptionLoss = description?.matches("[data-typed]") ? lossOf(description) : undefined;
-    if (!sheet) return sayParticipantChanged(id, descriptionLoss);
-    afterSending(id, (loss) => {
+    const lostDescription = description?.matches("[data-typed]") ? description : undefined;
+    if (!sheet) return sayParticipantChanged(id, lossOf([lostDescription]));
+    afterSending(id, (_, typed) => {
       setClosedSheets((count) => count + 1);
-      sayParticipantChanged(id, loss ?? descriptionLoss);
+      sayParticipantChanged(id, lossOf([typed, lostDescription]));
     });
   });
   const refusedTitle = refusal === "gone" ? "Não encontramos este negócio" : pageForbidden.title;

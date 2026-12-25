@@ -36,6 +36,7 @@ export function MoveSheet({
   return (
     <FormSheet
       title={`Mover negócio de ${customer}`}
+      noticeName="Mover negócio"
       open={open}
       startsAtTitle={!current}
       returnsToChoice

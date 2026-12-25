@@ -691,4 +691,23 @@ describe("the page left behind", () => {
     expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Cobrança")).not.toBeInTheDocument();
   });
+
+  it("does not leave the name of the charge in the notice when the book is gone after a lost answer", async () => {
+    server.use(http.put(`${inBook}/charges/Aluguel`, () => refuse(500, "internal")));
+    open(<PageLeftBehind><ChargesPage /></PageLeftBehind>);
+    await press("Aluguel");
+    await type("Cobrança", "Aluguel de Fulano");
+    await press("Salvar");
+    await screen.findByRole("alert");
+    await hidePage(true);
+    server.use(
+      http.get("*/api/finance/books", () =>
+        HttpResponse.json({ data: [{ id: "outro", name: "Outro", kind: "business", version: 1, member_ids: [] }] }),
+      ),
+    );
+    await hidePage(false);
+    expect(
+      await screen.findByText("O envio de “Cobrança” pode ter sido salvo. Confira antes de repetir."),
+    ).toBeInTheDocument();
+  });
 });

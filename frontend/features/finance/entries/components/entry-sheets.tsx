@@ -128,6 +128,7 @@ export function EntrySheets({
   return (
     <FormSheet
       title={titleOf(shown)}
+      noticeName={shown.kind === "entry" && shown.entry.has_hidden_side ? "Lançamento" : undefined}
       description={descriptionOf(shown, book)}
       open={open}
       onOpenChange={(next) => !next && close()}

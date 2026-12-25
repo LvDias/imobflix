@@ -106,6 +106,24 @@ it("says once that the text is gone when only the reading left", async () => {
   expect(notices()).toEqual([lost]);
 });
 
+it("does not say that it may have been saved when only the search for a repeated one failed", async () => {
+  const save = vi.fn();
+  server.use(
+    http.post("*/api/properties/matches/registry-number", () => HttpResponse.error()),
+    http.put(`${at}/registry-number`, () => {
+      save();
+      return HttpResponse.error();
+    }),
+  );
+  const loseBehindThePage = open();
+  await typeNumber("12.345");
+  await press("Salvar");
+  await screen.findByRole("alert");
+  await loseBehindThePage(without("property:manage"));
+  expect(save).not.toHaveBeenCalled();
+  expect(notices()).toEqual([lost]);
+});
+
 it("says it again for what was typed after the first notice", async () => {
   const loseBehindThePage = open();
   await typeNumber("12.345");

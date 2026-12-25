@@ -348,7 +348,7 @@ describe("a request that fails after its sheet was discarded", () => {
     renderPage(<MembersPage />);
     const sheet = await manage("Bia Exemplo");
     await userEvent.click(within(sheet).getByRole("radio", { name: /^Assistente/ }));
-    await expectFailureAfterDiscarding(sheet, { title: "Bia Exemplo", release });
+    await expectFailureAfterDiscarding(sheet, { title: "Gerenciar pessoa", release });
   });
 });
 

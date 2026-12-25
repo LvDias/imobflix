@@ -91,6 +91,14 @@ it("says it of a form of the page itself", async () => {
   expect(screen.getByText(lost)).toBeInTheDocument();
 });
 
+it("says both what may have been saved and what was only typed, in two sheets", async () => {
+  const sent = "O envio de “Cobrança” pode ter sido salvo. Confira antes de repetir.";
+  const lose = open(<>{sheet({ dirty: true, pending: false })}{sheet({ dirty: true, pending: false })}</>);
+  document.querySelector("[data-slot=form-sheet-footer]")!.setAttribute("data-unconfirmed", sent);
+  await lose();
+  expect(screen.getByText(`${sent} O que você digitou depois não foi salvo.`)).toBeInTheDocument();
+});
+
 it.each([
   ["nothing was typed", sheet({ dirty: false, pending: false })],
   ["the sheet is being sent", sheet({ dirty: true, pending: true })],

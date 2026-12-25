@@ -96,7 +96,7 @@ export function useEnding({
           return;
         }
         const place = placeOf();
-        if (place === "shown") refused(error);
+        if (place === "shown" || place === "hidden") refused(error);
         if (place === "closed") await leave();
         if (place !== "shown" && error instanceof Error) {
           toast.error(lateFailureText(error, `${undone}: outra pessoa o alterou antes.`));

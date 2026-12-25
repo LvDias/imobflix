@@ -371,7 +371,7 @@ describe("owners", () => {
     await discard();
     await link.release();
     expect(
-      await screen.findByText("Não deu para confirmar se Nova Pessoa entrou neste imóvel. Confira em Proprietários."),
+      await screen.findByText("Não deu para confirmar se o proprietário entrou neste imóvel. Confira em Proprietários."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/não entrou neste imóvel|falhou depois/)).not.toBeInTheDocument();
   });
