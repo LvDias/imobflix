@@ -124,6 +124,17 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["similar"]["description"], "Pix recebido");
     assert_eq!(line["similar"]["amount"], 150_000);
     assert_eq!(line["similar"]["kind"], "other");
+    assert_eq!(line["similar"]["status"], "settled");
+
+    sqlx::query("UPDATE finance.entries SET status = 'pending'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, csv) = scene.upload(columns, CSV).await;
+    let line = &csv["data"]["import"]["lines"][0];
+    assert_eq!(line["situation"], "similar");
+    assert_eq!(line["similar"]["kind"], "other");
+    assert_eq!(line["similar"]["status"], "pending");
 
     sqlx::query(
         "UPDATE finance.entries SET entry_date = '2026-12-01', status = 'pending', \
@@ -137,6 +148,7 @@ async fn an_ofx_file_is_previewed_read_again_and_confirmed(pool: PgPool) {
     assert_eq!(line["situation"], "similar");
     assert_eq!(line["similar"]["date"], "2026-12-01");
     assert_eq!(line["similar"]["kind"], "awaited_commission");
+    assert_eq!(line["similar"]["status"], "pending");
     let id = &csv["data"]["import"]["id"];
     let line =
         json!({ "number": 1, "situation": "similar", "settles_entry_id": line["similar"]["id"] });
@@ -234,7 +246,7 @@ async fn the_payment_of_an_invoice_is_shown_with_the_name_of_the_card(pool: PgPo
         line["similar"],
         json!({
             "id": payment, "date": "2026-12-21", "description": "Cartão",
-            "amount": 150_000, "kind": "invoice",
+            "amount": 150_000, "kind": "invoice", "status": "settled",
         })
     );
     let id = &sent["data"]["import"]["id"];
