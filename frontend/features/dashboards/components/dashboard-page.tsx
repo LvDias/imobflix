@@ -155,7 +155,7 @@ export function DashboardPage() {
                 description="Aqui aparecem os números dos negócios e do Financeiro, para quem abre essas áreas."
               />
             )}
-            {isFirst && <FirstPanel bookId={bookId} seesFinance={seesFinance} seesDeals={seesDeals} writesDeals={can("customer:write")} />}
+            {isFirst && <FirstPanel bookId={bookId} isOneOfMany={(list?.length ?? 0) > 1} seesFinance={seesFinance} seesDeals={seesDeals} writesDeals={can("customer:write")} />}
             {isReady && !isFirst && !panel && seesFinance && !bookId && (
               <p className="text-sm text-muted-foreground">
                 Os números do Financeiro aparecem aqui quando você tiver um livro.{" "}

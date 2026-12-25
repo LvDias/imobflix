@@ -172,6 +172,13 @@ describe("the ready panel", () => {
       expect(screen.queryByText(blank)).not.toBeInTheDocument();
     });
 
+    it("says that it is only of this book when there is another one", async () => {
+      books.push({ id: "pessoal", name: "Pessoal" });
+      open();
+      expect(await screen.findByText("Ainda não há números para mostrar neste livro.")).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Livro" })).toBeInTheDocument();
+    });
+
     it("leads to Financeiro without a book, and offers nothing that the person may not do", async () => {
       books = [];
       permissions = ["finance:access", "customer:read"];
