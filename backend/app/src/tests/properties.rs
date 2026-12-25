@@ -27,7 +27,7 @@ pub(super) fn switched(
     configured(pool, config)
 }
 
-fn configured(pool: &PgPool, config: AuthConfig) -> Router {
+pub(super) fn configured(pool: &PgPool, config: AuthConfig) -> Router {
     configured_with(pool, config, Arc::new(InMemoryStorage::default()))
 }
 

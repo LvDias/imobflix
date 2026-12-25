@@ -1,0 +1,306 @@
+//! The customers of a property in an agency, where each broker sees only their own.
+
+use super::customer_ownership::{self, erasure_requests::property_of, member_of, wait_for_locks};
+use super::deal_properties::{read, spawn};
+use super::properties::configured;
+use super::property_authorizations::try_to_give;
+use super::*;
+
+struct Team {
+    pool: PgPool,
+    router: Router,
+    agency: Uuid,
+    of_ana: String,
+    of_bia: String,
+    of_caio: String,
+    bia_id: Uuid,
+    caio_id: Uuid,
+}
+
+impl Team {
+    async fn new(pool: &PgPool) -> Self {
+        let config = AuthConfig {
+            agency_properties_enabled: true,
+            ..auth_config()
+        };
+        let router = configured(&app_role_pool(pool).await, config);
+        let (agency, [ana, bia, caio]) = customer_ownership::agency(pool).await;
+        Self {
+            pool: pool.clone(),
+            agency,
+            of_ana: ana.sign_in(&router).await,
+            of_bia: bia.sign_in(&router).await,
+            of_caio: caio.sign_in(&router).await,
+            bia_id: member_of(pool, &bia).await,
+            caio_id: member_of(pool, &caio).await,
+            router,
+        }
+    }
+
+    async fn customer(&self, session: &str, name: &str) -> Uuid {
+        customer_ownership::register(&self.router, session, name, Some("me")).await
+    }
+
+    async fn call(&self, session: &str, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        call(&self.router, session, method, uri, body).await
+    }
+
+    async fn property(&self, side: &str, captor: Uuid, owners: &[Uuid]) -> Uuid {
+        let id = property_of(&self.pool, self.agency, owners).await;
+        let listed = "UPDATE properties.properties SET belongs_to = $2, captor_member_id = $3, \
+                      purpose = 'sale_and_rent' WHERE id = $1";
+        let listed = sqlx::query(listed).bind(id).bind(side).bind(captor);
+        listed.execute(&self.pool).await.unwrap();
+        id
+    }
+
+    async fn version(&self, property: Uuid) -> i64 {
+        let version = "SELECT version FROM properties.properties WHERE id = $1";
+        let version = sqlx::query_scalar(version).bind(property);
+        version.fetch_one(&self.pool).await.unwrap()
+    }
+
+    /// Of the only owner, whom Caio captures for and does not see.
+    async fn reference(&self, property: Uuid) -> String {
+        let uri = format!("/api/properties/{property}/owners");
+        let owners = read(&self.router, &self.of_caio, &uri).await["data"]["owners"].clone();
+        assert_eq!(owners[0]["contact_id"], Value::Null, "{owners}");
+        owners[0]["reference"].as_str().unwrap().to_owned()
+    }
+
+    async fn set_owners(&self, session: &str, property: Uuid, ids: &[&str]) -> (u16, Value) {
+        let body = json!({ "version": self.version(property).await, "contact_ids": ids });
+        let uri = format!("/api/properties/{property}/owners");
+        self.call(session, "PUT", &uri, body).await
+    }
+
+    async fn rent(&self, session: &str, property: Uuid, terms: Value) -> (u16, Value) {
+        let body = json!({ "property_version": self.version(property).await, "terms": terms });
+        let key = Uuid::now_v7();
+        let uri = format!("/api/properties/{property}/rentals?action_id={key}");
+        self.call(session, "POST", &uri, body).await
+    }
+
+    async fn landlords(&self) -> Vec<Uuid> {
+        let landlords = "SELECT contact_id FROM properties.rental_parties WHERE role = 'landlord'";
+        let landlords = sqlx::query_scalar(landlords);
+        landlords.fetch_all(&self.pool).await.unwrap()
+    }
+}
+
+fn terms(landlords: &[&str], tenant: &str, due_day: u8) -> Value {
+    json!({ "kind": "residential", "landlord_ids": landlords, "tenant_ids": [tenant],
+        "starts_on": "2026-01-01", "has_no_end": true, "rent_cents": 250_000, "due_day": due_day })
+}
+
+/// The field, or the code of an error without one.
+fn refused(answer: &(u16, Value), status: u16, what: &str) {
+    let error = &answer.1["error"];
+    let found = error["field"].as_str().or(error["code"].as_str());
+    assert_eq!((answer.0, found), (status, Some(what)), "{}", answer.1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_reference_finds_its_customer_only_where_the_property_names_them(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let caio = &team.of_caio;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(caio, "Lia do Caio").await.to_string();
+    let first = team.property("agency", team.caio_id, &[rui]).await;
+    let second = team.property("agency", team.caio_id, &[rui]).await;
+    let (here, elsewhere) = (team.reference(first).await, team.reference(second).await);
+    let (id, invented) = (rui.to_string(), Uuid::now_v7().to_string());
+
+    // The reference of another property and the true id say no more than an invented one.
+    let mut answers = Vec::new();
+    for sent in [&invented, &elsewhere, &id] {
+        let owners = team.set_owners(caio, first, &[&here, sent]).await;
+        refused(&owners, 422, "contact_ids");
+        let landlord = team.rent(caio, first, terms(&[sent], &lia, 5)).await;
+        refused(&landlord, 422, "landlord_ids");
+        let tenant = team.rent(caio, first, terms(&[&here], sent, 5)).await;
+        refused(&tenant, 422, "tenant_ids");
+        let signer = try_to_give(&team.router, caio, &first.to_string(), &[sent]).await;
+        refused(&signer, 422, "signer_ids");
+        answers.push([owners, landlord, tenant, signer]);
+    }
+    assert_eq!(answers[0], answers[1]);
+    assert_eq!(answers[0], answers[2]);
+    // An owner enters by it as a landlord, and in no other list.
+    let tenant = team.rent(caio, first, terms(&[&lia], &here, 5)).await;
+    assert!(tenant.0 == 422, "{}", tenant.1);
+    assert_eq!(team.version(first).await, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_captor_writes_beside_a_customer_they_do_not_see(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let caio = &team.of_caio;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(caio, "Lia do Caio").await.to_string();
+    let nina = team.customer(caio, "Nina do Caio").await.to_string();
+    let first = team.property("agency", team.caio_id, &[rui]).await;
+    let second = team.property("agency", team.caio_id, &[rui]).await;
+    let (here, there) = (team.reference(first).await, team.reference(second).await);
+
+    // Nobody the page does not name by id leaves without a word.
+    refused(
+        &team.set_owners(caio, first, &[&lia]).await,
+        422,
+        "contact_ids",
+    );
+    let (one, other) = ([here.as_str(), &lia], [lia.as_str(), &there]);
+    let (one, other) = tokio::join!(
+        team.set_owners(caio, first, &one),
+        team.set_owners(caio, second, &other)
+    );
+    for saved in [&one, &other] {
+        assert_eq!(saved.0, 200, "{}", saved.1);
+        assert_eq!(saved.1["data"]["owners"].as_array().unwrap().len(), 2);
+    }
+
+    let given = try_to_give(&team.router, caio, &first.to_string(), &[&here]).await;
+    assert_eq!(given.0, 201, "{}", given.1);
+    let rented = team.rent(caio, first, terms(&[&here], &nina, 5)).await;
+    assert_eq!(rented.0, 201, "{}", rented.1);
+    for answer in [&one.1, &other.1, &given.1, &rented.1] {
+        assert!(!answer.to_string().contains(&rui.to_string()), "{answer}");
+    }
+    assert_eq!(team.landlords().await, [rui]);
+
+    let rental = rented.1["data"]["id"].as_str().unwrap();
+    let rental = format!("/api/properties/{first}/rentals/{rental}");
+    let correct = async |version: i64, landlords: &[&str], due_day: u8| {
+        let body = json!({ "version": version, "terms": terms(landlords, &nina, due_day) });
+        team.call(caio, "PUT", &rental, body).await
+    };
+    refused(&correct(1, &[&lia], 5).await, 422, "landlord_ids");
+    let corrected = correct(1, &[&here], 10).await;
+    assert_eq!(corrected.0, 200, "{}", corrected.1);
+    let end = async |version: i64| {
+        let body = json!({ "version": version, "ended_on": "2026-06-01" });
+        team.call(caio, "POST", &format!("{rental}/ending"), body)
+            .await
+    };
+    let undo = async |version: i64| {
+        let uri = format!("{rental}/ending?version={version}");
+        team.call(caio, "DELETE", &uri, Value::Null).await
+    };
+    for changed in [end(2).await, undo(3).await] {
+        assert_eq!(changed.0, 200, "{}", changed.1);
+    }
+    assert_eq!(team.landlords().await, [rui]);
+
+    // Who left with their broker is in no answer, and stays in the record.
+    let left = "UPDATE customers.contacts SET transferred_at = now() WHERE id = $1";
+    let left = sqlx::query(left).bind(rui).execute(&pool).await;
+    left.unwrap();
+    let corrected = correct(4, &[], 12).await;
+    assert_eq!(corrected.0, 200, "{}", corrected.1);
+    assert_eq!(team.landlords().await, [rui]);
+    // A page from before the departure still has the reference.
+    let late = team.rent(caio, second, terms(&[&there], &nina, 5)).await;
+    refused(&late, 409, "refused");
+    let message = "Este proprietário não pode entrar na locação agora. Fale com o titular ou um administrador.";
+    assert_eq!(late.1["error"]["message"], message);
+    assert_eq!(end(5).await.0, 200);
+    refused(&undo(6).await, 409, "refused");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_own_property_of_a_broker_never_names_a_customer_of_another_origin(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+    let lia = team.customer(&team.of_caio, "Lia do Caio").await;
+    let (by_rui, by_lia) = (rui.to_string(), lia.to_string());
+    let own = team.property("captor", team.bia_id, &[rui]).await;
+
+    let owners = team.set_owners(&team.of_ana, own, &[&by_rui]).await;
+    refused(&owners, 403, "forbidden");
+    let tenant = team.rent(&team.of_ana, own, terms(&[&by_rui], &by_lia, 5));
+    let tenant = tenant.await;
+    refused(&tenant, 422, "tenant_ids");
+    let message = "Este cliente é da imobiliária. A locação de um imóvel de corretor só aceita clientes que ele trouxe.";
+    assert_eq!(tenant.1["error"]["message"], message);
+    // Bia does not see Lia, and is told only that nobody is there.
+    let unseen = team.rent(&team.of_bia, own, terms(&[&by_rui], &by_lia, 5));
+    let unseen = unseen.await;
+    refused(&unseen, 422, "tenant_ids");
+    assert_ne!(unseen.1["error"]["message"], message);
+
+    let uri = format!("/api/contacts/{rui}/ownership-requests");
+    let ask = async || team.call(&team.of_ana, "POST", &uri, json!({})).await;
+    for change in [
+        "UPDATE properties.properties SET version = version WHERE id = $1",
+        "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = $1 WHERE id = $1",
+    ] {
+        let changed = sqlx::query(change).bind(own).execute(&pool).await;
+        changed.unwrap();
+        let asked = ask().await;
+        refused(&asked, 409, "refused");
+        let message =
+            "Esta mudança não pode ser feita agora. Fale com o titular ou um administrador.";
+        assert_eq!(asked.1["error"]["message"], message);
+    }
+    let of_agency = "UPDATE properties.properties SET belongs_to = 'agency' WHERE id = $1";
+    let of_agency = sqlx::query(of_agency).bind(own).execute(&pool).await;
+    of_agency.unwrap();
+    let asked = ask().await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+}
+
+/// Both wait for the customer, in each order, and only the first is done.
+#[sqlx::test(migrations = false)]
+async fn a_customer_does_not_change_origin_while_entering_an_own_property(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    for enters_first in [true, false] {
+        let rui = team.customer(&team.of_bia, "Rui da Bia").await;
+        let own = team.property("captor", team.bia_id, &[]).await;
+        let ask = format!("/api/contacts/{rui}/ownership-requests");
+        let asked = team.call(&team.of_ana, "POST", &ask, json!({})).await;
+        assert_eq!(asked.0, 201, "{}", asked.1);
+        let request = asked.1["data"]["id"].as_str().unwrap();
+        let version: i64 =
+            sqlx::query_scalar("SELECT version FROM customers.contacts WHERE id = $1")
+                .bind(rui)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let mut requests = [
+            (
+                "PUT",
+                format!("/api/properties/{own}/owners"),
+                json!({ "version": 1, "contact_ids": [rui] }),
+            ),
+            (
+                "POST",
+                format!("/api/ownership-requests/{request}/accept"),
+                json!({ "version": version }),
+            ),
+        ];
+        if !enters_first {
+            requests.reverse();
+        }
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM customers.contacts WHERE id = $1 FOR UPDATE")
+            .bind(rui)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let mut sent = Vec::new();
+        for (method, uri, body) in requests {
+            sent.push(spawn(&team.router, &team.of_bia, method, uri, body));
+            wait_for_locks(&pool, sent.len() as i64).await;
+        }
+        held.commit().await.unwrap();
+        let mut answers = Vec::new();
+        for one in sent {
+            answers.push(one.await.unwrap());
+        }
+        assert!((200..300).contains(&answers[0].0), "{}", answers[0].1);
+        match enters_first {
+            true => refused(&answers[1], 409, "refused"),
+            false => refused(&answers[1], 422, "contact_ids"),
+        }
+    }
+}

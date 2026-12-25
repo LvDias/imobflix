@@ -201,6 +201,19 @@ pub async fn export_owned(
         .collect()
 }
 
+/// Who owns `p`, authorized it, is in a rental of it or was paid by one: the people of `$2`.
+const NAMES: &str = "(EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
+     AND o.property_id = p.id AND o.contact_id = ANY ($2)) \
+     OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
+     ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
+     WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = ANY ($2)) \
+     OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties t \
+     ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
+     WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = ANY ($2)) \
+     OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_month_records m \
+     ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
+     WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = ANY ($2)))";
+
 /// Also the ones that the person authorized, or whose rental they are in or were paid by, and does not own. All in one
 /// statement, by id: a second one could wait for who waits for the first. Nobody can become an owner,
 /// give an authorization or enter a rental meanwhile, because the caller holds the contact.
@@ -209,26 +222,32 @@ pub async fn lock_owned(
     workspace_id: Uuid,
     contact_id: Uuid,
 ) -> Result<(), UseCaseError> {
-    sqlx::query(
-        "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 \
-         AND (EXISTS (SELECT 1 FROM properties.owners o WHERE o.workspace_id = p.workspace_id \
-         AND o.property_id = p.id AND o.contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.authorizations a JOIN properties.authorization_signers s \
-         ON s.workspace_id = a.workspace_id AND s.authorization_id = a.id \
-         WHERE a.workspace_id = p.workspace_id AND a.property_id = p.id AND s.contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_parties t \
-         ON t.workspace_id = r.workspace_id AND t.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND t.contact_id = $2) \
-         OR EXISTS (SELECT 1 FROM properties.rentals r JOIN properties.rental_month_records m \
-         ON m.workspace_id = r.workspace_id AND m.rental_id = r.id \
-         WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id AND m.contact_id = $2)) \
-         ORDER BY p.id FOR UPDATE",
-    )
+    sqlx::query(AssertSqlSafe(format!(
+        "SELECT 1 FROM properties.properties p WHERE p.workspace_id = $1 AND {NAMES} \
+         ORDER BY p.id FOR UPDATE"
+    )))
     .bind(workspace_id)
-    .bind(contact_id)
+    .bind([contact_id])
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// The captors of the brokers' own properties, also of removed ones, that name any of these people. The
+/// caller holds them, so nobody enters another one meanwhile.
+pub async fn captors_naming(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<Vec<Uuid>, UseCaseError> {
+    Ok(sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT DISTINCT p.captor_member_id FROM properties.properties p \
+         WHERE p.workspace_id = $1 AND p.belongs_to = 'captor' AND {NAMES}"
+    )))
+    .bind(workspace_id)
+    .bind(contact_ids)
+    .fetch_all(conn)
+    .await?)
 }
 
 async fn advance(

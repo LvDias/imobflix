@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use super::{AuthorizationDesk, AuthorizationView};
 use crate::application::audit::authorization_event;
+use crate::application::people::Entering;
 use crate::application::repositories::traits::{AuthorizationEvent, AuthorizationUpdate};
 use crate::application::usecases::property::{WRITE, require_documents};
 use crate::enterprise::value_objects::AuthorizationEventKind;
@@ -43,7 +44,7 @@ impl EndAuthorizationUseCase {
         let update = AuthorizationUpdate {
             writer: &writer,
             authorization: &after,
-            added_signers: &[],
+            entering: &Entering::default(),
             is_new_purpose: false,
             event: AuthorizationEvent {
                 kind: AuthorizationEventKind::Ended,

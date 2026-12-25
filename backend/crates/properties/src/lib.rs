@@ -3,9 +3,10 @@ mod context;
 mod enterprise;
 mod infra;
 
+pub use application::people::Entering;
 pub use application::ports::{
     Disk, DiskSpace, Member, MemberDirectory, OwnerContact, OwnerDirectory, PhotoSpace,
-    RevealLimit, SpaceAlert, SpaceWarning,
+    RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
 };
 pub use context::PropertiesContext;
 pub use enterprise::value_objects::BuildingUse;
@@ -13,16 +14,16 @@ pub use infra::database::ownership::{
     AllAuthorizationsGiven, AuthorizationsGiven, ErasedProperties, GivenAuthorization, KeptFile,
     KeptPhotos, LandlordMonth, LandlordTerms, OwnedDocument, OwnedPhoto, OwnedProperty,
     OwnedPropertyData, PartyAdjustment, PartyMonth, PartyRental, PartyRentalData, PartyRentalFile,
-    PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt, count_given,
-    count_kept_photos, erase_owner, export_given, export_owned, export_party_rentals,
+    PendingRental, RentalLink, RentalTransfer, TenantMonth, TenantReceipt, captors_naming,
+    count_given, count_kept_photos, erase_owner, export_given, export_owned, export_party_rentals,
     export_rental_transfers, has_pending_money, is_named, list_kept_files, list_owned,
     list_party_rental_files, list_party_rentals, list_pending_rentals, lock_owned, move_owner,
     owns_any,
 };
 pub use infra::database::{
-    DealCopy, DevelopmentCopy, FloorPlanCopy, ListedPrice, MemberLock, OwnerLock, deal_copy,
-    developer_names, development_copy, hold_development, hold_property, hold_property_owners,
-    linked_floor_plans, property_owners,
+    DealCopy, DevelopmentCopy, FloorPlanCopy, HeldCustomer, ListedPrice, MemberLock, OwnerLock,
+    deal_copy, developer_names, development_copy, hold_development, hold_property,
+    hold_property_owners, linked_floor_plans, property_owners,
 };
 pub use infra::http::{ApiDoc, developments_router, rental_months_router, router};
 pub use infra::jobs::{clean_up_documents, clean_up_photos, prepare_photos, watch_photo_space};

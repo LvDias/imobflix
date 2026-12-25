@@ -39,6 +39,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod agency_property_people;
 mod assistant_chat;
 mod assistant_conversations;
 mod assistant_locks;

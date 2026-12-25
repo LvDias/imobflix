@@ -144,8 +144,7 @@ impl Scope {
         self.agency_member_id.filter(|_| self.can_be_captor)
     }
 
-    /// The routes that write a rental or change the captor are closed to the agencies, so what an answer says
-    /// about them is no.
+    /// The route that changes the captor is closed to the agencies, so what an answer says about it is no.
     pub fn has_open_writes(&self) -> bool {
         self.agency_member_id.is_none()
     }
@@ -169,6 +168,14 @@ impl Scope {
 
     pub fn can_edit(&self, property: &PropertyRecord) -> bool {
         self.can_write && self.access(property) == Some(Access::Everything)
+    }
+
+    /// Not in the own property of another broker, also for who manages: it only names customers of theirs.
+    pub fn can_change_owners(&self, property: &PropertyRecord) -> bool {
+        self.can_edit(property)
+            && property.listing.as_ref().is_none_or(|listing| {
+                listing.belongs_to == BelongsTo::Agency || self.is_captor(listing)
+            })
     }
 
     pub fn can_change_captor(&self, listing: &Listing) -> bool {
@@ -349,6 +356,11 @@ mod tests {
                 [is_owner, is_owner, is_owner, false, false],
                 "{role}"
             );
+            // The owner and the admins see the own property of a broker, who alone chooses its owners.
+            let owners = properties.each_ref().map(|it| scope.can_change_owners(it));
+            let [of_agency @ .., _] = edits;
+            assert_eq!(owners[..4], of_agency, "{role}");
+            assert!(!owners[4], "{role}");
         }
     }
 

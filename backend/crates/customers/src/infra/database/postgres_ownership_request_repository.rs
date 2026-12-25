@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{PageRequest, UseCaseError, clock, outbox};
 use sqlx::{PgConnection, PgPool};
@@ -8,6 +10,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::membership;
+use super::owned_properties::{OwnedProperties, refuse_named_by_another_captor};
 use super::owner_notices::{erase_previous, tell_broker};
 use super::ownership_requests::{add_history, status as stored_status};
 use super::scope::sees_contact;
@@ -40,11 +43,24 @@ fn repeated(to: Ownership) -> UseCaseError {
 
 pub struct PostgresOwnershipRequestRepository {
     pool: PgPool,
+    properties: Arc<dyn OwnedProperties>,
 }
 
 impl PostgresOwnershipRequestRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, properties: Arc<dyn OwnedProperties>) -> Self {
+        Self { pool, properties }
+    }
+
+    async fn refuse_named(
+        &self,
+        conn: &mut PgConnection,
+        workspace_id: Uuid,
+        contact_id: Uuid,
+        change: OwnershipChange,
+    ) -> Result<(), UseCaseError> {
+        let brought_by = (change.to == Ownership::Broker).then_some(change.broker_member_id);
+        let (properties, ids) = (self.properties.as_ref(), [contact_id]);
+        refuse_named_by_another_captor(properties, conn, workspace_id, &ids, brought_by).await
     }
 }
 
@@ -205,6 +221,8 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
         if repeated_there(&mut tx, scope, contact_id, change).await? == Some(true) {
             return Err(repeated(change.to));
         }
+        self.refuse_named(&mut tx, workspace_id, contact_id, change)
+            .await?;
         let [from, to] = match change.to {
             Ownership::Agency => [Some(change.broker_member_id), None],
             Ownership::Broker => [None, Some(change.broker_member_id)],
@@ -337,7 +355,12 @@ impl OwnershipRequestRepository for PostgresOwnershipRequestRepository {
                     step.is_repeated = true;
                     (author, answered_by) = (None, None);
                 }
-                None => change_owner(&mut tx, workspace_id, request.contact_id, change).await?,
+                None => {
+                    let contact_id = request.contact_id;
+                    self.refuse_named(&mut tx, workspace_id, contact_id, change)
+                        .await?;
+                    change_owner(&mut tx, workspace_id, contact_id, change).await?;
+                }
             }
         }
         sqlx::query(

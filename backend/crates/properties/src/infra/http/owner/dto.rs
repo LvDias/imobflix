@@ -7,7 +7,7 @@ use crate::application::usecases::owner::PropertyOwners;
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property"
+    description = "Every owner the property has after saving, at most 10. Each one is a customer already registered. version is the one of the property. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. Nobody of those is taken out without being seen: 422"
 )]
 pub struct SetPropertyOwnersBody {
     pub version: i64,
