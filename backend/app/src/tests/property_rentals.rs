@@ -791,3 +791,65 @@ async fn a_merge_of_two_tenants_of_the_same_rental_leaves_one(pool: PgPool) {
     assert_eq!(rental["version"], 2);
     app.close().await;
 }
+
+/// Only agencies have these requests, so here one is stored by SQL: nobody in this account may decide it.
+#[sqlx::test(migrations = false)]
+async fn who_asked_to_be_erased_enters_no_rental_and_stays_in_the_one_they_were(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    let ready = ready(&router, &session).await;
+    let caio = json!({ "name": "Caio Inventado", "whatsapp": "62900000007" });
+    let caio = contact(&router, &session, caio).await;
+    let ask = async |contact: &str| {
+        sqlx::query(
+            "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, \
+             requested_by_member_id, requested_by_user_id, reason, created_at, contest_until) \
+             SELECT id, workspace_id, id, 'contact', id, workspace_id, id, 'A pessoa pediu', now(), '2100-01-01' \
+             FROM customers.contacts WHERE id = $1::uuid",
+        )
+        .bind(contact)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    let is_refused = |(status, answer): (u16, Value)| {
+        let message = answer["error"]["message"].as_str().unwrap_or_default();
+        assert_eq!(status, 409, "{answer}");
+        assert!(message.starts_with("Há um pedido aberto"), "{message}");
+    };
+    ask(&caio).await;
+    let mut registration = ready.registration.clone();
+    registration["terms"]["tenant_ids"] = json!([caio]);
+    let uri = format!("{}?action_id={}", ready.rentals, Uuid::now_v7());
+    is_refused(call(&router, &session, "POST", &uri, registration).await);
+    let listed = read(&router, &session, &ready.rentals).await;
+    assert_eq!(listed["data"], json!([]));
+
+    let ended = ended_rental(&router, &session, &ready, json!({}), "2026-01-15").await;
+    let (one, mut terms) = ended;
+    ask(&ready.lia).await;
+    let undone = call(
+        &router,
+        &session,
+        "DELETE",
+        &format!("{one}/ending?version=2"),
+        Value::Null,
+    );
+    let undone = undone.await;
+    assert_eq!(undone.0, 200, "{}", undone.1);
+    terms["due_day"] = json!(6);
+    let correct = async |version: i64, terms: &Value| {
+        let body = json!({ "version": version, "terms": terms });
+        call(&router, &session, "PUT", &one, body).await
+    };
+    let corrected = correct(3, &terms).await;
+    assert_eq!(corrected.0, 200, "{}", corrected.1);
+    terms["tenant_ids"] = json!([ready.lia, caio]);
+    is_refused(correct(4, &terms).await);
+    let listed = read(&router, &session, &ready.rentals).await;
+    let rental = &listed["data"][0];
+    assert_eq!(rental["tenants"].as_array().unwrap().len(), 1);
+    assert_eq!(rental["version"], 4);
+    app.close().await;
+}

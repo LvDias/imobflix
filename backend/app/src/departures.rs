@@ -5,6 +5,7 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::members::{self, ManagersOfAccount};
+use crate::owned_properties::PropertiesOfCustomers;
 
 const NOT_YET: &str = "Ainda não é possível remover pessoas de uma imobiliária.";
 
@@ -132,7 +133,11 @@ pub async fn depart(
         .ok_or(UseCaseError::NotFound("member"))?;
     let hold_days =
         members::accepted_hold_days(&mut *conn, actor.workspace_id(), member_id).await?;
+    let properties = PropertiesOfCustomers {
+        encryption: encryption.clone(),
+    };
     let leaving = Leaving {
+        properties: &properties,
         actor,
         member: &member,
         hold_days,

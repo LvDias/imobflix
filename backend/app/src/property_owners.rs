@@ -35,6 +35,15 @@ impl OwnerLock for CustomersAsOwners {
     ) -> Result<(), UseCaseError> {
         customers::hold_contacts(conn, actor, ids).await
     }
+
+    async fn hold_for_rental(
+        &self,
+        conn: &mut PgConnection,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<(), UseCaseError> {
+        customers::hold_for_rental(conn, actor, ids).await
+    }
 }
 
 pub struct RevealsOfCustomers(pub Arc<dyn Limits>);

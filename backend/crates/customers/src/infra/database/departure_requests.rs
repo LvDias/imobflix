@@ -5,6 +5,8 @@ use uuid::Uuid;
 
 use super::data_facts;
 use super::departure_package::request::{erase_item_that_waits, erase_what_waits};
+use super::erasure::rented;
+use super::owned_properties::OwnedProperties;
 use super::postgres_departure_record_repository::short_name;
 use super::postgres_erasure_request_repository::target;
 use crate::application::repositories::traits::{CustomerRequestAnswer, Departed};
@@ -114,35 +116,70 @@ pub struct Leaving<'a> {
     pub member_id: Uuid,
     pub held: &'a [Uuid],
     pub going: &'a [Uuid],
+    pub properties: &'a dyn OwnedProperties,
+}
+
+/// Who has a request past its term that only a rental in force keeps: it has no date to say so. Read
+/// without the properties held, because it only decides how long the broker has to answer.
+async fn kept_by_a_rental_in_force(
+    conn: &mut PgConnection,
+    leaving: &Leaving<'_>,
+    now: OffsetDateTime,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    let late: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT contact_id FROM customers.erasure_requests WHERE workspace_id = $1 \
+         AND broker_member_id = $2 AND status = 'open' AND contested_at IS NULL \
+         AND retained_until IS NULL AND contest_until < $3",
+    )
+    .bind(leaving.workspace_id)
+    .bind(leaving.member_id)
+    .bind(clock::business_date(now))
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut kept = Vec::new();
+    for contact_id in late {
+        let (properties, workspace_id) = (leaving.properties, leaving.workspace_id);
+        let rented = rented(conn, properties, workspace_id, contact_id, now).await?;
+        if rented.refusal.is_some() {
+            kept.push(contact_id);
+        }
+    }
+    Ok(kept)
 }
 
 /// The transfer does not wait for a request of the person concerned, and the broker still answers it,
 /// also about a customer already removed. The terms already running for the agency about who does not go
-/// now stay: a contested request, the written request of a held customer, and the years a closed deal
-/// keeps the data.
+/// now stay: a contested request, the written request of a held customer, and what a rental in force or
+/// the years after a closed deal or a rental keep.
 pub async fn pass_on(
     conn: &mut PgConnection,
     encryption: &Encryption,
     leaving: Leaving<'_>,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
+    let rented = kept_by_a_rental_in_force(conn, &leaving, now).await?;
     let Leaving {
         workspace_id,
         departure_id,
         member_id,
         held,
         going,
+        ..
     } = leaving;
-    let until = answered_after_leaving_until(clock::business_date(now));
+    let today = clock::business_date(now);
+    let until = answered_after_leaving_until(today);
     let given: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE customers.erasure_requests SET contest_until = $4 WHERE workspace_id = $1 \
          AND broker_member_id = $2 AND status = 'open' AND contested_at IS NULL AND retained_until IS NULL \
-         AND NOT (attached_at IS NOT NULL AND contact_id = ANY ($3)) RETURNING id",
+         AND NOT (attached_at IS NOT NULL AND contact_id = ANY ($3)) \
+         AND NOT (contest_until < $5 AND contact_id = ANY ($6)) RETURNING id",
     )
     .bind(workspace_id)
     .bind(member_id)
     .bind(held)
     .bind(until)
+    .bind(today)
+    .bind(&rented)
     .fetch_all(&mut *conn)
     .await?;
     sqlx::query(

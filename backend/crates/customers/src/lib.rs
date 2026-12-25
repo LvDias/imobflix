@@ -27,8 +27,8 @@ pub use enterprise::value_objects::PropertyUse;
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{
     AccountManagers, LastAnonymized, NamedContact, NamedDeal, OwnedProperties, PropertyLock,
-    RecordIds, RecordLock, contact_names, deal_names, hold_contacts, lock_records, needs_answer_of,
-    records_seen,
+    RecordIds, RecordLock, contact_names, deal_names, hold_contacts, hold_for_rental, lock_records,
+    needs_answer_of, records_seen,
 };
 pub use infra::http::{ApiDoc, router};
 pub use infra::jobs::{
