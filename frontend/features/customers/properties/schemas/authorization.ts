@@ -5,6 +5,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { formatPercentage, parsePercentage, savedPercentage } from "@/features/customers/shared/schemas/fee";
 import { text } from "@/features/customers/shared/schemas/text";
 import type { Authorization, AuthorizationTerms, Purpose } from "../api/use-authorizations";
+import { personId } from "../components/person-name";
 
 const wholeFee = 1_000_000;
 
@@ -72,7 +73,7 @@ export function toValues(saved: Authorization | undefined, only: { signer?: stri
   const { fee_cents, fee_percentage } = saved;
   const hasAmount = typeof fee_cents === "number";
   return {
-    signer_ids: saved.signers.map(({ contact_id }) => contact_id),
+    signer_ids: saved.signers.map(personId),
     given_to: saved.given_to,
     purpose: saved.purpose,
     is_exclusive: saved.is_exclusive ? "yes" : "no",

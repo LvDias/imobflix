@@ -102,7 +102,8 @@ fn includes(seen: SeenBy, record: &PropertyRecord) -> bool {
         (None, Reach::Registered) => Some(record.registered_by_member_id) == seen.member_id,
         (Some(_), Reach::Agency) => true,
         (Some(listing), Reach::Team) => {
-            listing.belongs_to == BelongsTo::Agency || is_captors(listing)
+            (listing.belongs_to == BelongsTo::Agency && record.anonymized_at.is_none())
+                || is_captors(listing)
         }
         (Some(listing), Reach::Captor) => is_captors(listing),
         _ => false,
@@ -117,6 +118,26 @@ fn lines(events: Vec<HistoryEvent>, changed_by_member_id: Uuid) -> Vec<HistoryLi
         changed_at,
     };
     events.into_iter().map(line).collect()
+}
+
+fn same_address(one: &Property, other: &Property) -> bool {
+    let (one, other) = (one.data(), other.data());
+    one.zip_code.is_some()
+        && one.number.is_some()
+        && one.zip_code == other.zip_code
+        && one.number == other.number
+        && one.complement == other.complement
+        && !differs(&one.block, &other.block)
+        && !differs(&one.unit, &other.unit)
+}
+
+fn found(property: &Property) -> AddressMatch {
+    AddressMatch {
+        id: property.record().id,
+        code: property.code(),
+        title: property.data().title(),
+        district: property.data().district.clone(),
+    }
 }
 
 fn differs(ours: &Option<String>, theirs: &Option<String>) -> bool {
@@ -142,6 +163,18 @@ fn keeps(property: &Property, filter: &PropertyFilter) -> bool {
         && filter
             .category
             .is_none_or(|category| category == data.category)
+        && is_of(property.record().listing.as_ref(), filter)
+}
+
+fn is_of(listing: Option<&Listing>, filter: &PropertyFilter) -> bool {
+    let captor = listing.and_then(|listing| listing.captor_member_id);
+    filter
+        .belongs_to
+        .is_none_or(|side| listing.is_some_and(|listing| listing.belongs_to == side))
+        && filter
+            .captor_member_ids
+            .iter()
+            .all(|id| captor == Some(*id))
 }
 
 #[async_trait]
@@ -258,7 +291,16 @@ impl PropertyRepository for InMemoryPropertyRepository {
         filter: &PropertyFilter,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError> {
-        let kept = |row: &Row| keeps(&row.stored.property, filter).then(|| row.stored.clone());
+        let everyone = |row: &Row| Some(row.stored.property.record().id);
+        let ids = self.read_seen(seen, false, everyone);
+        let repeated = self.list_repeated(seen, &ids).await?;
+        let is_repeated = |id: Uuid| repeated.iter().any(|(of, _)| *of == id);
+        let kept = |row: &Row| {
+            let property = &row.stored.property;
+            let is_kept = keeps(property, filter)
+                && (!filter.may_be_repeated || is_repeated(property.record().id));
+            is_kept.then(|| row.stored.clone())
+        };
         Ok(paged(self.read_seen(seen, false, kept), page))
     }
 
@@ -281,6 +323,38 @@ impl PropertyRepository for InMemoryPropertyRepository {
             })
         };
         Ok(paged(self.read_seen(seen, true, removed), page))
+    }
+
+    async fn list_repeated(
+        &self,
+        seen: SeenBy,
+        ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, AddressMatch)>, UseCaseError> {
+        let one = |row: &Row| Some((row.stored.property.clone(), row.registry_number.clone()));
+        let all = self.read_seen(seen, false, one);
+        let mut repeated = Vec::new();
+        for (property, number) in &all {
+            let id = property.record().id;
+            for (other, other_number) in &all {
+                let is_same =
+                    same_address(property, other) || (number.is_some() && number == other_number);
+                if ids.contains(&id) && other.record().id != id && is_same {
+                    repeated.push((id, found(other)));
+                }
+            }
+        }
+        Ok(repeated)
+    }
+
+    async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError> {
+        let captor = |row: &Row| {
+            let listing = row.stored.property.record().listing.as_ref()?;
+            listing.captor_member_id
+        };
+        let mut captors = self.read_seen(seen, false, captor);
+        captors.sort_unstable();
+        captors.dedup();
+        Ok(captors)
     }
 
     async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {
@@ -310,12 +384,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
                 && !differs(&data.block, &address.block)
                 && !differs(&data.unit, &address.unit)
                 && Some(property.record().id) != except_id;
-            is_same.then(|| AddressMatch {
-                id: property.record().id,
-                code: property.code(),
-                title: data.title(),
-                district: data.district.clone(),
-            })
+            is_same.then(|| found(property))
         };
         Ok(self.read_seen(seen, false, same))
     }

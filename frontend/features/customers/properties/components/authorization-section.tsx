@@ -1,7 +1,6 @@
 "use client";
 
 import { CircleAlert, CircleCheck, CircleOff, Clock, History } from "lucide-react";
-import Link from "next/link";
 import { useRef, useState } from "react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
@@ -11,7 +10,7 @@ import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { useLostReading } from "@/components/shared/use-lost-reading";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
-import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import { useCanChangeProperty } from "@/features/customers/shared/api/use-property-access";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -34,6 +33,7 @@ import {
 import { usePropertyOwners, type Property, type PropertyOwner } from "../api/use-property";
 import { AuthorizationForm, EndingForm, purposeTexts, SignedFileForm, type AuthorizationStart } from "./authorization-forms";
 import { Gone, PropertySheet } from "./property-form";
+import { PersonName, personId } from "./person-name";
 
 type OfferedProperty = Property & { purpose: Purpose };
 type Section = { id: string; title: string; property: OfferedProperty };
@@ -122,7 +122,7 @@ function Authorizations({
 }) {
   const query = useAuthorizations(property.id);
   const owners = usePropertyOwners(property);
-  const { canWrite } = usePropertyAccess();
+  const canWrite = useCanChangeProperty(property);
   // The sheets are out of the list: what is typed stays when a new reading moves the authorization, or takes its buttons.
   const [chosen, setChosen] = useState<Authorization>();
   const [showsEarlier, setShowsEarlier] = useState(false);
@@ -299,15 +299,9 @@ function AuthorizationItem({
         <Value label="Fim">{ends_on ? formatDay(ends_on) : "Prazo indeterminado"}</Value>
         {ended_on && <Value label={standing === "ended" ? "Encerrada, com último dia em" : "Último dia"}>{formatDay(ended_on)}</Value>}
         <Value label="Quem autorizou">
-          {authorization.signers.map(({ contact_id, is_removed, name }) => (
-            <span key={contact_id} className="block">
-              {is_removed ? (
-                `${name} (cliente removido)`
-              ) : (
-                <Link href={`/clientes/${contact_id}`} className="text-primary underline">
-                  {name}
-                </Link>
-              )}
+          {authorization.signers.map((signer) => (
+            <span key={personId(signer)} className="block">
+              <PersonName person={signer} />
             </span>
           ))}
           {authorization.removed_signers > 0 && (

@@ -18,7 +18,9 @@ use crate::enterprise::entities::{
     NOT_REMOVED_NOW, PriceChange, Property, PropertyRecord, RENTAL_IN_FORCE, noticed_until,
     property_code,
 };
-use crate::enterprise::value_objects::{Category, HistoryKind, PriceKind, Section, Status};
+use crate::enterprise::value_objects::{
+    BelongsTo, Category, HistoryKind, PriceKind, Section, Status,
+};
 
 pub(super) const MATCH_LIMIT: i64 = 5;
 const PRICE: &str = "CASE WHEN $3::text = 'rent' THEN p.rent_cents ELSE p.sale_price_cents END";
@@ -235,6 +237,34 @@ fn authorization_filter(filter: AuthorizationFilter) -> &'static str {
     }
 }
 
+/// Whether the property `p` has the address of these: a number, a complement, a block and a unit. A block or
+/// a unit that only one of them has does not tell them apart.
+fn same_address([number, complement, block, unit]: [&str; 4]) -> String {
+    let same_when_both_have = |column: &str, other: &str| {
+        format!(
+            "coalesce(properties.search_key(p.{column}) = properties.search_key({other}), TRUE)"
+        )
+    };
+    format!(
+        "properties.search_key(p.street_number) = properties.search_key({number}) \
+         AND properties.search_key(coalesce(p.complement, '')) \
+             = properties.search_key(coalesce({complement}, '')) AND {} AND {}",
+        same_when_both_have("block", block),
+        same_when_both_have("unit", unit),
+    )
+}
+
+/// Another property `o` that may be the same as `p`, among the seen ones, whose reach is `${first}`.
+fn repeated(first: usize) -> String {
+    format!(
+        "FROM properties.properties o WHERE o.workspace_id = p.workspace_id \
+         AND o.deleted_at IS NULL AND o.id <> p.id AND ({}) \
+         AND (o.registry_number_hash = p.registry_number_hash OR o.zip_code = p.zip_code AND {})",
+        seen_by("o", first),
+        same_address(["o.street_number", "o.complement", "o.block", "o.unit"])
+    )
+}
+
 fn filtered() -> String {
     format!(
         "FROM properties.properties p WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
@@ -254,7 +284,11 @@ fn filtered() -> String {
          AND ($11::bigint IS NULL OR {PRICE} <= $11) \
          AND ($12::smallint IS NULL OR p.bedrooms >= $12) \
          AND ($13::text IS NULL OR {AUTHORIZED}) \
-         AND NOT ($16 AND p.anonymized_at IS NOT NULL) AND {}",
+         AND NOT ($16 AND p.anonymized_at IS NOT NULL) \
+         AND ($19::text IS NULL OR p.belongs_to = $19) \
+         AND p.captor_member_id = ALL ($20::uuid[]) \
+         AND (NOT $21 OR EXISTS (SELECT 1 {})) AND {}",
+        repeated(17),
         seen_by("p", 17)
     )
 }
@@ -298,6 +332,9 @@ macro_rules! bind_filter {
             .bind($filter.without_anonymized)
             .bind($seen.reach.as_str())
             .bind($seen.member_id)
+            .bind($filter.belongs_to.map(BelongsTo::as_str))
+            .bind(&$filter.captor_member_ids)
+            .bind($filter.may_be_repeated)
     }};
 }
 
@@ -471,7 +508,7 @@ impl PropertyRepository for PostgresPropertyRepository {
             .fetch_one(&self.pool)
             .await?;
         let sql = format!(
-            "SELECT {} {filtered} {} LIMIT $19 OFFSET $20",
+            "SELECT {} {filtered} {} LIMIT $22 OFFSET $23",
             columns(),
             order(filter.sort)
         );
@@ -525,6 +562,51 @@ impl PropertyRepository for PostgresPropertyRepository {
         Ok((removed.collect(), total.unsigned_abs()))
     }
 
+    async fn list_repeated(
+        &self,
+        seen: SeenBy,
+        ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, AddressMatch)>, UseCaseError> {
+        let sql = format!(
+            "SELECT p.id, other.* FROM properties.properties p CROSS JOIN LATERAL \
+             (SELECT o.id, o.code_number, o.title, o.district {} \
+             ORDER BY o.updated_at DESC, o.id DESC LIMIT $3) other \
+             WHERE p.workspace_id = $1 AND p.id = ANY ($2) AND p.deleted_at IS NULL AND {}",
+            repeated(4),
+            seen_by("p", 4)
+        );
+        let rows = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(seen.workspace_id)
+            .bind(ids)
+            .bind(MATCH_LIMIT);
+        let rows: Vec<(Uuid, Uuid, i32, String, String)> =
+            bind_seen!(rows, seen).fetch_all(&self.pool).await?;
+        let repeated = rows
+            .into_iter()
+            .map(|(of, id, code_number, title, district)| {
+                let code = property_code(code_number);
+                let found = AddressMatch {
+                    id,
+                    code,
+                    title,
+                    district,
+                };
+                (of, found)
+            });
+        Ok(repeated.collect())
+    }
+
+    async fn list_captors(&self, seen: SeenBy) -> Result<Vec<Uuid>, UseCaseError> {
+        let captors = format!(
+            "SELECT DISTINCT p.captor_member_id FROM properties.properties p \
+             WHERE p.workspace_id = $1 AND p.deleted_at IS NULL \
+             AND p.captor_member_id IS NOT NULL AND {}",
+            seen_by("p", 2)
+        );
+        let captors = sqlx::query_scalar(AssertSqlSafe(captors)).bind(seen.workspace_id);
+        Ok(bind_seen!(captors, seen).fetch_all(&self.pool).await?)
+    }
+
     async fn list_places(&self, seen: SeenBy) -> Result<Vec<StatePlaces>, UseCaseError> {
         let rows = places_sql("properties.properties p", &seen_by("p", 2));
         let rows = sqlx::query_as(AssertSqlSafe(rows)).bind(seen.workspace_id);
@@ -537,21 +619,12 @@ impl PropertyRepository for PostgresPropertyRepository {
         address: &PropertyAddress,
         except_id: Option<Uuid>,
     ) -> Result<Vec<AddressMatch>, UseCaseError> {
-        let same_when_both_have = |column: &str, number: usize| {
-            format!(
-                "coalesce(properties.search_key({column}) \
-                 = properties.search_key(${number}::text), TRUE)"
-            )
-        };
         let sql = format!(
             "SELECT id, code_number, title, district FROM properties.properties p \
              WHERE workspace_id = $1 AND deleted_at IS NULL AND zip_code = $2 \
-             AND id IS DISTINCT FROM $3 AND properties.search_key(street_number) = properties.search_key($4) \
-             AND properties.search_key(coalesce(complement, '')) \
-                 = properties.search_key(coalesce($5::text, '')) AND {} AND {} AND {} \
+             AND id IS DISTINCT FROM $3 AND {} AND {} \
              ORDER BY updated_at DESC, id DESC LIMIT $8",
-            same_when_both_have("block", 6),
-            same_when_both_have("unit", 7),
+            same_address(["$4", "$5::text", "$6::text", "$7::text"]),
             seen_by("p", 9)
         );
         let rows = sqlx::query_as(AssertSqlSafe(sql))

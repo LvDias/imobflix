@@ -334,17 +334,15 @@ struct LinkedPropertyDto {
     #[schema(example = "IM-0042")]
     code: String,
     is_removed: bool,
-    /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning.
-    lacks_owner_in_deal: bool,
+    /// The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any.
+    lacks_owner_in_deal: Option<bool>,
 }
 
 impl LinkedPropertyDto {
     fn new(property: RegisteredProperty, parties: &[DealParty]) -> Self {
+        let parties: Vec<_> = parties.iter().map(|party| party.contact_id).collect();
         Self {
-            lacks_owner_in_deal: !property.owner_ids.is_empty()
-                && !parties
-                    .iter()
-                    .any(|party| property.owner_ids.contains(&party.contact_id)),
+            lacks_owner_in_deal: property.lacks_owner_in(&parties),
             id: property.id,
             code: property.code,
             is_removed: property.is_removed,

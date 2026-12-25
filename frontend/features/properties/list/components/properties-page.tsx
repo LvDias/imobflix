@@ -136,7 +136,7 @@ export function PropertiesPage() {
               description={
                 inAgency
                   ? "Os imóveis da imobiliária aparecem aqui."
-                  : "Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios."
+                  : "Cadastre os imóveis que você vende ou aluga. Depois, encontre por filtro e ligue aos seus negócios. Eles ficam só na sua conta: cadastrar não publica anúncio."
               }
               action={canWrite && <NewButton variant="outline" onClick={openNew} />}
             />

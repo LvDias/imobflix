@@ -137,7 +137,16 @@ impl Scene {
         actor: &Actor,
         belongs_to: Option<BelongsTo>,
     ) -> Result<PropertyDetails, UseCaseError> {
-        let changes = PropertyChanges::default();
+        self.register_with(actor, belongs_to, PropertyChanges::default())
+            .await
+    }
+
+    pub async fn register_with(
+        &self,
+        actor: &Actor,
+        belongs_to: Option<BelongsTo>,
+        changes: PropertyChanges,
+    ) -> Result<PropertyDetails, UseCaseError> {
         self.register_as(actor, Uuid::now_v7(), belongs_to, changes)
             .await
     }

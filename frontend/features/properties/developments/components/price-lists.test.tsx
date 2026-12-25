@@ -117,6 +117,8 @@ describe("the line of the price list", () => {
   ])("%s", async (_, development, text) => {
     open(development);
     expect(await within(await section()).findByText(text)).toBeInTheDocument();
+    const hasList = Boolean(development.price_list ?? development.next_price_list) || !("price_list" in development);
+    expect(screen.queryAllByText(/não uma simulação/)).toHaveLength(hasList ? 1 : 0);
   });
 
   it("says in the header, to everybody, that it expired", async () => {

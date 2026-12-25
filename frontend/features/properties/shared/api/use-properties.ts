@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
@@ -22,7 +23,7 @@ export const propertiesPerPage = 20;
 export const propertiesKey = ["properties"];
 export const propertyKey = (id: string) => [...propertiesKey, "record", id];
 
-export const overviewKey = (id: string) => [...propertyKey(id), "overview"];
+export const overviewKey = propertyOverviewKey;
 
 export function usePropertyPermissions() {
   const { data: user } = useCurrentUser();
@@ -31,6 +32,12 @@ export function usePropertyPermissions() {
     canWrite: Boolean(user?.can_register_properties),
     canManage: Boolean(user?.workspace?.permissions.includes("property:manage")),
   };
+}
+
+// An agency says it of each property. In an individual account it is the same for all.
+export function useCanEditProperty({ listing }: Pick<Property, "listing">) {
+  const { canWrite } = usePropertyPermissions();
+  return listing ? listing.can_edit : canWrite;
 }
 
 export function useInAgency() {
@@ -58,6 +65,15 @@ export function useProperties({
       return data;
     },
     placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+// Who has some that the person sees.
+export function useCaptors(enabled: boolean) {
+  return useQuery({
+    queryKey: [...propertiesKey, "captors"],
+    queryFn: ({ signal }) => answer(api.GET("/api/properties/captors", { signal })),
     enabled,
   });
 }
@@ -97,22 +113,16 @@ export function usePropertyWrites() {
   async function keep(property: Property) {
     const queryKey = propertyKey(property.id);
     await queryClient.cancelQueries({ queryKey, exact: true });
-    queryClient.setQueryData(queryKey, property);
+    // Who saves is not told of the ones that may be the same: what the last reading said stays until the next one.
+    queryClient.setQueryData<Property>(queryKey, (before) => ({
+      ...property,
+      may_be_repeated_of: before?.may_be_repeated_of,
+    }));
     void queryClient.invalidateQueries({ queryKey: propertiesKey });
     return property;
   }
 
-  // Refused: somebody else may be the captor now, and the overview says so. An individual account has none to read.
-  async function change<Data>(id: string, request: Promise<Data>) {
-    try {
-      return await request;
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
-        void queryClient.invalidateQueries({ queryKey: overviewKey(id), exact: true });
-      }
-      throw error;
-    }
-  }
+  const change = <Data>(id: string, request: Promise<Data>) => rereadOverviewIfRefused(queryClient, id, request);
 
   return {
     register: async (body: NewProperty) => keep(await answer(api.POST("/api/properties", { body }))),
@@ -131,8 +141,14 @@ export function usePropertyWrites() {
         ),
       ),
     async remove({ id, version }: Property) {
-      const { error, response } = await api.DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } });
-      if (!response.ok) throw new ApiError(response, error);
+      await change(
+        id,
+        api
+          .DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } })
+          .then(({ error, response }) => {
+            if (!response.ok) throw new ApiError(response, error);
+          }),
+      );
       void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
       void queryClient.invalidateQueries({
         queryKey: propertiesKey,

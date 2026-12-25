@@ -4,6 +4,7 @@ use utoipa::ToSchema;
 use crate::application::repositories::traits::{
     AuthorizationFilter, DevelopmentSort, PropertySort,
 };
+use crate::application::usecases::property::list::SideFilter;
 use crate::enterprise::entities::{
     DevelopmentMissing, Missing, MonthSituation, PriceListState, RentalNoticeKind, RentalState,
     Standing,
@@ -92,6 +93,7 @@ option_dtos! {
     impl both PropertyRentalMonthFeeKindDto = MonthFeeKind { Administration, Brokerage }
     impl shown PropertyPhotoStatusDto = PhotoStatus { Preparing, Ready, Failed }
     impl chosen PropertyAuthorizationFilterDto = AuthorizationFilter { InForce, Expiring, Missing }
+    impl chosen PropertySideFilterDto = SideFilter { Agency, Captors, Mine }
     /// `planned`: Na planta. `under_construction`: Em obras. `ready`: Pronto.
     impl both DevelopmentWorksDto = Works { Planned, UnderConstruction, Ready }
     impl both FloorPlanAvailabilityDto = Availability { Available, FewUnits, Unavailable }

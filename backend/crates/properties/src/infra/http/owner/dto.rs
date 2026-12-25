@@ -16,10 +16,12 @@ pub struct SetPropertyOwnersBody {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "is_removed: the customer was taken out of the list of customers, and their page does not open"
+    description = "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else"
 )]
 struct PropertyOwnerDto {
-    contact_id: Uuid,
+    contact_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference: Option<Uuid>,
     name: String,
     #[schema(example = "+5562900000001")]
     whatsapp: String,
@@ -29,7 +31,8 @@ struct PropertyOwnerDto {
 impl From<OwnerContact> for PropertyOwnerDto {
     fn from(owner: OwnerContact) -> Self {
         Self {
-            contact_id: owner.id,
+            contact_id: owner.seen_id(),
+            reference: owner.reference,
             name: owner.name,
             whatsapp: owner.whatsapp,
             is_removed: owner.is_removed,

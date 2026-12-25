@@ -323,3 +323,21 @@ export function FirstCustomer({ children }: { children?: React.ReactNode }) {
     </section>
   );
 }
+
+// After the first customer. The steps know by themselves when they are over, and without any the card is not there.
+export function NextSteps({ children }: { children: React.ReactNode }) {
+  const id = useId();
+  const { data: user } = useCurrentUser();
+  const { data: noContacts } = useHasNoContacts(user?.workspace?.permissions.includes("customer:read") ?? false);
+  if (noContacts !== false) return null;
+  return (
+    <section aria-labelledby={id} className="not-has-[a]:hidden">
+      <Card className="gap-2 p-4">
+        <h2 id={id} className="text-base font-semibold">
+          Próximos passos
+        </h2>
+        <div>{children}</div>
+      </Card>
+    </section>
+  );
+}

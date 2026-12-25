@@ -113,7 +113,9 @@ describe("the rents of a month", () => {
     total = 0;
     open();
     expect(await screen.findByText("Nenhum aluguel vence em fevereiro de 2027.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ver imóveis alugados" })).toBeInTheDocument();
+    // Also for who has no rental yet, or said that nobody manages it.
+    expect(screen.getByText(/Se respondeu Não, mude em Corrigir\./)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis?situacao=todas");
   });
 
   it("says that it failed, without the sums, and tries again", async () => {

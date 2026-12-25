@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -7,7 +8,7 @@ import { rentalsKey } from "./use-rentals";
 
 type Schemas = components["schemas"];
 
-export type Property = Pick<Schemas["PropertyDto"], "id" | "version">;
+export type Property = Pick<Schemas["PropertyDto"], "id" | "version" | "listing">;
 export type PropertyOwners = Schemas["PropertyOwnersDto"];
 export type PropertyOwner = Schemas["PropertyOwnerDto"];
 export type RegistryNumber = Schemas["MaskedRegistryNumberDto"];
@@ -64,19 +65,25 @@ export function usePropertyWrites({ id, version }: Property) {
 
   return {
     async setOwners(from: number, contact_ids: string[]) {
-      const saved = await answer(
-        api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } }),
+      const saved = await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        answer(api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } })),
       );
       await keep(ownersKey(id), saved);
       // `can_register` of the rentals depends on there being an owner.
       void queryClient.invalidateQueries({ queryKey: [...rentalsKey, id] });
     },
     async setRegistryNumber(from: number, registry_number: string) {
-      const saved = await answer(
-        api.PUT("/api/properties/{id}/registry-number", {
-          params: { path: { id } },
-          body: { version: from, registry_number: registry_number || null },
-        }),
+      const saved = await rereadOverviewIfRefused(
+        queryClient,
+        id,
+        answer(
+          api.PUT("/api/properties/{id}/registry-number", {
+            params: { path: { id } },
+            body: { version: from, registry_number: registry_number || null },
+          }),
+        ),
       );
       await keep(registryNumberKey(id), saved);
     },

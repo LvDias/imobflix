@@ -18,7 +18,7 @@ export function OverviewSections({
   overview: PropertyOverview;
   headings: Record<"prices" | "features" | "location" | "description", Heading>;
 }) {
-  const { captor, can_edit } = overview.listing;
+  const { captor, sees_everything } = overview.listing;
   return (
     <>
       <RecordSection {...headings.prices}>
@@ -37,7 +37,7 @@ export function OverviewSections({
             <Value label="Condomínio">{overview.condominium_name}</Value>
           )}
         </Values>
-        {!can_edit && (
+        {!sees_everything && (
           <p className="text-sm text-muted-foreground wrap-anywhere">
             {captor
               ? `O proprietário e o endereço exato ficam com o captador. Para saber ou marcar uma visita, fale com ${captor.name}.`

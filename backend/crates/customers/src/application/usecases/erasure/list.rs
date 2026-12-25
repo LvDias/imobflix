@@ -56,6 +56,10 @@ impl ListErasuresUseCase {
                 let is_manager = manages && !is_broker;
                 // The broker only learns that the account has something to decide.
                 let since = listed.question_since.filter(|_| is_open);
+                // The property may be one that they do not see, and a reason given only sometimes would tell it.
+                if !manages {
+                    listed.kept_by = None;
+                }
                 if !is_manager {
                     listed.closings.clear();
                     listed.question_since = None;

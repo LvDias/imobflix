@@ -8,21 +8,23 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AddressMatch, HistoryEvent, HistoryLine, PricedLine, PropertyFilter, PropertySort,
-    RemovedProperty, StatePlaces, StoredProperty,
+    RemovedProperty, StatePlaces,
 };
 use crate::application::usecases::photo::PhotoView;
 use crate::application::usecases::property::changes::PropertyChanges;
 use crate::application::usecases::property::get_overview::GetPropertyOverviewResponse;
+use crate::application::usecases::property::list::SideFilter;
+use crate::application::usecases::property::list_captors::Captor;
 use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
 use crate::application::usecases::property::register::RegisterPropertyRequest;
-use crate::application::usecases::property::{ListingDetails, PropertyDetails};
+use crate::application::usecases::property::{ListedProperty, ListingDetails, PropertyDetails};
 use crate::enterprise::entities::PriceChange;
 use crate::enterprise::value_objects::{Guarantee, Status};
 use crate::infra::http::options::{
     PropertyAreaUnitDto, PropertyAuthorizationFilterDto, PropertyBelongsToDto, PropertyCategoryDto,
     PropertyGuaranteeDto, PropertyMissingDto, PropertyPriceKindDto, PropertyPurposeDto,
-    PropertySectionDto, PropertySortDto, PropertyStatusDto, PropertyStatusFilterDto,
-    PropertyTaxPeriodDto, sent,
+    PropertySectionDto, PropertySideFilterDto, PropertySortDto, PropertyStatusDto,
+    PropertyStatusFilterDto, PropertyTaxPeriodDto, sent,
 };
 use crate::infra::http::photo::dto::PropertyPhotoDto;
 
@@ -364,11 +366,22 @@ pub struct ListPropertiesQuery {
     /// With purpose, only what counts for it.
     #[param(inline)]
     authorization: Option<PropertyAuthorizationFilterDto>,
+    /// Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either.
+    #[param(inline)]
+    belongs_to: Option<PropertySideFilterDto>,
+    /// Only in an agency: a member_id of /properties/captors. Another one finds nothing.
+    captor: Option<Uuid>,
+    /// Only for the owner and the admins of an agency. Another person finds nothing with true.
+    may_be_repeated: Option<bool>,
     #[param(inline)]
     sort: Option<PropertySortDto>,
 }
 
 impl ListPropertiesQuery {
+    pub fn side(&self) -> Option<SideFilter> {
+        self.belongs_to.map(Into::into)
+    }
+
     pub fn filter(self) -> PropertyFilter {
         let default = || vec![Status::Available, Status::Reserved];
         PropertyFilter {
@@ -387,6 +400,9 @@ impl ListPropertiesQuery {
             bedrooms_from: self.bedrooms_from,
             without_anonymized: self.without_anonymized.unwrap_or(false),
             authorization: self.authorization.map(Into::into),
+            belongs_to: None,
+            captor_member_ids: self.captor.into_iter().collect(),
+            may_be_repeated: self.may_be_repeated.unwrap_or(false),
             sort: self.sort.map_or(PropertySort::Updated, Into::into),
         }
     }
@@ -455,6 +471,9 @@ struct PropertyDto {
     /// Left out in an individual account.
     #[serde(skip_serializing_if = "Option::is_none")]
     listing: Option<PropertyListingDto>,
+    /// Up to 5 others with the same whole address or registry number. Only for the owner and the admins of an agency, and only when the property is read: the answer to who saves it says nothing of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    may_be_repeated_of: Option<Vec<RepeatedPropertyDto>>,
     has_price_history: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     anonymized_at: Option<OffsetDateTime>,
@@ -484,6 +503,9 @@ impl From<PropertyDetails> for PropertyDto {
             anonymized_at: record.anonymized_at,
             can_manage: details.can_manage,
             listing: details.listing.map(Into::into),
+            may_be_repeated_of: details
+                .repeated
+                .map(|others| others.into_iter().map(Into::into).collect()),
             has_price_history: stored.has_price_history,
             created_at: stored.created_at,
             updated_at: stored.updated_at,
@@ -531,12 +553,13 @@ impl From<PropertyDetails> for PropertyDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. can_change_captor is of the owner and the admins, for a property of the agency"
+    description = "Only in an agency. belongs_to: agency, or captor when the owner authorized the broker. captor is who looks after it today, null when nobody does. sees_everything: the whole record opens, and not only the overview. can_change_captor is of the owner and the admins, for a property of the agency. While the routes that write are closed to the agencies, can_edit and can_change_captor are false"
 )]
 struct PropertyListingDto {
     belongs_to: PropertyBelongsToDto,
     captor: Option<PropertyAuthorDto>,
     is_captor: bool,
+    sees_everything: bool,
     can_edit: bool,
     can_change_captor: bool,
 }
@@ -547,6 +570,7 @@ impl From<ListingDetails> for PropertyListingDto {
             belongs_to: listing.belongs_to.into(),
             captor: listing.captor.map(|name| PropertyAuthorDto { name }),
             is_captor: listing.is_captor,
+            sees_everything: listing.sees_everything,
             can_edit: listing.can_edit,
             can_change_captor: listing.can_change_captor,
         }
@@ -687,16 +711,25 @@ struct PropertySummaryDto {
     monthly_total_cents: Option<i64>,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
+    /// Left out in an individual account.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listing: Option<PropertyListingDto>,
+    /// Another property has the same whole address or registry number. Only for the owner and the admins of an agency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    may_be_repeated: Option<bool>,
 }
 
-pub type WithCover = (StoredProperty, Option<PhotoView>);
+pub type WithCover = (ListedProperty, Option<PhotoView>);
 
 impl From<WithCover> for PropertySummaryDto {
-    fn from((stored, cover): WithCover) -> Self {
+    fn from((line, cover): WithCover) -> Self {
+        let stored = line.stored;
         let record = stored.property.record();
         let data = record.data.clone();
         Self {
             cover: cover.map(Into::into),
+            listing: line.listing.map(Into::into),
+            may_be_repeated: line.may_be_repeated,
             id: record.id,
             code: stored.property.code(),
             status: record.status.into(),
@@ -919,9 +952,52 @@ impl From<Vec<StatePlaces>> for PropertyPlacesResponse {
 }
 
 #[derive(Serialize, ToSchema)]
+struct PropertyCaptorDto {
+    member_id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyCaptorListResponse {
+    data: Vec<PropertyCaptorDto>,
+}
+
+impl From<Vec<Captor>> for PropertyCaptorListResponse {
+    fn from(captors: Vec<Captor>) -> Self {
+        let captors = captors.into_iter().map(|captor| PropertyCaptorDto {
+            member_id: captor.member_id,
+            name: captor.name,
+        });
+        Self {
+            data: captors.collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum PropertyMatchReasonDto {
     Address,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RepeatedPropertyDto {
+    id: Uuid,
+    #[schema(example = "IM-0017")]
+    code: String,
+    title: String,
+    district: String,
+}
+
+impl From<AddressMatch> for RepeatedPropertyDto {
+    fn from(found: AddressMatch) -> Self {
+        Self {
+            id: found.id,
+            code: found.code,
+            title: found.title,
+            district: found.district,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]

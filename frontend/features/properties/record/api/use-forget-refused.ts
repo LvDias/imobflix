@@ -1,7 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type Query } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { refusalOf } from "@/components/shared/use-refused-record";
 import { isOfProperties } from "../../shared/api/forget-properties";
+
+// The properties of a customer are kept by the id of the customer.
+const isListedIn = ({ queryKey, state }: Query, id: string | undefined) =>
+  queryKey[1] === "contact-properties" && Boolean(id && JSON.stringify(state.data)?.includes(id));
 
 // What was read of a record that the API refuses leaves the memory: of this one when it is gone, and of all of them for
 // who may not see properties any more. `recordKey` ends with the id. With `keepsOverview` the
@@ -21,7 +25,7 @@ export function useForgetRefused(recordKey: string[], refusal: ReturnType<typeof
         query !== record &&
         query !== overview &&
         isOfProperties(query.queryKey) &&
-        (refusal === "forbidden" || query.queryKey.includes(id)),
+        (refusal === "forbidden" || query.queryKey.includes(id) || isListedIn(query, id)),
     });
     // The data goes first: a page left behind keeps what it was showing even out of the cache. The two of the
     // page stay, with only their refusal, or a failure after it would show the last good reading again.

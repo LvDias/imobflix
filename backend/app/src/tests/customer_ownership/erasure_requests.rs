@@ -610,6 +610,10 @@ async fn a_rental_keeps_the_data_from_a_request_before_and_after_it_opens(pool: 
         assert_eq!(seen["retained_until"].is_string(), has_date, "{seen}");
         let kept_by = ["rental_in_force", "ended_rental"][usize::from(has_date)];
         assert_eq!(seen["kept_by"], kept_by);
+        // The property is hidden from the broker who brought the customer, who reads only the date.
+        let of_broker = closing_questions::read(&router, &of_bia).await;
+        assert_eq!(of_broker["retained_until"], seen["retained_until"]);
+        assert_eq!(of_broker["kept_by"], Value::Null, "{years:?}");
     }
     sqlx::query("DELETE FROM properties.rentals")
         .execute(&pool)
@@ -1100,4 +1104,53 @@ async fn a_rental_and_a_request_to_erase_at_the_same_time_are_never_both_saved(p
             "{rented:?}"
         );
     }
+}
+
+/// The property may be of a captor that the person does not see: nothing tells a rental from an ownership.
+#[sqlx::test(migrations = false)]
+async fn who_removes_a_customer_does_not_learn_which_property_keeps_them(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, [ana, bia, _]) = agency(&pool).await;
+    let of_ana = ana.sign_in(&router).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_the_broker = register(&router, &of_bia, "Cliente da Bia", Some("me")).await;
+    let of_the_agency = register(&router, &of_ana, "Cliente da Ana", Some("agency")).await;
+    let remove = async |session: &str, contact: Uuid| {
+        let uri = format!("/api/contacts/{contact}");
+        call(&router, session, "DELETE", &uri, Value::Null).await
+    };
+    let mut told = Vec::new();
+    for is_rental in [true, false] {
+        for contact in [of_the_broker, of_the_agency] {
+            match is_rental {
+                true => rental_of(&pool, workspace_id, contact).await,
+                false => {
+                    property_of(&pool, workspace_id, &[contact]).await;
+                }
+            }
+        }
+        told.push(remove(&of_bia, of_the_broker).await);
+        let whole = remove(&of_ana, of_the_agency).await;
+        assert_eq!(whole.0, 409, "{}", whole.1);
+        let expected = ["proprietário de um imóvel", "locação em vigor"];
+        let message = whole.1["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains(expected[usize::from(is_rental)]),
+            "{message}"
+        );
+        for table in ["rentals", "owners"] {
+            let erased = format!("DELETE FROM properties.{table}");
+            let erased = sqlx::query(sqlx::AssertSqlSafe(erased));
+            erased.execute(&pool).await.unwrap();
+        }
+    }
+    assert_eq!(told[0], told[1]);
+    assert_eq!(told[0].0, 409, "{}", told[0].1);
+    assert_eq!(
+        told[0].1["error"]["message"],
+        "Este cliente não pode ser removido agora. Fale com o titular ou um administrador da conta."
+    );
+    assert_eq!(remove(&of_bia, of_the_broker).await.0, 200);
+    app.close().await;
 }

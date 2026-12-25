@@ -104,7 +104,7 @@ it.each([
   await press("Pedir para apagar");
   const send = await screen.findByRole("button", { name: "Enviar pedido" });
   await waitFor(() => expect(send).toHaveAccessibleDescription(/Nada é apagado agora/));
-  const text = /Outros imóveis desta conta também podem mudar\./;
+  const text = /Imóveis desta conta que não aparecem aqui também podem mudar\./;
   if (isSaid) expect(send).toHaveAccessibleDescription(text);
   else expect(screen.queryByText(text)).not.toBeInTheDocument();
 });

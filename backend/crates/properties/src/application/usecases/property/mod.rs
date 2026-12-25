@@ -2,6 +2,7 @@ pub mod changes;
 pub mod get;
 pub mod get_overview;
 pub mod list;
+pub mod list_captors;
 pub mod list_history;
 pub mod list_matches;
 pub mod list_places;
@@ -23,9 +24,9 @@ use shared_kernel::{Actor, Channel, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::ports::MemberDirectory;
-use crate::application::repositories::traits::{PropertyRepository, StoredProperty};
+use crate::application::repositories::traits::{AddressMatch, PropertyRepository, StoredProperty};
 use crate::application::scope::{Access, Scope};
-use crate::enterprise::entities::Property;
+use crate::enterprise::entities::{Property, PropertyRecord};
 use crate::enterprise::value_objects::BelongsTo;
 
 pub const READ: &str = "property:read";
@@ -49,6 +50,8 @@ pub struct PropertyDetails {
     pub can_manage: bool,
     pub shows_private_notes: bool,
     pub listing: Option<ListingDetails>,
+    /// Only when it is read by who is told, and never in the answer to who saved it.
+    pub repeated: Option<Vec<AddressMatch>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,8 +59,19 @@ pub struct ListingDetails {
     pub belongs_to: BelongsTo,
     pub captor: Option<String>,
     pub is_captor: bool,
+    /// Whether the whole record opens, and not only the overview.
+    pub sees_everything: bool,
     pub can_edit: bool,
     pub can_change_captor: bool,
+}
+
+/// A line of a list.
+#[derive(Debug, Clone)]
+pub struct ListedProperty {
+    pub stored: StoredProperty,
+    pub listing: Option<ListingDetails>,
+    /// `None` for who is not told.
+    pub may_be_repeated: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -119,28 +133,71 @@ impl PropertyDesk {
         actor: &Actor,
         stored: &StoredProperty,
     ) -> Result<Option<ListingDetails>, UseCaseError> {
-        let record = stored.property.record();
-        let Some(listing) = &record.listing else {
+        let mut listed = self.lines(actor, vec![stored.clone()]).await?;
+        Ok(listed.pop().and_then(|one| one.listing))
+    }
+
+    /// The other ones with the same whole address or registry number, by property.
+    async fn repeated(
+        &self,
+        actor: &Actor,
+        ids: &[Uuid],
+    ) -> Result<Option<HashMap<Uuid, Vec<AddressMatch>>>, UseCaseError> {
+        let scope = Scope::from(actor);
+        if !scope.sees_repeated() {
             return Ok(None);
+        }
+        let seen = scope.seen(Access::Everything);
+        let mut repeated: HashMap<Uuid, Vec<AddressMatch>> = HashMap::new();
+        for (id, other) in self.property_repository.list_repeated(seen, ids).await? {
+            repeated.entry(id).or_default().push(other);
+        }
+        Ok(Some(repeated))
+    }
+
+    pub async fn listed(
+        &self,
+        actor: &Actor,
+        properties: Vec<StoredProperty>,
+    ) -> Result<Vec<ListedProperty>, UseCaseError> {
+        let ids = properties.iter().map(|one| one.property.record().id);
+        let repeated = self.repeated(actor, &ids.collect::<Vec<_>>()).await?;
+        let mut lines = self.lines(actor, properties).await?;
+        for line in &mut lines {
+            let id = line.stored.property.record().id;
+            line.may_be_repeated = repeated.as_ref().map(|found| found.contains_key(&id));
+        }
+        Ok(lines)
+    }
+
+    async fn lines(
+        &self,
+        actor: &Actor,
+        properties: Vec<StoredProperty>,
+    ) -> Result<Vec<ListedProperty>, UseCaseError> {
+        let has_captors = |stored: &StoredProperty| stored.property.record().listing.is_some();
+        let names = match properties.iter().any(has_captors) {
+            true => self.names(actor.workspace_id()).await?,
+            false => HashMap::new(),
         };
         let scope = Scope::from(actor);
-        let mut names = self.names(actor.workspace_id()).await?;
-        Ok(Some(ListingDetails {
-            belongs_to: listing.belongs_to,
-            captor: listing.captor_member_id.and_then(|id| names.remove(&id)),
-            is_captor: scope.is_captor(listing),
-            can_edit: scope.can_edit(record),
-            can_change_captor: scope.can_change_captor(listing),
-        }))
+        let line = |stored: StoredProperty| ListedProperty {
+            listing: listing_details(&scope, stored.property.record(), &names),
+            may_be_repeated: None,
+            stored,
+        };
+        Ok(properties.into_iter().map(line).collect())
     }
 
     async fn details(&self, actor: &Actor, id: Uuid) -> Result<PropertyDetails, UseCaseError> {
         let stored = self.find(actor, id).await?;
         let member_id = self.member_id(actor).await?;
         Ok(PropertyDetails {
-            can_manage: can_manage(actor, member_id, &stored.property),
+            can_manage: Scope::from(actor).has_open_writes()
+                && can_manage(actor, member_id, &stored.property),
             shows_private_notes: actor.require(WRITE).is_ok(),
             listing: self.listing(actor, &stored).await?,
+            repeated: None,
             stored,
         })
     }
@@ -160,6 +217,23 @@ impl PropertyDesk {
         let names = members.into_iter().map(|member| (member.id, member.name));
         Ok(names.collect())
     }
+}
+
+fn listing_details(
+    scope: &Scope,
+    record: &PropertyRecord,
+    names: &HashMap<Uuid, String>,
+) -> Option<ListingDetails> {
+    let listing = record.listing.as_ref()?;
+    let captor = listing.captor_member_id;
+    Some(ListingDetails {
+        belongs_to: listing.belongs_to,
+        captor: captor.and_then(|id| names.get(&id).cloned()),
+        is_captor: scope.is_captor(listing),
+        sees_everything: scope.access(record) == Some(Access::Everything),
+        can_edit: scope.has_open_writes() && scope.can_edit(record),
+        can_change_captor: scope.has_open_writes() && scope.can_change_captor(listing),
+    })
 }
 
 fn can_manage(actor: &Actor, member_id: Uuid, property: &Property) -> bool {

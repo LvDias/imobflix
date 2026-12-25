@@ -10,7 +10,7 @@ type Schemas = components["schemas"];
 
 export type RentalProperty = Pick<
   Schemas["PropertyDto"],
-  "id" | "code" | "version" | "purpose" | "status" | "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "property_tax_period"
+  "id" | "code" | "version" | "listing" | "purpose" | "status" | "rent_cents" | "condominium_fee_cents" | "property_tax_cents" | "property_tax_period"
 >;
 export type Rental = Schemas["PropertyRentalDto"];
 export type RentalTerms = Schemas["PropertyRentalTerms"];

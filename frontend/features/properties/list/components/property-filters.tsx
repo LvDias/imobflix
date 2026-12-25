@@ -2,10 +2,12 @@
 
 import { FormField } from "@/components/shared/form-field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useCurrentUser } from "@/lib/session";
+import { useInAgency, usePropertyPermissions } from "../../shared/api/use-properties";
 import { CategorySelect } from "../../shared/components/category-select";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PriceKind } from "../../shared/options";
-import { Choice, PlaceChoices, PriceRange, optionsOf, type PriceRangeHandle } from "./filter-fields";
-import { authorizationLabels, isPriceSort, sortLabels, statusLabels, type PropertyAddress } from "./use-property-address";
+import { CaptorChoice, Choice, PlaceChoices, PriceRange, optionsOf, type PriceRangeHandle } from "./filter-fields";
+import { authorizationLabels, isPriceSort, sideLabels, sortLabels, statusLabels, type PropertyAddress } from "./use-property-address";
 
 type Props = { address: PropertyAddress };
 
@@ -51,6 +53,37 @@ export function SortChoice({ address: { values, change } }: Props) {
   );
 }
 
+function AgencyFilters({ address: { captors, change, values } }: Props) {
+  const inAgency = useInAgency();
+  const { canManage } = usePropertyPermissions();
+  const isAssistant = useCurrentUser().data?.workspace?.role === "assistant";
+  if (!inAgency) return null;
+  return (
+    <>
+      {/* An assistant sees only the ones of the agency, and is the captor of none. */}
+      {!isAssistant && (
+        <Choice
+          label="De quem"
+          all="Todos"
+          value={values.de_quem}
+          options={optionsOf(sideLabels).filter(([side]) => canManage || side !== "captors")}
+          onChange={(de_quem) => void change({ de_quem })}
+        />
+      )}
+      <CaptorChoice captors={captors} value={values.captador} onChange={(captador) => void change({ captador })} />
+      {canManage && (
+        <Choice
+          label="Pode ser repetido"
+          all="Todos"
+          value={values.repetido}
+          options={[["sim", "Só os que podem ser repetidos"]]}
+          onChange={(repetido) => void change({ repetido })}
+        />
+      )}
+    </>
+  );
+}
+
 export function AllFilters({ address, priceRef }: Props & { priceRef: React.Ref<PriceRangeHandle> }) {
   const { change, places, values } = address;
   return (
@@ -64,6 +97,7 @@ export function AllFilters({ address, priceRef }: Props & { priceRef: React.Ref<
         options={optionsOf(authorizationLabels)}
         onChange={(autorizacao) => void change({ autorizacao })}
       />
+      <AgencyFilters address={address} />
       <FormField label="Categoria">
         {(control) => (
           <CategorySelect

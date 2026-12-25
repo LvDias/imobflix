@@ -122,19 +122,26 @@ pub struct SendPropertyAuthorizationFileQuery {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "is_removed: the customer was taken out of the list of customers, and their page does not open"
+    description = "is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too"
 )]
 struct PropertyAuthorizationSignerDto {
-    contact_id: Uuid,
+    contact_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference: Option<Uuid>,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    whatsapp: Option<String>,
     is_removed: bool,
 }
 
 impl From<OwnerContact> for PropertyAuthorizationSignerDto {
     fn from(contact: OwnerContact) -> Self {
         Self {
-            contact_id: contact.id,
+            contact_id: contact.seen_id(),
+            reference: contact.reference,
+            whatsapp: contact.unseen_whatsapp(),
             name: contact.name,
+
             is_removed: contact.is_removed,
         }
     }

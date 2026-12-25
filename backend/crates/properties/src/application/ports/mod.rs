@@ -29,6 +29,19 @@ pub struct OwnerContact {
     pub name: String,
     pub whatsapp: String,
     pub is_removed: bool,
+    /// In place of the id, which is never answered, for a customer that the actor does not see.
+    pub reference: Option<Uuid>,
+}
+
+impl OwnerContact {
+    pub fn seen_id(&self) -> Option<Uuid> {
+        self.reference.is_none().then_some(self.id)
+    }
+
+    /// Where the ones that the actor sees come without it, because their page has it.
+    pub fn unseen_whatsapp(&self) -> Option<String> {
+        self.reference.map(|_| self.whatsapp.clone())
+    }
 }
 
 /// Counted together with what the person reveals, and the files they open, of customers.
@@ -42,4 +55,13 @@ pub trait RevealLimit: Send + Sync {
 pub trait OwnerDirectory: Send + Sync {
     /// Only the ones the actor sees, by name. An anonymized or merged one is never here.
     async fn list(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<OwnerContact>, UseCaseError>;
+
+    /// The owners, signers and parties of a property that the actor sees everything of: in an agency, also
+    /// the customers of another broker. As `list` for the rest.
+    async fn list_of_property(
+        &self,
+        actor: &Actor,
+        property_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<OwnerContact>, UseCaseError>;
 }

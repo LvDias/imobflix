@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
-import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
@@ -31,7 +29,9 @@ import { EndedRental, GoOnWithoutEnd, RemoveRental, UndoAdjustment } from "./ren
 import { RentalFiles } from "./rental-files";
 import { RentalMonths, useMonthSheetControls } from "./rental-months";
 import { useRentalSheetControls, useRentalSheets, type RentalSheet } from "./rental-sheets";
+import { OwnerFirst } from "./rental-step";
 import { changeText, feeText, guaranteeTexts, kindTexts, monthly, receiverTexts, situationText, states } from "./rental-texts";
+import { PersonName, personId } from "./person-name";
 
 type Section = { id: string; title: string; property: RentalProperty };
 type Heading = React.RefObject<HTMLHeadingElement | null>;
@@ -84,7 +84,7 @@ function Rentals({
 }) {
   const query = useRentals(property.id);
   const owners = usePropertyOwners(property);
-  const canChange = useCanChangeRentals();
+  const canChange = useCanChangeRentals(property);
   const { open, sheets } = useRentalSheets(property, controls);
   const listRef = useRef<HTMLUListElement>(null);
   const [choice, setChoice] = useState<boolean>();
@@ -171,7 +171,7 @@ function Rentals({
 }
 
 function NoOwner({ property }: { property: RentalProperty }) {
-  const canChange = useCanChangeRentals();
+  const canChange = useCanChangeRentals(property);
   const { data, isError } = usePropertyOwners(property);
   if (!canChange) return null;
   if (isError && !data) {
@@ -180,28 +180,13 @@ function NoOwner({ property }: { property: RentalProperty }) {
     );
   }
   if (!data || data.owners.some(({ is_removed }) => !is_removed)) return null;
-  return (
-    <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">
-        Para registrar uma locação, adicione antes um proprietário ao imóvel.
-      </p>
-      <Button variant="outline" className="h-11 md:h-9" onClick={() => shownElement("#proprietarios")?.focus()}>
-        Ir para Proprietários
-      </Button>
-    </div>
-  );
+  return <OwnerFirst />;
 }
 
 function People({ people }: { people: Rental["tenants"] }) {
-  return people.map(({ contact_id, is_removed, name }) => (
-    <span key={contact_id} className="block">
-      {is_removed ? (
-        `${name} (cliente removido)`
-      ) : (
-        <Link href={`/clientes/${contact_id}`} className="text-primary underline">
-          {name}
-        </Link>
-      )}
+  return people.map((person) => (
+    <span key={personId(person)} className="block">
+      <PersonName person={person} />
     </span>
   ));
 }

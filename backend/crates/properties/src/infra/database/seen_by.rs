@@ -8,7 +8,8 @@ pub fn seen(table: &str, first: usize) -> String {
          WHEN 'registered' THEN {table}.belongs_to IS NULL \
          AND {table}.registered_by_member_id = ${member}::uuid \
          WHEN 'agency' THEN {table}.belongs_to IS NOT NULL \
-         WHEN 'team' THEN {table}.belongs_to = 'agency' OR {table}.captor_member_id = ${member}::uuid \
+         WHEN 'team' THEN {table}.belongs_to = 'agency' AND {table}.anonymized_at IS NULL \
+         OR {table}.captor_member_id = ${member}::uuid \
          WHEN 'captor' THEN {table}.captor_member_id = ${member}::uuid \
          ELSE FALSE END"
     )

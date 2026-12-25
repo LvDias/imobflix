@@ -1121,7 +1121,7 @@ describe("the owner of the linked property", () => {
   const warning = "O proprietário do imóvel não está neste negócio.";
   const buyerOnly = [{ contact_id: "bia", role: "buyer" }];
   const named = "Rui Inventado, proprietário do imóvel, não está neste negócio.";
-  const show = (owners: (typeof rui)[], lacks = true, permissions = everything) => {
+  const show = (owners: (typeof rui)[], lacks: boolean | null = true, permissions = everything) => {
     deal = {
       ...ready,
       fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
@@ -1187,6 +1187,17 @@ describe("the owner of the linked property", () => {
     await confirm();
     expect(await screen.findByRole("button", { name: "Ver comissões" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ver imóvel" })).toBeInTheDocument();
+  });
+
+  it("is asked to the captor by who does not see the owners, which are not read", async () => {
+    const read = vi.fn();
+    show([rui], null);
+    server.use(http.get("*/api/properties/imovel/owners", () => void read()));
+    const text = "Confira com quem capta o imóvel se o proprietário precisa entrar neste negócio.";
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Incluir proprietário" })).not.toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("is missing in the property", async () => {

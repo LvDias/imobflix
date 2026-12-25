@@ -378,7 +378,13 @@ function AskForm({
         ) : (
           <>
             {children?.(`${id}-erased`, preview)}
-            {seesOnlySome && <p id={`${id}-others`}>Outros imóveis desta conta também podem mudar.</p>}
+            {seesOnlySome && (
+              <p id={`${id}-others`}>
+                {preview.properties.length > 0
+                  ? "Outros imóveis desta conta também podem mudar."
+                  : "Imóveis desta conta que não aparecem aqui também podem mudar."}
+              </p>
+            )}
             {hasProperties && (
               <p id={`${id}-today`}>É o que vale hoje. Pode mudar até o dia em que os dados forem apagados.</p>
             )}

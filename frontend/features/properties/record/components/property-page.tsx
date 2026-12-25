@@ -24,7 +24,7 @@ import {
   useInAgency,
   useProperty,
   usePropertyOverview,
-  usePropertyPermissions,
+  useCanEditProperty,
   type Property,
   type PropertyOverview,
 } from "../../shared/api/use-properties";
@@ -33,6 +33,7 @@ import { totalAreaField } from "../../shared/details";
 import { hasField } from "../../shared/fields";
 import { formatPlace } from "../../shared/format";
 import { categoryLabels, hasRent, hasSale, purposeLabels, statuses } from "../../shared/options";
+import { RepeatedNotice } from "./repeated-notice";
 import { useForgetRefused } from "../api/use-forget-refused";
 import type { DealSlots } from "./deal-slots";
 import { FeaturesSection } from "./features-section";
@@ -113,9 +114,8 @@ export function PropertyPage({
 }) {
   const inAgency = useInAgency();
   const overviewQuery = usePropertyOverview(id, inAgency);
-  const { can_edit: seesAll = !inAgency } = overviewQuery.data?.listing ?? {};
+  const { sees_everything: seesAll = !inAgency } = overviewQuery.data?.listing ?? {};
   const recordQuery = useProperty(id, seesAll);
-  const { canWrite } = usePropertyPermissions();
   // In an agency the overview says whether the page exists: a colleague gets a 404 for the whole record.
   const query = inAgency ? overviewQuery : recordQuery;
   const overviewRefusal = useRefusal(id, overviewQuery);
@@ -130,14 +130,20 @@ export function PropertyPage({
   const { is_captor = false } = overviewQuery.data?.listing ?? {};
   const [wasCaptor, setWasCaptor] = useState(false);
   if (property && wasCaptor !== is_captor) setWasCaptor(is_captor);
-  // The refusal of the whole record comes before the overview says who the captor is now.
-  const stoppedBeingCaptor = hasOnlyOverview && wasCaptor && (Boolean(recordRefusal) || !is_captor);
+  const stoppedBeingCaptor = hasOnlyOverview && wasCaptor && !is_captor;
+  // The refusal of the whole record may come before the overview says why: somebody else is the captor, or it was removed.
+  const isAskingWhy =
+    inAgency &&
+    Boolean(recordRefusal) &&
+    overviewQuery.fetchStatus !== "paused" &&
+    Math.max(overviewQuery.dataUpdatedAt, overviewQuery.errorUpdatedAt) < recordQuery.errorUpdatedAt;
   const editorOf = useEditors(Boolean(property));
   useErasedRecord(
     propertyKey(id),
     Boolean(property),
     refusal ?? (hasOnlyOverview && sawAll ? "gone" : undefined),
     stoppedBeingCaptor ? "Você não é mais o captador deste imóvel." : undefined,
+    isAskingWhy,
   );
   useForgetRefused(propertyKey(id), refusal ?? (hasOnlyOverview ? "gone" : undefined), hasOnlyOverview);
   const { refetch: readOverview } = overviewQuery;
@@ -146,6 +152,7 @@ export function PropertyPage({
     if (isBehind) void readOverview();
   }, [isBehind, readOverview]);
   const shown = property ?? overview;
+  const canEdit = useCanEditProperty(property ?? {}) && Boolean(property);
   const refused = refusal && {
     title: refusal === "gone" ? "Não encontramos este imóvel" : pageForbidden.title,
     description: refusal === "gone" ? "Ele pode ter sido removido." : "Você não tem permissão para ver este imóvel.",
@@ -170,7 +177,7 @@ export function PropertyPage({
             !property.anonymized_at && (
               <>
                 {deals && <deals.Create property={property} />}
-                {canWrite && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
+                {canEdit && <StatusAction property={property} editor={editorOf("situacao")} Deals={deals?.Counts} />}
               </>
             )
           }
@@ -208,8 +215,11 @@ export function PropertyPage({
             </AlertDescription>
           </Alert>
         )}
+        {property?.may_be_repeated_of && property.may_be_repeated_of.length > 0 && (
+          <RepeatedNotice others={property.may_be_repeated_of} />
+        )}
         {property && !property.anonymized_at && Notice && <Notice property={property} />}
-        {property && canWrite && deals && <SoldNotice property={property} Deals={deals.Counts} />}
+        {property && canEdit && deals && <SoldNotice property={property} Deals={deals.Counts} />}
         {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
       </div>
     </SheetPage>
@@ -285,7 +295,7 @@ function Sections({
   Deals: DealSlots["Counts"] | undefined;
   editorOf: ReturnType<typeof useEditors>;
 }) {
-  const { canWrite } = usePropertyPermissions();
+  const canEdit = useCanEditProperty(property);
   const permissions = useCurrentUser().data?.workspace?.permissions ?? [];
   const { anonymized_at, can_manage, id, listing } = property;
   const [solutions, setSolutions] = useState<Record<string, (() => void) | null>>({});
@@ -311,9 +321,9 @@ function Sections({
     ["features", <FeaturesSection key="features" {...editable("features")} />],
     ["location", <LocationSection key="location" {...editable("location")} />],
     ["description", <DescriptionSection key="description" {...editable("description")} />],
-    ["notes", (canWrite || listing?.can_edit) && <NotesSection key="notes" {...editable("notes")} />],
+    ["notes", (canEdit || listing?.sees_everything) && <NotesSection key="notes" {...editable("notes")} />],
     ["history", <HistorySection key="history" {...sections.history} propertyId={id} />],
-    ["removal", can_manage && canWrite && <RemovalSection key="removal" {...sections.removal} property={property} Deals={Deals} />],
+    ["removal", can_manage && canEdit && <RemovalSection key="removal" {...sections.removal} property={property} Deals={Deals} />],
   ];
   const rows = main
     .filter(([name, content]) => content && (!anonymized_at || staysErased.includes(name)))
@@ -331,7 +341,7 @@ function Sections({
       ? [{ name, label: missingLabels[name], solve: (opener: HTMLElement) => fill(name, opener) }]
       : []),
   ]);
-  const hasMissing = canWrite && missing.length > 0;
+  const hasMissing = canEdit && missing.length > 0;
   const jumps = [
     ...(hasMissing ? [sections.missing] : []),
     ...(listing ? [sections.listing] : []),

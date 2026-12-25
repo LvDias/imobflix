@@ -22,6 +22,7 @@ import { ConfirmTick } from "./confirm-tick";
 import { PeopleField } from "./people-field";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 import { guaranteeTexts, kindTexts, receiverTexts, rentText } from "./rental-texts";
+import { personId } from "./person-name";
 
 const optionsOf = (texts: Record<string, string>) => Object.entries(texts).map(([value, label]) => ({ value, label }));
 
@@ -40,10 +41,10 @@ export function RentalForm({
   // Who is already in the rental may stay after leaving the property.
   const landlords = [
     ...saved,
-    ...owners.filter((owner) => !owner.is_removed && !saved.some(({ contact_id }) => contact_id === owner.contact_id)),
+    ...owners.filter((owner) => !owner.is_removed && !saved.some((landlord) => personId(landlord) === personId(owner))),
   ];
   const [start] = useState(() =>
-    rental ? savedRental(rental) : newRental(property, landlords.map(({ contact_id }) => contact_id)),
+    rental ? savedRental(rental) : newRental(property, landlords.map(personId)),
   );
   const form = useForm<RentalValues>({ resolver: zodResolver(rentalSchema(rental)), defaultValues: start });
   const { control, formState, register } = form;
@@ -121,9 +122,9 @@ export function RentalForm({
               >
                 <legend className="text-sm font-medium">Locador</legend>
                 <CheckboxList
-                  options={landlords.map(({ contact_id, is_removed, name }) => ({
-                    id: contact_id,
-                    label: is_removed ? `${name} (cliente removido)` : name,
+                  options={landlords.map((landlord) => ({
+                    id: personId(landlord),
+                    label: landlord.is_removed ? `${landlord.name} (cliente removido)` : landlord.name,
                   }))}
                   value={field.value}
                   onChange={field.onChange}
@@ -213,14 +214,15 @@ export function RentalForm({
             <Day name="next_adjustment_on" label="Próximo reajuste" />
           </Group>
         )}
-        <Group
-          title="Administração e comissão"
-          names={["manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day", "brokerage_cents"]}
-          startsOpen={Boolean(start.manages === "yes" || start.brokerage_cents)}
-        >
+        <Group title="Administração e comissão">
           <Choice
             name="manages"
             legend="Você administra este aluguel?"
+            help={
+              !rental && hasMonths && kind !== "vacation"
+                ? "Com Sim, dá para controlar os pagamentos mês a mês. Você pode mudar a resposta depois, em Corrigir."
+                : undefined
+            }
             options={[
               { value: "yes", label: "Sim" },
               { value: "no", label: "Não" },
@@ -272,7 +274,8 @@ export function RentalForm({
         {rental && hasMonths && <MonthsThatStay propertyId={property.id} rentalId={rental.id} saved={start} />}
         {rental?.ending && <EndedOn saved={rental.ending.ended_on} />}
         <p className="text-sm text-muted-foreground">
-          Só tipo, prazo, pessoas, aluguel e vencimento são obrigatórios. Se você administra, também quem recebe o aluguel.
+          São obrigatórios só tipo, prazo, pessoas, aluguel, vencimento e dizer se você administra. Se administra, também quem
+          recebe o aluguel.
         </p>
       </PropertyForm>
     </FormProvider>
@@ -317,10 +320,7 @@ function Group({
     const invalid = '[aria-invalid="true"], [data-problem]';
     // Another refused field that was already on the screen keeps the focus.
     if (document.activeElement?.closest(invalid)) return;
-    const field = boxRef.current?.querySelector<HTMLElement>(invalid);
-    // The box of a radio group says nothing by itself: the chosen option does, or the first one.
-    const option = (which: string) => field?.querySelector<HTMLElement>(`[role="radio"]${which}`);
-    (field?.matches('[role="radiogroup"]') ? (option('[aria-checked="true"]') ?? option("")) : field)?.focus();
+    boxRef.current?.querySelector<HTMLElement>(invalid)?.focus();
   }, [isRefused]);
 
   return (
@@ -424,7 +424,7 @@ function PeopleWhoLeave({ rental }: { rental: Rental }) {
   const [landlord_ids, tenants, guarantors] = useWatch({ control, name: ["landlord_ids", "tenant_ids", "guarantor_ids"] });
   const stays = new Set([...landlord_ids, ...[...tenants, ...guarantors].map(({ id }) => id)]);
   const leaving = [...rental.landlords, ...rental.tenants, ...rental.guarantors].filter(
-    ({ contact_id }) => !stays.has(contact_id),
+    (person) => !stays.has(personId(person)),
   );
   const names = [...new Set(leaving.map(({ name }) => name))].join(", ");
   return (

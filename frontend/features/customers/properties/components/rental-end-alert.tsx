@@ -13,7 +13,7 @@ import { useRentalSheetControls, useRentalSheets } from "./rental-sheets";
 // At the top of the record, until somebody says what happened.
 export function RentalEndAlert({ property }: { property: RentalProperty }) {
   const controls = useRentalSheetControls(rentalEndPlace);
-  return useCanChangeRentals() && property.purpose !== "sale" ? (
+  return useCanChangeRentals(property) && property.purpose !== "sale" ? (
     <EndPassed property={property} controls={controls} />
   ) : null;
 }

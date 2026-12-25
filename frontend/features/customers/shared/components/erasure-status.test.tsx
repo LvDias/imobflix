@@ -38,7 +38,7 @@ afterEach(() => vi.useRealTimers());
 async function shows(over: Partial<ErasureRequest>, isBroker: boolean, text: string) {
   const { container } = renderSignedIn(
     <ErasureStatus request={{ ...request, ...over }} isBroker={isBroker} />,
-    ["customer:read"],
+    ["customer:read", ...(isBroker ? [] : ["customer:manage"])],
     "agency",
   );
   await waitFor(() => expect(container).toHaveTextContent(text));
@@ -52,8 +52,8 @@ describe("status of a request to erase", () => {
     const container = await shows({ ...copy, ...contested, contest_until: "2027-01-01" }, false, `${text}, em breve.`);
     expect(container).not.toHaveTextContent(/anexar|contest/i);
     await shows({ ...copy, waits_for_answer: true }, false, `${text}.`);
-    await shows({ ...copy, contact_name: null }, false, `${text}.`);
-    await shows({ ...copy, retained_until: "2031-02-03" }, false, "Um negócio fechado guarda estes dados.");
+    await shows(copy, true, `${text}.`);
+    await shows({ ...copy, kept_by: "deal", retained_until: "2031-02-03" }, false, "Um negócio fechado guarda estes dados.");
   });
 
   it("does not announce an erasure while a question waits", async () => {
@@ -96,7 +96,7 @@ describe("status of a request to erase", () => {
   });
 
   it.each<[string, Partial<ErasureRequest>, string]>([
-    ["a closed deal keeps the data", { retained_until: "2031-03-10", ...contested }, "a partir de 10/03/2031."],
+    ["a closed deal keeps the data", { kept_by: "deal", retained_until: "2031-03-10", ...contested }, "Um negócio fechado guarda estes dados. Eles só podem ser apagados a partir de 10/03/2031."],
     ["nobody contested in time", { contest_until: "2027-01-02" }, "O prazo terminou. Os dados serão apagados em breve."],
     [
       "the document came and the term is over",
@@ -112,13 +112,12 @@ describe("status of a request to erase", () => {
     await shows(over, false, text);
   });
 
-  it("does not say what keeps the data to who does not see the customer any more", async () => {
-    const unseen = { contact_name: null };
-    const kept = "Estes dados precisam ficar guardados. Eles só podem ser apagados a partir de 10/03/2031.";
-    const container = await shows({ ...unseen, retained_until: "2031-03-10" }, true, kept);
+  it("does not say what keeps the data, nor that the erasure is near, to who does not manage the agency", async () => {
+    const kept = "A conta ainda precisa guardar estes dados. Eles só podem ser apagados a partir de 10/03/2031.";
+    const container = await shows({ retained_until: "2031-03-10" }, true, kept);
     expect(container).not.toHaveTextContent(/negócio|locação/);
     const over = "O prazo terminou. Os dados são apagados quando nada mais obrigar a guardá-los.";
-    expect(await shows({ ...unseen, contest_until: "2027-01-02" }, true, over)).not.toHaveTextContent("em breve");
+    expect(await shows({ contest_until: "2027-01-02" }, true, over)).not.toHaveTextContent("em breve");
   });
 
   it("says that a rental that ended keeps the data, and not a deal", async () => {

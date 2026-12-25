@@ -1,5 +1,13 @@
 import { isInAgency, useCurrentUser } from "@/lib/session";
 
+type OfAgency = { listing?: { can_edit: boolean } | null };
+
+// An agency says it of each property. In an individual account it is the same for all.
+export function useCanChangeProperty({ listing }: OfAgency) {
+  const { canWrite } = usePropertyAccess();
+  return listing ? listing.can_edit : canWrite;
+}
+
 export function usePropertyAccess() {
   const { data: user } = useCurrentUser();
   const can = (permission: string) =>

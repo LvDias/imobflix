@@ -123,6 +123,9 @@ fn everything() -> PropertyFilter {
         bedrooms_from: None,
         without_anonymized: false,
         authorization: None,
+        belongs_to: None,
+        captor_member_ids: vec![],
+        may_be_repeated: false,
         sort: PropertySort::Updated,
     }
 }
@@ -250,18 +253,29 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
         })
     }));
     let mut stored = Vec::new();
-    for (listing, by) in listings
+    for (listing, by, is_emptied) in listings
         .into_iter()
         .flat_map(|listing| [(listing.clone(), me), (listing, colleague)])
+        .flat_map(|(listing, by)| [(listing.clone(), by, false), (listing, by, true)])
     {
+        let data = PropertyData {
+            district: format!("Bairro {:02}", stored.len()),
+            ..full()
+        };
         let property = Property::restore(PropertyRecord {
             listing,
             registered_by_member_id: by,
-            ..scene.new_property(full()).record().clone()
+            ..scene.new_property(data).record().clone()
         });
         let event = scene.event(&property);
         let id = scene.repository.register(&property, Uuid::now_v7(), event);
-        stored.push(scene.find(id.await.unwrap()).await.unwrap().property);
+        let id = id.await.unwrap();
+        if is_emptied {
+            let emptied = "UPDATE properties.properties SET anonymized_at = now(), \
+                 status = 'off_market', title_is_manual = false WHERE id = $1";
+            sqlx::query(emptied).bind(id).execute(&pool).await.unwrap();
+        }
+        stored.push(scene.find(id).await.unwrap().property);
     }
 
     let page = PageRequest::default();
@@ -301,7 +315,48 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
             let who = format!("{permissions:?} {in_agency} {level:?}");
             assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
             let places = scene.repository.list_places(scope.seen(level)).await;
-            assert_eq!(places.unwrap().is_empty(), expected.is_empty(), "{who}");
+            let places = places.unwrap().into_iter();
+            let districts: Vec<_> = places.flat_map(|place| place.districts).collect();
+            let shown = stored
+                .iter()
+                .filter(|it| expected.contains(&it.record().id));
+            let shown: Vec<_> = shown.map(|it| it.data().district.clone()).collect();
+            assert_eq!(districts, shown, "{who}");
+
+            let captors = scene.repository.list_captors(scope.seen(level)).await;
+            let mut captors = captors.unwrap();
+            captors.sort_unstable();
+            let captor_of = |it: &Property| {
+                let listing = it.record().listing.as_ref()?;
+                listing.captor_member_id
+            };
+            let seen = || {
+                stored
+                    .iter()
+                    .filter(|it| expected.contains(&it.record().id))
+            };
+            let mut of_them: Vec<_> = seen().filter_map(captor_of).collect();
+            of_them.sort_unstable();
+            of_them.dedup();
+            assert_eq!(captors, of_them, "{who}");
+
+            for side in BelongsTo::ALL {
+                for captor in [vec![], vec![colleague], vec![me, colleague]] {
+                    let filter = PropertyFilter {
+                        belongs_to: Some(*side),
+                        captor_member_ids: captor.clone(),
+                        ..everything()
+                    };
+                    let listed = scene.repository.list(scope.seen(level), &filter, page);
+                    let is_kept = |it: &&Property| {
+                        let listing = it.record().listing.as_ref();
+                        listing.is_some_and(|listing| listing.belongs_to == *side)
+                            && captor.iter().all(|id| captor_of(it) == Some(*id))
+                    };
+                    let kept = seen().filter(is_kept).count() as u64;
+                    assert_eq!(listed.await.unwrap().1, kept, "{who} {side:?} {captor:?}");
+                }
+            }
         }
     }
 
@@ -314,7 +369,8 @@ async fn the_lists_have_exactly_what_the_rule_lets_each_role_see_and_restore(poo
         let (rows, total) = listed.await.unwrap();
         let mut ids: Vec<_> = rows.iter().map(|row| row.id).collect();
         ids.sort_unstable();
-        let expected = allowed(&|it| scope.can_remove(me, it));
+        // An emptied one is not restored by anybody.
+        let expected = allowed(&|it| scope.can_remove(me, it) && it.anonymized_at.is_none());
         let who = format!("{permissions:?} {in_agency}");
         assert_eq!((&ids, total), (&expected, expected.len() as u64), "{who}");
     }
@@ -726,4 +782,87 @@ async fn the_outbox_has_no_address_nor_text_of_the_property(pool: PgPool) {
             "location": changed, "description": changed, "private_notes": changed,
         })
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn another_one_with_the_same_whole_address_or_registry_number_may_be_the_same(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let at = |number: &str, complement: &str, block: &str, unit: &str| PropertyData {
+        zip_code: text("74000000"),
+        number: text(number),
+        complement: text(complement).filter(|value| !value.is_empty()),
+        block: text(block).filter(|value| !value.is_empty()),
+        unit: text(unit).filter(|value| !value.is_empty()),
+        ..flat()
+    };
+    let mut ids = Vec::new();
+    for data in [
+        at("10", "Fundos", "B", "1201"),
+        at("10", " fúndos ", "", "1201"),
+        at("10", "Fundos", "B", "1202"),
+        at("10", "", "B", "1201"),
+        at("11", "Fundos", "B", "1201"),
+        // Without a number no address is whole.
+        PropertyData {
+            number: None,
+            ..at("", "Fundos", "B", "1201")
+        },
+        PropertyData {
+            number: None,
+            ..at("", "Fundos", "B", "1201")
+        },
+        flat(),
+        flat(),
+    ] {
+        ids.push(scene.register(data).await.record().id);
+    }
+    let numbered = "UPDATE properties.properties SET registry_number = '\\x01', \
+                    registry_number_hash = '\\x02' WHERE id = ANY ($1)";
+    let numbered = sqlx::query(numbered).bind(vec![ids[4], ids[7]]);
+    numbered.execute(&pool).await.unwrap();
+    let bia = scene.of_another_account();
+    let theirs = bia.register(at("10", "Fundos", "B", "1201")).await;
+
+    let pairs = async |scene: &Scene, ids: &[Uuid]| {
+        let found = scene.repository.list_repeated(scene.seen(), ids).await;
+        let pairs = found.unwrap().into_iter().map(|(of, other)| (of, other.id));
+        let mut pairs: Vec<_> = pairs.collect();
+        pairs.sort_unstable();
+        pairs
+    };
+    let both = |one: usize, other: usize| [(ids[one], ids[other]), (ids[other], ids[one])];
+    let mut expected = [both(0, 1), both(4, 7)].concat();
+    expected.sort_unstable();
+    assert_eq!(pairs(&scene, &ids).await, expected);
+    assert_eq!(pairs(&scene, &ids[..1]).await, [(ids[0], ids[1])]);
+    assert!(pairs(&bia, &[theirs.record().id]).await.is_empty());
+    assert!(pairs(&bia, &ids).await.is_empty());
+
+    let marked = async || {
+        let only = PropertyFilter {
+            may_be_repeated: true,
+            ..everything()
+        };
+        let page = PageRequest::default();
+        let (rows, total) = scene
+            .repository
+            .list(scene.seen(), &only, page)
+            .await
+            .unwrap();
+        let mut found: Vec<_> = rows.iter().map(|row| row.property.record().id).collect();
+        assert_eq!(found.len() as u64, total);
+        found.sort_unstable();
+        found
+    };
+    let mut every = [0, 1, 4, 7].map(|index: usize| ids[index]);
+    every.sort_unstable();
+    assert_eq!(marked().await, every);
+
+    // A removed one is not another one.
+    let removed = scene.find(ids[1]).await.unwrap().property;
+    scene.touch(HistoryKind::Removed, &removed).await;
+    let mut left = [ids[4], ids[7]];
+    left.sort_unstable();
+    assert_eq!(marked().await, left);
+    assert!(pairs(&scene, &ids[..1]).await.is_empty());
 }

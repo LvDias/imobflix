@@ -63,6 +63,10 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 - **New workspace, no customer at all:** the blocks of this file are not rendered. In their place, "Comece pelo primeiro cliente", "Com nome e WhatsApp ele já entra no quadro.", "Novo negócio" → `/negocios?novo=1`, which opens the form. Below, as lines with a link, only what is still missing:
   - for who can create books and sees none: "Organize as contas da empresa e as pessoais" → "Criar livro" (`/financeiro/ajustes?secao=livros&novo=1`);
   - "Complete seu perfil quando puder" → `/configuracoes/perfil`, while there are items missing.
+  **After the first customer,** in the same place, a card "Próximos passos" † with only what is still missing, and no card when nothing is. The profile is not here: it has its own reminder.
+  - with properties turned on, for who has `property:write`, until the first property or development of the account: "Imóvel para vender, para alugar ou já alugado" † → "Cadastrar imóvel" (`/imoveis?novo=1`) and, with developments turned on, "Lançamento de uma construtora, com plantas e preços" † → "Cadastrar empreendimento" (`/imoveis/empreendimentos?novo=1`);
+  - the line of the book, as above.
+
   The block of charges stays for who has a book. While it is not known whether there are customers, the page shows the skeleton, not the empty blocks.
 - **No block for the role** (Financeiro, until Phase 3): shared empty state, "Disponível em breve", as in the placeholders.
 

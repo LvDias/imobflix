@@ -133,11 +133,11 @@ it("creates a deal of the property, with its price, and opens it", async () => {
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("says that there is no deal of a property only for rent", async () => {
+it("offers no deal in the section of a property only for rent", async () => {
   open({ purpose: "rent" });
-  expect(await screen.findByText("Nenhum negócio com este imóvel.")).toBeInTheDocument();
-  expect(screen.getByText("Negócios de locação ainda não estão disponíveis.")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
+  const region = await screen.findByRole("region", { name: "Negócios" });
+  expect(await within(region).findByText("Nenhum negócio com este imóvel.")).toBeInTheDocument();
+  expect(within(region).queryByRole("button")).not.toBeInTheDocument();
 });
 
 it("keeps the deals of an anonymized property, without the button of the section", async () => {

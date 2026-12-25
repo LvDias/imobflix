@@ -5,6 +5,7 @@ import { formatPercentage, parsePercentage, savedPercentage } from "@/features/c
 import { text } from "@/features/customers/shared/schemas/text";
 import type { Rental, RentalProperty, RentalTerms } from "../api/use-rentals";
 import type { Customer } from "./property";
+import { personId } from "../components/person-name";
 
 type Management = NonNullable<RentalTerms["management"]>;
 
@@ -35,7 +36,8 @@ export type RentalValues = {
   guarantee_ends_on: string;
   adjustment_index: string;
   next_adjustment_on: string;
-  manages: "yes" | "no";
+  // Empty until the person answers: the control of the months depends on it.
+  manages: "yes" | "no" | "";
   rent_receiver: Management["rent_receiver"] | "";
   fee_kind: "not_informed" | "percentage" | "amount";
   fee: string;
@@ -100,6 +102,7 @@ export const rentalSchema = (saved?: Rental) =>
       if (values.next_adjustment_on && !isValidDate(values.next_adjustment_on)) refuse("next_adjustment_on", invalidDate);
     }
 
+    if (!values.manages) refuse("manages", "Escolha se você administra este aluguel.");
     if (values.manages === "yes") {
       if (!values.rent_receiver) refuse("rent_receiver", "Escolha quem recebe o aluguel.");
       if (fee_kind === "amount" && parseMoney(fee) === undefined) refuse("fee", invalidMoney);
@@ -150,7 +153,7 @@ export function newRental(property: RentalProperty, owners: string[]): RentalVal
     guarantee_ends_on: "",
     adjustment_index: "",
     next_adjustment_on: "",
-    manages: "no",
+    manages: "",
     rent_receiver: "",
     fee_kind: "not_informed",
     fee: "",
@@ -163,7 +166,10 @@ export function newRental(property: RentalProperty, owners: string[]): RentalVal
 }
 
 const customers = (people: Rental["tenants"]): Customer[] =>
-  people.map(({ contact_id, is_removed, name }) => ({ id: contact_id, name: is_removed ? `${name} (cliente removido)` : name }));
+  people.map((person) => ({
+    id: personId(person),
+    name: person.is_removed ? `${person.name} (cliente removido)` : person.name,
+  }));
 
 export function savedRental(rental: Rental): RentalValues {
   const { fee_base, fee_cents, fee_percentage, rent_receiver, transfer_day } = rental.management?.terms ?? {};
@@ -173,7 +179,7 @@ export function savedRental(rental: Rental): RentalValues {
     starts_on: rental.starts_on,
     term: rental.ends_on ? "date" : "no_end",
     ends_on: rental.ends_on ?? "",
-    landlord_ids: rental.landlords.map(({ contact_id }) => contact_id),
+    landlord_ids: rental.landlords.map(personId),
     tenant_ids: customers(rental.tenants),
     guarantor_ids: customers(rental.guarantors),
     new_tenant: noDraft,
@@ -202,7 +208,7 @@ const ids = (people: Customer[]) => people.map(({ id }) => id);
 
 function toManagement(values: RentalValues): Management | null {
   const { fee, fee_kind, manages, rent_receiver, transfer_day } = values;
-  if (manages === "no" || !rent_receiver) return null;
+  if (manages !== "yes" || !rent_receiver) return null;
   const share = parsePercentage(fee);
   const hasPercentage = fee_kind === "percentage" && share !== undefined;
   return {

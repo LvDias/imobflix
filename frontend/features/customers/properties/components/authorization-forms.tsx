@@ -21,6 +21,7 @@ import { useAuthorizationWrites, type Authorization, type Purpose } from "../api
 import type { PropertyOwner } from "../api/use-property";
 import { authorizationSchema, toTerms, toValues, type AuthorizationValues } from "../schemas/authorization";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
+import { personId } from "./person-name";
 
 export const purposeTexts: Record<Purpose, string> = { sale: "Venda", rent: "Locação", sale_and_rent: "Venda e locação" };
 const fileHelp = "PDF, JPG, PNG ou WebP, até 20 MB.";
@@ -88,13 +89,13 @@ export function AuthorizationForm({
   // Who already gave it may stay after leaving the property.
   const present = owners.filter(({ is_removed }) => !is_removed);
   const former = (authorization?.signers ?? []).filter((signer) =>
-    present.every(({ contact_id }) => contact_id !== signer.contact_id),
+    present.every((owner) => personId(owner) !== personId(signer)),
   );
   const people = [
-    ...present.map(({ contact_id, name }) => ({ id: contact_id, label: name })),
-    ...former.map(({ contact_id, name }) => ({
-      id: contact_id,
-      label: `${name} (${owners.some((owner) => owner.contact_id === contact_id) ? "cliente removido" : "não é mais proprietário"})`,
+    ...present.map((owner) => ({ id: personId(owner), label: owner.name })),
+    ...former.map((signer) => ({
+      id: personId(signer),
+      label: `${signer.name} (${owners.some((owner) => personId(owner) === personId(signer)) ? "cliente removido" : "não é mais proprietário"})`,
     })),
   ];
   const allowed: Purpose[] = purpose === "sale_and_rent" ? ["sale", "rent", "sale_and_rent"] : [purpose];
@@ -113,7 +114,7 @@ export function AuthorizationForm({
     name: ["is_exclusive", "term", "fee_kind", "signer_ids"],
   });
   const leavesInFile =
-    authorization?.file && authorization.signers.some(({ contact_id }) => !signer_ids.includes(contact_id));
+    authorization?.file && authorization.signers.some((signer) => !signer_ids.includes(personId(signer)));
 
   // The same content sent again, after a lost answer, is the same authorization.
   function actionIdOf(values: AuthorizationValues) {

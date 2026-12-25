@@ -343,7 +343,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 106);
+        assert_eq!(answered, 107);
     }
 }
 
@@ -397,6 +397,7 @@ async fn in_an_agency_only_the_reads_of_the_properties_open_and_only_with_their_
             true => &[
                 "get /api/properties",
                 "get /api/properties/authorization-notices",
+                "get /api/properties/captors",
                 "get /api/properties/places",
                 "get /api/properties/removed",
                 "get /api/properties/rental-notices",
@@ -406,8 +407,134 @@ async fn in_an_agency_only_the_reads_of_the_properties_open_and_only_with_their_
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 106);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 107);
     }
+}
+
+/// Rui is the customer of Bia. Caio captures two properties of his, where he also is the tenant and signed.
+#[sqlx::test(migrations = false)]
+async fn who_captures_reads_the_customer_of_a_colleague_by_a_reference_of_that_property(
+    pool: PgPool,
+) {
+    use customer_ownership::erasure_requests::property_of;
+    let app = app_role_pool(&pool).await;
+    let config = AuthConfig {
+        agency_properties_enabled: true,
+        ..auth_config()
+    };
+    let router = configured(&app, config);
+    let (agency, [owner, bia, caio]) = customer_ownership::agency(&pool).await;
+    let of_bia = bia.sign_in(&router).await;
+    let of_caio = caio.sign_in(&router).await;
+    let of_the_owner = owner.sign_in(&router).await;
+    let rui = customer_ownership::register(&router, &of_bia, "Rui da Bia", Some("me")).await;
+    let captor = customer_ownership::member_of(&pool, &caio).await;
+    let [first, second] = [
+        property_of(&pool, agency, &[rui]).await,
+        property_of(&pool, agency, &[rui]).await,
+    ];
+    for change in [
+        "UPDATE properties.properties SET belongs_to = 'agency', captor_member_id = $1 WHERE $2 <> $1",
+        "INSERT INTO properties.rentals (id, workspace_id, property_id, action_id, kind, starts_on, \
+         term_started_on, rent_cents, due_day, registered_by_member_id, created_at) \
+         SELECT id, workspace_id, id, id, 'residential', '2026-01-01', '2026-01-01', 100, 5, $1, now() \
+         FROM properties.properties WHERE $2 <> $1",
+        "INSERT INTO properties.rental_parties SELECT workspace_id, id, $2, role \
+         FROM properties.rentals, unnest(ARRAY['landlord', 'tenant']) AS role WHERE $1 <> $2",
+        "INSERT INTO properties.authorizations (id, workspace_id, property_id, action_id, purpose, \
+         given_to, is_exclusive, starts_on, registered_by_member_id, created_at) \
+         SELECT id, workspace_id, id, id, 'sale', 'Corretor Inventado', false, '2026-01-01', $1, now() \
+         FROM properties.properties WHERE $2 <> $1",
+        "INSERT INTO properties.authorization_signers SELECT workspace_id, id, $2 \
+         FROM properties.authorizations WHERE $1 <> $2",
+    ] {
+        let changed = sqlx::query(change).bind(captor).bind(rui);
+        changed.execute(&pool).await.unwrap();
+    }
+    let read = async |session: &str, path: String| {
+        let (status, body) = get_as(&router, session, &format!("/api/properties/{path}")).await;
+        assert_eq!(status, 200, "{path} {body}");
+        body["data"].clone()
+    };
+    let people = async |session: &str, property: Uuid| {
+        let owners = read(session, format!("{property}/owners")).await;
+        let signed = read(session, format!("{property}/authorizations")).await;
+        let rentals = read(session, format!("{property}/rentals")).await;
+        let lists = [
+            &owners["owners"],
+            &signed[0]["signers"],
+            &rentals[0]["landlords"],
+            &rentals[0]["tenants"],
+        ];
+        lists.map(|list| {
+            let [person] = &list.as_array().unwrap()[..] else {
+                panic!("{list}");
+            };
+            assert_eq!(person["name"], "Rui da Bia");
+            person.clone()
+        })
+    };
+    let mut references = Vec::new();
+    for property in [first, second] {
+        let seen = people(&of_caio, property).await;
+        for person in &seen {
+            assert_eq!(person["contact_id"], Value::Null);
+            assert_eq!(person["whatsapp"], "+5562987654321");
+            assert_eq!(person["reference"], seen[0]["reference"]);
+            assert!(!person.to_string().contains(&rui.to_string()));
+        }
+        // The same one each time, or what the person sends back would find nobody.
+        assert_eq!(people(&of_caio, property).await, seen);
+        references.push(seen[0]["reference"].as_str().unwrap().to_owned());
+        for person in people(&of_the_owner, property).await {
+            assert_eq!(person["contact_id"], json!(rui));
+            assert_eq!(person.get("reference"), None);
+        }
+    }
+    assert_ne!(references[0], references[1]);
+
+    let elsewhere = [
+        "/api/contacts/{}",
+        "/api/properties/of-owner/{}",
+        "/api/properties/rentals-of/{}",
+        "/api/properties/{}/overview",
+    ];
+    for uri in elsewhere {
+        let of = async |id: &str| get_as(&router, &of_caio, &uri.replace("{}", id)).await;
+        let unknown = of(&Uuid::now_v7().to_string()).await;
+        assert_eq!(unknown.0, 404, "{uri}");
+        for id in [&references[0], &rui.to_string()] {
+            assert_eq!(of(id).await, unknown, "{uri}");
+        }
+    }
+
+    // Another reader, who does not see Rui either, has another one of the same property.
+    let ana = customer_ownership::member_of(&pool, &owner).await;
+    for change in [
+        "UPDATE auth.members SET role = 'broker' WHERE id = $1 AND $2 <> $1",
+        "INSERT INTO auth.rule_acceptances (id, workspace_id, member_id, workspace_name, text_version, \
+         hold_days, accepted_at) SELECT $1, workspace_id, id, 'Imobiliária Inventada', 1, 90, \
+         '2026-01-01' FROM auth.members WHERE id = $1 AND $2 <> $1",
+        "UPDATE properties.properties SET captor_member_id = $1 WHERE id = $2",
+    ] {
+        let changed = sqlx::query(change)
+            .bind(ana)
+            .bind(first)
+            .execute(&pool)
+            .await;
+        assert_eq!(changed.unwrap().rows_affected(), 1, "{change}");
+    }
+    let [owner, ..] = people(&of_the_owner, first).await;
+    assert_eq!(owner["contact_id"], Value::Null);
+    assert!(owner["reference"].is_string());
+    assert_ne!(owner["reference"], json!(references[0]));
+
+    // Who left with their broker is no customer of the agency.
+    let left = "UPDATE customers.contacts SET transferred_at = now() WHERE id = $1";
+    sqlx::query(left).bind(rui).execute(&pool).await.unwrap();
+    let owners = read(&of_caio, format!("{second}/owners")).await;
+    assert_eq!(owners["owners"], json!([]));
+    app.close().await;
 }
 
 #[sqlx::test(migrations = false)]

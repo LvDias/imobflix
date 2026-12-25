@@ -124,6 +124,46 @@ beforeEach(() => {
   );
 });
 
+it("shows who the reader does not see without a link, and without a way to take them out", async () => {
+  const unseen = { ...owner("", "Rui Inventado"), contact_id: null, reference: "linha" };
+  owners = [bia, unseen];
+  open();
+  const people = within(await section("Proprietários"));
+  expect(await people.findByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
+  expect(people.getByText("Rui Inventado")).toBeInTheDocument();
+  expect(people.queryByRole("link", { name: /Rui/ })).not.toBeInTheDocument();
+  expect(people.getAllByRole("button", { name: /Tirar/ })).toHaveLength(1);
+  expect(people.getByText("Só o titular ou um administrador pode tirar quem não é seu cliente.")).toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain("/clientes/linha");
+});
+
+it("changes nothing when the API says so of this property", async () => {
+  const listing = { belongs_to: "agency" as const, is_captor: true, sees_everything: true, can_edit: false, can_change_captor: false };
+  const property = { id: "imovel", version: 3, listing };
+  renderSignedIn(
+    <>
+      <OwnersSection id="proprietarios" title="Proprietários" property={property} />
+      <RegistryNumberSection id="matricula" title="Matrícula" property={property} />
+    </>,
+    broker,
+    "agency",
+    true,
+  );
+  expect(await screen.findByRole("link", { name: "Bia Inventada" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /Mostrar/ })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Tirar|Adicionar|Editar|Alterar/ })).not.toBeInTheDocument();
+});
+
+it("reads the overview again when a change of the owners is refused", async () => {
+  const { client } = open();
+  const overview = ["properties", "record", "imovel", "overview"];
+  client.setQueryData(overview, "read before");
+  server.use(http.put("*/api/properties/imovel/owners", () => refuse(403, "Sem permissão", null, "forbidden")));
+  await press(/Tirar deste imóvel/);
+  await press("Tirar");
+  await waitFor(() => expect(client.getQueryState(overview)?.isInvalidated).toBe(true));
+});
+
 describe("owners", () => {
   const sheet = () => screen.findByRole("dialog", { name: "Adicionar proprietário" });
   const search = async (text: string) => userEvent.type(await screen.findByLabelText("Buscar cliente"), text);
