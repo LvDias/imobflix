@@ -80,9 +80,9 @@ function ManageForm({
   const reload = useReloadPeople();
   const update = useUpdateMember(member.id);
   const remove = useRemoveMember(member.id);
-  const { control, formState, handleSubmit, reset } = useForm({
-    defaultValues: { role: member.role, finance_granted: member.finance_granted },
-  });
+  // The list may be read again behind the sheet, which keeps what it opened with.
+  const [shown] = useState({ role: member.role, finance_granted: member.finance_granted });
+  const { control, formState, handleSubmit, reset } = useForm({ defaultValues: shown });
   const role = useWatch({ control, name: "role" });
   const canGrantFinance = isOwner && acceptsFinanceGrant(role);
   const busy = update.isPending || update.isSuccess || remove.isPending || remove.isSuccess;
@@ -117,6 +117,7 @@ function ManageForm({
       await update.mutateAsync({
         role: values.role,
         finance_granted: canGrantFinance ? values.finance_granted : undefined,
+        shown,
       });
     } catch (failure) {
       return fail(failure, saidLate);

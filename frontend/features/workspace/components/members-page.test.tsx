@@ -581,7 +581,7 @@ describe("manage", () => {
     await userEvent.click(within(sheet).getByRole("checkbox", { name: "Pode ver o financeiro" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Papel alterado.")).toBeInTheDocument();
-    expect(sent).toEqual({ role: "admin", finance_granted: true });
+    expect(sent).toEqual({ role: "admin", finance_granted: true, shown: { role: "broker", finance_granted: false } });
     await waitFor(() =>
       expect(within(screen.getByRole("table")).getByRole("button", { name: "Gerenciar Bia Exemplo" })).toHaveFocus(),
     );
@@ -599,7 +599,7 @@ describe("manage", () => {
     expect(within(sheet).queryByRole("checkbox")).not.toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole("radio", { name: /^Administrador/ }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
-    await waitFor(() => expect(sent).toEqual({ role: "admin" }));
+    await waitFor(() => expect(sent).toEqual({ role: "admin", shown: { role: "broker", finance_granted: false } }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(within(await manage("Caio Exemplo")).getByRole("radio", { name: /^Financeiro/ })).toBeChecked();
   });
@@ -648,6 +648,43 @@ describe("manage", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
     expect(await within(sheet).findByRole("alert")).toHaveTextContent(reason);
     await waitFor(() => expect(saved).toBeChecked());
+  });
+
+  it.each<[string, Partial<Member>, Partial<Member>, RegExp]>([
+    ["the role", {}, { role: "assistant" }, /^Pode ver o financeiro/],
+    ["the finance access", { finance_granted: true }, { finance_granted: false }, /^Administrador/],
+  ])("does not undo %s changed on another device while the sheet was open", async (_, before, after, chosen) => {
+    members = [ana, { ...bia, ...before }, caio];
+    server.use(
+      http.patch("*/api/members/m-bia", async ({ request }) => {
+        const { shown, ...change } = (await request.json()) as Partial<Member> & { shown?: Partial<Member> };
+        const saved = members[1];
+        const isStale = shown && (shown.role !== saved.role || shown.finance_granted !== saved.finance_granted);
+        if (isStale) return fail(409);
+        members = [ana, { ...saved, ...change }, caio];
+        return HttpResponse.json({ data: members[1] });
+      }),
+    );
+    renderPage(<MembersPage />);
+    const sheet = await manage("Bia Exemplo");
+    const elsewhere = { ...bia, ...before, ...after };
+    members = [ana, elsewhere, caio];
+    await userEvent.click(within(sheet).getByLabelText(chosen));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("Estes dados foram alterados em outro lugar.");
+    expect(members[1]).toEqual(elsewhere);
+    expect(screen.queryByText("Papel alterado.")).not.toBeInTheDocument();
+
+    await userEvent.click(within(sheet).getByRole("button", { name: "Recarregar" }));
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    await waitFor(async () => expect(within(await people()).getByText("Bia Exemplo").closest("tr")).toHaveTextContent(after.role ? "Assistente" : "Corretor"));
+    const again = await manage("Bia Exemplo");
+    expect(within(again).getByRole("radio", { checked: true })).toHaveAttribute("value", elsewhere.role);
+    await userEvent.click(within(again).getByRole("radio", { name: /^Administrador/ }));
+    expect(within(again).getByRole("checkbox")).not.toBeChecked();
+    await userEvent.click(within(again).getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText("Papel alterado.")).toBeInTheDocument();
+    expect(members[1]).toMatchObject({ role: "admin", finance_granted: false });
   });
 
   it("offers to reload on a 409", async () => {

@@ -21083,7 +21083,7 @@
             }
           },
           "409": {
-            "description": "Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes",
+            "description": "The member is no longer as shown, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes",
             "content": {
               "application/json": {
                 "schema": {
@@ -21093,7 +21093,7 @@
             }
           },
           "422": {
-            "description": "Invalid role or finance_granted",
+            "description": "Invalid role or finance_granted, or page_outdated: without shown",
             "content": {
               "application/json": {
                 "schema": {
@@ -55092,6 +55092,22 @@
           }
         }
       },
+      "ShownMemberBody": {
+        "type": "object",
+        "description": "The role and the finance access that the person had on the screen",
+        "required": [
+          "role",
+          "finance_granted"
+        ],
+        "properties": {
+          "finance_granted": {
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
+          }
+        }
+      },
       "SideRequestPropertyDto": {
         "type": "object",
         "required": [
@@ -57910,6 +57926,9 @@
       },
       "UpdateMemberBody": {
         "type": "object",
+        "required": [
+          "shown"
+        ],
         "properties": {
           "finance_granted": {
             "type": [
@@ -57919,6 +57938,9 @@
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
+          },
+          "shown": {
+            "$ref": "#/components/schemas/ShownMemberBody"
           }
         }
       },

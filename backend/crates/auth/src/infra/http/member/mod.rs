@@ -12,7 +12,9 @@ use uuid::Uuid;
 use crate::application::repositories::traits::MemberProfile;
 use crate::application::usecases::member::list::{ListMembersRequest, ListMembersUseCase};
 use crate::application::usecases::member::remove::{RemoveMemberRequest, RemoveMemberUseCase};
-use crate::application::usecases::member::update::{UpdateMemberRequest, UpdateMemberUseCase};
+use crate::application::usecases::member::update::{
+    ShownMember, UpdateMemberRequest, UpdateMemberUseCase,
+};
 use crate::context::AuthContext;
 use crate::enterprise::value_objects::Role;
 use crate::infra::database::{PostgresMemberRepository, PostgresMembershipRepository};
@@ -112,11 +114,21 @@ struct ListMembersQuery {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[schema(description = "The role and the finance access that the person had on the screen")]
+struct ShownMemberBody {
+    #[schema(value_type = RoleDto)]
+    role: String,
+    finance_granted: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
 struct UpdateMemberBody {
     #[serde(default)]
     #[schema(value_type = RoleDto)]
     role: String,
     finance_granted: Option<bool>,
+    #[schema(value_type = ShownMemberBody)]
+    shown: Option<ShownMemberBody>,
 }
 
 #[utoipa::path(
@@ -165,8 +177,8 @@ async fn list_members(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, the owner's or the caller's own membership, or finance access changed by someone other than the owner", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes", body = ErrorBody),
-        (status = 422, description = "Invalid role or finance_granted", body = ErrorBody),
+        (status = 409, description = "The member is no longer as shown, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes", body = ErrorBody),
+        (status = 422, description = "Invalid role or finance_granted, or page_outdated: without shown", body = ErrorBody),
     )
 )]
 async fn update_member(
@@ -185,6 +197,10 @@ async fn update_member(
                 id,
                 role: body.role,
                 finance_granted: body.finance_granted,
+                shown: body.shown.map(|shown| ShownMember {
+                    role: shown.role,
+                    finance_granted: shown.finance_granted,
+                }),
             },
         )
         .await?;

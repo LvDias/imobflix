@@ -9,10 +9,17 @@ use crate::application::repositories::traits::{
 use crate::application::usecases::require_manager;
 use crate::enterprise::value_objects::Role;
 
+/// What the person had on the screen when they chose the change.
+pub struct ShownMember {
+    pub role: String,
+    pub finance_granted: bool,
+}
+
 pub struct UpdateMemberRequest {
     pub id: Uuid,
     pub role: String,
     pub finance_granted: Option<bool>,
+    pub shown: Option<ShownMember>,
 }
 
 #[derive(Debug)]
@@ -49,10 +56,22 @@ impl UpdateMemberUseCase {
             .ok_or(UseCaseError::NotFound("member"))?;
         let before = &profile.member;
         let role = Role::parse(&request.role)?;
-        let after = before.reassigned(&manager.member, role, request.finance_granted)?;
-        manager.workspace_kind.ensure_accepts_role(role)?;
-        if after == *before {
+        let after = before.reassigned(&manager.member, role, request.finance_granted);
+        // Repeating what is already saved undoes nothing, whatever the screen shows.
+        if after.as_ref().is_ok_and(|after| after == before) {
             return Ok(UpdateMemberResponse { data: profile });
+        }
+        let is_current = request.shown.map(|shown| {
+            shown.role == before.role().as_str()
+                && shown.finance_granted == before.finance_granted()
+        });
+        if is_current == Some(false) {
+            return Err(changed_meanwhile());
+        }
+        let after = after?;
+        manager.workspace_kind.ensure_accepts_role(role)?;
+        if is_current.is_none() {
+            return Err(UseCaseError::PageOutdated);
         }
 
         let mut changes = AuditChanges::new();
@@ -72,7 +91,7 @@ impl UpdateMemberUseCase {
             .update(before, &after, actor, &event)
             .await?
         {
-            return Err(UseCaseError::Conflict("member changed meanwhile".into()));
+            return Err(changed_meanwhile());
         }
 
         Ok(UpdateMemberResponse {
@@ -84,6 +103,10 @@ impl UpdateMemberUseCase {
     }
 }
 
+fn changed_meanwhile() -> UseCaseError {
+    UseCaseError::Conflict("member changed meanwhile".into())
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -93,11 +116,26 @@ mod tests {
     use crate::application::usecases::invitation::register::RegisterInvitationRequest;
     use crate::test_support::{InvitationFixture, account_store, agency_store};
 
+    /// From a screen that shows a broker without the finance access.
     fn request(id: Uuid, role: &str, finance_granted: Option<bool>) -> UpdateMemberRequest {
+        over("broker", false, id, role, finance_granted)
+    }
+
+    fn over(
+        shown_role: &str,
+        shown_grant: bool,
+        id: Uuid,
+        role: &str,
+        finance_granted: Option<bool>,
+    ) -> UpdateMemberRequest {
         UpdateMemberRequest {
             id,
             role: role.into(),
             finance_granted,
+            shown: Some(ShownMember {
+                role: shown_role.into(),
+                finance_granted: shown_grant,
+            }),
         }
     }
 
@@ -144,11 +182,11 @@ mod tests {
         let use_case = UpdateMemberUseCase::new(fixture.store.clone(), fixture.store.clone());
         let actor = owner.actor(Channel::Web);
 
-        for (role, granted, pending) in [("admin", Some(true), 2), ("broker", None, 1)] {
-            use_case
-                .handle(&actor, request(admin.id(), role, granted))
-                .await
-                .unwrap();
+        for (shown_grant, role, granted, pending) in
+            [(false, "admin", Some(true), 2), (true, "broker", None, 1)]
+        {
+            let request = over("admin", shown_grant, admin.id(), role, granted);
+            use_case.handle(&actor, request).await.unwrap();
             assert_eq!(fixture.store.state().invitations.len(), pending, "{role}");
         }
 
@@ -161,25 +199,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_screen_left_open_undoes_nothing_changed_elsewhere() {
+        let (store, [owner, admin, broker, ..]) = account_store();
+        let use_case = UpdateMemberUseCase::new(store.clone(), store.clone());
+        let id = broker.id();
+        let elsewhere = request(id, "assistant", None);
+        let of_owner = owner.actor(Channel::Web);
+        use_case.handle(&of_owner, elsewhere).await.unwrap();
+
+        for (manager, stale) in [
+            (&owner, request(id, "broker", Some(true))),
+            (&owner, request(id, "broker", None)),
+            (&admin, request(id, "admin", None)),
+            (&admin, over("finance", false, id, "finance", None)),
+            (&owner, over("assistant", true, id, "admin", None)),
+        ] {
+            let refused = use_case.handle(&manager.actor(Channel::Web), stale).await;
+            assert_eq!(refused.unwrap_err().status().as_u16(), 409);
+        }
+        let without_shown = UpdateMemberRequest {
+            shown: None,
+            ..request(id, "broker", None)
+        };
+        let old_page = use_case.handle(&of_owner, without_shown).await;
+        assert_eq!(old_page.unwrap_err().body().error.code, "page_outdated");
+
+        let repeated = use_case.handle(&of_owner, request(id, "assistant", None));
+        assert_eq!(repeated.await.unwrap().data.member.role(), Role::Assistant);
+        assert_eq!(store.state().events.len(), 1);
+    }
+
+    #[tokio::test]
     async fn refusals_change_nothing() {
-        let (store, [owner, admin, broker, finance, assistant]) = account_store();
+        let (store, members) = account_store();
+        let [owner, admin, broker, finance, assistant] = &members;
         let use_case = UpdateMemberUseCase::new(store.clone(), store.clone());
         for (manager, id, role, granted, status) in [
-            (&admin, owner.id(), "broker", None, 403),
-            (&owner, owner.id(), "admin", None, 403),
-            (&admin, admin.id(), "broker", None, 403),
-            (&admin, broker.id(), "finance", None, 403),
-            (&admin, broker.id(), "broker", Some(true), 403),
-            (&owner, broker.id(), "owner", None, 422),
-            (&owner, broker.id(), "root", None, 422),
-            (&owner, assistant.id(), "assistant", Some(true), 422),
-            (&owner, Uuid::now_v7(), "broker", None, 404),
-            (&broker, assistant.id(), "broker", None, 403),
-            (&finance, assistant.id(), "broker", None, 403),
-            (&assistant, broker.id(), "assistant", None, 403),
+            (admin, owner.id(), "broker", None, 403),
+            (owner, owner.id(), "admin", None, 403),
+            (admin, admin.id(), "broker", None, 403),
+            (admin, broker.id(), "finance", None, 403),
+            (admin, broker.id(), "broker", Some(true), 403),
+            (owner, broker.id(), "owner", None, 422),
+            (owner, broker.id(), "root", None, 422),
+            (owner, assistant.id(), "assistant", Some(true), 422),
+            (owner, Uuid::now_v7(), "broker", None, 404),
+            (broker, assistant.id(), "broker", None, 403),
+            (finance, assistant.id(), "broker", None, 403),
+            (assistant, broker.id(), "assistant", None, 403),
         ] {
+            let shown = members.iter().find(|member| member.id() == id);
+            let shown = shown.map_or("broker", |member| member.role().as_str());
+            let request = over(shown, false, id, role, granted);
             let error = use_case
-                .handle(&manager.actor(Channel::Web), request(id, role, granted))
+                .handle(&manager.actor(Channel::Web), request)
                 .await
                 .unwrap_err();
             assert_eq!(error.status().as_u16(), status, "{role} {granted:?}");

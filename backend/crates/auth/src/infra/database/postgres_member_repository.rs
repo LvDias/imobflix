@@ -81,6 +81,35 @@ impl PostgresMemberRepository {
         Self { pool, guard }
     }
 
+    /// Another manager may have changed who asks, since their request came or while this one waited. Holds, before
+    /// any other row, whoever a change of `member` depends on.
+    async fn still_manages(
+        &self,
+        conn: &mut PgConnection,
+        member: &Member,
+        actor: &Actor,
+    ) -> Result<bool, UseCaseError> {
+        let workspace_id = member.workspace_id();
+        let author = match (actor.agency_member_id(), &self.guard) {
+            (None, _) => hold_managers(conn, member, actor.user_id()).await?,
+            (Some(author), Some(guard)) => {
+                sqlx::query("SET LOCAL lock_timeout = '5s'")
+                    .execute(&mut *conn)
+                    .await?;
+                guard
+                    .hold_member(conn, workspace_id, member.id(), author)
+                    .await?;
+                Some(author)
+            }
+            (Some(_), None) => return Ok(true),
+        };
+        let Some(author) = author else {
+            return Ok(false);
+        };
+        let now = current_actor(conn, workspace_id, author).await?;
+        Ok(now.is_some_and(|now| actor.still_holds(&now)))
+    }
+
     async fn check_leaving(
         &self,
         conn: &mut PgConnection,
@@ -104,6 +133,26 @@ impl PostgresMemberRepository {
             .check(conn, member.workspace_id(), member.id(), &others)
             .await
     }
+}
+
+/// `member` and every manager of an individual account, always in the same order: two managers may be changing each
+/// other. Gives the membership of `user_id`, when it is still one of them.
+async fn hold_managers(
+    conn: &mut PgConnection,
+    member: &Member,
+    user_id: Uuid,
+) -> Result<Option<Uuid>, UseCaseError> {
+    let held: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, user_id FROM auth.members \
+         WHERE workspace_id = $1 AND (id = $2 OR role IN ('owner', 'admin')) AND deleted_at IS NULL \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(member.workspace_id())
+    .bind(member.id())
+    .fetch_all(conn)
+    .await?;
+    let author = held.into_iter().find(|(_, held)| *held == user_id);
+    Ok(author.map(|(id, _)| id))
 }
 
 pub(super) fn is_manager(member: &Member) -> bool {
@@ -215,17 +264,10 @@ impl MemberRepository for PostgresMemberRepository {
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        if let (Some(guard), Some(author)) = (&self.guard, actor.agency_member_id()) {
-            sqlx::query("SET LOCAL lock_timeout = '5s'")
-                .execute(&mut *tx)
-                .await?;
-            let held = guard.hold_member(&mut tx, before.workspace_id(), before.id(), author);
-            held.await?;
-            // Another manager may have changed who asks, while this one waited.
-            let now = current_actor(&mut tx, before.workspace_id(), author).await?;
-            if !now.is_some_and(|now| actor.still_holds(&now)) {
-                return Ok(false);
-            }
+        if !self.still_manages(&mut tx, before, actor).await? {
+            return Ok(false);
+        }
+        if let (Some(guard), Some(_)) = (&self.guard, actor.agency_member_id()) {
             let next = after.actor(Channel::Web);
             guard.check_role(&mut tx, &next).await?;
         }
@@ -262,6 +304,9 @@ impl MemberRepository for PostgresMemberRepository {
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        if !self.still_manages(&mut tx, member, actor).await? {
+            return Ok(false);
+        }
         self.check_leaving(&mut tx, member).await?;
         let removed = sqlx::query(
             "UPDATE auth.members SET deleted_at = now(), updated_at = now() \
@@ -300,6 +345,10 @@ mod tests {
         let workspace = insert_workspace(&pool, "52998224725").await;
         let other = insert_workspace(&pool, "11144477735").await;
         let id = insert_member(&pool, workspace, ana, Role::Broker).await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        for account in [workspace, other] {
+            insert_member(&pool, account, bia, Role::Admin).await;
+        }
         let member = |workspace_id, role, finance_granted| {
             let data = MemberData {
                 workspace_id,
@@ -314,7 +363,7 @@ mod tests {
         let email = Email::parse("anasilva+x@gmail.com").unwrap();
         let stored = member(workspace, Role::Broker, false);
         let after = member(workspace, Role::Admin, true);
-        let actor = after.actor(Channel::Web);
+        let actor = Actor::new(bia, workspace, Vec::new(), Channel::Web);
 
         assert!(repository.find_by_id(other, id).await.unwrap().is_none());
         assert!(!repository.has_email(other, &email).await.unwrap());

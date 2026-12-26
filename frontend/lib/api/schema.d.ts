@@ -11270,6 +11270,11 @@ export interface components {
             is_removed: boolean;
             property_title?: string | null;
         };
+        /** @description The role and the finance access that the person had on the screen */
+        ShownMemberBody: {
+            finance_granted: boolean;
+            role: components["schemas"]["RoleDto"];
+        };
         SideRequestPropertyDto: {
             /** @example IM-0017 */
             code: string;
@@ -11968,6 +11973,7 @@ export interface components {
         UpdateMemberBody: {
             finance_granted?: boolean | null;
             role?: components["schemas"]["RoleDto"];
+            shown: components["schemas"]["ShownMemberBody"];
         };
         /** @description Omit a field to keep the saved value, send null to clear it. accepts_loss confirms that a change of category or purpose drops what no longer fits; without it the answer is 422 on accepts_loss, with the list in the message */
         UpdatePropertyBody: {
@@ -27958,7 +27964,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes */
+            /** @description The member is no longer as shown, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27967,7 +27973,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid role or finance_granted */
+            /** @description Invalid role or finance_granted, or page_outdated: without shown */
             422: {
                 headers: {
                     [name: string]: unknown;

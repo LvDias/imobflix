@@ -126,6 +126,12 @@ export const get = async <Data>(context: BrowserContext, path: string) =>
   (await ok<{ data: Data }>(context, "GET", path)).data;
 export const send = async <Data>(...request: Parameters<typeof call>) => (await ok<{ data: Data } | undefined>(...request))?.data as Data;
 
+export async function changeMember(context: BrowserContext, id: string, change: Omit<Schemas["UpdateMemberBody"], "shown">) {
+  const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
+  const { role, finance_granted } = members.find((member) => member.id === id)!;
+  await send(context, "PATCH", `/members/${id}`, { ...change, shown: { role, finance_granted } });
+}
+
 export const auditRecords = (context: BrowserContext) =>
   get<Schemas["AuditRecordDto"][]>(context, "/audit-records?per_page=100");
 

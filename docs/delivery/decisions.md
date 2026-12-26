@@ -1248,3 +1248,9 @@ Decided by the Maestro; the product owner may review it:
 - **The same two rules follow the customer who left with their broker.** In the individual account, the record is not restored while a request that the agency passed on has no answer, nor when a request about the whole customer ended there without the document. After the broker contests it, or the agency cancels it, it can be restored. The sentence says that there was a request, and not how it ended, because the page of the departure does not say it either. It has to be in place before `DEPARTURES_ENABLED` is turned on. Decided by the Maestro. [to confirm with the lawyer]
 - **What a request for one item already erased stays erased.** Restoring brings back only what is still stored, and such a request does not refuse it after it ends.
 - **In an agency it goes back to the same broker,** who is told with the notice "Cadastro alterado". A notice of its own takes a migration, and was left for later. When that broker left the agency, it is not restored.
+
+## 2026-12-26 — A member changed in two places
+
+- **"Gerenciar" sends the role and the finance access it showed,** and the API refuses with 409 when they are no longer the saved ones, as the forms with a version do. The two values are enough: a member has nothing else to edit, so no version was added.
+- **Repeating a change already saved is still a success,** so who lost the answer and taps again sees no error.
+- **A page loaded before this change** gets "Atualize a página para continuar." when it saves a new role, and saves after a reload.

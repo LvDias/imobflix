@@ -40,16 +40,19 @@ pub trait InvitationRepository: Send + Sync {
         page: PageRequest,
     ) -> Result<(Vec<Invitation>, u64), UseCaseError>;
 
+    /// Refused when `author` can no longer invite, and so is `remove`.
     async fn renew(
         &self,
         before: &Invitation,
         after: &Invitation,
+        author: Uuid,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError>;
 
     async fn remove(
         &self,
         invitation: &Invitation,
+        author: Uuid,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError>;
 

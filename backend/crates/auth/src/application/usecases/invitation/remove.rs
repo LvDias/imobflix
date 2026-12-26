@@ -42,7 +42,7 @@ impl RemoveInvitationUseCase {
         let event = cancellation(actor, &invitation)?;
         if !self
             .invitation_repository
-            .remove(&invitation, &event)
+            .remove(&invitation, actor.user_id(), &event)
             .await?
         {
             return Err(UseCaseError::Conflict(

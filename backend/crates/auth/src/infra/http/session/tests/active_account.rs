@@ -191,7 +191,11 @@ async fn a_member_of_both_accounts_reaches_only_the_active_one(pool: PgPool) {
     let member = insert_member(&pool, accounts.admin, bia, Role::Broker).await;
     let mut browser = signed_in(&pool, "ana@example.com").await;
     let path = format!("/members/{member}");
-    let change = || Some(json!({ "role": "assistant" }));
+    let change = || {
+        Some(
+            json!({ "role": "assistant", "shown": { "role": "broker", "finance_granted": false } }),
+        )
+    };
 
     assert_eq!(browser.switch(accounts.own).await.status, 200);
     let refused = browser.write("PATCH", &path, change()).await;

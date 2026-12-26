@@ -4,6 +4,7 @@ import {
   auditRecords,
   button,
   call,
+  changeMember,
   expect,
   get,
   heading,
@@ -47,13 +48,13 @@ for (const { how, isAgency, act } of [
   {
     how: "made a broker",
     isAgency: false,
-    act: (owner: BrowserContext, id: string) => send(owner, "PATCH", `/members/${id}`, { role: "broker" }),
+    act: (owner: BrowserContext, id: string) => changeMember(owner, id, { role: "broker" }),
   },
   // Nobody is removed from an agency yet, so only this one is possible there.
   {
     how: "made a broker in an agency",
     isAgency: true,
-    act: (owner: BrowserContext, id: string) => send(owner, "PATCH", `/members/${id}`, { role: "broker" }),
+    act: (owner: BrowserContext, id: string) => changeMember(owner, id, { role: "broker" }),
   },
 ]) {
   test(`the invitations of an admin who is ${how} are worth nothing`, async ({ page, context, newContext }) => {
@@ -75,7 +76,7 @@ for (const { how, isAgency, act } of [
     expect(await pending(context)).toEqual(all);
 
     await test.step("a change that keeps the role cancels nothing", async () => {
-      await send(context, "PATCH", `/members/${daviId}`, { role: "admin", finance_granted: true });
+      await changeMember(context, daviId, { role: "admin", finance_granted: true });
       expect(await pending(context)).toEqual(all);
     });
 
@@ -116,7 +117,7 @@ for (const { how, isAgency, act } of [
 
     await test.step("being an admin again brings no invitation back", async () => {
       if (how === "removed") return;
-      await send(context, "PATCH", `/members/${daviId}`, { role: "admin" });
+      await changeMember(context, daviId, { role: "admin" });
       expect(await pending(context)).toEqual([ofOwner.person.email]);
     });
 

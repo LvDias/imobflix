@@ -565,7 +565,7 @@ async fn a_change_of_role_waits_for_what_the_person_is_saving(pool: PgPool) {
     let one = format!("/api/properties/{property}");
     let saving = deal_properties::spawn(&router, &of_bia, "PATCH", one, notes);
     deal_properties::wait_for(&pool, "%INSERT INTO kernel.outbox%", 1).await;
-    let role = json!({ "role": "admin" });
+    let role = new_role("admin");
     let member = format!("/api/members/{bia_id}");
     let changing = deal_properties::spawn(&router, &of_owner, "PATCH", member, role);
     deal_properties::wait_for(&pool, "%pg_advisory_xact_lock(%", 1).await;
@@ -814,7 +814,7 @@ impl Agency {
 
     async fn role(&self, member: Uuid, role: &str) -> (u16, Value) {
         let uri = format!("/api/members/{member}");
-        let body = json!({ "role": role });
+        let body = new_role(role);
         call(&self.router, &self.of_ana, "PATCH", &uri, body).await
     }
 
@@ -1197,7 +1197,7 @@ async fn of_two_admins_who_change_each_other_only_the_first_does(pool: PgPool) {
     }
     let demote = |session: &str, member: Uuid| {
         let uri = format!("/api/members/{member}");
-        let body = json!({ "role": "broker" });
+        let body = new_role("broker");
         deal_properties::spawn(&agency.router, session, "PATCH", uri, body)
     };
     let first = demote(&agency.of_bia, agency.caio_id);

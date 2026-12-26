@@ -337,7 +337,7 @@ async fn comes_back(pool: &PgPool, workspace_id: Uuid, person: &Person) -> Uuid 
 
 async fn promote(router: &Router, session: &str, member_id: Uuid) {
     let uri = format!("/api/members/{member_id}");
-    let (status, answer) = call(router, session, "PATCH", &uri, json!({ "role": "admin" })).await;
+    let (status, answer) = call(router, session, "PATCH", &uri, new_role("admin")).await;
     assert_eq!(status, 200, "{answer}");
 }
 
@@ -464,7 +464,7 @@ async fn a_change_of_role_and_a_departure_at_the_same_instant_never_half_happen(
     let leaves = body(None, version(&mine), PASSWORD, None);
     let (left, promoted, ()) = tokio::join!(
         call(&router, &of_bia, "POST", START, leaves),
-        call(&router, &of_ana, "PATCH", &uri, json!({ "role": "admin" })),
+        call(&router, &of_ana, "PATCH", &uri, new_role("admin")),
         release
     );
     let has_left = !is_active(&pool, bia_id).await;

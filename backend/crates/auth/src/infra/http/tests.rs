@@ -439,6 +439,191 @@ async fn members_are_listed_owner_first_and_emails_only_to_managers(pool: PgPool
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_change_over_what_the_screen_no_longer_shows_writes_nothing(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let path = format!("/members/{broker_b_member}");
+    let change = |body| api.call(Method::PATCH, &path, Some(owner_b), None, body);
+    let stored = async || -> (String, bool) {
+        sqlx::query_as("SELECT role, finance_granted FROM auth.members WHERE id = $1")
+            .bind(broker_b_member)
+            .fetch_one(&api.pool)
+            .await
+            .unwrap()
+    };
+    let on_the_screen = json!({ "role": "broker", "finance_granted": false });
+
+    let elsewhere = json!({ "role": "assistant", "shown": on_the_screen });
+    assert_eq!(change(elsewhere).await.status, StatusCode::OK);
+    let undoing = json!({ "role": "broker", "finance_granted": true, "shown": on_the_screen });
+    assert_eq!(change(undoing).await.error(), (409, "conflict", None));
+    assert_eq!(stored().await, ("assistant".into(), false));
+    let old_page = change(json!({ "role": "broker" })).await;
+    assert_eq!(old_page.error(), (422, "page_outdated", None));
+    assert_eq!(stored().await, ("assistant".into(), false));
+
+    let shown = json!({ "role": "assistant", "finance_granted": false });
+    let granted = json!({ "role": "broker", "finance_granted": true, "shown": shown });
+    assert_eq!(change(granted.clone()).await.status, StatusCode::OK);
+    assert_eq!(change(granted).await.status, StatusCode::OK);
+    let shown = json!({ "role": "broker", "finance_granted": false });
+    let over_the_grant = json!({ "role": "admin", "finance_granted": false, "shown": shown });
+    let refused = change(over_the_grant).await;
+    assert_eq!(refused.error(), (409, "conflict", None));
+    assert_eq!(stored().await, ("broker".into(), true));
+    assert_eq!(api.count("SELECT count(*) FROM kernel.outbox").await, 2);
+}
+
+/// Both screens show the same, and the two requests arrive together.
+#[sqlx::test(migrations = "./migrations")]
+async fn of_two_changes_over_the_same_screen_only_one_is_saved(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        admin_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let shown = json!({ "role": "broker", "finance_granted": false });
+    let replies = all(
+        [(owner_b, "admin"), (admin_b, "assistant")].map(|(user, role)| {
+            let api = api.clone();
+            let body = json!({ "role": role, "shown": shown });
+            async move {
+                let path = format!("/members/{broker_b_member}");
+                api.call(Method::PATCH, &path, Some(user), None, body).await
+            }
+        }),
+    )
+    .await;
+    let mut statuses: Vec<u16> = replies.iter().map(|reply| reply.status.as_u16()).collect();
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 409]);
+    assert_eq!(api.count("SELECT count(*) FROM kernel.outbox").await, 1);
+}
+
+/// The request passed the first check, and only then the change of who asks is saved.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_manager_who_loses_the_role_meanwhile_saves_nothing(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        admin_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let invited = api.invite(owner_b, "nova@example.com", "broker").await;
+    let invitation = invited.body["data"]["id"].as_str().unwrap().to_string();
+    let member = format!("/members/{broker_b_member}");
+    let shown = json!({ "role": "broker", "finance_granted": false });
+    let change = json!({ "role": "admin", "shown": shown });
+    let invite = json!({ "email": "outra@example.com", "role": "broker" });
+    let saved =
+        "SELECT (SELECT count(*) FROM kernel.outbox) + (SELECT count(*) FROM auth.invitations)";
+    let before = api.count(saved).await;
+
+    for lost in [
+        "UPDATE auth.members SET role = 'broker' WHERE user_id = $1",
+        "UPDATE auth.members SET deleted_at = now() WHERE user_id = $1",
+    ] {
+        for (method, path, body, status) in [
+            (Method::PATCH, member.clone(), change.clone(), 409),
+            (Method::DELETE, member.clone(), Value::Null, 409),
+            (Method::POST, "/invitations".into(), invite.clone(), 403),
+            (
+                Method::POST,
+                format!("/invitations/{invitation}/resend"),
+                Value::Null,
+                403,
+            ),
+            (
+                Method::DELETE,
+                format!("/invitations/{invitation}"),
+                Value::Null,
+                403,
+            ),
+        ] {
+            let case = format!("{lost}: {method} {path}");
+            let mut losing = api.pool.begin().await.unwrap();
+            sqlx::query(lost)
+                .bind(admin_b)
+                .execute(&mut *losing)
+                .await
+                .unwrap();
+            let asking = tokio::spawn({
+                let api = api.clone();
+                async move { api.call(method, &path, Some(admin_b), None, body).await }
+            });
+            wait_for_a_blocked_query(&api.pool).await;
+            losing.commit().await.unwrap();
+
+            let reply = asking.await.unwrap();
+            assert_eq!(reply.status.as_u16(), status, "{case}");
+            assert_eq!(api.count(saved).await, before, "{case}");
+            sqlx::query(
+                "UPDATE auth.members SET role = 'admin', deleted_at = NULL WHERE user_id = $1",
+            )
+            .bind(admin_b)
+            .execute(&api.pool)
+            .await
+            .unwrap();
+        }
+    }
+    let members = api.get("/members", owner_b).await.body;
+    assert_eq!(members["meta"]["total"], 3);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn of_two_managers_who_change_each_other_only_one_does(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        admin_b,
+        broker_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let admin_b_member: Uuid = sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
+        .bind(admin_b)
+        .fetch_one(&api.pool)
+        .await
+        .unwrap();
+    let shown = json!({ "role": "admin", "finance_granted": false });
+    let change = json!({ "role": "broker", "shown": shown });
+    for round in 0..10 {
+        sqlx::query(
+            "UPDATE auth.members SET role = 'admin', deleted_at = NULL WHERE user_id IN ($1, $2)",
+        )
+        .bind(admin_b)
+        .bind(broker_b)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+        let method = [Method::PATCH, Method::DELETE][round % 2].clone();
+        let replies = all(
+            [(admin_b, broker_b_member), (broker_b, admin_b_member)].map(|(user, member)| {
+                let (api, method, body) = (api.clone(), method.clone(), change.clone());
+                async move {
+                    let path = format!("/members/{member}");
+                    api.call(method, &path, Some(user), None, body).await
+                }
+            }),
+        )
+        .await;
+        let statuses: Vec<u16> = replies.iter().map(|reply| reply.status.as_u16()).collect();
+        let saved = statuses.iter().filter(|status| **status == 200).count();
+        // 403: the other one was done before this one came.
+        let refused = statuses
+            .iter()
+            .all(|status| [200, 403, 409].contains(status));
+        assert!(saved == 1 && refused, "{round}: {statuses:?}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn a_changed_role_and_a_removal_apply_to_the_next_request(pool: PgPool) {
     let TwoWorkspaces {
         api,
@@ -448,7 +633,8 @@ async fn a_changed_role_and_a_removal_apply_to_the_next_request(pool: PgPool) {
         ..
     } = two_workspaces(pool).await;
     let path = format!("/members/{broker_b_member}");
-    let body = json!({ "role": "admin", "finance_granted": true });
+    let shown = json!({ "role": "broker", "finance_granted": false });
+    let body = json!({ "role": "admin", "finance_granted": true, "shown": shown });
 
     let changed = api
         .call(Method::PATCH, &path, Some(owner_b), None, body)

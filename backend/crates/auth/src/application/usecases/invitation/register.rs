@@ -124,7 +124,7 @@ impl RegisterInvitationUseCase {
         .await;
         if let Err(error) = sent {
             self.invitation_repository
-                .remove(&invitation, &deleted)
+                .remove(&invitation, actor.user_id(), &deleted)
                 .await?;
             self.rate_limiter.release(reservation).await?;
             return Err(error);
