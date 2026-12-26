@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [771930ec8d5586b8008f258c49d69645cf691ba0, 94d9c8c65bedd740c3c9bfa7b4edbb8b7248e8ed]
+        part: [3dafc038be1065c4913a8af056ec9a31dc724c90, b5e0450c0b8d34e6656e2c6505eb3df21014f241]
     defaults:
       run:
         working-directory: frontend
