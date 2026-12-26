@@ -34,7 +34,9 @@ function leaveButton({ target, nativeEvent }: React.MouseEvent) {
 
 // A notice stays for a moment after its button is pressed, and the library would take a second press as another one.
 function pressOnce(event: React.MouseEvent) {
-  if ((event.target as Element).closest("[data-removed=true]")) event.stopPropagation()
+  if (!(event.target as Element).closest("[data-removed=true]")) return
+  leaveButton(event)
+  event.stopPropagation()
 }
 
 const Toaster = ({ ...props }: ToasterProps) => {

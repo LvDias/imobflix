@@ -25,6 +25,21 @@ it("goes on counting for the other notices after a finger closes one", async () 
   await gone("Segundo.");
 });
 
+it("goes on counting for the others after a finger presses twice the button of one", async () => {
+  render(<Toaster />);
+  toast.success("Primeiro.", { duration: 700 });
+  toast.success("Segundo.", { duration: 700 });
+  toast.warning("Fica até fechar.", lastingNotice);
+  const close = await screen.findByRole("button", { name: "Fechar" });
+  await userEvent.pointer({ keys: "[TouchA]", target: close });
+  // A browser moves the mouse again at each touch, and here it moves only at the first.
+  fireEvent.mouseMove(close);
+  await userEvent.pointer({ keys: "[TouchA]", target: close });
+  await gone("Fica até fechar.");
+  await gone("Primeiro.");
+  await gone("Segundo.");
+});
+
 it("goes on counting after the browser takes the touch to scroll, and that throws no notice away", async () => {
   render(<Toaster />);
   toast.success("Texto comprido.", { duration: 700 });
