@@ -160,8 +160,8 @@ describe("SecondStepPage", () => {
 
   it.each([
     ["429", () => fail(429, "rate_limited", null, { "Retry-After": "840" }), "Muitas tentativas. Tente de novo em 14 minutos."],
-    ["5xx", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
-    ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["5xx", () => fail(500), "Não deu para confirmar se você entrou. Digite o próximo código que o aplicativo mostrar."],
+    ["network failure", () => HttpResponse.error(), "Não deu para confirmar se você entrou. Verifique sua conexão e digite o próximo código que o aplicativo mostrar."],
   ])("on a %s says why and keeps the code", async (_name, answer, text) => {
     mockSecondStep(answer);
     renderPage();
@@ -170,6 +170,17 @@ describe("SecondStepPage", () => {
     expect(within(await screen.findByRole("alert")).getByText(text)).toBeInTheDocument();
     expect(appCode()).toHaveValue("123456");
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("says that a recovery code may be spent when the answer was lost", async () => {
+    mockSecondStep(() => fail(500));
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Usar um código de recuperação" }));
+    await userEvent.type(screen.getByLabelText("Código de recuperação"), "a1b2-c3d4-e5f6");
+    await confirm();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se você entrou. Toque de novo em Confirmar; se este código for recusado, ele já foi usado: digite outro.",
+    );
   });
 
   it("links back to the sign-in with the return page", () => {

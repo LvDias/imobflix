@@ -113,10 +113,14 @@ export function useOwnershipWrites() {
       await readAgain(id);
     },
     async review({ contact_id, is_repeated }: OwnershipReview) {
-      const { error, response } = await api.POST("/api/contacts/{id}/ownership-review", {
-        params: { path: { id: contact_id } },
-        body: { is_repeated },
-      });
+      const { error, response } = await api
+        .POST("/api/contacts/{id}/ownership-review", { params: { path: { id: contact_id } }, body: { is_repeated } })
+        .catch((failure: unknown) => {
+          void queryClient.invalidateQueries({ queryKey: reviewsKey });
+          throw failure;
+        });
+      // It may have been done, with the answer lost.
+      if (response.status >= 500) void queryClient.invalidateQueries({ queryKey: reviewsKey });
       if (!response.ok && response.status !== 404) throw new ApiError(response, error);
       queryClient.setQueriesData<{ data: OwnershipReview[]; meta: Schemas["PageMeta"] }>(
         { queryKey: reviewsKey },

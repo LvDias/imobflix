@@ -91,7 +91,7 @@ Page header "Configurações". A card list; the whole row is the link, at least 
 
 If the profile summary fails to load, the Perfil row keeps "Seus dados profissionais."
 
-**Sair**, last on the page, after a border: the signed-in person's name and the button "Sair" (`variant="outline"`, icon `LogOut`, 44 px, full width at 360 px). A `<button>`, not a link. No confirmation; "Saindo…", then `/entrar`. If it fails: toast "Não foi possível sair. Tente de novo.", and the person stays signed in.
+**Sair**, last on the page, after a border: the signed-in person's name and the button "Sair" (`variant="outline"`, icon `LogOut`, 44 px, full width at 360 px). A `<button>`, not a link. No confirmation; "Saindo…", then `/entrar`. If the API refuses: toast "Não foi possível sair. Tente de novo.", and the person stays signed in. Without an answer, a notice that stays until closed: "Não deu para confirmar se você saiu. Toque de novo em Sair. Até lá, a conta pode continuar aberta neste aparelho. Se ele não é seu e isso não funcionar, entre no Imobflix pelo seu celular e, em Segurança, encerre a sessão dele." † Leaving twice is not an error for the API.
 
 ## States
 
