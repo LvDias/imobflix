@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
@@ -139,25 +140,32 @@ function ChargeTable({ title, charges, show }: RowsProps) {
 }
 
 function EndedCharges({ charges, show }: { charges: Charge[]; show: Show }) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   return (
-    <div className="space-y-4">
-      <Button variant="outline" className="h-11 max-md:w-full md:h-9" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "Esconder" : "Mostrar"} encerradas ({charges.length})
-      </Button>
+    <section aria-labelledby={id} className="space-y-2">
+      <h2 id={id} className="text-base font-semibold">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex min-h-11 items-center gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className="tabular-nums">Encerradas ({charges.length})</span>
+          <ChevronDown className={open ? "size-4 rotate-180" : "size-4"} aria-hidden />
+        </button>
+      </h2>
       {open && (
-        <Section title="Encerradas" count={charges.length}>
-          <ul className="divide-y rounded-xl border bg-card">
-            {charges.map((charge) => (
-              <li key={charge.id} className="px-4 py-2 text-sm">
-                <NameButton charge={charge} show={show} />
-                <p className="text-muted-foreground tabular-nums">{endedText(charge)}</p>
-              </li>
-            ))}
-          </ul>
-        </Section>
+        <ul className="divide-y rounded-xl border bg-card">
+          {charges.map((charge) => (
+            <li key={charge.id} className="px-4 py-2 text-sm">
+              <NameButton charge={charge} show={show} />
+              <p className="text-muted-foreground tabular-nums">{endedText(charge)}</p>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </section>
   );
 }
 
