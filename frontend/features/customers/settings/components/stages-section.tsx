@@ -6,8 +6,8 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { dropDoubt } from "@/components/shared/lasting-notice";
-import { answered, saidDoubt } from "@/components/shared/lost-write";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { rowAfter, useLandingAfterRow, useRemovalLanding } from "@/components/shared/focus-next";
 import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
@@ -28,7 +28,7 @@ const removed = "Esta etapa já foi removida.";
 // `key` is of one action on one stage, because another one that works answers nothing about it.
 function reportFailure(error: unknown, key: string, what: string) {
   if (!(error instanceof Error)) return;
-  if (saidDoubt(error, key, what, "confira a lista de etapas antes de repetir")) return;
+  if (saidDoubt(error, key, what, "confira a lista de etapas antes de repetir", { hasName: true })) return;
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) toast.error(removed);
   else if (status === 409) toast.error(changedElsewhere);
@@ -54,7 +54,7 @@ export function StagesSection() {
       dropDoubt(key);
       setMessage(`${name}, posição ${place.position} de ${place.total}.`);
     } catch (error) {
-      reportFailure(error, key, "a etapa mudou de lugar");
+      reportFailure(error, key, `a etapa “${name}” mudou de lugar`);
     }
   }
 
@@ -165,7 +165,7 @@ function StageRow({
     } catch (error) {
       if (error instanceof ApiError && error.status === 409 && error.detail?.code === "refused") {
         setRefusal(error.detail.message);
-      } else reportFailure(error, `remove-${id}`, "a etapa foi removida");
+      } else reportFailure(error, `remove-${id}`, `a etapa “${name}” foi removida`);
     }
   }
 
@@ -179,7 +179,7 @@ function StageRow({
           removed={removed}
           changed={changedElsewhere}
           onSave={onRename}
-          onFailure={(error) => reportFailure(error, `rename-${id}`, "a etapa foi renomeada")}
+          onFailure={(error) => reportFailure(error, `rename-${id}`, `a etapa “${name}” foi renomeada`)}
           onClose={() => setEditing(false)}
         />
       </li>

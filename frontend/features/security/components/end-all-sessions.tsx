@@ -3,7 +3,7 @@
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { saidDoubt } from "@/components/shared/lost-write";
+import { saidDoubt } from "@/components/shared/lasting-notice";
 import { Button } from "@/components/ui/button";
 import { replaceDocument, signInPath } from "@/lib/session";
 import { useEndAllSessions, useReloadSessions } from "../api/use-sessions";
@@ -35,7 +35,7 @@ export function EndAllSessions({
         mutate(undefined, {
           onSuccess: () => replaceDocument(signInPath({ notice: "sessoes-encerradas" })),
           onError: (error) => {
-            const next = "confira em Sessões ativas e encerre de novo se ainda houver outras";
+            const next = "confira em Sessões ativas: se ainda houver outras, encerre de novo";
             if (!saidDoubt(error, "all-sessions", "as sessões foram encerradas", next)) return toast.error(failureText(error));
             // With all of them ended this reading is refused, and that alone leads to the sign-in.
             void reload();

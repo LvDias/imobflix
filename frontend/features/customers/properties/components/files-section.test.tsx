@@ -1,9 +1,10 @@
 import { File as NodeFile } from "node:buffer";
 import { onlineManager } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { dropNoticesWithData } from "@/components/shared/lasting-notice";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
@@ -79,10 +80,13 @@ describe("the files of a property", () => {
     }
     expect(
       await screen.findByText(
-        "Não deu para confirmar se o arquivo foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
+        "Não deu para confirmar se o arquivo “matricula.pdf” foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Remover/ })).toBeInTheDocument();
+    // It says the name of the file.
+    act(() => dropNoticesWithData());
+    await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
   });
 
   it("only opens them for who does not change the property", async () => {

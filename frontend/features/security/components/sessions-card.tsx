@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
-import { answered, saidDoubt } from "@/components/shared/lost-write";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Pagination } from "@/components/shared/pagination";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { Badge } from "@/components/ui/badge";
@@ -113,7 +114,8 @@ function SessionRow({
       await answered(key, mutateAsync());
       toast.success("Sessão encerrada.");
     } catch (failure) {
-      if (saidDoubt(failure, key, "a sessão foi encerrada", "confira em Sessões ativas e encerre de novo se ela estiver lá")) {
+      const next = "confira em Sessões ativas: se ela ainda estiver lá, encerre de novo";
+      if (saidDoubt(failure, key, `a sessão “${device}” foi encerrada`, next)) {
         return void reload();
       }
       if (!(failure instanceof ApiError) || failure.status !== 404) {

@@ -220,7 +220,7 @@ it("says that a conversation may have been erased, until another try has its ans
   await openEntry();
   await erase("Apagar conversa de 23/12/2026 14:05");
   const doubt =
-    "Não deu para confirmar se a conversa foi apagada. Confira em Ajuda com IA e apague de novo se ela estiver lá.";
+    "Não deu para confirmar se a conversa de 23/12/2026 14:05 foi apagada. Confira em Ajuda com IA: se ela ainda estiver lá, apague de novo.";
   expect(await screen.findByText(doubt)).toBeInTheDocument();
   expect(await button("Conversa de 23/12/2026 14:05")).toBeInTheDocument();
   await erase("Apagar conversa de 23/12/2026 14:05");

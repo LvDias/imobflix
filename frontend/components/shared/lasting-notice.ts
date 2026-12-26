@@ -25,10 +25,11 @@ export const sayDoubt = (recordId: string, text: string) => toast.error(text, { 
 export const dropDoubt = (recordId: string) => toast.dismiss(doubtId(recordId));
 
 // For a write without a form. Returns whether the answer was lost, and then says so. Only an answer about the record itself
-// takes the doubt away.
-export function saidDoubt(error: unknown, recordId: string, what: string, next: string) {
+// takes the doubt away. `hasName`: `what` says a name that somebody wrote, and leaves with the access.
+export function saidDoubt(error: unknown, recordId: string, what: string, next: string, { hasName = false } = {}) {
   if (error instanceof Error && isUnconfirmed(error)) {
-    sayDoubt(recordId, maybeDone(error, what, next));
+    const notice = sayDoubt(recordId, maybeDone(error, what, next));
+    if (hasName) leavesWithAccess(notice);
     return true;
   }
   if (error instanceof ApiError && [404, 409].includes(error.status)) dropDoubt(recordId);

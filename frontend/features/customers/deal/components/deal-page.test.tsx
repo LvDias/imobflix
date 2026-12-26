@@ -1937,7 +1937,7 @@ describe("comments and history", () => {
     await press("Remover");
     const said = works
       ? "Registro removido."
-      : "Não deu para confirmar se o registro foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
+      : "Não deu para confirmar se o registro de 01/12/2026 foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
     expect(await screen.findByText(said)).toBeInTheDocument();
   });
 

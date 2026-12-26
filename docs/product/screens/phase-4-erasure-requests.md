@@ -141,7 +141,7 @@ Button "Anexar" / "Enviando… {N}%", destructive in the first case of 2. Succes
 
 ## 6. Cancelling
 
-`ConfirmDialog` "Cancelar o pedido?": "Nada será apagado. Para apagar depois, é preciso fazer outro pedido, com um novo prazo." Buttons "Voltar", "Cancelar pedido" / "Cancelando…". Not destructive. Success: the notice leaves, focus on the name of the customer (`h1`), toast "Pedido cancelado. Nada foi apagado." Without an answer (none, or an error of the server), it says so only when the list of cancelled requests has it, cancelled by a person: the system also cancels, when the customer was erased another way. If not, a notice that stays: "Não deu para confirmar se o pedido foi cancelado. Confira em Apagar dados antes de repetir." †
+`ConfirmDialog` "Cancelar o pedido?": "Nada será apagado. Para apagar depois, é preciso fazer outro pedido, com um novo prazo." Buttons "Voltar", "Cancelar pedido" / "Cancelando…". Not destructive. Success: the notice leaves, focus on the name of the customer (`h1`), toast "Pedido cancelado. Nada foi apagado." Without an answer (none, or an error of the server), it says so only when the list of cancelled requests has it, cancelled by a person: the system also cancels, when the customer was erased another way. If not, a notice that stays: "Não deu para confirmar se o pedido para apagar os dados de {nome} foi cancelado. Confira em Apagar dados antes de repetir." † It leaves with the access.
 
 ## 7. Page "Pedidos para apagar dados" (`/clientes/apagamentos`)
 
