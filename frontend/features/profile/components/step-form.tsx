@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { get, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
 import { failureText, focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -51,7 +51,8 @@ export function StepForm<Values extends FieldValues>({
   const { isDirty } = form.formState;
   const reportDirty = useEffectEvent(onDirtyChange);
 
-  useEffect(() => reportDirty(isDirty), [isDirty]);
+  // As early as `useLeaveGuard`.
+  useLayoutEffect(() => reportDirty(isDirty), [isDirty]);
 
   const position = steps.findIndex(({ key }) => key === step);
   const last = position === steps.length - 1;
