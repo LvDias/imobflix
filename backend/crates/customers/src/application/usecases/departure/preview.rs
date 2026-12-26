@@ -326,3 +326,37 @@ pub fn contestable(deal: &DepartureDeal, today: Date) -> Option<ContestableDeal>
         happened_on: clock::business_date(ended_at),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rented_property_comes_first_even_when_it_is_the_last_of_too_many() {
+        let properties: Vec<_> = (1..=SHOWN_PROPERTIES + 1)
+            .map(|number| DepartureProperty {
+                id: Uuid::now_v7(),
+                code: format!("IM-{number:04}"),
+                title: "Casa inventada".into(),
+                city: "Cidade inventada".into(),
+                is_of_the_agency: false,
+                is_removed: false,
+                has_rental_in_force: number == SHOWN_PROPERTIES + 1,
+                has_private_notes: false,
+                contact_ids: vec![],
+                mark: String::new(),
+            })
+            .collect();
+
+        let shown: PropertiesShown = properties.iter().collect();
+
+        let codes: Vec<_> = shown
+            .first
+            .iter()
+            .map(|property| property.code.as_str())
+            .collect();
+        assert_eq!((shown.total, codes.len()), (101, 100));
+        assert_eq!(codes[..2], ["IM-0101", "IM-0001"]);
+        assert_eq!(codes[99], "IM-0099");
+    }
+}
