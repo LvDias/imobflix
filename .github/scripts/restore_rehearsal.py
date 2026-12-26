@@ -144,6 +144,7 @@ USED = {
     # restore_service_rehearsal.py runs these.
     (PLAIN, WITH_SERVICE): ["docker stop <backup container>", "restore.py copies", "restore.py get <id>", "docker start -a <rustfs key container>",
                             "restore.py put", "roles.sh"],
+    (PLAIN, "Files that the storage lost"): ["get <newest id>", "get <complete id>", "put missing.txt"],
     (PLAIN, TEST_SERVICE): ["restore.py copies", "restore.py get latest", "tar xOf", "docker rm -fv restore-pg"],
     (AFTER, LOST_FILE): ["lost-property-files show", "AS outside", "lost-property-files accept", "lost-property-files undo"],
     (AFTER, GIVE_BACK): ["> brokers.sql"],

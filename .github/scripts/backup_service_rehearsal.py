@@ -9,6 +9,7 @@ copy asked for before a new version takes the site back to the version of before
 `limits`: off, one variable missing at a time, wrong values, and what its role, its key and its network do not allow.
 `cut`: killed halfway, replaced halfway, and two at the same time.
 `away`: the storage, the database and the password fail, and a file fails once. One e-mail each, none for the file, and it goes on.
+Then the storage loses a document: the copy is kept, says whose it is, and the guide brings the document back.
 
 NOT PROVED here: B2 itself, how EasyPanel shows the log and passes COMPOSE_PROFILES, taking COMPOSE_PROFILES out with the service running, that Resend delivers, the hour of 03:30 and
 the Mondays (backup_service_test.py does it, with a clock of its own), three years of photos, and the way back into production:
@@ -34,6 +35,7 @@ from backup_offsite_rehearsal import BUCKET, KEYS, OFFSITE, production_key, s3, 
 from restore_rehearsal import FILES, ROOT, SITE, WORK, Person, container, expect, expect_that, new_cpf, pdf, psql, send, shell
 
 SERVICE, NETWORK = "imobflix-backup", "imobflix_backup"
+LOST = "Files that the storage lost"
 MINE = f"{ROOT}/.github/scripts/backup_service.compose.yml"
 UP = ("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit", SERVICE)
 ENDED = r"^(?:backup finished: .*|ERRO: .*|a cópia do dia já existe)$"
@@ -165,6 +167,15 @@ def copies():
     return json.loads(restic("snapshots", "--json", stdout=subprocess.PIPE, text=True).stdout)
 
 
+def newest():
+    return max(copies(), key=lambda copy: copy["time"])
+
+
+def words():
+    """The words that asked for copies, without what each copy says about itself."""
+    return sorted(tag for one in copies() for tag in one.get("tags") or [] if tag.startswith("now-"))
+
+
 def take_out(word):
     """The dump goes to a file named as the word. The answer is the files of the storage, by name: content and type."""
     with open(f"{WORK}/{word}.tar", "wb") as file:
@@ -175,6 +186,8 @@ def take_out(word):
             content = tar.extractfile(entry).read()
             if entry.name.startswith("database/"):
                 dump.write(content)
+            elif entry.name == "check/missing.txt":
+                expect(content, b"", f"{word}: the copy says that no file is missing")
             else:
                 files[entry.name.removeprefix("files/")] = hashlib.sha256(content).hexdigest(), entry.pax_headers.get("SCHILY.xattr.user.mime_type")
     os.remove(f"{WORK}/{word}.tar")
@@ -286,8 +299,8 @@ def during():
                       "USING (table_schema, table_name) WHERE t.table_type = 'BASE TABLE' AND column_name IN ('storage_key', 'workspace_id') "
                       "GROUP BY 1 HAVING count(*) = 2 ORDER BY 1", word).split("\n")
         print(f"tables with files: {', '.join(tables)}", flush=True)
-    expect([len(re.findall(r"arquivos copiados: \d+; apagados durante a cópia: \d+", text)) for text in [*LOGS, log()]], [1, 1, 1],
-           "the log says how many files each copy has, and how many were erased meanwhile")
+    expect([len(re.findall(r"arquivos copiados: \d+; listados e não entregues: \d+", text)) for text in [*LOGS, log()]], [1, 1, 1],
+           "the log says how many files each copy has, and how many were gone when it got to them")
 
     publish.rows_at_rest(publish.columns())
     copy_now("still")
@@ -508,8 +521,7 @@ def cut():
     # Slower, so that it does not finish before the Deploy takes it away.
     shell("docker", "update", "--cpus", "0.05", container(SERVICE))
     copy_now("replacing")
-    tags = [tag for one in copies() for tag in one.get("tags") or []]
-    expect(sorted(tags), ["now-first", "now-killed", "now-replacing"], "only what finished is in the list")
+    expect(words(), ["now-first", "now-killed", "now-replacing"], "only what finished is in the list")
 
     print("\n=== Two at the same time, both cleaning", flush=True)
     LOGS.append(log())
@@ -530,8 +542,8 @@ def cut():
     expect(cleaned, [True, True], "both cleanings ended")
     expect(re.findall("^(?:ERRO|AVISO).*", log() + log("second"), re.M), [], "neither failed, also in the cleaning")
     LOGS.append(log("second"))
-    tags = [tag for one in copies() for tag in one.get("tags") or []]
-    expect(sorted(tags), ["now-first", "now-killed", "now-mine", "now-other", "now-replacing"], "every copy is there")
+    expect({tag for one in copies() for tag in one["tags"]} - set(words()), {"complete"}, "all of them complete")
+    expect(words(), ["now-first", "now-killed", "now-mine", "now-other", "now-replacing"], "every copy is there")
     restic("check", "--read-data")
     print("ok: and the storage is whole, with every piece read", flush=True)
     expect_no_secret()
@@ -547,7 +559,7 @@ def away():
     said = wait_for_the_end(minutes=30)
     print(f"MEASURED: it gave up after {(time.time() - began) / 60:.1f} minutes", flush=True)
     expect_failure(said, "restic snapshots")
-    expect_one_failure()
+    expect_one_email()
 
     print("\n=== The database is off", flush=True)
     shell("docker", "start", OFFSITE)
@@ -565,7 +577,7 @@ def away():
         time.sleep(1)
     rehearsal.deploy()
     expect_failure(said, "restic backup: 1")
-    expect_one_failure()
+    expect_one_email()
     expect(copies(), [], "there is no copy without the database")
 
     print("\n=== The files are away for a moment", flush=True)
@@ -583,10 +595,14 @@ def away():
     expect([message["subject"] for message in zero.MESSAGES if "falhou" in message["subject"]], [], "and nobody is told of a failure")
 
     print("\n=== The storage lost the content of a file, and still lists it", flush=True)
+    ana = account()
+    customer, content = ana.customer("Lia Inventada"), pdf("rg") + os.urandom(3_000_000)
+    document = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", "rg.pdf", content)["id"]
+    copy_now("whole")
+    path = psql(f"SELECT workspace_id || '/' || storage_key FROM customers.contact_documents WHERE id = '{document}'")
     zero.MESSAGES.clear()
-    fill_the_storage(small=1, large=1)
-    # In the disk, behind the back of the storage: the list stays, and the parts of the large file go.
-    lose = ("found=$(find /data -path '*imobflix-private/invented/large/0.bin/*' -type f -name 'part.*'); echo \"$found\"; "
+    # In the disk, behind the back of the storage: the list stays, and the parts of the file go.
+    lose = (f"found=$(find /data -path '*imobflix-private/{path}/*' -type f -name 'part.*'); echo \"$found\"; "
             "[ -n \"$found\" ] && rm $found")
     print(shell("docker", "run", "--rm", "--volumes-from", storage, "--user", "0", "--entrypoint", "sh",
                 shell("docker", "inspect", "-f", "{{.Image}}", container("imobflix-postgres")).strip(), "-c", lose), flush=True)
@@ -595,27 +611,48 @@ def away():
     said = wait_for_the_end(minutes=15)
     listed = s3(container("imobflix-rustfs"), production_key(), "list-objects-v2", "--bucket", "imobflix-private")["Contents"]
     # What the storage answers for it, also a 500, is in the log of the service.
-    print("MEASURED: " + "\nMEASURED: ".join(re.findall(".*o armazenamento.*", log())), flush=True)
-    expect_that("invented/large/0.bin" in {one["Key"] for one in listed}, "the storage still lists the file that it lost")
-    expect_failure(said, "restic backup: 1")
-    expect_one_failure()
-    expect(len(copies()), had, "and there is no copy without it")
-    expect_that("0.bin" not in log(), "the log does not have the name of the file")
+    print("MEASURED: " + "\nMEASURED: ".join(re.findall(".*o armazenamento.*|.*listados e não entregues.*", log())), flush=True)
+    print(f"MEASURED: the storage {'still lists' if path in {one['Key'] for one in listed} else 'no longer lists'} the file that it lost", flush=True)
+    expect_failure(said, "cópia incompleta, faltam 1 de 1 arquivos")
+    expect_one_email("Cópia incompleta: faltam arquivos")
+    expect(len(copies()), had + 1, "the copy without it is kept")
+    expect(sorted(newest()["tags"]), ["incomplete", "now-lost"], "and says that it misses a file")
+    expect_that(re.search(f"falta: documento de cliente; conta [0-9a-f-]{{36}}; cliente {customer}$", log(), re.M), "the log says whose file it is, by the ids")
+    expect_that(document not in log() and "rg.pdf" not in log(), "and not the name of the file")
+
+    print("\n=== The file comes back, as the guide says", flush=True)
+    terminal = rehearsal.Terminal()
+    terminal.folder = f"{WORK}/lost"
+    os.mkdir(terminal.folder, 0o700)
+    with open(f"{terminal.folder}/service.env", "w", encoding="utf-8") as file:
+        file.write(f"BACKUP_REPOSITORY=s3:{offsite.address(OFFSITE)}/{BUCKET}\nBACKUP_PASSWORD={VALUES['BACKUP_PASSWORD']}\n"
+                   f"BACKUP_KEY_ID={KEYS['reader'][0]}\nBACKUP_KEY_SECRET={KEYS['reader'][1]}\n")
+    shell("docker", "build", "-q", "-t", "imobflix-restore", f"{ROOT}/deploy/backup")
+    [complete] = [one["short_id"] for one in copies() if "now-whole" in one["tags"]]
+    answer = terminal.run(rehearsal.PLAIN, LOST, "get <newest id>", newest_id=newest()["short_id"])
+    expect_that("faltam 1 arquivos nesta cópia" in answer, "the newest copy says what it misses")
+    expect_that("ATENÇÃO" not in terminal.run(rehearsal.PLAIN, LOST, "get <complete id>", complete_id=complete), "the complete one misses nothing")
+    expect_that("arquivos de volta: 1;" in terminal.run(rehearsal.PLAIN, LOST, "put missing.txt"), "the file is back")
+    ana.sign_in()  # the session lasts 15 minutes
+    opened = rehearsal.digest(ana.ok("POST", f"/contact-documents/{document}/reveals")["url"])
+    expect(opened, hashlib.sha256(content).hexdigest(), "and opens, the same")
+    copy_now("back")
+    had = len(copies())
 
     print("\n=== Another password", flush=True)
     zero.MESSAGES.clear()
     set_and_deploy(BACKUP_PASSWORD=secrets.token_hex(32), BACKUP_NOW="wrong")
     expect_failure(wait_for_the_end(), "restic snapshots: 12")
-    expect_one_failure()
+    expect_one_email()
     expect(len(copies()), had, "the copy of before is still there")
     expect_no_secret()
 
 
-def expect_one_failure():
+def expect_one_email(subject="O backup falhou"):
     time.sleep(2)
     [message, *more] = zero.MESSAGES or [None]
     expect(more, [], "one e-mail goes out")
-    expect((message["subject"], message["key"]), ("O backup falhou", VALUES["BACKUP_RESEND_KEY"]), "it says that the backup failed")
+    expect((message["subject"], message["key"]), (subject, VALUES["BACKUP_RESEND_KEY"]), f"it says `{subject}`")
     expect([name for name, value in VALUES.items() if value in message["text"]], [], "with no secret in it")
     zero.MESSAGES.clear()
 
