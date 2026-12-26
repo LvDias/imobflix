@@ -520,7 +520,7 @@ describe("photos of a property", () => {
     await press(1, "Depois");
     expect(await screen.findByText("Não deu para confirmar se a ordem das fotos mudou. Confira a ordem antes de repetir.")).toBeInTheDocument();
     await press(2, "Tentar novamente");
-    const doubt = "Não deu para confirmar se o preparo da foto recomeçou. Confira as fotos antes de repetir.";
+    const doubt = "Não deu para confirmar se a foto está sendo preparada. Se Tentar novamente ainda aparecer, toque nele.";
     expect(await screen.findByText(doubt)).toBeInTheDocument();
     isLost = false;
     await waitFor(async () => expect(within(await card(2)).getByRole("button", { name: /^Tentar novamente/ })).toHaveAttribute("aria-disabled", "false"));
