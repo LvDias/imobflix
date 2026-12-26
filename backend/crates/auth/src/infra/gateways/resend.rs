@@ -86,6 +86,11 @@ impl ResendEmailGateway {
             return Outcome::Sent;
         }
         let name = body["name"].as_str().unwrap_or_default();
+        // The key is the id of the e-mail, and Resend keeps only the keys that it accepted: the first text went.
+        if (status, name) == (409, "invalid_idempotent_request") {
+            tracing::warn!("Resend had already accepted this e-mail with another text");
+            return Outcome::Sent;
+        }
         let retry = match (status, name) {
             (409, "concurrent_idempotent_requests") | (500.., _) => Some(self.retry_delay),
             (429, "rate_limit_exceeded") if retry_after <= MAX_RETRY_AFTER => Some(retry_after),
@@ -249,6 +254,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_email_accepted_before_with_another_text_counts_as_sent() {
+        let stub = Stub::start([failure(409, "invalid_idempotent_request"), accepted()]).await;
+
+        let (result, logs) = captured_logs(gateway(&stub).send(&message())).await;
+
+        result.unwrap();
+        assert_eq!(stub.requests().len(), 1);
+        assert!(logs.contains("already accepted this e-mail"), "{logs}");
+        assert!(!logs.contains("ana@"), "{logs}");
+    }
+
+    #[tokio::test]
     async fn gives_up_after_three_attempts() {
         let stub = Stub::start((0..5).map(|_| failure(503, "service_unavailable"))).await;
 
@@ -289,7 +306,7 @@ mod tests {
             failure(403, "suspended_api_key"),
             failure(404, "not_found"),
             failure(405, "method_not_allowed"),
-            failure(409, "invalid_idempotent_request"),
+            failure(409, "a_conflict_of_another_kind"),
             failure(422, "invalid_parameter"),
             failure(429, "daily_quota_exceeded"),
             failure(429, "monthly_quota_exceeded"),
