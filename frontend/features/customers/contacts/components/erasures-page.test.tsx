@@ -1,12 +1,14 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/features/customers/shared/components/test-support";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ErasureSheet } from "./erasure-sheets";
 import { ErasuresPage } from "./erasures-page";
@@ -276,6 +278,47 @@ describe("contesting", () => {
     await userEvent.type(reason(), "Ainda atendo");
     await userEvent.click(send);
     await waitFor(() => expect(sent).toEqual([{ reason: "Ainda atendo", is_attached: true }]));
+  });
+
+  it("waits for the network to say whether the document came, and sends nothing before", async () => {
+    open();
+    const contest = await screen.findByRole("button", { name: "Contestar" });
+    rows = [row("1", { can_contest: true, ...attached })];
+    onTestFinished(() => act(() => onlineManager.setOnline(true)));
+    act(() => onlineManager.setOnline(false));
+    await userEvent.click(contest);
+    await userEvent.type(reason(), "Ainda atendo");
+    const send = (await sheet()).getByRole("button", { name: "Conferindo…" });
+    await userEvent.click(send);
+    expect(sent).toEqual([]);
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByText(/A sua contestação fica registrada/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Enviar contestação" }));
+    await waitFor(() => expect(sent).toEqual([{ reason: "Ainda atendo", is_attached: true }]));
+  });
+
+  it("can be sent when the request could not be read again", async () => {
+    open();
+    const contest = await screen.findByRole("button", { name: "Contestar" });
+    server.use(http.get("*/api/erasure-requests", () => refuse(500, "Falhou.")));
+    await userEvent.click(contest);
+    await (await sheet()).findByRole("button", { name: "Enviar contestação" });
+    await userEvent.type(reason(), "Ainda atendo");
+    await press("Enviar contestação");
+    await waitFor(() => expect(sent).toEqual([{ reason: "Ainda atendo", is_attached: false }]));
+  });
+
+  it("says that a contest may have been sent without waiting for the network to come back", async () => {
+    const { client } = open();
+    await press("Contestar");
+    await (await sheet()).findByRole("button", { name: "Enviar contestação" });
+    await userEvent.type(reason(), "Ainda atendo");
+    loseNetworkIn(client, "*/api/erasure-requests");
+    answer = () => HttpResponse.error() as Response;
+    await press("Enviar contestação");
+    expect(await screen.findByText(/^Não deu para confirmar se a contestação foi enviada/)).toBeInTheDocument();
+    await waitFor(() => expect(onlineManager.isOnline()).toBe(false));
+    expect(screen.getByRole("button", { name: "Enviar contestação" })).toBeInTheDocument();
   });
 
   it("keeps what was typed and asks again when the document comes at that very moment", async () => {
