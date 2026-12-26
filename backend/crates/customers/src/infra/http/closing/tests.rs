@@ -151,6 +151,29 @@ impl Scene {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_closing_before_the_first_contact_has_no_days_to_close(pool: PgPool) {
+    let scene = scene(pool).await;
+    for (version, closed_on, days) in [
+        (1, "2026-11-20", Value::Null),
+        (3, "2026-11-30", Value::Null),
+        (5, "2026-12-01", json!(0)),
+        (7, "2026-12-02", json!(1)),
+    ] {
+        let mut body = agreed(version);
+        body["closed_on"] = json!(closed_on);
+        let (status, closed) = scene.post(&scene.broker, "close", body).await;
+        assert_eq!(status, 200, "{closed}");
+        let deal = scene.open(&scene.broker).await;
+        assert_eq!(deal["closed_on"], closed_on);
+        assert_eq!(deal["days_to_close"], days, "{closed_on}");
+        let reopening =
+            json!({ "version": version + 1, "stage_id": scene.stages[4], "reason": "Data errada" });
+        let (status, reopened) = scene.post(&scene.broker, "reopen", reopening).await;
+        assert_eq!(status, 200, "{reopened}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn a_deal_closes_locks_reopens_and_closes_again_with_a_new_closing(pool: PgPool) {
     let scene = scene(pool).await;
     let broker = &scene.broker;
