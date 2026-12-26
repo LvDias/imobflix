@@ -93,7 +93,7 @@ export function Timeline({
   >;
   headingRef: React.RefObject<HTMLElement | null>;
   onSave: (id: string, activity: Parameters<SaveActivity>[0] & { version: number }) => Promise<unknown>;
-  onRemove: (id: string) => Promise<unknown>;
+  onRemove: (id: string, entry: TimelineEntry) => Promise<unknown>;
 }) {
   const listId = useId();
   const listRef = useRef<HTMLDivElement>(null);
@@ -118,7 +118,8 @@ export function Timeline({
     );
   }
 
-  async function remove({ id, occurred_at }: TimelineEntry, landingRef: React.RefObject<HTMLElement | null>) {
+  async function remove(entry: TimelineEntry, landingRef: React.RefObject<HTMLElement | null>) {
+    const { id, occurred_at } = entry;
     const row = rowOf(id);
     if (!row) return;
     const all = rows();
@@ -126,7 +127,7 @@ export function Timeline({
     const key = `remove-${id}`;
     const day = formatDay(localDateTime(occurred_at).date);
     try {
-      await answered(key, onRemove(id));
+      await answered(key, onRemove(id, entry));
     } catch (error) {
       if (saidDoubt(error, key, `o registro de ${day} foi removido`, "confira a linha do tempo antes de repetir")) return;
       if (error instanceof Error) toast.error(failureText(error));

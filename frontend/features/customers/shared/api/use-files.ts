@@ -63,11 +63,11 @@ export function useFiles(place: Place) {
     query,
     uploadTo,
     reload,
-    remove: (id: string) =>
+    remove: (id: string, { deal_id }: CustomerFile) =>
       thenReread(
         removedOrGone(answer(api.DELETE("/api/contact-documents/{id}", { params: { path: { id } } })), id, async (signal) => {
           const files = await read(signal);
-          await requirePlace(place, signal);
+          await requirePlace({ ...place, ...(deal_id && { deal_id }) }, signal);
           return files;
         }),
         reload,

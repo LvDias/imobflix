@@ -83,8 +83,8 @@ function Example({
           fetchNextPage,
         }}
         onSave={onSave}
-        onRemove={async (id) => {
-          await onRemove(id);
+        onRemove={async (id, entry) => {
+          await onRemove(id, entry);
           setEntries((shown) => shown.filter((entry) => entry.id !== id));
         }}
       />

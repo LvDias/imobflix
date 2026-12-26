@@ -133,7 +133,7 @@ test("what was removed without an answer is said to be removed only when it is n
   await test.step("the follow-up was not: the doubt stays with it on the list, until another try is answered", async () => {
     const [saved] = await followUps();
     const doubt = page.getByText(
-      "Não deu para confirmar se o follow-up foi removido. Verifique sua conexão e confira os follow-ups do cliente antes de repetir.",
+      "Não deu para confirmar se o follow-up “Ligar” foi removido. Verifique sua conexão e confira os follow-ups do cliente antes de repetir.",
       { exact: true },
     );
     const remove = async () => {

@@ -93,7 +93,10 @@ export function usePropertyWrites({ id, version }: Property) {
       });
       const readOwners = async (signal: AbortSignal) => {
         saved = await answer(api.GET("/api/properties/{id}/owners", { params: { path: { id } }, signal }));
-        return saved.owners.map((owner) => ({ id: owner.contact_id ?? "" }));
+        // Who is not seen any more comes with a reference that was not in the list: it may be the one who leaves.
+        return saved.owners.map(({ contact_id, reference }) => ({
+          id: contact_id ?? contact_ids.find((id) => id === reference) ?? removed ?? "",
+        }));
       };
       await rereadOverviewIfRefused(queryClient, id, removed ? removedOrGone(request, removed, readOwners) : request);
       await keep(ownersKey(id), saved);

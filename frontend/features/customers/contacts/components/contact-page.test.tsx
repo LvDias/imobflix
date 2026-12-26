@@ -515,7 +515,7 @@ describe("files", () => {
     size_bytes: 1_572_864,
     created_at: "2026-12-01T15:00:00Z",
     contact_id: bia.id,
-    deal_id: null,
+    deal_id: null as string | null,
   });
   let files: ReturnType<typeof file>[];
   const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
@@ -577,11 +577,15 @@ describe("files", () => {
     await waitFor(() => expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument());
   });
 
-  it("does not say that a file was removed when the list is empty because the customer is not seen any more", async () => {
+  it.each([
+    ["the customer", "contacts"],
+    ["only the deal of the file", "deals"],
+  ])("does not say that a file was removed when the list is empty because %s is not seen any more", async (_, gone) => {
+    files = [{ ...file("primeiro"), deal_id: "venda" }];
     server.use(
       http.delete("*/api/contact-documents/:id", () => {
         files = [];
-        server.use(http.get("*/api/contacts/:id", () => refuse(404)));
+        server.use(http.get(`*/api/${gone}/:id`, () => refuse(404)));
         return HttpResponse.error();
       }),
     );
@@ -879,6 +883,25 @@ describe("deals, timeline and removal", () => {
       ? "Registro removido."
       : "Não deu para confirmar se o registro de 01/12/2026 foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
     expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it("does not say that a record was removed when only its deal is not seen any more", async () => {
+    const deal = { id: "venda", property_title: "Casa Inventada" };
+    const note = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true, id: "nota", text: "Oi", deal };
+    let rows = [note];
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => list(rows)),
+      http.get("*/api/deals/venda", () => refuse(404)),
+      http.delete("*/api/activities/nota", () => {
+        rows = [];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    expect(await screen.findByText(/^Não deu para confirmar se o registro de 01\/12\/2026 foi removido\./)).toBeInTheDocument();
+    expect(screen.queryByText("Registro removido.")).not.toBeInTheDocument();
   });
 
   it("keeps the sheet opened after a save that was left behind", async () => {
