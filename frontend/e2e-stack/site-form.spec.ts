@@ -207,6 +207,7 @@ site("only the listed site and the current key of a form that is on are accepted
   });
 
   await test.step("a replaced key stops the old code at once", async () => {
+    await button(page, /^Mais ações/).click();
     await button(page, /^Trocar chave/).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Trocar chave" }).click();
     await expect(page.getByText(/^A chave foi trocada e o código antigo parou de funcionar\./)).toBeVisible();

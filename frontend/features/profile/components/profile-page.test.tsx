@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -57,12 +57,15 @@ describe("publishing summary", () => {
   it("links to the exact field of each missing item, even in another step", async () => {
     serve(newProfile);
     renderPage();
-    expect(await screen.findByText("Faltam 4 itens no seu perfil")).toBeInTheDocument();
+    const summary = await screen.findByRole("button", { name: /^Faltam 4 itens no seu perfil .*Foto/ });
+    expect(screen.queryByRole("link", { name: "Foto" })).not.toBeInTheDocument();
+    await userEvent.click(summary);
     expect(screen.getByText("Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Foto" }));
     expect(screen.getByRole("button", { name: "Escolher foto" })).toHaveFocus();
     await userEvent.click(screen.getByRole("link", { name: "Endereço" }));
     await waitFor(() => expect(screen.getByLabelText("CEP")).toHaveFocus());
+    expect(screen.getByRole("group", { name: "Endereço" })).toHaveAccessibleDescription(/^É exigido para publicar imóveis\./);
     await userEvent.click(screen.getByRole("link", { name: "Área de atuação" }));
     await waitFor(() => expect(screen.getByLabelText("Cidades", { selector: "input" })).toHaveFocus());
     await userEvent.click(screen.getByRole("link", { name: "CRECI" }));
@@ -89,10 +92,13 @@ describe("publishing summary", () => {
       missing_publishing_items: ["creci"],
     });
     renderPage("?etapa=creci");
-    expect(await screen.findByText("Falta 1 item no seu perfil")).toBeInTheDocument();
+    const summary = await screen.findByRole("button", { name: "Falta 1 item no seu perfil CRECI" });
+    // In sight with the list closed, and where it is filled.
     expect(screen.getAllByText(note)).toHaveLength(2);
+    for (const said of screen.getAllByText(note)) expect(said).toBeVisible();
     expect(screen.getByLabelText(field)).toHaveAccessibleDescription(expect.stringContaining(note));
-    await userEvent.click(within(screen.getByText(note, { selector: "p" }).closest("li")!).getByRole("link"));
+    await userEvent.click(summary);
+    await userEvent.click(screen.getByRole("link", { name: "CRECI" }));
     expect(screen.getByLabelText(field)).toHaveFocus();
   });
 });

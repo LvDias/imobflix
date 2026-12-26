@@ -10,9 +10,9 @@ Collect the full professional profile in short steps, saving each one, and show 
 
 - Back link "← Configurações". `h1`: "Perfil". Text: "Preencha aos poucos. Cada etapa fica salva."
 - **Publishing summary**, first block:
-  - Missing: "Faltam {N} itens no seu perfil" + a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis."
-  - Intern CRECI: the item stays in the list as "CRECI", with "O CRECI de estagiário não permite anunciar em nome próprio." The same text shows under "Tipo" when "Estagiário" is chosen.
-  - CRECI "Suspenso" or "Cancelado": the item stays in the list as "CRECI", with "Só um CRECI ativo permite publicar imóveis." The same text shows under "Situação" when one of them is chosen.
+  - Missing: one closed line (`Fold`), "Faltam {N} itens no seu perfil" with their names under it. Open: a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis."
+  - Intern CRECI: the item stays in the list as "CRECI", with "O CRECI de estagiário não permite anunciar em nome próprio." That text stays in sight with the list closed. It also shows under "Tipo" when "Estagiário" is chosen.
+  - CRECI "Suspenso" or "Cancelado": the item stays in the list as "CRECI", with "Só um CRECI ativo permite publicar imóveis." That text stays in sight with the list closed. It also shows under "Situação" when one of them is chosen.
   - Complete: `CircleCheck` + "Seu perfil está completo."
 - **Step list** (`StepList`): the six steps, each with a status in text and icon: "Completa", "Incompleta", "Não iniciada". Any step opens in any order; the step lives in the URL (`?etapa=`).
 
@@ -103,7 +103,7 @@ Shown under each field or group, never behind a tooltip. Changing one of these t
 ## Saving
 
 - "Salvar e continuar" saves the step and opens the next. On the last: "Salvar e concluir" → `/configuracoes`, toast "Perfil salvo."
-- A step saves with empty fields: only the **format** of what was filled is checked. A field needed to publish shows "Necessário para publicar", never a blocking error.
+- A step saves with empty fields: only the **format** of what was filled is checked. A field needed to publish shows "Necessário para publicar", or, for the address, the text of the group says it once; never a blocking error.
 - "Fazer depois" goes to `/`. "Voltar" opens the previous step.
 - Leaving a step with unsaved changes asks: "Sair sem salvar?", "As alterações desta etapa serão perdidas.", buttons "Continuar editando" and "Sair sem salvar".
 

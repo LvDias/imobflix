@@ -411,6 +411,7 @@ for (const width of [360, 768, 1280]) {
         });
         await open(page, "formularios", width);
         await page.emulateMedia({ reducedMotion });
+        await button(page, `Mais ações ${siteForm.name}`).press("Enter");
         await button(page, `Trocar chave ${siteForm.name}`).press("Enter");
         await button(page, "Trocar chave").press("Enter");
         const notice = page.getByText(/^A chave foi trocada/);
@@ -435,6 +436,7 @@ for (const width of [360, 1280]) {
       await route.fulfill({ json: { data: { ...siteForm, key: id("f9"), version: 2 } } });
     });
     await open(page, "formularios", width);
+    await button(page, `Mais ações ${siteForm.name}`).click();
     await button(page, `Trocar chave ${siteForm.name}`).click();
     await button(page, "Trocar chave").click();
     await button(page, "Novo formulário").click();

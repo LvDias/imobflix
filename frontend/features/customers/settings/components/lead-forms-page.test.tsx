@@ -72,6 +72,10 @@ beforeEach(() => {
 
 const open = () => renderSignedIn(<LeadFormsPage />, ["workspace:write"]);
 const button = (name: string) => screen.findByRole("button", { name });
+const openMore = async (name: string) => {
+  const more = await button(`Mais ações ${name}`);
+  if (more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
+};
 const code = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Código do formulário" });
 
 it("creates a form with the suggested consent and opens its code", async () => {
@@ -192,6 +196,7 @@ it.each(["the list", "the code"])("gives the notice to an old form only when ask
 it("still says that the old code stopped after a new key and then the notice", async () => {
   forms = [{ ...site, notice: null, is_notice_current: false }];
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Trocar chave Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
   const stopped = /^A chave foi trocada e o código antigo parou de funcionar\./;
@@ -271,6 +276,7 @@ it("reads the list again when the answer of a new key is lost", async () => {
     }),
   );
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Trocar chave Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
   expect(await screen.findByRole("heading", { name: "Nome atual" })).toBeInTheDocument();
@@ -366,6 +372,7 @@ it("does not cover the confirmation of another form when the code asked before a
     }),
   );
   await userEvent.click(show);
+  await openMore("Vendas");
   await userEvent.click(await button("Trocar chave Vendas"));
   const confirmation = await screen.findByRole("alertdialog");
   release();
@@ -384,6 +391,7 @@ it("keeps what is being typed and warns when a new key arrives late", async () =
     }),
   );
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Trocar chave Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
   await typeNewForm();
@@ -442,6 +450,7 @@ it("offers the current version after a conflict", async () => {
 it("turns a form off and on, keeping the focus", async () => {
   drawFramesEarly();
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Desligar Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
   expect(await screen.findByText("Desligado")).toBeInTheDocument();
@@ -454,11 +463,25 @@ it("turns a form off and on, keeping the focus", async () => {
   ]);
 });
 
+it("keeps what stops the site from sending behind one more tap, and lands on it after turning on", async () => {
+  forms = [{ ...site, is_active: false }];
+  open();
+  await button("Ligar Página inicial");
+  expect(screen.queryByRole("button", { name: /^(Desligar|Trocar chave)/ })).not.toBeInTheDocument();
+  await userEvent.click(await button("Ligar Página inicial"));
+  expect(await screen.findByText("Ativo")).toBeInTheDocument();
+  await waitFor(async () => expect(await button("Mais ações Página inicial")).toHaveFocus());
+  await userEvent.keyboard("{Enter}");
+  expect(await button("Desligar Página inicial")).toBeVisible();
+  expect(await button("Trocar chave Página inicial")).toBeVisible();
+});
+
 it("leaves the focus where the person went while the form was turned off", async () => {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   server.use(http.patch("*/api/lead-forms/:id", () => held.then(() => undefined)));
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Desligar Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -478,6 +501,7 @@ it("keeps the focus on the switch when someone else had already turned the form 
     }),
   );
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Desligar Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
   await waitFor(async () => expect(await button("Ligar Página inicial")).toHaveFocus());
@@ -491,6 +515,7 @@ it("goes to the title when someone else had already removed the form", async () 
     }),
   );
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Desligar Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
   expect(await screen.findByText("Nenhum formulário ainda")).toBeInTheDocument();
@@ -499,6 +524,7 @@ it("goes to the title when someone else had already removed the form", async () 
 
 it("changes the key and opens the new code", async () => {
   open();
+  await openMore("Página inicial");
   await userEvent.click(await button("Trocar chave Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
   expect(await screen.findByText(/^A chave foi trocada/)).toBeInTheDocument();
@@ -533,6 +559,7 @@ it("shows errors of the API where they belong", async () => {
   await userEvent.click(await button("Cancelar"));
   await userEvent.click(await button("Descartar"));
   server.use(http.put("*/api/lead-forms/:id/key", () => refuse(409, "conflict")));
+  await openMore("Página inicial");
   await userEvent.click(await button("Trocar chave Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
   await waitFor(() =>
