@@ -125,7 +125,6 @@ export function RequestsPage() {
           )}
           {rows.length > 0 && (
             <div className="space-y-4">
-              <MemberNamesFailure focusTitle={focusTitle} />
               <Rows rows={rows} />
               {total > requestsPerPage && (
                 <Pagination
@@ -138,6 +137,8 @@ export function RequestsPage() {
                   }}
                 />
               )}
+              {/* Last: it may arrive late, and must not move what is being pressed. */}
+              <MemberNamesFailure focusTitle={focusTitle} />
             </div>
           )}
         </>

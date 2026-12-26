@@ -26,6 +26,7 @@ import {
 import { CommissionSheet } from "./commission-sheet";
 import { DepartedProperties } from "./departed-properties";
 import { dealName } from "./departure-texts";
+import { FoldedSection } from "./folded-section";
 import { Section } from "./held-deals";
 import { useSeesDepartures } from "./member-departures-page";
 import { commissionState, commissionText, reasonErased } from "./record-texts";
@@ -34,6 +35,19 @@ import { useFocusWhenAnswered } from "./use-focus-when-answered";
 
 const nameOf = (deal: SettledDeal) => deal.customer_name ?? dealName(deal.property_title);
 const isHeld = ({ hold }: SettledDeal) => hold?.state === "in_progress";
+const lacksAssignee = ({ in_agency }: SettledDeal) => Boolean(in_agency && !in_agency.has_assignee);
+
+// The agency has something to answer. A held deal without a commission is not here: it is open below, with its button.
+function waitsForAgency(deal: SettledDeal) {
+  const { commission, contest, takes_commission } = deal;
+  if (contest && !contest.answer && (isHeld(deal) || contest.asked)) return true;
+  return !isHeld(deal) && takes_commission && (!commission || commission.answer === "disagreed");
+}
+
+function closedText(deals: SettledDeal[]) {
+  const alone = deals.filter(lacksAssignee).length;
+  return `${deals.length} ${deals.length === 1 ? "negócio" : "negócios"}${alone > 0 ? ` · ${alone} sem responsável` : ""}`;
+}
 
 export function MemberDeparturePage({ id }: { id: string }) {
   const allowed = useSeesDepartures();
@@ -67,7 +81,7 @@ export function MemberDeparturePage({ id }: { id: string }) {
         />
       )}
       {data && (
-        <>
+        <Deals departureId={id} deals={data.deals} who={who}>
           <Section title={`Clientes que ${who} trouxe`}>
             <p className="text-sm">Entregues ao corretor em {formatDay(data.data.left_on)}.</p>
           </Section>
@@ -94,7 +108,7 @@ export function MemberDeparturePage({ id }: { id: string }) {
               )}
             </Section>
           )}
-          {data.deals.some(({ in_agency }) => in_agency && !in_agency.has_assignee) && (
+          {data.deals.some(lacksAssignee) && (
             <Section title="Sem responsável">
               <p className="text-sm">Os negócios que ficaram sem responsável precisam de alguém.</p>
               <Link
@@ -105,8 +119,7 @@ export function MemberDeparturePage({ id }: { id: string }) {
               </Link>
             </Section>
           )}
-          <Deals departureId={id} deals={data.deals} who={who} />
-        </>
+        </Deals>
       )}
     </div>
   );
@@ -117,7 +130,18 @@ function leftText({ left_on, was_removed, ended_by_name }: MemberDeparture) {
   return `Saiu em ${formatDay(left_on)}. ${by}.`;
 }
 
-function Deals({ departureId, deals, who }: { departureId: string; deals: SettledDeal[]; who: string }) {
+// What waits for the agency comes before everything else of the page, which is in `children`.
+function Deals({
+  departureId,
+  deals,
+  who,
+  children,
+}: {
+  departureId: string;
+  deals: SettledDeal[];
+  who: string;
+  children: React.ReactNode;
+}) {
   const items = useRef(new Map<string, HTMLElement>());
   const [chosen, setChosen] = useState<SettledDeal>();
   // Kept here because a read can take the deal to another group, which mounts its row again.
@@ -128,69 +152,105 @@ function Deals({ departureId, deals, who }: { departureId: string; deals: Settle
   });
   const { sheet, show, landOn } = useSheet(titleRef);
   // The button of the question may be gone when it closes: the focus goes to the deal.
-  const itemRef = (dealId: string) => ({
+  const itemRef = (dealId?: string) => ({
     get current() {
-      return items.current.get(dealId) ?? null;
+      return items.current.get(dealId ?? "") ?? null;
     },
   });
 
+  // What was just answered may go to a closed group, which opens: there are the answer, the refusal and the focus.
+  const [touched, setTouched] = useState<string[]>([]);
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const touch = (dealId: string) => {
+    setTouched((all) => [...all, dealId]);
+    setToggled((all) => Object.fromEntries(Object.entries(all).filter(([, isOpen]) => isOpen)));
+  };
+  // Kept here for the same reason as the failures.
+  const [answering, setAnswering] = useState<string>();
+  const waitForAnswer = useFocusWhenAnswered(
+    deals.some(({ deal_id, contest }) => deal_id === answering && contest?.answer),
+    itemRef(answering),
+  );
+
   // Each deal in one group only.
-  const contested = deals.filter((deal) => !isHeld(deal) && deal.contest?.asked);
-  const rest = deals.filter((deal) => !contested.includes(deal));
+  const rest = deals.filter((deal) => !waitsForAgency(deal));
   const groups = [
+    { title: "Esperam por você", isFirst: true, deals: deals.filter(waitsForAgency) },
     { title: "Negócios retidos", deals: rest.filter(isHeld) },
-    { title: "Contestações", deals: contested },
-    { title: "Outros negócios da imobiliária", deals: rest.filter((deal) => !isHeld(deal) && !deal.has_left) },
-    { title: "Negócios que saíram com o corretor", deals: rest.filter((deal) => !isHeld(deal) && deal.has_left) },
+    { title: "Outros negócios da imobiliária", isOver: true, deals: rest.filter((deal) => !isHeld(deal) && !deal.has_left) },
+    { title: "Negócios que saíram com o corretor", isOver: true, deals: rest.filter((deal) => !isHeld(deal) && deal.has_left) },
   ].filter((group) => group.deals.length > 0);
+
+  const showGroup = (group: (typeof groups)[number]) => (
+    <DealGroup
+      key={group.title}
+      {...group}
+      isOpen={toggled[group.title] ?? group.deals.some(({ deal_id }) => touched.includes(deal_id))}
+      onToggle={(isOpen) => setToggled((all) => ({ ...all, [group.title]: isOpen }))}
+    >
+      <Card className="py-0">
+        <ul className="divide-y px-4">
+          {group.deals.map((deal) => (
+            <li key={deal.deal_id} className="space-y-3 py-4 text-sm wrap-anywhere">
+              <div className="space-y-1">
+                <h3
+                  ref={(element) => {
+                    if (element) items.current.set(deal.deal_id, element);
+                    else items.current.delete(deal.deal_id);
+                  }}
+                  tabIndex={-1}
+                  className="font-semibold"
+                >
+                  {dealName(deal.property_title)}
+                </h3>
+                {deal.customer_name && <p>{deal.customer_name}</p>}
+                {deal.hold && isHeld(deal) && <p>Retido até o fim do dia {formatDay(deal.hold.until)}</p>}
+                {lacksAssignee(deal) && <p>Sem responsável</p>}
+                {deal.in_agency?.can_open && (
+                  <Link
+                    href={`/negocios/${deal.deal_id}`}
+                    aria-label={`Ver negócio de ${nameOf(deal)}`}
+                    className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                  >
+                    Ver negócio
+                  </Link>
+                )}
+              </div>
+              <Commission
+                deal={deal}
+                who={who}
+                onRecord={(button) => {
+                  touch(deal.deal_id);
+                  setChosen(deal);
+                  show(button);
+                }}
+              />
+              <Contest
+                departureId={departureId}
+                deal={deal}
+                who={who}
+                itemRef={itemRef(deal.deal_id)}
+                onSend={() => {
+                  touch(deal.deal_id);
+                  setAnswering(deal.deal_id);
+                  waitForAnswer(true);
+                }}
+                // Not the wait of another deal, answered after this one.
+                onRefused={() => setAnswering((current) => (current === deal.deal_id ? undefined : current))}
+                {...failureOf(deal.deal_id)}
+              />
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </DealGroup>
+  );
 
   return (
     <>
-      {groups.map((group) => (
-        <Section key={group.title} title={group.title}>
-          <Card className="py-0">
-            <ul className="divide-y px-4">
-              {group.deals.map((deal) => (
-                <li key={deal.deal_id} className="space-y-3 py-4 text-sm wrap-anywhere">
-                  <div className="space-y-1">
-                    <h3
-                      ref={(element) => {
-                        if (element) items.current.set(deal.deal_id, element);
-                        else items.current.delete(deal.deal_id);
-                      }}
-                      tabIndex={-1}
-                      className="font-semibold"
-                    >
-                      {dealName(deal.property_title)}
-                    </h3>
-                    {deal.customer_name && <p>{deal.customer_name}</p>}
-                    {deal.hold && isHeld(deal) && <p>Retido até o fim do dia {formatDay(deal.hold.until)}</p>}
-                    {deal.in_agency && !deal.in_agency.has_assignee && <p>Sem responsável</p>}
-                    {deal.in_agency?.can_open && (
-                      <Link
-                        href={`/negocios/${deal.deal_id}`}
-                        aria-label={`Ver negócio de ${nameOf(deal)}`}
-                        className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
-                      >
-                        Ver negócio
-                      </Link>
-                    )}
-                  </div>
-                  <Commission
-                    deal={deal}
-                    who={who}
-                    onRecord={(button) => {
-                      setChosen(deal);
-                      show(button);
-                    }}
-                  />
-                  <Contest departureId={departureId} deal={deal} who={who} itemRef={itemRef(deal.deal_id)} {...failureOf(deal.deal_id)} />
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </Section>
-      ))}
+      {groups.filter(({ isFirst }) => isFirst).map(showGroup)}
+      {children}
+      {groups.filter(({ isFirst }) => !isFirst).map(showGroup)}
       {chosen && (
         <CommissionSheet
           key={chosen.deal_id}
@@ -206,6 +266,25 @@ function Deals({ departureId, deals, who }: { departureId: string; deals: Settle
       )}
     </>
   );
+}
+
+function DealGroup({
+  title,
+  deals,
+  isOver,
+  isOpen,
+  onToggle,
+  children,
+}: {
+  title: string;
+  deals: SettledDeal[];
+  isOver?: boolean;
+  isOpen: boolean;
+  onToggle: (isOpen: boolean) => void;
+  children: React.ReactNode;
+}) {
+  if (!isOver) return <Section title={title}>{children}</Section>;
+  return <FoldedSection {...{ title, isOpen, onToggle, children }} summary={closedText(deals)} />;
 }
 
 function Commission({ deal, who, onRecord }: { deal: SettledDeal; who: string; onRecord: (button: HTMLElement) => void }) {
@@ -239,6 +318,8 @@ function Contest({
   deal,
   who,
   itemRef,
+  onSend,
+  onRefused,
   failure,
   setFailure,
 }: {
@@ -246,12 +327,13 @@ function Contest({
   deal: SettledDeal;
   who: string;
   itemRef: React.RefObject<HTMLElement | null>;
+  onSend: () => void;
+  onRefused: () => void;
   failure: Error | undefined;
   setFailure: (failure?: Error) => void;
 }) {
   const { answerContest, reload } = useMemberDepartureWrites(departureId);
   const [isPending, setPending] = useState(false);
-  const waitForAnswer = useFocusWhenAnswered(Boolean(deal.contest?.answer), itemRef);
   const { contest } = deal;
   if (!contest) return null;
   const { asked, answer, answered_on, contested_on, reason } = contest;
@@ -260,13 +342,13 @@ function Contest({
     if (isPending) return;
     setPending(true);
     setFailure(undefined);
-    waitForAnswer(true);
+    onSend();
     try {
       await answerContest(deal.deal_id, { answer: choice });
       await reload();
       toast.success("Resposta enviada.");
     } catch (error) {
-      waitForAnswer(false);
+      onRefused();
       if (error instanceof ApiError && [404, 409].includes(error.status)) await reload();
       if (error instanceof Error) setFailure(error);
     }

@@ -15,10 +15,21 @@ import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { customersPerPage, useDepartingCustomers, type DepartingCustomer, type Group } from "../api/use-departure";
 import { CustomerPartsSheet } from "./customer-parts-sheet";
 import { dealName, firstOnesText, seenDealsText } from "./departure-texts";
-import { Section } from "./held-deals";
+import { ClosedSection } from "./folded-section";
 
-export function DepartingCustomers({ group, title }: { group: Group; title: string }) {
+type Props = { group: Group; title: string };
+
+// `summary` counts by the preview, never by the list, which is only read when it is opened.
+export function DepartingCustomers({ summary, ...props }: Props & { summary: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  return (
+    <ClosedSection ref={headingRef} title={props.title} summary={summary}>
+      <CustomerList {...props} headingRef={headingRef} />
+    </ClosedSection>
+  );
+}
+
+function CustomerList({ group, title, headingRef }: Props & { headingRef: React.RefObject<HTMLHeadingElement | null> }) {
   const searchRef = useRef<HTMLInputElement>(null);
   // Neither goes in the address: one is a name, and the page has two lists.
   const [search, setSearch] = useState("");
@@ -36,7 +47,7 @@ export function DepartingCustomers({ group, title }: { group: Group; title: stri
   if (query.isSuccess && !query.isFetching && page > totalPages) setPage(totalPages);
 
   return (
-    <Section ref={headingRef} title={title}>
+    <>
       <div className="md:max-w-md">
         <SearchField
           ref={searchRef}
@@ -129,6 +140,6 @@ export function DepartingCustomers({ group, title }: { group: Group; title: stri
         </div>
       )}
       {chosen && <CustomerPartsSheet key={chosen.id} customer={chosen} sheet={parts.sheet} />}
-    </Section>
+    </>
   );
 }

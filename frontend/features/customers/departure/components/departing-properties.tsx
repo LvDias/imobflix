@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import type { DeparturePreview } from "../api/use-departure";
 import { firstOnesText, propertiesText } from "./departure-texts";
-import { Section } from "./held-deals";
+import { ClosedSection } from "./folded-section";
 
 type Properties = DeparturePreview["properties"];
 
@@ -12,23 +12,31 @@ export function PropertiesTotal({ total, suffix = "" }: { total: number; suffix?
 
 // `who`: the name of the person who is being removed; without it, the reader is the one who leaves.
 export function DepartingProperties({ properties, who }: { properties: Properties; who?: string }) {
-  const { goes, held, stays, removed, leaves_private_notes } = properties;
+  const { goes, held, stays } = properties;
+  const notYet = who ? "à conta do corretor" : "à sua conta";
   // The copy leaves out a property that is rented.
   const rentedText = (code: string) =>
-    `${code} tem uma locação em vigor. Por enquanto, ele não chega ${who ? "à conta do corretor" : "à sua conta"}`;
+    `${code} tem uma locação em vigor. Por enquanto, ele não chega ${notYet}`;
+  const arrives = (one: boolean) => `por enquanto não ${one ? "chega" : "chegam"} ${notYet}`;
   return (
     <>
       {goes.total > 0 && (
-        <Section title={who ? "Imóveis que saem da imobiliária" : "Imóveis que vão com você"}>
+        <ClosedSection
+          title={who ? "Imóveis que saem da imobiliária" : "Imóveis que vão com você"}
+          summary={`${propertiesText(goes.total)}.${rentalsText(goes, who ? () => "a imobiliária deixa de ver" : arrives)}`}
+        >
           <p className="text-sm">Vão com fotos, arquivos, autorização e histórico de preços.</p>
           <PropertyList
             list={goes}
             rentalText={(code) => `${rentedText(code)}. A imobiliária deixa de ver a locação.`}
           />
-        </Section>
+        </ClosedSection>
       )}
       {held.total > 0 && (
-        <Section title="Imóveis que esperam">
+        <ClosedSection
+          title="Imóveis que esperam"
+          summary={`${propertiesText(held.total)}. ${waitText(held.total, who)} quando a retenção acabar.${rentalsText(held, arrives)}`}
+        >
           <p className="text-sm">
             Esperam porque um cliente ligado a eles está em um negócio retido.{" "}
             {who ? "Saem da imobiliária" : "Vão com você"} quando a retenção acabar. Até lá, ninguém pode mudar nada
@@ -38,10 +46,13 @@ export function DepartingProperties({ properties, who }: { properties: Propertie
             list={held}
             rentalText={(code) => `${rentedText(code)}, mesmo depois da retenção.`}
           />
-        </Section>
+        </ClosedSection>
       )}
       {stays.total > 0 && (
-        <Section title="Imóveis que ficam">
+        <ClosedSection
+          title="Imóveis que ficam"
+          summary={`${propertiesText(stays.total)}. ${captorText(stays.total, who)}`}
+        >
           <p className="text-sm">
             Os imóveis da imobiliária ficam nela, com arquivos e autorização.{" "}
             {who
@@ -49,10 +60,39 @@ export function DepartingProperties({ properties, who }: { properties: Propertie
               : "Você deixa de ser o captador."}
           </p>
           <PropertyList list={stays} />
-        </Section>
+        </ClosedSection>
       )}
-      {leaves_private_notes && <p className="text-sm">As anotações internas dos imóveis ficam na imobiliária.</p>}
-      {removed > 0 && <p className="text-sm wrap-anywhere">{removedText(removed, who)}</p>}
+    </>
+  );
+}
+
+const waitText = (total: number, who?: string) => {
+  if (who) return total === 1 ? "Sai da imobiliária" : "Saem da imobiliária";
+  return total === 1 ? "Vai com você" : "Vão com você";
+};
+const captorText = (total: number, who?: string) => {
+  if (!who) return "Você deixa de ser o captador.";
+  return total === 1 ? "Fica sem captador." : "Ficam sem captador.";
+};
+
+// The API lists only the first ones, the rented before: with a part of the list, the closed line gives no number,
+// and none among them means none at all.
+function rentalsText({ data, total }: Properties["goes"], effect: (one: boolean) => string) {
+  const rented = data.filter(({ has_rental_in_force }) => has_rental_in_force).length;
+  if (data.length < total) {
+    return rented > 0
+      ? ` Há imóveis com locação em vigor, que ${effect(false)}.`
+      : " Nenhum com locação em vigor.";
+  }
+  return rented > 0 ? ` ${rented} com locação em vigor, que ${effect(rented === 1)}.` : "";
+}
+
+// What only can be solved before the departure, and what does not go: always in sight.
+export function PropertiesLeftBehind({ properties: { removed, leaves_private_notes }, who }: { properties: Properties; who?: string }) {
+  return (
+    <>
+      {removed > 0 && <li>{removedText(removed, who)}</li>}
+      {leaves_private_notes && <li>As anotações internas dos imóveis ficam na imobiliária.</li>}
     </>
   );
 }

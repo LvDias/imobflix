@@ -21,7 +21,7 @@ import { isOpenStage } from "@/features/customers/shared/components/stage-rules"
 import { useCurrentUser } from "@/lib/session";
 import { dealsPerPage, useDealList, type DealCard as Deal } from "../api/use-deals";
 import { DealCard, MoveButton } from "./deal-card";
-import { Highlights, NextAction, Outcome } from "./deal-details";
+import { areAllOf, Highlights, NextAction, Outcome } from "./deal-details";
 import { SortChoice } from "./deal-filters";
 import { listHeadingId } from "./focus-deal";
 import { NothingFound, resultText } from "./nothing-found";
@@ -46,7 +46,9 @@ export function DealList({
   const { address, setAddress, filters, filtered, clearAll, options } = deals;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const page = address.pagina;
+  const me = useCurrentUser().data?.id;
   const query = useDealList(filters, { stage_id: address.etapa ?? undefined, sort: address.ordem, page });
+  const hidesAssignees = areAllOf(me, query.data?.data ?? []);
   const total = query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / dealsPerPage));
   const stages = new Map(options.stages?.map((stage) => [stage.id, stage]));
@@ -118,6 +120,7 @@ export function DealList({
             deals={query.data.data}
             stages={stages}
             caption={`Negócios, página ${page} de ${totalPages}`}
+            hidesAssignees={hidesAssignees}
             onMove={onMove}
           />
           <ul className="space-y-3 md:hidden">
@@ -128,6 +131,7 @@ export function DealList({
                   key={deal.id}
                   deal={deal}
                   ended={stage !== undefined && !isOpenStage(stage)}
+                  hidesAssignees={hidesAssignees}
                   badge={
                     stage && (
                       <Badge variant="secondary" className="max-w-full shrink">
@@ -153,16 +157,15 @@ function DealTable({
   deals,
   stages,
   caption,
+  hidesAssignees,
   onMove,
 }: {
   deals: Deal[];
   stages: Map<string, Stage>;
   caption: string;
+  hidesAssignees: boolean;
   onMove: (deal: Deal) => void;
 }) {
-  const me = useCurrentUser().data?.id;
-  // Who works alone would read the own name in every row.
-  const showsAssignees = deals.some(({ assignees }) => assignees.length !== 1 || assignees[0]?.id !== me);
   return (
     <Card className="hidden overflow-hidden py-0 md:block">
       <Table>
@@ -175,7 +178,7 @@ function DealTable({
             <TableHead className="text-right">Valor</TableHead>
             <TableHead>Próxima ação</TableHead>
             <TableHead>Prazo</TableHead>
-            {showsAssignees && <TableHead>Responsáveis</TableHead>}
+            {!hidesAssignees && <TableHead>Responsáveis</TableHead>}
             <TableHead className={onlyWide}>Última mudança</TableHead>
             <TableHead className={pinned}>
               <span className="sr-only">Ações</span>
@@ -208,7 +211,7 @@ function DealTable({
                 <TableCell className="tabular-nums">
                   {due_on ? <time dateTime={due_on}>{formatDay(due_on)}</time> : missing}
                 </TableCell>
-                {showsAssignees && (
+                {!hidesAssignees && (
                   <TableCell className="min-w-32 whitespace-normal wrap-anywhere">
                     {assignees.map(({ name }) => name).join(", ") || (
                       <span className="text-muted-foreground">Sem responsável</span>

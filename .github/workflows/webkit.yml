@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [3dafc038be1065c4913a8af056ec9a31dc724c90, b5e0450c0b8d34e6656e2c6505eb3df21014f241]
+        part: [chromium, webkit]
     defaults:
       run:
         working-directory: frontend
@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: ${{ matrix.part }}
+          ref: c54b454a3173e5e9ca965f878e6cdcf573298815
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
@@ -42,10 +42,10 @@ jobs:
       - run: pnpm build
         env:
           E2E_FIXTURES: "1"
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps ${{ matrix.part }}
       - name: E2E against the production build
         # It stops before the job does, to still list what failed.
-        run: make -C .. e2e-run E2E_ARGS="e2e/charges.spec.ts e2e/finance-cards.spec.ts"
+        run: make -C .. e2e-run E2E_ARGS="${{ matrix.part == 'webkit' && '-c playwright.webkit.config.ts' || '' }} e2e/charges.spec.ts e2e/finance-cards.spec.ts --repeat-each=5"
         env:
           PART: ${{ matrix.part }}
           PARTS: ${{ strategy.job-total }}

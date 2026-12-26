@@ -123,7 +123,6 @@ export function ErasuresPage() {
           <ErasureSheet {...sheet} rows={rows} />
           {rows.length > 0 && (
             <div className="space-y-4">
-              <MemberNamesFailure focusTitle={focusTitle} />
               <Card className="py-0">
                 <ul className="divide-y">
                   {rows.map((request) => (
@@ -142,6 +141,8 @@ export function ErasuresPage() {
                   }}
                 />
               )}
+              {/* Last: it may arrive late, and must not move what is being pressed. */}
+              <MemberNamesFailure focusTitle={focusTitle} />
             </div>
           )}
         </>

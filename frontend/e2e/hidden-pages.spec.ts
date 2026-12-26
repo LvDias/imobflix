@@ -2249,7 +2249,7 @@ test.describe("an answer that arrives with the page left behind", () => {
         await expect(title(page, "Não encontramos este negócio")).toBeVisible();
         await page.waitForTimeout(300);
         await expect(lost(page)).toHaveCount(0);
-        answer.resolve(reply);
+        answer.resolve(area === "Comentário" && what === "saved" ? { ...reply, status: 201 } : reply);
         await expect(page.getByText(what === "saved" ? saved : said(forms[area], reply))).toHaveCount(1);
         await expect(lost(page)).toHaveCount(0);
       });

@@ -629,7 +629,7 @@ describe("the editing", () => {
     await edit();
     await press("Tirar Gastos");
     let release = () => {};
-    refusal = () => new Promise((resolve) => (release = () => resolve(HttpResponse.json({ data: (panels = [panelOf(saved[0].body.cards)])[0] }))));
+    refusal = () => new Promise((resolve) => (release = () => resolve(HttpResponse.json({ data: (panels = [panelOf(saved[0].body.cards)])[0] }, { status: 201 }))));
     await press("Pronto");
     const waiting = await screen.findByRole("button", { name: "Salvando…" });
     await waitFor(() => expect(saved).toHaveLength(1));

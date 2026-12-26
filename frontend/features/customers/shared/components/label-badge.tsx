@@ -25,8 +25,29 @@ export function LabelBadge({ label }: { label: Pick<CustomerLabel, "name" | "col
 
 const isColor = (color: string): color is LabelColor => color in labelColors;
 
-export function LabelBadges({ labels }: { labels: { id: string; name: string; color: string }[] }) {
-  return labels.map(({ id, name, color }) => (
-    <LabelBadge key={id} label={{ name, color: isColor(color) ? color : "gray" }} />
-  ));
+export const maxLabelsInCard = 3;
+
+export function LabelBadges({
+  labels,
+  max = labels.length,
+}: {
+  labels: { id: string; name: string; color: string }[];
+  max?: number;
+}) {
+  const hidden = labels.length - max;
+  return (
+    <>
+      {labels.slice(0, max).map(({ id, name, color }) => (
+        <LabelBadge key={id} label={{ name, color: isColor(color) ? color : "gray" }} />
+      ))}
+      {hidden > 0 && (
+        <span className="text-xs">
+          <span aria-hidden>+{hidden}</span>
+          <span className="sr-only">
+            e mais {hidden} {hidden === 1 ? "etiqueta" : "etiquetas"}
+          </span>
+        </span>
+      )}
+    </>
+  );
 }

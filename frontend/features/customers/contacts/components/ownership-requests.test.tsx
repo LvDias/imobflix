@@ -588,6 +588,14 @@ describe("list of requests", () => {
       kind,
     );
 
+  it("says under the list that the names failed", async () => {
+    server.use(http.get("*/api/members", () => refuse(500)));
+    server.use(http.get("*/api/ownership-requests", () => list([row("1")])));
+    openList();
+    const failure = await screen.findByText("Não foi possível carregar os nomes.");
+    expect((await screen.findByText("Bia Inventada")).compareDocumentPosition(failure)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("tells what waits for whom and how each one ended", async () => {
     server.use(
       http.get("*/api/ownership-requests", () =>

@@ -6,7 +6,7 @@ import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { LabelBadges } from "@/features/customers/shared/components/label-badge";
+import { LabelBadges, maxLabelsInCard } from "@/features/customers/shared/components/label-badge";
 import type { ContactSummary } from "../api/use-contacts";
 import { ContactTags, ProfileBadges } from "./contact-tags";
 
@@ -104,7 +104,7 @@ export function ContactList({
                   className="relative h-auto min-h-11 max-w-full self-start px-0 font-normal whitespace-normal underline tabular-nums"
                 />
               )}
-              <ContactTags profiles={profiles} labels={labels} />
+              <ContactTags profiles={profiles} labels={labels} maxLabels={maxLabelsInCard} />
             </Card>
           </li>
         ))}

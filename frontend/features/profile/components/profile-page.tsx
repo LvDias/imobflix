@@ -230,7 +230,7 @@ function ProfileSkeleton() {
     <Delayed>
       <div aria-busy="true" className="space-y-6">
         <span className="sr-only">Carregando…</span>
-        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-16 w-full" />
         <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,42rem)] lg:gap-8">
           <Skeleton className="h-11 w-full lg:h-72" />
           <div className="space-y-6">

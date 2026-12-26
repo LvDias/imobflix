@@ -263,19 +263,14 @@ describe("Início", () => {
     individual.unmount();
     const none = home("agency");
     await screen.findByRole("region", { name: "Para hoje (2)" });
-    await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=5"]));
+    await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=1"]));
     expect(screen.queryByRole("region", { name: /Avisos/ })).not.toBeInTheDocument();
     none.unmount();
     total = 3;
     home("agency");
     const block = within(await screen.findByRole("region", { name: "Avisos novos (3)" }));
-    expect(block.getByText("Cadastro alterado: nome")).toBeInTheDocument();
-    expect(block.getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
-    expect(block.getAllByText("23/12/2026 14:32")).toHaveLength(3);
-    expect(block.getByText("Imóvel alterado: preço")).toBeInTheDocument();
-    expect(block.getByRole("link", { name: "IM-0042 · Casa Inventada" })).toHaveAttribute("href", "/imoveis/imovel");
-    expect(block.getByText("Cliente que você não atende mais")).toBeInTheDocument();
-    expect(block.queryByText(/Beatriz Antiga/)).not.toBeInTheDocument();
+    expect(block.queryByRole("listitem")).not.toBeInTheDocument();
+    expect(block.queryByText(/Bia Inventada|Casa Inventada|Cadastro alterado/)).not.toBeInTheDocument();
     expect(block.getByRole("link", { name: "Ver avisos" })).toHaveAttribute("href", "/clientes/avisos");
   });
 

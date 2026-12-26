@@ -103,6 +103,14 @@ describe("requests to erase", () => {
     expect(asked).toEqual([null]);
   });
 
+  it("says under the list that the names failed", async () => {
+    server.use(http.get("*/api/members", () => refuse(500)));
+    rows = [row("1")];
+    open();
+    const failure = await screen.findByText("Não foi possível carregar os nomes.");
+    expect((await screen.findByText("Bia Inventada")).compareDocumentPosition(failure)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("says that only the copy of the agency goes when the customer left, and never links to them", async () => {
     const copy = { is_only_agency_copy: true };
     rows = [row("1", copy), row("2", { ...copy, contact_name: null }), row("3", { ...copy, ...closed, contact_name: null, status: "applied" })];

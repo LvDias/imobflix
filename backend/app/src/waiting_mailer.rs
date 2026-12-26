@@ -25,7 +25,8 @@ const NEW_ACCOUNT: &str = "/criar-conta?tipo=individual";
 const MOST_PROPERTIES: usize = 20;
 
 /// The provider sends an id only once, and for a day refuses it with another text: the text is part of it.
-fn id_of(message: &str) -> Uuid {
+/// So is the address: who changed it while the e-mail waited has not received it.
+pub fn id_of(message: &str) -> Uuid {
     let hash = digest(&SHA256, message.as_bytes());
     let mut id = [0; 16];
     id.copy_from_slice(&hash.as_ref()[..16]);
@@ -115,10 +116,11 @@ impl WaitingMailer for EmailWaitingMailer {
         } else {
             ""
         };
+        let to = self.address_of(email.user_id).await?;
         let message = EmailMessage {
-            id: email.id,
+            id: id_of(&format!("{} {to}", email.id)),
             takes_replies: true,
-            to: self.address_of(email.user_id).await?,
+            to,
             subject,
             text: format!(
                 "Na sua saída de {agency}, há um pedido de um cliente. {answer}:\n\

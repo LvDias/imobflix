@@ -15,9 +15,10 @@ import { ApiError } from "@/lib/api/client";
 import { useCurrentUser } from "@/lib/session";
 import { useDeparturePreview, useRereadDeparture, type DeparturePreview } from "../api/use-departure";
 import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
-import { DepartingProperties, PropertiesTotal } from "./departing-properties";
+import { DepartingProperties, PropertiesLeftBehind, PropertiesTotal } from "./departing-properties";
 import { DepartureSummary } from "./departure-summary";
-import { amountsText, dealsText, firstOnesText, pausedHoldText, removeEffect } from "./departure-texts";
+import { amountsText, dealsText, firstOnesText, heldSummary, pausedHoldText, removeEffect } from "./departure-texts";
+import { ClosedSection } from "./folded-section";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
 
 export function RemovePage({ memberId }: { memberId: string }) {
@@ -157,6 +158,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
               em Clientes removidos.
             </li>
           )}
+          <PropertiesLeftBehind properties={properties} who={name} />
           <li>{name} recebe um e-mail e vê o que foi e o que ficou, sem dados que não podia ver.</li>
         </ul>
       </Section>
@@ -180,17 +182,19 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
           </AlertDescription>
         </Alert>
       )}
-      {held_deals.length > 0 && (
-        <Section title="Negócios retidos">
-          <p className="text-sm">Você pode fechar, marcar como perdido ou liberar cada um depois.</p>
-          <HeldDeals deals={held_deals} who={name} />
-          {held.deals > held_deals.length && (
-            <p className="text-sm text-muted-foreground">{firstOnesText(held_deals.length, held.deals)}</p>
-          )}
-          {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} who={name} />}
-        </Section>
-      )}
-      <DepartingProperties properties={properties} who={name} />
+      <div className="space-y-2">
+        {held_deals.length > 0 && (
+          <ClosedSection title="Negócios retidos" summary={heldSummary(held.deals)}>
+            <p className="text-sm">Você pode fechar, marcar como perdido ou liberar cada um depois.</p>
+            <HeldDeals deals={held_deals} who={name} />
+            {held.deals > held_deals.length && (
+              <p className="text-sm text-muted-foreground">{firstOnesText(held_deals.length, held.deals)}</p>
+            )}
+            {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} who={name} />}
+          </ClosedSection>
+        )}
+        <DepartingProperties properties={properties} who={name} />
+      </div>
     </>
   );
 }

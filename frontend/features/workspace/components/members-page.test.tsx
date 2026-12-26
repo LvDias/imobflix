@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import type { Invitation, Member } from "../api/use-people";
 import { MembersPage } from "./members-page";
@@ -117,6 +118,18 @@ describe("lists", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument();
     expect(asked).toBe(false);
+  });
+
+  it("shows the invitations right after the people, before the way out", async () => {
+    invitations = [pending];
+    renderPage(
+      <MembersPage>
+        <h2>Sair da imobiliária</h2>
+      </MembersPage>,
+    );
+    await invited();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(titles).toEqual(["Pessoas na conta", "Convites pendentes", "Sair da imobiliária"]);
   });
 
   it("invites the owner who is alone to bring help, with no invitations section", async () => {
@@ -359,9 +372,9 @@ describe("closing a sheet", () => {
     const sent = new Promise<void>((resolve) => {
       answer = resolve;
     });
-    const late = async () => {
+    const late = async ({ request }: { request: Request }) => {
       await sent;
-      return HttpResponse.json({ data: pending });
+      return HttpResponse.json({ data: pending }, { status: successOf(request) });
     };
     server.use(http.post("*/api/invitations", late), http.patch("*/api/members/:id", late));
     const success = vi.spyOn(toast, "success");

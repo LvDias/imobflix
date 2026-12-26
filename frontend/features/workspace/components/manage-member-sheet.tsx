@@ -32,7 +32,7 @@ export function ManageMemberSheet({ member, kind, isOwner, canRemoveFromAgency, 
   return (
     <FormSheet
       trigger={
-        <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto" aria-label={`Gerenciar ${member.name}`}>
+        <Button variant="outline" className="h-11 shrink-0 md:h-9" aria-label={`Gerenciar ${member.name}`}>
           Gerenciar
         </Button>
       }

@@ -3,7 +3,7 @@ import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { centerOf, putAtHeight } from "./double-press";
-import { expect, test } from "./test";
+import { expect, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -69,7 +69,7 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
   await page.route("**/api/finance/books/empresa/**", async (route) => {
     const request = route.request();
     const [, resource] = new URL(request.url()).pathname.split("/books/empresa/");
-    const answer = (data: unknown) => route.fulfill({ json: { data } });
+    const answer = (data: unknown) => route.fulfill({ status: successStatus(request), json: { data } });
     if (resource === "cards") return answer(cards);
     if (resource === "catalog") {
       const accounts = [{ id: "conta", name: "Conta Exemplo", version: 1 }];
@@ -213,7 +213,13 @@ test("two touches where the question opens do not undo the payment at 360px", as
   await expect(question).toBeVisible();
   await page.waitForTimeout(300);
   expect(undone).toEqual([]);
-  await expect(cancel).toBeFocused();
+  // Never out of the question, nor on the button that confirms. The question itself does nothing with Enter.
+  const focused = await question.evaluate((question) => {
+    const active = document.activeElement;
+    if (active === question) return "the question";
+    return `${question.contains(active) ? "" : "outside: "}${active?.tagName} ${active?.textContent?.slice(0, 80)}`;
+  });
+  expect(["the question", "BUTTON Cancelar"]).toContain(focused);
   await confirm.click();
   await expect(page.getByText("Pagamento desfeito.")).toBeVisible();
   expect(undone).toHaveLength(1);

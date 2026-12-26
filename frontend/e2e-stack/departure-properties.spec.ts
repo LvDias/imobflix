@@ -75,6 +75,7 @@ test("a broker leaves with their properties: one goes, one waits for a held deal
       ["Imóveis que ficam", staying],
     ] as const) {
       const group = region(page, name);
+      await group.getByRole("button", { expanded: false }).click();
       await expect(group.getByRole("listitem")).toHaveCount(1);
       await expect(group.getByRole("heading", { name: title, exact: true })).toBeVisible();
       await expect(group).toContainText(code);
