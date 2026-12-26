@@ -318,7 +318,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 ### With a copy of the backup service
 
-1. **Keep the current state, if the site still answers.** In EasyPanel, empty `BACKUP_KEEP_DAYS`, or that copy may delete the one you need, write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`, with that word.
+1. **Keep the current state, if the site still answers.** In EasyPanel, empty `BACKUP_KEEP_DAYS`, or that copy may delete the one you need, **and write down the day:** until the number is back, no old copy expires. Write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`, with that word.
 2. **Stop the service before anything else.** It would copy half a database, or hold the exchange. Empty `COMPOSE_PROFILES` in EasyPanel, **without pressing Deploy**, so that no Deploy of the restore starts it. This stops it, and keeps what opens the copies in a file that only root reads:
 
    ```
@@ -336,6 +336,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
    docker run --rm --env-file service.env --network <project>_backup imobflix-restore python3 /opt/restore.py copies
    ```
+
+   **Take one with the mark `complete`.** One with `incomplete` misses files, and one without either was not checked: with them, `get` ends with `ATENÇÃO`. `latest` may be one of these.
 
    In the place of the first command of step 1 of "Restore", get it. It needs free disk for one more copy of everything. It ends with `cópia inteira`: anything else changed nothing, and is repeated.
 
@@ -368,6 +370,42 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
 
    Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back.
+
+   With `ERRO: cópia incompleta`, the restored database mentions files that somebody **erased** after the copy that you restored. **Put none back yet:** among them may be the documents of who asked to be erased. In this order:
+
+   1. Repeat every erasure and removal of step 8 of "Restore", or of the lists of `restore-after-changes.md` if you followed that one. A request that still waits for an answer or for its term is not done yet: wait for it to end. Each day has its copy, `incomplete`, and its e-mail. **Wait at most 14 days from the day you wrote down,** because the old copies, which do not expire meanwhile, also have what people asked to erase, and a customer held by a closed deal may wait for years. After that, ask for help to take the files of these people out of the list and put the others back.
+   2. Write another new word in `BACKUP_NOW`, press **Deploy**, and wait for the copy to end.
+   3. If it still misses files, follow "Files that the storage lost", below, with the `missing.txt` of **this** copy, never of one before it. In the place of the `complete` one, use the copy that you restored.
+   4. Tell each account of the list that a file removed after the copy is back, with its content, and has to be removed again. The log shows only the first 50 files: `cut -d/ -f1 missing.txt | sort -u` shows all the accounts, by their ids. One that is not an account is the departure of a broker.
+
+### Files that the storage lost
+
+For the e-mail "Cópia incompleta: faltam arquivos", with the site on the air. The paths have only ids.
+
+**After a restore, first do the four items at the end of "With a copy of the backup service", above.** Files that somebody erased are missing too, and this would bring them back.
+
+1. Prepare `service.env` and `imobflix-restore` as in "Test a copy of the backup service", in a new folder, and see the list with `restore.py copies`. In this folder, get the newest copy, which is `incomplete`. It ends with `ATENÇÃO: faltam … arquivos`, and leaves the list in `restored/missing.txt`:
+
+   ```
+   docker run --rm --env-file service.env -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get <newest id>
+   ```
+
+2. Get the last one with the mark `complete`. The list stays:
+
+   ```
+   docker run --rm --env-file service.env -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get <complete id>
+   cd restored
+   ```
+
+3. Put back only the ones of the list. `não está na cópia` names what this copy does not have: a file sent after it may be in one of the days in between.
+
+   ```
+   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <api container> | grep '^S3_' |
+     docker run --rm --env-file /dev/stdin --network <project>_backup -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py put missing.txt
+   ```
+
+4. A file that no copy has is lost. With the ids of the log, tell the account which customer or property it is: they send it again and remove the old one.
+5. Write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Then delete the folder and the image, it is personal data.
 
 ### Files that left the bucket
 
@@ -560,17 +598,19 @@ Count on it not coming back. Delete by date, never to take one person out: a cop
 
 **Not proven yet: it needs an account in B2, which is Luan's.** Do it in a test bucket, with invented data, before real data. Create the bucket and the first key as in "Turn it on", and a folder on your computer with `backup.sh` and a `backup.env` for that bucket.
 
-1. Two copies, then delete one. No command may answer with an error:
+1. Two copies, then delete one and mark the other, as the backup service does. No command may answer with an error, and the last one shows **one** copy, with the mark `complete`:
 
    ```
    ./backup.sh init
    ./backup.sh backup /work/backup.sh
    date > new.txt && ./backup.sh backup /work/new.txt
    ./backup.sh forget latest --prune --max-unused 0
+   ./backup.sh tag --add complete latest
    ./backup.sh check
+   ./backup.sh snapshots
    ```
 
-2. With the key of the account, `b2 ls --recursive --versions b2://<bucket>` shows what was deleted, still there and hidden.
+2. With the key of the account, `b2 ls --recursive --versions b2://<bucket>` shows what was deleted, still there and hidden: under `snapshots/`, two hidden files, the copy that was deleted and the one that was marked, because the mark writes it again with another ID.
 3. With the key of the server, `b2 rm --recursive --versions b2://<bucket>` **must be refused**, and the list of step 2 stays the same. So must changing the 14 days:
 
    ```
