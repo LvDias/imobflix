@@ -102,7 +102,7 @@ impl VerifySecondStepUseCase {
 
     /// The answer of an attempt may be lost after its code was used: repeated with the same ticket, it still counts.
     /// The ticket was already checked, so this ends with its 10 minutes.
-    // shortcut: two sign-ins of one person in the same second get equal tickets, give them a random part if that matters
+    // shortcut: a ticket is one per person and second, give it a random part if its format ever changes
     async fn left_after_same_attempt(
         &self,
         two_factor: &TwoFactor,
