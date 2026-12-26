@@ -127,17 +127,22 @@ impl Scene {
             .map(|response| response.data)
     }
 
-    pub async fn pay(&self, id: Uuid, due_date: Date) -> Result<ChargeDetails, UseCaseError> {
-        let request = PayChargeRequest {
+    pub fn payment(&self, id: Uuid, due_date: Date) -> PayChargeRequest {
+        PayChargeRequest {
             book_id: self.book_id(),
             id,
             due_date,
             date: TODAY,
             amount: cents(15_000),
+            version: None,
+            action_id: None,
             today: TODAY,
-        };
+        }
+    }
+
+    pub async fn pay(&self, id: Uuid, due_date: Date) -> Result<ChargeDetails, UseCaseError> {
         PayChargeUseCase::new(self.desk.clone())
-            .handle(&self.owner, request)
+            .handle(&self.owner, self.payment(id, due_date))
             .await
             .map(|response| response.data)
     }

@@ -58,8 +58,13 @@ export const endCharge = (charge: Charge) =>
     }),
   );
 
-export const payCharge = (charge: Charge, body: Schemas["PayChargeBody"]) =>
-  answered(api.POST("/api/finance/books/{book_id}/charges/{id}/payments", { ...recordOf(charge), body }));
+export const payCharge = (charge: Charge, body: Omit<Schemas["PayChargeBody"], "version">) =>
+  answered(
+    api.POST("/api/finance/books/{book_id}/charges/{id}/payments", {
+      ...recordOf(charge),
+      body: { ...body, version: charge.version },
+    }),
+  );
 
 export const undoPayment = ({ book_id, id }: Charge, payment_id: string) =>
   answered(

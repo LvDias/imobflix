@@ -22,21 +22,20 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 203, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #203`, and PR 204 goes in alone:
+**From the version of PR 204, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #204`, and PR 205 goes in alone:
 
-- **Only screens change,** and only what they say. In Financeiro, what already came in by the import of a statement is now to be marked as "Cancelado", and no longer removed: a removed one would be offered again by the next statement. An entry says what to do when it belongs to another book. A charge says when its new due day would make a month already paid due again. A commission says when it was already confirmed in another number of installments.
-- **In Imóveis,** only with `PROPERTIES_ENABLED`: "Editar Preços" says that the open deals keep their own value. With `RENTAL_MONTHS_ENABLED` too, the month of a rental says what to do when the landlord gives back what was advanced, and to look at the fee in Financeiro when a receipt is removed.
-- **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former texts until it is reloaded.
-- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
+- **The payment of a charge, in Financeiro:** when the answer is lost and the person sends the same payment again, it is recorded once. When the charge changed in another place since the form was opened, nothing is recorded, and the screen asks to reload.
+- **The API changes only there:** it takes two more fields, and both may be left out. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, and pays as before until it is reloaded.
+- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 203 as the Git ref and press **Deploy**. What was written stays.
+- **Going back needs no copy:** choose the commit of PR 204 as the Git ref and press **Deploy**. What was written stays, the payments included.
 
 **From the version of PR 188, only if Luan decided to put the ones after it in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only the last PR of the group is merged: it brings the others inside it, from PR 190 on. This list serves whichever is the last, from PR 194 on, while nothing after PR 188 changes `deploy/`, a migration, a variable, a permission, or the API beyond what is said here. Whoever merges checks it in git; if something did change, this list does not serve.
 
 - **The screens:** they show less at once, keep what was typed, and ask before throwing it away. When an answer is lost, the forms and most of the actions that change money, a deal, a customer or a property say that they could not confirm, instead of saying that it failed; before PR 199, some small actions still say that it was not possible. The button that confirms a question waits half a second.
 - **Buttons with another name:** "Alterações", in a rental and in an authorization, is now "Histórico". The buttons of a photo and of a person of a deal are inside "Mais ações", and so are, from PR 203 on, most of the ones of a floor plan.
-- **The API:** the e-mails, the notices, the departures of an agency and the chat change. The last two stay off, as they are. No amount, permission or saved data changes.
+- **The API:** the e-mails, the notices, the departures of an agency and the chat change; from PR 205 on, the payment of a charge too. The departures and the chat stay off, as they are. No amount, permission or saved data changes.
 - **An e-mail may arrive twice, once:** a notice about a customer, a notice of the term of who left or an announcement of the terms that Resend accepted just before the Deploy, when its answer was lost.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
 - **Leave the variables as they are in the panel,** the same ones of the list above, `SIGN_UP_OPEN` included: without it the Deploy stops.

@@ -14,7 +14,7 @@ Under `/finance/books/{book_id}/charges`:
 | `PUT /{id}` | the whole form, with `version`; an empty field goes as `null`, one left out is 422 |
 | `PUT /{id}/activation` | `version` and `is_active` |
 | `POST /{id}/end` | `version`; there is no reopening |
-| `POST /{id}/payments` | `due_date` (the `next_due_date` on the screen), `date` and `amount` of the expense |
+| `POST /{id}/payments` | `due_date` (the `next_due_date` on the screen), `date` and `amount` of the expense, `version` and `action_id` |
 | `DELETE /{id}/payments/{payment_id}` | undoes the last payment |
 
 `GET /finance/charge-notices` has the notices of every book the person opens, the oldest first, in pages. `meta.total` is the number beside the menu item; `books` has the number of each book, zero included. With `per_page=5` it feeds the block of Início.
@@ -30,6 +30,8 @@ Under `/finance/books/{book_id}/charges`:
 - `external_reference` is accepted only on creation and is kept on a change.
 - `responsible` is a member id from `responsibles`. It comes null when that person no longer opens the book, and the notices go to the owner. When that person closed their own account they are still the one shown, and only the e-mail goes to the owner; an owner who closed it gets none.
 - A payment creates an expense with the charge as origin: `pending` on a credit card, `settled` otherwise. The expense is changed or removed only here (`is_linked` in `finance-entries.md`).
+- **`version` and `action_id` of a payment** come from the same reading as the amount on the form, and are optional. Another `version` is 409 `conflict` and creates nothing: the category and the card of the expense are the ones the person saw. The same `action_id` creates nothing and answers 201 with the charge of now, also after it was changed or ended. After that payment was undone it is 409 `conflict`. Another date or amount takes a new `action_id`. Without them only `due_date` is compared.
+- "Este vencimento já foi pago" is only for a due date that `paid_until` reaches. Any other due date than the next one, as after the due day changed, is 409 `conflict`.
 - 409 `conflict`: reload. 409 `refused`: show the message (cycle already paid, charge ended, something chosen was removed, not the last payment, expense in a paid invoice or paired with another book, dates changed after the payment).
 - A charge is never removed, only ended, so its book cannot be removed and its category does not change group.
 

@@ -8908,14 +8908,18 @@ export interface components {
         PartyAccessDto: "full" | "deal";
         /** @enum {string} */
         PartyRoleDto: "buyer" | "co_buyer" | "seller";
-        /** @description due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense */
+        /** @description due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense. version is the one the person was looking at: another one is 409 conflict. action_id is the same while the same payment is sent again, and the first answer counts: a new one for another date or amount. Without them only due_date is compared */
         PayChargeBody: {
+            /** Format: uuid */
+            action_id?: string | null;
             /** Format: int64 */
             amount: number;
             /** Format: date */
             date: string;
             /** Format: date */
             due_date: string;
+            /** Format: int32 */
+            version?: number | null;
         };
         /** @description total is the pending amount the person was looking at, in cents: it is never paid in part */
         PayInvoiceBody: {
@@ -22495,7 +22499,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle */
+            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -22531,7 +22535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, reload */
+            /** @description refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, or this same payment was recorded and then undone, reload */
             409: {
                 headers: {
                     [name: string]: unknown;
