@@ -27,6 +27,7 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { useJustOpened } from "@/lib/use-just-opened";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useVisibleArea } from "@/lib/use-visible-area";
 import { failureText, isStale, isTermsOutdated } from "./failure-text";
 import { dropDoubt, lastingNotice, sayDoubt } from "./lasting-notice";
 import { LeaveDialog } from "./leave-dialog";
@@ -308,6 +309,8 @@ export function FormSheet({
   children: React.ReactNode;
 }) {
   const wide = useMediaQuery("(min-width: 768px)");
+  const { height, below, style: beside } = useVisibleArea();
+  const hasKeyboard = beside !== undefined;
   const ownRef = useRef<HTMLHeadingElement>(null);
   const titleRef = givenRef ?? ownRef;
   const dirty = useRef(false);
@@ -328,6 +331,10 @@ export function FormSheet({
       sheetWasRefused(body.current?.querySelector("[data-slot=form-sheet-footer]"), ifUnconfirmed(error, unconfirmed)),
     [noticeName],
   );
+  // The sheet gets shorter after Safari has shown the field that was touched, and may leave it under the buttons.
+  useLayoutEffect(() => {
+    if (hasKeyboard && body.current?.contains(document.activeElement)) document.activeElement?.scrollIntoView({ block: "nearest" });
+  }, [hasKeyboard, height]);
   // The page was left with the sheet open. A field with autoFocus takes the first opening without onOpenAutoFocus.
   const wasLeftOpen = useRef(false);
   useLayoutEffect(() => {
@@ -383,6 +390,7 @@ export function FormSheet({
       {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
       <SheetContent
         side={wide ? "right" : "bottom"}
+        style={wide || !hasKeyboard ? beside : { maxHeight: height, bottom: below }}
         className={cn("max-h-dvh gap-0 pb-[env(safe-area-inset-bottom)] md:w-full md:max-w-[30rem]", roomy && "lg:max-w-[48rem]")}
         onOpenAutoFocus={(event) => {
           // Also when Next shows the page again: a failure that arrived meanwhile comes first.
@@ -419,8 +427,10 @@ export function FormSheet({
           // A sheet stays on the screen while it leaves, and a second press would send again. Only what is inside: the sheet
           // still takes the press, which would otherwise reach the page behind it.
           inert={!open}
+          // With the phone on its side and the keyboard open, buttons that stay on the screen would cover the field.
+          data-low={(hasKeyboard && height < 240) || undefined}
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
-          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
+          className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)] data-low:scroll-py-4 data-low:[&_.sticky]:static"
         >
           <SheetState value={{ open, asking, title: noticeName, startOver, refused, leaveFor }}>
             <AskBeforeClosing value={setAsks}>

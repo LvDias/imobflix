@@ -60,6 +60,36 @@ describe("FormSheet", () => {
     expect(screen.getByLabelText("Nome")).toHaveFocus();
   });
 
+  it("stays above the keyboard of the iPhone, which covers the page instead of making it smaller", async () => {
+    const area = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+    const setArea = (height: number, offsetTop: number) =>
+      act(() => {
+        Object.assign(area, { height, offsetTop });
+        area.dispatchEvent(new Event("resize"));
+      });
+    const scrollIntoView = vi.fn();
+    vi.stubGlobal("visualViewport", area);
+    vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const sheet = await openSheet();
+      expect(sheet.style.bottom).toBe("");
+      setArea(window.innerHeight - 24, 0);
+      expect(sheet.style.bottom).toBe("");
+      setArea(300, 100);
+      expect(sheet).toHaveStyle({ maxHeight: "300px", bottom: `${window.innerHeight - 400}px` });
+      expect(scrollIntoView.mock.contexts).toEqual([screen.getByLabelText("Nome")]);
+      setArea(window.innerHeight, 0);
+      expect(sheet.style.bottom).toBe("");
+      expect(sheet.style.maxHeight).toBe("");
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("closes at once when nothing was typed", async () => {
     await openSheet();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
