@@ -111,6 +111,28 @@ export function useContactConsents(contactId: string) {
   });
 }
 
+const latestShown = 3;
+
+// The last contacts registered by hand. Under the key of the timeline: whatever reads it again reads these too.
+export function useLatestContacts(contactId: string) {
+  return useInfiniteQuery({
+    ...keptForReturn,
+    queryKey: ["customers", "timeline", "contact", contactId, "latest"],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/contacts/{id}/timeline", {
+        params: { path: { id: contactId }, query: { page: pageParam, per_page: latestShown, type: "record" } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    // Never more than these: the rest is in the whole timeline.
+    getNextPageParam: () => undefined,
+    select: joinPages,
+  });
+}
+
 export function useContactTimeline(contactId: string) {
   const queryClient = useQueryClient();
   const queryKey = ["customers", "timeline", "contact", contactId];

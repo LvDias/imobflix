@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -13,6 +13,8 @@ import { isUnconfirmed, SheetPage, useLateFailure, useSheetPlace } from "@/compo
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { notFoundText, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
+import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { OpenAllButton, OpenBlocks, RecordRows, RowGroup, useRows } from "@/components/shared/record-rows";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
@@ -28,6 +30,7 @@ import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
+import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
@@ -75,7 +78,6 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
           }
           before={<BackLink href="/clientes">Clientes</BackLink>}
           details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
-          actions={contact && <Actions contact={contact} />}
         />
         {refusal && (
           <Button asChild className="h-11 md:h-9">
@@ -103,7 +105,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
 function Actions({ contact }: { contact: Contact }) {
   const source = useFollowUpSource();
   return (
-    <div className="flex flex-wrap gap-2 md:flex-nowrap">
+    <div className="flex flex-wrap gap-2">
       <Button asChild className="h-11 md:h-9">
         <Link href={newDealPath(contact.id)}>Novo negócio</Link>
       </Button>
@@ -162,10 +164,6 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
       ? (other: { id: string; name: string }, opener: HTMLElement) => setMergeWith({ ...other, opener })
       : undefined;
 
-  useEffect(() => {
-    document.getElementById(window.location.hash.slice(1))?.focus();
-  }, []);
-
   const data = [
     { id: "contato", title: "Contato", Section: ContactSection },
     ...(contact.origin ? [{ id: "atendimento", title: "Atendimento", Section: OwnershipSection }] : []),
@@ -197,47 +195,59 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
         <ArrivalCard contact={contact} onMerge={mergeFrom} />
         <ErasureNotices contactId={contactId} />
         <RepeatedNotice contact={contact} onMerge={mergeFrom} />
+        {contact.whatsapp && (
+          <div className="space-y-2">
+            <p className="text-sm tabular-nums">{formatInternationalPhone(contact.whatsapp)}</p>
+            <ReachLinks name={contact.name} phone={contact.whatsapp} />
+          </div>
+        )}
+        <Actions contact={contact} />
         <SectionJump
           sections={[
-            ...data,
             followUps,
             deals,
+            history,
             ...(showsProperties ? [properties] : []),
             ...(showsRentals ? [rentals] : []),
             ...(canSeeDocuments ? [files] : []),
-            history,
+            ...data,
             privacy,
           ]}
         />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
-          <div className="min-w-0 space-y-6">
-            {data.map(({ Section, ...section }) => (
-              <Section
-                key={section.id}
-                {...section}
-                contact={contact}
-                onMerge={PrivacyActions && canMerge ? setMergeWith : undefined}
-              />
-            ))}
+        <RecordRows placesButton>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+            <div className="min-w-0 space-y-6">
+              <OpenBlocks>
+                <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
+                <DealsBlock {...deals} contactId={contactId} />
+                <TimelineBlock {...history} contactId={contactId} timeline={timeline} />
+              </OpenBlocks>
+              <OpenAllButton />
+              <RowGroup>
+                {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
+                {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
+                {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
+              </RowGroup>
+            </div>
+            <div className="min-w-0">
+              <RowGroup>
+                {data.map(({ Section, ...section }) => (
+                  <Section
+                    key={section.id}
+                    {...section}
+                    contact={contact}
+                    onMerge={PrivacyActions && canMerge ? setMergeWith : undefined}
+                  />
+                ))}
+                <Privacy {...privacy} contact={contact}>
+                  {PrivacyActions && canMerge && (
+                    <PrivacyActions contact={contact} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />
+                  )}
+                </Privacy>
+              </RowGroup>
+            </div>
           </div>
-          <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
-            <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
-            <DealsBlock {...deals} contactId={contactId} />
-            {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
-            {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
-            {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
-          </div>
-          <div className="min-w-0 lg:col-start-1">
-            <TimelineBlock {...history} timeline={timeline} />
-          </div>
-          <div className="min-w-0 lg:col-start-1">
-            <Privacy {...privacy} contact={contact}>
-              {PrivacyActions && canMerge && (
-                <PrivacyActions contact={contact} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />
-              )}
-            </Privacy>
-          </div>
-        </div>
+        </RecordRows>
       </FollowUpProvider>
     </AskErasureProvider>
   );
@@ -259,6 +269,7 @@ function Privacy({
 }) {
   const router = useRouter();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const rows = useRows();
   const [failure, setFailure] = useState<Error>();
   const { reload, remove, forget } = useContactWrites();
   const isRemoved = useRef(false);
@@ -284,7 +295,11 @@ function Privacy({
       if (!isNotFound(error)) {
         const isGone = isUnconfirmed(error) && (await reload(contact.id).then(() => false, isNotFound));
         if (!isGone) {
-          if (!saidLate(error, unsureRemoval(error))) setFailure(error);
+          if (!saidLate(error, unsureRemoval(error))) {
+            setFailure(error);
+            // A hidden alert takes no focus: the row opens together with it.
+            rows?.toggle(section.id, true);
+          }
           return;
         }
       }

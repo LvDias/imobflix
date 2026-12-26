@@ -17,7 +17,7 @@ import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
-import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
+import { bia, launch, list, refuse, serveRecord, summary, vip, openRowsWhenShown } from "./test-support";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -30,7 +30,7 @@ let changes: unknown[];
 const PrivacyActions: PrivacyActionsType = ({ mergeWith }) => <p>Privacidade {mergeWith?.name}</p>;
 
 const open = (permissions = broker) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <PageLeftBehind>
         <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
@@ -38,7 +38,7 @@ const open = (permissions = broker) =>
       <Toaster />
     </>,
     permissions,
-  );
+  ));
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const edit = async (title: string) => {
@@ -85,11 +85,11 @@ describe("data", () => {
   it.each([
     ["+5562999990000", "https://wa.me/5562999990000"],
     ["+351912345678", "https://wa.me/351912345678"],
-  ])("writes to %s and calls it, saying to whom", async (whatsapp, address) => {
+  ])("writes to %s and calls it, saying to whom, above the blocks", async (whatsapp, address) => {
     contact = { ...bia, whatsapp };
     open();
-    const data = within(await section("Contato"));
-    const write = data.getByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
+    const data = screen;
+    const write = await data.findByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
     expect(write).toHaveAttribute("href", address);
     expect(write).toHaveAttribute("rel", "noopener noreferrer");
     expect(data.getByRole("link", { name: `Ligar: ${bia.name}` })).toHaveAttribute("href", `tel:${whatsapp}`);
@@ -500,9 +500,10 @@ describe("documents", () => {
     const documents = await section("Documentos pessoais");
     expect(within(documents).getByText("•••.•••.•••-25")).toBeInTheDocument();
     expect(within(documents).getByText("Você não tem acesso aos documentos.")).toBeInTheDocument();
-    expect(within(documents).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(documents).queryByRole("button", { name: /^(Mostrar|Editar)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Locações" })).not.toBeInTheDocument();
   });
 });
 
@@ -719,17 +720,19 @@ describe("deals, timeline and removal", () => {
   it("says that the timeline is not up to date when reading it again fails too, and tries again", async () => {
     let reads = 0;
     server.use(
-      http.get("*/api/contacts/:id/timeline", () => (++reads === 2 ? refuse(500) : list([]))),
+      http.get("*/api/contacts/:id/timeline", ({ request }) =>
+        new URL(request.url).searchParams.has("type") && ++reads === 2 ? refuse(500) : list([]),
+      ),
       http.post("*/api/activities", () => HttpResponse.error()),
     );
     open();
     const timeline = within(await section("Linha do tempo"));
-    await timeline.findByText("Nada registrado ainda");
+    await timeline.findByText("Nenhum contato registrado ainda.");
     await press("Registrar contato");
     await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou");
     await press("Salvar");
     expect(await timeline.findByText("Não foi possível atualizar.")).toBeInTheDocument();
-    expect(timeline.getByText("Nada registrado ainda")).toBeInTheDocument();
+    expect(timeline.getByText("Nenhum contato registrado ainda.")).toBeInTheDocument();
     await userEvent.click(timeline.getByText("Tentar novamente"), { pointerEventsCheck: 0 });
     await waitFor(() => expect(timeline.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument());
     expect(reads).toBe(3);
@@ -1330,4 +1333,92 @@ it("shows that it is loading while the first reading waits for the network", asy
   open();
   expect(await screen.findByText("Carregando…")).toBeInTheDocument();
   expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
+});
+
+it("shows the last three contacts registered by hand, and the whole timeline when asked", async () => {
+  const asked: string[] = [];
+  server.use(
+    http.get("*/api/contacts/:id/timeline", ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return list([]);
+    }),
+  );
+  open();
+
+  expect(await screen.findByText("Nenhum contato registrado ainda.")).toBeVisible();
+  expect(asked.some((search) => search.includes("per_page=3") && search.includes("type=record"))).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "Ver tudo" }));
+
+  expect(await screen.findByText("Nada registrado ainda")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ver só os últimos" })).toHaveFocus();
+});
+
+describe("closed rows", () => {
+  const open_ = () =>
+    renderSignedIn(<ContactPage id={bia.id} PrivacyActions={PrivacyActions} />, broker);
+  const row = async (name: string) =>
+    screen.findByRole("button", { name: new RegExp(`^${name}`), expanded: false });
+
+  it("say what there is, never a number of a document, a street or a note", async () => {
+    open_();
+
+    expect(await row("Contato")).toHaveAccessibleName("Contato Telefone e e-mail");
+    expect(await row("Documentos pessoais")).toHaveAccessibleName("Documentos pessoais CPF guardado · RG guardado");
+    expect(await row("Sobre a pessoa")).toHaveAccessibleName("Sobre a pessoa Informado");
+    expect(await row("Endereço")).toHaveAccessibleName("Endereço Centro, Goiânia");
+    expect((await row("Perfil e origem")).getAttribute("aria-labelledby")).toContain("perfil");
+    expect(await row("Perfil e origem")).not.toHaveAccessibleName(/varanda/);
+    expect(await row("Perfil e origem")).toHaveAccessibleName(/tem anotações/);
+  });
+
+  it("say on the closed row that a block could not be read, and never that it is empty", async () => {
+    server.use(http.get("*/api/contact-documents", () => refuse(500)));
+    open_();
+
+    await waitFor(async () => expect(await row("Arquivos")).toHaveAccessibleName("Arquivos Não carregou"));
+  });
+
+  it("warn on the closed row of an authorization of the site with no proof", async () => {
+    server.use(http.get("*/api/contacts/:id/consents", () => list([{ accepted_at: "2026-12-01T15:00:00Z", consent_version: null }])));
+    open_();
+
+    await waitFor(async () => expect(await row("Perfil e origem")).toHaveAccessibleName(/Autorização sem comprovante/));
+  });
+
+  it("mask a shown CPF again after the row is closed", async () => {
+    server.use(http.post("*/api/contacts/:id/reveals", () => HttpResponse.json({ data: { value: "52998224725" } })));
+    open_();
+    await userEvent.click(await row("Documentos pessoais"));
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar CPF" }));
+    expect(await screen.findByText("529.982.247-25")).toBeVisible();
+
+    const toggle = screen.getByRole("button", { name: /^Documentos pessoais/ });
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+
+    expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mostrar CPF" })).toBeVisible();
+  });
+
+  it("open the row of a removal that is refused after everything was closed", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.delete("*/api/contacts/:id", async () => {
+        await held;
+        return refuse(409, "Este cliente tem negócios.", null, "refused");
+      }),
+    );
+    open_();
+    await userEvent.click(await row("Dados e privacidade"));
+    await userEvent.click(screen.getByRole("button", { name: "Remover cliente" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+    answer();
+
+    expect(await screen.findByText("Este cliente tem negócios.")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Dados e privacidade/ })).toHaveAttribute("aria-expanded", "true");
+  });
 });

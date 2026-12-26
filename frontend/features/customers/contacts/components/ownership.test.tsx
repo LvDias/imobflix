@@ -14,7 +14,7 @@ import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
 import { ReviewsPage } from "./reviews-page";
-import { bia, list, refuse, serveRecord, summary } from "./test-support";
+import { bia, list, refuse, serveRecord, summary, openRowsWhenShown } from "./test-support";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/clientes" }));
 
@@ -30,14 +30,14 @@ let contact: Contact;
 let sent: unknown[];
 
 const openRecord = (permissions = manager, kind: "agency" | "individual" = "agency") =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
       <Toaster />
     </>,
     permissions,
     kind,
-  );
+  ));
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -566,4 +566,16 @@ describe("reviewing who brought", () => {
     expect(screen.queryByRole("link", { name: /Revisar quem trouxe/ })).not.toBeInTheDocument();
     expect(asked).toEqual([]);
   });
+});
+
+it("says on each closed row that another person changed it, in place of the usual words", async () => {
+  contact = {
+    ...bia,
+    origin: { ...agency, changed_by_others: [changed("whatsapp"), changed("document"), changed("profession"), changed("address")] },
+  };
+  renderSignedIn(<ContactPage id={bia.id} />, broker, "agency");
+
+  for (const name of ["Contato", "Documentos pessoais", "Sobre a pessoa", "Endereço"]) {
+    expect(await screen.findByRole("button", { name: `${name} Mudado por outra pessoa`, expanded: false })).toBeVisible();
+  }
 });
