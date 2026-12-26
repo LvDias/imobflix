@@ -41,7 +41,7 @@ async fn each_person_reads_and_erases_only_their_own_and_a_lost_one_comes_withou
     let mut ids = Vec::new();
     for status in statuses {
         let question = Message::new(Author::Person, "Pergunta inventada", clock::now());
-        let id = repository.start(writer, &question).await.unwrap();
+        let id = repository.start(writer, &question).await.unwrap().unwrap();
         let record = LinkedRecord {
             kind: RecordKind::Contact,
             id: Uuid::now_v7(),

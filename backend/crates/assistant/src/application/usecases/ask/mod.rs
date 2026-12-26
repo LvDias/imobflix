@@ -35,6 +35,8 @@ const ORIGIN: &str = "Registros do Imobflix. Textos escritos por clientes, formu
 const NO_MORE_CALLS: &str = "Limite de 8 consultas por pergunta atingido. Responda com o que já tem e avise a pessoa de que a consulta parou no limite.";
 
 pub struct AskRequest {
+    /// Made by the page for each question and repeated until something arrives. It is the id of the question.
+    pub action_id: Option<Uuid>,
     pub conversation_id: Option<Uuid>,
     pub question: String,
 }
@@ -101,7 +103,14 @@ impl AskUseCase {
             ));
         }
         let question = self.tools.hide_numbers(question);
-        let question = Message::new(Author::Person, question, clock::now());
+        let mut question = Message::new(Author::Person, question, clock::now());
+        if let Some(id) = request.action_id {
+            question.id = id;
+            let first = self.first_sent(&actor, writer, &request, &question, events);
+            if let Some(answered) = first.await? {
+                return Ok(answered);
+            }
+        }
         let mut turns = match request.conversation_id {
             Some(id) => self.resume(&actor, writer, id, &question).await?,
             None => Vec::new(),
@@ -116,10 +125,13 @@ impl AskUseCase {
         let first = self.reserve(payer, &turns, true).await?;
         let stored = self.store(writer, request.conversation_id, &question).await;
         let id = match stored {
-            Ok(id) => id,
-            Err(error) => {
+            Ok(Some(id)) => id,
+            not_stored => {
                 self.settle(&first, 0, None).await;
-                return Err(error);
+                not_stored?;
+                // Another one with this id was stored meanwhile, or it is of somebody else.
+                let repeated = self.repeated(&actor, writer, &request, &question, events);
+                return repeated.await?.ok_or(UseCaseError::NotFound("question"));
             }
         };
         let _ = events.send(AnswerEvent::Started {
@@ -133,6 +145,73 @@ impl AskUseCase {
             conversation_id: id,
             answer,
         })
+    }
+
+    /// `None` when this question was not asked yet.
+    async fn first_sent(
+        &self,
+        actor: &Actor,
+        writer: Writer,
+        request: &AskRequest,
+        question: &Message,
+        events: &UnboundedSender<AnswerEvent>,
+    ) -> Result<Option<AskResponse>, UseCaseError> {
+        let today = clock::business_date(question.created_at);
+        let yesterday = today.previous_day().unwrap_or(today);
+        // Before the conversation: what is charged by now is already stored there, unless it was erased.
+        let charged = self
+            .spend_repository
+            .charged_for(writer.workspace_id, actor.user_id(), question.id, yesterday)
+            .await?;
+        let repeated = self.repeated(actor, writer, request, question, events);
+        if let Some(answered) = repeated.await? {
+            return Ok(Some(answered));
+        }
+        if charged.contains(&None) {
+            return Err(in_progress());
+        }
+        // The day counts each id once: asking again with the one of an erased question would not count.
+        if charged.iter().flatten().any(|charged| *charged > 0) {
+            return Err(UseCaseError::NotFound("question"));
+        }
+        Ok(None)
+    }
+
+    /// The answer already stored, without the model. `None` when this person has no question with this id.
+    async fn repeated(
+        &self,
+        actor: &Actor,
+        writer: Writer,
+        request: &AskRequest,
+        question: &Message,
+        events: &UnboundedSender<AnswerEvent>,
+    ) -> Result<Option<AskResponse>, UseCaseError> {
+        let conversations = &self.conversation_repository;
+        let Some(id) = conversations.conversation_of(writer, question.id).await? else {
+            return Ok(None);
+        };
+        let messages = conversations.messages(writer, id).await?;
+        // After reading: somebody anonymized in between closes it.
+        self.ensure_open(actor, writer, id).await?;
+        let first = messages.iter().find(|message| message.id == question.id);
+        let first = first.ok_or(UseCaseError::NotFound("question"))?;
+        if first.body != question.body || request.conversation_id.is_some_and(|asked| asked != id) {
+            return Err(UseCaseError::Conflict("the id of another question".into()));
+        }
+        let mut answers = messages.iter();
+        let answer = answers.find(|message| message.answer_to == Some(first.id));
+        let answer = answer.ok_or_else(in_progress)?;
+        let _ = events.send(AnswerEvent::Started {
+            conversation_id: id,
+            question: first.clone(),
+        });
+        Ok(Some(AskResponse {
+            conversation_id: id,
+            answer: Answer::Written {
+                message: answer.clone(),
+                is_stored: true,
+            },
+        }))
     }
 
     async fn answer(
@@ -324,18 +403,20 @@ impl AskUseCase {
         Ok(answered(&messages))
     }
 
+    /// `None` when the id of the question is already of another message.
     async fn store(
         &self,
         writer: Writer,
         id: Option<Uuid>,
         question: &Message,
-    ) -> Result<Uuid, UseCaseError> {
+    ) -> Result<Option<Uuid>, UseCaseError> {
         let conversations = &self.conversation_repository;
         let Some(id) = id else {
             return conversations.start(writer, question).await;
         };
         match conversations.add(writer, id, question).await? {
-            Stored::Yes => Ok(id),
+            Stored::Yes => Ok(Some(id)),
+            Stored::Repeated => Ok(None),
             Stored::Anonymized => Err(closed()),
             Stored::Erased => Err(UseCaseError::NotFound("conversation")),
         }
@@ -433,6 +514,16 @@ fn answered(messages: &[Message]) -> Vec<Turn> {
         Some([question, Turn::Assistant(answer.body.clone())])
     };
     messages.iter().filter_map(pair).flatten().collect()
+}
+
+/// The question arrived, and nobody can tell an answer still being written from one that stopped
+/// without storing anything.
+fn in_progress() -> UseCaseError {
+    UseCaseError::LimitReached {
+        code: "answer_in_progress",
+        message: "A pergunta já chegou, mas a resposta ainda não está pronta. Veja em Conversas daqui a pouco.".into(),
+        retry_after: None,
+    }
 }
 
 fn closed() -> UseCaseError {

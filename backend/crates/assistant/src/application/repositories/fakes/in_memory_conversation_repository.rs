@@ -5,7 +5,7 @@ use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{ConversationRepository, Stored, Writer};
-use crate::enterprise::entities::{Conversation, LinkedRecord, Message};
+use crate::enterprise::entities::{Author, Conversation, LinkedRecord, Message};
 
 #[derive(Default)]
 pub struct InMemoryConversationRepository {
@@ -26,6 +26,12 @@ impl InMemoryConversationRepository {
         rows.iter_mut()
             .find(|(owner, conversation, _)| *owner == writer && conversation.id == id)
             .map(|(_, conversation, messages)| read(conversation, messages))
+    }
+
+    fn has_message(&self, id: Uuid) -> bool {
+        let rows = self.conversations.lock().unwrap();
+        let mut messages = rows.iter().flat_map(|(_, _, messages)| messages);
+        messages.any(|message| message.id == id)
     }
 }
 
@@ -56,7 +62,27 @@ impl ConversationRepository for InMemoryConversationRepository {
         Ok(messages.unwrap_or_default())
     }
 
-    async fn start(&self, writer: Writer, question: &Message) -> Result<Uuid, UseCaseError> {
+    async fn conversation_of(
+        &self,
+        writer: Writer,
+        question_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        let is_it =
+            |message: &Message| message.id == question_id && message.author == Author::Person;
+        let rows = self.conversations.lock().unwrap();
+        let mut mine = rows.iter().filter(|(owner, _, _)| *owner == writer);
+        let found = mine.find(|(_, _, messages)| messages.iter().any(is_it));
+        Ok(found.map(|(_, conversation, _)| conversation.id))
+    }
+
+    async fn start(
+        &self,
+        writer: Writer,
+        question: &Message,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        if self.has_message(question.id) {
+            return Ok(None);
+        }
         let conversation = Conversation {
             id: Uuid::now_v7(),
             created_at: question.created_at,
@@ -66,7 +92,7 @@ impl ConversationRepository for InMemoryConversationRepository {
         let id = conversation.id;
         let row = (writer, conversation, vec![question.clone()]);
         self.conversations.lock().unwrap().push(row);
-        Ok(id)
+        Ok(Some(id))
     }
 
     async fn link(
@@ -94,6 +120,9 @@ impl ConversationRepository for InMemoryConversationRepository {
     ) -> Result<Stored, UseCaseError> {
         if *self.is_anonymized.lock().unwrap() {
             return Ok(Stored::Anonymized);
+        }
+        if self.has_message(message.id) {
+            return Ok(Stored::Repeated);
         }
         let added = self.with(writer, id, |_, messages| messages.push(message.clone()));
         Ok(added.map_or(Stored::Erased, |()| Stored::Yes))

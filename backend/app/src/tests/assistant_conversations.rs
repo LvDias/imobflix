@@ -41,7 +41,12 @@ impl Desk {
 
     async fn start(&self, writer: Writer, records: &[(RecordKind, Uuid)]) -> Uuid {
         let question = message(Author::Person, "Pergunta inventada");
-        let id = self.repository.start(writer, &question).await.unwrap();
+        let id = self
+            .repository
+            .start(writer, &question)
+            .await
+            .unwrap()
+            .unwrap();
         let records: Vec<_> = records
             .iter()
             .map(|(kind, id)| LinkedRecord {

@@ -13,6 +13,8 @@ pub struct Writer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stored {
     Yes,
+    /// The id of the message is already of another one, maybe of somebody else.
+    Repeated,
     Anonymized,
     Erased,
 }
@@ -30,7 +32,16 @@ pub trait ConversationRepository: Send + Sync {
 
     async fn messages(&self, writer: Writer, id: Uuid) -> Result<Vec<Message>, UseCaseError>;
 
-    async fn start(&self, writer: Writer, question: &Message) -> Result<Uuid, UseCaseError>;
+    /// The conversation of a question of this writer. The id of an answer is not one.
+    async fn conversation_of(
+        &self,
+        writer: Writer,
+        question_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError>;
+
+    /// `None`, with nothing stored, when the id of the question is already of another message.
+    async fn start(&self, writer: Writer, question: &Message)
+    -> Result<Option<Uuid>, UseCaseError>;
 
     /// Linking again keeps the oldest reading: what was read first may still be in the texts.
     /// `consulted` is stored in the same transaction, and also when the conversation is gone.
