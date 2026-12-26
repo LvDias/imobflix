@@ -71,6 +71,14 @@ async fn at_second_step(pool: &PgPool) -> Browser {
     browser
 }
 
+/// The ticket changes with the second it is given in.
+async fn at_a_later_second_step(pool: &PgPool, first: &Browser) -> Browser {
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let later = at_second_step(pool).await;
+    assert_ne!(later.cookie("second_step"), first.cookie("second_step"));
+    later
+}
+
 async fn verify(browser: &mut Browser, code: &str) -> Reply {
     post(browser, "/sign-in/second-step", json!({ "code": code })).await
 }
@@ -117,6 +125,7 @@ async fn the_password_alone_opens_only_the_second_step(pool: PgPool) {
 async fn a_recovery_code_signs_in_once_and_reports_how_many_are_left(pool: PgPool) {
     let mut enabled = enable(&pool).await;
     let mut browser = at_second_step(&pool).await;
+    let first = browser.clone();
 
     let verified = verify(&mut browser, &enabled.recovery_codes[0].to_uppercase()).await;
 
@@ -126,7 +135,7 @@ async fn a_recovery_code_signs_in_once_and_reports_how_many_are_left(pool: PgPoo
         status.body,
         json!({ "data": { "enabled": true, "recovery_codes_left": 9 } })
     );
-    let mut again = at_second_step(&pool).await;
+    let mut again = at_a_later_second_step(&pool, &first).await;
     assert_eq!(
         verify(&mut again, &enabled.recovery_codes[0]).await.status,
         422
@@ -134,27 +143,83 @@ async fn a_recovery_code_signs_in_once_and_reports_how_many_are_left(pool: PgPoo
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn parallel_uses_of_one_code_open_one_session(pool: PgPool) {
+async fn the_last_recovery_code_enters_again_only_in_the_attempt_that_used_it(pool: PgPool) {
+    let mut enabled = enable(&pool).await;
+    let last = enabled.recovery_codes[0].clone();
+    let mut answered = at_second_step(&pool).await;
+    let mut unanswered = answered.clone();
+    for code in &enabled.recovery_codes[1..] {
+        let mut other = answered.clone();
+        assert_eq!(verify(&mut other, code).await.status, 200);
+    }
+
+    let first = verify(&mut answered, &last).await;
+    let repeated = verify(&mut unanswered.clone(), &last).await;
+
+    for reply in [&first, &repeated] {
+        assert_eq!(reply.status, 200);
+        assert_eq!(reply.body["data"]["recovery_codes_left"], 0);
+    }
+    let mut later = at_a_later_second_step(&pool, &unanswered).await;
+    assert_eq!(verify(&mut later, &last).await.status, 422);
+    let body = json!({ "current_password": PASSWORD, "code": last });
+    let disable = post(&mut enabled.browser, "/two-factor/disable", body).await;
+    assert_eq!(disable.status, 422);
+
+    sqlx::query("UPDATE auth.users SET password_hash = 'fake:outrasenha1!'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(verify(&mut unanswered, &last).await.status, 401);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn parallel_sends_of_one_attempt_use_one_recovery_code(pool: PgPool) {
     let enabled = enable(&pool).await;
-    for code in [enabled.next_code(), enabled.recovery_codes[0].clone()] {
-        let browser = at_second_step(&pool).await;
-        let mut attempts = JoinSet::new();
-        for _ in 0..4 {
-            let mut browser = browser.clone();
-            let code = code.clone();
-            attempts.spawn(async move { verify(&mut browser, &code).await.status });
-        }
-        let statuses = attempts.join_all().await;
-        assert_eq!(
-            statuses.iter().filter(|status| **status == 200).count(),
-            1,
-            "{statuses:?}"
-        );
-        sqlx::query("DELETE FROM auth.rate_limits")
-            .execute(&pool)
+    let browser = at_second_step(&pool).await;
+    let mut attempts = JoinSet::new();
+    for _ in 0..4 {
+        let mut browser = browser.clone();
+        let code = enabled.recovery_codes[0].clone();
+        attempts.spawn(async move {
+            let reply = verify(&mut browser, &code).await;
+            (
+                reply.status,
+                reply.body["data"]["recovery_codes_left"].clone(),
+            )
+        });
+    }
+
+    for (status, left) in attempts.join_all().await {
+        assert_eq!((status, left), (200, json!(9)));
+    }
+
+    let used: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM auth.recovery_codes WHERE used_at IS NOT NULL")
+            .fetch_one(&pool)
             .await
             .unwrap();
+    assert_eq!(used, 1);
+    let events = person_events(&pool, enabled.user_id).await;
+    let used = events.iter().filter(|event| *event == "recovery_code_used");
+    assert_eq!(used.count(), 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn parallel_uses_of_one_app_code_open_one_session(pool: PgPool) {
+    let enabled = enable(&pool).await;
+    let browser = at_second_step(&pool).await;
+    let mut attempts = JoinSet::new();
+    for _ in 0..4 {
+        let mut browser = browser.clone();
+        let code = enabled.next_code();
+        attempts.spawn(async move { verify(&mut browser, &code).await.status });
     }
+
+    let statuses = attempts.join_all().await;
+
+    let entered = statuses.iter().filter(|status| **status == 200).count();
+    assert_eq!(entered, 1, "{statuses:?}");
 }
 
 #[sqlx::test(migrations = "./migrations")]

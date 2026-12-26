@@ -5,7 +5,7 @@ UPDATE auth.broker_profiles SET pix_key = 'new';
 UPDATE auth.members SET role = 'admin' WHERE id = id('m', 1);
 UPDATE auth.members SET role = 'owner' WHERE id = id('m', 2);
 UPDATE auth.members SET deleted_at = now() WHERE id = id('m', 4);
-UPDATE auth.recovery_codes SET used_at = now();
+UPDATE auth.recovery_codes SET used_at = now(), used_ticket_hash = 't';
 UPDATE auth.invitations SET deleted_at = now();
 UPDATE auth.workspaces SET hold_days = 30;
 INSERT INTO auth.person_events (id, user_id, event, channel, occurred_at) VALUES (id('p', 1), id('u', 1), 'password_changed', 'web', now()), (id('p', 2), id('u', 1), 'data_downloaded', 'web', now());

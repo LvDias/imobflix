@@ -36,7 +36,7 @@ Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
 - Button-link: "Usar o aplicativo autenticador".
 - Help: "Perdeu o celular e os códigos? Escreva para {suporte}." †
 
-**Without an answer,** the code may have been spent, because each one works once: "Não deu para confirmar se você entrou. Digite o próximo código que o aplicativo mostrar." † With a recovery code: "Toque de novo em Confirmar; se este código for recusado, ele já foi usado: digite outro." †
+**Without an answer,** an app code may have been spent, because each one works once. A recovery code works again in this same attempt, within its 10 minutes: "Não deu para confirmar se você entrou. Digite o próximo código que o aplicativo mostrar." † With a recovery code: "Toque de novo em Confirmar; se este código for recusado, ele já foi usado: digite outro." †
 
 ### States
 

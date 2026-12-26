@@ -288,7 +288,7 @@ impl OwnDataRepository for PostgresOwnDataRepository {
         };
         if let Some((id, factor)) = copy.second_factor {
             let left =
-                postgres_two_factor_repository::consume(&mut tx, id, factor, copy.at).await?;
+                postgres_two_factor_repository::consume(&mut tx, id, factor, None, copy.at).await?;
             if left.is_none() {
                 return Ok(false);
             }
@@ -429,7 +429,7 @@ mod tests {
         Decided {
             table: "recovery_codes",
             goes: "",
-            stays: "code_hash created_at id two_factor_id used_at",
+            stays: "code_hash created_at id two_factor_id used_at used_ticket_hash",
         },
         Decided {
             table: "refresh_tokens",

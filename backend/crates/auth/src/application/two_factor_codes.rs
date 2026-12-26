@@ -124,15 +124,20 @@ impl TwoFactorCodes {
         if let Some(step) = self.totp_step(two_factor, code, now)? {
             return Ok(Some(SecondFactor::Totp { step }));
         }
+        Ok(self
+            .find_recovery_code(two_factor.unused_recovery_codes(), code)
+            .map(|id| SecondFactor::RecoveryCode { id }))
+    }
+
+    pub fn find_recovery_code(&self, stored: &[RecoveryCode], code: &str) -> Option<Uuid> {
         let code = normalized(code);
-        Ok(two_factor
-            .unused_recovery_codes()
+        stored
             .iter()
             .find(|stored| {
                 self.secrets
                     .verify(RECOVERY, &format!("{}:{code}", stored.id), &stored.hash)
             })
-            .map(|stored| SecondFactor::RecoveryCode { id: stored.id }))
+            .map(|stored| stored.id)
     }
 
     pub fn generate_recovery_codes(

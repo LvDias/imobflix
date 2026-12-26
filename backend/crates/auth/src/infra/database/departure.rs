@@ -184,7 +184,7 @@ pub async fn spend_identity(
         None if is_on => return Err(missing_code()),
         None => {}
         Some(second) => {
-            let left = consume(conn, second.two_factor_id, second.factor, now).await?;
+            let left = consume(conn, second.two_factor_id, second.factor, None, now).await?;
             left.ok_or(UseCaseError::CodeInvalid)?;
             if matches!(second.factor, SecondFactor::RecoveryCode { .. }) {
                 let kind = PersonEventKind::RecoveryCodeUsed;
