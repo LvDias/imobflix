@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
-import { RadioField } from "@/components/shared/radio-field";
+import { BlockField } from "@/components/shared/block-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { leastOf, type Size } from "../arrange";
 import { useCreditCards } from "../api/use-dashboard";
 import { asksPeriod, chartsOf, entryOf, periodNames, periodsOf, withChart, written, type Card, type Chart, type Entry } from "../catalog";
+import { ChartExample } from "./chart-example";
 
 export type Book = { id: string; name: string };
 
@@ -19,10 +20,11 @@ const chartNames: Record<Chart, string> = {
   donut: "Rosca",
   table: "Tabela",
 };
-const nameOfChart = (chart: Chart, { shows }: Entry) => {
-  if (chart === "number" || (shows !== "series" && shows !== "month")) return chartNames[chart];
+const isByMonth = ({ shows }: Entry) => shows === "series" || shows === "month";
+const nameOfChart = (chart: Chart, entry: Entry) => {
+  if (chart === "number" || !isByMonth(entry)) return chartNames[chart];
   const name = chart === "bar" ? "Colunas" : chartNames[chart];
-  return shows === "series" ? `${name} por mês` : name;
+  return entry.shows === "series" ? `${name} por mês` : name;
 };
 const widths = [
   [3, "Um quarto da linha"],
@@ -119,11 +121,20 @@ export function CardForm({ start, books, onApply }: { start: Card; books: Book[]
         )}
       </FormField>
       {entry && charts.length > 1 && (
-        <RadioField
+        <BlockField
           legend="Como mostrar"
-          value={card.chart ?? undefined}
-          onValueChange={(chart) => setCard(withChart(card, entry, chart as Chart))}
-          options={charts.map((chart) => ({ value: chart, label: nameOfChart(chart, entry) }))}
+          name="chart"
+          chosen={card.chart ?? ""}
+          onChange={(event) => setCard(withChart(card, entry, event.target.value as Chart))}
+          groups={[
+            {
+              options: charts.map((chart) => ({
+                value: chart,
+                label: nameOfChart(chart, entry),
+                drawing: <ChartExample chart={chart} isByMonth={isByMonth(entry)} />,
+              })),
+            },
+          ]}
         />
       )}
       {card.kind === "numbers" && periods.length > 0 && asksPeriod(card) && (

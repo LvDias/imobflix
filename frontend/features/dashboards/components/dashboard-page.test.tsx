@@ -582,13 +582,18 @@ describe("the editing", () => {
     await edit();
     await press(`Ajustar ${title}`);
     expect(screen.getAllByRole("radio").map((option) => option.getAttribute("value"))).toHaveLength(names.length);
-    for (const name of names) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
+    const drawings = names.map((name) => screen.getByRole("radio", { name }).parentElement?.querySelector("svg")?.innerHTML);
+    expect(drawings.every(Boolean)).toBe(true);
+    expect(new Set(drawings).size).toBe(names.length);
   });
 
   it("draws a card already read in another way at once, and a table has nothing else to open", async () => {
     await edit();
     await press("Ajustar Gastos por categoria");
+    expect(screen.getByRole("radio", { name: "Rosca" })).toBeChecked();
     await userEvent.click(screen.getByRole("radio", { name: "Tabela" }));
+    expect(screen.getByRole("radio", { name: "Tabela" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Rosca" })).not.toBeChecked();
     await press("Aplicar");
     const table = await screen.findByRole("table", { name: "Gastos por categoria" });
     expect(within(table).getByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
