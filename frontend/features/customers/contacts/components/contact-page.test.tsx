@@ -1,7 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -191,6 +191,31 @@ describe("data", () => {
     expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 1, name: "Bia Inventada de Tal" })).toBeInTheDocument();
     expect(screen.queryByText(/alterados em outro lugar/)).not.toBeInTheDocument();
+  });
+
+  it("says the doubt when the record does not answer in ten seconds either, and keeps what was typed", async () => {
+    const start = AbortSignal.timeout.bind(AbortSignal);
+    const limits: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => {
+      limits.push(limit);
+      return start(50);
+    });
+    onTestFinished(() => timeout.mockRestore());
+    open();
+    const dialog = await edit("Contato");
+    server.use(
+      http.patch("*/api/contacts/:id", () => HttpResponse.error()),
+      http.get("*/api/contacts/:id", async () => {
+        await delay("infinite");
+        return HttpResponse.json({ data: contact });
+      }),
+    );
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
+    expect(limits).toEqual([10_000]);
+    expect(within(dialog).getByLabelText("Nome")).toHaveValue("Bia Inventada de Tal");
+    expect(within(dialog).getByRole("button", { name: "Salvar" })).toBeEnabled();
   });
 
   it("keeps a sheet opened again when the discarded save ends late", async () => {

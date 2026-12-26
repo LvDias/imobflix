@@ -105,7 +105,7 @@ export function useContactWrites() {
     async update(id: string, version: number, change: ContactChange) {
       const body = { ...change, version };
       const request = answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body }));
-      await keep(await orAsAsked(request, change, () => readContact(id)));
+      await keep(await orAsAsked(request, change, (signal) => readContact(id, signal)));
     },
     async changeLabels(id: string, change: { add: string[]; remove: string[] }) {
       const queryKey = contactKey(id);

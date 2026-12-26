@@ -14,11 +14,19 @@ export function isAsSent(sent: object, now: object) {
   });
 }
 
+// The form still says "Salvando…": with a bad network, a doubt soon is worth more than a certainty minutes later. Also over
+// the renewal of the session, which the signal does not stop.
+async function readSoon<Saved>(read: (signal: AbortSignal) => Promise<Saved>) {
+  const limit = AbortSignal.timeout(10_000);
+  const late = new Promise<never>((_, reject) => limit.addEventListener("abort", () => reject(limit.reason)));
+  return Promise.race([read(limit), late]);
+}
+
 // When the answer of a change was lost, the record says whether it is as asked, and then it was a success. It never says by
 // whom. A conflict right after a lost answer may come from that same request.
 export function useAsAsked() {
   const wasLost = useRef(false);
-  return async <Saved extends object>(request: Promise<Saved>, sent: object, read: () => Promise<Saved>) => {
+  return async <Saved extends object>(request: Promise<Saved>, sent: object, read: (signal: AbortSignal) => Promise<Saved>) => {
     try {
       return await request;
     } catch (error) {
@@ -27,7 +35,7 @@ export function useAsAsked() {
       if (!isLost && !(wasLost.current && isStale(error))) throw error;
       wasLost.current ||= isLost;
       // Out of the cache: the open form decides by itself when it takes another version.
-      const now = await read().catch(() => undefined);
+      const now = await readSoon(read).catch(() => undefined);
       if (now && isAsSent(sent, now)) return now;
       throw error;
     }

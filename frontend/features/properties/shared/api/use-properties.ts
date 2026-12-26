@@ -152,7 +152,7 @@ export function usePropertyWrites() {
     updatePrices: async ({ id, version }: Property, values: PropertyChange) => {
       const params = { path: { id } };
       const request = answer(api.PATCH("/api/properties/{id}", { params, body: { ...values, version } }));
-      return keep(await change(id, orAsAsked(request, values, () => answer(api.GET("/api/properties/{id}", { params })))));
+      return keep(await change(id, orAsAsked(request, values, (signal) => answer(api.GET("/api/properties/{id}", { params, signal })))));
     },
     setStatus: async ({ id, version }: Property, status: Property["status"]) =>
       keep(
