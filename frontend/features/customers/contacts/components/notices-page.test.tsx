@@ -165,6 +165,22 @@ describe("notices", () => {
     await waitFor(() => expect(left.getByText(/^Pessoa que saiu da conta/)).toBeInTheDocument());
   });
 
+  it("says under the list that the names failed, and only when a notice has a name to show", async () => {
+    server.use(http.get("*/api/members", () => HttpResponse.json({ error: { code: "not_found", message: "Não existe" } }, { status: 404 })));
+    notices = [notice("1", { kind: "request_cancelled", actor_id: null }), notice("2")];
+    const { unmount } = open();
+    const failure = await screen.findByText("Não foi possível carregar os nomes.");
+    const last = screen.getAllByRole("listitem").at(-1)!;
+    expect(last.compareDocumentPosition(failure)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    unmount();
+
+    notices = [notice("1", { kind: "request_cancelled", actor_id: null })];
+    const client = open().client;
+    await screen.findByText(/^Sistema/);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByText("Não foi possível carregar os nomes.")).not.toBeInTheDocument();
+  });
+
   it("tells nothing about a customer the reader no longer sees", async () => {
     notices = [notice("1", { kind: "deal_edited", about: null, left_deal: true })];
     open();
