@@ -623,6 +623,102 @@ async fn of_two_managers_who_change_each_other_only_one_does(pool: PgPool) {
     }
 }
 
+/// Who asks is still a manager, but can no longer do all that was checked at the start.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_manager_who_loses_the_finance_access_meanwhile_saves_nothing(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        admin_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    let path = format!("/members/{broker_b_member}");
+    let shown = json!({ "role": "broker", "finance_granted": false });
+    let change = json!({ "role": "assistant", "shown": shown });
+    let grant = "UPDATE auth.members SET finance_granted = $2 WHERE user_id = $1";
+    let saved = "SELECT count(*) FROM kernel.outbox";
+    let before = api.count(saved).await;
+
+    for (method, body) in [(Method::PATCH, change), (Method::DELETE, Value::Null)] {
+        sqlx::query(grant)
+            .bind(admin_b)
+            .bind(true)
+            .execute(&api.pool)
+            .await
+            .unwrap();
+        let mut losing = api.pool.begin().await.unwrap();
+        sqlx::query(grant)
+            .bind(admin_b)
+            .bind(false)
+            .execute(&mut *losing)
+            .await
+            .unwrap();
+        let asking = tokio::spawn({
+            let (api, method, path) = (api.clone(), method.clone(), path.clone());
+            async move { api.call(method, &path, Some(admin_b), None, body).await }
+        });
+        wait_for_a_blocked_query(&api.pool).await;
+        losing.commit().await.unwrap();
+
+        let reply = asking.await.unwrap();
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{method}");
+        assert_eq!(api.count(saved).await, before, "{method}");
+    }
+}
+
+/// A request that waits for the first manager holds none of the others, so two requests never wait for each other.
+#[sqlx::test(migrations = "./migrations")]
+async fn the_managers_are_held_always_in_the_same_order(pool: PgPool) {
+    let TwoWorkspaces {
+        api,
+        owner_b,
+        admin_b,
+        broker_b_member,
+        ..
+    } = two_workspaces(pool).await;
+    // Written again, the oldest membership is no longer the first in the table: only the order asked for keeps it first.
+    sqlx::query("UPDATE auth.members SET role = 'admin' WHERE id = $1")
+        .bind(broker_b_member)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+    let managers: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id, user_id FROM auth.members \
+         WHERE workspace_id = (SELECT workspace_id FROM auth.members WHERE id = $1) ORDER BY id",
+    )
+    .bind(broker_b_member)
+    .fetch_all(&api.pool)
+    .await
+    .unwrap();
+    let ids: Vec<Uuid> = managers.iter().map(|(id, _)| *id).collect();
+    assert_eq!((ids.len(), ids[0]), (3, broker_b_member));
+    let (target, _) = managers.iter().find(|(_, user)| *user == admin_b).unwrap();
+    let path = format!("/members/{target}");
+    let hold = "SELECT id FROM auth.members WHERE id = $1 FOR UPDATE NOWAIT";
+    let mut holding = api.pool.begin().await.unwrap();
+    sqlx::query(hold)
+        .bind(ids[0])
+        .execute(&mut *holding)
+        .await
+        .unwrap();
+
+    let asking = tokio::spawn({
+        let api = api.clone();
+        async move {
+            api.call(Method::DELETE, &path, Some(owner_b), None, Value::Null)
+                .await
+        }
+    });
+    wait_for_a_blocked_query(&api.pool).await;
+    for other in &ids[1..] {
+        let held = sqlx::query(hold).bind(other).execute(&mut *holding).await;
+        assert!(held.is_ok(), "{other} was already held");
+    }
+    holding.commit().await.unwrap();
+
+    assert_eq!(asking.await.unwrap().status, StatusCode::OK);
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn a_changed_role_and_a_removal_apply_to_the_next_request(pool: PgPool) {
     let TwoWorkspaces {
