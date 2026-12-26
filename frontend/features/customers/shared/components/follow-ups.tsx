@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import Link from "next/link";
 import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { giveFocusBack, lastingNotice, twoButtons } from "@/components/shared/lasting-notice";
@@ -15,7 +16,7 @@ import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import type { SearchContacts } from "./contact-search";
 import type { DealRef } from "./deal-link";
-import type { DueDate } from "./dates";
+import { dueText, type DueDate } from "./dates";
 import { CompletionForm, type FollowUpResult } from "./completion-form";
 import { HandOverForm } from "./hand-over-form";
 import { FollowUpForm, type FollowUpStart, type FollowUpValues } from "./follow-up-form";
@@ -43,8 +44,8 @@ export type FollowUpSource = {
 
 type Step =
   | { kind: "create"; start?: FollowUpStart }
-  | { kind: "edit"; followUp: FollowUp }
-  | { kind: "complete" | "handOver"; followUp: FollowUp };
+  // `onRemove`: only "Editar" offers it.
+  | { kind: "edit" | "complete" | "handOver"; followUp: FollowUp; onRemove?: () => void };
 
 const titles = {
   create: "Novo follow-up",
@@ -225,10 +226,48 @@ export function FollowUpProvider({
               await reportGone(error);
               finish(step, close);
             }}
+            end={
+              step.onRemove && (
+                <RemoveButton followUp={step.followUp} onRemove={step.onRemove} onClosed={() => finish(step, close)} />
+              )
+            }
           />
         )}
       </FormSheet>
     </FollowUpContext>
+  );
+}
+
+function RemoveButton({
+  followUp: { action, assignee, ...due },
+  onRemove,
+  onClosed,
+}: {
+  followUp: FollowUp;
+  onRemove: () => void;
+  onClosed: () => void;
+}) {
+  const { closed, onClosed: questionClosed } = useWhenClosed();
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button variant="outline" type="button" className="h-11 w-full md:h-9 md:w-auto">
+          Remover follow-up
+        </Button>
+      }
+      title="Remover este follow-up?"
+      description={`“${action}”. Data: ${dueText(due)}. ${
+        assignee ? "Depois de remover, você tem alguns segundos para desfazer." : "Não dá para desfazer."
+      }`}
+      confirmLabel="Remover"
+      onConfirm={() => {
+        onRemove();
+        // The sheet gives the focus back to the list, and the question would take it from there.
+        void closed().then(onClosed);
+      }}
+      onClosed={questionClosed}
+      headingRef={useRef<HTMLElement>(null)}
+    />
   );
 }
 

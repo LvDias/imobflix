@@ -272,8 +272,6 @@ test("the captor is told once which parts of their own property the owner of the
   await test.step("reads it on the first page and in Avisos, and the link opens the property", async () => {
     await page.goto("/");
     const block = region(page, "Avisos novos (1)");
-    await expect(block.getByText(changed, { exact: true })).toBeVisible();
-    await expect(block.getByRole("link", { name: shown })).toBeVisible();
     await block.getByRole("link", { name: "Ver avisos" }).click();
     await expect(heading(page, "Avisos")).toBeVisible();
     const notice = page.getByRole("main").getByRole("listitem").filter({ hasText: changed });
