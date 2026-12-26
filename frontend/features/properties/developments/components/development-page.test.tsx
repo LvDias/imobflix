@@ -215,6 +215,31 @@ describe("editing", () => {
     ]);
   });
 
+  it.each([
+    ["was changed", "Construtora Modelo"],
+    ["is still the same", inventado.developer.name],
+  ])("looks at the name when the answer was lost, and it %s", async (_, now) => {
+    server.use(
+      http.put(`*/api/developers/${inventado.developer.id}`, () => {
+        saved = { ...saved, developer: { ...inventado.developer, name: now, version: 3 } };
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await edit("Dados do empreendimento");
+    const field = within(dialog).getByLabelText("Construtora");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Construtora Modelo");
+    await press(dialog, "Mudar o nome em todos");
+    await press(await screen.findByRole("alertdialog"), "Mudar");
+    if (now === "Construtora Modelo") {
+      expect(await screen.findByText("Nome da construtora alterado.")).toBeInTheDocument();
+    } else {
+      expect(await within(dialog).findByText(/^Não deu para confirmar se o nome da construtora mudou\./)).toBeInTheDocument();
+    }
+    expect(field).toHaveValue("Construtora Modelo");
+  });
+
   it("sends the developer only when another one was chosen", async () => {
     open();
     const dialog = await edit("Dados do empreendimento");

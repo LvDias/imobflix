@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { get, type FieldValues, type Path, type UseFormReturn } from "react-hook-form";
-import { failureText, focusOnMount, isTermsOutdated } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { TermsChanged, TermsRefusal } from "@/components/shared/terms-watch";
@@ -21,6 +22,8 @@ export type StepProps = {
   onReload: () => Promise<void>;
   onOpen: OpenStep;
 };
+
+const maybeOwnChange = "Estes dados já mudaram, talvez pelo seu próprio envio. Recarregue para ver o que ficou salvo.";
 
 const subscribeNever = () => () => {};
 
@@ -48,6 +51,8 @@ export function StepForm<Values extends FieldValues>({
   const [version] = useState(() => savedStep(profile, step)?.version ?? 0);
   const { mutateAsync, isPending } = useSaveStep();
   const [failure, setFailure] = useState<Error>();
+  // The conflict of the next try may come from the one whose answer was lost.
+  const [maybeOwn, setMaybeOwn] = useState(false);
   const { isDirty } = form.formState;
   const reportDirty = useEffectEvent(onDirtyChange);
 
@@ -56,6 +61,7 @@ export function StepForm<Values extends FieldValues>({
 
   const position = steps.findIndex(({ key }) => key === step);
   const last = position === steps.length - 1;
+  const saveLabel = last ? "Salvar e concluir" : "Salvar e continuar";
 
   const submit = form.handleSubmit(async (values) => {
     setFailure(undefined);
@@ -63,6 +69,7 @@ export function StepForm<Values extends FieldValues>({
       await mutateAsync(change(values, version));
     } catch (error) {
       if (!(error instanceof Error)) return;
+      setMaybeOwn((before) => before || isUnconfirmed(error));
       const detail = error instanceof ApiError && error.status === 422 ? error.detail : undefined;
       const path = detail?.field && formPath(detail.field);
       if (path && get(form.getValues(), path) !== undefined) {
@@ -81,9 +88,11 @@ export function StepForm<Values extends FieldValues>({
           <div ref={focusOnMount} tabIndex={-1}>
             <FormAlert>
               {failure instanceof ApiError && failure.status === 409 ? (
-                <StaleVersion onReload={onReload} />
+                <StaleVersion text={maybeOwn ? maybeOwnChange : staleVersion} onReload={onReload} />
               ) : (
-                failureText(failure)
+                isUnconfirmed(failure)
+                  ? maybeDone(failure, "foi salvo", `toque de novo em ${saveLabel}: se já foi, a tela avisa`)
+                  : failureText(failure)
               )}
             </FormAlert>
           </div>
@@ -93,7 +102,7 @@ export function StepForm<Values extends FieldValues>({
         <div className="flex flex-col gap-3 md:flex-row">
           <div className="md:w-52">
             <SubmitButton pending={isPending} pendingLabel="Salvando…">
-              {last ? "Salvar e concluir" : "Salvar e continuar"}
+              {saveLabel}
             </SubmitButton>
           </div>
           {position > 0 && (
@@ -112,11 +121,11 @@ export function StepForm<Values extends FieldValues>({
   );
 }
 
-function StaleVersion({ onReload }: { onReload: () => Promise<void> }) {
+function StaleVersion({ text, onReload }: { text: string; onReload: () => Promise<void> }) {
   const [reloading, setReloading] = useState(false);
   return (
     <>
-      <p>{staleVersion}</p>
+      <p>{text}</p>
       <Button
         variant="outline"
         type="button"

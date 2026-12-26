@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -167,10 +168,15 @@ function ReviewButton({ row }: { row: OwnershipReview }) {
     landingRef.current = (line && rowAfter(line)) ?? document.querySelector("h1");
     setPending(true);
     try {
-      if (await review(row)) toast.success("Marcado como revisado.");
+      const isReviewed = await review(row);
+      dropDoubt(row.contact_id);
+      if (isReviewed) toast.success("Marcado como revisado.");
       else toast.info("Este cliente não está mais na lista.");
     } catch (error) {
-      if (error instanceof Error) toast.error(failureText(error));
+      const next = "veja a lista: se ele ainda estiver nela, marque de novo";
+      if (!saidDoubt(error, row.contact_id, "o cliente foi marcado como revisado", next) && error instanceof Error) {
+        toast.error(failureText(error));
+      }
       setPending(false);
     }
   }

@@ -4,6 +4,7 @@ import { Info } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
 import { changeNotSaved } from "@/components/shared/messages";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -22,11 +23,14 @@ export function SoldNotice({ property, Deals }: { property: Property; Deals: Dea
   async function markSold() {
     if (saving) return;
     setSaving(true);
+    const doubt = `sold-${property.id}`;
     try {
       await setStatus(property, "sold");
+      dropDoubt(doubt);
       toast.success(`Situação alterada para ${statuses.sold.label}.`);
       shownTitle()?.focus();
     } catch (error) {
+      if (saidDoubt(error, doubt, "o imóvel foi marcado como vendido", "confira a situação dele antes de repetir")) return;
       const stale = error instanceof ApiError && error.status === 409;
       if (stale) await reload(property.id).catch(() => {});
       if (error instanceof Error) toast.error(stale ? changeNotSaved : failureText(error));

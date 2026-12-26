@@ -66,7 +66,7 @@ While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and t
 
 ## Novidades e ofertas
 
-Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketingConsentText` in `lib/legal.ts`, the same text as in sign-up), saved on click. Help: "É opcional e você pode mudar quando quiser.", with "Autorizado em {date}." before it while given. Success: toast "Autorização registrada." / "Autorização retirada.". A failure returns to the saved choice and shows the form alert; an outdated text (422) shows the API message.
+Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketingConsentText` in `lib/legal.ts`, the same text as in sign-up), saved on click. Help: "É opcional e você pode mudar quando quiser.", with "Autorizado em {date}." before it while given. Success: toast "Autorização registrada." / "Autorização retirada.". A failure returns to the saved choice and shows the form alert; without an answer the choice is read again, with "Não deu para confirmar se a autorização foi registrada. Veja se a caixa abaixo está como você quer antes de repetir." † (or "retirada"); an outdated text (422) shows the API message.
 
 ## States
 

@@ -87,7 +87,7 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 | **"Descrição"** | as in the property |
 | **"Anotações internas"** | as in the property, with "Não escreva sobre clientes aqui: isto não é apagado quando um cliente é anonimizado." |
 
-**Changing the developer:** "Construtora" here chooses another one. Correcting the name of all: "Mudar o nome em todos" † opens a `ConfirmDialog` with the new name typed: "Mudar “Construtora Exenplo” para “Construtora Exemplo”?", "Muda em todos os empreendimentos dela (3). Os negócios continuam com o texto que já têm.", "Mudar". A name that already exists: "Já existe uma construtora com este nome. Escolha-a na lista." When only removed developments use it: "Já existe uma construtora com este nome, num empreendimento removido." Nothing is joined.
+**Changing the developer:** "Construtora" here chooses another one. Correcting the name of all: "Mudar o nome em todos" † opens a `ConfirmDialog` with the new name typed: "Mudar “Construtora Exenplo” para “Construtora Exemplo”?", "Muda em todos os empreendimentos dela (3). Os negócios continuam com o texto que já têm.", "Mudar". A name that already exists: "Já existe uma construtora com este nome. Escolha-a na lista." When only removed developments use it: "Já existe uma construtora com este nome, num empreendimento removido." Nothing is joined. Without an answer the name is read again: as typed, it was done; if not, "Não deu para confirmar se o nome da construtora mudou. Confira o nome antes de repetir." †
 
 ### "Plantas e preços"
 
