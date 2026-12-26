@@ -17,7 +17,7 @@ Find the PJ withdrawals and contributions that have no matching entry in the PF 
 
 Each PJ entry, oldest first: date, description, "Retirada" or "Aporte" with icon, amount. Under it, one of:
 
-- **Suggestions** ("Mesmo valor, até 5 dias de diferença"): PF entries, nearest date first, with date, description, category and day difference ("2 dias depois"), each with "Parear". For a withdrawal, only Receita or Aporte entries; for a contribution, only Gasto or Retirada. Investimento and Resgate are never suggested, nor offered as "Categoria" in "Criar o lado que falta".
+- **Suggestions** ("Mesmo valor, até 5 dias de diferença"): PF entries, nearest date first, with date, description, category and day difference ("2 dias depois"), each with "Parear". The first 3, and "Ver mais 17" † shows the others, with the focus on the first of them. For a withdrawal, only Receita or Aporte entries; for a contribution, only Gasto or Retirada. Investimento and Resgate are never suggested, nor offered as "Categoria" in "Criar o lado que falta".
 - **None:** "Nenhum lançamento parecido no livro pessoal."
 
 And always: "Criar o lado que falta". Sheet with the amount and date fixed as text, "Categoria" in the PF book (prefilled as in transfers), "Conta bancária (opcional)" and "Descrição". Text: "Cria uma receita de R$ 5.000,00 em Pessoal e liga os dois." (or "um gasto", for a contribution).
