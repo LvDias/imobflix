@@ -293,24 +293,30 @@ function OpenDeal({
 
 function RemovalSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { remove } = useDealWrites(deal.id);
+  const { remove, forget } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const { leave } = useBackToDeals();
   const [removing, setRemoving] = useState(false);
 
   async function confirmRemoval() {
+    const finish = () => {
+      forget();
+      toast.success("Negócio removido.");
+      leave();
+    };
     setRemoving(true);
     try {
       await remove();
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) {
-        await report(error);
-        setRemoving(false);
+        let isGone = false;
+        await report(error, { what: "o negócio foi removido", saysIt: (read) => (isGone = read === "gone") });
+        if (isGone) finish();
+        else setRemoving(false);
         return;
       }
     }
-    toast.success("Negócio removido.");
-    leave();
+    finish();
   }
 
   return (

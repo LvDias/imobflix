@@ -60,8 +60,8 @@ export function useDealWrites(id: string) {
     place: (version: number, place: DealPlace) => saved(placeDeal({ id, version }, place)),
     async remove() {
       await answer(api.DELETE("/api/deals/{id}", { params: { path: { id } } }));
-      forget();
     },
+    forget,
     async release({ version, hold }: Deal) {
       const body = { version, ...confirmsLeaving(hold) };
       const { error, response } = await api.POST("/api/deals/{id}/release", { params: { path: { id } }, body });

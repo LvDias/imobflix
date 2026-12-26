@@ -89,6 +89,8 @@ As in `phase-2-contacts.md`, for the deal. With a file already there, the sendin
 
 Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negócio?", "O cartão sai do quadro, com o histórico, o checklist e os arquivos dele. Não dá para desfazer. Os clientes continuam cadastrados.", "Remover negócio". Then back to the board, toast "Negócio removido.". On a closed deal, in place of the button: "Para remover, reabra o negócio antes."
 
+**Lost answer** (none, or an error of the server) of removing the deal or a participant, of "Desligar", or of "Não é repetido": the deal is read again, and "Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir." † (removing: "se o negócio foi removido"). A deal that is gone counts as removed.
+
 ## Closed deal
 
 `Alert` under the header: "Negócio fechado em 22/12/2026. Imóvel, valores e participantes estão bloqueados." with "Reabrir" (`deal:close`). Those sections lose "Editar"; comments, checklist, follow-ups, labels and files keep working. A 409 for a lock, from a page left open, reloads the deal and shows the alert.
