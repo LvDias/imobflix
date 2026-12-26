@@ -142,7 +142,7 @@ def fill_the_storage(small, large):
     os.makedirs(folder)
     contents = {f"small/{number}.txt": f"file {number}".encode() for number in range(small)}
     contents |= {f"large/{number}.bin": os.urandom(3_000_000) for number in range(large)}
-    contents |= {"ação + 100% (1)?&=.pdf": b"%PDF invented", "empty.txt": b"", "twenty.bin": os.urandom(20 * 1024 * 1024)}
+    contents |= {"ação + 100% (1)?&=.pdf": b"%PDF invented", "empty.txt": b"", "twenty.bin": os.urandom(20 * 1024 * 1024), "few.bin": os.urandom(4096)}
     for name, content in contents.items():
         os.makedirs(os.path.dirname(f"{folder}/{name}"), exist_ok=True)
         with open(f"{folder}/{name}", "wb") as file:
@@ -619,8 +619,10 @@ def away():
 
 
 def in_the_disk(path, change):
-    """Behind the back of the storage: the list stays, and the content of the file changes or goes."""
-    find = f"found=$(find /data -path '*imobflix-private/{path}/*' -type f -name 'part.*'); ls -l $found; [ \"$(echo \"$found\" | grep -c .)\" = 1 ] && "
+    """Behind the back of the storage: the list stays, and the content of the file changes or goes. That of a small file may
+    be at the end of its xl.meta, without any part."""
+    here = f"find /data -path '*imobflix-private/{path}/*' -type f -name"
+    find = f"found=$({here} 'part.*'); [ -n \"$found\" ] || found=$({here} xl.meta); ls -l $found; [ \"$(echo \"$found\" | grep -c .)\" = 1 ] && "
     print(shell("docker", "run", "--rm", "--volumes-from", container("imobflix-rustfs"), "--user", "0", "--entrypoint", "sh",
                 shell("docker", "inspect", "-f", "{{.Image}}", container("imobflix-postgres")).strip(), "-c", find + change), flush=True)
 
@@ -715,6 +717,18 @@ def lost():
     expect(sorted(newest()["tags"]), ["complete", "now-back"], "nothing is missing any more")
     expect(psql(f"SELECT count(*) FROM customers.contact_documents WHERE deleted_at IS NULL AND id IN ('{again}', '{sent['Eva'].id}')"), "1", "and only the new one is there")
     terminal.run(rehearsal.PLAIN, LOST, "docker rmi imobflix-restore")
+
+    print("\n=== A large file damaged in the first block, and a small one", flush=True)
+    damaged = {"invented/large/0.bin": "1000", "invented/few.bin": "$(($(stat -c %s $found) - 1000))"}
+    for path, place in damaged.items():
+        in_the_disk(path, f"dd if=/dev/urandom of=$found bs=1 seek={place} count=64 conv=notrunc")
+        print(f"MEASURED: for {path} the storage answers {what_the_storage_answers(path)}", flush=True)
+    listed = {one["Key"] for one in s3(container("imobflix-rustfs"), production_key(), "list-objects-v2", "--bucket", "imobflix-private")["Contents"]}
+    print(f"MEASURED: it still lists {len(damaged.keys() & listed)} of the 2", flush=True)
+    # The database mentions neither of them, so the copy is complete. An answer that undoes it is seen here.
+    copy_now("damaged")
+    delivered = take_out("damaged")
+    expect(sorted(damaged.keys() & delivered.keys()), [], "neither is in the copy, whole or in pieces")
     expect(os.path.exists("/opt/imobflix-backup/lost"), False, "the folder with the copies left the disk")
     expect_no_secret()
 
