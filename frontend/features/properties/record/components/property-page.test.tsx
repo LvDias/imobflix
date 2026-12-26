@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
@@ -363,6 +364,23 @@ describe("in an agency", () => {
     await waitFor(() => expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined());
     expect(client.getQueryData(owners)).toBeUndefined();
     expect(client.getQueryData(propertyKey("outro"))).toBeDefined();
+  });
+
+  it.each([
+    ["the property is not found", () => server.use(http.get(at, notFound), http.get(`${at}/overview`, notFound))],
+    ["somebody else is the captor", () => void (listing = teamListing)],
+  ])("takes the notices with data away with the record when %s", async (_, refuseIt) => {
+    const { client } = openIn(captor, captors, true);
+    await section("Preços");
+    act(() => {
+      leavesWithAccess(sayDoubt("owner", "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel."));
+      sayDoubt("plain", "Não deu para confirmar se foi salvo.");
+    });
+    expect(await screen.findByText(/Bia Inventada foi removido/)).toBeInTheDocument();
+    refuseIt();
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id) }));
+    await waitFor(() => expect(screen.queryByText(/Bia Inventada foi removido/)).not.toBeInTheDocument());
+    expect(screen.getByText("Não deu para confirmar se foi salvo.")).toBeInTheDocument();
   });
 
   it("does not say it of a property that was removed, when the whole record is refused before the overview", async () => {
