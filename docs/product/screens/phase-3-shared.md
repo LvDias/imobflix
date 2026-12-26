@@ -22,7 +22,7 @@ The system records money and never moves it. No text says "pagar agora" or "tran
 |---|---|
 | No `finance:access` | "Financeiro" is not rendered in the navigation. Opening any `/financeiro` address: the shared 403 page. |
 | Access, but no book granted | Page header "Financeiro" and an empty state, on every route. Icon `BookLock`, "Nenhum livro liberado para você", "Peça ao titular da conta para liberar o acesso a um livro." No action, no area navigation. |
-| Titular, no book created yet | Empty state: icon `Wallet`, "Comece criando um livro", "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.", button "Criar livro" → `/financeiro/ajustes?secao=livros&novo=1`. |
+| Titular, no book created yet | Empty state: icon `Wallet`, "Comece criando um livro", "É onde você anota o que entra e o que sai. Você pode ter um da empresa e um pessoal.", button "Criar livro" → `/financeiro/ajustes?secao=livros&novo=1`. |
 | `?livro=` unknown or not granted | Empty state "Livro não encontrado", "Ele pode ter sido removido, ou você não tem acesso a ele.", button "Ver meus livros" → same route without `?livro=`. It never says which of the two happened. |
 | Access removed while the page is open | The next request answers 404 for that book: same state as the row above. Values already on screen are removed. |
 

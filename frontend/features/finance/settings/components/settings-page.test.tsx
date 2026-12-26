@@ -165,7 +165,7 @@ describe("books", () => {
       }),
     );
     expect(await sheet("Criar livro")).toHaveAccessibleDescription(
-      "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.",
+      "É onde você anota o que entra e o que sai. Você pode ter um da empresa e um pessoal.",
     );
     const submit = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar livro" }));
     await submit();
