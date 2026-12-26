@@ -117,6 +117,17 @@ def names_of_files(get=get):
             raise Failed("the list of files stopped halfway")
 
 
+def asked_twice(busy):
+    """Every file, and at the end the ones put in `busy`, once more: RustFS answers 503 for a file whose content it lost, and
+    also when it has too much to do."""
+    for name in names_of_files():
+        yield name, False
+    if busy:
+        time.sleep(SECOND_LOOK)
+    for name in busy:
+        yield name, True
+
+
 def add(tar, name, size, content, kind=None):
     entry = tarfile.TarInfo(name)
     entry.size, entry.mode = size, 0o600
@@ -163,16 +174,19 @@ def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobf
         if running.returncode:
             raise Failed("o banco não foi copiado. Se o papel imobflix_backup não existe ou a senha é outra: "
                          'docs/ops/deploy.md, "The database roles"')
-        copied, gone = set(), 0
-        for name in names_of_files():
+        copied, gone, busy = set(), 0, []
+        for name, is_last in asked_twice(busy):
             try:
                 with get(f"/imobflix-private/{name}") as answer:
                     add(tar, f"files/{name}", int(answer.headers["Content-Length"]), answer, answer.headers["Content-Type"])
                 copied.add(name)
             except urllib.error.HTTPError as error:
-                if error.code != 404:
+                if error.code == 503 and not is_last:
+                    busy.append(name)
+                elif error.code in (404, 503):
+                    gone += 1
+                else:
                     raise Failed(f"o armazenamento dos arquivos respondeu {error.code}") from None
-                gone += 1
         try:
             if cause:
                 raise cause
