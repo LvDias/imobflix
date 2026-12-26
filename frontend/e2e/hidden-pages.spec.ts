@@ -1227,7 +1227,8 @@ test.describe("what was typed is there after more minutes than the cache keeps",
       await page.setViewportSize({ width, height: 800 });
       await serve(page, { special });
       await page.goto("/clientes");
-      await page.evaluate(() => (window as unknown as { next: { router: { push: (to: string) => void } } }).next.router.push("/negocios"));
+      // By the menu, as a person goes: it is only on the page once the router works, and a push before that is lost.
+      await page.getByRole("link", { name: "Negócios", exact: true }).filter({ visible: true }).click();
       await page.getByRole("button", { name: /^Mover .*Bia Teste/ }).filter({ visible: true }).click();
       await sheet(page).getByRole("radio").last().click();
       await page.goBack();
