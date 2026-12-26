@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { rereadAfter, whileOnline } from "@/components/shared/read-again";
+import { removedOrGone } from "@/components/shared/lost-write";
+import { rereadAfter, thenReread, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { api, ApiError } from "@/lib/api/client";
@@ -13,18 +14,15 @@ export function useRentalFiles(id: string, rental_id: string, enabled = true) {
   const queryClient = useQueryClient();
   const queryKey = ["customers", "property-rental-files", id, rental_id];
   const path = { id, rental_id };
-  const query = useQuery({
-    queryKey,
-    enabled,
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET("/api/properties/{id}/rentals/{rental_id}/files", {
-        params: { path },
-        signal,
-      });
-      if (!data) throw new ApiError(response, error);
-      return data;
-    },
-  });
+  const read = async (signal: AbortSignal) => {
+    const { data, error, response } = await api.GET("/api/properties/{id}/rentals/{rental_id}/files", {
+      params: { path },
+      signal,
+    });
+    if (!data) throw new ApiError(response, error);
+    return data;
+  };
+  const query = useQuery({ queryKey, enabled, queryFn: ({ signal }) => read(signal) });
   const reload = () => queryClient.invalidateQueries({ queryKey });
 
   const upload: UploadDocument<RentalFileKind> = async ({ file, kind }, { onProgress, signal }) => {
@@ -63,12 +61,13 @@ export function useRentalFiles(id: string, rental_id: string, enabled = true) {
     upload,
     // Also when the file is gone: the whole rental may be.
     gone: () => Promise.all([reload(), queryClient.invalidateQueries({ queryKey: rentalsKey })]),
-    async remove(file_id: string) {
-      const { error, response } = await api.DELETE("/api/properties/{id}/rentals/{rental_id}/files/{file_id}", {
-        params: { path: { ...path, file_id } },
-      });
-      if (!response.ok) throw new ApiError(response, error);
-      await reload();
+    remove(file_id: string) {
+      const request = api
+        .DELETE("/api/properties/{id}/rentals/{rental_id}/files/{file_id}", { params: { path: { ...path, file_id } } })
+        .then(({ error, response }) => {
+          if (!response.ok) throw new ApiError(response, error);
+        });
+      return thenReread(removedOrGone(request, file_id, async (signal) => (await read(signal)).data), reload);
     },
     async addressOf(file_id: string) {
       const { url } = await answer(

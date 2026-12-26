@@ -483,6 +483,23 @@ describe("AgendaPage", () => {
     await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
   });
 
+  it("removes one whose answer was lost, once it is not among the open ones, and still undoes it", async () => {
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    server.use(
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        drop(params.id);
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await group("Hoje (1)");
+    await remove("Ação hoje");
+    expect(await screen.findByText("Follow-up removido.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desfazer" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+  });
+
   it("removes also when the list was read again, and the row changed place, behind the sheet", async () => {
     rows = [followUp("ontem", -1)];
     serveFollowUps(() => rows);

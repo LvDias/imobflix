@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
+import { answered, saidDoubt } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import { recordKindLabels, type RecordKind } from "../schemas/activity";
 import { ActivitySheet, type ActivityRecord, type SaveActivity } from "./activity-sheet";
@@ -121,9 +122,11 @@ export function Timeline({
     if (!row) return;
     const all = rows();
     landingRef.current = all[all.indexOf(row) + 1] ?? headingRef.current;
+    const key = `remove-${id}`;
     try {
-      await onRemove(id);
+      await answered(key, onRemove(id));
     } catch (error) {
+      if (saidDoubt(error, key, "o registro foi removido", "confira a linha do tempo antes de repetir")) return;
       if (error instanceof Error) toast.error(failureText(error));
       return;
     }

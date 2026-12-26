@@ -1890,6 +1890,34 @@ describe("comments and history", () => {
     expect(changes).toMatchObject([{ version: 3, text: "Gosta de varanda!" }]);
   });
 
+  it.each([
+    ["removed when it is not in the whole timeline", true],
+    ["maybe removed when it is on a later page", false],
+  ])("takes a record whose removal had no answer as %s", async (_, works) => {
+    const entry = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true };
+    const note = { ...entry, id: "nota", text: "Gosta de varanda" };
+    let isLost = false;
+    server.use(
+      http.get("*/api/deals/:id/timeline", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        if (!isLost) return list([note]);
+        const data = page === 1 ? [{ ...entry, id: "outra", text: "Outra" }] : works ? [] : [note];
+        return HttpResponse.json({ data, meta: { page, per_page: 100, total: 101 } });
+      }),
+      http.delete("*/api/activities/nota", () => {
+        isLost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    const said = works
+      ? "Registro removido."
+      : "Não deu para confirmar se o registro foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
   it("keeps the sheet opened after a save that was left behind", async () => {
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));

@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { removedOrGone } from "@/components/shared/lost-write";
 import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
 import { readAgain } from "@/components/shared/read-again";
@@ -82,12 +83,19 @@ export function usePropertyWrites({ id, version }: Property) {
   }
 
   return {
-    async setOwners(from: number, contact_ids: string[]) {
-      const saved = await rereadOverviewIfRefused(
-        queryClient,
-        id,
-        answer(api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } })),
-      );
+    // `removed`: who leaves with this list. When the answer is lost, the list that is read says whether it worked.
+    async setOwners(from: number, contact_ids: string[], removed?: string) {
+      let saved!: PropertyOwners;
+      const request = answer(
+        api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } }),
+      ).then((data) => {
+        saved = data;
+      });
+      const readOwners = async (signal: AbortSignal) => {
+        saved = await answer(api.GET("/api/properties/{id}/owners", { params: { path: { id } }, signal }));
+        return saved.owners.map((owner) => ({ id: owner.contact_id ?? "" }));
+      };
+      await rereadOverviewIfRefused(queryClient, id, removed ? removedOrGone(request, removed, readOwners) : request);
       await keep(ownersKey(id), saved);
       // `can_register` of the rentals depends on there being an owner.
       void queryClient.invalidateQueries({ queryKey: [...rentalsKey, id] });

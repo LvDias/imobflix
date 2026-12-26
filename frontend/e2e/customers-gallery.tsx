@@ -151,7 +151,7 @@ function FollowUps() {
     create: async () => {},
     update: async () => {},
     complete: drop,
-    remove: drop,
+    remove: ({ id }) => drop(id),
     reload: async () => {},
   };
   return (

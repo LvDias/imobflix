@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { rereadAfter } from "@/components/shared/read-again";
+import { removedOrGone } from "@/components/shared/lost-write";
+import { rereadAfter, thenReread } from "@/components/shared/read-again";
 import { refusalOf } from "@/components/shared/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -26,10 +27,11 @@ export async function rereadIfPlaceIsGone(queryClient: QueryClient, queryKey: st
 
 export function useFiles(place: Place) {
   const queryClient = useQueryClient();
+  const read = (signal: AbortSignal) => answer(api.GET("/api/contact-documents", { params: { query: place }, signal }));
   const query = useQuery({
     ...keptForReturn,
     queryKey: ["customers", "files", place],
-    queryFn: ({ signal }) => answer(api.GET("/api/contact-documents", { params: { query: place }, signal })),
+    queryFn: ({ signal }) => read(signal),
   });
   const reload = () => queryClient.invalidateQueries({ queryKey: ["customers", "files"] });
 
@@ -60,10 +62,11 @@ export function useFiles(place: Place) {
     query,
     uploadTo,
     reload,
-    async remove(id: string) {
-      await answer(api.DELETE("/api/contact-documents/{id}", { params: { path: { id } } }));
-      await reload();
-    },
+    remove: (id: string) =>
+      thenReread(
+        removedOrGone(answer(api.DELETE("/api/contact-documents/{id}", { params: { path: { id } } })), id, read),
+        reload,
+      ),
   };
 }
 
