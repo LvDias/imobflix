@@ -40,7 +40,7 @@ const stored = (more: Partial<Conversation> = {}): Conversation => ({
 let assistant: Assistant;
 let conversation: Conversation | null;
 let messages: Message[];
-let sent: unknown[];
+let sent: { action_id: string; question: string; conversation_id?: string }[];
 let signal: AbortSignal | undefined;
 let stream: ReadableStreamDefaultController<Uint8Array>;
 let answer: () => Response;
@@ -103,7 +103,7 @@ beforeEach(() => {
       return new HttpResponse(null, { status: 204 });
     }),
     http.post("*/api/assistant/messages", async ({ request }) => {
-      sent.push(await request.json());
+      sent.push((await request.json()) as (typeof sent)[number]);
       signal = request.signal;
       return answer();
     }),
@@ -139,7 +139,7 @@ it("asks, says what it looks up, and puts the final answer in place of the lines
   expect(await field()).toHaveFocus();
   expect(screen.getByText(/clientes, negócios e finanças/)).toBeInTheDocument();
   await askSomething();
-  expect(sent).toEqual([{ question: "Quem ligar hoje?" }]);
+  expect(sent).toEqual([{ action_id: expect.any(String), question: "Quem ligar hoje?" }]);
   expect(await field()).toHaveValue("");
   expect(status()).toHaveTextContent("Pensando…");
   await push(started("Quem ligar hoje?"), { type: "lines", text: "Vou olhar.\n" });
@@ -164,7 +164,7 @@ it("asks, says what it looks up, and puts the final answer in place of the lines
   expect(screen.getAllByText(/Quem ligar hoje/)).toHaveLength(1);
 
   await askSomething("E amanhã?");
-  await waitFor(() => expect(sent[1]).toEqual({ question: "E amanhã?", conversation_id: "conversa" }));
+  await waitFor(() => expect(sent[1]).toEqual({ action_id: expect.any(String), question: "E amanhã?", conversation_id: "conversa" }));
 });
 
 it("reads an event that arrives in two pieces", async () => {
@@ -275,6 +275,114 @@ it("gives the question back when it was not sent, and tries again", async () => 
   expect(sent[1]).toEqual(sent[0]);
   expect(await field()).toHaveValue("");
   expect(await field()).toHaveFocus();
+});
+
+it.each([
+  ["no answer", () => HttpResponse.error(), "A resposta não chegou. Verifique sua conexão e tente de novo: a mesma pergunta não conta duas vezes."],
+  ["an error of the server", () => refuse(502, "x"), "A ajuda com IA não respondeu. Tente de novo em instantes."],
+])("repeats the same id after %s, until the question is known to be stored", async (_what, failed, text) => {
+  await openChat();
+  const stream = answer;
+  answer = failed;
+  await askSomething();
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  await press("Tentar novamente");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await screen.findByText(text);
+  // Answered before the server looks for the id: it says nothing of the first time.
+  answer = () => refuse(429, "rate_limited");
+  await press("Tentar novamente");
+  await waitFor(() => expect(sent).toHaveLength(3));
+  await button("Tentar novamente");
+  answer = stream;
+  // By the field, with nothing changed, it is the same question too.
+  await press("Enviar");
+  await waitFor(() => expect(sent).toHaveLength(4));
+  expect(sent[0].action_id).toMatch(/^[0-9a-f-]{36}$/);
+  expect(new Set(sent.map(({ action_id }) => action_id)).size).toBe(1);
+
+  await push(started("Quem ligar hoje?"));
+  await end();
+  expect(await screen.findByText("A resposta parou no meio. Tente de novo.")).toBeInTheDocument();
+  await press("Tentar novamente");
+  await waitFor(() => expect(sent).toHaveLength(5));
+  expect(sent[4].action_id).not.toBe(sent[0].action_id);
+});
+
+it("shows the first answer when the question had already been answered", async () => {
+  await openChat();
+  const stream = answer;
+  answer = () => HttpResponse.error();
+  await askSomething();
+  await button("Tentar novamente");
+  answer = stream;
+  await press("Tentar novamente");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await push(started("Quem ligar hoje?"), { type: "done", is_stored: true, answer: message("r1", "assistant", "Ligue para a Bia Inventada.") });
+  expect(await screen.findByText("Ligue para a Bia Inventada.", { selector: "li *" })).toBeInTheDocument();
+  expect(screen.getAllByText("Quem ligar hoje?")).toHaveLength(1);
+  expect(await field()).toHaveValue("");
+});
+
+it("makes another id for a question that changed, and for one asked after stopping", async () => {
+  await openChat();
+  answer = () => HttpResponse.error();
+  await askSomething();
+  await button("Tentar novamente");
+  await userEvent.type(await field(), " E amanhã?{Enter}");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await button("Tentar novamente");
+  answer = () => new HttpResponse(new ReadableStream());
+  await press("Tentar novamente");
+  await press("Parar");
+  await press("Enviar");
+  await waitFor(() => expect(sent).toHaveLength(4));
+  const ids = sent.map(({ action_id }) => action_id);
+  expect(ids[1]).not.toBe(ids[0]);
+  expect(ids[2]).toBe(ids[1]);
+  expect(ids[3]).not.toBe(ids[1]);
+});
+
+it("sends to the conversations a question that arrived and has no answer yet, and does not ask it again", async () => {
+  await openChat();
+  const listed = vi.fn();
+  answer = () => HttpResponse.error();
+  await askSomething();
+  await button("Tentar novamente");
+  const text = "A pergunta já chegou, mas a resposta ainda não está pronta. Veja em Conversas daqui a pouco.";
+  server.use(
+    http.get("*/api/assistant/conversations", () => {
+      listed();
+      return HttpResponse.json({ data: [stored()], meta: { page: 1, per_page: 20, total: 1 } });
+    }),
+  );
+  answer = () => refuse(409, "answer_in_progress", text);
+  await press("Tentar novamente");
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  expect(await field()).toHaveValue("");
+  expect(screen.queryByText("Quem ligar hoje?")).not.toBeInTheDocument();
+  await press("Conversas");
+  await waitFor(() => expect(listed).toHaveBeenCalled());
+});
+
+it.each([
+  [404, "not_found"],
+  [409, "conflict"],
+])("gives the question back on %i %s, and asks it with another id", async (code, name) => {
+  await openChat();
+  answer = () => HttpResponse.error();
+  await askSomething();
+  await button("Tentar novamente");
+  answer = () => refuse(code, name);
+  await press("Tentar novamente");
+  expect(await screen.findByText("A ajuda com IA não respondeu. Tente de novo em instantes.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  expect(await field()).toHaveValue("Quem ligar hoje?");
+  await press("Enviar");
+  await waitFor(() => expect(sent).toHaveLength(3));
+  expect(sent[1].action_id).toBe(sent[0].action_id);
+  expect(sent[2].action_id).not.toBe(sent[0].action_id);
 });
 
 it("keeps the part that came when the answer is cut, and what was typed meanwhile", async () => {

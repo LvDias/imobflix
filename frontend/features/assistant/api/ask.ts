@@ -22,9 +22,10 @@ async function* readLines(body: ReadableStream<Uint8Array>) {
 }
 
 // Aborting the signal closes the response, and that is what stops the answer on the server.
-export async function* ask(question: string, conversationId: string | null, signal: AbortSignal) {
+// The same `actionId` again gets the answer of the first time, and never a second one.
+export async function* ask(actionId: string, question: string, conversationId: string | null, signal: AbortSignal) {
   const { data, error, response } = await api.POST("/api/assistant/messages", {
-    body: { question, conversation_id: conversationId ?? undefined },
+    body: { action_id: actionId, question, conversation_id: conversationId ?? undefined },
     parseAs: "stream",
     signal,
   });
