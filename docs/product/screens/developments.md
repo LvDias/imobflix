@@ -230,7 +230,7 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 
 The sheet of the property, with development and floor plan fixed at the top. "Valor" is filled only from a price in force; from an expired one it is empty, with the sentence of 3. Unavailable: the sentence of 2.
 
-Without a floor plan, the sheet says in its place: "Planta não escolhida. Você pode escolher depois, no negócio." † There it is "Escolher planta". The lists and the deal keep only "Planta não escolhida".
+Without a floor plan, the sheet says in its place: "Planta não escolhida. Você pode escolher depois, no negócio." † There it is "Escolher planta". The lists and the deal keep only "Planta não escolhida". Without a price to show and with an expired list, under "Valor": "Tabela vencida em 31/01/2027. Confirme com a construtora."
 
 **Closing:** nothing asks about an owner. The toast has "Ver empreendimento" in the place of "Ver imóvel", and nothing is offered there: the availability is of the developer.
 
