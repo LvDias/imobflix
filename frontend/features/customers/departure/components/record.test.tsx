@@ -1,13 +1,16 @@
 import { Activity } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
+import { DeparturesBlock } from "@/features/customers/agenda/components/home-blocks";
 import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { DepartedProperty, FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
@@ -50,6 +53,7 @@ const theirs: MemberDeparture = {
   held_deals: 1,
   without_commission: 1,
   contests_to_answer: 1,
+  deals_to_answer: 2,
 };
 const held: SettledDeal = {
   deal_id: "retido",
@@ -59,7 +63,7 @@ const held: SettledDeal = {
   has_left: false,
   takes_commission: true,
   hold: { state: "in_progress", until: "2027-03-20", ended_on: null, reasons: ["proposal"] },
-  in_agency: { can_open: true, has_assignee: false },
+  in_agency: { can_open: true, has_assignee: false, waits_for_agency: false },
   commission: null,
   contest: null,
   contestable: null,
@@ -80,6 +84,7 @@ const lost: SettledDeal = {
   hold: null,
   contestable: { reason: "lost", on: "2026-12-10" },
 };
+const waiting = (deal: SettledDeal) => ({ ...deal, in_agency: { ...deal.in_agency!, waits_for_agency: true } });
 const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta.", asked: null, answer: null, answered_on: null };
 
 let deals: SettledDeal[];
@@ -255,6 +260,42 @@ describe("the departures of the person", () => {
     expect(sent).toEqual([]);
   });
 
+  it("shows the answer to a commission that was recorded and then lost", async () => {
+    deals = [{ ...held, commission }];
+    openMine();
+    await press("Aceitar: comissão de Bia I.");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Aceitar");
+    const unsure = "Não deu para confirmar se a resposta foi enviada. Verifique sua conexão e confira se ela aparece aqui antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeVisible();
+    expect(screen.getByText("Você aceitou em 23/12/2026.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceitar: comissão de Bia I." })).not.toBeInTheDocument();
+    expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says that an answer may have been sent without waiting for the network, and then shows it", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    await press("Aceitar: comissão de Bia I.");
+    const back = loseNetworkIn(client, "*/api/departures/:id");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Aceitar");
+    const alert = (await screen.findByText(/^Não deu para confirmar se a resposta foi enviada\./)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Aceitar: comissão de Bia I." })).toHaveAttribute("aria-disabled", "false");
+    back();
+    expect(await screen.findByText("Você aceitou em 23/12/2026.")).toBeInTheDocument();
+    expect(alert).toHaveFocus();
+  });
+
   it("keeps the contest of another deal open when an answer is late", async () => {
     deals = [held, lost];
     const release = holdPost("contest");
@@ -385,20 +426,39 @@ describe("who left, for the agency", () => {
     unmount();
     renderSignedIn(<MemberDeparturesPage />, admin, "agency");
     const row = (await screen.findByText("Caio Teste")).closest("li")!;
-    for (const text of ["Saiu em 20/12/2026", "1 negócio retido", "Comissão pendente", "Contestação para responder"]) {
+    for (const text of ["Saiu em 20/12/2026", "1 negócio retido", "Esperam por você: 2", "Comissão pendente", "Contestação para responder"]) {
       expect(row).toHaveTextContent(text);
     }
   });
 
   it("puts each deal in its group, with a link only to what can be opened", async () => {
-    const gone = { ...held, deal_id: "foi", property_title: null, customer_name: null, hold: null, has_left: true, in_agency: null };
-    const stays = { ...held, deal_id: "fica", property_title: "Sala Exemplo", customer_name: "Eva T.", hold: null, in_agency: { can_open: true, has_assignee: true } };
-    deals = [held, stays, gone];
+    const gone = { ...held, deal_id: "foi", property_title: null, customer_name: null, hold: null, has_left: true, in_agency: { can_open: false, has_assignee: true, waits_for_agency: false } };
+    const stays = { ...held, deal_id: "fica", property_title: "Sala Exemplo", customer_name: "Eva T.", hold: null, in_agency: { can_open: true, has_assignee: true, waits_for_agency: true } };
+    const alone = { ...stays, deal_id: "sozinho", customer_name: "Rui T.", takes_commission: false, in_agency: { can_open: true, has_assignee: false, waits_for_agency: false } };
+    const settledOne = { ...stays, deal_id: "certo", commission: { ...commission, answer: "accepted" as const }, in_agency: { can_open: true, has_assignee: true, waits_for_agency: false } };
+    deals = [settledOne, alone, held, stays, { ...gone, takes_commission: false }];
     openTheirs();
     expect(await screen.findByText("Saiu em 20/12/2026. Removido por Ana Exemplo.")).toBeInTheDocument();
     expect(await region("Negócios retidos")).toHaveTextContent("Sem responsável");
     expect(screen.getByRole("link", { name: "Ver negócios sem responsável" })).toHaveAttribute("href", "/negocios?responsavel=ninguem");
-    expect(await region("Outros negócios da imobiliária")).not.toHaveTextContent("Sem responsável");
+    expect(within(await region("Esperam por você")).getAllByRole("heading", { level: 3 }).map((title) => title.textContent)).toEqual(["Sala Exemplo"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual([
+      "Esperam por você",
+      "Clientes que Caio Teste trouxe",
+      "Sem responsável",
+      "Negócios retidos",
+      "Outros negócios da imobiliária",
+      "Negócios que saíram com o corretor",
+    ]);
+    for (const name of [
+      "Outros negócios da imobiliária 2 negócios · 1 sem responsável",
+      "Negócios que saíram com o corretor 1 negócio",
+    ]) {
+      expect(screen.getByRole("button", { name, expanded: false })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("link", { name: "Ver negócio de Rui T." })).not.toBeInTheDocument();
+    await press(/^Outros negócios da imobiliária/);
+    expect(screen.getByRole("link", { name: "Ver negócio de Rui T." })).toBeVisible();
     const left = await region("Negócios que saíram com o corretor");
     expect(left).toHaveTextContent("Negócio sem imóvel definido");
     expect(within(left).queryByRole("link")).not.toBeInTheDocument();
@@ -419,21 +479,23 @@ describe("who left, for the agency", () => {
 
   it("keeps a hold after a contest, and answers a commission asked for", async () => {
     deals = [
-      { ...held, contest },
-      { ...lost, contest: { ...contest, reason: null, asked: { amount_cents: null, percentage: "2.5000" } } },
+      waiting({ ...held, contest }),
+      waiting({ ...lost, contest: { ...contest, reason: null, asked: { amount_cents: null, percentage: "2.5000" } } }),
     ];
     openTheirs();
     await press("Manter retido: Bia I.");
     await confirm("Manter retido");
     await waitFor(() => expect(sent).toEqual([{ path: "member-departures/retido/contest-answer", body: { answer: "kept" } }]));
-    const contested = await region("Contestações");
+    const contested = await region("Esperam por você");
     expect(contested).toHaveTextContent("Caio Teste contestou em 22/12/2026 e pediu 2,5% dos honorários.");
     expect(contested).toHaveTextContent("O texto não foi guardado");
     await press("Recusar: Davi T.");
-    deals = [deals[0]!, { ...deals[1]!, contest: { ...deals[1]!.contest!, answer: "refused", answered_on: "2026-12-23" } }];
+    deals = [deals[0]!, { ...deals[1]!, in_agency: lost.in_agency, contest: { ...deals[1]!.contest!, answer: "refused", answered_on: "2026-12-23" } }];
     await confirm("Recusar");
     expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeInTheDocument();
+    // It is over, in a group that was closed: open now, with the focus on it.
     await waitFor(() => expect(screen.getByRole("heading", { name: "Lote Exemplo" })).toHaveFocus());
+    expect(within(await region("Outros negócios da imobiliária")).getByRole("heading", { name: "Lote Exemplo" })).toBeVisible();
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({ path: "member-departures/perdido/contest-answer", body: { answer: "refused" } }),
     );
@@ -467,6 +529,57 @@ describe("who left, for the agency", () => {
     ]);
   });
 
+  it.each([
+    ["recorded", true],
+    ["not recorded", false],
+  ])("says that a commission may have been recorded when the answer is lost, and which one is there (%s)", async (_, isRecorded) => {
+    const mine = { ...commission, id: "minha", value: { amount_cents: 10_000, percentage: null } };
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    refuse = () => {
+      if (isRecorded) deals = [{ ...held, commission: mine }];
+      return HttpResponse.error() as Response;
+    };
+    await press("Salvar");
+    const unsure = "Não deu para confirmar se a comissão foi registrada. Verifique sua conexão e confira o negócio antes de repetir.";
+    expect(await sheet.findByText(unsure)).toBeInTheDocument();
+    expect(sheet.getByText(`${isRecorded ? "R$ 100,00" : "R$ 9.100,00"} · esperando resposta`)).toBeInTheDocument();
+    expect(sheet.queryAllByText("Agora ela é R$ 100,00 · esperando resposta. Se você salvar, a sua entra no lugar.")).toHaveLength(isRecorded ? 1 : 0);
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
+    refuse = undefined;
+    await press("Salvar");
+    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ replaces_id: isRecorded ? "minha" : "comissao" }));
+  });
+
+  it("does not show the commission of before as the current one when the network goes away with the answer", async () => {
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, id: "minha", value: { amount_cents: 10_000, percentage: null } } }];
+      onlineManager.setOnline(false);
+      return HttpResponse.error() as Response;
+    };
+    try {
+      await press("Salvar");
+      expect(await sheet.findByText("Não foi possível carregar a comissão atual.")).toBeInTheDocument();
+      expect(sheet.getByText(/^Não deu para confirmar se a comissão foi registrada\./)).toBeInTheDocument();
+      expect(sheet.queryByText("Comissão registrada")).not.toBeInTheDocument();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await press("Tentar novamente");
+    expect(await sheet.findByText("R$ 100,00 · esperando resposta")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
+  });
+
   it("does not promise to replace a commission that was accepted, and follows the first one in the title", async () => {
     openTheirs();
     await press("Registrar comissão: Bia I.");
@@ -491,7 +604,7 @@ describe("who left, for the agency", () => {
     refuse = () => refused("Outra pessoa mudou esta comissão. Confira antes de salvar.");
     server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 500 }), { once: true }));
     await press("Salvar");
-    expect(await sheet.findByText("Não foi possível carregar a comissão nova.")).toBeInTheDocument();
+    expect(await sheet.findByText("Não foi possível carregar a comissão atual.")).toBeInTheDocument();
     expect(sheet.queryByText("Comissão registrada")).not.toBeInTheDocument();
     deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
@@ -527,7 +640,7 @@ describe("who left, for the agency", () => {
   });
 
   it("does not take the focus from who went on while the answer was sent", async () => {
-    deals = [{ ...held, contest }];
+    deals = [waiting({ ...held, contest })];
     openTheirs();
     await press("Manter retido: Bia I.");
     const release = holdPost("contest-answer");
@@ -567,15 +680,160 @@ describe("who left, for the agency", () => {
   });
 
   it("says why an answer was refused also when the deal went to another group", async () => {
-    deals = [{ ...held, contest }];
+    deals = [waiting({ ...held, contest })];
     openTheirs();
     await press("Manter retido: Bia I.");
     refuse = () => refused("A retenção deste negócio já terminou.");
-    deals = [{ ...held, contest, hold: { ...held.hold!, state: "ended", ended_on: "2026-12-23" } }];
+    deals = [{ ...held, contest, takes_commission: false, hold: { ...held.hold!, state: "ended", ended_on: "2026-12-23" } }];
     await confirm("Manter retido");
     const others = await region("Outros negócios da imobiliária");
     const alert = await within(others).findByText("A retenção deste negócio já terminou.");
+    expect(alert).toBeVisible();
     await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+  });
+
+  it.each([
+    ["no answer", () => HttpResponse.error() as Response, "Verifique sua conexão e confira se ela aparece aqui antes de repetir."],
+    ["a 502", () => HttpResponse.json({}, { status: 502 }) as Response, "Confira se ela aparece aqui antes de repetir."],
+  ])("shows an answer that was recorded and then lost (%s)", async (_, lose, advice) => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    openTheirs();
+    await press("Recusar: Davi T.");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return lose();
+    };
+    await confirm("Recusar");
+    const others = await region("Outros negócios da imobiliária");
+    const alert = await within(others).findByText(`Não deu para confirmar se a resposta foi enviada. ${advice}`);
+    expect(alert).toBeVisible();
+    expect(within(others).getByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Recusar: Davi T." })).not.toBeInTheDocument();
+    expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says that an answer may have been sent without waiting for the network, and then shows it", async () => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    const { client } = openTheirs();
+    await press("Recusar: Davi T.");
+    const back = loseNetworkIn(client, "*/api/member-departures/:id");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Recusar");
+    const unsure = /^Não deu para confirmar se a resposta foi enviada\./;
+    const alert = (await screen.findByText(unsure)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Recusar: Davi T." })).toHaveAttribute("aria-disabled", "false");
+    back();
+    expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    await waitFor(() => expect(screen.getByText(unsure).closest("[tabindex='-1']")).toHaveFocus());
+  });
+
+  it("leaves the focus where the person is when the network comes back and the deal changes its place", async () => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    const { client } = openTheirs();
+    await press("Recusar: Davi T.");
+    const back = loseNetworkIn(client, "*/api/member-departures/:id");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Recusar");
+    const alert = (await screen.findByText(/^Não deu para confirmar se a resposta foi enviada\./)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    await waitFor(() => expect(onlineManager.isOnline()).toBe(false));
+    const elsewhere = screen.getAllByRole("link")[0]!;
+    act(() => elsewhere.focus());
+    back();
+    expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    expect(alert).not.toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it("reads the page again when a contest was recorded and its answer was lost, with what was written still there", async () => {
+    openMine();
+    await press("Contestar a retenção: Bia I.");
+    await userEvent.type(screen.getByLabelText("Motivo"), "Eu levei a proposta.");
+    refuse = () => {
+      deals = [{ ...held, contest }];
+      return HttpResponse.error() as Response;
+    };
+    await press("Enviar contestação");
+    expect(
+      await screen.findByText("Não deu para confirmar se a contestação foi enviada. Verifique sua conexão e confira o negócio antes de repetir."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Motivo")).toHaveValue("Eu levei a proposta.");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Contestar a retenção: Bia I." })).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("opens the group again when a deal is answered after the person closed it", async () => {
+    const waits = waiting({ ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } });
+    const other = { ...waits, deal_id: "outro", property_title: "Sítio Exemplo", customer_name: "Eva T." };
+    const answered = (deal: SettledDeal) => ({ ...deal, in_agency: lost.in_agency, contest: { ...deal.contest!, answer: "refused" as const, answered_on: "2026-12-23" } });
+    deals = [waits, other];
+    openTheirs();
+    await press("Recusar: Davi T.");
+    deals = [answered(waits), other];
+    await confirm("Recusar");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Lote Exemplo" })).toHaveFocus());
+    await press("Outros negócios da imobiliária");
+    expect(screen.getByRole("heading", { name: "Lote Exemplo", hidden: true })).not.toBeVisible();
+    await press("Recusar: Eva T.");
+    deals = [answered(waits), answered(other)];
+    await confirm("Recusar");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Sítio Exemplo" })).toHaveFocus());
+    expect(screen.queryByRole("region", { name: "Esperam por você" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the focus on the button when the answer went but the page could not be read again, and moves it afterwards", async () => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    const { client } = openTheirs();
+    await press("Recusar: Davi T.");
+    server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 422 }), { once: true }));
+    deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+    await confirm("Recusar");
+    expect(await screen.findByText("Resposta enviada.")).toBeInTheDocument();
+    const button = within(await region("Esperam por você")).getByRole("button", { name: "Recusar: Davi T." });
+    await waitFor(() => expect(button).toHaveFocus());
+    await act(() => client.invalidateQueries({ queryKey: ["customers"] }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Lote Exemplo" })).toHaveFocus());
+    expect(within(await region("Outros negócios da imobiliária")).getByRole("heading", { name: "Lote Exemplo" })).toBeVisible();
+  });
+
+  it("takes the line of Início away with the last answer, of a contest and of a commission not agreed with", async () => {
+    server.use(
+      http.get("*/api/owner-notices", () => {
+        const deals_to_answer = deals.filter(({ in_agency }) => in_agency?.waits_for_agency).length;
+        const waiting_in_departures = { customer_requests: 0, erasures_to_confirm: 0, deals_to_answer };
+        return HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures });
+      }),
+    );
+    const refusedOne = { ...lost, takes_commission: true, commission: { ...commission, answer: "disagreed" as const, answered_on: "2026-12-22" } };
+    deals = [waiting({ ...held, contest }), waiting(refusedOne)];
+    renderSignedIn(<><DeparturesBlock /><MemberDeparturePage id="saida" /></>, admin, "agency");
+    expect(await region("Esperam por você em Quem saiu (2)")).toBeInTheDocument();
+    await press("Manter retido: Bia I.");
+    deals = [{ ...held, contest: { ...contest, answer: "kept", answered_on: "2026-12-23" } }, deals[1]!];
+    await confirm("Manter retido");
+    expect(await region("Esperam por você em Quem saiu (1)")).toBeInTheDocument();
+    await press("Alterar comissão: Davi T.");
+    await userEvent.click(await screen.findByRole("radio", { name: "Valor" }));
+    await userEvent.type(screen.getByLabelText("Valor em reais"), "100,00");
+    deals = [deals[0]!, { ...refusedOne, commission: { ...commission, id: "outra" } }];
+    await press("Salvar");
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^Esperam por você/ })).not.toBeInTheDocument());
   });
 
   it("is in Membros only when somebody left and that could be read", async () => {
@@ -597,7 +855,7 @@ it("counts the requests of customers in Suas saídas, and says the nearest last 
   renderSignedIn(<MyDeparturesPage />, []);
   expect(await screen.findByText("3 coisas esperando você")).toBeInTheDocument();
   expect(
-    screen.getByText("Há pedido de cliente para responder até o fim do dia 02/01/2027. Sem resposta, os dados são apagados."),
+    screen.getByText("Há pedido de cliente para responder até o fim do dia 02/01/2027. Sem resposta, os dados são apagados quando nada mais obrigar a guardá-los."),
   ).toBeInTheDocument();
 });
 
@@ -607,7 +865,9 @@ describe("the search of a customer who left", () => {
   const page = <><MemberDeparturesPage /><Toaster /></>;
   const openSearch = (isOn = false) => renderSignedIn(page, admin, "agency", isOn);
   const field = () => screen.findByLabelText("CPF, CNPJ ou WhatsApp inteiro");
+  const openLine = () => press(/^Procurar cliente que saiu Quando/);
   async function search(typed = number) {
+    if (!screen.queryByLabelText("CPF, CNPJ ou WhatsApp inteiro")) await openLine();
     await userEvent.type(await field(), typed);
     await press("Procurar");
   }
@@ -695,6 +955,7 @@ describe("the search of a customer who left", () => {
   it("says that nobody has the number, and what is wrong with a part of one", async () => {
     found = [];
     openSearch();
+    await openLine();
     await press("Procurar");
     expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
     expect(sent).toEqual([]);
@@ -773,6 +1034,7 @@ describe("the search of a customer who left", () => {
     ["a CPF that may be a phone, with a name", "529.982.247-25", "Bia", 1],
   ])("warns about the WhatsApp only when it may be one (%s)", async (_, typed, name, warnings) => {
     openSearch();
+    await openLine();
     await userEvent.type(await field(), typed);
     if (name) await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), name);
     await press("Procurar");
@@ -784,6 +1046,7 @@ describe("the search of a customer who left", () => {
 
   it("does not leave the number nor the name in the still copy of the page", async () => {
     openSearch();
+    await openLine();
     await userEvent.type(await field(), number);
     await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), "Bia Inventada");
     const { copies } = freezePage();
@@ -806,9 +1069,32 @@ describe("the search of a customer who left", () => {
     expect(await field()).toHaveValue("");
   });
 
+  it("is one closed line after who left, and forgets what was typed when it closes", async () => {
+    openSearch();
+    await search();
+    await screen.findByText(/^Os dados foram para/);
+    const line = screen.getByRole("button", { name: "Procurar cliente que saiu", expanded: true });
+    expect(screen.getByRole("link", { name: /^Ver saída de/ }).compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Safari would give the focus of a press to the title around it, which opens the section.
+    expect(line.closest("h2")).toBeNull();
+    await userEvent.click(line);
+    expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
+    await openLine();
+    expect(await field()).toHaveValue("");
+    expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
+  });
+
+  it("is open, with the focus, for who comes from Clientes removidos", async () => {
+    window.history.replaceState(null, "", "#procurar");
+    openSearch();
+    expect(await field()).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Procurar cliente que saiu" })).toHaveFocus();
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
   it("is only where somebody left, also as a hint", async () => {
     const hint = renderSignedIn(<WhoLeftHint />, admin, "agency");
-    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
+    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas#procurar");
     hint.unmount();
     server.use(http.get("*/api/member-departures", () => list([])));
     openSearch();

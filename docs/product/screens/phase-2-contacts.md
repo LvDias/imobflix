@@ -10,8 +10,8 @@ Uses `phase-2-shared.md`. Criteria 1 to 15, 53, 56 to 58, 69.
 
 | | Layout |
 |---|---|
-| **≥ md** | `Table`: "Nome" (link), "WhatsApp", "E-mail", "Perfis", "Etiquetas", "Primeiro contato" |
-| **< md** | `<ul>` of cards: name (link), WhatsApp, profiles and labels; the whole card is a target |
+| **≥ md** | `Table`: "Nome" (link), "WhatsApp" (the number is a link to the conversation, in a new tab, read "{número}, escrever no WhatsApp: {nome}" †; without a number, "Não informado"), "E-mail", "Perfis", "Etiquetas", "Primeiro contato" |
+| **< md** | `<ul>` of cards: name (link), WhatsApp, profiles and up to 3 labels, then "+2" with hidden text "e mais 2 etiquetas"; the whole card is a target that opens the record, but for the number, which is its own 44 px link to the conversation, read as in the table; without a number, nothing |
 
 By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, "Nenhum cliente ainda", "Cadastre com nome e WhatsApp. O resto pode vir depois.", "Novo cliente". Error: "Não foi possível carregar seus clientes.".
 
@@ -28,9 +28,11 @@ By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, 
 
 ## Record (`/clientes/{id}`)
 
-**Header:** "← Clientes"; `h1` name; profiles and labels; "Novo negócio" (opens the board's sheet with the customer chosen) and "Registrar contato".
+**Top:** "← Clientes"; `h1` name; profiles and labels; then the notices that change what can be done with the contact (hold, arrival, erasure, repeated record); then the WhatsApp number with "Escrever no WhatsApp" (new tab) and "Ligar"; then "Novo negócio" (opens the board's sheet with the customer chosen) and "Registrar contato".
 
-**Layout.** 360 px: one column, "Ir para" as in the open card. ≥ lg: data on the left (`1fr`), and follow-ups, deals and files on the right (360 px); timeline below the data.
+**Layout.** Follow-ups, "Negócios" and "Linha do tempo" are open blocks. Then "Abrir tudo"/"Fechar tudo", and everything else in closed rows: "Imóveis", "Locações", "Arquivos", then the data and "Dados e privacidade". 360 px: one column in this order, with "Ir para". ≥ lg: the same order split in two, the data on the right (360 px). The button opens and closes both columns.
+
+**Closed rows.** Each says what it has, never a number of a document (not even its end), a street or the text of a note: "Contato" "Telefone e e-mail", "Telefone" or "Falta o WhatsApp"; "Documentos pessoais" "CPF guardado" (CNPJ, RG) or "Nada informado"; "Sobre a pessoa" "Informado" or "Nada informado"; "Endereço" the district and the city; "Perfil e origem" the source, and "tem anotações"; "Imóveis" and "Arquivos" the count, "Locações" also how many are in force. Loading, a row says nothing; failing, "Não carregou" or "Não atualizou". Warnings on the closed row: "Mudado por outra pessoa" † (in place of the usual words), "Pedido em aberto" †, "Autorização sem comprovante" † and the file on its way or refused. A failure of an action opens its row. Closing "Documentos pessoais" hides a shown number again. "Abrir tudo" shows no number. `#documentos`, `#atendimento` and "Ir para" open the row and take the focus to it.
 
 ### Who arrived from an agency
 
@@ -41,14 +43,14 @@ First card of the record, "Este cliente chegou de uma imobiliária" and "Em {dat
 - **Missing files:** their names with `customer:document`; the others read only "Um arquivo não foi encontrado." or "{n} arquivos não foram encontrados.".
 - Marking needs `customer:write`. Loading or failing shows nothing: for who did not arrive the record is the same as always. In an agency nothing is asked.
 
-### Data, one section per card, each with "Editar"
+### Data, one section per row, each with "Editar"
 
 | Section | Fields |
 |---|---|
-| "Contato" | name, WhatsApp, e-mail; "Escrever no WhatsApp" (new tab) and "Ligar" †, both with the name of the customer in the accessible name. Nothing is recorded by itself |
+| "Contato" | name, WhatsApp, e-mail. "Escrever no WhatsApp" and "Ligar" are at the top of the record, with the name of the customer in the accessible name. Nothing is recorded by itself |
 | "Documentos pessoais" | CPF or CNPJ, "RG", "Órgão emissor" |
 | "Sobre a pessoa" | "Nascimento" with age ("12/03/1985 · 41 anos"), "Estado civil", "Profissão". Not shown for a company |
-| "Endereço" | CEP, street, number, complement, district, city, UF |
+| "Endereço" | CEP, street, number, complement, district, city, UF (`StateField` and `CityField`, `phase-2-shared.md`) |
 | "Perfil e origem" | profiles, labels, "Primeiro contato em", "Base legal", "Referência importada" (read only, when filled), "Anotações" |
 
 - "Sobre a pessoa" and "Endereço" without any data say only "Nada informado." †, with the same "Editar". With one field filled, each of the others says "Não informado". The notice of what somebody else changed stays above. "Documentos pessoais" always shows each field, because each has its own state.
@@ -74,22 +76,22 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 
 ### Linha do tempo
 
-`Timeline` of the customer and of their deals; entries of a deal carry the link "{imóvel ou negócio}".
+`Timeline` of the customer and of their deals; entries of a deal carry the link "{imóvel ou negócio}". At first only the last three contacts registered by hand ("Nenhum contato registrado ainda." † when there is none); "Ver tudo" † shows the whole timeline in place, and "Ver só os últimos" † goes back.
 
 ### Arquivos (only with `customer:document`)
 
 - `<ul>`: kind, file name, size, date, and the deal it belongs to. Buttons "Abrir" and "Remover", with the file's name in the accessible name.
 - **`DocumentUpload`:** "Tipo do documento" (`native-select`, the kinds of C56), then "Escolher arquivo". Text, also read with the button: "Escolha o tipo e depois o arquivo: o envio começa na hora. PDF, JPG, PNG ou WebP, até 20 MB." †. One file at a time. "Enviando… {N}%" with `<progress>` and "Cancelar envio"; progress is announced only at the start and at the end.
-- Errors: "Este arquivo não é PDF, JPG, PNG ou WebP.", "Fotos HEIC ainda não são aceitas. Envie o documento em PDF, ou a foto em JPG. No iPhone, o app Notas escaneia em PDF." †, "O arquivo passa de 20 MB. Envie uma versão menor." †, "O envio falhou. Tente de novo.", "Já são 50 arquivos aqui. Remova algum antes de enviar outro.". The page scrolls to the error, and the same one again is announced again. In the file field of a form, a refused file that would take the place of another says so: "{arquivo} não entrou, e o arquivo de antes continua." †, before the reason.
+- Errors: "Este arquivo não é PDF, JPG, PNG ou WebP.", "Fotos HEIC ainda não são aceitas. Envie o documento em PDF, ou a foto em JPG. No iPhone, o app Notas escaneia em PDF." †, "O arquivo passa de 20 MB. Envie uma versão menor." †, "O envio falhou. Tente de novo.", "Já são 50 arquivos aqui. Remova algum antes de enviar outro.". Without an answer, or with a 5xx, it may have arrived: "Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir." †, and with no answer at all "Verifique sua conexão e confira a lista antes de repetir." †, at once; the list is read again behind it, or when the network is back. A 404 says "O arquivo não foi enviado. Não encontramos o registro onde ele ficaria: pode ter saído da sua lista." †, true for a record that was removed and for one that is not of this person any more, and the record is read again: when it is gone the page says so, and that sentence stays as a notice. The files of a deal, a property and a rental do the same. And a busy server says its own message, because it answers before it reads the file. **Three limits:** "Cancelar envio" with everything already sent may leave the file saved, and the list then shows it; and when the server was still saving as the connection fell, the first reading may come without the file; and when the time of a sending (`FILE_UPLOAD_SECONDS`) ends in the instant when the file is being saved, the API refuses it and the file may be there, so the list is worth a look before repeating. The page scrolls to the error, and the same one again is announced again. In the file field of a form, a refused file that would take the place of another says so: "{arquivo} não entrou, e o arquivo de antes continua." †, before the reason.
 - **"Abrir"** asks for the link and opens it in a new tab. The tab must open in the click itself, before the request, or mobile Safari blocks it; if the request fails, the tab closes and a toast says "Não foi possível abrir o arquivo.". The link is never kept or shown. Text: "Cada abertura fica registrada na auditoria.".
 - "Remover": `ConfirmDialog` "Remover este arquivo?", "Ele será apagado de vez.".
 - Empty: "Nenhum arquivo.". Error: only in this block.
 
 ### Dados e privacidade
 
-Last section, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" for owner and admin (`phase-2-privacy.md`), and "Remover cliente" for everyone who can edit.
+Last row, for everyone, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" for owner and admin (`phase-2-privacy.md`), and "Remover cliente" for everyone who can edit.
 
-**Remover cliente:** `ConfirmDialog` "Remover {nome}?", "O cadastro sai das listas, e não dá para trazer de volta por aqui. Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido.", then for owner and admin "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos." ("Pedir para apagar" in place of "Anonimizar" when another person brought the customer) and for the others "Só o titular e os administradores podem apagar de vez.". 409: the reason the API gives, such as "Este cliente tem negócios ou arquivos e não pode ser removido." or "Este cliente foi trazido por outra pessoa. Só ela pode remover." One text for both cases, so it does not tell someone without access that there are files.
+**Remover cliente:** `ConfirmDialog` "Remover {nome}?", "O cadastro sai das listas, e não dá para trazer de volta por aqui. Os follow-ups deste cliente saem da Agenda. † Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido.", then for owner and admin "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos." ("Pedir para apagar" in place of "Anonimizar" when another person brought the customer) and for the others "Só o titular e os administradores podem apagar de vez.". 409: the reason the API gives, such as "Este cliente tem negócios ou arquivos, e o cadastro precisa ficar. Se ele está repetido, o titular ou um administrador pode unir os cadastros." † or "Este cliente foi trazido por outra pessoa. Só ela pode remover." One text for both cases, so it does not tell someone without access that there are files.
 
 ## States
 

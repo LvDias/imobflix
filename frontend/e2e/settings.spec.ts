@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { allowClipboard } from "./clipboard";
-import { expect, owner, test } from "./test";
+import { expect, owner, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -63,7 +63,7 @@ async function serve(page: Page, { empty = false, old = false } = {}) {
     if (resource === "labels") {
       if (method === "POST") labels = [...labels, { ...request.postDataJSON(), id: id("b9"), contacts: 0, deals: 0 }];
       if (method === "DELETE") labels = labels.filter(({ id }) => id !== target);
-      return route.fulfill({ json: { data: labels } });
+      return route.fulfill({ status: successStatus(request), json: { data: labels } });
     }
     if (method === "PATCH") {
       const { notice, is_notice_current } = siteForm;
@@ -167,7 +167,7 @@ for (const width of [360, 768, 1024, 1280]) {
       await expect(page.getByText(/^Nos últimos 30 dias, podem ter chegado envios de um código antigo\./)).toBeVisible();
       await expectAccessible(page, width);
       await button(page, `Editar ${siteForm.name}`).click();
-      await button(page, "Ver o texto sugerido").click();
+      await button(page, "Texto sugerido").click();
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
       await button(page, `Incluir o aviso de privacidade ${siteForm.name}`).click();
@@ -411,6 +411,7 @@ for (const width of [360, 768, 1280]) {
         });
         await open(page, "formularios", width);
         await page.emulateMedia({ reducedMotion });
+        await button(page, `Mais ações ${siteForm.name}`).press("Enter");
         await button(page, `Trocar chave ${siteForm.name}`).press("Enter");
         await button(page, "Trocar chave").press("Enter");
         const notice = page.getByText(/^A chave foi trocada/);
@@ -435,6 +436,7 @@ for (const width of [360, 1280]) {
       await route.fulfill({ json: { data: { ...siteForm, key: id("f9"), version: 2 } } });
     });
     await open(page, "formularios", width);
+    await button(page, `Mais ações ${siteForm.name}`).click();
     await button(page, `Trocar chave ${siteForm.name}`).click();
     await button(page, "Trocar chave").click();
     await button(page, "Novo formulário").click();

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { ana, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import type { MonthChange, MonthDetail } from "../schemas/month";
 import { MonthChanges, MonthDetails, MonthRow, type MonthWrites } from "./month-details";
 import { january, paid, receipt } from "./month-test-support";
@@ -22,7 +23,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-const open = (month: MonthDetail, changes: MonthChange[] = []) =>
+const open = (month: MonthDetail, changes: MonthChange[] = [], permissions?: string[]) =>
   renderSignedIn(
     <>
       <h3 ref={headingRef} tabIndex={-1}>
@@ -36,12 +37,14 @@ const open = (month: MonthDetail, changes: MonthChange[] = []) =>
       </ul>
       <Toaster />
     </>,
+    permissions,
   );
 const region = () => screen.getByRole("region", { name: "Janeiro de 2027" });
 const buttons = () =>
   within(region())
     .queryAllByRole("button")
-    .map(({ textContent }) => textContent?.replace(" de janeiro de 2027", "").trim());
+    .map(({ textContent }) => textContent?.replace(" de janeiro de 2027", "").trim())
+    .filter((text) => !text?.startsWith("De onde vêm os valores"));
 const value = (label: string) => screen.queryByText(label, { selector: "dt" })?.nextElementSibling?.textContent;
 
 it("says the situation in the name of the row", () => {
@@ -143,6 +146,41 @@ it.each([
   expect(value(month.way === "direct" ? "Falta pagar" : "Falta receber")).toBe(text);
 });
 
+it("keeps on sight what asks for something, and closes what explains it", async () => {
+  open(
+    paid({
+      amounts: { rent: 200_000, condominium: 30_000, propertyTax: 20_000, fee: 25_000 },
+      deducted: 10_000,
+      returned: 5_000,
+      paidInExcess: 7_000,
+      lateCharges: 2_000,
+    }),
+  );
+  const shown = () => within(region()).getAllByRole("term").map(({ textContent }) => textContent);
+  const onSight = ["Valor do mês", "Vencimento", "Recebido", "Multa e juros", "A repassar", "Pago a mais"];
+  expect(shown()).toEqual(onSight);
+  const fold = within(region()).getByRole("button", { name: /^De onde vêm os valores/ });
+  const inside = ["Aluguel", "Condomínio", "IPTU", "Taxa de administração", "Descontos do repasse", "Devolvido ao inquilino"];
+  expect(fold).toHaveTextContent(`De onde vêm os valores em janeiro de 2027 ${inside.join(" · ")}`);
+  await userEvent.click(fold);
+  expect(shown()).toEqual([...onSight, ...inside]);
+  expect(fold).toHaveFocus();
+});
+
+it("says that the contract changed after what is missing and before the button that records", () => {
+  const byContract = { rent: 107_143, condominium: null, propertyTax: null, fee: 10_714, total: 107_143 };
+  open(january({ situation: "late", daysLate: 12, missing: 240_000, received: 10_000, late: 97_143, isToCheck: true, byContract }));
+  const inOrder = [
+    screen.getByText("Falta receber", { selector: "dt" }),
+    screen.getByText(/^Pelo contrato, este mês seria/),
+    screen.getByRole("button", { name: /^Registrar recebimento/ }),
+    screen.getByRole("button", { name: /^De onde vêm os valores/, expanded: false }),
+  ];
+  for (const [index, element] of inOrder.slice(1).entries()) {
+    expect(inOrder[index]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+});
+
 it("says what somebody who left the rental received", () => {
   const landlords = [
     { id: "bia", name: "Bia Inventada", transferred: 50_000, isLandlord: true },
@@ -198,6 +236,36 @@ it("dismisses a month and lands on its row", async () => {
   await waitFor(() => expect(screen.getByRole("button", { expanded: true })).toHaveFocus());
 });
 
+it.each([
+  ["no answer", new TypeError("Failed to fetch"), "Verifique sua conexão e confira na locação antes de repetir."],
+  ["a failure of the server", new ApiError(new Response(null, { status: 500 }), undefined), "Confira na locação antes de repetir."],
+])("does not call it a failure when nobody knows whether it was saved: %s", async (_, error, next) => {
+  writes.undoDismissal.mockRejectedValueOnce(error);
+  open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
+  await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));
+  expect(await screen.findByText(`Não deu para confirmar se a mudança foi feita. ${next}`)).toBeInTheDocument();
+  expect(screen.queryByText("O mês voltou a valer.")).not.toBeInTheDocument();
+  // It stays until somebody closes it, or until another try has its answer.
+  expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));
+  expect(await screen.findByText("O mês voltou a valer.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
+});
+
+// The first may reach the server after its answer was given up, and be what refuses the second.
+it("still says that it may have been saved when the next try is refused", async () => {
+  const stale = new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "Mudou." } });
+  writes.undoDismissal.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(stale);
+  open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
+  for (const times of [1, 2]) {
+    await userEvent.click(await screen.findByRole("button", { name: /^Desfazer dispensa/ }));
+    await waitFor(() => expect(writes.undoDismissal).toHaveBeenCalledTimes(times));
+    expect(await screen.findByText(/^Não deu para confirmar se a mudança foi feita\./)).toBeInTheDocument();
+  }
+  expect(await screen.findByRole("button", { name: /^Desfazer dispensa/ })).toBeInTheDocument();
+  expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+});
+
 it("undoes a dismissal and lands on the row of the month", async () => {
   open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
   await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));
@@ -206,7 +274,41 @@ it("undoes a dismissal and lands on the row of the month", async () => {
   expect(screen.getByRole("button", { expanded: true })).toHaveFocus();
 });
 
+describe("a transfer above what there was", () => {
+  const redo = "Se o proprietário devolver, remova o repasse. Se uma parte ficou com ele, registre de novo só essa parte.";
+  const advanced = january({ advanced: 225_000, transferred: 225_000 });
+
+  it("says how to put it right when the landlord gives it back", () => {
+    open(advanced);
+    expect(screen.getByText(redo)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["nothing was advanced", { advanced: 0 }],
+    ["it was a deduction, with no transfer to remove", { transferred: 0 }],
+    ["the person only reads", { actions: [] }],
+    ["the property was erased, and nothing new can be recorded", { actions: ["removeRecord"] }],
+    [
+      "who received it left the rental, and could not be chosen again",
+      { landlords: [{ id: "bia", name: "Bia Inventada", transferred: 225_000, isLandlord: false }] },
+    ],
+  ] satisfies [string, Partial<MonthDetail>][])("does not when %s", (_, changes) => {
+    open({ ...advanced, ...changes });
+    expect(screen.queryByText(redo)).not.toBeInTheDocument();
+  });
+});
+
 describe("the records of a month", () => {
+  it("does not remove while the question leaves after Cancelar", async () => {
+    holdLeavingSheets();
+    open(january(), [receipt()]);
+    await userEvent.click(screen.getByRole("button", { name: /^Remover este recebimento/ }));
+    const question = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(question.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    expect(writes.remove).not.toHaveBeenCalled();
+  });
+
   it("removes one, and says what it was", async () => {
     const record = receipt();
     open(january(), [record]);
@@ -228,6 +330,31 @@ describe("the records of a month", () => {
     expect(question).toHaveTextContent("R$ 1.500,00 e R$ 260,00 de multa e juros, de 10/02/2027.");
     expect(question).toHaveTextContent("A taxa é calculada de novo.");
     expect(question).not.toHaveTextContent("repasse");
+  });
+
+  const finances = ["finance:access"];
+  const alsoThere = "Se você já lançou a taxa no Financeiro, confira lá também.";
+  const fee = receipt({ kind: "fee", reason: "administration" });
+  const direct = january({ way: "direct" });
+
+  it.each([
+    ["a receipt", january(), receipt()],
+    ["the administration fee", direct, fee],
+  ])("reminds who sees Financeiro of the fee entered there, when removing %s", async (_, month, record) => {
+    open(month, [record], finances);
+    await userEvent.click(screen.getByRole("button", { name: /^Remover est/ }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(alsoThere);
+  });
+
+  it.each([
+    ["the person has no Financeiro", january(), receipt(), []],
+    ["the month has no fee", january({ amounts: { ...january().amounts, fee: 0 } }), receipt(), finances],
+    ["it is a transfer", january(), receipt({ kind: "transfer" }), finances],
+    ["it is the brokerage", direct, { ...fee, reason: "brokerage" as const }, finances],
+  ])("does not speak of Financeiro when %s", async (_, month, record, permissions) => {
+    open(month, [record], permissions);
+    await userEvent.click(screen.getByRole("button", { name: /^Remover est/ }));
+    expect(await screen.findByRole("alertdialog")).not.toHaveTextContent("Financeiro");
   });
 
   it("says in the question why one that was returned stays, with only a way out", async () => {

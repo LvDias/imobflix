@@ -13,6 +13,7 @@ DO $$ DECLARE
     closure auth.account_closures%ROWTYPE;
     account uuid;
     was_closed boolean;
+    is_suspended boolean;
     blocks text[] := '{}';
     members uuid[];
     forms uuid[];
@@ -24,6 +25,7 @@ DO $$ DECLARE
     of_account CONSTANT text[] := ARRAY[
         'assistant.account_choices', 'assistant.conversation_records', 'assistant.messages',
         'assistant.person_acceptances', 'assistant.personal_book_choices', 'assistant.conversations',
+        'dashboards.dashboards',
         'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
@@ -79,6 +81,11 @@ BEGIN
         SELECT m.workspace_id INTO account FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id
          WHERE m.user_id = request.person AND m.role = 'owner' AND m.kind = 'individual'
          ORDER BY m.deleted_at IS NOT NULL OR w.deleted_at IS NOT NULL LIMIT 1;
+        -- Closing frees the e-mail and the phone for a new sign-up, which would get around the suspension.
+        SELECT suspended_at IS NOT NULL INTO is_suspended FROM auth.workspaces WHERE id = account FOR SHARE;
+        IF is_suspended THEN
+            blocks := blocks || 'the account is suspended'::text;
+        END IF;
         IF EXISTS (SELECT 1 FROM auth.members WHERE user_id = request.person AND kind = 'agency') THEN
             blocks := blocks || 'the person is or was in an agency'::text;
         END IF;
@@ -166,6 +173,10 @@ BEGIN
         IF NOT FOUND THEN
             blocks := blocks || 'the login is open'::text;
         END IF;
+        SELECT suspended_at IS NOT NULL INTO is_suspended FROM auth.workspaces WHERE id = account FOR UPDATE;
+        IF is_suspended THEN
+            blocks := blocks || 'the account is suspended'::text;
+        END IF;
         -- After a restore the table may have an earlier request, withdrawn since.
         IF greatest(closure.asked_at, request.asked_at) + interval '30 days' > now() THEN
             blocks := blocks || format('the wait ends on %s', greatest(closure.asked_at, request.asked_at) + interval '30 days');
@@ -226,6 +237,9 @@ BEGIN
         INSERT INTO done SELECT 'conversations of the person in accounts of others', changed WHERE changed > 0;
         DELETE FROM assistant.person_acceptances WHERE member_id = ANY (mine);
         DELETE FROM assistant.personal_book_choices WHERE member_id = ANY (mine);
+        DELETE FROM dashboards.dashboards WHERE member_id = ANY (mine);
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        INSERT INTO done SELECT 'dashboards of the person in accounts of others', changed WHERE changed > 0;
         UPDATE auth.members SET deleted_at = now(), updated_at = now()
          WHERE user_id = request.person AND deleted_at IS NULL;
         GET DIAGNOSTICS changed = ROW_COUNT;

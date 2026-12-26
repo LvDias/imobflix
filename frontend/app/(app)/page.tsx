@@ -4,6 +4,7 @@ import {
   BirthdaysBlock,
   FirstCustomer,
   NextSteps,
+  DeparturesBlock,
   NoticesBlock,
   ErasuresBlock,
   RequestsBlock,
@@ -49,8 +50,10 @@ export default function Page() {
       <ArrivalsBlock />
       <PropertyArrivalsBlock />
       <RequestsBlock />
+      <DeparturesBlock />
       <NoticesBlock />
       <FirstCustomer>
+        <FirstStepsProperties />
         <FirstStepsBook />
         <FirstStepsProfile />
       </FirstCustomer>

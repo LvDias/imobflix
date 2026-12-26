@@ -4,7 +4,10 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { useRows } from "@/components/shared/record-rows";
 import { FormAlert } from "@/components/shared/form-alert";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { fileAddress, type CustomerFile } from "../api/use-files";
@@ -21,7 +24,7 @@ type RowProps<Listed> = {
   headingRef: React.RefObject<HTMLElement | null>;
   kinds?: Record<string, string>;
   addressOf?: (id: string) => Promise<string>;
-  onRemove?: (id: string) => Promise<unknown>;
+  onRemove?: (id: string, file: Listed) => Promise<unknown>;
   onGone: () => Promise<unknown>;
   // Whose file it is, to ask for the erasure of one that only its sender may remove.
   nameOf?: (file: Listed) => string | undefined;
@@ -63,6 +66,7 @@ function FileRow<Listed extends ListedFile>({
 } & RowProps<Listed>) {
   const { id, kind, file_name, size_bytes, created_at, contact_id } = file;
   const askErasure = useAskErasure();
+  const rows = useRows();
   const name = nameOf?.(file);
   const [refusal, setRefusal] = useState<string>();
   const rowRef = useRef<HTMLLIElement>(null);
@@ -82,14 +86,20 @@ function FileRow<Listed extends ListedFile>({
     if (!row || !onRemove) return;
     landingRef.current = rowAfter(row) ?? headingRef.current;
     setRefusal(undefined);
+    const key = `remove-${id}`;
     try {
-      await onRemove(id);
+      await answered(key, onRemove(id, file));
       toast.success("Arquivo removido.");
     } catch (error) {
+      const next = "confira a lista de arquivos antes de repetir";
+      if (saidDoubt(error, key, `o arquivo “${file_name}” foi removido`, next, { hasName: true })) return;
       if (!isMissing(error)) {
         const isRefused = error instanceof ApiError && error.detail?.code === "refused";
-        if (isRefused && askErasure && name) setRefusal(failureText(error));
-        else if (error instanceof Error) toast.error(failureText(error));
+        if (isRefused && askErasure && name) {
+          setRefusal(failureText(error));
+          // A hidden alert takes no focus: the row of the files opens together with it.
+          if (headingRef.current) rows?.toggle(headingRef.current.id, true);
+        } else if (error instanceof Error) toast.error(failureText(error));
         return;
       }
       await onGone();

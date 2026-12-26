@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api/client";
+import { currentUserKey, type useCurrentUser } from "@/lib/session";
 import type { ControlChoices, ControlStart, MonthAmounts, MonthDetail, RecordKind } from "../schemas/month";
 import {
   amountsSchema,
@@ -74,6 +75,8 @@ type MonthFormProps = PropertyFormProps<MonthDetail> & {
   readAgain: () => Promise<MonthDetail>;
   // From the names of the API to the ones of the form.
   fieldNames?: Record<string, string>;
+  // As in `useLateFailure`, for what changes the month. What registers in it has none.
+  recordId?: string;
 };
 
 // The month on the screen. When it changed elsewhere, or the answer was lost, only it is read again: what was typed stays.
@@ -200,6 +203,17 @@ function onlyLandlord(month: MonthDetail) {
   return first && others.length === 0 ? first.id : "";
 }
 
+// Nothing of the month goes to Financeiro by itself. Of a transfer, only of the last one, or the fee would be counted at each.
+function feeLeft({ amount, kind, reason }: NewRecord, { earnedFee, isToCheck, missing, toTransfer, way }: MonthDetail) {
+  if (kind === "fee" && reason === "administration") {
+    return "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.";
+  }
+  const isLast = way === "account" && missing === 0 && !isToCheck && amount >= toTransfer;
+  if (kind === "transfer" && isLast && earnedFee > 0) {
+    return `A taxa do mês, ${reais(earnedFee)}, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão.`;
+  }
+}
+
 export function MonthRecordForm({
   start,
   kind,
@@ -227,6 +241,12 @@ export function MonthRecordForm({
   };
   const { month, explain } = useMonth(start, readAgain, unconfirmed, follow);
   const texts = recordTexts(kind, month.way);
+  const queryClient = useQueryClient();
+  // Asked after the answer: the permission may be lost while the month is sent.
+  const seesFinances = () =>
+    queryClient
+      .getQueryData<ReturnType<typeof useCurrentUser>["data"]>(currentUserKey)
+      ?.workspace?.permissions.includes("finance:access");
   const landlords = landlordsNow(month);
   const form = useForm<RecordValues>({ resolver: zodResolver(recordSchema(kind, month)), defaultValues });
   const { clearErrors, control, formState, getValues, register, setValue } = form;
@@ -271,6 +291,7 @@ export function MonthRecordForm({
       {...props}
       form={form}
       notice={texts.notice}
+      whatIsLeft={(values) => (seesFinances() ? feeLeft(toRecord(kind, month, values), month) : undefined)}
       submitLabel={texts.submit}
       unconfirmed={() => unconfirmed}
       explain={explain}
@@ -507,8 +528,8 @@ const monthOptions = Array.from({ length: 12 }, (_, index) => {
 });
 
 const chargeTexts = {
-  previous: "O mês que terminou",
-  current: "O próprio mês",
+  previous: "De janeiro",
+  current: "De fevereiro",
 } satisfies Record<NonNullable<ControlChoices["charges"]>, string>;
 
 export function RentalControlForm({
@@ -516,7 +537,7 @@ export function RentalControlForm({
   save,
   ...props
 }: PropertyFormProps<ControlStart> &
-  Pick<MonthFormProps, "fieldNames"> & { save: (choices: ControlChoices) => Promise<unknown> }) {
+  Pick<MonthFormProps, "fieldNames" | "recordId"> & { save: (choices: ControlChoices) => Promise<unknown> }) {
   const [year = "", month = ""] = start.firstMonth.split("-");
   const form = useForm<ControlValues>({
     resolver: zodResolver(controlSchema(start)),
@@ -592,8 +613,8 @@ export function RentalControlForm({
       </FieldSet>
       {start.isChargeFixed && start.charges ? (
         <p className="text-sm">
-          O vencimento cobra {start.charges === "previous" ? "o mês que terminou" : "o próprio mês"}. Para mudar, remova antes
-          os registros dos meses.
+          O aluguel que vence em fevereiro é o {start.charges === "previous" ? "de janeiro" : "de fevereiro"}. Para mudar,
+          remova antes os registros dos meses.
         </p>
       ) : (
         <div className="space-y-2">
@@ -603,10 +624,10 @@ export function RentalControlForm({
             render={({ field: { onChange, ...field } }) => (
               <RadioField
                 {...field}
-                legend="O vencimento cobra qual mês?"
+                legend="O aluguel que vence em fevereiro é de qual mês?"
                 options={[
-                  { value: "previous", label: chargeTexts.previous, description: "O aluguel de janeiro vence em fevereiro." },
-                  { value: "current", label: chargeTexts.current, description: "O aluguel de janeiro vence em janeiro." },
+                  { value: "previous", label: chargeTexts.previous, description: "Cobra o mês que terminou." },
+                  { value: "current", label: chargeTexts.current, description: "Cobra o próprio mês." },
                 ]}
                 error={errors.charges?.message}
                 onValueChange={onChange}

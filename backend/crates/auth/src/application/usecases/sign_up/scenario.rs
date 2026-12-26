@@ -24,7 +24,7 @@ use crate::application::repositories::fakes::{
 };
 use crate::application::session_starter::SessionStarter;
 use crate::enterprise::entities::TermsSchedule;
-use crate::enterprise::value_objects::{ContactChannel, Phone, RateLimit};
+use crate::enterprise::value_objects::{ContactChannel, Email, Phone, RateLimit};
 use crate::test_support::{code_in, secrets};
 
 pub struct Scenario {
@@ -100,6 +100,7 @@ impl Scenario {
             limits: AuthLimits::default(),
             budget: PhoneCodeBudget::default(),
             web_url: "https://imobflix.example".into(),
+            support_email: Some(Email::parse("suporte@example.com").unwrap()),
         };
         adjust(&mut delivery);
         Self {

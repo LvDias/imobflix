@@ -39,6 +39,8 @@ pub enum UseCaseError {
     WorkspaceChanged,
     #[error("invitation changed")]
     InvitationChanged,
+    #[error("account suspended")]
+    AccountSuspended,
     #[error("commission changed")]
     CommissionChanged,
     #[error("terms outdated")]
@@ -110,6 +112,7 @@ impl UseCaseError {
             UseCaseError::Unauthorized => StatusCode::UNAUTHORIZED,
             UseCaseError::Forbidden
             | UseCaseError::WorkspaceRequired
+            | UseCaseError::AccountSuspended
             | UseCaseError::TermsOutdated
             | UseCaseError::AgencyUnavailable
             | UseCaseError::SignUpClosed
@@ -201,6 +204,11 @@ impl UseCaseError {
             UseCaseError::InvitationChanged => (
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.".into(),
+                None,
+            ),
+            UseCaseError::AccountSuspended => (
+                "account_suspended",
+                "Esta conta está suspensa. Fale com o suporte.".into(),
                 None,
             ),
             UseCaseError::CommissionChanged => (
@@ -296,7 +304,7 @@ impl From<sqlx::Error> for UseCaseError {
         {
             return UseCaseError::Validation {
                 field: None,
-                message: "Este texto tem caracteres inválidos.".into(),
+                message: "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.".into(),
             };
         }
         if code.as_ref().is_some_and(|code| code == LOCK_NOT_AVAILABLE) {
@@ -450,6 +458,12 @@ mod tests {
                 409,
                 "invitation_changed",
                 "Outro convite foi aberto em outra aba. Confira o convite antes de aceitar.",
+            ),
+            (
+                UseCaseError::AccountSuspended,
+                403,
+                "account_suspended",
+                "Esta conta está suspensa. Fale com o suporte.",
             ),
             (
                 UseCaseError::CommissionChanged,

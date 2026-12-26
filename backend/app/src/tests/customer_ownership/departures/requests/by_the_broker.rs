@@ -374,6 +374,46 @@ async fn who_was_removed_before_leaving_is_erased_in_the_removed_ones(pool: PgPo
     assert_eq!(found["data"], json!([]));
 }
 
+/// Reading the notices answers nobody.
+#[sqlx::test(migrations = false)]
+async fn what_waits_is_counted_until_it_is_answered(pool: PgPool) {
+    const UNSEEN: &str = "/api/owner-notices?unseen=true";
+    let asked = Asked::begin(pool, 1).await;
+    asked.copy().await;
+    let bia = &asked.people[1];
+    let (_, found) = asked.looks_for(bia, CPFS[0]).await;
+    let contact = found["data"][0]["contact_id"].as_str().unwrap();
+    assert_eq!(asked.passes_on(bia, contact, erasure()).await, SENT);
+    // The deal of Bia left without a commission, and nobody records one here.
+    let one = json!({ "customer_requests": 1, "erasures_to_confirm": 0, "deals_to_answer": 1 });
+    let (status, unseen) = get_as(&asked.router, &asked.of_ana, UNSEEN).await;
+    assert_eq!(status, StatusCode::OK, "{unseen}");
+    assert_eq!(unseen["waiting_in_departures"], one);
+    let listed = unseen["data"].as_array().unwrap().iter();
+    let ids: Vec<_> = listed.map(|notice| notice["id"].clone()).collect();
+    assert!(!ids.is_empty());
+    let body = json!({ "ids": ids });
+    let uri = "/api/owner-notices/seen";
+    assert_eq!(
+        call(&asked.router, &asked.of_ana, "POST", uri, body).await,
+        SENT
+    );
+    let (_, seen) = get_as(&asked.router, &asked.of_ana, UNSEEN).await;
+    assert_eq!(seen["meta"]["total"], 0);
+    assert_eq!(seen["waiting_in_departures"], one);
+
+    let of_caio = asked.people[2].sign_in(&asked.router).await;
+    let (status, of_a_broker) = get_as(&asked.router, &of_caio, UNSEEN).await;
+    assert_eq!(status, StatusCode::OK, "{of_a_broker}");
+    assert_eq!(of_a_broker["waiting_in_departures"], Value::Null);
+
+    let no = json!({ "answer": "refused", "reason": "Contrato em vigor" });
+    assert_eq!(asked.decides(no).await, SENT);
+    let (_, answered) = get_as(&asked.router, &asked.of_ana, UNSEEN).await;
+    let none = json!({ "customer_requests": 0, "erasures_to_confirm": 0, "deals_to_answer": 1 });
+    assert_eq!(answered["waiting_in_departures"], none);
+}
+
 #[sqlx::test(migrations = false)]
 async fn another_agency_neither_reads_nor_answers_what_who_left_recorded(pool: PgPool) {
     let asked = Asked::begin(pool, 1).await;
@@ -403,6 +443,11 @@ async fn another_agency_neither_reads_nor_answers_what_who_left_recorded(pool: P
         let (status, listed) = get_as(&asked.router, session, uri).await;
         assert_eq!(status, StatusCode::OK, "{listed}");
         assert_eq!(listed["data"].as_array().unwrap().len(), waiting);
+        let (_, notices) = get_as(&asked.router, session, "/api/owner-notices").await;
+        let counted = json!({
+            "customer_requests": waiting, "erasures_to_confirm": waiting, "deals_to_answer": waiting,
+        });
+        assert_eq!(notices["waiting_in_departures"], counted);
     }
     let id = asked.passed_on().await[0]["id"].clone();
     let uri = format!("{OF_THE_AGENCY}/{}/answer", id.as_str().unwrap());

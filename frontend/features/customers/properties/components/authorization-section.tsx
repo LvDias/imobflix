@@ -1,10 +1,11 @@
 "use client";
 
-import { CircleAlert, CircleCheck, CircleOff, Clock, History } from "lucide-react";
-import { useRef, useState } from "react";
+import { ChevronDown, CircleAlert, CircleCheck, CircleOff, Clock, History } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
+import { useRowNote } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { useLostReading } from "@/components/shared/use-lost-reading";
@@ -84,7 +85,22 @@ export function AuthorizationSection({ property, ...section }: Section) {
   );
 }
 
+function rowText({ standing, starts_on, last_day }: Situation) {
+  if (!standing || !starts_on) return "Sem autorização";
+  if (standing === "scheduled") return `Começa em ${formatDay(starts_on)}`;
+  if (standing === "expired") return `Vencida${last_day ? ` em ${formatDay(last_day)}` : ""}`;
+  if (standing === "expiring") return `Vence em breve${last_day ? `, em ${formatDay(last_day)}` : ""}`;
+  if (standing === "in_force") return last_day ? `Até ${formatDay(last_day)}` : "Prazo indeterminado";
+  return standings[standing].label;
+}
+
 function Situations({ rows, seesAll }: { rows: Situation[]; seesAll: boolean }) {
+  useRowNote(
+    rows
+      .map((row) => (rows.length > 1 ? `${purposeTexts[row.purpose]}: ${rowText(row)}` : rowText(row)))
+      .join(" · "),
+    rows.some(({ standing }) => !standing || standing === "expired" || standing === "expiring"),
+  );
   // For who sees the authorization itself, below, the only purpose of a property says nothing new.
   const shown = rows.filter(({ standing }) => !seesAll || rows.length > 1 || !standing);
   if (shown.length === 0) return null;
@@ -207,6 +223,7 @@ function Authorizations({
                     onClick={() => setShowsEarlier(!showsEarlier)}
                   >
                     Autorizações anteriores ({earlier.length})
+                    <ChevronDown className={showsEarlier ? "rotate-180" : undefined} aria-hidden />
                   </Button>
                   {showsEarlier && <ul className="divide-y">{earlier.map(draw)}</ul>}
                 </div>
@@ -287,7 +304,20 @@ function AuthorizationItem({
   const { opening, open } = useFileTab(() => authorizationFileAddress(propertyId, id), readAgain);
   const about = `da autorização para ${purposeTexts[purpose].toLowerCase()} de ${formatDay(starts_on)}`;
   const button = "h-11 aria-disabled:opacity-50 md:h-9";
+  const [showsMore, setShowsMore] = useState(false);
+  const moreId = useId();
+  const canChange = canWrite && is_changeable;
+  const canEnd = canChange && standing !== "scheduled";
+  // "Histórico" alone does not need a button to show it.
+  const hasMore = canEnd || (canChange && canCorrect) || (canWrite && Boolean(file));
+  const send = (
+    <Button variant="outline" className={button} onClick={(event) => onOpen("sending", event.currentTarget)}>
+      {file ? "Trocar arquivo" : "Enviar arquivo"}
+      <span className="sr-only"> {about}</span>
+    </Button>
+  );
 
+  useRowNote(is_changeable && !file && "Falta o arquivo assinado", true);
   return (
     <li className="space-y-4 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -319,39 +349,54 @@ function AuthorizationItem({
       </Values>
       {file && <p className="text-sm text-muted-foreground">Cada abertura fica registrada na auditoria.</p>}
       <div className="flex flex-wrap gap-2">
-        {file && (
+        {/* One place for both: who has just sent the file keeps the focus in it. */}
+        {file ? (
           <Button variant="outline" className={button} aria-disabled={opening} onClick={open}>
             {opening ? "Abrindo…" : "Abrir arquivo"}
             <span className="sr-only"> {about} (nova aba)</span>
           </Button>
+        ) : (
+          canWrite && send
         )}
-        {canWrite && (
-          <Button variant="outline" className={button} onClick={(event) => onOpen("sending", event.currentTarget)}>
-            {file ? "Trocar arquivo" : "Enviar arquivo"}
-            <span className="sr-only"> {about}</span>
+        {hasMore && (
+          <Button
+            variant="outline"
+            className={button}
+            aria-expanded={showsMore}
+            aria-controls={moreId}
+            onClick={() => setShowsMore(!showsMore)}
+          >
+            Mais ações<span className="sr-only"> {about}</span>
           </Button>
         )}
-        {canWrite && is_changeable && canCorrect && (
-          <Button variant="outline" className={button} onClick={(event) => onOpen("correcting", event.currentTarget)}>
-            Corrigir<span className="sr-only"> dados {about}</span>
-          </Button>
-        )}
-        {canWrite && is_changeable && standing !== "scheduled" && (
-          <Button variant="outline" className={button} onClick={(event) => onOpen("ending", event.currentTarget)}>
-            {ended_on ? "Mudar último dia" : "Encerrar"}
-            <span className="sr-only"> {about}</span>
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          className={button}
-          aria-expanded={showsChanges}
-          onClick={() => setShowsChanges(!showsChanges)}
-        >
-          Alterações<span className="sr-only"> {about}</span>
-        </Button>
       </div>
-      {showsChanges && <Changes propertyId={propertyId} id={id} headingRef={headingRef} />}
+      {/* Only hidden: the focus comes back to the button that opened a sheet. */}
+      <div id={moreId} hidden={hasMore && !showsMore} className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {canWrite && file && send}
+          {canChange && canCorrect && (
+            <Button variant="outline" className={button} onClick={(event) => onOpen("correcting", event.currentTarget)}>
+              Corrigir<span className="sr-only"> dados {about}</span>
+            </Button>
+          )}
+          {canEnd && (
+            <Button variant="outline" className={button} onClick={(event) => onOpen("ending", event.currentTarget)}>
+              {ended_on ? "Mudar último dia" : "Encerrar"}
+              <span className="sr-only"> {about}</span>
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            className={button}
+            aria-expanded={showsChanges}
+            onClick={() => setShowsChanges(!showsChanges)}
+          >
+            Histórico<span className="sr-only"> {about}</span>
+            <ChevronDown className={showsChanges ? "rotate-180" : undefined} aria-hidden />
+          </Button>
+        </div>
+        {showsChanges && <Changes propertyId={propertyId} id={id} headingRef={headingRef} />}
+      </div>
     </li>
   );
 }

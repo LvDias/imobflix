@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, expect, it } from "vitest";
+import { DeparturesBlock } from "@/features/customers/agenda/components/home-blocks";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
@@ -130,11 +131,27 @@ it("only says which ones wait for the copy of a property, with nothing to confir
   copies = [bia, { ...gone, broker_name: null }];
   open();
   const shown = within(await screen.findByRole("region", { name: "Esperam a cópia de um imóvel" }));
+  const line = shown.getByRole("button", { name: "Esperam a cópia de um imóvel 2 clientes. Você não precisa fazer nada.", expanded: false });
+  expect(shown.queryByRole("listitem")).not.toBeInTheDocument();
+  await userEvent.click(line);
   expect(shown.getByText(/Pode demorar se o imóvel tiver uma locação em vigor\. Você não precisa fazer nada\.$/)).toBeInTheDocument();
   expect(shown.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
     "Apagar os dados de Bia Inventadasaiu com Caio Teste em 20/12/2026.",
     "Apagar os dados de um clientesaiu com um corretor em 20/12/2026.O cadastro dele já foi apagado, porque o prazo acabou.",
   ]);
-  expect(shown.queryByRole("button")).not.toBeInTheDocument();
+  expect(shown.getAllByRole("button")).toEqual([line]);
   expect(screen.queryByRole("region", { name: "Esperam a sua conferência" })).not.toBeInTheDocument();
+});
+
+it("takes the line of the first page away with the last answer", async () => {
+  rows = [bia];
+  server.use(
+    http.get("*/api/owner-notices", () =>
+      HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures: { customer_requests: 0, erasures_to_confirm: rows.length, deals_to_answer: 0 } }),
+    ),
+  );
+  renderSignedIn(<><DeparturesBlock /><MemberDeparturesPage /></>, ["customer:read", "customer:manage"], "agency");
+  expect(await screen.findByRole("region", { name: "Esperam por você em Quem saiu (1)" })).toBeInTheDocument();
+  await confirm(await sheet(/Bia/));
+  await waitFor(() => expect(screen.queryByRole("region", { name: /^Esperam por você/ })).not.toBeInTheDocument());
 });

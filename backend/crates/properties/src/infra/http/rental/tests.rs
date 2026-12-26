@@ -5,6 +5,7 @@ use time::Duration;
 
 use super::*;
 use crate::infra::http::photo::tests::Api;
+use crate::infra::http::seen_tests::both_waiting;
 
 const CUSTOMERS: &str = "customer:read";
 const DOCUMENTS: &str = "customer:document";
@@ -806,6 +807,20 @@ async fn two_changes_of_the_same_version_do_not_both_save(pool: PgPool) {
     let mut statuses = [one.0, other.0];
     statuses.sort_unstable();
     assert_eq!(statuses, [200, 409]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_same_adjustment_twice_at_the_same_instant_is_saved_once(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let saved = scene.registered(json!({})).await;
+    let route = ("POST", "/adjustments");
+    let send = || scene.change(&saved, route, adjustment(json!({})));
+    let (one, other) = both_waiting(&pool, send(), send()).await;
+    let mut answers = [answer_of(&one), answer_of(&other)];
+    answers.sort_unstable();
+    assert_eq!((answers[0].0, answers[1]), (200, (409, "conflict")));
+    // The registration and one adjustment.
+    assert_eq!(scene.history(&saved).await.len(), 2);
 }
 
 #[sqlx::test(migrations = false)]

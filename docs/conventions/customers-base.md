@@ -24,6 +24,7 @@
 - A new table needs its line in `backend/app/src/grants.sql`. The API may not `DELETE` from an entity table (removal is `deleted_at`), only from `deal_parties`, `deal_assignees`, `contact_labels` and `deal_labels`; those four accept no `UPDATE`.
 - Foreign keys carry `workspace_id` (`(workspace_id, contact_id)`), so a row can never point to another workspace. Do the same in new tables, and give the parent `UNIQUE (workspace_id, id)`.
 - `customers.search_key(text)` drops case, accents and repeated spaces. `contacts.name_key`, `stages.name_key` and `labels.name_key` are generated with it; compare with `customers.search_key($1)`.
+- **Pasted text:** a free text, saved or searched, loses the characters without width (U+200B, U+2060, U+FEFF), and in one line a tab becomes a space (`shared_kernel::pasted_text`; the same in the profile, Imóveis and Financeiro). A key, such as `external_reference`, stays as it came. **Limit:** a name saved with one of them before 2026-12-25 is not found by typing it until someone saves the record again.
 - Fee, closing, loss reason and contract link are in `customers-closing.md` (C6). `deals.possible_duplicate` is written only by `PostgresSiteLeadRepository` (C7).
 
 ## Writing (`infra/database/*.rs`)
@@ -38,6 +39,7 @@ These functions take a connection, so that an area composes them in its own tran
 - To move a deal, read it again after `places::choose`, as `PostgresDealRepository::place` does: the call may have changed its position.
 - `DealRepository::insert` is the only way to create a card: contact (if new), deal, lead and events in one transaction. `deals::remove` is the only removal.
 - **`action_id` of `POST /deals`** follows "Sending again after a lost answer", in `customers-activities.md`: a repetition answers the first deal, as it is now, and registers nothing, not even the customer. What is of its own:
+  - It is optional, and the screen always sends it. Without it nothing tells a repetition, and two equal requests register two deals.
   - The same code with another content is 409 `refused`, checked before anything else, so a wrong field is not said.
   - The code is not kept, only a hash of it and one of the content made with it (`action_hash`, `action_content_hash`). Without the code nobody gets from the hash to the name or the WhatsApp, so an erasure leaves both there.
   - The code must be only of this request: a new one for each form of a deal, never the one of another record. Follow-ups, activities and entries keep theirs readable, and next to the hash it would let somebody try names and numbers until one matches.
@@ -124,11 +126,27 @@ These functions take a connection, so that an area composes them in its own tran
 
 ## Reading deals
 
-- `DealQuery` gives the board, the list and the open card. `GET /api/deals` also takes `contact_id` (deals of a contact) and `stopped=true&sort=longest_stopped` (Início).
+- `DealQuery` gives the board, the list and the open card. `GET /api/deals` also takes `contact_id` (deals of a contact; each line then has `contact_role`, the role of that contact in it, one per deal by the primary key of `deal_parties`) and `stopped=true&sort=longest_stopped` (Início).
 - **Late** and **stopped** are decided only in `DealCard`. Next action: the open follow-up with the earliest `due_on`, then `due_time` (without a time goes last), then `id`. With a time it is late after that minute; without one, from the next day on. What keeps a deal moving: the five kinds of record, `stage_changed`, `deal_reopened` and completed follow-ups. Changes of value, people or parties do not. The number of days is `CustomersContext::deal_stopped_after_days`.
 - A person in charge who left stays in the table and is not shown; a deal with only such people is in the filter `assignee=nobody`.
 - Dates of the API use `iso_date` and `sent_date` of `infra/http/options.rs`: without them `time` writes a list of numbers.
 - 409 has two codes: `conflict` (someone else changed it: reload) and `refused` (a rule: show the message).
+
+## Numbers of the dashboards
+
+`customer_numbers(pool)` gives the sums that a dashboard shows (`Measure`), over the same filter as the lists: `push_matching` for deals and `filtered` for contacts, never a copy. `customer:read` is asked before the scope.
+
+- The value is `value_cents` of the deal, never the fee. `without_value` says how many deals have none.
+- Months without anything and empty stages come with zero. A period has up to 24 months, and both days count.
+- **A deal lost before `lost_on` existed has no day.** With a period it is in none of the groups, and `undated` counts the ones that the person sees. Without a period it is in its reason.
+- A customer counts once, by the source of the record. The source filter of the list finds more, because it also looks at the later leads.
+
+The module `properties` has two more, for the same dashboards:
+
+- `property_numbers(pool, is_open_to_agencies)`: how many properties by status, purpose and category, with the filter of the list (`count_by`). By status all of them count; by purpose and category, the available and the reserved ones, as the list opens. A property for sale and rent is in a group of its own.
+- **Only properties that the person sees whole count.** In an agency the list shows a broker also the ones of the team, so the number may be lower than the total of the list. `counted` says which ones are in it: all of an individual account, all of the agency, or the ones that the person captures. Who sees none whole, as the assistant of an agency, gets 403 and not zero.
+- `rental_month_numbers(pool)`: the same sums as `GET /properties/rental-months/summary`, from the same use case. It asks the same permissions, and an agency gets 404.
+- Neither goes through the routes, so whoever calls them checks `PROPERTIES_ENABLED` and `RENTAL_MONTHS_ENABLED`.
 
 ## Adding an area
 

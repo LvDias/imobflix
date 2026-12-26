@@ -9,13 +9,18 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 ## Layout
 
 - **360 px:** one column, in the order below. Below the header, "Ir para" (`native-select`) jumps to a section.
-- **≥ lg:** two columns: main (`1fr`) with what is missing, description, checklist, comments and timeline; side (320 px) with next action, people, data, parties, interest and files.
-- DOM order is the same at every width: header, missing, side blocks, main blocks. Focus follows it.
+- **≥ lg:** two columns: main (`1fr`) with what is missing, next action and comments; side (320 px, 400 px from 1280 px on) with the closed rows.
+- Order: header, "Falta para fechar", "Próxima ação", "Comentários e histórico", "Abrir tudo", then "Imóvel e valores", "Participantes", "Checklist", "Arquivos", and "Descrição", "Responsáveis e data", "Dados do interesse", "Remoção do negócio" †.
+- "Falta para fechar", "Próxima ação" and "Comentários e histórico" are open blocks. The rest are closed rows with "Abrir tudo"/"Fechar tudo".
+- DOM order is the same at every width, and focus follows it.
+
+**Closed rows.** Each says what it has, never a name of a customer, the fee or the text: "Imóvel e valores" the value or "Sem valor"; "Participantes" how many people; "Checklist" "2 de 5"; "Arquivos" the count; "Responsáveis e data" the due date; "Dados do interesse" how many were received; "Descrição" "Com texto" or "Sem descrição". Warnings on the closed row: "Imóvel não está mais disponível para você", "Falta dado", "Dado restrito", "Entregue ao corretor", "Atrasado", "Texto não salvo" † and the file on its way or refused. A failed save of the description, the question about discarding it, a participant added from "Falta para fechar" and `#participantes` open their row. A still copy of the screen opens only the row with typed text. Without `customer:document` there is no row of files. The warnings at the top (closed, held, repeated, refresh failure) stay outside the rows.
 
 ## Header
 
 - Link "← Negócios" (returns to the board or list as it was).
 - `h1`: main customer's name; under it, the property or "Imóvel não informado".
+- WhatsApp of the main customer, with "Escrever no WhatsApp" (new tab) and "Ligar" †, by the same rule as in "Participantes": nothing for who left with a broker, was erased, or whose number the reader does not see.
 - Stage as `Badge`, highlights as on the board, `LabelBadge` list with "Editar etiquetas".
 - Actions: "Mover para" (same sheet as the board, with Fechado and Perdido) and, for an open deal, "Fechar negócio" (`deal:close` only). In a closed deal: "Reabrir". In a lost one: "Mover para" with the open stages.
 - "Pode ser repetido", when marked: `Alert` "Há outros clientes com este WhatsApp. Veja se é a mesma pessoa." with the matches as links, "Não é repetido" (removes the mark) and, for owner and admin, "Unir cadastros" (`phase-2-privacy.md`). For the others: "Se for a mesma pessoa, peça ao titular da conta para unir os cadastros." In an agency the last sentence is another one (`phase-4-customer-ownership.md`).
@@ -42,22 +47,24 @@ Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase
 
 ### Imóvel e valores
 
-"Título do imóvel", "Empreendimento", "Planta", "Uso" ("Residencial" / "Comercial"), "Tipo", "Valor" and, only with `deal:close`, "Honorários" (amount and percentage together: "R$ 9.100,00 (2,6%)"; the pair of fields is in `phase-2-closing.md`). One "Editar" for all.
+"Título do imóvel", "Empreendimento", "Planta", "Uso" ("Residencial" / "Comercial"), "Tipo", "Valor" and, only with `deal:close`, "Honorários" (amount and percentage together: "R$ 9.100,00 (2,6%)"; the pair of fields is in `phase-2-closing.md`). One "Editar" for all. Only what is filled is a row; the rest is one line at the end, "Não informado: planta, uso, honorários." †, and with nothing at all "Nada informado.".
+
+Help of the title, wherever it is typed (here, "Novo negócio" and "Fechar negócio"): "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro." † In a deal with a development, "Escreva o número da unidade na descrição, não no título." † takes the place of the example. The title is kept in the deal and in the description of the commission after a customer is erased. **Limit:** it only asks; nothing looks for a name in what was typed.
 
 For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first contact to closing).
 
 ### Participantes
 
 - `<ul>`: name (link to the record), role, WhatsApp, and what is missing: "Falta: CPF, endereço". The main customer has the `Badge` "Principal".
-- Under each number, "Escrever no WhatsApp" (new tab) and "Ligar" †, with the name of the person in the accessible name, also in a closed deal. Not for who left with a broker, was erased, or whose number the reader does not see.
+- Under each number, "Escrever no WhatsApp" (new tab) and "Ligar" †, with the name of the person in the accessible name, also in a closed deal. The number of the main customer and its two buttons are at the top of the page, and not again here. Not for who left with a broker, was erased, or whose number the reader does not see.
 - "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked. When the registration of the new customer fails, the next "Salvar" looks for a repeated one again, also after "cadastrar mesmo assim"; after a lost answer, with the sentence of "Novo cliente" (`phase-2-contacts.md`).
-- Each row: "Alterar papel" and "Remover do negócio" (`ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †). The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
+- Each row: "Mais ações" † (`aria-expanded`), which opens "Alterar papel" and "Remover do negócio" below it. With one participant only, "Alterar papel" is there without it. The removal asks first, in a `ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †. The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
 - When the main customer changes, polite: "{nome} agora é o cliente principal.".
 - 20 in the same role: "Este papel já tem o máximo de pessoas.".
 
 ### Dados do interesse
 
-One block per interest, newest first: "Quer" ("Comprar" / "Vender"), "Origem", "Campanha", "Imóvel de interesse", "Entrada disponível", "Parcela desejada", "Mensagem", "Recebido em". UTM fields behind "Ver dados da campanha". Empty fields are left out here. "Editar" for those created by a person; one that came from the site shows its data as received, with only "Origem" locked as "Site". `external_reference`, when filled: "Referência importada".
+One block per interest, newest first: "Quer" ("Comprar" / "Vender"), "Origem", "Campanha", "Imóvel de interesse", "Entrada disponível", "Parcela desejada", "Mensagem", "Recebido em". UTM fields behind "Dados da campanha" †. Empty fields are left out here. "Editar" for those created by a person; one that came from the site shows its data as received, with only "Origem" locked as "Site". `external_reference`, when filled: "Referência importada".
 
 ### Descrição
 
@@ -71,19 +78,24 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 - Each item: checkbox with its text as label; buttons "Editar {item}", "Subir {item}", "Descer {item}", "Remover {item}". At 360 px the four sit behind "Opções de {item}", which opens them below the item. No dragging.
 - "Novo item": input + "Adicionar"; Enter adds and keeps the focus. At 50: "A lista chegou a 50 itens.", input hidden.
 - Ticking saves at once and goes back on failure. Moving announces "{item}, posição 2 de 7.". Removing has no confirmation; the toast has "Desfazer", which adds the item again in its place.
+- **Without an answer** (none, or an error of the server): the list is read again and a notice stays until "Fechar", also on other pages. Adding: "Não deu para confirmar se o item foi adicionado. Confira o checklist do negócio antes de repetir." † (without connection, "Verifique sua conexão e confira…"); what was typed stays. After "Desfazer": "Não deu para confirmar se o item “{item}” voltou. Confira o checklist do negócio." † Ticking, renaming, moving and removing: "Não deu para confirmar se a mudança em “{item}” foi feita. Confira o checklist do negócio antes de repetir." † These notices leave when the access changes, and when the API refuses a customer or a deal that was open (404 or 403), because an item is what somebody wrote. Every notice with data leaves then, also one about something else. A tick or a new name that the list read again already has was made: nothing is said. Each notice is of one action on one item, and only an answer to the same one takes it away; for a new item, the next one that is added. A removed item that the list read again no longer has was removed: "Item removido.", with "Desfazer".
 
 ### Comentários e histórico
 
+At first the comment field, "Registrar contato" and the last three contacts registered by hand, each only its type and day ("Nenhum contato registrado ainda." † when there is none). "Ver tudo" † shows the whole history in place, with the filter "Mostrar", and "Ver só os últimos" † goes back. An address with a filter starts open.
+
 - "Escreva um comentário" (textarea) + "Comentar", always visible at the top. After a lost answer: "Não deu para confirmar se foi salvo. Toque de novo em Comentar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
-- Below, the `Timeline`, with radios "Tudo" (default), "Comentários e contatos", "Mudanças".
+- Below, the `Timeline`, with "Mostrar": "Tudo" (default), "Comentários e contatos", "Mudanças". Radios from md; below it a `native-select`, so that the history is not three rows further down.
 
 ### Arquivos (only with `customer:document`)
 
-As in `phase-2-contacts.md`, for the deal. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
+As in `phase-2-contacts.md`, for the deal. With a file already there, the sending waits behind "Enviar arquivo" †, which moves the focus to its first field; open, it does not close again, so that a sending on its way and its refusal stay in sight. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
 
-### Remover negócio
+### Remoção do negócio
 
 Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negócio?", "O cartão sai do quadro, com o histórico, o checklist e os arquivos dele. Não dá para desfazer. Os clientes continuam cadastrados.", "Remover negócio". Then back to the board, toast "Negócio removido.". On a closed deal, in place of the button: "Para remover, reabra o negócio antes."
+
+**Lost answer** (none, or an error of the server) of removing the deal or a participant, of "Desligar", or of "Não é repetido": the deal is read again, and "Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir." † (removing: "se o negócio foi removido"). A deal that is gone after its removal: the notice of `phase-2-shared.md` for a 404 on "Remover", and back to the board.
 
 ## Closed deal
 

@@ -6,12 +6,13 @@ import { cn } from "cn"
 
 import { Label } from "@/components/ui/label"
 
+// The browser never makes a fieldset narrower than what is in it, so the name of a label would widen the whole sheet.
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (
     <fieldset
       data-slot="field-set"
       className={cn(
-        "flex flex-col gap-6",
+        "flex min-w-0 flex-col gap-6",
         "has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
         className
       )}

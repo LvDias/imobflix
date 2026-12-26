@@ -4,16 +4,17 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { FilledValues } from "@/components/shared/filled-values";
 import { AddressFields } from "@/components/shared/address-fields";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { Value, Values } from "@/components/shared/values";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { findMatches, usePlaces, usePropertyWrites, type PropertyMatch } from "../../shared/api/use-properties";
 import { usePlaceSuggestions } from "../../shared/components/place-suggestions";
 import { hasField } from "../../shared/fields";
+import { formatPlace } from "../../shared/format";
 import {
   addressKey,
   locationSchema,
@@ -30,36 +31,36 @@ export function LocationSection(props: SectionProps) {
   const { property } = props;
   const { reference_points: points, zip_code } = property;
   return (
-    <EditableSection {...props} Form={LocationForm}>
+    <EditableSection {...props} Form={LocationForm} summary={formatPlace(property)}>
       <p className="text-sm text-muted-foreground">
         {property.listing
           ? "O endereço exato só aparece para o captador, o titular e os administradores."
           : "O endereço exato só aparece para quem tem acesso aos imóveis desta conta."}
       </p>
-      <Values>
-        <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
-        <Value label="Rua">{property.street}</Value>
-        <Value label="Número">{property.number}</Value>
-        <Value label="Complemento">{property.complement}</Value>
-        <Value label="Bloco">{property.block}</Value>
-        <Value label="Unidade">{property.unit}</Value>
-        <Value label="Bairro">{property.district}</Value>
-        <Value label="Cidade">
-          {property.city}, {property.state}
-        </Value>
-        {hasField(property.category, "condominium_name") && (
-          <Value label="Condomínio">{property.condominium_name}</Value>
-        )}
-        <Value label="Pontos de referência" wide>
-          {points.length > 0 && (
-            <ul>
-              {points.map((point, index) => (
-                <li key={index}>{point}</li>
-              ))}
-            </ul>
-          )}
-        </Value>
-      </Values>
+      <FilledValues
+        rows={[
+          { label: "CEP", value: zip_code && formatZipCode(zip_code) },
+          { label: "Rua", value: property.street },
+          { label: "Número", value: property.number },
+          { label: "Complemento", value: property.complement },
+          { label: "Bloco", value: property.block },
+          { label: "Unidade", value: property.unit },
+          { label: "Bairro", value: property.district },
+          { label: "Cidade", value: `${property.city}, ${property.state}` },
+          hasField(property.category, "condominium_name") && { label: "Condomínio", value: property.condominium_name },
+          {
+            label: "Pontos de referência",
+            wide: true,
+            value: points.length > 0 && (
+              <ul>
+                {points.map((point, index) => (
+                  <li key={index}>{point}</li>
+                ))}
+              </ul>
+            ),
+          },
+        ]}
+      />
     </EditableSection>
   );
 }

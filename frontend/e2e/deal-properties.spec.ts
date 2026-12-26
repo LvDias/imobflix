@@ -2,7 +2,11 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
+import { openAll, openRecordRows } from "./record-rows";
 import { expect, owner, test } from "./test";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 
@@ -85,8 +89,8 @@ const captorOf: Schemas["PropertyListingDto"] = {
   can_change_captor: false,
 };
 
-async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false, listing = captorOf, unavailable = false } = {}) {
-  let property = inAgency ? { ...flat, listing } : flat;
+async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false, listing = captorOf, unavailable = false, purpose = flat.purpose } = {}) {
+  let property = { ...flat, purpose, ...(inAgency && { listing }) };
   let deal: Schemas["DealDto"] = start;
   const captor_follows = "following_captor_id" in listing ? listing.captor?.name : null;
   const link = (lacks: boolean) => ({
@@ -171,6 +175,8 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true, o
       return reply({ property_version: 1, owners });
     }
     if (path === "properties/imovel/registry-number") return reply({ property_version: 1, masked: null });
+    if (path === "properties/imovel/rentals") return route.fulfill({ json: { data: [], meta: meta(0), can_register: true } });
+    if (path === "properties/imovel/rentals/situation") return reply({ is_rented: false });
     if (path === "stages") return reply(stages);
     if (path === "contacts") return list([{ id: "bia", name: longName, whatsapp: "+5562999990000", profiles: [] }]);
     if (["labels", "contact-documents"].includes(path)) return reply([]);
@@ -197,7 +203,7 @@ for (const width of [360, 768, 1024, 1280]) {
       await button(page, "Ligar a um imóvel").press("Enter");
       const sheet = page.getByRole("dialog", { name: "Ligar a um imóvel" });
       await sheet.getByRole("searchbox").fill("ap");
-      await expect(sheet.getByText("Só para locação. Ainda não dá para ligar.")).toBeVisible();
+      await expect(sheet.getByText("Só para locação. Registre a locação na ficha do imóvel.")).toBeVisible();
       await expectAccessible(page, width);
       await sheet.getByRole("button", { name: /IM-0042/ }).press("Enter");
       await expect(sheet.getByRole("heading", { name: "O que muda no negócio" })).toBeFocused();
@@ -222,6 +228,7 @@ for (const width of [360, 768, 1024, 1280]) {
     test(`the deals of a property have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page, { closed: 1 });
       await open(page, "/imoveis/imovel", width, colorScheme);
+      await openAll(page);
       const deals = region(page, "Negócios");
       await expect(deals.getByRole("listitem")).toHaveCount(5);
       await deals.getByRole("button", { name: "Ver todos (6)" }).press("Enter");
@@ -304,6 +311,7 @@ for (const width of [320, 1280]) {
     const asked: string[] = [];
     page.on("request", (request) => asked.push(new URL(request.url()).pathname));
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await expect(region(page, "Negócios").getByRole("link").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Criar negócio" })).toBeVisible();
     await expectAccessible(page, width);
@@ -363,6 +371,32 @@ test("a deal is created from the property and opens", async ({ page }) => {
   await expect(page).toHaveURL("/negocios/negocio");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Bia Inventada");
 });
+
+for (const isLarge of [false, true]) {
+  test(`a rental finds its way from Negócios and from a visit, at 320px ${isLarge ? "with the text at 200%" : "with the common text"}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    const check = () => (isLarge ? expectNothingLost(page) : expectAccessible(page, 320));
+    const sheet = page.getByRole("dialog");
+    await serve(page, { closed: 1, purpose: "sale_and_rent" });
+    await open(page, "/imoveis/imovel", 320);
+    await expect(page.getByText("Este imóvel tem um negócio fechado. Se foi uma venda, marque como vendido.")).toBeVisible();
+    await check();
+    await button(page, "Criar negócio").press("Enter");
+    await expect(sheet.getByText("Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel.")).toBeVisible();
+    await check();
+
+    await open(page, "/negocios/negocio", 320);
+    await button(page, "Ligar a um imóvel").press("Enter");
+    await sheet.getByRole("searchbox").fill("ap");
+    await expect(sheet.getByText("Só para locação. Registre a locação na ficha do imóvel.")).toBeVisible();
+    await check();
+
+    await open(page, "/agenda", 320);
+    await button(page, "Novo follow-up").first().press("Enter");
+    await expect(sheet.getByText("Em uma visita, escreva qual é o imóvel.")).toBeVisible();
+    await check();
+  });
+}
 
 test("taking the property away asks first, and leaves the text", async ({ page }) => {
   await serve(page, { linked: true });

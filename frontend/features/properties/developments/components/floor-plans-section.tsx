@@ -1,12 +1,14 @@
 "use client";
 
 import { CircleCheck, CircleOff, Clock, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDay } from "@/components/shared/dates";
 import { failureText } from "@/components/shared/failure-text";
 import { useLandingAfterRow } from "@/components/shared/focus-next";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { changeNotSaved } from "@/components/shared/messages";
 import { formatMoney } from "@/components/shared/money";
 import { RecordSection } from "@/components/shared/record-section";
@@ -190,6 +192,8 @@ function PlanRow({
   const { refresh } = useDevelopmentWrites();
   const { check, remove } = useFloorPlanWrites(developmentId);
   const [pending, setPending] = useState<"checking" | "removing">();
+  const [showsMore, setShowsMore] = useState(false);
+  const moreId = useId();
   const rowRef = useRef<HTMLLIElement>(null);
   // Removed here, or found to be removed by somebody else.
   useLandingAfterRow(rowRef, sectionRef);
@@ -207,12 +211,14 @@ function PlanRow({
     </Button>
   );
 
-  async function run(kind: "checking" | "removing", call: () => Promise<unknown>, done: string) {
+  async function run(kind: "checking" | "removing", call: () => Promise<unknown>, done: string, what: string) {
     setPending(kind);
+    const key = `${kind}-${plan.id}`;
     try {
-      await call();
+      await answered(key, call());
       toast.success(done);
     } catch (error) {
+      if (saidDoubt(error, key, what, "confira as plantas antes de repetir", { hasName: true })) return await refresh(developmentId);
       const status = error instanceof ApiError ? error.status : undefined;
       if (status === 404 || status === 409) await refresh(developmentId);
       if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
@@ -250,19 +256,28 @@ function PlanRow({
           <StatusBadge status={availabilityStatus[availability]} />
           <span className="text-muted-foreground tabular-nums">Conferido em {formatDay(checked_on)}</span>
         </p>
-        {!onEdit && (
-          <div className="flex flex-wrap gap-2 empty:hidden">
-            {createDeal}
-            {plan.photos_count > 0 && imagesButton}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {createDeal}
+          {!onEdit && plan.photos_count > 0 && imagesButton}
+          {onEdit && (
+            <Button
+              variant="outline"
+              className="h-11 md:h-9"
+              aria-expanded={showsMore}
+              aria-controls={moreId}
+              onClick={() => setShowsMore(!showsMore)}
+            >
+              Mais ações{ofPlan}
+            </Button>
+          )}
+        </div>
+        {/* Only hidden: the focus comes back to the button that opened a sheet or a question. */}
         {onEdit && (
-          <div className="flex flex-wrap gap-2">
-            {createDeal}
+          <div id={moreId} hidden={!showsMore} className="flex flex-wrap gap-2">
             <Button
               {...buttonProps}
               onClick={() => {
-                if (!pending) void run("checking", () => check(plan), "Conferência de hoje anotada.");
+                if (!pending) void run("checking", () => check(plan), "Conferência de hoje anotada.", `a conferência da planta “${name}” foi anotada`);
               }}
             >
               {pending === "checking" ? "Salvando…" : "Conferi agora"}
@@ -293,7 +308,7 @@ function PlanRow({
                 title={`Remover a planta ${name}?`}
                 description="Ela sai também da tabela atual, e as imagens dela são apagadas. Os negócios ligados continuam com o texto que já têm. Não é possível restaurar."
                 confirmLabel="Remover"
-                onConfirm={() => void run("removing", () => remove(plan), "Planta removida.")}
+                onConfirm={() => void run("removing", () => remove(plan), "Planta removida.", `a planta “${name}” foi removida`)}
                 // The row may leave before the question finishes closing.
                 headingRef={sectionRef}
               />

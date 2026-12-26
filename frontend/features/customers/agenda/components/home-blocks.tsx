@@ -4,14 +4,15 @@ import { Hourglass, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
-import { HomeBlock, withMore } from "@/components/shared/home-block";
+import { FirstStep } from "@/components/shared/first-step";
+import { hasFailed, HomeBlock, NoticeWait, withMore } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { usePendingArrivals } from "@/features/customers/shared/api/use-arrival";
 import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
-import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
+import { useHasNoContacts, useHasNoDeals } from "@/features/customers/shared/api/use-no-contacts";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
@@ -21,14 +22,13 @@ import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
-import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
   homeItems,
   useBirthdays,
   useFollowUpsForHome,
-  useHasNoFollowUps,
+  useFirstFollowUp,
   useStoppedDeals,
 } from "../api/use-agenda";
 import { BirthdayItem } from "./birthday-item";
@@ -193,11 +193,33 @@ export function ArrivalsBlock() {
   );
 }
 
+// Its number is not the one of the notices: opening Avisos marks them as seen, and these go on waiting.
+export function DeparturesBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useUnseenNotices();
+  const waiting = query.data?.waiting_in_departures;
+  const total = waiting ? waiting.customer_requests + waiting.erasures_to_confirm + waiting.deals_to_answer : 0;
+  if (!total) return null;
+  return (
+    <HomeBlock
+      title="Esperam por você em Quem saiu"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/configuracoes/membros/saidas">Ver em Quem saiu</BlockLink>}
+    >
+      {null}
+    </HomeBlock>
+  );
+}
+
+// Only how many: they tell what already happened, and are above the work of the day.
 export function NoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useUnseenNotices();
   const total = query.data?.meta.total;
-  if (!query.data || !total) return null;
+  if (!total) return null;
   return (
     <HomeBlock
       title="Avisos novos"
@@ -207,15 +229,7 @@ export function NoticesBlock() {
       headingRef={headingRef}
       action={<BlockLink href="/clientes/avisos">Ver avisos</BlockLink>}
     >
-      <ul className="divide-y">
-        {query.data.data.map((notice) => (
-          <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
-            <p className="font-semibold">{noticeTitle(notice)}</p>
-            <p><NoticeSubject notice={notice} /></p>
-            <p className="text-muted-foreground">{noticeMoment(notice)}</p>
-          </li>
-        ))}
-      </ul>
+      {null}
     </HomeBlock>
   );
 }
@@ -238,15 +252,15 @@ export function TodayBlock() {
   const late = query.data?.filter(({ due_on }) => due_on < businessDate()).slice(0, lateItems) ?? [];
   const more = (query.data?.length ?? 0) - today.length - late.length;
   const { count, hidden } = useRoutine(query.data?.length);
-  const none = useHasNoFollowUps(count === 0 && !hidden);
+  const next = useFirstFollowUp(count === 0 && !hidden);
   if (hidden) return null;
   return (
     <FollowUpProvider source={source}>
       <HomeBlock
         title="Para hoje"
-        count={count === 0 && none.isPending ? undefined : count}
+        count={count === 0 && next.isPending ? undefined : count}
         empty={
-          none.data ? (
+          next.data === null ? (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
                 Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.
@@ -254,7 +268,17 @@ export function TodayBlock() {
               <NewFollowUpButton headingRef={headingRef} />
             </div>
           ) : (
-            "Tudo em dia. Nada para hoje."
+            <div>
+              <p className="text-sm text-muted-foreground">Tudo em dia. Nada para hoje.</p>
+              {next.data && (
+                <>
+                  <p className="pt-3 text-sm text-muted-foreground">O próximo:</p>
+                  <ul>
+                    <FollowUpItem followUp={next.data} headingRef={headingRef} removable={false} />
+                  </ul>
+                </>
+              )}
+            </div>
           )
         }
         query={query}
@@ -276,13 +300,12 @@ export function StoppedDealsBlock() {
   const listRef = useRef<HTMLUListElement>(null);
   const deals = useStoppedDeals();
   const stages = useStageNames();
-  const { count, hidden } = useRoutine(stages.data && deals.data?.total);
-  if (hidden) return null;
+  if (!deals.data?.total && !hasFailed(deals)) return <NoticeWait query={deals} />;
   return (
     <HomeBlock
       title="Negócios parados"
-      count={count}
-      empty="Nenhum negócio parado."
+      count={stages.data && deals.data?.total}
+      empty=""
       query={{
         isLoadingError: deals.isLoadingError || stages.isLoadingError,
         refetch: () => Promise.all([deals, stages].filter(({ isError }) => isError).map(({ refetch }) => refetch())),
@@ -321,13 +344,12 @@ export function BirthdaysBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useBirthdays();
   const today = query.data?.filter(({ birthday_on }) => birthday_on === businessDate());
-  const { count, hidden } = useRoutine(today?.length);
-  if (hidden) return null;
+  if (!today?.length && !hasFailed(query)) return <NoticeWait query={query} />;
   return (
     <HomeBlock
       title="Aniversários de hoje"
-      count={count}
-      empty="Ninguém faz aniversário hoje."
+      count={today?.length}
+      empty=""
       query={query}
       headingRef={headingRef}
       action={<BlockLink href="/agenda?ver=aniversarios">Ver próximos</BlockLink>}
@@ -366,7 +388,7 @@ export function FirstCustomer({ children }: { children?: React.ReactNode }) {
             <Link href="/negocios?novo=1">Cadastrar cliente e negócio</Link>
           </Button>
         )}
-        <div className="border-t pt-2 empty:hidden">{children}</div>
+        <div className="border-t pt-2 not-has-[a]:hidden">{children}</div>
       </Card>
     </section>
   );
@@ -384,8 +406,23 @@ export function NextSteps({ children }: { children: React.ReactNode }) {
         <h2 id={id} className="text-base font-semibold">
           Próximos passos
         </h2>
-        <div>{children}</div>
+        <div>
+          {user?.workspace?.permissions.includes("customer:write") && <FirstDeal />}
+          {children}
+        </div>
       </Card>
     </section>
+  );
+}
+
+// For who registered a customer without a deal. The lines come together: the card waits for this one.
+function FirstDeal() {
+  const { data: noDeals, isPending } = useHasNoDeals(true);
+  if (isPending) return <span data-loading hidden />;
+  if (!noDeals) return null;
+  return (
+    <FirstStep href="/negocios?novo=1" text="Para acompanhar uma compra ou uma venda">
+      Novo negócio
+    </FirstStep>
   );
 }

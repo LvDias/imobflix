@@ -3,13 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { overviewKey, propertyKey, type Property, type PropertyListing } from "../../shared/api/use-properties";
 import { PropertiesWatch } from "../../shared/components/properties-watch";
-import { broker, flat, flatOverview, list, refuse, renderSignedIn, servePlaces, teamListing } from "../../shared/test-support";
+import { broker, flat, flatOverview, list, openRow, refuse, renderSignedIn, servePlaces, teamListing } from "../../shared/test-support";
 import type { DealSlots } from "./deal-slots";
 import { PropertyPage, type ExtraSection } from "./property-page";
 
@@ -26,7 +28,9 @@ function open(property: Partial<Property> = {}, permissions = broker, extra?: Ex
   saved = { ...flat, ...property };
   return renderSignedIn(
     <>
-      <PropertyPage id={flat.id} extra={extra} Send={Send} />
+      <PageLeftBehind>
+        <PropertyPage id={flat.id} extra={extra} Send={Send} />
+      </PageLeftBehind>
       <Toaster />
     </>,
     permissions,
@@ -45,7 +49,7 @@ const photo: components["schemas"]["PropertyPhotoDto"] = {
   versions: [],
 };
 const notFound = () => refuse(404, "Não encontrado", null, "not_found");
-const section = (name: string) => screen.findByRole("region", { name });
+const section = async (name: string) => openRow(await screen.findByRole("region", { name }));
 
 async function edit(name: string) {
   await userEvent.click(within(await section(name)).getByRole("button", { name: `Editar ${name}` }));
@@ -97,11 +101,11 @@ describe("record", () => {
     expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
       "Fotos",
-      "Finalidade e título",
       "Preços",
       "Características",
       "Localização",
       "Descrição",
+      "Finalidade e título",
       "Anotações internas",
       "Histórico",
       "Remover imóvel",
@@ -147,7 +151,7 @@ describe("record", () => {
     expect(await section("Preços")).toBeInTheDocument();
   });
 
-  it("takes the sections that the page gives, in their places and by permission", async () => {
+  it("takes the sections that the page gives, in their groups and by permission", async () => {
     const Content = ({ id, title, property }: React.ComponentProps<ExtraSection["Content"]>) => (
       <section aria-labelledby={id}>
         <h2 id={id}>{title}</h2>
@@ -155,16 +159,59 @@ describe("record", () => {
       </section>
     );
     open({}, [...broker, "customer:read"], [
-      { id: "a", title: "Ao lado", place: "side", permission: "customer:read", Content },
-      { id: "b", title: "Depois", place: { after: "location" }, Content },
-      { id: "c", title: "Restrita", place: { after: "location" }, permission: "customer:document", Content },
+      { id: "a", title: "Pessoas", group: "people", permission: "customer:read", Content },
+      { id: "b", title: "Papel", group: "papers", Content },
+      { id: "c", title: "Restrita", group: "papers", permission: "customer:document", Content },
     ]);
-    await section("Ao lado");
-    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(titles[0]).toBe("Ao lado");
-    expect(titles.slice(titles.indexOf("Localização"), titles.indexOf("Descrição"))).toEqual(["Localização", "Depois"]);
-    const jumps = within(screen.getByLabelText("Ir para")).getAllByRole("option").map((option) => option.textContent);
-    expect(jumps.slice(1)).toEqual(titles);
+    const titlesOf = async (name: string) =>
+      within(await screen.findByRole("group", { name })).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(await titlesOf("Pessoas e negócios")).toEqual(["Pessoas"]);
+    expect(await titlesOf("Documentos e registro")).toEqual(["Papel", "Anotações internas", "Histórico"]);
+  });
+
+  it("starts with every row closed, saying what it has, and opens them all at once", async () => {
+    open();
+    const rows = () => screen.getAllByRole("button").filter((button) => button.matches("[aria-expanded][aria-labelledby]"));
+    const prices = await screen.findByRole("button", { name: /^Preços R\$/, expanded: false });
+    expect(screen.queryByRole("button", { name: "Editar Preços" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fotos 1 foto" })).toBeInTheDocument();
+    await userEvent.click(prices);
+    expect(screen.getByRole("button", { name: "Editar Preços" })).toBeVisible();
+    expect(prices).toHaveAccessibleName("Preços");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+    expect(rows()).toHaveLength(8);
+    for (const row of rows()) expect(row).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+    for (const row of rows()) expect(row).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens the block that the address names", async () => {
+    window.location.hash = "#localizacao";
+    open();
+    expect(await screen.findByRole("button", { name: "Editar Localização" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Localização" })).toHaveFocus();
+    window.location.hash = "";
+  });
+
+  it("says in the closed row what must not be missed", async () => {
+    server.use(
+      http.get(`${at}/history`, () => refuse(400)),
+      http.get(`${at}/photos`, () => HttpResponse.json({ data: [photo, { ...photo, id: "foto-2", status: "failed" }], meta: { version: 1 } })),
+    );
+    open();
+    expect(await screen.findByRole("button", { name: "Histórico Não carregou" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fotos 1 de 2 fotos com problema" })).toBeInTheDocument();
+  });
+
+  it("shows the first photos at the top, which lead to all of them", async () => {
+    server.use(
+      http.get(`${at}/photos`, () =>
+        HttpResponse.json({ data: [{ ...photo, versions: [{ width: 640, height: 480, url: "https://fotos.test/1" }] }], meta: { version: 1 } }),
+      ),
+    );
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver 1 foto" }));
+    expect(screen.getByRole("button", { name: "Adicionar fotos" })).toBeVisible();
   });
 });
 
@@ -319,6 +366,41 @@ describe("in an agency", () => {
     expect(client.getQueryData(propertyKey("outro"))).toBeDefined();
   });
 
+  it.each([
+    ["the property is not found", () => server.use(http.get(at, notFound), http.get(`${at}/overview`, notFound))],
+    ["somebody else is the captor", () => void (listing = teamListing)],
+  ])("takes the notices with data away with the record when %s", async (_, refuseIt) => {
+    const { client } = openIn(captor, captors, true);
+    await section("Preços");
+    act(() => {
+      leavesWithAccess(sayDoubt("owner", "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel."));
+      sayDoubt("plain", "Não deu para confirmar se foi salvo.");
+    });
+    expect(await screen.findByText(/Bia Inventada foi removido/)).toBeInTheDocument();
+    refuseIt();
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id) }));
+    await waitFor(() => expect(screen.queryByText(/Bia Inventada foi removido/)).not.toBeInTheDocument());
+    expect(screen.getByText("Não deu para confirmar se foi salvo.")).toBeInTheDocument();
+  });
+
+  it("keeps the notices when a property that only the overview shows is opened", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(`${at}/overview`, async () => {
+        await held;
+        return HttpResponse.json({ data: { ...flatOverview, listing } });
+      }),
+    );
+    openIn(teamListing, captors, true);
+    act(() => void leavesWithAccess(sayDoubt("owner", "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel.")));
+    expect(await screen.findByText(/Bia Inventada foi removido/)).toBeInTheDocument();
+    answer();
+    expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+    const leaves = waitFor(() => expect(screen.queryByText(/Bia Inventada foi removido/)).not.toBeInTheDocument());
+    await expect(leaves).rejects.toThrow();
+  });
+
   it("does not say it of a property that was removed, when the whole record is refused before the overview", async () => {
     const { client } = openIn(captor, captors, true);
     const dialog = await edit("Preços");
@@ -429,6 +511,41 @@ describe("in an agency", () => {
       await screen.findByText("Você não é mais o captador deste imóvel. O que você digitou não foi salvo."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows what was saved after all once the sheet whose answer was lost goes away", async () => {
+    openIn(captor);
+    server.use(
+      http.patch(at, () => {
+        saved = { ...saved, sale_price_cents: 98_765_400, version: saved.version + 1 };
+        return HttpResponse.error();
+      }),
+    );
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "123456");
+    await save(dialog);
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
+    expect(screen.queryAllByText(/987\.654,00/)).toHaveLength(0);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect((await screen.findAllByText(/987\.654,00/)).length).toBeGreaterThan(0);
+  });
+
+  it("takes a price whose answer was lost as saved when the property has it", async () => {
+    openIn(captor);
+    server.use(
+      http.patch(at, async ({ request }) => {
+        const { version, ...sent } = (await request.json()) as { version: number };
+        saved = { ...saved, ...sent, version: version + 1 };
+        return HttpResponse.error();
+      }),
+    );
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "987654");
+    await save(dialog);
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect((await screen.findAllByText(/987\.654,00/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
   });
 
   it("leaves it to the form when the overview says it while the change is still being sent", async () => {
@@ -569,7 +686,7 @@ describe("what is missing in a section of another feature", () => {
     </>
   );
   const extra: ExtraSection[] = [
-    { id: "a", title: "Ao lado", place: "side", missing: { label: "Proprietário", before: "description" }, Content },
+    { id: "a", title: "Ao lado", group: "people", missing: { label: "Proprietário", before: "description" }, Content },
   ];
 
   it("is counted and listed in its place while the section says so", async () => {
@@ -790,6 +907,41 @@ describe("prices", () => {
     await waitFor(() => expect(within(dialog).getByLabelText("Preço de venda")).toHaveValue("700.000,00"));
   });
 
+  // The first try reaches the server after its answer was given up, and makes the second stale.
+  it.each(["closed", "open"])("does not say that nothing was saved after a lost answer when the next try is refused, with the sheet %s", async (sheet) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let tries = 0;
+    server.use(
+      http.patch(at, async () => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        await held;
+        return refuse(409, "Conflito", null, "conflict");
+      }),
+    );
+    open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "987654");
+    await save(dialog);
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\./)).toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(tries).toBe(2));
+    if (sheet === "closed") {
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+    answer();
+    const doubt = "O envio de “Editar Preços” pode ter sido salvo. Confira antes de repetir.";
+    if (sheet === "closed") expect(await screen.findByText(doubt)).toBeInTheDocument();
+    else {
+      expect(await within(dialog).findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+      expect(screen.queryByText(doubt)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("reads the history of the prices by pages", async () => {
     const change = (day: number, from: number | null, to: number | null) => ({
       kind: "sale",
@@ -809,7 +961,7 @@ describe("prices", () => {
       ),
     );
     open();
-    await userEvent.click(await screen.findByRole("button", { name: "Ver histórico de preços" }));
+    await userEvent.click(within(await section("Preços")).getByRole("button", { name: "Ver histórico de preços" }));
     const dialog = await screen.findByRole("dialog", { name: "Histórico de preços" });
     const rows = await within(dialog).findAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("de R$ 650.000,00 → para R$ 630.000,00VendaAna Exemplo, 23/12/2026 14:05");
@@ -1113,7 +1265,7 @@ describe("history", () => {
       ),
     );
     open();
-    const rows = within(await screen.findByRole("region", { name: "Histórico" }));
+    const rows = within(await section("Histórico"));
     expect((await rows.findAllByRole("listitem")).map(({ textContent }) => textContent)).toEqual([
       "Imóvel chegou de uma imobiliária23/12/2026 14:05",
       "Situação alteradaAutor não disponível, 22/12/2026 14:05",
@@ -1168,7 +1320,7 @@ describe("a property whose owner was anonymized", () => {
     open(
       { anonymized_at: "2026-12-23T17:05:00Z", status: "off_market", title: "Apartamento, Goiânia", district: "" },
       broker,
-      [{ id: "proprietarios", title: "Proprietários", place: "side", Content }],
+      [{ id: "proprietarios", title: "Proprietários", group: "people", Content }],
     );
     expect(await screen.findByRole("note")).toHaveTextContent(
       "Os dados deste imóvel foram apagados a pedido do proprietário. Ele não pode mais ser editado.",
@@ -1207,6 +1359,84 @@ describe("removing", () => {
     expect(replace).toHaveBeenCalledExactlyOnceWith("/imoveis");
   });
 
+  it.each([
+    ["was removed", 204, "Imóvel removido."],
+    ["is not found", 404, "Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista."],
+  ])("leaves whoever already left the page where they are when it %s", async (_, status, said) => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const answer = () => (status === 204 ? new HttpResponse(null, { status }) : refuse(404, "Não encontrado", null, "not_found"));
+    server.use(http.delete(at, () => held.then(answer)));
+    open();
+    await confirm();
+    await hidePage(true);
+    if (status === 404) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+    finish();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
+    const { client } = open();
+    await screen.findByRole("button", { name: "Remover imóvel" });
+    const gone = () => refuse(404, "Não encontrado", null, "not_found");
+    server.use(http.delete(at, gone), http.get(at, gone));
+    await confirm();
+    expect(await screen.findByText("Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Imóvel removido.")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/imoveis");
+    expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined();
+  });
+
+  it.each([
+    ["is gone", true],
+    ["is still there", false],
+  ])("reads it again when the answer of the removal is lost: it %s", async (_, isGone) => {
+    server.use(
+      http.delete(at, () => {
+        if (isGone) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await confirm();
+    const doubt = "Não deu para confirmar se o imóvel foi removido. Verifique sua conexão e confira o imóvel antes de repetir.";
+    const gone = "Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista.";
+    expect(await screen.findByText(isGone ? gone : doubt)).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledTimes(isGone ? 1 : 0);
+  });
+
+  it("keeps the doubt on screen for whoever left the page, until another try is answered", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    server.use(http.delete(at, () => held.then(() => HttpResponse.error()), { once: true }));
+    open();
+    await confirm();
+    await hidePage(true);
+    fail();
+    const doubt = /^Não deu para confirmar se o imóvel foi removido\./;
+    const notice = (await screen.findByText(doubt)).closest<HTMLElement>("[data-sonner-toast]")!;
+    expect(within(notice).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+    await hidePage(false);
+    server.use(http.delete(at, () => new HttpResponse(null, { status: 204 })));
+    await confirm();
+    expect(await screen.findByText("Imóvel removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("still says that it may have been removed when the next try is refused because it changed", async () => {
+    let answers = 0;
+    server.use(http.delete(at, () => (++answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict"))));
+    open();
+    for (const times of [1, 2]) {
+      await confirm();
+      await waitFor(() => expect(answers).toBe(times));
+      expect(await screen.findByText(/^Não deu para confirmar se o imóvel foi removido\./)).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Remover imóvel" })).toHaveAttribute("aria-disabled", "false");
+    }
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("stays when somebody else changed the property", async () => {
     server.use(http.delete(at, () => refuse(409, "Conflito", null, "conflict")));
     open();
@@ -1225,7 +1455,7 @@ describe("with deals", () => {
       Counts: ({ children }) => children({ ...counts, total: counts.open + counts.closed }),
     };
     const extra: ExtraSection[] = [
-      { id: "negocios", title: "Negócios", place: "side", staysErased: true, Content: ({ title }) => <h2>{title}</h2> },
+      { id: "negocios", title: "Negócios", group: "people", staysErased: true, Content: ({ title }) => <h2>{title}</h2> },
     ];
     saved = { ...flat, ...property };
     return renderSignedIn(
@@ -1238,6 +1468,19 @@ describe("with deals", () => {
   };
   const notice = "Este imóvel tem um negócio fechado.";
 
+  it.each([
+    ["with a deal open", { open: 1, closed: 0 }, true],
+    ["with only a closed one", { open: 0, closed: 1 }, false],
+    ["without a deal", { open: 0, closed: 0 }, false],
+  ])("says that the deals keep their value only %s", async (_, counts, isSaid) => {
+    show(counts);
+    const dialog = await edit("Preços");
+    const help = "Os negócios em andamento continuam com o valor deles.";
+    const price = within(dialog).getByLabelText("Preço de venda");
+    if (isSaid) expect(price).toHaveAccessibleDescription(help);
+    else expect(within(dialog).queryByText(help)).not.toBeInTheDocument();
+  });
+
   it("offers to mark it as sold after a deal was closed", async () => {
     show({ open: 0, closed: 1 });
     expect(await screen.findByText(notice)).toBeInTheDocument();
@@ -1246,6 +1489,35 @@ describe("with deals", () => {
     expect(sent).toEqual([{ method: "PUT", path: "status", body: { status: "sold", version: 3 } }]);
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("does not say that it was not marked when the answer was lost", async () => {
+    server.use(http.put(`*/api/properties/${flat.id}/status`, () => HttpResponse.error()));
+    show({ open: 0, closed: 1 });
+    await userEvent.click(await screen.findByRole("button", { name: "Marcar como vendido" }));
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o imóvel foi marcado como vendido. Verifique sua conexão e confira a situação dele antes de repetir.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("takes it as marked when the property says so after a lost answer", async () => {
+    server.use(
+      http.put(`*/api/properties/${flat.id}/status`, () => {
+        saved = { ...saved, status: "sold" };
+        return HttpResponse.error();
+      }),
+    );
+    show({ open: 0, closed: 1 });
+    await userEvent.click(await screen.findByRole("button", { name: "Marcar como vendido" }));
+    expect(await screen.findByText("Situação alterada para Vendido.")).toBeInTheDocument();
+  });
+
+  it("asks whether it was a sale when the property is also for rent", async () => {
+    show({ open: 0, closed: 1 }, { purpose: "sale_and_rent", status: "rented" });
+    expect(await screen.findByText(`${notice} Se foi uma venda, marque como vendido.`)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Marcar como vendido" })).toBeInTheDocument();
   });
 
   it("does not offer it with only open deals, nor to who cannot change the property", async () => {
@@ -1345,7 +1617,7 @@ describe("the deals of others, for the captor", () => {
   it("leaves once the API says that somebody else is the captor", async () => {
     server.use(http.get(followed, () => refuse(403, "Sem permissão", null, "forbidden")));
     show(listing);
-    await section("Negócios de outras pessoas");
+    await screen.findByRole("region", { name: "Negócios de outras pessoas" });
     server.use(http.get(`${at}/overview`, () => HttpResponse.json({ data: flatOverview })));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Negócios de outras pessoas" })).not.toBeInTheDocument());
   });

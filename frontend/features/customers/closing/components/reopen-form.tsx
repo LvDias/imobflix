@@ -12,24 +12,28 @@ import { useStages } from "@/features/customers/shared/api/use-stages";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { hasMainLeft } from "@/features/customers/shared/components/restricted-data";
 import { isOpenStage, reopeningForbidden } from "@/features/customers/shared/components/stage-rules";
+import { useCurrentUser } from "@/lib/session";
 import { useClosingWrites } from "../api/use-closing";
 import { reopeningSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
-import { changedByOthers, useEnding } from "./use-ending";
+import { changedElsewhere, useEnding } from "./use-ending";
 
-export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProps) {
+export function ReopenForm({ deal, stage, onFinished, onReload, onUnsure }: EndingFormProps) {
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
+  const { data: user } = useCurrentUser();
+  const seesFinances = user?.workspace?.permissions.includes("finance:access");
   const rootRef = useRef<HTMLFormElement>(null);
   const warningId = useId();
   // The card of the board does not say who left.
   const mainLeft = "parties" in deal && hasMainLeft(deal.parties);
-  const { failure, attempt, finish, isFinished } = useEnding({
+  const { failure, unconfirmed, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: reopeningForbidden,
     undone: "O negócio não foi reaberto",
     rootRef,
     onFinished,
+    onUnsure,
   });
   const form = useForm({
     resolver: zodResolver(reopeningSchema),
@@ -40,15 +44,17 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
 
   const submit = form.handleSubmit(async (values) => {
     const saved = await attempt(
-      () => reopen({ ...values, version: deal.version }),
+      () => reopen({ ...values, version: deal.version }, deal.closed_on),
       (error) => showFieldFailure(form, error),
+      undefined,
+      "o negócio foi reaberto",
     );
     if (saved) await finish("Negócio reaberto.");
   });
 
   return (
     <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} unconfirmed={unconfirmed} onReload={onReload} />}
       <FormField label="Motivo" error={errors.reason?.message}>
         {(field) => <Textarea {...field} {...register("reason")} />}
       </FormField>
@@ -66,7 +72,12 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
       {deal.closed_on && (
         <p className="text-sm text-muted-foreground">
           O fechamento de <time dateTime={deal.closed_on}>{formatDay(deal.closed_on)}</time> deixa de valer. Para
-          concluir, será preciso fechar de novo.
+          concluir, será preciso fechar de novo. Ao fechar, confira a data: ela pode vir com o dia de hoje.
+        </p>
+      )}
+      {seesFinances && (
+        <p className="text-sm">
+          Se a comissão já entrou, ela continua no livro. Confira em Comissões antes de confirmar a nova.
         </p>
       )}
       {mainLeft && (

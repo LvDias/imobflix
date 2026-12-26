@@ -124,14 +124,56 @@ describe("ResetPage", () => {
 
   it.each([
     ["429", () => fail(429, null, "Erro", { "Retry-After": "60" }), "Muitas tentativas. Tente de novo em 1 minuto."],
-    ["5xx", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
-    ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["5xx", () => fail(500), "Não deu para confirmar se a senha foi alterada. Tente entrar com a senha nova."],
+    ["network failure", () => HttpResponse.error(), "Verifique sua conexão. Não deu para confirmar se a senha foi alterada. Tente entrar com a senha nova."],
   ])("on a %s says why and keeps the password", async (_name, answer, text) => {
     mockResets(answer);
     renderPage();
     await save();
-    expect(within(await screen.findByRole("alert")).getByText(text)).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(text)).toBeInTheDocument();
+    await waitFor(() => expect(alert.parentElement).toHaveFocus());
     expect(password()).toHaveValue("senhalonga1!");
     expect(replaceDocument).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("link", { name: "Entrar" })).toHaveLength(_name === "429" ? 0 : 1);
+  });
+
+  it("keeps the focus on the password refused after a lost answer, with the doubt still there", async () => {
+    mockResets(() => HttpResponse.error(), () => fail(422, "password", "Esta senha é muito comum. Escolha outra."));
+    renderPage();
+    await save();
+    await screen.findByRole("alert");
+    await save("password123!");
+    expect(await screen.findByText("Esta senha é muito comum. Escolha outra.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar/)).toBeInTheDocument();
+    expect(password()).toHaveFocus();
+  });
+
+  it("says that the first try may have worked when the same link is refused after a lost answer, and only then", async () => {
+    const mayHaveWorked =
+      "A tentativa anterior pode ter dado certo. Tente entrar com a senha nova. Se não funcionar, peça um novo link.";
+    const openLink = (token: string) => {
+      window.history.replaceState(null, "", `/redefinir-senha#token=${token}`);
+      fireEvent(window, new Event("hashchange"));
+    };
+    mockResets(() => HttpResponse.error(), () => fail(404), () => fail(404));
+    renderPage();
+    await save();
+    await screen.findByRole("alert");
+    await save();
+    expect(await invalid()).toBeInTheDocument();
+    expect(screen.getByText(mayHaveWorked)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("data-variant", "default");
+    expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute("data-variant", "outline");
+    openLink("novo");
+    await waitFor(() => expect(password()).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
+    await save();
+    expect(await invalid()).toBeInTheDocument();
+    expect(screen.queryByText(mayHaveWorked)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute("data-variant", "default");
+    expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
   });
 });

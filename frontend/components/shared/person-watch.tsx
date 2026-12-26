@@ -1,19 +1,30 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { checkPage, leavePage, watchPage } from "@/lib/api/send";
 import { currentUserKey, keepLostAccount, replaceDocument, signInPath } from "@/lib/session";
 import { freezePage } from "./freeze-page";
+import { lossOf, typedSheets } from "./text-loss";
+import { useUnsavedText } from "./use-unsaved-text";
 
 type Leaving = Parameters<Parameters<typeof watchPage>[0]["leave"]>[0];
 type Frozen = ReturnType<typeof freezePage>;
 
+const pageAddress = () => window.location.pathname + window.location.search;
+
+// Without what opens an empty sheet by itself: the one that was open is gone, and what was typed is told in a notice.
+function addressWithoutSheet() {
+  const { pathname, searchParams } = new URL(window.location.href);
+  searchParams.delete("novo");
+  return pathname + (searchParams.size > 0 ? `?${searchParams}` : "");
+}
+
 function openDocument({ path = "/", notice, signedOut, lostAccount }: Leaving) {
   if (signedOut) {
-    const returnTo = window.location.pathname + window.location.search;
-    return replaceDocument(signInPath({ notice: "sessao-encerrada", returnTo }));
+    const signIn = signInPath({ notice: "sessao-encerrada", returnTo: pageAddress() });
+    return notice ? replaceDocument(signIn, notice) : replaceDocument(signIn);
   }
   if (!lostAccount?.name) return notice ? replaceDocument(path, notice) : replaceDocument(path);
   if (!lostAccount.choosing) {
@@ -28,13 +39,37 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
   const [leaving, setLeaving] = useState<Leaving>();
   const [frozen, setFrozen] = useState<Frozen & { accountName?: string }>();
   const stopped = useRef(false);
+  // The still copy has other fields, which nobody typed in.
+  const lossAtStop = useRef<string>(undefined);
   const erasedAt = useRef(-Infinity);
+  const hasUnsavedText = useUnsavedText();
+  // While what was typed is still on the screen. What was being sent counts: the API refused it.
+  const typedLoss = useEffectEvent(() => {
+    const typed = new Set<Element>(typedSheets(undefined, { orSending: true }));
+    hasUnsavedText({ onlyTyped: true, into: typed });
+    return lossOf([...typed]);
+  });
+  const lossNow = useEffectEvent(() => (stopped.current ? lossAtStop.current : typedLoss()));
+  const ofSignedOut = useEffectEvent((next: Leaving): Leaving => {
+    const loss = lossNow();
+    return { ...next, notice: loss ? { warning: loss } : undefined };
+  });
+  const withLoss = useEffectEvent(({ path = addressWithoutSheet(), notice }: Leaving): Leaving => {
+    const said = typeof notice === "object" ? notice.warning : undefined;
+    const loss = lossNow();
+    const warning = [said, loss].filter(Boolean).join(" ");
+    return { path, notice: warning ? { warning } : undefined };
+  });
 
   useEffect(
     () =>
       watchPage({
-        leave: (next) => setLeaving((current) => current ?? next),
+        leave: (next) => {
+          const leaving = next.saysLoss ? withLoss(next) : next.signedOut ? ofSignedOut(next) : next;
+          setLeaving((current) => current ?? leaving);
+        },
         stop: (accountName) => {
+          lossAtStop.current = typedLoss();
           stopped.current = true;
           // The screen may still show the customer: the live page takes a moment to forget one.
           if (performance.now() - erasedAt.current < 1_000) return leavePage();

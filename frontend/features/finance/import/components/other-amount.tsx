@@ -15,7 +15,7 @@ import { RecordSheet, type HeadingRef } from "../../shared/components/record-she
 import { RowsSkeleton } from "../../shared/components/rows";
 import { shownDate } from "../../shared/periods";
 import { awaitedQuery } from "../api/imports";
-import { commissionOf, dateText, differenceText, otherAmountText, type Commission, type ImportRow } from "../lines";
+import { dateText, differenceText, otherAmountText, settledBy, type Commission, type ImportRow } from "../lines";
 
 export type AwaitedList = {
   bookId: string;
@@ -100,7 +100,7 @@ function CommissionForm({
   const [asked, setAsked] = useState(false);
   const query = useQuery(awaitedQuery(bookId, account.id, { text, page }));
 
-  const elsewhere = new Set(settled.filter(({ line }) => line.number !== row.line.number).map((other) => commissionOf(other)?.id));
+  const elsewhere = new Set(settled.filter(({ line }) => line.number !== row.line.number).map((other) => settledBy(other)?.id));
   const entries = query.data?.data ?? [];
   const free = entries.filter((entry) => !elsewhere.has(entry.id));
   const taken = entries.filter((entry) => elsewhere.has(entry.id));

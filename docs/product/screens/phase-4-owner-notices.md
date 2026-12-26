@@ -10,7 +10,7 @@ A notice informs; a request asks for an answer. The two never share a list or a 
 
 | Where | What |
 |---|---|
-| **Início** | Block "Avisos novos ({N})", right below "Pedidos para responder", only when N is above zero. Up to 5 lines: what happened, customer, day and time. Action "Ver avisos". While loading or failed it is not rendered. No previous value here |
+| **Início** | Block "Avisos novos ({N})", right below "Pedidos para responder", only when N is above zero. Only the title, with the number, and "Ver avisos": they tell what already happened, and what is of today is below. Above it, **"Esperam por você em Quem saiu ({N})"** †, with "Ver em Quem saiu": the requests of customers of who left, what waits to be confirmed and the deals under "Esperam por você" in the page of each departure (`deals_to_answer`), from `waiting_in_departures`. It does not depend on the new notices: it stays with all of them seen, and goes away when the last one is answered. Not there with zero, nor for who cannot answer (`null`). While loading or failed neither is rendered |
 | **Clientes** | Link-button "Avisos" (`outline`), "Avisos ({N})" with unseen ones, after "Pedidos". Accessible name "Avisos sobre os seus clientes, {N} novos" ("1 novo") |
 | **Tabs** | The pages of requests and notices get, under the `h1`, `nav` "Pedidos e avisos" with "Pedidos ({N})" and "Avisos ({N})", in the pattern of Agenda. Each is a page with its own address and `h1` |
 | **E-mail** | `/clientes/avisos?conta={id}` |
@@ -128,7 +128,7 @@ Previous values are personal data: the query lives under the `customers` key, so
 
 ## 7. E-mail
 
-One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou apagar dados dele.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta." No name of a customer or of who acted, and no number. With `AGENCY_PROPERTIES_ENABLED` on, subject and sentence are the ones of criterion 61 of `../properties.md`.
+One per day in each account, as in the e-mail of charges. Subject "Avisos sobre clientes". Body: "Na conta {conta}, há avisos novos sobre clientes que você trouxe ou sobre pedidos para mudar quem trouxe um cliente ou apagar dados dele.", "Veja em:" and the address, "Você recebe no máximo um e-mail destes por dia em cada conta.", "O Imobflix nunca pede sua senha ou código por e-mail." No name of a customer or of who acted, and no number. With `AGENCY_PROPERTIES_ENABLED` on, subject and sentence are the ones of criterion 61 of `../properties.md`.
 
 ## 8. Notices of a property
 

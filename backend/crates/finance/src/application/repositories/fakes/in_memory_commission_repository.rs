@@ -10,7 +10,7 @@ use crate::application::repositories::traits::{
     CommissionChange, CommissionRepository, DealReopening, EntryRepository,
 };
 use crate::enterprise::entities::{Commission, Entry};
-use crate::enterprise::value_objects::{CommissionStatus, EntryOrigin};
+use crate::enterprise::value_objects::{CommissionStatus, EntryOrigin, EntryStatus};
 
 pub struct InMemoryCommissionRepository {
     entries: Arc<InMemoryEntryRepository>,
@@ -130,10 +130,21 @@ impl CommissionRepository for InMemoryCommissionRepository {
         book_ids: &[Uuid],
         deal_ids: &[Uuid],
     ) -> Result<Vec<Uuid>, UseCaseError> {
+        let entries = self.entries.entries();
+        let has_money = |commission: &Commission| {
+            let origin = EntryOrigin::Commission(commission.record().id);
+            entries.iter().any(|entry| {
+                entry.data().origin == origin && entry.data().status == EntryStatus::Settled
+            })
+        };
         Ok(self
             .visible(workspace_id, book_ids)
             .iter()
-            .filter(|commission| commission.record().status == CommissionStatus::Issue)
+            .filter(|commission| match commission.record().status {
+                CommissionStatus::Issue => true,
+                CommissionStatus::Resolved => has_money(commission),
+                _ => false,
+            })
             .map(|commission| commission.record().deal.deal_id)
             .filter(|id| deal_ids.contains(id))
             .collect())

@@ -28,7 +28,7 @@ You choose the storage. The suggestion is **Backblaze B2**: it takes a key that 
    mkdir -p /opt/imobflix-backup &&
    chmod 700 /opt/imobflix-backup &&
    cd /opt/imobflix-backup &&
-   curl -fsSL -o backup.sh https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh &&
+   curl -fsSL -o backup.sh --retry 5 https://raw.githubusercontent.com/LvDias/imobflix/<commit>/deploy/backup.sh &&
    chmod 700 backup.sh
    ```
 
@@ -56,7 +56,7 @@ You choose the storage. The suggestion is **Backblaze B2**: it takes a key that 
    ./backup.sh
    ```
 
-6. **The warnings by e-mail.** In Resend, create a key only for this, with **Sending access** and restricted to the domain of the e-mails. Never use a full-access key, nor the one Imobflix uses. An e-mail arrives when a backup fails: at once, or some 15 minutes later when the storage of the backup is not reached, because restic insists before it gives up (14.2 minutes in the rehearsal of 2026-12-25). A summary with the last seven copies arrives **every Monday**. To test the key, write a letter in the place of the number of `KEEP_DAYS` and run `./backup.sh`: it must refuse, and the e-mail must arrive. Then put it back.
+6. **The warnings by e-mail.** In Resend, create a key only for this, with **Sending access** and restricted to the domain of the e-mails. Never use a full-access key, nor the one Imobflix uses. An e-mail arrives when a backup fails: at once, or some 15 minutes later when the storage of the backup is not reached, because restic insists before it gives up (14.2 minutes in the rehearsal of 2026-12-25). A summary with the last seven copies arrives **every Monday**. To test the key, write a letter in the place of the number of `KEEP_DAYS` and run `./backup.sh`: it must refuse, and the e-mail must arrive. Then put it back. **Do this test every time `backup.env` changes:** with `ALERT_EMAIL`, `EMAIL_FROM` or `RESEND_API_KEY` misspelled the backup still runs, and a failure tells nobody. With `KEEP_DAYS` misspelled, the test does not refuse and the old copies never expire, with no warning.
 7. Every day at 03:30, in the time of the server:
 
    ```
@@ -78,6 +78,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 **If people used the system after the copy, and the current database can be read or a newer copy exists, follow `restore-after-changes.md` instead:** it keeps what must not go back. The steps below are for the other cases.
 
 **If only the files were lost and the database is whole, do not bring back the files by themselves: stop and ask for help.** The copy may bring back files that were already erased.
+
+**The commands below are for a copy of the script `backup.sh`. If the copy is of the service `imobflix-backup`,** start with "With a copy of the backup service", below: it stops the service, and gives the two commands that take the place of the ones of steps 1 and 6. All the others are the same.
 
 **First empty `KEEP_DAYS` in `backup.env`, or the next run may delete the copy you need;** put the number back only after the restore is checked. Then, if the site still answers, run `./backup.sh` to keep the current state, and write down the ID of the copy you want, because `latest` is now the current state.
 
@@ -254,6 +256,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    **Still with the site closed, cancel the open requests to erase and empty the chat:** run the command of "Requests to erase and the chat", below. After step 7 it is too late: the API could already erase a customer whose broker had contested, and whoever opens the site would see conversations that were erased.
    **Also before step 7, close or erase again the accounts of the list of closed accounts,** which is kept outside the database: "After a restore", in `erase-account.md`. The copy may not know that they were closed, and their owners would have them open again.
+   **In the same way, suspend or lift again the accounts of the list of suspended accounts:** "After a restore", in `suspend-account.md`.
 6. Files, **only if they were lost too**: otherwise this would bring back the ones of erased customers.
 
    ```
@@ -313,9 +316,62 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker exec <postgres container> psql -U imobflix -d postgres -c 'DROP DATABASE imobflix_before'
    ```
 
+### With a copy of the backup service
+
+1. **Keep the current state, if the site still answers.** In EasyPanel, empty `BACKUP_KEEP_DAYS`, or that copy may delete the one you need, write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`, with that word.
+2. **Stop the service before anything else.** It would copy half a database, or hold the exchange. Empty `COMPOSE_PROFILES` in EasyPanel, **without pressing Deploy**, so that no Deploy of the restore starts it. This stops it, and keeps what opens the copies in a file that only root reads:
+
+   ```
+   umask 077 && mkdir -p /opt/imobflix-backup && cd /opt/imobflix-backup
+   docker stop <backup container>
+   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <backup container> | grep '^BACKUP_' > service.env
+   docker tag "$(docker inspect -f '{{.Image}}' <backup container>)" imobflix-restore
+   ```
+
+   If the service had been turned off, its variables are empty: write the four of "Test a copy of the backup service" in `service.env`, from the password manager.
+
+   On a new server there is no such container. Set `POSTGRES_BACKUP_PASSWORD` before the first Deploy, so that the role `imobflix_backup` exists, and leave `COMPOSE_PROFILES` empty. Then write `service.env` and build `imobflix-restore` as in "Test a copy of the backup service".
+3. Choose the copy, by its ID and its day:
+
+   ```
+   docker run --rm --env-file service.env --network <project>_backup imobflix-restore python3 /opt/restore.py copies
+   ```
+
+   In the place of the first command of step 1 of "Restore", get it. It needs free disk for one more copy of everything. It ends with `cópia inteira`: anything else changed nothing, and is repeated.
+
+   ```
+   cd /opt/imobflix-backup
+   docker run --rm --env-file service.env --network <project>_backup -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get <id>
+   cd restored
+   ```
+
+   `imobflix.dump` is the database, and `files.tar` has the files, in the place of `rustfs.tar`.
+4. **In step 6, only if the files were lost.** If the volume of the storage was lost or damaged too, first make it empty and new. **This erases every file that is still there:**
+
+   ```
+   docker stop <rustfs container>
+   docker run --rm --network none -v <project>_rustfs-data-2:/data postgres:18.7 find /data -mindepth 1 -delete
+   docker start <rustfs container> && docker start -a <rustfs key container>
+   ```
+
+   Then, with the storage running, put back every file that is missing. A file sent after the copy stays. If it stops, repeat it:
+
+   ```
+   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <api container> | grep '^S3_' |
+     docker run --rm --env-file /dev/stdin --network <project>_backup -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py put
+   ```
+5. **Turn the service on again only after the site was checked.** The restored database may be from before the role of the service, or not let it in: the first command creates it and lets it in, and changes nothing else.
+
+   ```
+   docker exec <postgres container> /docker-entrypoint-initdb.d/roles.sh
+   rm /opt/imobflix-backup/service.env && docker rmi imobflix-restore
+   ```
+
+   Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back.
+
 ### Files that left the bucket
 
-A customer who leaves an agency with a broker has their files copied. When they arrive in the individual account the copy is erased, and 30 days after the departure the files of the agency are too. A database from before that points to files that are gone, and **the only ones left may be in the `rustfs.tar` of the same copy.** Take only these out of it: the whole of it would bring back the files of erased customers. Run steps 1 and 2 in the folder where that `rustfs.tar` is: `/opt/imobflix-backup/restored`, also after `restore-after-changes.md`.
+A customer who leaves an agency with a broker has their files copied. When they arrive in the individual account the copy is erased, and 30 days after the departure the files of the agency are too. A database from before that points to files that are gone, and **the only ones left may be in the `rustfs.tar` of the same copy, or in its `files.tar` when it is of the backup service.** Take only these out of it: the whole of it would bring back the files of erased customers. Run steps 1 and 2 in the folder where that file is: `/opt/imobflix-backup/restored`, also after `restore-after-changes.md`.
 
 1. Write the list, with no names. In a plain restore, from both databases:
 
@@ -378,6 +434,12 @@ A customer who leaves an agency with a broker has their files copied. When they 
    ```
 
    It shows each file it put back. `Not found in archive` names the ones that the copy does not have either: the others are back all the same. The package waits, and the operation gets an e-mail once a day about it: "A file that nobody can read", at the end of `restore-after-changes.md`.
+   **With a copy of the backup service,** the storage stays running, and this puts the same files back. `não está na cópia` names the ones that the copy does not have:
+
+   ```
+   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <api container> | grep '^S3_' |
+     docker run --rm --env-file /dev/stdin --network <project>_backup -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py put files-to-put-back.txt
+   ```
 3. A customer whom somebody erased after the copy may have a file on either list, also one with no name of a deal they were in: anonymizing them again, in step 8, erases it.
 
 Tried on 2026-12-24 with invented files, in the version of the storage used in production: a small file and a large one came back equal, and one that was not on the list did not.
@@ -435,7 +497,7 @@ SELECT DISTINCT u.email, r.answer_until AS until FROM customers.departure_reques
 SQL
 ```
 
-> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados.
+> Voltamos o sistema para uma cópia. Se você já respondeu a um pedido, responda de novo até {data}; sem resposta, os dados são apagados quando nada mais obrigar a guardá-los.
 
 **What a person who left recorded for a customer after the backup is lost, and a yes about a held customer no longer erases:** ask the agency to answer again, and the person who left to record it again. The command lists what the agency had agreed to erase and is still stored; one kept by a closed deal, and one the agency agreed to and cancelled later, are on it too. Before a version with `customers.broker_requests`, skip it.
 
@@ -542,7 +604,7 @@ Create `rustfs.env` in a text editor, so that the keys do not stay in the termin
 ```
 docker run -d --name restore-pg -e POSTGRES_USER=imobflix -e POSTGRES_PASSWORD=test -e POSTGRES_DB=postgres postgres:18.7
 docker exec restore-pg sh -c 'until pg_isready -q -h 127.0.0.1; do sleep 1; done'
-docker exec restore-pg psql -U imobflix -d postgres -c 'CREATE ROLE imobflix_owner' -c 'CREATE ROLE imobflix_app'
+docker exec restore-pg psql -U imobflix -d postgres -c 'CREATE ROLE imobflix_owner' -c 'CREATE ROLE imobflix_app' -c 'CREATE ROLE imobflix_backup'
 docker exec -i restore-pg pg_restore -U imobflix -d postgres --create --exit-on-error < imobflix.dump
 docker exec restore-pg psql -U imobflix -c "SELECT (SELECT count(*) FROM auth.users) AS users, (SELECT count(*) FROM audit.records) AS audit, (SELECT max(occurred_at) FROM audit.records) AS last_audit, (SELECT count(*) FROM auth.broker_profiles WHERE photo_key IS NOT NULL) AS photos"
 
@@ -561,4 +623,36 @@ Delete the copies afterwards, they are personal data:
 docker rm -fv restore-pg restore-rustfs
 docker volume rm restore-files
 rm imobflix.dump rustfs.tar rustfs.env ../backup.env
+```
+
+### Test a copy of the backup service
+
+On the same kind of machine, in a new folder made with `mkdir -m 700`. In a text editor, create `service.env` (`chmod 600`) with four lines: `BACKUP_REPOSITORY=…` and `BACKUP_PASSWORD=…` as in EasyPanel, and `BACKUP_KEY_ID=…` and `BACKUP_KEY_SECRET=…` with the **read-only key**. No key of production is needed. `<commit>` is the whole hash of the commit on the air:
+
+```
+docker build -t imobflix-restore "https://github.com/LvDias/imobflix.git#<commit>:deploy/backup"
+docker run --rm --env-file service.env imobflix-restore python3 /opt/restore.py copies
+```
+
+```
+docker run --rm --env-file service.env -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get latest
+docker run -d --name restore-pg -e POSTGRES_USER=imobflix -e POSTGRES_PASSWORD=test -e POSTGRES_DB=postgres postgres:18.7
+docker exec restore-pg sh -c 'until pg_isready -q -h 127.0.0.1; do sleep 1; done'
+docker exec restore-pg psql -U imobflix -d postgres -c 'CREATE ROLE imobflix_owner' -c 'CREATE ROLE imobflix_app' -c 'CREATE ROLE imobflix_backup'
+docker exec -i restore-pg pg_restore -U imobflix -d postgres --create --exit-on-error < restored/imobflix.dump
+docker exec restore-pg psql -U imobflix -c "SELECT (SELECT count(*) FROM auth.users) AS users, (SELECT count(*) FROM audit.records) AS audit, (SELECT max(occurred_at) FROM audit.records) AS last_audit" -c "SELECT photo_workspace_id || '/' || photo_key AS photo FROM auth.broker_profiles WHERE photo_key IS NOT NULL"
+```
+
+It passes when the counts and the last date match production at the time of the copy, `cópia inteira` says the same number of files as `arquivos copiados` in the log of that copy, and one of the photos listed opens:
+
+```
+tar xOf restored/files.tar '<photo>' > photo
+```
+
+Delete everything afterwards, it is personal data:
+
+```
+docker rm -fv restore-pg
+docker rmi imobflix-restore
+rm -r restored photo service.env
 ```

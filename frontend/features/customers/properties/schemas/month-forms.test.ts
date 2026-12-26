@@ -102,7 +102,7 @@ describe("turning the control on", () => {
 
   it("asks only for what the contract has", () => {
     expect(problems(controlSchema(start).safeParse(typed))).toEqual({
-      charges: "Escolha qual mês o vencimento cobra.",
+      charges: "Escolha de qual mês é o aluguel.",
       condominium: "Escolha quem paga o condomínio.",
     });
   });

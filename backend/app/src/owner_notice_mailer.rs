@@ -6,6 +6,8 @@ use customers::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
 
+use crate::waiting_mailer::id_of;
+
 pub struct EmailOwnerNoticeMailer {
     pub pool: PgPool,
     pub email_gateway: Arc<dyn EmailGateway>,
@@ -35,10 +37,14 @@ impl EmailOwnerNoticeMailer {
         .ok_or(UseCaseError::NotFound("member"))?;
         let link = format!("{}{path}?conta={}", self.web_url, email.workspace_id);
         let message = EmailMessage {
-            id: email.id,
+            id: id_of(&format!("{} {to}", email.id)),
+            takes_replies: true,
             to,
             subject: subject.into(),
-            text: text(&account, &link),
+            text: format!(
+                "{}\nO Imobflix nunca pede sua senha ou código por e-mail.\n",
+                text(&account, &link)
+            ),
         };
         self.email_gateway.send(&message).await
     }
@@ -72,13 +78,14 @@ impl OwnerNoticeMailer for EmailOwnerNoticeMailer {
         let until = email.contest_until;
         let (day, month) = (until.day(), u8::from(until.month()));
         let until = format!("{day:02}/{month:02}/{}", until.year());
-        let subject = "Pedido para apagar dados de um cliente";
-        self.deliver(&email.to, subject, "/clientes/apagamentos", |account, link| {
+        let subject = format!("Conteste até {day:02}/{month:02}: dados de um cliente");
+        self.deliver(&email.to, &subject, "/clientes/apagamentos", |account, link| {
             format!(
                 "Na conta {account}, pediram para apagar dados de um cliente que você trouxe.\n\n\
                  Você pode contestar até o fim do dia {until}. Se não contestar, os dados são \
-                 apagados depois dessa data, e não dá para desfazer.\n\n\
-                 Veja em:\n{link}\n"
+                 apagados depois dessa data, quando nada mais obrigar a guardá-los, e não dá para desfazer.\n\n\
+                 Veja em:\n{link}\n\n\
+                 Responder a este e-mail não vale como contestação. Responda só pelo link.\n"
             )
         })
         .await

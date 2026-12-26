@@ -117,7 +117,7 @@ const attachUnconfirmed =
   "Não deu para confirmar se o pedido escrito foi anexado. Confira no pedido antes de tentar de novo.";
 
 function ContestForm({ request, onDone }: FormProps) {
-  const { contest, readAgain } = useErasureWrites();
+  const { contest, readBefore } = useErasureWrites();
   const { formId, finish } = useFinish(onDone);
   const saidLate = useLateFailure(contestUnconfirmed);
   const afterRedraw = useAfterRedraw();
@@ -130,7 +130,7 @@ function ContestForm({ request, onDone }: FormProps) {
   const isAttached = refusedAsAttached || Boolean(request.attached_at);
 
   // The document may have come after the page was read.
-  const check = useEffectEvent(() => readAgain().finally(() => setChecking(false)));
+  const check = useEffectEvent(() => readBefore().finally(() => setChecking(false)));
   useEffect(() => void check(), []);
 
   const submit = form.handleSubmit(async ({ reason }) => {

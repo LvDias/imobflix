@@ -17,6 +17,7 @@ export function GoOnWithoutEnd({ propertyId, rental, about, headingRef }: Props)
   const { changeEnd } = useRentalWrites(propertyId);
   return (
     <ConfirmedWrite
+      recordId={rental.id}
       label="Segue sem prazo"
       about={about}
       pendingLabel="Salvando…"
@@ -41,6 +42,7 @@ export function RemoveRental({ propertyId, rental, about, headingRef }: Props) {
   const { remove } = useRentalWrites(propertyId);
   return (
     <ConfirmedRemoval
+      recordId={rental.id}
       label="Excluir registro"
       about={about}
       pendingLabel="Excluindo…"
@@ -66,6 +68,7 @@ export function UndoAdjustment({
   const previous = `R$ ${formatMoney(adjustment.old_rent_cents)}`;
   return (
     <ConfirmedWrite
+      recordId={rental.id}
       label="Desfazer reajuste"
       pendingLabel="Desfazendo…"
       title="Desfazer este reajuste?"
@@ -83,7 +86,7 @@ export function UndoAdjustment({
 // The last one, while the ending can be undone. Said from what the API answers, so it is the same wherever it was ended.
 export function EndedRental({ property, rental, headingRef }: { property: RentalProperty; rental: Rental; headingRef: Heading }) {
   const { putOnMarket, undoEnding } = useRentalWrites(property.id);
-  const { isPending, run } = useReportedWrite();
+  const { isPending, run } = useReportedWrite(`${rental.id}-to-market`);
   const isOffMarket = property.status === "off_market";
   const hasMonths = useHasRentalMonths();
   return (
@@ -110,6 +113,7 @@ export function EndedRental({ property, rental, headingRef }: { property: Rental
           </WriteButton>
         )}
         <ConfirmedWrite
+          recordId={rental.id}
           label="Desfazer encerramento"
           pendingLabel="Desfazendo…"
           title="Desfazer o encerramento?"

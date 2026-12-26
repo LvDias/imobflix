@@ -6,13 +6,14 @@ import { formatDay } from "@/components/shared/business-date";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { retryAdvice } from "@/components/shared/failure-text";
+import { maybeDone, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { BackLink } from "@/components/shared/settings-back-link";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { SupportContact } from "@/components/shared/support-contact";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { components } from "@/lib/api/schema";
 import { legalVersions, type LegalVersion } from "@/lib/legal";
@@ -32,8 +33,9 @@ function versionsSince(asked: string, accepted?: string) {
   return first === -1 ? [] : news.slice(first, last === -1 ? undefined : last);
 }
 
-// `conversations`: how to read and erase the own ones, which comes from another feature.
-export function TermsPage({ conversations }: { conversations?: React.ReactNode }) {
+// From other features. `conversations`: how to read and erase the own ones. `requests`: what customers asked for and waits
+// for this person, also when the texts cannot be read, because it has a term.
+export function TermsPage({ conversations, requests }: { conversations?: React.ReactNode; requests?: React.ReactNode }) {
   const { data: user } = useCurrentUser();
   const pending = user?.pending_terms;
   const notice = user?.terms_notice;
@@ -59,6 +61,7 @@ export function TermsPage({ conversations }: { conversations?: React.ReactNode }
         }
         before={!pending?.outdated && <BackLink href={goBack()}>Voltar</BackLink>}
       />
+      {pending?.outdated && requests}
       {failed ? (
         <>
           <ErrorState
@@ -159,7 +162,13 @@ function AcceptForm({ terms: { version } }: { terms: PendingTerms }) {
       {changed ? (
         <FormAlert>Os textos mudaram de novo. Leia antes de aceitar.</FormAlert>
       ) : (
-        accept.error && <SaveFailure key={accept.submittedAt} error={accept.error} />
+        accept.error && (
+          <SaveFailure
+            key={accept.submittedAt}
+            error={accept.error}
+            unconfirmed={maybeDone(accept.error, "o aceite foi registrado", "toque de novo em Aceitar e continuar")}
+          />
+        )
       )}
       <CheckboxRow
         ref={boxRef}
@@ -185,10 +194,15 @@ function Refusal({ isOwner, children }: { isOwner: boolean; children: React.Reac
     <section className="space-y-3 border-t pt-6">
       <h2 className="text-base font-semibold">Se você não quiser aceitar</h2>
       <p className="text-sm">
-        Suas contas ficam fechadas para você, e nada é apagado.{" "}
-        {isOwner && "Quem participa das suas contas continua usando. "}
-        Você ainda pode:
+        Suas contas ficam fechadas para você. Não aceitar não apaga nada.
+        {isOwner && " Quem participa das suas contas continua usando."}
       </p>
+      <p className="text-sm">Em Segurança, você cuida do seu acesso e baixa os seus dados.</p>
+      {isOwner && (
+        <p className="text-sm">
+          Quer excluir a conta? <SupportContact />
+        </p>
+      )}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex flex-col items-start md:flex-row md:gap-6">
           {children}

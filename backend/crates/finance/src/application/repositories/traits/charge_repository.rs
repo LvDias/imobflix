@@ -8,7 +8,8 @@ use crate::application::entry_batch::EntryBatch;
 use crate::enterprise::entities::{ChargePayment, RecurringCharge};
 
 pub enum PaymentChange {
-    Recorded(ChargePayment),
+    // The action keeps the entry of the payment: removed, the payment was undone.
+    Recorded(ChargePayment, Option<Action>),
     Undone(ChargePayment),
 }
 

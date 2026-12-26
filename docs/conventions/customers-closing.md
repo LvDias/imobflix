@@ -11,7 +11,9 @@ Built by C6 (`usecases/closing`, `infra/http/closing`). Used by W2, W3 and W4; C
 | `POST /deals/{id}/reopen` | `customer:write` and `deal:close` | `version`, `stage_id` (open), `reason` |
 | `PATCH /deals/{id}` | plus `deal:close` for `fee`, plus `customer:document` for `contract_url` | the same body of C2 with those two fields |
 
-The three answer `{ id, version, stage_id }` and put the card at the top of the column. A lost deal goes back with `POST /deals/{id}/place`, which clears the reason; the history keeps it.
+The three answer `{ id, version, stage_id }` and put the card at the top of the column. A lost deal goes back with `POST /deals/{id}/place`, which clears the reason and the day; the history keeps them.
+
+`deals.lost_on` is the day of the loss in São Paulo, written with the reason. Moving the card inside the lost stage keeps it. It is empty in a deal lost before the column existed: nobody guesses it, and whoever counts losses by month says how many have no date. It has no field in the API yet.
 
 ## Missing data
 

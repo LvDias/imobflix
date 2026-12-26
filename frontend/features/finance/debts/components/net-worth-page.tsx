@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { Fold } from "@/components/shared/fold";
 import { Money, type MoneySign } from "@/components/shared/money-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { entryGroups } from "../../shared/amounts";
@@ -38,6 +40,7 @@ export function NetWorthPage() {
 
 function Statement({ bookId }: { bookId: string }) {
   const { href } = useFinanceAddress();
+  const [isExplained, setExplained] = useState(false);
   const today = currentPeriod("month");
   // The number adds up every year and the list shows one: the link says which. In January the new one is still empty.
   const year = today.month === 1 ? today.year - 1 : today.year;
@@ -93,9 +96,19 @@ function Statement({ bookId }: { bookId: string }) {
             </dl>
             {parts.net_worth < 0 && <p>Suas dívidas são maiores que seus bens e investimentos.</p>}
             <p className="text-muted-foreground">
-              Os investimentos são o que você investiu menos o que resgatou, efetivado até hoje neste livro. Rendimentos
-              não entram. O saldo das contas bancárias e as faturas de cartão em aberto também não.
+              Não entram o saldo das contas bancárias nem as faturas de cartão em aberto.
             </p>
+            <Fold
+              title="Como os investimentos são contados"
+              summary="O investido menos o resgatado."
+              isOpen={isExplained}
+              onToggle={() => setExplained(!isExplained)}
+            >
+              <p>
+                Os investimentos são o que você investiu menos o que resgatou, efetivado até hoje neste livro. Rendimentos
+                não entram.
+              </p>
+            </Fold>
           </div>
         )}
       </FinanceBlock>

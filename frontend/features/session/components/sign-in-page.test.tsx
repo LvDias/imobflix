@@ -43,9 +43,19 @@ beforeEach(() =>
     http.get("*/api/sign-ups", () => HttpResponse.json({ data: { open: true } })),
   ),
 );
-afterEach(() => vi.mocked(replaceDocument).mockReset());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.mocked(replaceDocument).mockReset();
+});
 
 describe("SignInPage", () => {
+  it("says what the site is, and shows the address of the support", () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "suporte@exemplo.com");
+    renderPage();
+    expect(screen.getByText("Imobflix: clientes, negócios e finanças do corretor de imóveis.")).toBeInTheDocument();
+    expect(screen.getByText(/^Dúvidas\?/)).toHaveTextContent("Dúvidas? Escreva para suporte@exemplo.com.");
+  });
+
   it.each([
     ["", "/"],
     ["?voltar=/clientes", "/clientes"],
@@ -104,7 +114,7 @@ describe("SignInPage", () => {
   });
 
   it.each([
-    ["closed", 404, "Ele está fechado no momento: peça um convite a quem já usa o sistema."],
+    ["closed", 404, "Abra de novo o link do convite, neste navegador. Se ele não vale mais, peça outro a quem convidou você."],
     ["closed, with an invitation opened in this browser", 200, "Faça o cadastro de novo com o mesmo e-mail."],
     ["closed, with no answer about the invitation", 500, "Faça o cadastro de novo com o mesmo e-mail."],
   ])("on 401 with the sign-up %s, says what whoever stopped halfway can do", async (_, status, text) => {

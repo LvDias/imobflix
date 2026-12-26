@@ -3,15 +3,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
+import { FilledValues } from "@/components/shared/filled-values";
 import { FormField } from "@/components/shared/form-field";
 import { Money } from "@/components/shared/money-text";
 import { parseMoney } from "@/components/shared/money";
+import { RowNote } from "@/components/shared/record-rows";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { reais } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
-import { Value, Values } from "@/features/customers/shared/components/values";
 import { savedPercentage, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
 import { useCurrentUser } from "@/lib/session";
 import { useDealWrites, type Deal } from "../api/use-deal";
@@ -19,7 +21,7 @@ import { propertySchema, propertyUseLabels } from "../schemas/deal";
 import type { DevelopmentSlots, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { DevelopmentLink } from "./development-link";
-import { unitInDescription } from "@/features/customers/shared/components/development-texts";
+import { titleHelp } from "@/features/customers/shared/components/development-texts";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
 import { PropertyLink } from "./property-link";
@@ -75,37 +77,39 @@ export function PropertySection({
     <RecordSection
       {...section}
       headingRef={headingRef}
+      // Only the value: the fee is never on a closed row, the phone may be next to the customer.
+      summary={typeof value_cents === "number" ? reais(value_cents) : "Sem valor"}
       action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
     >
       {slots && canRead && (
         <div className="flex flex-wrap gap-2 empty:hidden">
+          <RowNote text={deal.is_link_unavailable && "Imóvel não está mais disponível para você"} />
           <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />
           {developmentSlots && canReadDevelopments && (
             <DevelopmentLink deal={deal} slots={developmentSlots} headingRef={headingRef} />
           )}
         </div>
       )}
-      <Values>
-        <Value label="Título do imóvel" wide>
-          {deal.property_title}
-        </Value>
-        <Value label="Empreendimento">{deal.development}</Value>
-        <Value label="Planta">{deal.floor_plan}</Value>
-        <Value label="Uso">{property_use && propertyUseLabels[property_use]}</Value>
-        <Value label="Tipo">{deal.property_type}</Value>
-        <Value label="Valor">{typeof value_cents === "number" && <Money cents={value_cents} />}</Value>
-        {canClose && <Value label="Honorários">{fee && <FeeText fee={fee} />}</Value>}
-        {closed_on && (
-          <Value label="Data de fechamento">
-            <time dateTime={closed_on}>{formatDay(closed_on)}</time>
-          </Value>
-        )}
-        {closed_on && typeof days_to_close === "number" && (
-          <Value label="Prazo total">
-            {days_to_close} {days_to_close === 1 ? "dia" : "dias"}
-          </Value>
-        )}
-      </Values>
+      <FilledValues
+        rows={[
+          { label: "Título do imóvel", value: deal.property_title, wide: true },
+          { label: "Empreendimento", value: deal.development },
+          { label: "Planta", value: deal.floor_plan },
+          { label: "Uso", value: property_use && propertyUseLabels[property_use] },
+          { label: "Tipo", value: deal.property_type },
+          { label: "Valor", value: typeof value_cents === "number" && <Money cents={value_cents} /> },
+          canClose && { label: "Honorários", value: fee && <FeeText fee={fee} /> },
+          Boolean(closed_on) && {
+            label: "Data de fechamento",
+            value: closed_on && <time dateTime={closed_on}>{formatDay(closed_on)}</time>,
+          },
+          Boolean(closed_on) &&
+            typeof days_to_close === "number" && {
+              label: "Prazo total",
+              value: `${days_to_close} ${days_to_close === 1 ? "dia" : "dias"}`,
+            },
+        ]}
+      />
       <DealSheet title={`Editar ${section.title}`} deal={deal} control={control}>
         {(props) => <PropertyForm {...props} first={first} canClose={canClose} />}
       </DealSheet>
@@ -137,6 +141,7 @@ function PropertyForm({
     <DealForm
       {...props}
       form={form}
+      recordId={deal.id}
       fieldNames={() => ({ value_cents: "value", fee: `fee_${getValues("fee_typed")}` })}
       save={(values) =>
         update(deal.version, {
@@ -154,7 +159,7 @@ function PropertyForm({
         <FormField
           key={name}
           label={label}
-          help={name === "property_title" && deal.linked_development ? unitInDescription : undefined}
+          help={name === "property_title" ? titleHelp(Boolean(deal.linked_development)) : undefined}
           error={errors[name]?.message}
         >
           {(control) => <Input {...control} {...register(name)} autoComplete="off" autoFocus={first === name} />}

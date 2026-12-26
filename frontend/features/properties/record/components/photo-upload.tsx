@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { useAskBeforeClosing } from "@/components/shared/form-sheet";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
+import { useRowNote } from "@/components/shared/record-rows";
 import { scrollToProblem } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { capitalized, type PhotoAlbum } from "../api/photo-album";
@@ -21,6 +22,7 @@ export const stopSending = ({ many }: PhotoAlbum) => ({
 export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCount: number | undefined }) {
   const { each, help, inPlace, many, max, one } = album;
   const notSent = (count: number) => (count === 1 ? `1 ${one} não foi enviada` : `${count} ${many} não foram enviadas`);
+  const toCheck = (count: number) => (count === 1 ? `Confira se 1 ${one} foi enviada` : `Confira se ${count} ${many} foram enviadas`);
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -34,6 +36,8 @@ export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCou
   const room = max - (savedCount ?? max) - sending.length;
   const full = room <= 0;
   const failed = uploads.length - sending.length;
+  const unsure = uploads.filter(({ isUnsure, state }) => state === "failed" && isUnsure).length;
+  const lost = failed - unsure;
   const canTryAgain = uploads.filter(({ isFinal, state }) => state === "failed" && !isFinal);
   useLeaveGuard(sending.length > 0, setExit);
   useAskBeforeClosing(sending.length > 0);
@@ -52,7 +56,13 @@ export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCou
   let status = "";
   if (sending.length > 0) status = `Enviando. ${sending.length === 1 ? `Falta 1 ${one}` : `Faltam ${sending.length} ${many}`}.`;
   else if (outcome === "cancelled") status = `Envio cancelado. As ${many} que já chegaram ficam.`;
-  else if (outcome === "finished") status = `Envio terminado.${failed > 0 ? ` ${notSent(failed)}.` : ""}`;
+  else if (outcome === "finished") {
+    status = `Envio terminado.${lost > 0 ? ` ${notSent(lost)}.` : ""}${unsure > 0 ? ` ${toCheck(unsure)}.` : ""}`;
+  }
+
+  useRowNote(sending.length > 0 && `Enviando ${sending.length === 1 ? `1 ${one}` : `${sending.length} ${many}`}`, true);
+  useRowNote(lost + left > 0 && notSent(lost + left), true);
+  useRowNote(unsure > 0 && toCheck(unsure), true);
 
   function choose(files: File[]) {
     if (files.length === 0) return;
@@ -164,7 +174,7 @@ export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCou
 }
 
 function UploadRow({
-  upload: { file, isFinal, problem, progress, state },
+  upload: { file, isFinal, problem, problemWhenFull, progress, state },
   canRetry,
   onRetry,
   onDismiss,
@@ -186,7 +196,7 @@ function UploadRow({
           <FieldProblem>
             {/* The alert is read alone, away from its row. */}
             <span className="sr-only">{file.name}: </span>
-            {problem}
+            {canRetry ? problem : (problemWhenFull ?? problem)}
           </FieldProblem>
           <div className="flex flex-wrap gap-2">
             {!isFinal && canRetry && (

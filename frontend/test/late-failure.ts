@@ -23,8 +23,9 @@ export async function expectFailureAfterDiscarding(
     asks = true,
     title,
     release,
-    unconfirmed,
-  }: { send?: string; asks?: boolean; title: string; release: () => void; unconfirmed?: string },
+    // False for a failure that says by itself that nothing was done.
+    unconfirmed = `O envio de “${title}” pode ter sido salvo. Confira antes de repetir.`,
+  }: { send?: string; asks?: boolean; title: string; release: () => void; unconfirmed?: string | false },
 ) {
   const notice = vi.spyOn(toast, "error");
   await userEvent.click(within(sheet).getByRole("button", { name: send }));
@@ -35,7 +36,7 @@ export async function expectFailureAfterDiscarding(
   release();
   await waitFor(() =>
     unconfirmed
-      ? expect(notice).toHaveBeenCalledExactlyOnceWith(unconfirmed)
+      ? expect(notice).toHaveBeenCalledExactlyOnceWith(unconfirmed, expect.objectContaining({ duration: Infinity }))
       : expect(notice).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Não foi possível concluir\. /), {
           description: `O envio de “${title}” falhou depois que você fechou.`,
         }),

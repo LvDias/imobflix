@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { shownDate } from "../../shared/periods";
 import { unpairTransfer, type Counterpart, type Reconciled } from "../api/reconciliation";
+import { unpairedText } from "../texts";
 import { EntrySide } from "./entry-side";
 import { useRowAction } from "./use-row-action";
 
@@ -23,10 +24,17 @@ export function PairedRow({
 }) {
   const { run, running } = useRowAction();
   const asked = useRef<Counterpart>(null);
-  const undo = async () => {
+  const undo = () => {
     if (!asked.current) return;
-    await unpairTransfer(asked.current.transfer_id, asked.current.transfer_version);
-    toast.success("Par desfeito.");
+    const { transfer_id: id, transfer_version } = asked.current;
+    void run(
+      { name: id, key: `unpair-${id}`, what: unpairedText(entry) },
+      async () => {
+        await unpairTransfer(id, transfer_version);
+        toast.success("Par desfeito.");
+      },
+      onLeft,
+    );
   };
   return (
     <>
@@ -57,7 +65,7 @@ export function PairedRow({
               title="Desfazer o par?"
               description="Os dois lançamentos continuam, cada um no seu livro."
               confirmLabel="Desfazer par"
-              onConfirm={() => void run(entry.id, undo, onLeft)}
+              onConfirm={undo}
               headingRef={headingRef}
             />
           </>

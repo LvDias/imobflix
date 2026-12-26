@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, pasted_line, without_invisible};
 
 const MAX_LIST_ITEMS: usize = 50;
 const MAX_LIST_ITEM_LENGTH: usize = 60;
@@ -17,10 +17,16 @@ const STATES: [&str; 27] = [
 type Text = Result<Option<String>, UseCaseError>;
 
 pub fn line(field: &str, value: Option<String>, max: usize) -> Text {
+    key(field, value.as_deref().map(pasted_line), max)
+}
+
+/// For what is compared or kept as a key: an address, a number, a reference. Nothing inside it is changed.
+pub fn key(field: &str, value: Option<String>, max: usize) -> Text {
     text(field, value, max, |_| false)
 }
 
 pub fn paragraph(field: &str, value: Option<String>, max: usize) -> Text {
+    let value = value.as_deref().map(without_invisible);
     text(field, value, max, |c| matches!(c, '\n' | '\r' | '\t'))
 }
 
@@ -30,7 +36,7 @@ fn text(field: &str, value: Option<String>, max: usize, allowed_control: fn(char
     if value.chars().any(|c| c.is_control() && !allowed_control(c)) {
         return Err(UseCaseError::validation(
             field,
-            "Este texto tem caracteres inválidos.",
+            "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.",
         ));
     }
     if value.chars().count() > max {
@@ -43,7 +49,7 @@ fn text(field: &str, value: Option<String>, max: usize, allowed_control: fn(char
 }
 
 pub fn code(field: &str, value: Option<String>, max: usize, message: &str) -> Text {
-    let value = line(field, value, max)?.map(|value| value.to_uppercase());
+    let value = key(field, value, max)?.map(|value| value.to_uppercase());
     match &value {
         Some(code)
             if !code.bytes().any(|b| b.is_ascii_digit())
@@ -83,7 +89,7 @@ pub fn at_most<T>(field: &str, items: Vec<T>, max: usize) -> Result<Vec<T>, UseC
 }
 
 pub fn state(value: Option<String>) -> Text {
-    let value = line("state", value, MAX_LIST_ITEM_LENGTH)?.map(|value| value.to_uppercase());
+    let value = key("state", value, MAX_LIST_ITEM_LENGTH)?.map(|value| value.to_uppercase());
     match value {
         Some(state) if !STATES.contains(&state.as_str()) => Err(UseCaseError::validation(
             "state",
@@ -94,7 +100,7 @@ pub fn state(value: Option<String>) -> Text {
 }
 
 pub fn zip_code(value: Option<String>) -> Text {
-    let Some(value) = line("zip_code", value, MAX_LIST_ITEM_LENGTH)? else {
+    let Some(value) = key("zip_code", value, MAX_LIST_ITEM_LENGTH)? else {
         return Ok(None);
     };
     let digits: String = value
@@ -111,7 +117,7 @@ pub fn zip_code(value: Option<String>) -> Text {
 }
 
 pub fn contact_phone(field: &str, value: String) -> Text {
-    let Some(value) = line(field, Some(value), MAX_LIST_ITEM_LENGTH)? else {
+    let Some(value) = key(field, Some(value), MAX_LIST_ITEM_LENGTH)? else {
         return Ok(None);
     };
     let digits: String = value.chars().filter(char::is_ascii_digit).collect();
@@ -138,7 +144,7 @@ pub fn contact_phone(field: &str, value: String) -> Text {
 }
 
 pub fn website(field: &str, value: Option<String>) -> Text {
-    let Some(value) = line(field, value, MAX_URL_LENGTH)? else {
+    let Some(value) = key(field, value, MAX_URL_LENGTH)? else {
         return Ok(None);
     };
     let (scheme, rest) = match value.split_once("://") {
@@ -169,7 +175,7 @@ pub fn social_address(field: &str, value: String) -> Text {
     if value.contains([':', '/']) {
         return website(field, Some(value));
     }
-    let value = line(field, Some(value), MAX_LIST_ITEM_LENGTH)?;
+    let value = key(field, Some(value), MAX_LIST_ITEM_LENGTH)?;
     match value {
         Some(handle) if handle.contains(char::is_whitespace) => Err(UseCaseError::validation(
             field,
@@ -202,6 +208,8 @@ mod tests {
         assert_refused(line("name", some("Anas"), 3), "name");
         assert_refused(line("name", some("A\0a"), 3), "name");
         assert_refused(line("name", some("A\na"), 3), "name");
+        assert_eq!(line("name", some("A\ta"), 3).unwrap(), some("A a"));
+        assert_eq!(line("name", some("A\u{200b}a"), 2).unwrap(), some("Aa"));
         assert_eq!(paragraph("text", some("A\na"), 3).unwrap(), some("A\na"));
         assert_refused(paragraph("text", some("A\0a"), 3), "text");
     }
@@ -214,7 +222,7 @@ mod tests {
                 some(expected)
             );
         }
-        for value in ["abc", "12;34", "١٢٣", "123456789012345678901"] {
+        for value in ["abc", "12;34", "12\t34", "١٢٣", "123456789012345678901"] {
             assert_refused(code("number", some(value), 20, "x"), "number");
         }
     }
@@ -270,6 +278,7 @@ mod tests {
             "062 3200-0000",
             "62 3200-0000 r. 1",
             "abc",
+            "62\t3200-0000",
         ] {
             assert_refused(contact_phone("phones[0]", value.into()), "phones[0]");
         }

@@ -3,10 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { AgencyRule } from "../api/use-agency-rule";
 import { AgencyRuleSection } from "./agency-rule-section";
 import { MembersPage } from "./members-page";
+import { PeopleWatch } from "./people-watch";
+import type { Role } from "./roles";
 import { fail, renderPage, signedIn } from "./test-support";
 
 vi.mock("@/lib/api/send", async (original) => ({
@@ -40,6 +44,8 @@ afterEach(() => {
 
 const section = () => screen.findByRole("region", { name: "Regra da imobiliária" });
 const click = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+// Up to date, the section is one closed line.
+const openRule = async () => userEvent.click(await screen.findByRole("button", { name: /^Regra da imobiliária Prazo de/ }));
 const box = () => screen.getByRole("checkbox", { name: /^Li e aceito esta regra\./ });
 
 describe("who sees what", () => {
@@ -58,6 +64,30 @@ describe("who sees what", () => {
     expect(screen.queryAllByRole("button", { name: "Ler e aceitar" })).toHaveLength(isNew ? 1 : 0);
   });
 
+  it.each<[string, Role, AgencyRule, boolean]>([
+    ["the owner with a deadline", "owner", { current: terms(90) }, false],
+    ["the owner without a deadline", "owner", {}, true],
+    ["a broker up to date", "broker", { current: terms(90), accepted: accepted(90) }, false],
+    ["an admin up to date", "admin", { current: terms(90), accepted: accepted(90) }, false],
+    ["an admin without a deadline", "admin", { accepted: accepted(90) }, true],
+    ["a broker with a new deadline", "broker", { current: terms(30), accepted: accepted(90) }, true],
+    ["a broker with a new text", "broker", { current: terms(90, 2), accepted: accepted(90) }, true],
+    ["a broker who accepted nothing", "broker", { current: terms(90) }, true],
+  ])("closes only what asks for nothing: %s", async (_name, role, given, staysOpen) => {
+    rule = given;
+    renderPage(<AgencyRuleSection role={role} hasTeam />);
+    if (staysOpen) {
+      await waitFor(async () => expect(within(await section()).getAllByText(/prazo|regra desta/)[0]).toBeVisible());
+      expect(screen.queryByRole("button", { expanded: true })).not.toBeInTheDocument();
+      return;
+    }
+    const line = await screen.findByRole("button", { name: "Regra da imobiliária Prazo de 90\u00a0dias", expanded: false });
+    expect(screen.queryByRole("button", { name: "Ler a regra" })).not.toBeInTheDocument();
+    await userEvent.click(line);
+    expect(screen.getByRole("button", { name: "Regra da imobiliária", expanded: true })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Ler a regra" })).toBeVisible();
+  });
+
   it("asks only the owner to set a missing deadline, without suggesting one", async () => {
     rule = {};
     const { unmount } = renderPage(<AgencyRuleSection role="admin" hasTeam />);
@@ -66,7 +96,18 @@ describe("who sees what", () => {
     unmount();
     renderPage(<AgencyRuleSection role="owner" hasTeam={false} />);
     await click("Definir prazo");
-    expect(screen.getByLabelText("Prazo dos negócios retidos, em dias")).toHaveValue("");
+    const field = screen.getByLabelText("Prazo dos negócios retidos, em dias");
+    expect(field).toHaveValue("");
+    server.use(
+      save("put", () => {
+        rule = { current: terms(60) };
+        return ok();
+      }),
+    );
+    await userEvent.type(field, "60");
+    await click("Salvar");
+    // Now up to date, and still open: the focus comes back to the button that was used.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Alterar prazo" })).toHaveFocus());
   });
 
   it("shows nothing to a broker while there is neither a deadline nor an acceptance", async () => {
@@ -88,7 +129,7 @@ describe("who sees what", () => {
     const workspace = { id: "conta", role: "owner", permissions: [] };
     server.use(
       http.get(url, asked),
-      signedIn(workspace, [{ id: "conta", name: "Conta Exemplo", kind, role: "owner" }]),
+      signedIn(workspace, [{ id: "conta", name: "Conta Exemplo", kind, role: "owner", is_suspended: false }]),
       http.get("*/api/members", () => HttpResponse.json({ data: [], meta: { page: 1, per_page: 20, total: 0 } })),
     );
     renderPage(<MembersPage />);
@@ -110,6 +151,7 @@ describe("the owner", () => {
       }),
     );
     renderPage(<AgencyRuleSection role="owner" hasTeam />);
+    await openRule();
     await click("Alterar prazo");
     const field = screen.getByLabelText("Prazo dos negócios retidos, em dias");
     expect(field).toHaveValue("90");
@@ -137,6 +179,7 @@ describe("the owner", () => {
       }),
     );
     renderPage(<AgencyRuleSection role="owner" hasTeam />);
+    await openRule();
     await click("Alterar prazo");
     await userEvent.type(screen.getByLabelText("Prazo dos negócios retidos, em dias"), "{Backspace}");
     await click("Salvar");
@@ -147,6 +190,7 @@ describe("the owner", () => {
 
   it("reads the rule and comes back to the button", async () => {
     renderPage(<AgencyRuleSection role="owner" hasTeam />);
+    await openRule();
     await click("Ler a regra");
     const sheet = await screen.findByRole("dialog", { name: "Regra da imobiliária" });
     expect(within(sheet).getByRole("heading", { level: 3, name: "Negócios retidos: até 90\u00a0dias" })).toBeInTheDocument();
@@ -262,7 +306,7 @@ describe("accepting a new rule", () => {
     await open();
     await userEvent.click(box());
     await click("Aceitar regra");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se foi salvo.");
     expect(box()).toBeChecked();
   });
 
@@ -272,5 +316,60 @@ describe("accepting a new rule", () => {
     expect(within(sheet).getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
     expect(within(sheet).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(within(sheet).queryByRole("button", { name: "Aceitar regra" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the deadline on a page left behind", () => {
+  const as = (role: Role) =>
+    signedIn({ id: "conta", role, permissions: ["member:read", "member:write"] }, [
+      { id: "conta", kind: "agency", name: "Imobiliária Exemplo", role },
+    ] as never);
+  async function leaveTyping() {
+    rule = {};
+    const none = { data: [], meta: { page: 1, per_page: 20, total: 0 } };
+    server.use(
+      as("owner"),
+      http.get("*/api/members", () => HttpResponse.json(none)),
+      http.get("*/api/invitations", () => HttpResponse.json(none)),
+    );
+    const client = createQueryClient();
+    renderPage(<><PeopleWatch /><PageLeftBehind><MembersPage /></PageLeftBehind></>, "", client);
+    await click("Definir prazo");
+    await userEvent.type(screen.getByLabelText("Prazo dos negócios retidos, em dias"), "60");
+    await hidePage(true);
+    return client;
+  }
+
+  it("comes back with what was typed after the 5 minutes of the cache", async () => {
+    const client = await leaveTyping();
+    // As the cache does by itself.
+    act(() => client.removeQueries({ type: "inactive", predicate: ({ gcTime }) => (gcTime ?? 0) <= 5 * 60_000 }));
+    await hidePage(false);
+    expect(await screen.findByLabelText("Prazo dos negócios retidos, em dias")).toHaveValue("60");
+    expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["everything", undefined],
+    ["the rule", ["agency-rule"]],
+  ])("closes, and says once that the text is gone, when %s left the memory after the hour", async (_, only) => {
+    const client = await leaveTyping();
+    act(() => client.removeQueries({ type: "inactive", predicate: ({ queryKey }) => !only || only.some((key) => queryKey.includes(key)) }));
+    await hidePage(false);
+    expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(screen.getAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
+    await click("Definir prazo");
+    expect(await screen.findByLabelText("Prazo dos negócios retidos, em dias")).toHaveValue("");
+  });
+
+  it("leaves at once when the role changes", async () => {
+    const client = await leaveTyping();
+    const read = () => client.getQueryCache().getAll().filter(({ queryKey }) => queryKey.includes("agency-rule"));
+    expect(read()).toHaveLength(1);
+    server.use(as("admin"));
+    await act(() => client.refetchQueries({ queryKey: ["current-user"] }));
+    await waitFor(() => expect(read()).toHaveLength(0));
   });
 });

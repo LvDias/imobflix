@@ -22,6 +22,7 @@ import { useTwoFactor } from "../api/use-two-factor";
 import { currentPasswordSchema, refusedField, secondStepSchemas } from "./fields";
 import { buttonClass, InlineForm } from "./inline-form";
 import { SecondStepField, type CodeKind } from "./second-step-field";
+import { OpenFormButton } from "./open-form-button";
 import type { Forms } from "./security-page";
 import { focusOnPage, isUnderDialog, useFormFocus } from "./use-form-focus";
 
@@ -59,17 +60,9 @@ export function OwnDataCard({ forms, conversationsLink }: { forms: Forms; conver
       {forms.open === "own-data" ? (
         <OwnData conversationsLink={conversationsLink} onClose={close} />
       ) : (
-        <div>
-          <Button
-            ref={triggerRef}
-            variant="outline"
-            className={buttonClass}
-            disabled={forms.locked}
-            onClick={() => forms.show("own-data")}
-          >
-            Baixar meus dados
-          </Button>
-        </div>
+        <OpenFormButton ref={triggerRef} forms={forms} form="own-data">
+          Baixar meus dados
+        </OpenFormButton>
       )}
     </Card>
   );
@@ -191,7 +184,7 @@ function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLin
     <div id={id} className="space-y-2 text-sm">
       <p>
         <strong>Não inclui</strong> clientes, negócios{hasProperties && ", imóveis"} e finanças. Para os dados de um
-        cliente, use Exportar dados na ficha dele.
+        cliente, {user?.pending_terms?.outdated && "aceite a versão nova dos Termos e "}use Exportar dados na ficha dele.
       </p>
       {isOwner && (
         <p>

@@ -1,16 +1,6 @@
 import { failureText } from "@/components/shared/failure-text";
 import { ApiError } from "@/lib/api/client";
-import type { InvoicePeriod } from "./api/entry-invoice";
 import { nothingSaved, recordGone } from "./messages";
-import { periodLabel, shownDate } from "./periods";
-
-export function invoiceName({ due_on }: Pick<InvoicePeriod, "due_on">) {
-  const [year, month] = due_on.split("-").map(Number);
-  return `fatura de ${periodLabel({ year, month, wholeYear: false })}`;
-}
-
-export const invoiceDays = ({ closing_on, due_on }: InvoicePeriod) =>
-  `Fecha em ${shownDate(closing_on)} · ${`Vence em ${shownDate(due_on)}`.replaceAll(" ", "\u00a0")}`;
 
 export const isRefusal = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code === "refused";

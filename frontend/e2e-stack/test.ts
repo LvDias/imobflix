@@ -1,5 +1,7 @@
 import { randomInt } from "node:crypto";
 import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { waitsForWhatOpens } from "../e2e/just-opened";
+import { openRecordRows } from "../e2e/record-rows";
 import type { components } from "../lib/api/schema";
 import { legalVersions } from "../lib/legal";
 import { agencyApiUrl, emailCode, emailLink, newCnpj, newCpf, resetLimits, webUrl, whatsAppCode } from "./stack";
@@ -25,6 +27,7 @@ export const test = base.extend<{ stack: void; newContext: () => Promise<Browser
     async ({ context }, provide) => {
       resetLimits();
       const problems = watch(context);
+      await openRecordRows(context);
       await provide();
       expect(problems).toEqual([]);
     },
@@ -35,6 +38,7 @@ export const test = base.extend<{ stack: void; newContext: () => Promise<Browser
     await provide(async () => {
       const context = await browser.newContext();
       opened.push({ context, problems: watch(context) });
+      await openRecordRows(context);
       return context;
     });
     for (const { context, problems } of opened) {
@@ -46,6 +50,7 @@ export const test = base.extend<{ stack: void; newContext: () => Promise<Browser
 export { expect };
 
 function watch(context: BrowserContext) {
+  waitsForWhatOpens(context);
   const problems: string[] = [];
   context.on("weberror", (error) => problems.push(String(error.error())));
   context.on("console", (message) => {

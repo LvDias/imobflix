@@ -7,7 +7,14 @@ use customers::WaitingMailer;
 
 use super::*;
 
+/// The version of a preview counts only on its day. In the last seconds of one, the next is waited for, so that the
+/// departure of the same test is never on another.
 async fn preview(router: &Router, session: &str, query: &str) -> Value {
+    let now = clock::now();
+    let left = (clock::next_business_day_start(now) - now).unsigned_abs();
+    if left < Duration::from_secs(30) {
+        tokio::time::sleep(left).await;
+    }
     let uri = format!("/api/departure-preview{query}");
     let (status, answer) = get_as(router, session, &uri).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
@@ -572,6 +579,11 @@ async fn start_leaving(
 fn version(preview: &Value) -> &str {
     preview["version"].as_str().unwrap()
 }
+
+/// How many wait to write to a table that someone locked. Read from the queue of the locks: in `pg_stat_activity`, who
+/// waits stops showing it for an instant each time it wakes up, as it does after a second to look for a deadlock.
+const WAITING_FOR_A_TABLE: &str = "SELECT count(*)::text FROM pg_locks WHERE NOT granted \
+    AND locktype = 'relation' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
 
 async fn text(pool: &PgPool, sql: &'static str) -> String {
     let found: Option<String> = sqlx::query_scalar(sql).fetch_one(pool).await.unwrap();
@@ -1768,10 +1780,19 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(deals.len(), 5);
+    let mut dated = Vec::new();
     for (deal, content) in &deals {
         let context_of = format!("customers.departure_package_deal:{departure}:{deal}");
-        whole += &encryption.decrypt(&context_of, content).unwrap();
+        let content = encryption.decrypt(&context_of, content).unwrap();
+        let read: Value = serde_json::from_str(&content).unwrap();
+        assert_eq!(read["lost_on"].is_null(), read["loss_reason"].is_null());
+        if !read["lost_on"].is_null() {
+            dated.push(read["property_title"].as_str().unwrap().to_string());
+        }
+        whole += &content;
     }
+    dated.sort();
+    assert_eq!(dated, ["Casa-Dois", "Casa-Quatro"]);
     for goes in [
         "Cliente que vai",
         "Profissao-Bia",
@@ -2142,6 +2163,7 @@ async fn who_waits_without_an_account_is_told_without_names_and_keeps_all_after_
     let sent = emails.sent();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].to, bia.email);
+    assert!(sent[0].takes_replies);
     let text = &sent[0].text;
     assert!(
         text.contains("1 cliente que você trouxe espera por você"),
@@ -2246,10 +2268,12 @@ async fn who_left_is_told_of_every_customer_who_waits_and_again_when_a_held_one_
     let sent = emails.sent();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].to, bia.email);
+    assert_eq!(sent[0].subject, "Sua saída da imobiliária: falta um passo");
     assert_eq!(
         sent[0].text,
         "Você saiu de uma imobiliária, e 1 cliente que você trouxe espera por você no Imobflix.\n\n\
-         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta?tipo=individual\n"
+         Para receber, crie a sua conta individual. É grátis:\nhttps://imobflix.example/criar-conta?tipo=individual\n\n\
+         O Imobflix nunca pede sua senha ou código por e-mail.\n"
     );
 
     // Accepted by the provider, and the answer was lost.
@@ -2422,6 +2446,16 @@ async fn a_held_customer_leaves_with_the_last_deal_and_the_one_of_the_agency_nev
     let cards = listed["data"].as_array().unwrap();
     assert_eq!(cards.len(), 3);
     assert!(cards.iter().all(|card| card["held_until"] == until));
+    assert!(cards.iter().all(|card| card.get("contact_role").is_none()));
+    let (_, listed) = get_as(&router, &of_ana, &format!("/api/deals?contact_id={held}")).await;
+    assert_eq!(listed["meta"]["total"], 2, "{listed}");
+    for card in listed["data"].as_array().unwrap() {
+        assert_eq!(card["held_until"], until);
+        let uri = format!("/api/deals/{}", card["id"].as_str().unwrap());
+        let (_, read) = get_as(&router, &of_ana, &uri).await;
+        assert_eq!(card["contact_role"], "buyer", "{card}");
+        assert_eq!(card["contact_role"], read["data"]["parties"][0]["role"]);
+    }
     let lose = json!({ "reason": "gave_up" });
     let confirmed = json!({ "reason": "gave_up", "confirms_deal_leaves": true });
     let read_before = format!("/api/deals/{two}");
@@ -2727,9 +2761,7 @@ async fn a_customer_leaves_when_their_two_deals_end_at_the_same_time(pool: PgPoo
         .unwrap();
     let unlock = async {
         wait_for_locks(&pool, 2).await;
-        let writing = "SELECT count(*)::text FROM pg_stat_activity WHERE datname = current_database() \
-            AND wait_event_type = 'Lock' AND wait_event = 'relation'";
-        let writing = text(&pool, writing).await;
+        let writing = text(&pool, WAITING_FOR_A_TABLE).await;
         outbox.commit().await.unwrap();
         writing
     };
@@ -3367,6 +3399,8 @@ async fn a_contest_keeps_no_word_of_who_was_taken_out_merged_and_then_erased(poo
 
 /// The person out of the agency, with one deal held for each name, and the pages of both sides.
 struct Settling {
+    app: PgPool,
+    people: [Person; 3],
     router: Router,
     of_ana: String,
     of_bia: String,
@@ -3390,6 +3424,8 @@ async fn settling(pool: &PgPool, names: &[&str]) -> Settling {
     let of_bia = people[1].sign_in(&router).await;
     let id = text(pool, "SELECT id::text FROM customers.departures").await;
     Settling {
+        app,
+        people,
         router,
         of_ana,
         of_bia,
@@ -3432,6 +3468,53 @@ impl Settling {
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
 
+    async fn disagree(&self, sale: Uuid) -> (u16, Value) {
+        let uri = format!("{}/deals/{sale}/commission-answer", self.mine);
+        let body = json!({ "commission_id": self.newest(sale).await, "answer": "disagreed" });
+        call(&self.router, &self.of_bia, "POST", &uri, body).await
+    }
+
+    async fn newest(&self, sale: Uuid) -> Value {
+        let (_, read) = get_as(&self.router, &self.of_bia, &self.mine).await;
+        settled(&read, sale)["commission"]["id"].clone()
+    }
+
+    async fn ask_for_a_commission(&self, sale: Uuid) -> (u16, Value) {
+        let uri = format!("{}/deals/{sale}/contest", self.mine);
+        let body = json!({ "reason": "Eu trouxe", "commission": { "amount_cents": 700 } });
+        call(&self.router, &self.of_bia, "POST", &uri, body).await
+    }
+
+    async fn refuse(&self, sale: Uuid) -> (u16, Value) {
+        let uri = format!("{}/deals/{sale}/contest-answer", self.theirs);
+        let body = json!({ "answer": "refused" });
+        call(&self.router, &self.of_ana, "POST", &uri, body).await
+    }
+
+    /// What the start page says is what the rows of the departures add up to, and each row what its page puts first.
+    async fn deals_waiting(&self) -> i64 {
+        let (status, listed) = get_as(&self.router, &self.of_ana, "/api/member-departures").await;
+        assert_eq!(status, 200, "{listed}");
+        let rows = listed["data"].as_array().unwrap().iter();
+        let total: i64 = rows
+            .map(|row| row["deals_to_answer"].as_i64().unwrap())
+            .sum();
+        for row in listed["data"].as_array().unwrap() {
+            let uri = format!("/api/member-departures/{}", row["id"].as_str().unwrap());
+            let (_, read) = get_as(&self.router, &self.of_ana, &uri).await;
+            let deals = read["deals"].as_array().unwrap().iter();
+            let wait: Vec<_> = deals
+                .map(|deal| deal["in_agency"]["waits_for_agency"].as_bool().unwrap())
+                .collect();
+            let first = wait.iter().take_while(|waits| **waits).count();
+            assert_eq!(first, wait.iter().filter(|waits| **waits).count());
+            assert_eq!(row["deals_to_answer"], first);
+        }
+        let (_, notices) = get_as(&self.router, &self.of_ana, "/api/owner-notices").await;
+        assert_eq!(notices["waiting_in_departures"]["deals_to_answer"], total);
+        total
+    }
+
     async fn to_answer(&self) -> Value {
         let (_, read) = get_as(&self.router, &self.of_ana, &self.theirs).await;
         read["data"]["contests_to_answer"].clone()
@@ -3466,9 +3549,7 @@ async fn one_behind_the_other_at<A, B>(
     };
     let unlock = async {
         wait_for_locks(pool, 2).await;
-        let writing = "SELECT count(*)::text FROM pg_stat_activity WHERE datname = current_database() \
-            AND wait_event_type = 'Lock' AND wait_event = 'relation'";
-        let writing = text(pool, writing).await;
+        let writing = text(pool, WAITING_FOR_A_TABLE).await;
         last.commit().await.unwrap();
         writing
     };
@@ -3571,6 +3652,244 @@ async fn a_hold_that_ended_is_neither_contested_nor_answered(pool: PgPool) {
     refused(second);
     let kept = "SELECT count(*)::text || ' ' || count(answer) FROM customers.departure_contests";
     assert_eq!(text(&pool, kept).await, "3 0");
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deal_waits_for_the_agency_until_it_does_what_is_missing(pool: PgPool) {
+    let names = [
+        "Cliente Um",
+        "Cliente Dois",
+        "Cliente Três",
+        "Cliente Quatro",
+        "Cliente Cinco",
+        "Cliente Seis",
+    ];
+    let settling = settling(&pool, &names).await;
+    let [kept, ended, disagreed, held, both, lost] = settling.sales[..] else {
+        panic!("{:?}", settling.sales);
+    };
+    let done = |(status, answer): (u16, Value)| assert_eq!(status, 204, "{answer}");
+    let none = Value::Null;
+    // Every one is held, without a commission.
+    assert_eq!(settling.deals_waiting().await, 0);
+
+    // The contest of a hold that runs, with every notice seen.
+    let notice = "INSERT INTO customers.owner_notices (id, workspace_id, member_id, contact_id, kind, occurred_at) \
+        SELECT gen_random_uuid(), m.workspace_id, m.id, c.id, 'customer_request', now() FROM auth.members m \
+        JOIN customers.contacts c ON c.workspace_id = m.workspace_id WHERE m.user_id = $1 LIMIT 1";
+    let notice = sqlx::query(notice).bind(settling.people[0].user_id);
+    assert_eq!(notice.execute(&pool).await.unwrap().rows_affected(), 1);
+    done(settling.contest(kept).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+    let unseen = "/api/owner-notices?unseen=true";
+    let (_, listed) = get_as(&settling.router, &settling.of_ana, unseen).await;
+    let ids = json!({ "ids": [listed["data"][0]["id"]] });
+    let uri = "/api/owner-notices/seen";
+    done(call(&settling.router, &settling.of_ana, "POST", uri, ids).await);
+    let (_, listed) = get_as(&settling.router, &settling.of_ana, unseen).await;
+    assert_eq!(listed["meta"]["total"], 0);
+    assert_eq!(settling.deals_waiting().await, 1);
+    done(settling.keep(kept).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+
+    // After the hold ends, its contest does not wait: the commission does.
+    done(settling.contest(ended).await);
+    done(settling.release(ended).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+    done(settling.record(ended, 100, &none).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+
+    // It is the turn of who left, and then of the agency again.
+    done(settling.release(disagreed).await);
+    done(settling.record(disagreed, 100, &none).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+    done(settling.disagree(disagreed).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+    let shown = settling.newest(disagreed).await;
+    done(settling.record(disagreed, 200, &shown).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+    let shown = settling.newest(disagreed).await;
+    done(settling.accept(disagreed, &shown).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+
+    // While the hold runs, the commission does not wait.
+    done(settling.record(held, 100, &none).await);
+    done(settling.disagree(held).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+    done(settling.release(held).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+    let shown = settling.newest(held).await;
+    done(settling.record(held, 200, &shown).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+
+    // A contest that asks for a commission waits with a hold or without one, and a deal counts once.
+    let contestable = "UPDATE customers.departure_settlements SET contestable_as = 'lost', \
+        contestable_on = current_date, takes_commission = deal_id = $1 WHERE deal_id IN ($1, $2)";
+    let contestable = sqlx::query(contestable).bind(both).bind(lost);
+    assert_eq!(contestable.execute(&pool).await.unwrap().rows_affected(), 2);
+    done(settling.ask_for_a_commission(both).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+    done(settling.release(both).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+    done(settling.record(both, 100, &none).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+    done(settling.refuse(both).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+    done(settling.release(lost).await);
+    assert_eq!(settling.deals_waiting().await, 0);
+    done(settling.ask_for_a_commission(lost).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+
+    // By its title it would be out of a page of 500.
+    let others = "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, property_title, \
+        was_seen, takes_commission, contestable_as, contestable_on) SELECT workspace_id, id, gen_random_uuid(), 'A', \
+        true, false, 'lost', current_date FROM customers.departures, generate_series(1, 500)";
+    let others = sqlx::query(others).execute(&pool).await.unwrap();
+    assert_eq!(others.rows_affected(), 500);
+    assert_eq!(settling.deals_waiting().await, 1);
+
+    // One more departure, which adds its own.
+    let caio = &settling.people[2];
+    let of_caio = caio.sign_in(&settling.router).await;
+    let goes = register(&settling.router, &of_caio, "Cliente do Caio", Some("me")).await;
+    closing_questions::sale_of(&settling.router, &of_caio, goes).await;
+    let mine = preview(&settling.router, &of_caio, "").await;
+    let caio_id = member_of(&pool, caio).await;
+    leave(
+        &settling.app,
+        caio.workspace_id,
+        caio,
+        caio_id,
+        version(&mine),
+    )
+    .await
+    .unwrap();
+    assert_eq!(settling.deals_waiting().await, 2);
+    done(settling.refuse(lost).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+
+    let dora = Person::insert(
+        &pool,
+        "dora@example.com",
+        "+5562900000004",
+        "11144477735",
+        "owner",
+    )
+    .await;
+    let another = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Outra Inventada', 'agency', 'cnpj', '11444777000161', now(), now() WHERE $2 IS NOT NULL",
+        "UPDATE auth.members SET workspace_id = $1, kind = 'agency' WHERE user_id = $2",
+    ] {
+        let moved = sqlx::query(sql).bind(another).bind(dora.user_id);
+        assert_eq!(moved.execute(&pool).await.unwrap().rows_affected(), 1);
+    }
+    let of_dora = dora.sign_in(&settling.router).await;
+    let (_, notices) = get_as(&settling.router, &of_dora, "/api/owner-notices").await;
+    assert_eq!(notices["waiting_in_departures"]["deals_to_answer"], 0);
+}
+
+/// Each departure settles its own commission, also of a deal that two people attended.
+#[sqlx::test(migrations = false)]
+async fn a_deal_of_two_departures_waits_once_in_each(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let [ana, bia, caio] = &people;
+    let of_ana = ana.sign_in(&router).await;
+    let [bia_id, caio_id] = [member_of(&pool, bia).await, member_of(&pool, caio).await];
+    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let sale = closing_questions::sale_of(&router, &of_ana, agencys).await;
+    let uri = format!("/api/deals/{sale}");
+    let share = json!({ "assignee_ids": [bia_id, caio_id] });
+    let share = with_version(&router, &of_ana, &uri, share).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, share).await;
+    assert_eq!(status, 200, "{answer}");
+    for (person, member_id) in [(bia, bia_id), (caio, caio_id)] {
+        let session = person.sign_in(&router).await;
+        let mine = preview(&router, &session, "").await;
+        leave(&app, workspace_id, person, member_id, version(&mine))
+            .await
+            .unwrap();
+    }
+
+    // The newest departure first: Caio, and then Bia.
+    let (_, listed) = get_as(&router, &of_ana, "/api/member-departures").await;
+    let [of_caio, of_bia] = [0, 1].map(|row| listed["data"][row]["id"].as_str().unwrap());
+    let mut settling = Settling {
+        of_bia: bia.sign_in(&router).await,
+        mine: format!("/api/departures/{of_bia}"),
+        theirs: format!("/api/member-departures/{of_bia}"),
+        sales: vec![sale],
+        app,
+        router,
+        of_ana,
+        people,
+    };
+    let waits = async |settling: &Settling, expected: [i64; 2]| {
+        assert_eq!(settling.deals_waiting().await, expected.iter().sum::<i64>());
+        let uri = "/api/member-departures";
+        let (_, listed) = get_as(&settling.router, &settling.of_ana, uri).await;
+        let rows = listed["data"].as_array().unwrap();
+        let rows = [of_caio, of_bia].map(|id| {
+            let row = rows.iter().find(|row| row["id"] == id).unwrap();
+            row["deals_to_answer"].as_i64().unwrap()
+        });
+        assert_eq!(rows, expected);
+    };
+    let done = |(status, answer): (u16, Value)| assert_eq!(status, 204, "{answer}");
+    waits(&settling, [1, 1]).await;
+    done(settling.record(sale, 100, &Value::Null).await);
+    waits(&settling, [1, 0]).await;
+    done(settling.disagree(sale).await);
+    waits(&settling, [1, 1]).await;
+
+    settling.theirs = format!("/api/member-departures/{of_caio}");
+    done(settling.record(sale, 300, &Value::Null).await);
+    waits(&settling, [0, 1]).await;
+}
+
+/// Hers is the oldest of 21, and a page has 20.
+#[sqlx::test(migrations = false)]
+async fn a_departure_that_waits_for_the_agency_comes_before_the_newer_ones(pool: PgPool) {
+    let settling = settling(&pool, &["Cliente Um"]).await;
+    let sale = settling.sales[0];
+    let newer = "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+        SELECT gen_random_uuid(), workspace_id, gen_random_uuid(), gen_random_uuid(), ended_by_member_id, \
+        left_at + n * interval '1 minute' FROM customers.departures, generate_series(1, 20) n";
+    let newer = sqlx::query(newer).execute(&pool).await.unwrap();
+    assert_eq!(newer.rows_affected(), 20);
+    let by_date =
+        "SELECT string_agg(id::text, ',' ORDER BY left_at DESC) FROM customers.departures";
+    let by_date = text(&pool, by_date).await;
+    let by_date: Vec<_> = by_date.split(',').collect();
+    let pages = async || {
+        let mut ids = Vec::new();
+        for (page, rows) in [(1, 20), (2, 1)] {
+            let uri = format!("/api/member-departures?page={page}&per_page=20");
+            let (status, listed) = get_as(&settling.router, &settling.of_ana, &uri).await;
+            assert_eq!(status, 200, "{listed}");
+            assert_eq!(listed["meta"]["total"], 21);
+            let listed = listed["data"].as_array().unwrap();
+            assert_eq!(listed.len(), rows);
+            ids.extend(
+                listed
+                    .iter()
+                    .map(|row| row["id"].as_str().unwrap().to_owned()),
+            );
+        }
+        ids
+    };
+
+    assert_eq!(pages().await, by_date);
+    let (status, answer) = settling.contest(sale).await;
+    assert_eq!(status, 204, "{answer}");
+    // Hers first, and the others still by date.
+    assert_eq!(pages().await, [&by_date[20..], &by_date[..20]].concat());
+    let (status, answer) = settling.keep(sale).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(pages().await, by_date);
 }
 
 #[sqlx::test(migrations = false)]

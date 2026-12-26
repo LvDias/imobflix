@@ -42,12 +42,16 @@ export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.
 const heldText = ({ deals }: Amounts) =>
   deals === 0 ? "" : ` ${deals === 1 ? "Fica retido" : "Ficam retidos"} ${dealsText(deals)}.`;
 
+// The two pages count the same way in the closed line of what is held.
+export const heldSummary = (deals: number) => `${dealsText(deals)}. Veja quais são e por que ficam.`;
+
 type Leaving = Pick<DeparturePreview, "goes" | "held" | "properties">;
 
 const waitingText = ({ held }: Leaving["properties"]) =>
   held.total === 0 ? "" : ` ${held.total === 1 ? "Espera" : "Esperam"} a retenção acabar ${propertiesText(held.total)}.`;
 
-export function leaveEffect({ goes, held, properties }: Leaving) {
+// `documentsUntil`: only for who has no individual account to receive them. Null when the API gives no date.
+export function leaveEffect({ goes, held, properties }: Leaving, documentsUntil?: string | null) {
   const { customers, deals } = goes;
   const verb = customers + deals === 1 ? "Vai" : "Vão";
   let going = `Vão com você ${customersText(customers)} e ${seenDealsText(deals)}.`;
@@ -56,7 +60,12 @@ export function leaveEffect({ goes, held, properties }: Leaving) {
   if (customers + deals === 0) going = "Nenhum cliente vai com você.";
   const total = properties.goes.total;
   const taken = total === 0 ? "" : ` ${total === 1 ? "Vai" : "Vão"} com você ${propertiesText(total)}.`;
-  return `Você perde o acesso na hora. ${going}${taken}${heldText(held)}${waitingText(properties)}`;
+  const documents = documentsUntil
+    ? ` Você não tem conta individual: crie uma até o fim do dia ${formatDay(documentsUntil)}, ou os documentos e arquivos podem ser apagados.`
+    : documentsUntil === null && customers + held.customers > 0
+      ? " Você não tem conta individual: os seus clientes esperam até você criar uma."
+      : "";
+  return `Você perde o acesso na hora. ${going}${taken}${heldText(held)}${waitingText(properties)}${documents}`;
 }
 
 export function removeEffect({ goes, held, properties }: Leaving, name: string) {

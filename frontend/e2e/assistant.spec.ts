@@ -76,6 +76,16 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Como posso ajudar?")).toBeVisible();
       await expectAccessible(page, width);
       expect(api.sent).toEqual([{ enabled: true, text_version: 1 }, { text_version: 1 }]);
+
+      await page.goto(path);
+      const accepted = page.getByRole("button", { name: /^O que você precisa saber ?Aceito para a conta/ });
+      await expect(accepted).toHaveAttribute("aria-expanded", "false");
+      await expect(button(page, "Desligar")).toBeInViewport({ ratio: 1 });
+      await expectAccessible(page, width);
+      await shot(page, `aceita-${at}`);
+      await accepted.press("Enter");
+      await expect(page.getByText(/A Ajuda com IA usa o Claude/)).toBeVisible();
+      await expectAccessible(page, width);
     });
   }
 }
@@ -258,6 +268,79 @@ test("an answer that was cut offers to try again", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Sua pergunta" })).toHaveValue("Quem ligar hoje?");
   await expectAccessible(page, 360);
 });
+
+for (const width of [360, 1280]) {
+  test(`a question whose answer was lost is asked again with the same id, and answered once, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await serveChat(page, [started, done]);
+    const sent: components["schemas"]["AskAssistantBody"][] = [];
+    await page.route("**/api/assistant/messages", (route) => {
+      sent.push(route.request().postDataJSON());
+      return sent.length === 1 ? route.abort("connectionreset") : route.fallback();
+    });
+    await page.goto("/");
+    await button(page, "Ajuda com IA").click();
+    const field = page.getByRole("textbox", { name: "Sua pergunta" });
+    await field.fill("Quem ligar hoje?");
+    await button(page, "Enviar").click();
+    const lost = "A resposta não chegou. Verifique sua conexão e toque em Tentar novamente: isso não conta outra pergunta.";
+    await expect(page.getByText(lost)).toBeVisible();
+    await expect(field).toHaveValue("Quem ligar hoje?");
+    await expectAccessible(page, width);
+
+    await button(page, "Tentar novamente").click();
+    const list = page.getByRole("region", { name: "Conversa", exact: true });
+    await expect(list.getByRole("link", { name: "Ver em Clientes" })).toBeVisible();
+    // Idle again, with the conversation read from the server too.
+    await expect(button(page, "Enviar")).toBeVisible();
+    await expect(list.getByRole("region", { name: /^Tabela/ })).toHaveCount(1);
+    await expect(list.getByText(question.text)).toHaveCount(1);
+    await expect(page.getByText(lost)).toHaveCount(0);
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!.action_id).toBeTruthy();
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  test(`a question that arrived and has no answer is looked for in the conversations, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await serve(page, { status: "on", accepted: true, can_manage: false, has_conversations: true });
+    const stored = { id: "conversa", status: "open", read_only_reason: null, created_at: at, last_message_at: at };
+    await page.route("**/api/assistant/conversations?*", (route) =>
+      route.fulfill({ json: { data: [stored], meta: { page: 1, per_page: 20, total: 1 } } }),
+    );
+    await page.route("**/api/assistant/conversations/conversa", (route) =>
+      route.fulfill({ json: { data: { ...stored, messages: [question] } } }),
+    );
+    const message =
+      "A pergunta já chegou, mas ainda não tem resposta. Veja em Conversas em alguns minutos. Se a resposta não aparecer, pergunte de novo: vai contar como outra pergunta.";
+    const sent: components["schemas"]["AskAssistantBody"][] = [];
+    await page.route("**/api/assistant/messages", (route) => {
+      sent.push(route.request().postDataJSON());
+      if (sent.length === 1) return route.abort("connectionreset");
+      return route.fulfill({ status: 409, json: { error: { code: "answer_in_progress", message, field: null } } });
+    });
+    await page.goto("/");
+    await button(page, "Ajuda com IA").click();
+    const field = page.getByRole("textbox", { name: "Sua pergunta" });
+    await field.fill("Quem ligar hoje?");
+    await button(page, "Enviar").click();
+    await button(page, "Tentar novamente").click();
+    await expect(page.getByText(message)).toBeVisible();
+    await expect(button(page, "Tentar novamente")).toHaveCount(0);
+    await expect(field).toHaveValue("");
+    await expectAccessible(page, width);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+
+    await button(page, "Conversas").click();
+    await page.getByRole("button", { name: /^Conversa de/ }).click();
+    await expect(page.getByText(question.text)).toBeVisible();
+  });
+}
 
 test("on a low screen the whole sheet scrolls, and Enviar stays in reach", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 256 });

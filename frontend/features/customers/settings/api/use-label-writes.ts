@@ -1,4 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { removedOrGone } from "@/components/shared/lost-write";
+import { readAgain, thenReread } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
 import { labelsKey } from "@/features/customers/shared/api/use-labels";
 import { api } from "@/lib/api/client";
@@ -22,13 +24,16 @@ export function useLabelWrites() {
       await answer(api.PATCH("/api/labels/{id}", { params: { path: { id } }, body }));
       await refresh();
     },
-    async remove(id: string) {
-      await answer(api.DELETE("/api/labels/{id}", { params: { path: { id } } }));
-      await refresh();
-    },
+    remove: (id: string) =>
+      thenReread(
+        removedOrGone(answer(api.DELETE("/api/labels/{id}", { params: { path: { id } } })), id, (signal) =>
+          answer(api.GET("/api/labels", { signal })),
+        ),
+        refresh,
+      ),
     async reload(id: string) {
-      await queryClient.refetchQueries({ queryKey: labelsKey }, { throwOnError: true });
-      return queryClient.getQueryData<Label[]>(labelsKey)?.find((label) => label.id === id);
+      const labels = await readAgain<Label[]>(queryClient, labelsKey);
+      return labels?.find((label) => label.id === id);
     },
   };
 }

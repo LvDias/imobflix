@@ -1,25 +1,33 @@
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
-import { lossInSheets, onSheetRefused, sayTextIsLost } from "./text-loss";
+import { closeLostSheets, lossInSheets, onSheetRefused, sayTextIsLost } from "./text-loss";
 
 // Longer than the page takes to draw an answer, or itself on the way back.
 const drawn = 100;
 
 // Says that what was typed is gone when the sheets of a page leave with the reading that they hang from, or are not there on
-// the way back. `page` is the one that they say they are of (SheetPage), and `hears` tells the readings that may take them.
+// the way back, or are there with the form made again: these close. `page` is the one that they say they are of (SheetPage),
+// and `hears` tells the readings that may take them.
 export function useLostSheets(page: string | undefined, isShown: boolean, hears: (queryKey: QueryKey) => boolean) {
   const queryClient = useQueryClient();
   const typedIn = useRef<{ page: string; loss: string }>(undefined);
+  // Between leaving the page and looking at it again on the way back.
+  const wasLeft = useRef(false);
 
   const look = useEffectEvent(() => {
     if (!isShown || !page) return;
     const loss = lossInSheets(page);
+    // An answer that arrives on the way back finds the form already made again, without the text.
+    if (!loss && wasLeft.current) return;
     typedIn.current = loss ? { page, loss } : undefined;
   });
   const say = useEffectEvent(() => {
+    const isBack = wasLeft.current;
+    wasLeft.current = false;
     if (!typedIn.current || lossInSheets(typedIn.current.page, { orSending: true })) return;
-    const { loss } = typedIn.current;
+    const { page: left, loss } = typedIn.current;
     typedIn.current = undefined;
+    if (isBack) closeLostSheets(left);
     sayTextIsLost(loss);
   });
 
@@ -60,7 +68,13 @@ export function useLostSheets(page: string | undefined, isShown: boolean, hears:
   useEffect(() => onSheetRefused(() => look()), []);
 
   // A page left behind may come back without its sheets: what they held is asked before it is hidden.
-  useLayoutEffect(() => () => look(), []);
+  useLayoutEffect(
+    () => () => {
+      look();
+      wasLeft.current = true;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!isShown) say();

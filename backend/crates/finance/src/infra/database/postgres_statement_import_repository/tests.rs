@@ -268,14 +268,21 @@ impl Scene {
     async fn until_blocked<T>(&self, waiting: &JoinHandle<T>) {
         let is_blocked = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
             WHERE datname = current_database() AND wait_event_type = 'Lock')";
-        while !sqlx::query_scalar::<_, bool>(is_blocked)
-            .fetch_one(&self.pool)
-            .await
-            .unwrap()
-        {
-            assert!(!waiting.is_finished());
+        for _ in 0..500 {
+            let is_blocked: bool = sqlx::query_scalar(is_blocked)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+            if is_blocked {
+                return;
+            }
+            assert!(
+                !waiting.is_finished(),
+                "it ended without waiting for a lock"
+            );
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
+        panic!("it did not wait for a lock");
     }
 
     async fn blocked(
@@ -353,55 +360,87 @@ async fn an_imported_entry_edited_later_is_still_already_imported(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = false)]
-async fn only_a_commission_awaited_again_forgets_its_line(pool: PgPool) {
+async fn a_line_is_offered_again_only_while_its_entry_waits(pool: PgPool) {
     use EntryStatus::{Cancelled, Pending, Settled};
-    let scene = Scene::new(pool).await;
-    let repository = PostgresEntryRepository::new(scene.pool.clone());
-    let (workspace_id, book) = (scene.actor.workspace_id(), &scene.catalog.book);
+    use LineSituation::{AlreadyImported, Similar};
     let commission = EntryOrigin::Commission(Uuid::now_v7());
-    for (origin, steps) in [
-        (commission, vec![(Pending, 0)]),
-        (commission, vec![(Cancelled, 1), (Pending, 0)]),
-        (EntryOrigin::Statement, vec![(Cancelled, 1), (Pending, 1)]),
+    let scene = Scene::new(pool).await;
+    for (bank_id, origin) in [
+        ("C1", commission),
+        ("M1", EntryOrigin::Manual),
+        ("S1", EntryOrigin::Statement),
     ] {
-        let data = EntryData {
+        let typed = EntryData {
+            date: date!(2026 - 12 - 20),
             origin,
-            status: Settled,
-            account_id: Some(scene.catalog.account),
-            ..scene.catalog.entry(EntryGroup::Income)
+            ..scene.awaited(Uuid::now_v7())
         };
-        let id = scene.store(data).await.id();
+        let entry_id = scene.store(typed).await.id();
+        let id = scene.upload(&credit(bank_id)).await.statement.id;
+        scene.settle(id, entry_id).await.unwrap();
+        for (status, expected) in [
+            (Pending, Similar),
+            (Cancelled, AlreadyImported),
+            (Pending, Similar),
+            (Settled, AlreadyImported),
+            (Cancelled, AlreadyImported),
+        ] {
+            scene.turn(entry_id, status).await;
+            let line = scene.upload(&credit(bank_id)).await.checked[0];
+            let similar = (expected == Similar).then_some(entry_id);
+            assert_eq!(
+                (line.situation, line.similar),
+                (expected, similar),
+                "{origin:?} {status:?}"
+            );
+        }
+    }
+    let (entries, lines, ..) = scene.counts().await;
+    assert_eq!((entries, lines), (3, 3));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_line_finds_its_entry_wherever_its_date_went_but_not_changed(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(1)).await.statement.id;
+    scene.confirm(id, 1).await.unwrap();
+    let other = scene.other_account().await;
+    let entry_id: Uuid = sqlx::query_scalar("SELECT id FROM finance.entries")
+        .fetch_one(&scene.pool)
+        .await
+        .unwrap();
+    for (amount, account_id, expected) in [
+        (
+            999,
+            Some(scene.catalog.account),
+            LineSituation::AlreadyImported,
+        ),
+        (100, Some(other), LineSituation::AlreadyImported),
+        (100, None, LineSituation::Similar),
+    ] {
         sqlx::query(
-            "INSERT INTO finance.imported_lines \
-             (workspace_id, book_id, account_id, entry_id, bank_id, posted_on, signed_cents) \
-             SELECT workspace_id, book_id, account_id, id, 'N1', entry_date, amount_cents \
-             FROM finance.entries WHERE id = $1",
+            "UPDATE finance.entries SET status = 'pending', entry_date = '2027-03-10', \
+             amount_cents = $1, account_id = $2",
         )
-        .bind(id)
+        .bind(amount)
+        .bind(account_id)
         .execute(&scene.pool)
         .await
         .unwrap();
-        for (status, kept) in steps {
-            let ids = [id];
-            let found = repository.find(workspace_id, book.book_id, &ids).await;
-            let before = found.unwrap().remove(0);
-            let data = EntryData {
-                status,
-                ..before.data().clone()
-            };
-            let after = before.changed(book, before.version(), data).unwrap();
-            let batch = EntryBatch::new(&scene.actor).update(before, after);
-            repository.save(&batch).await.unwrap();
-            let lines: i64 = sqlx::query_scalar(
-                "SELECT count(*) FROM finance.imported_lines WHERE entry_id = $1",
-            )
-            .bind(id)
-            .fetch_one(&scene.pool)
-            .await
-            .unwrap();
-            assert_eq!(lines, kept, "{origin:?} {status:?}");
-        }
+        let again = scene.upload(&ofx(1)).await;
+        assert_eq!(situations(&again), [expected], "{amount} {account_id:?}");
     }
+    let id = scene.upload(&ofx(1)).await.statement.id;
+    for _ in 0..2 {
+        let confirmed = scene.settle(id, entry_id).await.unwrap();
+        assert_eq!((confirmed.entries, confirmed.settled), (0, 1));
+    }
+    assert_eq!(
+        scene.entry(entry_id).await.data().date,
+        date!(2026 - 12 - 22)
+    );
+    let (entries, lines, ..) = scene.counts().await;
+    assert_eq!((entries, lines), (1, 1));
 }
 
 fn credit(bank_id: &str) -> String {
@@ -442,6 +481,59 @@ async fn a_line_settles_its_commission_and_once_undone_another_line_does(pool: P
             scene.turn(entry_id, status).await;
         }
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_line_settles_an_entry_typed_before_and_once_undone_another_line_does(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let typed = EntryData {
+        date: date!(2026 - 12 - 20),
+        origin: EntryOrigin::Manual,
+        account_id: None,
+        ..scene.awaited(Uuid::now_v7())
+    };
+    let entry_id = scene.store(typed.clone()).await.id();
+    for bank_id in ["B1", "B2"] {
+        let id = scene.upload(&credit(bank_id)).await.statement.id;
+        for _ in 0..2 {
+            let confirmed = scene.settle(id, entry_id).await.unwrap();
+            assert_eq!((confirmed.entries, confirmed.settled), (0, 1));
+        }
+        let data = EntryData {
+            date: date!(2026 - 12 - 22),
+            status: EntryStatus::Settled,
+            account_id: Some(scene.catalog.account),
+            ..typed.clone()
+        };
+        assert!(*scene.entry(entry_id).await.data() == data);
+        let (entries, lines, ..) = scene.counts().await;
+        assert_eq!((entries, lines), (1, 1));
+        let again = scene.upload(&credit(bank_id)).await;
+        assert_eq!(situations(&again), [LineSituation::AlreadyImported]);
+        scene.turn(entry_id, EntryStatus::Pending).await;
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_imported_entry_that_waits_again_is_settled_by_another_line(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(1)).await.statement.id;
+    scene.confirm(id, 1).await.unwrap();
+    let entry_id: Uuid =
+        sqlx::query_scalar("UPDATE finance.entries SET status = 'pending' RETURNING id")
+            .fetch_one(&scene.pool)
+            .await
+            .unwrap();
+    let another = ofx(1).replace("N1", "N9");
+    let id = scene.upload(&another).await.statement.id;
+    for _ in 0..2 {
+        let confirmed = scene.settle(id, entry_id).await.unwrap();
+        assert_eq!((confirmed.entries, confirmed.settled), (0, 1));
+    }
+    let (entries, lines, ..) = scene.counts().await;
+    assert_eq!((entries, lines), (1, 1));
+    let again = scene.upload(&another).await;
+    assert_eq!(situations(&again), [LineSituation::AlreadyImported]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -706,7 +798,11 @@ async fn two_confirmations_at_once_create_the_entries_once(pool: PgPool) {
 async fn a_confirmation_overtaken_by_its_repetition_gives_the_same_answer(pool: PgPool) {
     let scene = Scene::new(pool).await;
     let id = scene.upload(&ofx(1)).await.statement.id;
-    let entry = scene.store(scene.catalog.entry(EntryGroup::Expense)).await;
+    let created = EntryData {
+        origin: EntryOrigin::Statement,
+        ..scene.catalog.entry(EntryGroup::Expense)
+    };
+    let entry = scene.store(created).await;
     let mut overtaking = scene.pool.begin().await.unwrap();
     sqlx::raw_sql("LOCK TABLE finance.statement_imports IN ACCESS EXCLUSIVE MODE")
         .execute(&mut *overtaking)

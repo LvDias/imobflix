@@ -2,13 +2,12 @@
 
 import { useRef, useState } from "react";
 import { formatPhone } from "@/components/shared/phone-field";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/lib/session";
 import type { Channel } from "../api/use-security";
 import { ContactChange } from "./contact-change";
 import { EndAllSessions } from "./end-all-sessions";
-import { buttonClass } from "./inline-form";
+import { OpenFormButton } from "./open-form-button";
 import type { Forms } from "./security-page";
 import { useFormFocus } from "./use-form-focus";
 
@@ -83,24 +82,21 @@ function ContactRow({
           <dd className="wrap-anywhere">{value}</dd>
         </dl>
         {!open && (
-          <Button
+          <OpenFormButton
             ref={triggerRef}
-            variant="outline"
-            className={buttonClass}
+            forms={forms}
+            form={channel}
             aria-label={`Alterar ${label.toLowerCase()}`}
-            disabled={forms.locked}
-            onClick={() => {
-              onStart();
-              forms.show(channel);
-            }}
+            onOpen={onStart}
           >
             Alterar
-          </Button>
+          </OpenFormButton>
         )}
       </div>
       {open && (
         <ContactChange
           channel={channel}
+          forms={forms}
           onCancel={close}
           onChanged={() => {
             onChanged();

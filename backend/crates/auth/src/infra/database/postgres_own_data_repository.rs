@@ -269,6 +269,7 @@ impl OwnDataRepository for PostgresOwnDataRepository {
             contact_changes: self.contact_changes(user_id, now).await?,
             sessions: self.sessions(user_id, now).await?,
             events,
+            dashboards: Vec::new(),
         }))
     }
 
@@ -478,7 +479,7 @@ mod tests {
         Decided {
             table: "workspaces",
             goes: "deleted_at holder_document holder_document_type kind name",
-            stays: "created_at hold_days id updated_at",
+            stays: "created_at hold_days id suspended_at updated_at",
         },
     ];
 

@@ -16,13 +16,14 @@ import { useCurrentUser } from "@/lib/session";
 import { useDeparturePreview, useRereadDeparture, type ContestableDeal, type DeparturePreview } from "../api/use-departure";
 import { ConfirmDeparture, GoToEnd } from "./confirm-departure";
 import { DepartingCustomers } from "./departing-customers";
-import { DepartingProperties, PropertiesTotal } from "./departing-properties";
+import { DepartingProperties, PropertiesLeftBehind, PropertiesTotal } from "./departing-properties";
 import { DepartureSummary } from "./departure-summary";
 import {
   customersText,
   dealName,
   dealsText,
   firstOnesText,
+  heldSummary,
   leaveEffect,
   lowerFirst,
   pausedHoldText,
@@ -30,6 +31,7 @@ import {
   unseenCustomer,
   unseenDeal,
 } from "./departure-texts";
+import { ClosedSection } from "./folded-section";
 import { HeldDeals, OtherDeals, Section } from "./held-deals";
 import { useOwnAccount } from "./my-arrivals";
 
@@ -38,6 +40,7 @@ const membersLink = <BackLink href="/configuracoes/membros">Membros</BackLink>;
 export function LeavePage() {
   const { data: user } = useCurrentUser();
   const inAgency = useIsInAgency();
+  const { own } = useOwnAccount();
   const account = user?.workspaces?.find(({ id }) => id === user.workspace?.id);
   const accountName = account?.name ?? "imobiliária";
   // The owner has no departure.
@@ -77,7 +80,7 @@ export function LeavePage() {
           texts={{
             button: "Sair da imobiliária",
             title: `Sair de ${accountName}?`,
-            effect: leaveEffect(query.data),
+            effect: leaveEffect(query.data, own ? undefined : (query.data.documents_kept_until ?? null)),
             submit: "Sair da imobiliária",
             pending: "Saindo…",
             notDone: `Você não saiu de ${accountName}.`,
@@ -98,6 +101,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
   const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers, properties } = preview;
   const { held_customers, held_customers_total, contestable_total, is_delivery_paused } = preview;
   const moreHeld = firstOnesText(held_deals.length, held.deals);
+  const leavesClosedDeals = goes.customers > 0 || held.customers > 0 || stays.deals > 0;
   return (
     <>
       <DepartureSummary
@@ -145,36 +149,62 @@ function Preview({ preview }: { preview: DeparturePreview }) {
       <Section title="O que acontece quando você sair">
         <WhatHappens preview={preview} />
       </Section>
-      {removed_customers > 0 && (
-        <p className="text-sm">
-          {removed_customers === 1
-            ? "1 cliente que você tinha removido fica na imobiliária. Se ele pedir"
-            : `${removed_customers} clientes que você tinha removido ficam na imobiliária. Se um deles pedir`}{" "}
-          para corrigir ou apagar os dados, você pode registrar o pedido na página da sua saída.
-        </p>
-      )}
-      {held_deals.length > 0 && (
-        <Section title="Negócios retidos">
-          <p className="text-sm">
-            Ficam na imobiliária até fechar, ser perdidos, liberados ou o prazo acabar. Se um deles fechar, o negócio
-            fica na imobiliária, e o seu cliente vai para você.
-          </p>
-          <HeldDeals deals={held_deals} />
-          {moreHeld && <p className="text-sm text-muted-foreground">{moreHeld}</p>}
-          {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} />}
+      {(leavesClosedDeals || removed_customers > 0 || properties.removed > 0 || properties.leaves_private_notes) && (
+        <Section title="O que não vai com você">
+          <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
+            <PropertiesLeftBehind properties={properties} />
+            {removed_customers > 0 && (
+              <li>
+                {removed_customers === 1
+                  ? "1 cliente que você tinha removido fica na imobiliária. Se ele pedir"
+                  : `${removed_customers} clientes que você tinha removido ficam na imobiliária. Se um deles pedir`}{" "}
+                para corrigir ou apagar os dados, você pode registrar o pedido na página da sua saída.
+              </li>
+            )}
+            {leavesClosedDeals && (
+              <li>Negócios fechados ficam na imobiliária. Dos clientes que vão para você, você guarda só o imóvel e a data.</li>
+            )}
+          </ul>
         </Section>
       )}
-      {goes.customers > 0 && <DepartingCustomers group="goes" title="Vão com você" />}
-      {(stays.customers > 0 || stays.deals > 0) && (
-        <DepartingCustomers group="stays" title="Ficam na imobiliária" />
-      )}
-      <DepartingProperties properties={properties} />
-      {contestable_deals.length > 0 && (
-        <Section title="Negócios que você pode contestar">
-          <p className="text-sm">Depois de sair, você pode contestar cada um na página da sua saída.</p>
-          <Contestable deals={contestable_deals} total={contestable_total} />
-        </Section>
-      )}
+      <div className="space-y-2">
+        {held_deals.length > 0 && (
+          <ClosedSection title="Negócios retidos" summary={heldSummary(held.deals)}>
+            <p className="text-sm">
+              Ficam na imobiliária até fechar, ser perdidos, liberados ou o prazo acabar. Se um deles fechar, o negócio
+              fica na imobiliária, e o seu cliente vai para você.
+            </p>
+            <HeldDeals deals={held_deals} />
+            {moreHeld && <p className="text-sm text-muted-foreground">{moreHeld}</p>}
+            {held_customers.length > 0 && <OtherDeals customers={held_customers} total={held_customers_total} />}
+          </ClosedSection>
+        )}
+        {goes.customers > 0 && (
+          <DepartingCustomers
+            group="goes"
+            title="Clientes que vão com você"
+            summary={`${customersText(goes.customers)}. Veja o que vai e o que fica de cada um.`}
+          />
+        )}
+        {/* stays.deals also counts closed deals of customers that go, and this list has none of those. */}
+        {stays.customers > 0 && (
+          <DepartingCustomers
+            group="stays"
+            title="Clientes que ficam"
+            summary={`${customersText(stays.customers)} que você atende.`}
+          />
+        )}
+        <DepartingProperties properties={properties} />
+        {contestable_deals.length > 0 && (
+          <ClosedSection
+            title="Negócios que você pode contestar"
+            summary={`${dealsText(contestable_total)}. Você contesta depois de sair, na página da sua saída.`}
+          >
+            <p className="text-sm">Depois de sair, você pode contestar cada um na página da sua saída.</p>
+            <Contestable deals={contestable_deals} total={contestable_total} />
+          </ClosedSection>
+        )}
+      </div>
     </>
   );
 }

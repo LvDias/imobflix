@@ -9,7 +9,8 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey, switchAccount } from "@/lib/session";
 import { cn } from "cn";
 import { accountSummary } from "./account-kind";
-import { focusOnMount } from "./failure-text";
+import { focusOnMount, maybeDone } from "./failure-text";
+import { isUnconfirmed } from "./form-sheet";
 import { FormAlert } from "./form-alert";
 import { accountNotOpened, accountNotSwitched } from "./messages";
 
@@ -23,7 +24,7 @@ export function useSwitchAccount() {
   return {
     pendingId,
     failure,
-    async open({ id }: Account, path?: string) {
+    async open({ id }: Pick<Account, "id">, path?: string) {
       if (busy.current) return;
       busy.current = true;
       setPendingId(id);
@@ -33,7 +34,10 @@ export function useSwitchAccount() {
       } catch (error) {
         const gone = error instanceof ApiError && error.status === 404;
         if (gone) void queryClient.invalidateQueries({ queryKey: currentUserKey });
-        setFailure({ text: gone ? accountNotOpened : accountNotSwitched });
+        // The account of the session may have changed: trying again opens the chosen one either way.
+        const isLost = error instanceof Error && isUnconfirmed(error);
+        const notSwitched = isLost ? maybeDone(error, "a conta foi trocada", "tente de novo") : accountNotSwitched;
+        setFailure({ text: gone ? accountNotOpened : notSwitched });
         setPendingId(undefined);
         busy.current = false;
       }

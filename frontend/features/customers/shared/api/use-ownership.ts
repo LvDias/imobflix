@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { doneOrThrow } from "@/components/shared/lost-write";
+import { thenReread, whileOnline } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
-import { useCanManagePrivacy, useCanSeeDocuments } from "../components/identity-fields";
+import { useCanManagePrivacy, useCanSeeDocuments } from "./use-privacy-access";
 import { answer } from "./answer";
 import { useAllMembers, useCurrentMember } from "./use-members";
 
@@ -89,7 +91,7 @@ export function useOwnershipWrites() {
       queryKey: ["customers"],
       predicate: ({ queryKey }) => queryKey[1] !== "contact" || queryKey[2] !== id,
     });
-    await queryClient.invalidateQueries({ queryKey: contactKey(id) });
+    await whileOnline(queryClient.invalidateQueries({ queryKey: contactKey(id) }));
   }
 
   return {
@@ -108,14 +110,24 @@ export function useOwnershipWrites() {
       void readAgain(id);
     },
     async restore({ id, version }: Contact, block: DataBlock) {
-      await answer(api.POST("/api/contacts/{id}/restore-data", { params: { path: { id } }, body: { version, block } }));
-      await readAgain(id);
+      const params = { path: { id } };
+      // The value also leaves this list by itself after its term, and then the version stays.
+      const isBack = async (signal: AbortSignal) => {
+        const now = await answer(api.GET("/api/contacts/{id}", { params, signal }));
+        return now.version !== version && now.origin && !now.origin.changed_by_others.some((change) => change.block === block);
+      };
+      const request = answer(api.POST("/api/contacts/{id}/restore-data", { params, body: { version, block } }));
+      await thenReread(doneOrThrow(request, isBack), () => readAgain(id));
     },
     async review({ contact_id, is_repeated }: OwnershipReview) {
-      const { error, response } = await api.POST("/api/contacts/{id}/ownership-review", {
-        params: { path: { id: contact_id } },
-        body: { is_repeated },
-      });
+      const { error, response } = await api
+        .POST("/api/contacts/{id}/ownership-review", { params: { path: { id: contact_id } }, body: { is_repeated } })
+        .catch((failure: unknown) => {
+          void queryClient.invalidateQueries({ queryKey: reviewsKey });
+          throw failure;
+        });
+      // It may have been done, with the answer lost.
+      if (response.status >= 500) void queryClient.invalidateQueries({ queryKey: reviewsKey });
       if (!response.ok && response.status !== 404) throw new ApiError(response, error);
       queryClient.setQueriesData<{ data: OwnershipReview[]; meta: Schemas["PageMeta"] }>(
         { queryKey: reviewsKey },

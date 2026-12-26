@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { SubmitButton } from "@/components/shared/submit-button";
@@ -21,6 +22,12 @@ const schema = z.object({
     .trim()
     .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Informe um e-mail válido, como nome@exemplo.com."),
 });
+
+// "O pedido", and not "o link": nothing here says whether the e-mail has an account.
+const requestFailure = (error: Error) =>
+  isUnconfirmed(error)
+    ? maybeDone(error, "o pedido foi enviado", "veja se o e-mail chegou antes de pedir de novo")
+    : failureText(error);
 
 const subscribeNever = () => () => {};
 
@@ -63,7 +70,7 @@ function RequestForm({ onSent }: { onSent: (email: string) => void }) {
       />
       <form noValidate method="post" onSubmit={submit}>
         <fieldset disabled={!interactive} className="space-y-6">
-          {error && !refusedEmail && <FormAlert>{failureText(error)}</FormAlert>}
+          {error && !refusedEmail && <FormAlert>{requestFailure(error)}</FormAlert>}
           <FormField label="E-mail" error={formState.errors.email?.message}>
             {(field) => (
               <Input
@@ -100,7 +107,7 @@ function RequestSent({ email, onChangeEmail }: { email: string; onChangeEmail: (
       <p className="text-sm wrap-anywhere">
         Se {email} tiver um cadastro, o link chega em alguns minutos. Ele vale por 30 minutos e funciona uma vez.
       </p>
-      {error && <FormAlert>{failureText(error)}</FormAlert>}
+      {error && <FormAlert>{requestFailure(error)}</FormAlert>}
       <div className="space-y-2">
         <p className="text-sm">Não chegou? Confira o spam.</p>
         <Button

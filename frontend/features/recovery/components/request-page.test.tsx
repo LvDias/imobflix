@@ -92,8 +92,8 @@ describe("RequestPage", () => {
 
   it.each([
     ["429", () => fail(429, null, "Erro", { "Retry-After": "3000" }), "Muitas tentativas. Tente de novo em 50 minutos."],
-    ["5xx", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
-    ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["5xx", () => fail(500), "Não deu para confirmar se o pedido foi enviado. Veja se o e-mail chegou antes de pedir de novo."],
+    ["network failure", () => HttpResponse.error(), "Não deu para confirmar se o pedido foi enviado. Verifique sua conexão e veja se o e-mail chegou antes de pedir de novo."],
   ])("on a %s says why, on the first request and on a resend", async (_name, answer, text) => {
     mockRequests(answer, noContent, answer);
     renderPage();

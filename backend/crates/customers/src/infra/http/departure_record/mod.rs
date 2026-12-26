@@ -193,7 +193,7 @@ async fn contest_settlement(
     operation_id = "listMemberDepartures",
     params(ListDeparturesQuery),
     responses(
-        (status = 200, description = "Who left this agency, newest first", body = MemberDepartureListResponse),
+        (status = 200, description = "Who left this agency: the ones with deals_to_answer first, and then the newest", body = MemberDepartureListResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Only owner and admin of an agency", body = ErrorBody),
         (status = 422, description = "Invalid query", body = ErrorBody),

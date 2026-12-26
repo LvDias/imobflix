@@ -1,8 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { Toaster } from "@/components/ui/sonner";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { broker, list, places, refuse, renderSignedIn } from "../../shared/test-support";
 import { developmentKey, developmentsKey, type Development } from "../api/use-developments";
@@ -20,7 +22,9 @@ function open(development: Partial<Development> = {}, permissions = broker) {
   saved = { ...inventado, ...development };
   return renderSignedIn(
     <>
-      <DevelopmentPage id={inventado.id} />
+      <PageLeftBehind>
+        <DevelopmentPage id={inventado.id} />
+      </PageLeftBehind>
       <Toaster />
     </>,
     permissions,
@@ -70,9 +74,23 @@ describe("record", () => {
     expect(await screen.findByText("Dados alterados. Localização alterada")).toBeInTheDocument();
     expect(screen.getByText("Tabela de 01/01/2027 adicionada")).toBeInTheDocument();
 
+    // Said once, in its own notice.
+    await userEvent.click(screen.getByRole("button", { name: "Faltam 3 dados" }));
+    const missing = within(screen.getByRole("region", { name: "Falta preencher" })).getAllByRole("listitem");
+    expect(missing.map((each) => each.textContent)).toEqual(["Plantas", "Entrega", "CEP e número"]);
+
     await userEvent.click(screen.getByRole("button", { name: "Mudar entrega" }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Dados do empreendimento" });
     await waitFor(() => expect(within(dialog).getByLabelText("Entrega prevista")).toHaveFocus());
+  });
+
+  it("offers a deal without a floor plan in the header, once the development is read", async () => {
+    saved = inventado;
+    const Create = ({ plan }: { plan?: { name: string } }) => <button type="button">Criar negócio {plan?.name}</button>;
+    renderSignedIn(<DevelopmentPage id={inventado.id} deals={{ Section: () => null, Create }} />, broker, true, true);
+    expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
+    const offer = await screen.findByRole("button", { name: "Criar negócio" });
+    expect(offer.closest("header")).toContainElement(screen.getByRole("heading", { level: 1, name: inventado.name }));
   });
 
   it("leaves the notes and every change out for who only reads", async () => {
@@ -96,6 +114,24 @@ describe("record", () => {
     await waitFor(() => expect(client.getQueryData([...developmentKey(inventado.id), "history"])).toBeUndefined());
     expect(client.getQueryData(developmentKey(inventado.id))).toBeUndefined();
     expect(client.getQueryData([...developmentsKey, "record", "outro"]) !== undefined).toBe(keepsOthers);
+  });
+
+  it.each([
+    [404, "not_found", "Não encontramos este empreendimento"],
+    [403, "forbidden", "Acesso não permitido"],
+  ])("takes the notices with data away after a %i, and no other", async (status, code, title) => {
+    const { client } = open();
+    await screen.findByRole("heading", { level: 2, name: "Descrição" });
+    act(() => {
+      leavesWithAccess(sayDoubt("owner", "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel."));
+      sayDoubt("plain", "Não deu para confirmar se foi salvo.");
+    });
+    expect(await screen.findByText(/Bia Inventada foi removido/)).toBeInTheDocument();
+    server.use(http.get(at, () => refuse(status, "Não", null, code)));
+    await act(() => client.refetchQueries({ queryKey: developmentKey(inventado.id), exact: true }));
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Bia Inventada foi removido/)).not.toBeInTheDocument());
+    expect(screen.getByText("Não deu para confirmar se foi salvo.")).toBeInTheDocument();
   });
 
   it.each([
@@ -212,6 +248,31 @@ describe("editing", () => {
     ]);
   });
 
+  it.each([
+    ["was changed", "Construtora Modelo"],
+    ["is still the same", inventado.developer.name],
+  ])("looks at the name when the answer was lost, and it %s", async (_, now) => {
+    server.use(
+      http.put(`*/api/developers/${inventado.developer.id}`, () => {
+        saved = { ...saved, developer: { ...inventado.developer, name: now, version: 3 } };
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await edit("Dados do empreendimento");
+    const field = within(dialog).getByLabelText("Construtora");
+    await userEvent.clear(field);
+    await userEvent.type(field, "Construtora Modelo");
+    await press(dialog, "Mudar o nome em todos");
+    await press(await screen.findByRole("alertdialog"), "Mudar");
+    if (now === "Construtora Modelo") {
+      expect(await screen.findByText("Nome da construtora alterado.")).toBeInTheDocument();
+    } else {
+      expect(await within(dialog).findByText(/^Não deu para confirmar se o nome da construtora mudou\./)).toBeInTheDocument();
+    }
+    expect(field).toHaveValue("Construtora Modelo");
+  });
+
   it("sends the developer only when another one was chosen", async () => {
     open();
     const dialog = await edit("Dados do empreendimento");
@@ -300,4 +361,88 @@ it("removes after saying what stays, without counting the deals", async () => {
   expect(await screen.findByText("Empreendimento removido.")).toBeInTheDocument();
   expect(version).toBe("3");
   expect(replace).toHaveBeenCalledWith("/imoveis/empreendimentos");
+});
+
+it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
+  const { client } = open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  const question = await screen.findByRole("alertdialog", { name: `Remover ${inventado.name}?` });
+  const gone = () => refuse(404, "Não encontrado", null, "not_found");
+  server.use(http.delete(at, gone), http.get(at, gone));
+  await press(question, "Remover empreendimento");
+  expect(await screen.findByText("Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+  expect(screen.queryByText("Empreendimento removido.")).not.toBeInTheDocument();
+  expect(replace).toHaveBeenCalledWith("/imoveis/empreendimentos");
+  expect(client.getQueryData(developmentKey(inventado.id))).toBeUndefined();
+});
+
+it.each([
+  ["is gone", true],
+  ["is still there", false],
+])("reads it again when the answer of the removal is lost: it %s", async (_, isGone) => {
+  server.use(
+    http.delete(at, () => {
+      if (isGone) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+  const doubt = "Não deu para confirmar se o empreendimento foi removido. Verifique sua conexão e confira o empreendimento antes de repetir.";
+  const gone = "Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista.";
+  expect(await screen.findByText(isGone ? gone : doubt)).toBeInTheDocument();
+  expect(replace).toHaveBeenCalledTimes(isGone ? 1 : 0);
+});
+
+it.each([
+  ["was removed", 204, "Empreendimento removido."],
+  ["is not found", 404, "Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista."],
+])("leaves whoever already left the page where they are when it %s", async (_, status, said) => {
+  let finish = () => {};
+  const held = new Promise<void>((resolve) => (finish = resolve));
+  const answer = () => (status === 204 ? new HttpResponse(null, { status }) : refuse(404, "Não encontrado", null, "not_found"));
+  server.use(http.delete(at, () => held.then(answer)));
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+  await hidePage(true);
+  if (status === 404) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+  finish();
+  expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it("still says that it may have been removed when the next try is refused because it changed", async () => {
+  let answers = 0;
+  server.use(http.delete(at, () => (++answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict"))));
+  open();
+  for (const times of [1, 2]) {
+    await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+    await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+    await waitFor(() => expect(answers).toBe(times));
+    expect(await screen.findByText(/^Não deu para confirmar se o empreendimento foi removido\./)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Remover empreendimento" })).toHaveAttribute("aria-disabled", "false");
+  }
+  expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+});
+
+it("keeps the doubt on screen for whoever left the page, until another try is answered", async () => {
+  let fail = () => {};
+  const held = new Promise<void>((resolve) => (fail = resolve));
+  server.use(http.delete(at, () => held.then(() => HttpResponse.error()), { once: true }));
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+  await hidePage(true);
+  fail();
+  const doubt = /^Não deu para confirmar se o empreendimento foi removido\./;
+  const notice = (await screen.findByText(doubt)).closest<HTMLElement>("[data-sonner-toast]")!;
+  expect(within(notice).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+  await hidePage(false);
+  server.use(http.delete(at, () => new HttpResponse(null, { status: 204 })));
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+  expect(await screen.findByText("Empreendimento removido.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
 });

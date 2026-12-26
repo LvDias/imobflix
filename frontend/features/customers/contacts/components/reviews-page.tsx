@@ -7,8 +7,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { dropDoubt, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -106,7 +108,6 @@ export function ReviewsPage() {
           <p className="text-sm">
             Marcar como revisado só tira o cliente desta lista. O cadastro e quem trouxe não mudam.
           </p>
-          <MemberNamesFailure focusTitle={focusTitle} />
           <Rows rows={rows} />
           {total > reviewsPerPage && (
             <Pagination
@@ -119,6 +120,8 @@ export function ReviewsPage() {
               }}
             />
           )}
+          {/* Last: it may arrive late, and must not move what is being pressed. */}
+          <MemberNamesFailure focusTitle={focusTitle} />
         </div>
       )}
     </div>
@@ -160,16 +163,22 @@ function ReviewButton({ row }: { row: OwnershipReview }) {
   const landingRef = useRemovalLanding();
   const { review } = useOwnershipWrites();
   const [pending, setPending] = useState(false);
+  const doubt = `review-${row.contact_id}`;
 
   async function mark(button: HTMLElement) {
     const line = button.closest<HTMLElement>("li, tr");
     landingRef.current = (line && rowAfter(line)) ?? document.querySelector("h1");
     setPending(true);
     try {
-      if (await review(row)) toast.success("Marcado como revisado.");
+      const isReviewed = await review(row);
+      dropDoubt(doubt);
+      if (isReviewed) toast.success("Marcado como revisado.");
       else toast.info("Este cliente não está mais na lista.");
     } catch (error) {
-      if (error instanceof Error) toast.error(failureText(error));
+      const next = "veja a lista: se ele ainda estiver nela, marque de novo";
+      if (error instanceof Error && isUnconfirmed(error)) {
+        leavesWithAccess(sayDoubt(doubt, maybeDone(error, `o cliente ${row.name} foi marcado como revisado`, next)));
+      } else if (error instanceof Error) toast.error(failureText(error));
       setPending(false);
     }
   }

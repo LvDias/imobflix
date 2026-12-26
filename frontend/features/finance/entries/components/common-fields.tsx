@@ -45,11 +45,13 @@ export function EntryDateField<Values extends FieldValues & { date: string }, Ou
   );
 }
 
+const statusHelp = "Efetivado: o dinheiro já entrou ou saiu. Aguardando: ainda não.";
+
 export function StatusField({
   value,
   onChange,
   options = statusOptions,
-  help,
+  help = statusHelp,
   error,
 }: {
   value: EntryStatus;
@@ -68,7 +70,7 @@ export function StatusField({
         options={options}
         error={error}
       />
-      {help && <p className="text-sm text-muted-foreground">{help}</p>}
+      <p className="text-sm text-muted-foreground">{help}</p>
     </div>
   );
 }

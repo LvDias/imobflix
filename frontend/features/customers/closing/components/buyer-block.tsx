@@ -5,8 +5,10 @@ import { useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "r
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
-import { useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
+import { dropDoubt, sayDoubt } from "@/components/shared/lasting-notice";
 import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -233,6 +235,7 @@ function BuyerForm({
     return isSame && isSameAddress && !(asks("document") && now.document) && !(asks("rg") && now.rg);
   }
 
+  const doubtKey = `buyer-${start.id}`;
   const submit = () => form.handleSubmit(async (values) => {
     if (reading) return void reading.refetch();
     setFailure(undefined);
@@ -244,6 +247,7 @@ function BuyerForm({
         ...Object.fromEntries(shownParts.map((part) => [part, values[part] || null])),
       });
     } catch (error) {
+      if (error instanceof ApiError && [404, 409].includes(error.status)) dropDoubt(doubtKey);
       if (error instanceof ApiError && error.status === 404) {
         await refresh();
         toast.error("Este cadastro não está mais disponível.");
@@ -251,12 +255,17 @@ function BuyerForm({
       }
       const place = placeOf();
       if (place === "shown") refused();
-      if (place !== "shown" && error instanceof Error) toast.error(lateFailureText(error, staleVersion));
+      if (place !== "shown" && error instanceof Error) {
+        const unsure = maybeDone(error, "os dados foram salvos", "confira no negócio antes de repetir");
+        if (isUnconfirmed(error)) sayDoubt(doubtKey, unsure);
+        else toast.error(lateFailureText(error, staleVersion));
+      }
       if (place === "closed") return;
       await findOwner(error);
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    dropDoubt(doubtKey);
     onSaved();
   })();
 
@@ -309,7 +318,7 @@ function BuyerForm({
             <RgIssuerField />
           </>
         )}
-        <AddressFields fields={shownParts} />
+        <AddressFields fields={shownParts} recordedState={start.state ?? undefined} />
         {reading && (
           <UnreadOnReturn
             query={reading}

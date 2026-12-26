@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api/client";
-import { confirmPerson, leavePage } from "@/lib/api/send";
+import { confirmPerson, leavePage, suspendedAccount } from "@/lib/api/send";
 import type { components } from "@/lib/api/schema";
 
 export const currentUserKey = ["current-user"];
@@ -26,11 +26,18 @@ export function useCurrentUser() {
       confirmPerson(data.data);
       const { pending_terms } = data.data;
       const before = client.getQueryData<typeof data.data>(currentUserKey);
+      // The API still names it as the active one, but refuses all its routes: here nobody has it, and nothing asks for it.
+      const suspended = suspendedAccount(data.data);
+      if (suspended) return { ...data.data, workspace: null, suspended };
       // The account was not lost, only left out: what is on the screen, and typed in it, stays until TermsWatch decides.
-      return pending_terms?.outdated && before?.workspace ? { ...before, pending_terms } : data.data;
+      const person = pending_terms?.outdated && before?.workspace ? { ...before, pending_terms } : data.data;
+      return { ...person, suspended: undefined };
     },
   });
 }
+
+// For who was invited only to create an account of their own: nothing there speaks of joining another one.
+export const ownAccountPath = "/criar-conta?convite=conta";
 
 export function useAccountEntry(enabled: boolean) {
   return useQuery({
@@ -38,6 +45,11 @@ export function useAccountEntry(enabled: boolean) {
     enabled,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/opened-invitation");
+      if (data?.data.kind === "own_account") {
+        // It did what it was for: kept, it would come back at each sign-in. If this fails, the person goes on all the same.
+        await api.DELETE("/api/opened-invitation").catch(() => {});
+        return ownAccountPath;
+      }
       if (data) return "/convite";
       if (response.status === 404) return "/criar-conta";
       // Already accepted: the person has an account, which the page did not know of yet.

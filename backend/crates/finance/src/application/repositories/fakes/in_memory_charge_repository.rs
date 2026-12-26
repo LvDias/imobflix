@@ -124,7 +124,11 @@ impl ChargeRepository for InMemoryChargeRepository {
         }
         let mut payments = self.payments.lock().unwrap();
         match &change.payment {
-            Some((PaymentChange::Recorded(payment), _)) => payments.push(payment.clone()),
+            Some((PaymentChange::Recorded(payment, action), _)) => {
+                let mut actions = self.actions.lock().unwrap();
+                actions.extend(action.clone().map(|action| (action, payment.entry_id)));
+                payments.push(payment.clone());
+            }
             Some((PaymentChange::Undone(payment), _)) => payments.retain(|kept| kept != payment),
             None => {}
         }

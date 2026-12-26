@@ -9,12 +9,15 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDateTime } from "@/components/shared/date-time";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { isFocusAround, useLandingAfterRow } from "@/components/shared/focus-next";
+import { Fold } from "@/components/shared/fold";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -72,6 +75,7 @@ function Content({ assistant }: { assistant: Assistant }) {
   }, []);
   const isOn = assistant.status === "on";
   const outdated = assistant.text_version !== assistantTextVersion;
+  const [isReading, setReading] = useState(false);
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader
@@ -87,24 +91,6 @@ function Content({ assistant }: { assistant: Assistant }) {
           </AlertDescription>
         </Alert>
       )}
-      <Card className="gap-4 p-4">
-        <h2 ref={textRef} tabIndex={-1} className="text-base font-semibold">
-          O que você precisa saber
-        </h2>
-        {outdated ? (
-          <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>
-              <TextToReload />
-            </FormAlert>
-          </div>
-        ) : (
-          <>
-            <AccountText />
-            {!isOn && <TurnOn turnedOnRef={turnedOnRef} />}
-            <p className="text-sm text-muted-foreground">Versão {assistantTextVersion}</p>
-          </>
-        )}
-      </Card>
       {isOn && (
         <Card className="gap-3 p-4">
           <h2 ref={landing} tabIndex={-1} className="text-base font-semibold">
@@ -112,6 +98,35 @@ function Content({ assistant }: { assistant: Assistant }) {
           </h2>
           <p className="text-sm">{sinceText(assistant)}</p>
           {assistant.can_manage && <TurnOff textRef={textRef} />}
+        </Card>
+      )}
+      {isOn && assistant.accepted && !outdated ? (
+        <Fold
+          title="O que você precisa saber"
+          summary={acceptedText(assistant)}
+          isOpen={isReading}
+          onToggle={() => setReading(!isReading)}
+        >
+          <AccountText />
+        </Fold>
+      ) : (
+        <Card className="gap-4 p-4">
+          <h2 ref={textRef} tabIndex={-1} className="text-base font-semibold">
+            O que você precisa saber
+          </h2>
+          {outdated ? (
+            <div ref={focusOnMount} tabIndex={-1}>
+              <FormAlert>
+                <TextToReload />
+              </FormAlert>
+            </div>
+          ) : (
+            <>
+              <AccountText />
+              {!isOn && <TurnOn turnedOnRef={turnedOnRef} />}
+              <p className="text-sm text-muted-foreground">Versão {assistantTextVersion}</p>
+            </>
+          )}
         </Card>
       )}
       {choosesPersonalBooks(assistant) && <PersonalBooks enabled={Boolean(assistant.personal_books?.enabled)} />}
@@ -125,8 +140,24 @@ function sinceText({ enabled_at, enabled_by_name }: Assistant) {
   return `Ligada em ${formatDateTime(enabled_at)}${enabled_by_name ? ` por ${enabled_by_name}` : ""}.`;
 }
 
+// Turning it on is what accepts the text for the account. Only who manages it is told when.
+function acceptedText({ enabled_at }: Assistant) {
+  const when = enabled_at ? `Aceito para a conta em ${formatDateTime(enabled_at)}` : "Aceito para a conta pelo titular";
+  return `${when} · Versão ${assistantTextVersion}`;
+}
+
 function PersonalBooks({ enabled }: { enabled: boolean }) {
-  const { isPending, mutate, variables } = useChoosePersonalBooks();
+  const { isPending, mutateAsync, variables } = useChoosePersonalBooks();
+  const save = async (isOn: boolean) => {
+    const key = "assistant-books";
+    try {
+      await answered(key, mutateAsync(isOn));
+    } catch (failure) {
+      const what = `a Ajuda com IA ${isOn ? "passou a ler" : "deixou de ler"} o seu financeiro pessoal`;
+      if (saidDoubt(failure, key, what, "confira em Ajuda com IA antes de repetir")) return;
+      if (failure instanceof Error) toast.error(failureText(failure));
+    }
+  };
   return (
     <Card className="gap-3 p-4">
       <h2 className="text-base font-semibold">Seu financeiro pessoal</h2>
@@ -136,7 +167,7 @@ function PersonalBooks({ enabled }: { enabled: boolean }) {
         checked={isPending ? variables : enabled}
         aria-disabled={isPending}
         onCheckedChange={(checked) => {
-          if (!isPending) mutate(checked === true, { onError: (failure) => toast.error(failureText(failure)) });
+          if (!isPending) void save(checked === true);
         }}
       />
       <p className="text-sm text-muted-foreground">
@@ -194,7 +225,13 @@ function TurnOn({ turnedOnRef }: { turnedOnRef: React.RefObject<boolean> }) {
   if (!account) return null;
   return (
     <form noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-4 border-t pt-4">
-      {choose.error && <SaveFailure key={choose.submittedAt} error={choose.error} />}
+      {choose.error && (
+        <SaveFailure
+          key={choose.submittedAt}
+          error={choose.error}
+          unconfirmed={maybeDone(choose.error, "a Ajuda com IA foi ligada", "toque de novo em Ligar para a conta")}
+        />
+      )}
       <CheckboxRow
         ref={boxRef}
         label={`Li e aceito, em nome da conta ${account.name}.`}
@@ -217,9 +254,11 @@ function TurnOff({ textRef }: { textRef: React.RefObject<HTMLHeadingElement | nu
   const rowRef = useRef<HTMLDivElement>(null);
   useLandingAfterRow(rowRef, textRef);
   const turnOff = async () => {
+    const key = "assistant-off";
     try {
-      await mutateAsync(false);
+      await answered(key, mutateAsync(false));
     } catch (failure) {
+      if (saidDoubt(failure, key, "a Ajuda com IA foi desligada", "confira em Ajuda com IA antes de repetir")) return;
       if (failure instanceof Error) toast.error(failureText(failure));
       return;
     }

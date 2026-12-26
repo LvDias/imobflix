@@ -9,6 +9,7 @@ import type { AccountKind } from "@/components/shared/account-kind";
 import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
+import { lastingNotice, leavesWithAccess } from "@/components/shared/lasting-notice";
 import { RadioField } from "@/components/shared/radio-field";
 import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
@@ -18,12 +19,19 @@ import { isEmailNotSent, useInvite } from "../api/use-people";
 import { ActionFailure } from "./action-failure";
 import { assignableRoles, roleOptions } from "./roles";
 
+// Among the roles, because it is one or the other: who creates an account of their own takes no part in this one.
+const ownAccount = {
+  value: "own_account",
+  label: "Criar a própria conta",
+  description: "Não entra nesta conta e não vê nada dela. Você também não vê a conta que a pessoa criar.",
+} as const;
+
 const schema = z.object({
   email: z
     .string()
     .trim()
     .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Informe um e-mail válido, como nome@exemplo.com."),
-  role: z.enum(assignableRoles, "Escolha um papel."),
+  role: z.enum([...assignableRoles, ownAccount.value], "Escolha um papel."),
 });
 
 const formFields = schema.keyof();
@@ -63,16 +71,20 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
 
   const submit = (event: React.FormEvent) => handleSubmit(async (values) => {
     try {
-      await mutateAsync(values);
+      const { email, role } = values;
+      await mutateAsync(role === ownAccount.value ? { email, kind: ownAccount.value } : { email, kind: "member", role });
     } catch (failure) {
-      if (saidLate(failure, isEmailNotSent(failure) ? undefined : maybeInvitedLate)) return;
+      if (saidLate(failure, isEmailNotSent(failure) ? false : maybeInvitedLate)) return;
       const detail = failure instanceof ApiError ? failure.detail : undefined;
       const refused = formFields.safeParse(detail?.field);
       const hint = detail?.message === alreadyInvited ? " Use “Reenviar” na lista de convites." : "";
       if (refused.success) setError(refused.data, { message: `${detail?.message}${hint}` }, { shouldFocus: true });
       return;
     }
-    toast.success(`Convite enviado para ${values.email}.`);
+    const invited = `Convite enviado para ${values.email}.`;
+    if (values.role === ownAccount.value) {
+      leavesWithAccess(toast.success(`${invited} Avise a pessoa: o e-mail não diz quem convidou.`, lastingNotice));
+    } else leavesWithAccess(toast.success(invited));
     // A late answer must not close a sheet opened after this one was discarded.
     if (placeOf() !== "closed") onDone();
   })(event);
@@ -107,7 +119,7 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
             {...props}
             value={value}
             legend="Papel"
-            options={roleOptions(kind, isOwner)}
+            options={kind === "agency" ? roleOptions(kind, isOwner) : [...roleOptions(kind, isOwner), ownAccount]}
             error={errors.role?.message}
             onValueChange={onChange}
           />

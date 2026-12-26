@@ -4,10 +4,12 @@ import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { changeNotSaved } from "@/components/shared/messages";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import type { Column } from "../api/use-deals";
 import { DealsPage, type EndingRequest } from "./deals-page";
@@ -129,6 +131,31 @@ describe("DealsPage", () => {
     }
     expect(card.getByRole("link")).toHaveAttribute("href", "/negocios/a");
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
+  });
+
+  it.each(["", "?ver=lista"])("says nothing of a property that is not there, nor of the only person in charge, at %o", async (address) => {
+    const me = { id: "pessoa-ana", name: "Ana Exemplo" };
+    const cards = (assignees: { id: string; name: string }[]) =>
+      columns.map((shown) => ({ ...shown, deals: shown.deals.map((card) => ({ ...card, assignees })) }));
+    columns = cards([me]);
+    const { unmount } = open(address);
+    const card = async () => {
+      await screen.findAllByRole("link", { name: "Cliente a" });
+      return within(document.querySelector<HTMLElement>('li[data-deal="a"]')!);
+    };
+    const alone = await card();
+    await waitFor(() => expect(alone.queryByText(/^Responsável:/)).not.toBeInTheDocument());
+    expect(alone.getByText("Sem próxima ação")).toBeInTheDocument();
+    expect(alone.queryByText("Imóvel não informado")).not.toBeInTheDocument();
+    unmount();
+    // One deal of somebody else, and every card says whose it is.
+    columns[1]!.deals[0]!.assignees = [{ id: "caio", name: "Caio Teste" }];
+    const { unmount: leave } = open(address);
+    expect((await card()).getByText("Responsável: Ana Exemplo")).toBeInTheDocument();
+    leave();
+    columns = cards([]);
+    open(address);
+    expect((await card()).getByText("Sem responsável")).toBeInTheDocument();
   });
 
   it.each(["", "?ver=lista"])("marks a card that may be repeated, in words, at %o", async (address) => {
@@ -280,9 +307,9 @@ describe("DealsPage", () => {
   });
 
   it.each([
-    [{ status: 409, code: "conflict", message: "x" }, /alterado por outra pessoa/],
+    [{ status: 409, code: "conflict", message: "x" }, /mudou em outro lugar/],
     [{ status: 409, code: "refused", message: "Reabra o negócio antes de mover." }, "Reabra o negócio antes de mover."],
-    [{ status: 500, code: "internal", message: "x" }, /Não foi possível mover/],
+    [{ status: 500, code: "internal", message: "x" }, "Não deu para confirmar se o negócio foi movido. Confira a etapa antes de repetir."],
   ])("puts the card back when the API answers %o", async (answer, text) => {
     refusal = answer;
     open();
@@ -319,8 +346,37 @@ describe("DealsPage", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     refusal = { status: 404, code: "not_found", message: "x" };
     await send();
-    expect(await screen.findByText("Este negócio foi removido.")).toBeInTheDocument();
+    expect(await screen.findByText("Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("reads the board again after a move without an answer, and the second try blames nobody", async () => {
+    let isMoved = false;
+    server.use(
+      http.post("*/api/deals/:id/place", () => {
+        if (isMoved) return HttpResponse.json({ error: { code: "conflict", message: "x", field: null } }, { status: 409 });
+        isMoved = true;
+        return HttpResponse.error();
+      }),
+    );
+    const read = vi.fn();
+    server.events.on("request:start", ({ request }) => {
+      if (new URL(request.url).pathname === "/api/deals/board") read();
+    });
+    open();
+    await stageRegion("Visita");
+    await userEvent.click(button("Mover negócio de Cliente a"));
+    const sheet = within(screen.getByRole("dialog"));
+    await userEvent.click(sheet.getByRole("radio", { name: "Visita" }));
+    read.mockClear();
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    expect(await sheet.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o negócio foi movido. Verifique sua conexão e toque de novo em Mover, sem mudar nada: ele não será movido duas vezes.",
+    );
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    expect(await screen.findByText("Este negócio mudou em outro lugar. O quadro já mostra a versão atual.")).toBeInTheDocument();
+    server.events.removeAllListeners();
   });
 
   it("gives the reason of a refused move, in the sheet and after it was closed", async () => {
@@ -354,7 +410,13 @@ describe("DealsPage", () => {
     await stageRegion("Visita");
     await userEvent.click(button("Mover negócio de Cliente a"));
     const title = "Mover negócio";
-    await expectFailureAfterDiscarding(screen.getByRole("dialog"), { send: "Mover", asks: false, title, release });
+    await expectFailureAfterDiscarding(screen.getByRole("dialog"), {
+      send: "Mover",
+      asks: false,
+      title,
+      release,
+      unconfirmed: "Não deu para confirmar se o negócio foi movido. Confira a etapa antes de repetir.",
+    });
   });
 
   it("keeps the sheet of another deal open when a move left behind ends", async () => {
@@ -390,11 +452,11 @@ describe("DealsPage", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mover" }));
     await hidePage(true);
     release();
-    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText(/negócio foi movido\. Confira a etapa/)).toBeInTheDocument();
     expect(screen.queryByText(/depois que você fechou/)).not.toBeInTheDocument();
     await hidePage(false);
     const sheet = within(screen.getByRole("dialog"));
-    expect(sheet.getByRole("alert")).toHaveTextContent(/^Não foi possível concluir/);
+    expect(sheet.getByRole("alert")).toHaveTextContent(/^Não deu para confirmar se o negócio foi movido/);
     expect(sheet.getByRole("radio", { name: "Visita" })).toBeChecked();
   });
 
@@ -409,6 +471,11 @@ describe("DealsPage", () => {
     open(`?novo=1&cliente=${id}`);
     const sheet = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
     await userEvent.type(await sheet.findByLabelText("Valor em reais (opcional)"), "350.000");
+    expect(sheet.getByLabelText("Imóvel (opcional)")).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
+    // The way of a rental is only for who has the properties.
+    expect(sheet.getByRole("radiogroup", { name: "O cliente quer" })).toHaveAccessibleDescription("");
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     found = true;
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
@@ -686,6 +753,40 @@ describe("DealsPage", () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
+  it("says of the next quick creation that it was not saved, once the one without an answer was", async () => {
+    const { held, release } = heldRequest();
+    let tries = 0;
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/deals", async () => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        if (tries === 2) return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "visita" } }, { status: 201 });
+        await held;
+        return error({ status: 409, code: "conflict", message: "Mudou." });
+      }),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    await region.findByRole("alert");
+    await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+    await waitFor(() => expect(region.getByLabelText("Nome")).toHaveValue(""));
+    await fill(region.getByLabelText("Nome"), "Caio Exemplo");
+    await fill(region.getByLabelText("WhatsApp"), "62999990001");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(tries).toBe(3));
+    await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(region.queryByLabelText("Nome")).not.toBeInTheDocument());
+    release();
+    expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+    expect(screen.queryByText(/pode ter sido salvo/)).not.toBeInTheDocument();
+  });
+
   it("creates nothing when the quick creation was left during the search for the person", async () => {
     const { held, release } = heldRequest();
     const searched = vi.fn();
@@ -832,11 +933,77 @@ describe("DealsPage", () => {
     expect(await sheet.findByText("Bia Inventada")).toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "Vender" }));
     await userEvent.type(sheet.getByLabelText("Valor em reais (opcional)"), "350.000");
-    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    holdLeavingSheets();
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    await userEvent.click(save);
     expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
+    // On its way out it takes no second press, which would create another deal.
+    await waitFor(() => expect(save.closest("[inert]")).not.toBeNull());
+    expect(save).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Abrir negócio" }));
     expect(push).toHaveBeenCalledWith("/negocios/n");
     expect(body).toEqual({ contact_id: id, intent: "sell", source: null, property_title: null, value_cents: 35000000, action_id: expect.any(String) });
+  });
+
+  describe("with nobody registered yet", () => {
+    let answers: (() => Response)[];
+    const saved = () => HttpResponse.json({ data: { id: "n", version: 1, stage_id: "novo" } }, { status: 201 });
+    const lost = () => HttpResponse.json({ error: { code: "internal", message: "Erro", field: null } }, { status: 500 });
+
+    async function start(matches: object[] = []) {
+      push.mockReset();
+      answers = [saved];
+      server.use(
+        http.post("*/api/contacts/matches", () => HttpResponse.json({ data: matches })),
+        http.post("*/api/deals", () => (answers.length > 1 ? answers.shift()! : answers[0]!)()),
+      );
+      const { client } = open();
+      client.setQueryData(["customers", "has-no-contacts"], true);
+      await stageRegion("Novo");
+      return newDeal();
+    }
+    async function newDeal() {
+      await userEvent.click(screen.getAllByRole("button", { name: "Novo negócio" })[0]!);
+      return within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+    }
+    async function save(sheet: Awaited<ReturnType<typeof newDeal>>) {
+      await fill(sheet.getByLabelText("Nome"), "Bia Inventada");
+      await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    }
+
+    it("opens the first deal, and only the first", async () => {
+      await save(await start());
+      await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/n"));
+      expect(await screen.findByText("Negócio criado.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Abrir negócio" })).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      const next = await newDeal();
+      expect(next.getByRole("searchbox")).toBeInTheDocument();
+      await userEvent.click(next.getByRole("button", { name: "Cadastrar novo cliente" }));
+      await save(next);
+      expect(await screen.findByRole("button", { name: "Abrir negócio" })).toBeInTheDocument();
+      expect(push).toHaveBeenCalledOnce();
+    });
+
+    it("stays on the board after a lost answer", async () => {
+      const sheet = await start();
+      answers = [lost, saved];
+      await save(sheet);
+      await sheet.findByText(/^Não deu para confirmar se o negócio foi criado\./);
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      expect(await screen.findByRole("button", { name: "Abrir negócio" })).toBeInTheDocument();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("stays on the board when the person was already registered", async () => {
+      const sheet = await start([{ id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000", reasons: ["whatsapp"] }]);
+      await save(sheet);
+      await userEvent.click(await sheet.findByRole("button", { name: /Usar este cadastro/ }));
+      expect(await screen.findByRole("button", { name: "Abrir negócio" })).toBeInTheDocument();
+      expect(push).not.toHaveBeenCalled();
+    });
   });
 
   it("keeps the filters in the address and never a document", async () => {
@@ -854,6 +1021,96 @@ describe("DealsPage", () => {
     expect(await screen.findByText("5 negócios encontrados.")).toBeInTheDocument();
     expect(screen.getByText(/a posição considera só os cartões visíveis/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Lista" })).toHaveAttribute("href", expect.stringContaining("responsavel=eu"));
+  });
+
+  describe("on the phone, with one stage in view", () => {
+    let left: number;
+    const stageInView = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Etapa" }).selectedOptions[0]!.text;
+    const area = () => document.querySelector("[data-stage]")!.parentElement!;
+    const goTo = (index: number) => {
+      left = index * 300;
+      act(() => void area().dispatchEvent(new Event("scroll")));
+    };
+    const search = async (text: string) => {
+      const field = screen.getByLabelText("Buscar por cliente");
+      await userEvent.clear(field);
+      if (text) await fill(field, text);
+      await waitFor(() => expect(asked.at(-1)).toBe(text && `?customer=${text}`));
+      await waitFor(() => expect(area()).toHaveAttribute("aria-busy", "false"));
+      return field;
+    };
+
+    beforeEach(() => {
+      left = 0;
+      const media = vi.spyOn(window, "matchMedia").mockImplementation(
+        () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList,
+      );
+      const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        const index = this.matches("[data-stage]") ? [...this.parentElement!.children].indexOf(this) : -1;
+        return index < 0 ? new DOMRect(0, 0, 320, 600) : new DOMRect(index * 300 - left, 0, 290, 600);
+      });
+      Element.prototype.scrollBy = ((to: ScrollToOptions) => goTo((left + to.left!) / 300)) as typeof Element.prototype.scrollBy;
+      const found: Record<string, string> = { Dora: "visita", Elis: "fechado", Zeca: "" };
+      server.use(
+        http.get("*/api/deals/board", ({ request }) => {
+          const { search, searchParams } = new URL(request.url);
+          asked.push(search);
+          const customer = searchParams.get("customer");
+          const shown = columns.map((item) =>
+            customer === null || customer === "Cliente" || found[customer] === item.stage.id ? item : { ...item, deals: [], total: 0 },
+          );
+          return HttpResponse.json({ data: shown });
+        }),
+      );
+      return () => {
+        media.mockRestore();
+        box.mockRestore();
+      };
+    });
+
+    it("goes to the first stage with a result, says it, and goes back without the search", async () => {
+      open();
+      await stageRegion("Novo");
+      expect(stageInView()).toBe("Novo (3)");
+      const field = await search("Dora");
+      await waitFor(() => expect(stageInView()).toBe("Visita (1)"));
+      expect(screen.getByText("Mostrando a etapa Visita.").parentElement).toHaveAttribute("role", "status");
+      expect(field).toHaveFocus();
+      await search("Elis");
+      await waitFor(() => expect(stageInView()).toBe("Fechado (1)"));
+      await search("Zeca");
+      expect(stageInView()).toBe("Fechado (0)");
+      await search("");
+      await waitFor(() => expect(stageInView()).toBe("Novo (3)"));
+      expect(screen.getByText("Mostrando a etapa Novo.")).toBeInTheDocument();
+    });
+
+    it("stays where there is a result, and where the person went meanwhile", async () => {
+      open();
+      await stageRegion("Novo");
+      goTo(1);
+      await search("Cliente");
+      expect(stageInView()).toBe("Visita (1)");
+      await search("Elis");
+      await waitFor(() => expect(stageInView()).toBe("Fechado (1)"));
+      goTo(3);
+      await search("");
+      expect(stageInView()).toBe("Perdido (0)");
+    });
+
+    it("moves nobody without a filter, or when a card leaves the stage in view", async () => {
+      open();
+      await stageRegion("Novo");
+      goTo(3);
+      await search("Dora");
+      await waitFor(() => expect(stageInView()).toBe("Visita (1)"));
+      await search("");
+      await waitFor(() => expect(stageInView()).toBe("Perdido (0)"));
+      columns = columns.map((item) => (item.stage.id === "visita" ? { ...item, deals: [], total: 0 } : item));
+      goTo(1);
+      act(() => void window.dispatchEvent(new Event("visibilitychange")));
+      await waitFor(() => expect(stageInView()).toBe("Visita (0)"));
+    });
   });
 
   it("never says that a filter is off while its options load, or when they fail", async () => {
@@ -934,6 +1191,21 @@ describe("DealsPage", () => {
     server.use(http.get("*/api/deals/board", () => error({ status: 422, code: "x", message: "x" })));
     open();
     expect(await screen.findByText("Não foi possível carregar seus negócios.")).toBeInTheDocument();
+  });
+
+  it("lists who is responsible only when some deal is not only of who reads", async () => {
+    const ana = { id: "pessoa-ana", name: "Ana Exemplo" };
+    columns = [column("novo", "new", [deal("a", "novo", { assignees: [ana] }), deal("b", "novo", { assignees: [ana] })], "Novo")];
+    const alone = open("?ver=lista");
+    const heads = async () => within(await screen.findByRole("table")).getAllByRole("columnheader").map(({ textContent }) => textContent);
+    expect(await heads()).toEqual(["Cliente", "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Última mudança", "Ações"]);
+    alone.unmount();
+    for (const assignees of [[], [{ id: "caio", name: "Caio Teste" }], [ana, { id: "caio", name: "Caio Teste" }]]) {
+      columns[0]!.deals[1] = deal("b", "novo", { assignees });
+      const { unmount } = open("?ver=lista");
+      expect(await heads()).toContain("Responsáveis");
+      unmount();
+    }
   });
 
   it.each([

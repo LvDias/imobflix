@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
@@ -58,6 +58,7 @@ function Snapshot({
 export function DealForm<Input extends FieldValues, Output>({
   form,
   deal,
+  recordId,
   save,
   unconfirmed,
   fieldNames,
@@ -71,6 +72,8 @@ export function DealForm<Input extends FieldValues, Output>({
   children,
 }: DealFormProps & {
   form: UseFormReturn<Input, unknown, Output>;
+  // As in `useLateFailure`.
+  recordId?: string;
   save: (values: Output) => Promise<unknown>;
   // What to say when the answer of `save` was lost, in the form or, after the person left it, in a notice.
   unconfirmed?: (error: Error, hasLeft: boolean) => string | undefined;
@@ -85,7 +88,8 @@ export function DealForm<Input extends FieldValues, Output>({
   const { reload } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: recordId });
+  const rereadAfter = useRereadAfterDoubt(reload);
   const { isDirty, isSubmitting } = form.formState;
 
   const submit = form.handleSubmit(async (values) => {
@@ -101,9 +105,11 @@ export function DealForm<Input extends FieldValues, Output>({
       }
       if (error instanceof ApiError && error.status === 404) void reload().catch(() => {});
       if (!(error instanceof Error)) return;
+      rereadAfter(error);
       if (!saidLate(error, unconfirmed?.(error, true)) && !showFieldFailure(form, error, fieldNames?.())) setFailure(error);
       return;
     }
+    saidLate.answered();
     toast.success(done);
     onSaved();
   });

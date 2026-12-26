@@ -42,6 +42,7 @@ Confirm e-mail and phone, with one code each, on the same step. Each channel is 
 | Too many wrong attempts | On the field: "Código bloqueado por excesso de tentativas. Peça um novo." |
 | Resent | Field cleared; polite message: "Novo código enviado. O anterior não vale mais." |
 | Send failed (502) | E-mail: "Não conseguimos enviar o código agora. Tente de novo em alguns minutos." Phone: "Não conseguimos enviar pelo WhatsApp. Confira se o número tem WhatsApp e tente de novo." "Reenviar código" available again |
+| A lost answer (no answer, or another 5xx) | "Não deu para confirmar se o código foi enviado. Veja se ele chegou antes de pedir outro: só o último código vale." †; in "Usar outro número", "… Toque de novo em Enviar código; se chegar mais de um, use o último." †; on "Confirmar e-mail", "Não deu para confirmar se o e-mail foi confirmado. Toque de novo em Confirmar e-mail." † The state is read again, so a channel that was confirmed shows it |
 | Daily sends used up (429) | "Você atingiu o limite de códigos de hoje. Tente de novo amanhã." Sending buttons hidden; a code already received can still be typed |
 | Daily spending ceiling | "O envio de códigos está indisponível no momento. Tente de novo mais tarde." |
 | Phone belongs to another login, **only after the right code** | Alert in the section: "Este celular já está em uso em outro cadastro." with "Entrar" and "Usar outro número" |

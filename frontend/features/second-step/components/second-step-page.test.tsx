@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
 import { createQueryClient } from "@/components/shared/providers";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
@@ -44,6 +45,16 @@ const useRecoveryCode = () => userEvent.click(screen.getByRole("button", { name:
 afterEach(() => vi.mocked(replaceDocument).mockReset());
 
 describe("SecondStepPage", () => {
+  it("leaves no typed code in a still copy of the page", async () => {
+    renderPage();
+    const copied = () => freezePage().copies.flatMap((node) => [...node.querySelectorAll("input")]);
+    await userEvent.type(appCode(), "123456");
+    expect(copied().map(({ value }) => value)).toEqual([""]);
+    await useRecoveryCode();
+    await userEvent.type(recoveryCode(), "abcd-efgh");
+    expect(copied().map(({ value }) => value)).toEqual([""]);
+  });
+
   it("signs in with the app code and goes to the wanted page without a notice", async () => {
     const bodies = mockSecondStep(signedIn);
     renderPage("/clientes");
@@ -59,12 +70,19 @@ describe("SecondStepPage", () => {
 
   it.each([
     [9, "Você usou um código de recuperação. Restam 9."],
-    [1, "Você usou um código de recuperação. Resta 1."],
+    [2, "Você usou um código de recuperação. Restam 2."],
+    [
+      1,
+      {
+        warning:
+          "Você usou um código de recuperação. Resta 1. Se você perdeu o celular, use este último agora em Segurança para desativar a verificação: sem ele, não dá para desativar nem entrar de novo.",
+      },
+    ],
     [
       0,
       {
         warning:
-          "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.",
+          "Você usou seu último código de recuperação. Se ainda tem o aplicativo, desative e ative a verificação em Segurança para gerar outros. Se não tem, não saia desta conta e fale com o suporte.",
       },
     ],
   ])("signs in with a recovery code and says that %i are left", async (left, notice) => {
@@ -149,8 +167,8 @@ describe("SecondStepPage", () => {
 
   it.each([
     ["429", () => fail(429, "rate_limited", null, { "Retry-After": "840" }), "Muitas tentativas. Tente de novo em 14 minutos."],
-    ["5xx", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
-    ["network failure", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["5xx", () => fail(500), "Não deu para confirmar se você entrou. Digite o próximo código que o aplicativo mostrar."],
+    ["network failure", () => HttpResponse.error(), "Não deu para confirmar se você entrou. Verifique sua conexão e digite o próximo código que o aplicativo mostrar."],
   ])("on a %s says why and keeps the code", async (_name, answer, text) => {
     mockSecondStep(answer);
     renderPage();
@@ -159,6 +177,17 @@ describe("SecondStepPage", () => {
     expect(within(await screen.findByRole("alert")).getByText(text)).toBeInTheDocument();
     expect(appCode()).toHaveValue("123456");
     expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it("says that a recovery code may be spent when the answer was lost", async () => {
+    mockSecondStep(() => fail(500));
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Usar um código de recuperação" }));
+    await userEvent.type(screen.getByLabelText("Código de recuperação"), "a1b2-c3d4-e5f6");
+    await confirm();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se você entrou. Toque de novo em Confirmar; se este código for recusado, ele já foi usado: digite outro.",
+    );
   });
 
   it("links back to the sign-in with the return page", () => {

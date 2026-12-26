@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
+import { openAll } from "../e2e/record-rows";
 import { call, expect, get, heading, newPhone, region, send, signUpOwner, test, type Schemas } from "./test";
 
 type Detail = Schemas["PropertyRentalMonthDetailDto"];
@@ -69,6 +70,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
     );
 
   await page.goto(`/imoveis/${propertyId}`);
+  await openAll(page);
 
   await test.step("turns the control on from last month", async () => {
     await section.getByRole("button", { name: "Controlar o mês a mês" }).click();
@@ -76,7 +78,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
     const [year, number] = monthOf(-1).split("-");
     await sheet.getByLabel("Mês", { exact: true }).selectOption(number);
     await sheet.getByLabel("Ano", { exact: true }).selectOption(year);
-    await sheet.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await sheet.getByRole("radio", { name: /^De fevereiro/ }).click();
     await sheet.getByRole("button", { name: "Começar controle" }).click();
     await expect(page.getByText("Controle mês a mês ligado.").first()).toBeVisible();
     await expect(sheet).toBeHidden();
@@ -103,6 +105,8 @@ test("the control is turned on, and a month is received in parts, transferred, r
       await expect(form.getByLabel("Valor", { exact: true })).toHaveValue("2.250,00");
     });
     await expect(sheet).toBeHidden();
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
+    await notice.getByRole("button", { name: "Fechar" }).click();
     await expect(row).not.toContainText("A repassar");
     await expect(month.getByText(new RegExp(`^Repassado para ${owner.name} · R\\$ 2\\.250,00`))).toBeVisible();
     expect(await detail()).toMatchObject({ transferred_cents: 225_000, to_transfer_cents: 0 });
@@ -168,6 +172,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
 
   await test.step("shows the same after opening the page again", async () => {
     await page.reload();
+    await openAll(page);
     await expect(row).toContainText("Faltam R$ 900,00");
   });
 });
@@ -285,6 +290,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await expect(page.getByRole("radio", { name: /^Em atraso \(2\)/ })).toBeChecked();
     // Of the one paid straight to the owner, only the fee is hers.
     await expect(sum("Em atraso")).toContainText("R$ 2.750,00");
+    await page.getByRole("button", { name: /^Dinheiro dos proprietários/ }).click();
     await expect(sum("De proprietários com você")).toContainText("R$ 0,00");
   });
 
@@ -305,6 +311,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await expect(toTransfer.getByText(new RegExp(`· ${name} · desde 15/`))).toBeVisible();
     await toTransfer.getByRole("link", { name: "Ver repasses" }).click();
     await expect(page.getByRole("radio", { name: /^A repassar \(1\)/ })).toBeChecked();
+    await page.getByRole("button", { name: /^Dinheiro dos proprietários/ }).click();
     await expect(sum("De proprietários com você")).toContainText("R$ 2.250,00");
     await expect(linkOf(list, direct)).toHaveCount(0);
     await linkOf(list, mine).click();
@@ -321,6 +328,8 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await save(/^Registrar repasse/, "Registrar repasse", "Salvar repasse", (sheet) =>
       expect(amount(sheet)).toHaveValue("1.250,00"),
     );
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
+    await notice.getByRole("button", { name: "Fechar" }).click();
     await expect(row).not.toContainText("A repassar");
     expect(await detail(mine)).toMatchObject({ deducted_cents: 100_000, transferred_cents: 125_000, to_transfer_cents: 0 });
     expect(await get(context, `${mine.path}/month-control`)).toMatchObject({ brokerage_missing_cents: 0 });

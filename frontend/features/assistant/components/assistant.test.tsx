@@ -212,7 +212,7 @@ describe("the entry", () => {
     showShell();
     await userEvent.click((await screen.findAllByRole("button", { name }))[0]);
     await userEvent.click(await button("Continuar"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o aceite foi registrado.");
     expect(await button("Continuar")).toBeInTheDocument();
   });
 
@@ -243,7 +243,7 @@ describe("the entry", () => {
     await userEvent.click((await screen.findAllByRole("button", { name }))[0]);
     lose();
     await userEvent.click(await button("Continuar"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o aceite foi registrado.");
     await userEvent.click(await button("Agora não"));
     await comeBack();
     expect(sent).toEqual([]);
@@ -347,9 +347,47 @@ describe("the page", () => {
     expect(book).toBeChecked();
     works = false;
     await userEvent.click(book);
-    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    const doubt =
+      "Não deu para confirmar se a Ajuda com IA deixou de ler o seu financeiro pessoal. Confira em Ajuda com IA antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(book).toBeChecked();
     expect(sent).toEqual([{ enabled: true }, { enabled: false }]);
+    works = true;
+    await userEvent.click(book);
+    await waitFor(() => expect(book).not.toBeChecked());
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("takes the personal book out when only the answer was lost, without a doubt", async () => {
+    assistant = { ...off, status: "on", personal_books: { exists: true, enabled: true } };
+    server.use(
+      http.put("*/api/assistant/personal-books", () => {
+        assistant = { ...off, status: "on", personal_books: { exists: true, enabled: false } };
+        return HttpResponse.error();
+      }),
+    );
+    show(<AssistantPage />);
+    const book = await screen.findByRole("checkbox", { name: "Deixar a Ajuda com IA ler o meu financeiro pessoal" });
+    await userEvent.click(book);
+    await waitFor(() => expect(book).toHaveAttribute("aria-disabled", "false"));
+    expect(book).not.toBeChecked();
+    expect(screen.queryByText(/^Não (deu|foi)/)).not.toBeInTheDocument();
+  });
+
+  it("is turned off when only the answer was lost", async () => {
+    assistant = { ...off, status: "on" };
+    server.use(
+      http.put("*/api/assistant", () => {
+        assistant = { ...off };
+        return HttpResponse.error();
+      }),
+    );
+    show(<AssistantPage />);
+    await userEvent.click(await button("Desligar"));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Desligar" }));
+    expect(await screen.findByText("Ajuda com IA desligada.")).toBeInTheDocument();
+    expect(await box()).not.toBeChecked();
   });
 
   it.each<[string, Partial<Assistant>]>([
@@ -370,6 +408,31 @@ describe("the page", () => {
     expect(screen.getByText("Versão 1")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<Assistant>, string]>([
+    ["the owner", { enabled_at: "2026-12-23T17:05:00Z" }, "Aceito para a conta em 23/12/2026 14:05 · Versão 1"],
+    ["who does not manage it", { can_manage: false }, "Aceito para a conta pelo titular · Versão 1"],
+  ])("folds the text already accepted, by the account and by the person: %s", async (_name, given, summary) => {
+    assistant = { ...off, status: "on", accepted: true, ...given };
+    show(<AssistantPage />);
+    const line = await button(`O que você precisa saber ${summary}`);
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/A Ajuda com IA usa o Claude/)).not.toBeVisible();
+    await userEvent.click(line);
+    expect(screen.getByText(/A Ajuda com IA usa o Claude/)).toBeVisible();
+  });
+
+  it.each<[string, Partial<Assistant>]>([
+    ["off", { accepted: true }],
+    ["with a new text", { status: "new_text", accepted: false }],
+    ["on, for who did not accept it yet", { status: "on", can_manage: false, accepted: false }],
+  ])("keeps the whole text on sight while it is %s", async (_name, given) => {
+    assistant = { ...off, ...given };
+    show(<AssistantPage />);
+    expect(await screen.findByText(/A Ajuda com IA usa o Claude/)).toBeVisible();
+    expect(screen.getByRole("heading", { name: "O que você precisa saber" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^O que você precisa saber/ })).not.toBeInTheDocument();
   });
 
   it("asks the owner to accept a new text", async () => {
@@ -415,7 +478,7 @@ describe("the page", () => {
     const { unmount } = show(<AssistantPage />);
     await userEvent.click(await box());
     await userEvent.click(await button("Ligar para a conta"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se a Ajuda com IA foi ligada.");
     expect(await box()).toBeChecked();
     unmount();
 
@@ -424,7 +487,11 @@ describe("the page", () => {
     await userEvent.click(await button("Desligar"));
     const dialog = await screen.findByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Desligar" }));
-    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se a Ajuda com IA foi desligada. Confira em Ajuda com IA antes de repetir.",
+      ),
+    ).toBeInTheDocument();
     expect(await button("Desligar")).toBeInTheDocument();
   });
 
@@ -433,7 +500,7 @@ describe("the page", () => {
     await userEvent.click(await box());
     lose();
     await userEvent.click(await button("Ligar para a conta"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se a Ajuda com IA foi ligada.");
     await userEvent.click(await box());
     await comeBack();
     expect(sent).toEqual([]);
@@ -451,7 +518,7 @@ describe("the page", () => {
       http.get("*/api/assistant", () => fail(422), { once: true }),
     );
     await userEvent.click(await button("Ligar para a conta"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se a Ajuda com IA foi ligada.");
     onlineManager.setOnline(false);
     onlineManager.setOnline(true);
     await waitFor(() => expect(screen.getByRole("heading", { name: "Situação" })).toHaveFocus());

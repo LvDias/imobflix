@@ -19,9 +19,10 @@ After "Membros", in this order:
 
 - `<ol>` with every stage. Novo, Fechado and Perdido have `Lock` + "Etapa fixa" and no buttons. The others: "Subir", "Descer", "Renomear", "Remover", each with the stage in its accessible name. No dragging: at most 20 items, and buttons serve everyone.
 - "Subir" is `aria-disabled` right after Novo; "Descer", right before Fechado. Each click saves; the list goes back if it fails. Announces "{etapa}, posição 3 de 7.", and focus stays on the button.
-- "Renomear" turns the row into an input with "Salvar" and "Cancelar". Errors: "Dê um nome à etapa.", "Use até 40 caracteres.", "Já existe uma etapa com este nome.".
+- "Renomear" turns the row into an input with "Salvar" and "Cancelar". Errors: "Dê um nome à etapa.", "Use até 40 caracteres.", "Já existe uma etapa com este nome.". Changed or removed elsewhere meanwhile: the input closes, and a notice that stays says it, with "O que você digitou não foi salvo."
 - "Nova etapa" at the end: input + "Adicionar"; it enters right before Fechado. At 20: "O funil chegou a 20 etapas.".
 - "Remover": `ConfirmDialog` "Remover a etapa {nome}?", "Ela sai do quadro.". 409: "Esta etapa tem 4 negócios. Mova-os para outra etapa antes de remover." with "Ver negócios" → `/negocios?ver=lista&etapa=…`.
+- **Without an answer,** adding, renaming and moving say "Não deu para confirmar se a etapa foi adicionada. Confira a lista de etapas antes de repetir." † (with the name, "a etapa “{nome}” foi renomeada", "mudou de lugar"), in a notice that stays, and the list is read again. What was typed stays. "Remover" follows the rule of phase-2-shared.md, here and in Etiquetas.
 - The stage with the internal mark of Documentação shows "A partir daqui, o cartão destaca o que falta para fechar.", whatever its name; removing it adds "O destaque do que falta para fechar passará a aparecer em todas as etapas.".
 - **In an agency with Imóveis** (`simple_stage`), each stage says "Para o captador: Visita" †, and above the list: "O captador de um imóvel vê só estas etapas, e não os nomes do seu quadro. Vê também a data, o primeiro nome do comprador e a inicial do sobrenome." † Novo, Fechado and Perdido are always Recebida, Fechado and Não avançou. The others have "Alterar etapa do captador" † (`Eye`, both columns of the options on a phone; it sends only the stage, never the name): `FormSheet` "Etapa para o captador" † with Em contato, Visita, Proposta and Documentação, toast "Etapa para o captador alterada." † A new stage starts with the one of the stage before it, and the announcement adds "Para o captador: Visita." Renaming and moving do not change it. An individual account sees nothing of this.
 - Without `workspace:write`: read only, "Só o titular e os administradores mudam as etapas.".
@@ -42,7 +43,7 @@ Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Verm
 
 `h1` "Formulários do site". Text: "Cole um formulário no seu site. Quem preencher vira um cartão em Novo.".
 
-**List:** name, "Quero comprar" / "Quero vender", site addresses, `Badge` "Ativo" / "Desligado". Buttons "Ver código", "Editar", "Desligar" or "Ligar", "Trocar chave". 360 px: cards. Empty: icon `Globe`, "Nenhum formulário ainda", "Novo formulário".
+**List:** name, "Quero comprar" / "Quero vender", site addresses, `Badge` "Ativo" / "Desligado". Buttons "Ver código", "Editar", "Ligar" when it is off, and "Mais ações" (`aria-expanded`), which opens "Desligar" and "Trocar chave": both stop the site from sending. After "Ligar", focus goes to "Desligar", or to "Mais ações" when it is closed. 360 px: cards. Empty: icon `Globe`, "Nenhum formulário ainda", "Novo formulário".
 
 **New / edit** (`FormSheet`):
 
@@ -54,7 +55,9 @@ Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Verm
 | "Texto de autorização" | textarea with the suggestion below; help: "Diga quem vai usar os dados e para quê. Confira o texto com quem cuida da parte jurídica." It does not save while the words in brackets of the suggestion are there: "Troque [seu nome ou imobiliária] e [seu contato] pelos seus dados." |
 | "Link da sua política de privacidade (opcional)" | `type="url"`, up to 500, only `https://`; help: "Aparece no formulário, para quem for preencher." Error: "Use um endereço que comece com https://." |
 
-When editing, if the text is not the suggested one: "Ver o texto sugerido" (`aria-expanded`), then the text and "Usar este texto". It never changes alone.
+A new form without an answer: "Não deu para confirmar se o formulário foi salvo. Confira a lista antes de repetir." † (without connection, "Verifique sua conexão e confira…"), with what was typed. The list behind is read again. Saving twice would make two forms, each with its own code.
+
+When editing, if the text is not the suggested one: "Texto sugerido" † (`aria-expanded`), then the text and "Usar este texto". It never changes alone.
 
 Suggested text **[confirmar]** with whoever writes the legal texts: "Autorizo [seu nome ou imobiliária] a guardar os dados deste formulário, inclusive no sistema Imobflix, para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por [seu contato]."
 
@@ -66,6 +69,9 @@ An answer that arrives late never replaces a sheet, or covers a confirmation, op
 - **`is_notice_current` false:** the card and "Ver código" offer "Incluir o aviso de privacidade". `ConfirmDialog` "Incluir o aviso no formulário?", "O código do site muda, e você precisa colar de novo. O texto de autorização continua o mesmo.", "Incluir aviso". Then the new code opens.
 - **Desligar:** `ConfirmDialog` "Desligar este formulário?", "Quem tentar enviar verá uma mensagem de erro no seu site.".
 - **Trocar chave:** `ConfirmDialog` "Trocar a chave deste formulário?", "O código que está no site para de funcionar agora. Você precisará colar o novo.". Then the new code opens.
+- **Lost answer** (none, or an error of the server): the list is read again, for up to 10 s, and nothing is sent again by itself: another try would make another key and stop the one just pasted.
+  - New key, and the key is another: the code opens with "A chave deste formulário mudou. Cole o código novo no seu site: o antigo parou de funcionar." † The same key: "Não deu para confirmar se a chave de {nome} foi trocada. No momento, ela é a mesma. Confira em Ver código antes de repetir." † Not read: "Não deu para confirmar se a chave de {nome} foi trocada. Se foi, o código do seu site parou de funcionar. Abra Ver código e compare com o do site." † Both stay until closed, or until the code opens.
+  - Ligar, Desligar and the notice: as done when the list says so. If not, the shared doubt, which stays, pointing to Formulários do site. †
 
 **Ver código** (`FormSheet`): reads the list again before opening, so that it never shows a replaced key. "Copiar código" ("Copiado"), the code in a read-only `textarea` (`font-mono text-xs`, label "Código do formulário"), and the steps: "1. Copie o código. 2. No WordPress, edite a página e adicione o bloco HTML personalizado. 3. Cole, publique e envie um teste." Note: "Se o formulário não enviar, o seu WordPress pode estar removendo scripts. Cole o código com um usuário administrador ou fale com quem cuida do site." If copying fails: "Não foi possível copiar. Selecione o texto e copie.".
 

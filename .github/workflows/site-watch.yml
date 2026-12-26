@@ -1,0 +1,38 @@
+name: Is the site up
+
+# A failure here means that the site did not answer: GitHub e-mails who last changed the cron line. See docs/ops/site-watch.md.
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: site-watch
+
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      # The log is public: the address is a secret, and curl prints only the code of the answer.
+      - env:
+          SITE: ${{ secrets.SITE_ORIGIN }}
+        run: |
+          if [ -z "$SITE" ]; then echo "::warning::SITE_ORIGIN is not set: nobody is watching the site."; exit 0; fi
+          up() {
+            code=$(curl -s -m 20 -o body.txt -w '%{http_code}' "$SITE$1") || true
+            echo "$(date -u +%T) $1 $code"
+            [ "$code" = 200 ] && grep -q "$2" body.txt
+          }
+          # A deploy takes the site out for some seconds: only three failures in a row count.
+          for try in 1 2 3; do
+            failed=""
+            up /api/health '"status":"ok"' || failed=api
+            up /entrar '<html' || failed="$failed web"
+            if [ -z "$failed" ]; then exit 0; fi
+            if [ "$try" != 3 ]; then sleep 60; fi
+          done
+          echo "::error::The site did not answer three times in a row. Last failure: $failed"
+          exit 1

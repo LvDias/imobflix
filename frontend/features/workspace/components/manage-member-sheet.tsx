@@ -6,7 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { AccountKind } from "@/components/shared/account-kind";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
+import { failureText, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
 import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
@@ -32,7 +32,7 @@ export function ManageMemberSheet({ member, kind, isOwner, canRemoveFromAgency, 
   return (
     <FormSheet
       trigger={
-        <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto" aria-label={`Gerenciar ${member.name}`}>
+        <Button variant="outline" className="h-11 shrink-0 md:h-9" aria-label={`Gerenciar ${member.name}`}>
           Gerenciar
         </Button>
       }
@@ -73,7 +73,8 @@ function ManageForm({
 }: ManageProps & { onClose: () => void; onGone: () => void }) {
   const checkboxId = useId();
   const placeOf = useSheetPlace();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: member.id });
+  const saidRemovalLate = useLateFailure(undefined, { recordId: `${member.id}-removal` });
   // The question gives the focus back to its button as it closes: a refusal shown before that would lose it.
   const [closingQuestion, setClosingQuestion] = useState(false);
   const reload = useReloadPeople();
@@ -93,8 +94,10 @@ function ManageForm({
   const close = () => {
     if (placeOf() !== "closed") onClose();
   };
-  const fail = (failure: unknown) => {
+  const fail = (failure: unknown, said: typeof saidLate) => {
     if (failure instanceof ApiError && failure.status === 404) {
+      saidLate.answered();
+      saidRemovalLate.answered();
       toast.error("Esta pessoa já não faz parte da conta.");
       onGone();
       close();
@@ -103,7 +106,7 @@ function ManageForm({
       close();
     } else {
       if (failure instanceof ApiError && failure.detail?.code === "refused") reset();
-      saidLate(failure);
+      said(failure);
     }
   };
 
@@ -116,8 +119,9 @@ function ManageForm({
         finance_granted: canGrantFinance ? values.finance_granted : undefined,
       });
     } catch (failure) {
-      return fail(failure);
+      return fail(failure, saidLate);
     }
+    saidLate.answered();
     toast.success("Papel alterado.");
     close();
   })(event);
@@ -128,8 +132,9 @@ function ManageForm({
     try {
       await remove.mutateAsync(undefined);
     } catch (failure) {
-      return fail(failure);
+      return fail(failure, saidRemovalLate);
     }
+    saidRemovalLate.answered();
     toast.success(`${member.name} não faz mais parte da conta.`);
     onGone();
     close();
@@ -140,6 +145,7 @@ function ManageForm({
       {error && !closingQuestion && (
         <ActionFailure
           error={error}
+          unconfirmed={maybeDone(error, "a mudança foi feita", "confira em Membros antes de repetir")}
           onReload={() => {
             reload();
             onClose();

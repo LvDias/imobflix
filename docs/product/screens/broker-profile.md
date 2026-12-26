@@ -10,9 +10,9 @@ Collect the full professional profile in short steps, saving each one, and show 
 
 - Back link "← Configurações". `h1`: "Perfil". Text: "Preencha aos poucos. Cada etapa fica salva."
 - **Publishing summary**, first block:
-  - Missing: "Faltam {N} itens no seu perfil" + a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis."
-  - Intern CRECI: the item stays in the list as "CRECI", with "O CRECI de estagiário não permite anunciar em nome próprio." The same text shows under "Tipo" when "Estagiário" is chosen.
-  - CRECI "Suspenso" or "Cancelado": the item stays in the list as "CRECI", with "Só um CRECI ativo permite publicar imóveis." The same text shows under "Situação" when one of them is chosen.
+  - Missing: one closed line (`Fold`), "Faltam {N} itens no seu perfil" with their names under it. Open: a list of links to the exact field: "Documento", "CRECI", "Foto", "Endereço", "Área de atuação". Text: "Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis."
+  - Intern CRECI: the item stays in the list as "CRECI", with "O CRECI de estagiário não permite anunciar em nome próprio." That text stays in sight with the list closed. It also shows under "Tipo" when "Estagiário" is chosen.
+  - CRECI "Suspenso" or "Cancelado": the item stays in the list as "CRECI", with "Só um CRECI ativo permite publicar imóveis." That text stays in sight with the list closed. It also shows under "Situação" when one of them is chosen.
   - Complete: `CircleCheck` + "Seu perfil está completo."
 - **Step list** (`StepList`): the six steps, each with a status in text and icon: "Completa", "Incompleta", "Não iniciada". Any step opens in any order; the step lives in the URL (`?etapa=`).
 
@@ -91,7 +91,7 @@ Shown under each field or group, never behind a tooltip. Changing one of these t
 ## New components
 
 - **`SensitiveField`** (document, bank data, Pix key). Saved value shows masked, e.g. "•••.•••.•••-12", with "Mostrar" and "Alterar". "Mostrar" fetches the value, turns into "Ocultar", and hides again on leaving the page; under it: "Cada consulta fica registrada na auditoria." "Alterar" opens an **empty** input with "Cancelar"; the masked text is never edited or sent. Screen readers hear "terminado em 12", not the dots. Reveal failure: "Não foi possível mostrar. Tente de novo."
-- **`PhotoField`.** Native file input behind a button "Escolher foto" / "Trocar foto", plus "Remover". Help: "JPG, PNG ou WebP, até 10 MB.". States: "Enviando… {N}%" with `progress`, done, failed: "O envio falhou. Tente de novo.", wrong type: "Este arquivo não é uma imagem JPG, PNG ou WebP.", HEIC, off at launch: "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print." †, too large: "A foto passa de 10 MB. Envie uma versão menor ou um print dela." † The upload saves on its own. Private variant: no preview until "Ver foto". An expired signed URL is requested again, silently, once.
+- **`PhotoField`.** Native file input behind a button "Escolher foto" / "Trocar foto", plus "Remover". Help: "JPG, PNG ou WebP, até 10 MB.". States: "Enviando… {N}%" with `progress`, done, failed: "O envio falhou. Tente de novo.", without an answer: "Não deu para confirmar se a foto foi salva. Confira a foto aqui antes de enviar de novo." † or "… a foto foi removida. Veja se ela ainda aparece aqui antes de repetir." †, wrong type: "Este arquivo não é uma imagem JPG, PNG ou WebP.", HEIC, off at launch: "Fotos HEIC ainda não são aceitas. Envie em JPG, ou tire um print da foto e envie o print." †, too large: "A foto passa de 10 MB. Envie uma versão menor ou um print dela." † The upload saves on its own. Private variant: no preview until "Ver foto". An expired signed URL is requested again, silently, once.
 - **`TagField`.** Input plus "Adicionar"; Enter also adds, without submitting the form. Each tag is a list item with a remove button, "Remover {tag}". Repeated tag: "{tag} já está na lista." Additions and removals are announced politely; after a removal, focus goes to the input.
 - **`StepList`.** `<nav aria-label="Etapas do perfil">` with an `<ol>`; the open step has `aria-current="step"`.
 
@@ -103,7 +103,7 @@ Shown under each field or group, never behind a tooltip. Changing one of these t
 ## Saving
 
 - "Salvar e continuar" saves the step and opens the next. On the last: "Salvar e concluir" → `/configuracoes`, toast "Perfil salvo."
-- A step saves with empty fields: only the **format** of what was filled is checked. A field needed to publish shows "Necessário para publicar", never a blocking error.
+- A step saves with empty fields: only the **format** of what was filled is checked. A field needed to publish shows "Necessário para publicar", or, for the address, the text of the group says it once; never a blocking error.
 - "Fazer depois" goes to `/`. "Voltar" opens the previous step.
 - Leaving a step with unsaved changes asks: "Sair sem salvar?", "As alterações desta etapa serão perdidas.", buttons "Continuar editando" and "Sair sem salvar".
 
@@ -112,8 +112,9 @@ Shown under each field or group, never behind a tooltip. Changing one of these t
 - **Loading:** skeleton of the summary, list and four fields.
 - **Empty (first visit):** all steps "Não iniciada", opens step 1. No separate empty screen.
 - **Load error:** shared error state: "Não foi possível carregar seu perfil."
-- **Save error:** form alert; what was typed stays. **422:** on the field. **409:** shared copy. **429:** shared copy.
+- **Save error:** form alert; what was typed stays. Without an answer: "Não deu para confirmar se foi salvo. Toque de novo em Salvar e continuar: se já foi, a tela avisa." †, and a 409 after it says "Estes dados já mudaram, talvez pelo seu próprio envio. Recarregue para ver o que ficou salvo." † **422:** on the field. **409:** shared copy. **429:** shared copy.
 - **Unknown `?etapa=`:** opens the first incomplete step.
+- **Limit, a lost tap:** without `?etapa=` the page writes the step in the address as soon as it opens, and Next drops a navigation that is still on its way. A tap on another menu item at that very moment may do nothing; the person stays here and taps again, and nothing typed is lost. Seen in tests, on Perfil and in Financeiro opened without a book in the address. By the code, the same can happen in the invoice of a card opened without its month.
 
 ## Keyboard and screen readers
 

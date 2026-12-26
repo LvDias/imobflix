@@ -39,12 +39,14 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `S3_PUBLIC_ENDPOINT` | `https://files.example.com`, no final slash |
 | `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_APP_PASSWORD`, `EVOLUTION_POSTGRES_PASSWORD` | four different secrets; only letters and digits, because they go inside a URL |
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | root key of the file storage: a name of your choice, not the development one, and a secret. The API never receives it |
-| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name and another secret |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the API's key, limited to the bucket: another name, but not `imobflix-backup`, and another secret |
+| `POSTGRES_BACKUP_PASSWORD` | one more secret, for the role that only reads. It has to be there **before the first Deploy of an empty database**, even with the backup service off: Postgres only creates the role then. Changing it restarts Postgres |
+| `COMPOSE_PROFILES`, and the variables that start with `BACKUP_` | leave out: "The backup service", below |
 | `AGENCY_CREATION_ENABLED` | leave out: agencies stay off. Set it to `true` only after the departure of a broker (T6) is deployed, the legal review is read and Luan gives the GO; turned off again, it also refuses repeating the creation of an agency that exists |
 | `DEPARTURES_ENABLED` | leave out until the departure of a broker is ready, with Luan's GO. `true` lets a person leave an agency or be removed from it. Outside development the API does not start with `AGENCY_CREATION_ENABLED=true` and without this one, or people would be in an agency that nobody can remove them from. **The first time, turn it on together with `DEPARTURE_PACKAGES_ENABLED`.** After that it stays on, after a restore too, when `DEPARTURE_PACKAGES_ENABLED` waits: access can always be ended, and the customers wait hidden. A value that is not `true` or `false` stops the API at startup |
 | `DEPARTURE_PACKAGES_ENABLED` | leave out until the departure of a broker is on, with Luan's GO. `true` turns on, once an hour, the copy of the customers who left an agency, their arrival in the individual account and the end of a hold after its term. With any value that is not `true` or `false` the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. After a restore it stays off until the anonymizations are done again (`backup.md`, `restore-after-changes.md`). The files that a failed copy left are cleaned with it on or off |
 | `DEPARTURE_WAIT_TERM_ENABLED`, `DEPARTURE_ORIGINALS_TERM_ENABLED` | leave out: nothing of a departure is erased by a term. Before going back to a version without the copy of the properties of a broker, leave the first one out: that version counts the 90 days without looking at them. They erase for good, so this version refuses `true` outside development: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. The second erases the copy of the agency 30 days after a customer or a property left, and needs `DEPARTURE_PACKAGES_ENABLED`; the first erases, after 90 days, the documents that wait for who has no individual account, and needs the second. Before a version that accepts them: the legal list of what a closed deal requires, what "Before the copies of the agencies are erased by a term", in `customers-ownership.md`, asks for, and Luan's GO |
-| `SIGN_UP_OPEN` | leave out: anyone may sign up. Set it to `false` to close new sign-ups: only whoever opens an invitation sent to that same e-mail can sign up. Whoever has a login, or is in the middle of confirming one, goes on as before. Any other value, an empty one included, stops the API at startup. Takes effect when the API is deployed again; to open, remove it and deploy |
+| `SIGN_UP_OPEN` | **always there, before every Deploy.** `true`: anyone may sign up; it is the value of the first deploy, while the database is empty. `false`: only whoever opens an invitation sent to that same e-mail can sign up; whoever has a login, or is in the middle of confirming one, goes on as before. Missing, empty or with its name misspelled, the Deploy stops with `required variable SIGN_UP_OPEN is missing a value`: section 6. **Any other value, such as `no`, passes the Deploy and stops the API at startup, with the site down** until it is corrected. A change counts from the next Deploy |
 | `TERMS_VERSIONS` | leave out: nobody is asked to accept anything. To ask everybody to accept a new version of the terms and of the privacy policy: `1.0@2027-01-15`, the number and the day it starts, in the time of São Paulo. From the deploy until that day it is only announced; from that day, whoever did not accept opens nothing of the account until accepting. Only after the legal review is read and Luan gives the GO. **First publish the version in the site, then turn it on here, with the same number and day:** its two texts in `frontend/lib/legal-texts.ts`, its number, day and what changed in `legalVersions` of `frontend/lib/legal.ts`, `:notice` included, and its hash in `frontend/lib/legal.test.ts`, which fails until it is there. The texts may go before the day: `/termos`, `/privacidade` and the sign-up follow `GET /api/terms`, and until then the new one is only announced on those pages. A version turned on here that the site does not have closes the sign-up from its day on, and nobody can accept it. The day is written in the two places, and no test compares them: check it. For another version, add it at the end, `1.0@2027-01-15,1.1@2027-06-01`, and never remove one that already started. For a correction that changes no right or use, `1.2@2027-08-01:notice` only shows a notice from that day. Each version that asks for acceptance sends one e-mail to every person, starting at the deploy: before it, check that the plan of Resend covers all of them on top of the daily codes, because at the limit the codes stop too. A wrong value stops the API at startup. The consent to receive news has a version of its own, outside this variable: `marketingConsentVersion` of `frontend/lib/legal.ts` and `MARKETING_CONSENT_VERSION` of the backend change together, and only when the text of that consent changes |
 | `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. A value that is not `true` or `false` stops the API at startup. `true` turns on Imóveis **and Locação**, the rental contract inside each property, in individual accounts: there is no variable for only one of them, and agencies have neither. Set it to `true` only with Luan's GO, after "Before turning on the photos of properties", below. Empreendimentos has a variable of its own, on the next line. To turn them off: section 7 |
 | `DEVELOPMENTS_ENABLED` | leave out: Empreendimentos stays off, and its routes answer 404. A value that is not `true` or `false` stops the API at startup. It only counts with `PROPERTIES_ENABLED` on. Set it to `true` only with Luan's GO. Turned off again, what was registered stays, a deal keeps its link without showing it, and the export of a customer still names the developer. Going back to a version without it: section 7 |
@@ -57,7 +59,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `FILE_UPLOADS_AT_ONCE`, `FILE_UPLOADS_AT_ONCE_PER_ACCOUNT`, `FILE_UPLOADS_AT_ONCE_PER_PERSON` | leave out: 10 files being sent at the same time in the whole API, 3 per account and 2 per person, for a small server. Each takes up to 20 MB of memory. Each must be larger than the next |
 | `FILE_UPLOAD_SECONDS` | leave out: 120 seconds to send one file. Keep it below the 150 seconds of `read_body` in the Caddyfile |
 | `PROPERTY_PHOTOS_PER_PERSON_PER_HOUR` | leave out: 120 photos of properties and images of developments and floor plans, together, per person in an hour, apart from the daily limits above |
-| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties and images of developments and floor plans, together, per account and 20 GB in the whole server, originals and versions. The other files of a property and the signed authorizations are not counted, only limited to 50 files per property and by the daily limits above. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, and with Imóveis off too, no file of any kind can be sent when the disk has less than 20% free, and nothing is erased |
+| `PROPERTY_PHOTOS_MAX_GB`, `PROPERTY_PHOTOS_TOTAL_GB` | leave out: 10 GB of photos of properties and images of developments and floor plans, together, per account and 20 GB in the whole server, originals and versions. The other files of a property and the signed authorizations are not counted, only limited to 50 files per property and by the daily limits above. **Before `PROPERTIES_ENABLED`, measure the free disk (`df -h /`) and the time of the backup, and choose the second one.** Count the data twice, because each night the backup puts one more copy of the database and of all the files on this disk until it ends, and still leave 20% free. With 100 GB, 35 GB of data and 15 GB of everything else, 50 GB are free, and only 15 GB during the backup: files are refused until it ends. **Required before it too: `API_MEMORY_LIMIT` and the steps of the section "Before turning on the photos of properties", below.** Whatever the numbers, and with Imóveis off too, no file of any kind can be sent when the disk has less than 20% free, and nothing is erased |
 | `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT` | leave out: `1536m`, `768m` and `1280m`, the most memory that the API, the site and Caddy may use. Above it the service is stopped and starts again by itself, and what was in progress has to be sent again. Never below these values. The API needs `3g` before `PROPERTIES_ENABLED`. **The server must have room for the sum:** "Memory of the server", below |
 | `API_CPUS` | leave out: `2`, the most processor cores that the API may use. The server must have at least that: "Memory of the server", below |
 | `EASYPANEL_PROXY` | leave out in the first deploy; see section 5 |
@@ -66,12 +68,13 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `PHONE_CODE_DAILY_CEILING_CENTS`, `PHONE_CODE_PRICE_MILLS` | leave out: at most 2000 cents a day in codes by WhatsApp, at 35 thousandths of a real each (`gateways.md`) |
 | `RUST_LOG` | leave out: `info`. Never `debug` or `trace` with real data: nobody checked what the libraries write there |
 | `RESEND_API_KEY`, `EMAIL_FROM` | see `gateways.md` |
-| `ALERT_EMAIL` | required: without it the deploy does not start. Who receives the alerts of the operation: the spending on codes by WhatsApp, the space of the photos, the disk of the server, the queue of events that stopped and files that the cleanup could not erase (`gateways.md`), and, with the departure of a broker on, a notice that did not go out or a file that is missing. A mailbox that somebody reads every day |
-| `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen; read when the image is built |
+| `ALERT_EMAIL` | required: without it the deploy does not start. Who receives the alerts of the operation: the spending on codes by WhatsApp, the space of the photos, the disk of the server, the queue of events that stopped, a routine that stopped by a defect and files that the cleanup could not erase (`gateways.md`), and, with the departure of a broker on, a notice that did not go out or a file that is missing. A mailbox that somebody reads every day |
+| `NEXT_PUBLIC_SUPPORT_EMAIL` | support address shown on screen, read when the image is built, and in the e-mails with a code or a link |
 | `WHATSAPP_GATEWAY` | `cloud_api` or `baileys` |
 | `EVOLUTION_GLOBAL_API_KEY`, `EVOLUTION_META_WEBHOOK_TOKEN`, `EVOLUTION_WEBHOOK_KEY` | three different secrets |
 | `EVOLUTION_INSTANCE` | `otp-cloud` or `otp-baileys` |
 | `EVOLUTION_API_KEY` | `cloud_api`: the permanent Meta token. `baileys`: another secret |
+| `EVOLUTION_META_PHONE_NUMBER_ID`, `EVOLUTION_META_BUSINESS_ID` | only for `cloud_api`: the `phone_number_id` of Meta, which is not the phone number, and the id of the WhatsApp Business Account. They are only read when the instance is created |
 | `EVOLUTION_PUBLIC_URL` | only for `cloud_api`: `https://evolution.example.com` |
 
 Domains:
@@ -86,22 +89,49 @@ No other service gets a domain, and nothing publishes a port.
 
 ## 3. Deploy and create the WhatsApp instance
 
-Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `imobflix-migrate` applies the migrations and the database permissions, and `imobflix-rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
+Press **Deploy**. Two services run once, before the API, and stop with exit code 0: `imobflix-migrate` applies the migrations and the database permissions, and `imobflix-rustfs-key` creates the API's key and removes any earlier one. **It is normal to see both stopped.** A third one, `imobflix-evolution-instance`, also stops, and nothing waits for it (below). If one fails, the API does not start: read that service's log. The API also refuses to start if a variable is missing or invalid: the reason is in its log, without the value.
 
-Then create the Evolution instance once. On the server, save the body of section 1.4 of `docs/product/research/phase-1-evolution-resend.md` as `instance.json`, run this and delete the file, which holds two keys:
+**After every Deploy, read what counts.** A variable with its name misspelled never reaches the API, which starts with the default and no error. One line of its log says what is on, never a secret:
 
 ```
-docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/instance/create' < instance.json
+docker logs <api container> 2>&1 | grep 'settings in force' | tail -n 1
 ```
 
-In the body:
+- `sign_up`: `open` or `closed`. `terms`: `none`, or the number and the day of each version.
+- Each switch is `on` or `off`. The ones of Imóveis already count what they depend on: `developments`, `rental_months` and `agency_properties` are `off` while `properties` is. The ones of the departure of a broker show each its own variable.
+- `person_events_kept_days`: `all`, or the days. `photos_gb_per_account` and `photos_gb_total`: the limits of the photos.
 
-- `instanceName` is `EVOLUTION_INSTANCE` and `token` is `EVOLUTION_API_KEY`;
-- `webhook.url` is `http://imobflix-api:8080/api/webhooks/evolution` and `webhook.headers.jwt_key` is `EVOLUTION_WEBHOOK_KEY`.
+- What the API sees of the server, for the checks of section 4: `database_role`, `database_role_is_superuser`, `database_role_rewrites_audit`, `database_log`, `visitor_addresses` and `open_files`.
+- `people_ready` and `people_unfinished`: how many people confirmed the e-mail and the phone, and how many started and did not finish. Without who was removed. Only the numbers of when the API started.
+- If the database does not answer, all of these but `open_files` are missing and the line before says so. The API starts all the same.
 
-For `baileys`, open the value of `qrcode.base64` in the answer as an address in the browser and scan it with the sending phone.
+If something is not what the panel should say, read the name of that variable letter by letter. The line does not show the memory nor the processor (`API_MEMORY_LIMIT`, `API_CPUS`), `EASYPANEL_PROXY`, the limits of `FILE_UPLOADS_…`, nor the variables of the backup. With `RUST_LOG` above `info`, it does not come out. This is how much memory the API may use, in bytes: `docker inspect -f '{{.HostConfig.Memory}}' <api container>`. `3g` is 3221225472.
+
+**The WhatsApp instance is created by itself.** In every Deploy `imobflix-evolution-instance` looks for `EVOLUTION_INSTANCE` in Evolution, creates it if it is missing, and stops. It waits up to 5 minutes for Evolution, and the site does not wait for it: without the instance only the messages by WhatsApp stop. It stops with 0 also when it fails, so that the WhatsApp never fails a Deploy: **only the last line of its log says how it ended.**
+
+| Last line | What to do |
+|---|---|
+| `WhatsApp instance ready: …` | nothing. With `baileys` a phone is connected. With `cloud_api` it does not prove that the token of Meta works: only a code that arrives does |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: …no phone is connected…` | only with `baileys`: connect the phone, below, and press **Deploy** again to read the line that says it is ready. Right after the instance is created this is expected |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: the instance is there, but EVOLUTION_API_KEY is not its key` | the key changed in the panel and not in Evolution, which keeps the one of when the instance was created. Put the former one back. If it does not work any more, choose another `EVOLUTION_INSTANCE`, such as `otp-cloud-2`, and press **Deploy** |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: to create the instance, set EVOLUTION_META_PHONE_NUMBER_ID…` | write the two variables and press **Deploy** |
+| `ERROR, NO WHATSAPP MESSAGE LEAVES: Evolution refused to create the instance…` or `…Evolution did not answer in 5 minutes…` | read the log of `imobflix-evolution`, and press **Deploy** again |
+
+It does not change an instance that exists. After a new `EVOLUTION_WEBHOOK_KEY`, change its webhook too (`next-deploy.md`, step 10 of part 1).
+
+For `baileys`, the phone still has to be connected once. This asks Evolution for the QR code: open the value of `base64` in the answer as an address in the browser and scan it with the sending phone. If it comes without `base64`, run it again:
+
+```
+docker exec <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" http://localhost:8080/instance/connect/otp-baileys'
+```
 
 ## 4. Check
+
+**Checks 1 to 3 are a button on GitHub, with no command:** **Actions > Is the site closed where it should be > Run workflow**, on `main`. Green is nine lines with `ok`. It needs two secrets, once, both without a final slash (**Settings > Secrets and variables > Actions > New repository secret**): `SITE_ORIGIN`, the same of `site-watch.md`, and `FILES_ORIGIN`, equal to `S3_PUBLIC_ENDPOINT`. Without one of them the run fails and says so. The button only exists after this file is on `main`.
+
+**The log is public.** It only says what passed and what did not, never an address nor what came: for that, use the commands below. A line `NOT ok` about the webhook, the files or their administration tells everybody that something is open: fix it before anything else. With almost every line `NOT ok`, look first at the two secrets and at the domains.
+
+The same, by command, and what came:
 
 ```
 curl -sI https://app.example.com/entrar
@@ -114,7 +144,7 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 1. `/entrar`: 200, `strict-transport-security`, and a `content-security-policy` with a `nonce-` that changes on each call and with `https://files.example.com`.
 2. `/api/health`: 200 and `default-src 'none'; frame-ancestors 'none'`.
 3. The webhook: 404. The bucket: 403. The RustFS administration: 404.
-4. The database and storage protections are on:
+4. The protections of the database are on. In the line `settings in force` (section 3): `database_role` is `imobflix_app`, `database_role_is_superuser` and `database_role_rewrites_audit` are `false`, and `database_log` is `terse`. This says the same from the server, and also who else is connected:
 
    ```
    docker exec <postgres container> psql -U imobflix -c "SELECT rolname, rolsuper, has_table_privilege(rolname, 'audit.records', 'UPDATE, DELETE') AS rewrites_audit FROM pg_roles WHERE rolname = 'imobflix_app'" -c "SELECT DISTINCT usename FROM pg_stat_activity WHERE client_addr IS NOT NULL" -c "SHOW log_error_verbosity"
@@ -122,14 +152,14 @@ curl -s -o /dev/null -w '%{http_code}\n' https://files.example.com/rustfs/admin/
 
    `f` and `f`; only `imobflix_app` connected; `terse`. With any other value than `terse`, the Postgres log shows the CPF, e-mail or phone of whoever tries to register a repeated one.
 5. Make a real sign-up: both codes arrive. Upload a profile photo and see it on the screen.
-6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Temporarily run `docker exec <postgres container> psql -U imobflix -c "SELECT count(*) FROM auth.rate_limits"` before and after a wrong sign-in with the same e-mail from two networks (home and mobile data): the second attempt must add a row. If it does not, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
-7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. This only reads:
+6. **The API sees real visitor addresses. After a deploy, do this check before the others.** The IP limits depend on it. EasyPanel must send `X-Forwarded-For` with the visitor's address. Enter once with a wrong password from two networks (home and mobile data), and within an hour restart the API. In the line `settings in force`, `visitor_addresses` must be 2 or more. It is only a number: how many different addresses the limits have seen in the last hour, of who signs up, enters with a wrong password, recovers a password or sends a form. If it is 1, everybody shares one limit: stop and fix the proxy. **Required before the first real customer, and again after every update of EasyPanel.**
+7. **How many files each service may keep open.** Every connection is one, and in Caddy a request that goes to the API or to the site takes two while it lasts: 20,000 serve about 10,000 at the same time. `deploy/compose.prod.yml` sets this number in the three, so there is nothing to do after a Deploy. The one of the API is `open_files`, in the line `settings in force`. The site and Caddy are other containers, and the API does not see theirs. To see the three, on the server; this only reads:
 
    ```
    for name in api web caddy; do grep 'open files' /proc/$(docker inspect -f '{{.State.Pid}}' $(docker ps -q --filter label=com.docker.compose.service=imobflix-$name))/limits; done
    ```
 
-   Three lines, each with two numbers. If any number is below 20,000, nothing stops now: write them down and tell the Maestro, before the first real customer.
+   Three lines, each with 20000 twice. If one has another number, nothing stops now: write it down and tell the Maestro, before the first real customer.
 8. **One container for each volume, after every Deploy.** A service that changed its name, or a container left from before, may go on running on the same volume, and two Postgres on one volume can corrupt the database. Not while a backup runs: it also opens the volume of the files. With only `<project>` changed (`next-deploy.md`, top), this only reads:
 
    ```
@@ -182,13 +212,19 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
    - After `imobflix-migrate` fails, never deploy the previous code by itself: the migrations before the one that failed stay applied, and it refuses the database. The log then says `migration <number> was previously applied but is missing in the resolved migrations` (`VersionMissing` in the code).
 
    Rehearsed with `docker compose`. How EasyPanel does it inside was not tested.
-5. Repeat checks 1 to 4, and check 8.
+   - **The Deploy stops with `required variable <name> is missing a value`:** that name is not in the panel, is empty or is misspelled. Compose reads the variables before it touches a container, so the version that was on the air goes on. That is so with `docker compose`, and was not seen in EasyPanel: open the site, and if it answers, correct the name and press **Deploy** again. If it does not answer, correct the name all the same, press **Deploy**, and tell whoever keeps this guide.
+5. Repeat checks 1 to 4, and check 8, and read what counts (section 3).
 
 **When an update, or going back, renames a service** (as the `imobflix-` prefix did), the old container may keep running: two Postgres then write to the same volume, which can corrupt the database, and the new Caddy fails with `Address already in use`. **First, do check 8 of section 4. If both are already running, stop nothing and ask for help.** With only one set running, before pressing **Deploy**, back up and stop the service in EasyPanel, and confirm with `docker ps` that none of its containers is left running.
 
 ## 7. Go back
 
 **Never to a commit before `343ee25b`.** It would connect the former volumes again (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`), which no version uses any more. From now on, going back is to `343ee25b` or a newer commit. When the previous one is older, fix the problem in a new version. A copy from before `343ee25b` can still be restored: do it with `343ee25b` or a newer commit on the air, and never choose the older one.
+
+**With the backup service on:**
+
+- **Only the Git ref changes, and no copy comes back:** turn the service off first, with "To turn it off", in "The backup service".
+- **A copy comes back too: do not turn it off.** That empties what opens the copies. Start with "With a copy of the backup service", in `backup.md`, which stops it.
 
 Choose the previous commit as the Git ref and press **Deploy**. If the update brought a new migration and it was applied, this is not enough: migrations are not undone, and the `imobflix-migrate` of the previous version refuses a newer database. Then also restore the backup from before the update (`backup.md`), which **loses what was written since**. When people already used the new version, follow `restore-after-changes.md` instead: a plain restore also brings back old passwords, cancelled invitations and erased customers.
 
@@ -209,7 +245,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 21 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 25 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -226,13 +262,17 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The files of an account erased whole | `20261229100000` | `customers/migrations/20261229100000_customers_erased_accounts.sql` |
 | An account closed at the request of its owner | `20261229110000` | `auth/migrations/20261229110000_account_closures.sql` |
 | What keeps a deal from being registered twice | `20261229120000` | `customers/migrations/20261229120000_customers_deal_action.sql` |
+| An account that Imobflix suspended | `20261229130000` | `auth/migrations/20261229130000_suspended_accounts.sql` |
+| An invitation only to create an account | `20261229140000` | `auth/migrations/20261229140000_invitations_to_create_an_account.sql` |
+| The day a deal is lost | `20261229150000` | `customers/migrations/20261229150000_customers_lost_on.sql` |
+| The dashboards that each person arranges | `20261229160000` | `dashboards/migrations/20261229160000_dashboards.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
 | Go back to | How | What is lost |
 |---|---|---|
 | a commit that has every migration already applied, these and any newer one | only the Git ref and **Deploy** | nothing |
-| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the ones of the files and the authorizations (`20261225140000` and `20261225140100`), also every file and signed authorization of a property. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it, the requests to change its side and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them |
+| a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the ones of the files and the authorizations (`20261225140000` and `20261225140100`), also every file and signed authorization of a property. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it, the requests to change its side and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them. Without the one of the suspended accounts, nothing more is lost while no account is suspended. If one is, it opens again with the site: `restore-after-changes.md` stops with `an account is suspended` and applies nothing, and `backup.md` says nothing. Follow "After a restore", in `suspend-account.md`. Without the one of the invitations to create an account, nothing more is lost: like any invitation sent after the backup, their links stop working. Without the one of the day a deal is lost, also that day, in every deal. Without the one of the dashboards, also every dashboard that a person arranged |
 | a commit before `343ee25b` | never | |
 
 In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
@@ -312,10 +352,11 @@ It must answer `0`. Any other number: do not turn it on, and ask for help. Nobod
 | `imobflix` | you, for backup and support | superuser |
 | `imobflix_owner` | the `imobflix-migrate` service only | owns the tables, changes the schema |
 | `imobflix_app` | the API | reads and writes rows, table by table (`backend/app/src/grants.sql`). It cannot change the schema, nor change or delete a stored audit record |
+| `imobflix_backup` | the `imobflix-backup` service | reads everything, writes nothing. Without `POSTGRES_BACKUP_PASSWORD` it does not exist |
 
 Limit: the API itself delivers the audit, so whoever controls the API container can stop new records from being stored and insert false ones. What is already stored stays intact.
 
-`deploy/postgres/roles.sh` creates the last two. It may run again at any time.
+`deploy/postgres/roles.sh` creates the last three. It may run again at any time.
 
 - **New database:** nothing to do. Postgres runs it when the volume is empty.
 - **Database that already existed**, or a new password for one of the two: set `POSTGRES_OWNER_PASSWORD` and `POSTGRES_APP_PASSWORD` and press **Deploy**. It fails, because Postgres does not know them yet: `imobflix-migrate` stops with the wrong owner password, or the API keeps restarting with the wrong app password. Then run this, which also hands the existing tables to `imobflix_owner`, and press **Deploy** again:
@@ -333,6 +374,34 @@ Our services and both databases run with a read-only disk, no Linux capability a
 - `imobflix-caddy` keeps `NET_BIND_SERVICE`, to listen on port 80.
 - `imobflix-evolution` has only `no-new-privileges`: its image runs as root and writes inside its own folders. It is on a separate network, without access to our database or files.
 
+## The backup service
+
+**Not in use yet:** the backup of today is the script of `backup.md`, and this service was only rehearsed with an invented storage, never with B2 itself. Leave its variables out until this section says otherwise.
+
+`imobflix-backup` copies the database and the files, encrypted, every day at 03:30 of Brasília. If it starts and the copy of the day is missing, it makes it right away. Its log, in EasyPanel, says `cópia: desligada`, `cópia: ligada`, `backup finished` or `ERRO`, with the name of what is missing. A backup that is badly set never stops the site.
+
+| Variable | Value |
+|---|---|
+| `COMPOSE_PROFILES` | `backup`. Without it the service does not exist, and a Deploy downloads nothing of it |
+| `BACKUP_REPOSITORY` | `s3:https://<endpoint>/<bucket>` |
+| `BACKUP_PASSWORD` | the password of the copies. Without it nobody opens them: password manager first, panel after |
+| `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET` | the key that writes and does not erase: password manager first, panel after |
+| `BACKUP_FILES_SECRET` | a new secret: the key that only reads the files of the site, created by the Deploy |
+| `BACKUP_RESEND_KEY` | a key of Resend only for this. The e-mails go from `EMAIL_FROM` to `ALERT_EMAIL` |
+| `BACKUP_KEEP_DAYS` | optional: 7 or more. Empty deletes nothing |
+| `BACKUP_NOW` | optional: any new word asks for one more copy, now. See "A copy before a new version", below |
+
+- **To turn it on,** fill in `COMPOSE_PROFILES` and the six variables, and press **Deploy**. **It is only on when `imobflix-backup` shows up in EasyPanel and its log says `backup finished`.** Without `COMPOSE_PROFILES`, or with another word in it, the service does not exist and nothing warns you. From then on, a Monday without the e-mail "Resumo semanal do backup" means that the backup stopped.
+- **A copy before a new version: ask for it before the PR enters `main`.** A Deploy takes the newest `main`, and the copy waits for the migration: asked for after the merge, it comes out already in the new version, and does not take you back.
+  1. Before the merge, write a new word in `BACKUP_NOW` and press **Deploy**.
+  2. Wait for `backup finished`, with that word, in the log.
+  3. Only then merge the PR, and press **Deploy** again. Publish soon after the copy: what is saved in between is not in it.
+- **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made.
+- **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying. **With the backup on, do all of this before going back to an older version only by the Git ref. If a copy comes back too, do not:** it empties what opens the copies, so start with "With a copy of the backup service", in `backup.md`. With neither, the container stays running, no longer finds the database, and sends "O backup falhou" every day, without any copy.
+- **It needs a database created with `POSTGRES_BACKUP_PASSWORD`.** In an older one it ends with `ERRO` and says why.
+- **Nothing is written in the clear:** the database and the files go in one stream to restic. A copy that stops halfway does not exist.
+- **It only reaches Postgres and the storage of the files,** in a network of its own, and has no access to Docker.
+
 ## Decisions behind this setup
 
 - **Every service name starts with `imobflix-`.** EasyPanel puts services that have a domain on a network shared with every project on the server. With the plain name `web`, the first deploy (22/12/2026) showed the sign-in page of another project.
@@ -344,3 +413,4 @@ Our services and both databases run with a read-only disk, no Linux capability a
 - **Caddy opens a connection to the API for each request.** The API closes the one it answered before reading the whole body, and a POST sent on it at that moment would be a 502. Caddy never sends a POST twice.
 - **Why Caddy answered 502 or 504 is in its log,** in the lines with `http.log.error`, without the address, the headers or the visitor. After a 504 the API may write nothing: it was cut. A query that took more than 1 second and ended is in the log of the API, with its route and without its values.
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.
+- **There is no general limit of requests per address.** The limits of the API are on what is costly or sensitive, such as signing in, codes and files. A flood of simple requests is stopped at the firewall of the server or in front of it, not here.

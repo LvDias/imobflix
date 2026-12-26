@@ -18,8 +18,8 @@ import {
   budgetStatuses,
   chargeStatuses,
   entryStatuses,
-  invoiceStatuses,
 } from "@/features/finance/shared/statuses";
+import { invoiceStatuses } from "@/components/shared/invoice";
 
 const rows = Array.from({ length: 12 }, (_, index) => ({
   month: index + 1,

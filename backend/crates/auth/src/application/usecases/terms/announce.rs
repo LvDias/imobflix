@@ -42,17 +42,19 @@ impl AnnounceTermsUseCase {
             day.year()
         );
         EmailMessage {
-            id: claimed.id,
+            id: claimed.email_id,
+            takes_replies: true,
             to: claimed.to,
-            subject: format!("Os Termos de uso do Imobflix mudam em {day}"),
+            subject: format!("Novos Termos a partir de {day}"),
             text: format!(
                 "Os Termos de uso e a Política de privacidade do Imobflix têm uma versão nova, \
                  que vale a partir de {day}.\n\n\
-                 Leia os textos:\n{url}/termos\n{url}/privacidade\n\n\
+                 Leia os textos:\n{url}/termos/{version}\n{url}/privacidade/{version}\n\n\
                  Para aceitar, entre no Imobflix. A partir de {day}, você só volta a usar sua \
-                 conta depois de aceitar. Nada é apagado enquanto isso.\n\n\
+                 conta depois de aceitar. Não aceitar não apaga nada.\n\n\
                  O Imobflix nunca pede sua senha ou código por e-mail.\n",
-                url = self.web_url
+                url = self.web_url,
+                version = announcement.version
             ),
         }
     }
@@ -78,6 +80,7 @@ mod tests {
         };
         let claimed = ClaimedTermsEmail {
             id: Uuid::now_v7(),
+            email_id: Uuid::now_v7(),
             to: "ana@example.com".into(),
         };
         let due = || repository.due.lock().unwrap().push(claimed.clone());
@@ -99,15 +102,16 @@ mod tests {
         assert!(!announced.handle().await.unwrap());
         let sent = emails.sent();
         assert_eq!(sent.len(), 1);
+        assert!(sent[0].takes_replies);
         assert_eq!(
             (sent[0].id, sent[0].to.as_str()),
-            (claimed.id, "ana@example.com")
+            (claimed.email_id, "ana@example.com")
         );
-        assert_eq!(
-            sent[0].subject,
-            "Os Termos de uso do Imobflix mudam em 15/01/2999"
-        );
-        assert!(sent[0].text.contains("https://imobflix.example/termos\n"));
+        assert_eq!(sent[0].subject, "Novos Termos a partir de 15/01/2999");
+        for text in ["termos", "privacidade"] {
+            let link = format!("https://imobflix.example/{text}/1.0\n");
+            assert!(sent[0].text.contains(&link), "{link}");
+        }
         assert_eq!(*repository.sent.lock().unwrap(), [claimed.id]);
     }
 }

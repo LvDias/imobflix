@@ -18,6 +18,7 @@ mod options;
 mod owner_notice;
 mod ownership;
 mod privacy;
+mod request_to_answer;
 mod stage;
 
 use axum::Router;
@@ -42,6 +43,7 @@ impl OpenApi for ApiDoc {
             .merge_from(lead_form::ApiDoc::openapi())
             .merge_from(privacy::ApiDoc::openapi())
             .merge_from(erasure::ApiDoc::openapi())
+            .merge_from(request_to_answer::ApiDoc::openapi())
             .merge_from(owner_notice::ApiDoc::openapi())
             .merge_from(ownership::ApiDoc::openapi())
             .merge_from(departure::ApiDoc::openapi())
@@ -67,6 +69,7 @@ pub fn router(context: &CustomersContext) -> Router {
         .merge(lead_form::router(context))
         .merge(privacy::router(context))
         .merge(erasure::router(context))
+        .merge(request_to_answer::router(context))
         .merge(owner_notice::router(context))
         .merge(ownership::router(context))
         .merge(departure::router(context))

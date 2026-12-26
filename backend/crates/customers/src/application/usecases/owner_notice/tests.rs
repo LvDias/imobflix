@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use shared_kernel::{PageRequest, UseCaseError, clock};
+use shared_kernel::{Actor, Channel, PageRequest, UseCaseError, clock};
 use time::Duration;
 use uuid::Uuid;
 
@@ -11,7 +11,7 @@ use super::send_emails::SendOwnerNoticeEmailsUseCase;
 use crate::application::ports::fakes::InMemoryPropertyDirectory;
 use crate::application::ports::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 use crate::application::repositories::fakes::InMemoryOwnerNoticeRepository;
-use crate::application::repositories::traits::NoticeReader;
+use crate::application::repositories::traits::{NoticeReader, WaitingInDepartures};
 use crate::test_support::actor;
 
 #[tokio::test]
@@ -46,6 +46,35 @@ async fn only_a_member_of_an_agency_who_reads_customers_has_notices() {
     let request = MarkOwnerNoticesSeenRequest { ids: ids.clone() };
     mark.handle(&broker, request).await.unwrap();
     assert_eq!(*notices.seen.lock().unwrap(), ids);
+}
+
+#[tokio::test]
+async fn only_who_may_answer_reads_how_many_wait() {
+    let notices = Arc::new(InMemoryOwnerNoticeRepository::default());
+    let properties = Arc::new(InMemoryPropertyDirectory::default());
+    let list = ListOwnerNoticesUseCase::new(notices, properties);
+    let both = ["customer:read", "customer:manage"];
+    let member = |permissions: &[&str], channel| {
+        let permissions = permissions.iter().map(|one| one.to_string()).collect();
+        Actor::new(Uuid::now_v7(), Uuid::now_v7(), permissions, channel).in_agency(Uuid::now_v7())
+    };
+    let waiting = WaitingInDepartures {
+        customer_requests: 2,
+        erasures_to_confirm: 1,
+        deals_to_answer: 3,
+    };
+    for (who, expected) in [
+        (member(&both, Channel::Web), Some(waiting)),
+        (member(&both[..1], Channel::Web), None),
+        (member(&both, Channel::Mcp), None),
+    ] {
+        let request = ListOwnerNoticesRequest {
+            only_unseen: true,
+            page: PageRequest::default(),
+        };
+        let listed = list.handle(&who, request).await.unwrap();
+        assert_eq!(listed.waiting_in_departures, expected);
+    }
 }
 
 /// Answers by the member: refused, no longer in the account, or delivered.

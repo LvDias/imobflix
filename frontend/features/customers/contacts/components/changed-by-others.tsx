@@ -4,9 +4,11 @@ import { History } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { documentLabels } from "@/components/shared/document-number";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { useRowNote, useRows } from "@/components/shared/record-rows";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -40,6 +42,9 @@ function keptUntil(changedAt: string) {
   return formatDay(day.toISOString().slice(0, 10));
 }
 
+export const changesOf = (contact: Contact, blocks: DataBlock[]) =>
+  contact.origin?.changed_by_others.filter(({ block }) => blocks.includes(block)) ?? [];
+
 export function ChangedByOthers({
   contact,
   blocks,
@@ -52,7 +57,14 @@ export function ChangedByOthers({
   onRestored?: () => void;
 }) {
   const [failure, setFailure] = useState<{ text: string }>();
-  const changes = contact.origin?.changed_by_others.filter(({ block }) => blocks.includes(block)) ?? [];
+  const changes = changesOf(contact, blocks);
+  const rows = useRows();
+  useRowNote(changes.length > 0 && "Mudado por outra pessoa", true);
+  // A hidden alert takes no focus: the row opens together with it.
+  function fail(next: { text: string } | undefined) {
+    setFailure(next);
+    if (next) rows?.toggle(headingId, true);
+  }
   return (
     <>
       {failure && (
@@ -63,7 +75,7 @@ export function ChangedByOthers({
       {changes.length > 0 && (
         <Alert role="note">
           <History aria-hidden />
-          <AlertDescription className="w-full min-w-0 justify-items-stretch text-foreground">
+          <AlertDescription className="w-full max-w-none min-w-0 justify-items-stretch text-foreground">
             <ul className="space-y-4">
               {changes.map((change) => (
                 <ChangedItem
@@ -71,7 +83,7 @@ export function ChangedByOthers({
                   contact={contact}
                   change={change}
                   headingId={headingId}
-                  onFailure={setFailure}
+                  onFailure={fail}
                   onRestored={onRestored}
                 />
               ))}
@@ -97,7 +109,7 @@ function ChangedItem({
   onRestored?: () => void;
 }) {
   const landingRef = useRemovalLanding();
-  const { restore, readAgain } = useOwnershipWrites();
+  const { restore } = useOwnershipWrites();
   const [pending, setPending] = useState(false);
   const data = dataName(block, contact);
 
@@ -112,9 +124,11 @@ function ChangedItem({
       toast.success("Seu valor voltou.");
     } catch (error) {
       const conflict = error instanceof ApiError && error.status === 409;
-      if (conflict || (error instanceof ApiError && error.status === 404)) await readAgain(contact.id);
       if (conflict) onFailure({ text: error.detail?.code === "refused" ? notKept : "O cadastro mudou. Confira e tente de novo." });
-      else if (error instanceof Error) onFailure({ text: failureText(error) });
+      else if (error instanceof Error) {
+        const doubt = maybeDone(error, "o seu valor voltou", "confira este dado antes de repetir");
+        onFailure({ text: isUnconfirmed(error) ? doubt : failureText(error) });
+      }
     }
     setPending(false);
   }

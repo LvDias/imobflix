@@ -176,7 +176,7 @@ describe("confirming", () => {
     renderPage(<VerificationPage />);
     await confirmEmail();
     expect(await section("E-mail").findByRole("alert")).toHaveTextContent(
-      "Não foi possível concluir. Verifique sua conexão e tente de novo.",
+      "Não deu para confirmar se o e-mail foi confirmado. Verifique sua conexão e toque de novo em Confirmar e-mail.",
     );
     expect(await emailCode()).toHaveValue("123456");
     expect(replaceDocument).not.toHaveBeenCalled();
@@ -299,6 +299,24 @@ describe("resending", () => {
     expect(phone.getByRole("button", { name: "Usar outro número" })).toBeInTheDocument();
     expect(phone.getByRole("heading", { level: 2 })).toHaveFocus();
     expect(await phoneCode()).toBeEnabled();
+  });
+
+  it("never says that a new code failed when the answer was lost", async () => {
+    server.use(
+      http.post(urls.codes, () => fail(500, "internal")),
+      http.put(urls.phone, () => fail(500, "internal")),
+    );
+    renderPage(<VerificationPage />);
+    await resend("E-mail");
+    expect(await section("E-mail").findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o código foi enviado. Veja se ele chegou antes de pedir outro: só o último código vale.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Usar outro número" }));
+    await userEvent.type(screen.getByLabelText("Novo celular com DDD"), "21987654321");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar código" }));
+    expect(await section("Celular").findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o código foi enviado. Toque de novo em Enviar código; se chegar mais de um, use o último.",
+    );
   });
 
   it("shows the wait of a 429", async () => {

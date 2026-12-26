@@ -10,7 +10,7 @@ type Loan = Schemas["LoanDto"];
 const february = "2027-02-28";
 const loansOf = (book: Book) => `/finance/books/${book.id}/loans`;
 const dueDay = (form: Locator) => form.getByLabel("Dia do vencimento");
-const shown = (day: string) => `Próxima em ${day.split("-").reverse().join("/")}`;
+const shown = (day: string) => `Próxima: ${day.split("-").reverse().join("/")}`;
 
 /** Without due_day it is the form of before, which stored the day of the date. */
 const fields = (name: string, next_due_on: string, due_day?: number) => ({

@@ -7,6 +7,7 @@ use super::RECOVERY_TOKEN;
 use crate::application::gateways::{EmailGateway, EmailMessage};
 use crate::application::ports::Secrets;
 use crate::application::repositories::traits::{PasswordRepository, UserRepository};
+use crate::application::usecases::questions_to;
 use crate::enterprise::entities::PasswordRecovery;
 use crate::enterprise::value_objects::Email;
 
@@ -20,6 +21,7 @@ pub struct SendRecoveryLinkUseCase {
     pub email_gateway: Arc<dyn EmailGateway>,
     pub secrets: Arc<dyn Secrets>,
     pub web_url: String,
+    pub support_email: Option<Email>,
 }
 
 impl SendRecoveryLinkUseCase {
@@ -41,6 +43,7 @@ impl SendRecoveryLinkUseCase {
         self.email_gateway
             .send(&EmailMessage {
                 id: Uuid::now_v7(),
+                takes_replies: false,
                 to: user.email().address().to_string(),
                 subject: "Crie uma nova senha no Imobflix".into(),
                 text: format!(
@@ -49,8 +52,9 @@ impl SendRecoveryLinkUseCase {
                      Ele vale por {} minutos e funciona uma vez. Se você pediu mais de um, use o mais recente.\n\n\
                      Se não foi você, ignore este e-mail. Sua senha continua a mesma. \
                      O Imobflix nunca pede sua senha ou código por e-mail.\n\n\
-                     Não encaminhe este e-mail: quem abrir o link pode trocar a sua senha.\n",
-                    PasswordRecovery::LIFETIME.whole_minutes()
+                     Não encaminhe este e-mail: quem abrir o link pode trocar a sua senha.\n{}",
+                    PasswordRecovery::LIFETIME.whole_minutes(),
+                    questions_to(self.support_email.as_ref())
                 ),
             })
             .await
@@ -78,6 +82,7 @@ mod tests {
             email_gateway: email_gateway.clone(),
             secrets: secrets(),
             web_url: "https://imobflix.example".into(),
+            support_email: Some(Email::parse("suporte@example.com").unwrap()),
         };
 
         for address in ["ninguem@gmail.com", "anasilva+x@gmail.com"] {
@@ -89,6 +94,7 @@ mod tests {
         }
 
         let sent = email_gateway.sent();
+        assert!(sent.iter().all(|one| !one.takes_replies));
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].to, "Ana.Silva@gmail.com");
         let (_, rest) = sent[0]
@@ -97,6 +103,7 @@ mod tests {
             .unwrap();
         let token = rest.lines().next().unwrap();
         assert!(!sent[0].subject.contains(token));
+        assert!(rest.ends_with("\n\nDúvidas? Escreva para suporte@example.com.\n"));
         let stored = passwords.stored();
         assert_eq!(stored.recoveries.len(), 1);
         let recovery = &stored.recoveries[0];

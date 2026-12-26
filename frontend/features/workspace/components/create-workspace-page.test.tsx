@@ -51,6 +51,33 @@ describe("CreateWorkspacePage", () => {
     expect(screen.getByRole("button", { name: "Criando…" })).toHaveAttribute("aria-disabled", "true");
   });
 
+  describe("who was invited and arrives without the invitation", () => {
+    const warning = "Recebeu um convite? Antes de criar a conta, abra de novo o link do e-mail, neste navegador.";
+
+    it("reads before the form, once, what serves both kinds of invitation", async () => {
+      await openForm();
+      const notice = screen.getByText(/^Recebeu um convite/);
+      expect(notice).toHaveTextContent(warning);
+      expect(notice).not.toHaveClass("invisible");
+      expect(notice.compareDocumentPosition(screen.getByLabelText("Nome da conta"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("reads nothing of it when coming from an invitation to create an account", async () => {
+      renderPage(<CreateWorkspacePage invited />);
+      await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
+      expect(screen.queryByText(/^Recebeu um convite/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    });
+
+    it("reads nothing of it with an account already", async () => {
+      const account = { id: "conta", role: "owner", permissions: [] };
+      server.use(signedIn(account, [{ id: "conta", name: "Conta", role: "owner", kind: "agency", is_suspended: false }]));
+      renderPage(<CreateWorkspacePage kind="individual" />);
+      await waitFor(() => expect(screen.getByLabelText("Nome da conta")).toBeEnabled());
+      expect(screen.queryByText(/^Recebeu um convite/)).not.toBeInTheDocument();
+    });
+  });
+
   it("keeps the form when the terms become required, and says where to accept them", async () => {
     let answer = () => fail(403, null, "Erro", "terms_outdated");
     server.use(create(() => answer()));
@@ -130,7 +157,7 @@ describe("CreateWorkspacePage", () => {
   });
 
   it.each([
-    [fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
+    [fail(500), "Não deu para confirmar se a conta foi criada. Toque de novo em Criar conta, sem mudar nada: ela não é criada duas vezes."],
     [
       fail(429, null, "Você atingiu o limite de hoje. Tente de novo amanhã.", "daily_limit_reached", 3600),
       "Você atingiu o limite de hoje. Tente de novo amanhã.",
@@ -333,8 +360,8 @@ it("asks nothing about the kind with agencies off", async () => {
 
 describe("another account", () => {
   type User = components["schemas"]["CurrentUserDto"];
-  const own = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner" } as const;
-  const agency = { id: "conta-b", name: "Imobiliária B", kind: "agency", role: "owner" } as const;
+  const own = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
+  const agency = { id: "conta-b", name: "Imobiliária B", kind: "agency", role: "owner", is_suspended: false } as const;
   let me: User;
   let reads: number;
 
@@ -370,6 +397,14 @@ describe("another account", () => {
     await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
   }
 
+  it("says to look before changing the document after a lost answer", async () => {
+    server.use(create(() => fail(500)));
+    await createAgency();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /ela não é criada duas vezes\. Para corrigir algo, atualize a página antes: se ela já foi criada, aparece nas suas contas\.$/,
+    );
+  });
+
   it("creates it without asking for the kind, and offers to open it or to stay", async () => {
     let sent: unknown;
     server.use(create((body) => {
@@ -395,7 +430,7 @@ describe("another account", () => {
     expect(switchAccount).not.toHaveBeenCalled();
     vi.mocked(switchAccount).mockRejectedValueOnce(new Error("offline"));
     await userEvent.click(open);
-    expect((await screen.findByText("Não foi possível trocar de conta. Tente de novo.")).closest("[tabindex]")).toHaveFocus();
+    expect((await screen.findByText("Não deu para confirmar se a conta foi trocada. Verifique sua conexão e tente de novo.")).closest("[tabindex]")).toHaveFocus();
     await userEvent.click(open);
     await waitFor(() => expect(switchAccount).toHaveBeenLastCalledWith(agency.id, undefined));
     expect(switchAccount).toHaveBeenCalledTimes(2);
@@ -453,6 +488,24 @@ describe("another account", () => {
     me = { ...me, ...changes };
     renderPage(<CreateWorkspacePage kind={kind} />);
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+  });
+
+  it.each([
+    ["creates one of their own when only taking part in a suspended account", "broker", true],
+    ["leaves when owning the suspended account", "owner", false],
+  ] as const)("%s", async (_, role, stays) => {
+    const suspended = { ...agency, role, is_suspended: true };
+    me = { ...me, workspace: { id: agency.id, role, permissions: [] }, workspaces: [suspended] };
+    server.use(create(() => HttpResponse.json({ data: { id: own.id, name: own.name } }, { status: 201 })));
+    renderPage(<CreateWorkspacePage kind="individual" />);
+    if (!stays) return waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(screen.getByLabelText("CPF")).toBeEnabled());
+    await userEvent.type(screen.getByLabelText("CPF"), "52998224725{Enter}");
+    expect(await screen.findByRole("heading", { level: 1, name: "A conta está pronta" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Ficar na conta atual" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir a conta" }));
+    await waitFor(() => expect(switchAccount).toHaveBeenLastCalledWith(own.id, undefined));
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 
   it("ignores the kind in the address for who has no account", async () => {

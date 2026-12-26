@@ -1,11 +1,12 @@
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use assistant::{AssistantConfig, AssistantContext};
 use auth::AuthContext;
+use axum::body::Bytes;
 use axum::extract::{MatchedPath, Request, State};
 use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use customers::CustomersContext;
@@ -22,6 +23,8 @@ use crate::assistant_members::AuthAssistantMembers;
 use crate::assistant_records::AccountRecords;
 use crate::bodies::{self, BodyLimits};
 use crate::channel_routes;
+use crate::dashboard_members::{self, AuthDashboardMembers};
+use crate::dashboard_numbers::{NumbersOfScreens, ReadingsPerPerson};
 use crate::deals::CustomersDealDirectory;
 use crate::departure_route;
 use crate::finance_members::AuthFinanceMembers;
@@ -36,6 +39,7 @@ use crate::uploads::{self, UploadLimits};
     paths(health, departure_route::start_departure),
     nest(
         (path = "/api", api = assistant::ApiDoc),
+        (path = "/api", api = dashboards::ApiDoc),
         (path = "/api", api = audit::ApiDoc),
         (path = "/api", api = auth::ApiDoc),
         (path = "/api", api = billing::ApiDoc),
@@ -180,7 +184,14 @@ fn routes(
         .with_state(pool.clone())
         .merge(assistant::router(assistant))
         .merge(audit::router(pool.clone()))
-        .merge(auth::router(auth.clone()))
+        .merge(auth::router(auth.clone().with_own_dashboards(Arc::new(
+            AuthDashboardMembers(pool.clone()),
+        ))))
+        .merge(dashboards::router(dashboard_members::context(&pool)))
+        .merge(dashboards::numbers_router(
+            Arc::new(NumbersOfScreens::new(&pool, auth)),
+            Arc::new(ReadingsPerPerson(auth.rate_limiter())),
+        ))
         .merge(billing::router(pool))
         .merge(customers)
         .merge(departure)
@@ -192,7 +203,7 @@ fn routes(
 
 /// Each line that a request writes in the log says its route. Only the model of it: the address may have an
 /// id, a search or the key of a form.
-async fn name_the_route(request: Request, next: Next) -> Response {
+pub async fn name_the_route(request: Request, next: Next) -> Response {
     let route = request.extensions().get::<MatchedPath>().cloned();
     let route = route.as_ref().map_or("unknown", MatchedPath::as_str);
     // At the level of an error, so that no `RUST_LOG` takes it out of the lines that remain.
@@ -224,6 +235,13 @@ async fn health(State(pool): State<PgPool>) -> Result<Json<HealthResponse>, UseC
     Ok(Json(HealthResponse { status: "ok" }))
 }
 
-async fn openapi() -> Json<utoipa::openapi::OpenApi> {
-    Json(ApiDoc::openapi())
+/// Put together once: it is large, never changes while the API runs, and anyone may ask for it.
+static CONTRACT: LazyLock<Result<Bytes, String>> = LazyLock::new(|| {
+    let contract = ApiDoc::openapi().to_json();
+    contract.map(Bytes::from).map_err(|error| error.to_string())
+});
+
+async fn openapi() -> Result<impl IntoResponse, UseCaseError> {
+    let contract = CONTRACT.clone().map_err(UseCaseError::Internal)?;
+    Ok(([(header::CONTENT_TYPE, "application/json")], contract))
 }

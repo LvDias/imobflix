@@ -1,9 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { keptForReturn } from "@/components/shared/kept-for-return";
+import { readAgain, thenReread, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
-import { addressesWait, keepAddresses, shortestWait, type WithAddresses } from "../../shared/api/photo-addresses";
+import { addressesWait, hasExpired, keepAddresses, shortestWait, type WithAddresses } from "../../shared/api/photo-addresses";
 import type { PhotoAlbum } from "./photo-album";
 
 export type Photo = components["schemas"]["PropertyPhotoDto"];
@@ -19,8 +22,15 @@ const routeOf = ({ route }: PhotoAlbum) => route as "/api/properties/{id}/photos
 export function usePhotos(album: PhotoAlbum) {
   const queryClient = useQueryClient();
   const queryKey = album.photosKey;
-  return useQuery({
+  // The photos are kept for longer than their addresses last. An image already on the screen stays; a page that opens now
+  // waits for the next reading to ask for one.
+  const [expired] = useState(() => {
+    const kept = queryClient.getQueryData<Loaded>(queryKey);
+    return kept && hasExpired(kept.addresses) ? kept : undefined;
+  });
+  const query = useQuery({
     queryKey,
+    ...keptForReturn,
     queryFn: async ({ signal }) => {
       const params = { path: album.path };
       const { data, error, response } = await api.GET(routeOf(album), { params, signal });
@@ -36,29 +46,27 @@ export function usePhotos(album: PhotoAlbum) {
       return addressesWait(data?.addresses);
     },
   });
+  if (!expired || query.data !== expired) return query;
+  return { ...query, data: { ...expired, data: expired.data.map((photo) => ({ ...photo, versions: [] })) } };
 }
 
 export function usePhotoWrites(album: PhotoAlbum) {
   const queryClient = useQueryClient();
   const reload = async () => {
     for (const shown of album.alsoShown) void queryClient.invalidateQueries(shown);
-    await queryClient.invalidateQueries({ queryKey: album.photosKey });
+    await whileOnline(queryClient.invalidateQueries({ queryKey: album.photosKey }));
     return queryClient.getQueryData<Loaded>(album.photosKey);
   };
   const route = routeOf(album);
   const photoRoute = `${route}/{photo_id}` as const;
   const photoPath = (photo_id: string) => ({ path: { ...album.path, photo_id } });
 
-  async function reloading<Result>(request: Promise<Result>) {
-    try {
-      return await request;
-    } finally {
-      await reload();
-    }
-  }
+  const reloading = <Result>(request: Promise<Result>) => thenReread(request, reload);
 
   return {
     reload,
+    // For a form that starts again from what is read.
+    readAgain: () => readAgain<Loaded>(queryClient, album.photosKey),
     readRecord: () => queryClient.invalidateQueries({ queryKey: album.recordKey, exact: true }),
     send: (file: File, query: PhotoKeys, options: { onProgress: (fraction: number) => void; signal: AbortSignal }) =>
       answer(

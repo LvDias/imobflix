@@ -1,7 +1,9 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { removedOrGone } from "@/components/shared/lost-write";
 import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
+import { readAgain } from "@/components/shared/read-again";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { rentalsKey } from "./use-rentals";
@@ -64,10 +66,7 @@ export function useCaptorChange(id: string) {
       void queryClient.invalidateQueries({ queryKey: ["properties"] });
       return saved;
     },
-    async readAgain() {
-      await queryClient.refetchQueries({ queryKey: recordKey, exact: true }, { throwOnError: true });
-      return queryClient.getQueryData<Property>(recordKey);
-    },
+    readAgain: () => readAgain<Property>(queryClient, recordKey),
   };
 }
 
@@ -84,12 +83,22 @@ export function usePropertyWrites({ id, version }: Property) {
   }
 
   return {
-    async setOwners(from: number, contact_ids: string[]) {
-      const saved = await rereadOverviewIfRefused(
-        queryClient,
-        id,
-        answer(api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } })),
-      );
+    // `removed`: who leaves with this list. When the answer is lost, the list that is read says whether it worked.
+    async setOwners(from: number, contact_ids: string[], removed?: string) {
+      let saved!: PropertyOwners;
+      const request = answer(
+        api.PUT("/api/properties/{id}/owners", { params: { path: { id } }, body: { version: from, contact_ids } }),
+      ).then((data) => {
+        saved = data;
+      });
+      const readOwners = async (signal: AbortSignal) => {
+        saved = await answer(api.GET("/api/properties/{id}/owners", { params: { path: { id } }, signal }));
+        // Who is not seen any more comes with a reference that was not in the list: it may be the one who leaves.
+        return saved.owners.map(({ contact_id, reference }) => ({
+          id: contact_id ?? contact_ids.find((id) => id === reference) ?? removed ?? "",
+        }));
+      };
+      await rereadOverviewIfRefused(queryClient, id, removed ? removedOrGone(request, removed, readOwners) : request);
       await keep(ownersKey(id), saved);
       // `can_register` of the rentals depends on there being an owner.
       void queryClient.invalidateQueries({ queryKey: [...rentalsKey, id] });

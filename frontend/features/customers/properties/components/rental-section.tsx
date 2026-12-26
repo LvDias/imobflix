@@ -1,11 +1,14 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { formatDateTime } from "@/components/shared/date-time";
+import { Fold } from "@/components/shared/fold";
 import { LoadMore } from "@/components/shared/load-more";
 import { formatMoney } from "@/components/shared/money";
+import { nothingYet, useRowNote } from "@/components/shared/record-rows";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Value, Values } from "@/components/shared/values";
 import { Button } from "@/components/ui/button";
@@ -42,8 +45,10 @@ export function RentalSection({ property, ...section }: Section) {
   const controls = useRentalSheetControls(headingRef);
   const registerSheets = useRegisterSheets(headingRef);
   const monthControlsOf = useMonthSheetControls(headingRef);
+  const address = useSearchParams() as URLSearchParams | null;
+  const wanted = [address?.get("locacao"), address?.get("mes")].filter(Boolean).join(" ");
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} opensFor={wanted}>
       {seesAll ? (
         <Rentals
           property={property}
@@ -63,9 +68,14 @@ function Situation({ property, headingRef }: { property: RentalProperty; heading
   const query = useRentalSituation(property);
   return (
     <RecordBlock query={query} headingRef={headingRef} what="a situação da locação">
-      {(situation) => <p className="text-sm tabular-nums">{situationText(situation, businessDate())}</p>}
+      {(situation) => <SituationText>{situationText(situation, businessDate())}</SituationText>}
     </RecordBlock>
   );
+}
+
+function SituationText({ children }: { children: string }) {
+  useRowNote(children.replace(/\.$/, ""));
+  return <p className="text-sm tabular-nums">{children}</p>;
 }
 
 function Rentals({
@@ -92,6 +102,9 @@ function Rentals({
   const wantedRental = address?.get("locacao");
   const isLoaded = query.data?.rows.some(({ id }) => id === wantedRental);
   const isMissing = useIsMissing(query.data && wantedRental, isLoaded);
+  const now = query.data?.rows.find(({ state }) => state !== "ended");
+  useRowNote(now && [states[now.state].label, monthly(now.rent_cents)].join(" · "), now?.state === "end_passed");
+  useRowNote(query.data && !now && (query.data.total > 0 ? "Nenhuma em vigor" : nothingYet));
 
   return (
     <>
@@ -147,6 +160,7 @@ function Rentals({
                     onClick={() => setChoice(!showsEarlier)}
                   >
                     Locações anteriores ({total - current.length})
+                    <ChevronDown className={showsEarlier ? "rotate-180" : undefined} aria-hidden />
                   </Button>
                   {showsEarlier && (
                     <>
@@ -183,12 +197,31 @@ function NoOwner({ property }: { property: RentalProperty }) {
   return <OwnerFirst />;
 }
 
-function People({ people }: { people: Rental["tenants"] }) {
-  return people.map((person) => (
-    <span key={personId(person)} className="block">
-      <PersonName person={person} />
-    </span>
-  ));
+// Empty when everybody in it had the data erased.
+function Party({ label, people }: { label: string; people: Rental["tenants"] }) {
+  if (people.length === 0) return null;
+  return (
+    <Value label={label}>
+      {people.map((person) => (
+        <span key={personId(person)} className="block">
+          <PersonName person={person} />
+        </span>
+      ))}
+    </Value>
+  );
+}
+
+// How many, and never who.
+function contractSummary({ guarantee, guarantors, landlords }: Rental) {
+  const count = (many: number, one: string, more: string) => many > 0 && `${many} ${many === 1 ? one : more}`;
+  return [
+    count(landlords.length, "locador", "locadores"),
+    count(guarantors.length, "fiador", "fiadores"),
+    guarantee && (guarantee === "none" ? guaranteeTexts.none : `Garantia: ${guaranteeTexts[guarantee]}`),
+    "Datas, valores e taxa",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function RentalItem({
@@ -214,9 +247,7 @@ function RentalItem({
 }) {
   const { ending, ends_on, guarantee, last_adjustment, management, removed_parties, starts_on, state } = rental;
   const [showsChanges, setShowsChanges] = useState(false);
-  const [showsFiles, setShowsFiles] = useState(rental.state !== "ended");
-  // Once open it stays, only hidden: closing it does not lose a file on its way.
-  const [hasFiles, setHasFiles] = useState(showsFiles);
+  const [showsContract, setShowsContract] = useState(false);
   const propertyId = property.id;
   const hasMonths = useHasRentalMonths();
   const about = `da locação de ${formatDay(starts_on)}`;
@@ -230,7 +261,7 @@ function RentalItem({
   const canEnd = canChange && rental.can_end && !asksAbove;
   const canCorrectNow = canChange && rental.can_correct && canCorrect;
   const canRemove = useCanRemoveRental(rental);
-  // The files and the changes alone do not need a button before them.
+  // The changes alone do not need a button before them.
   const hasMore = (canAdjust && !adjustsNext) || canEnd || canCorrectNow || canRemove;
   const adjust = (
     <Button
@@ -241,13 +272,17 @@ function RentalItem({
       Reajustar<span className="sr-only"> {about}</span>
     </Button>
   );
-  const nextRent = last_adjustment && last_adjustment.starts_on > businessDate() ? last_adjustment : undefined;
-  // Empty when everybody in it had the data erased.
-  const parties: [string, Rental["tenants"]][] = [
-    ["Locador", rental.landlords],
-    ["Inquilinos", rental.tenants],
-    ["Fiadores", rental.guarantors],
-  ];
+  const today = businessDate();
+  const nextRent = last_adjustment && last_adjustment.starts_on > today ? last_adjustment : undefined;
+  // A day that passed asks for something, and leaves the contract for what is on sight.
+  const guaranteePassed = Boolean(rental.guarantee_ends_on && rental.guarantee_ends_on < today);
+  const hasAdjustment = rental.kind !== "vacation" && state !== "ended";
+  const adjustmentIsDue = Boolean(hasAdjustment && rental.next_adjustment_on && rental.next_adjustment_on <= today);
+  const start = <Value label="Início">{formatDay(starts_on)}</Value>;
+  const guaranteeEnd = rental.guarantee_ends_on && <Value label="Garantia até">{formatDay(rental.guarantee_ends_on)}</Value>;
+  const nextAdjustment = hasAdjustment && (
+    <Value label="Próximo reajuste">{rental.next_adjustment_on && formatDay(rental.next_adjustment_on)}</Value>
+  );
   const amounts: [string, number | null | undefined][] = [
     ["Condomínio", rental.condominium_fee_cents],
     ["IPTU", rental.property_tax_cents],
@@ -259,14 +294,7 @@ function RentalItem({
         <StatusBadge status={states[state]} />
       </div>
       <Values>
-        {parties.map(
-          ([label, people]) =>
-            people.length > 0 && (
-              <Value key={label} label={label}>
-                <People people={people} />
-              </Value>
-            ),
-        )}
+        <Party label="Inquilinos" people={rental.tenants} />
         {removed_parties > 0 && (
           <Value label="Dados apagados">
             {removed_parties === 1
@@ -274,12 +302,6 @@ function RentalItem({
               : `${removed_parties} pessoas tiveram os dados apagados.`}
           </Value>
         )}
-        <Value label="Início">{formatDay(starts_on)}</Value>
-        <Value label="Fim">{ends_on ? formatDay(ends_on) : "Sem prazo"}</Value>
-        {rental.term_started_on !== starts_on && (
-          <Value label="Prazo atual desde">{formatDay(rental.term_started_on)}</Value>
-        )}
-        {ending && <Value label="Encerrada em">{formatDay(ending.ended_on)}</Value>}
         <Value label="Aluguel">
           {monthly(rental.rent_cents)}
           {nextRent && (
@@ -288,47 +310,16 @@ function RentalItem({
             </span>
           )}
         </Value>
-        {amounts.map(
-          ([label, cents]) =>
-            typeof cents === "number" && (
-              <Value key={label} label={label}>
-                {monthly(cents)}
-              </Value>
-            ),
-        )}
         <Value label="Dia do vencimento">{rental.due_day}</Value>
-        {guarantee && <Value label="Garantia">{guaranteeTexts[guarantee]}</Value>}
-        {rental.guarantee_ends_on && <Value label="Garantia até">{formatDay(rental.guarantee_ends_on)}</Value>}
-        {rental.adjustment_index && <Value label="Índice">{rental.adjustment_index}</Value>}
-        {rental.kind !== "vacation" && state !== "ended" && (
-          <Value label="Próximo reajuste">{rental.next_adjustment_on && formatDay(rental.next_adjustment_on)}</Value>
-        )}
-        {management && (
-          <>
-            <Value label="Quem recebe o aluguel">{receiverTexts[management.terms.rent_receiver]}</Value>
-            {feeText(management) && <Value label="Taxa de administração">{feeText(management)}</Value>}
-            {typeof management.rent_minus_fee_cents === "number" && (
-              <Value label="Aluguel menos a taxa">
-                {monthly(management.rent_minus_fee_cents)}
-                <span className="block text-muted-foreground">
-                  É só uma conta. O valor do proprietário também depende de quem paga condomínio e IPTU.
-                </span>
-              </Value>
-            )}
-            {management.terms.transfer_day && <Value label="Dia do repasse">{management.terms.transfer_day}</Value>}
-          </>
-        )}
-        {typeof rental.brokerage_cents === "number" && (
-          <Value label="Comissão da locação">R$ {formatMoney(rental.brokerage_cents)}</Value>
-        )}
+        {state === "starts_later" && start}
+        <Value label="Fim">{ends_on ? formatDay(ends_on) : "Sem prazo"}</Value>
+        {ending && <Value label="Encerrada em">{formatDay(ending.ended_on)}</Value>}
         {typeof ending?.penalty_cents === "number" && (
           <Value label="Multa proporcional calculada">R$ {formatMoney(ending.penalty_cents)}</Value>
         )}
-        {ending?.reason && (
-          <Value label="Motivo" wide>
-            {ending.reason}
-          </Value>
-        )}
+        {management && <Value label="Quem recebe o aluguel">{receiverTexts[management.terms.rent_receiver]}</Value>}
+        {guaranteePassed && guaranteeEnd}
+        {adjustmentIsDue && nextAdjustment}
       </Values>
       <p className="text-sm text-muted-foreground">Nada daqui entra no Financeiro.</p>
       <div className="flex flex-wrap gap-2 empty:hidden">
@@ -370,21 +361,11 @@ function RentalItem({
         <Button
           variant="outline"
           className="h-11 md:h-9"
-          aria-expanded={showsFiles}
-          onClick={() => {
-            setHasFiles(true);
-            setShowsFiles(!showsFiles);
-          }}
-        >
-          Arquivos<span className="sr-only"> {about}</span>
-        </Button>
-        <Button
-          variant="outline"
-          className="h-11 md:h-9"
           aria-expanded={showsChanges}
           onClick={() => setShowsChanges(!showsChanges)}
         >
-          Alterações<span className="sr-only"> {about}</span>
+          Histórico<span className="sr-only"> {about}</span>
+          <ChevronDown className={showsChanges ? "rotate-180" : undefined} aria-hidden />
         </Button>
         {canRemove && <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />}
       </div>
@@ -397,10 +378,62 @@ function RentalItem({
           wanted={wantedMonth}
         />
       )}
-      {hasFiles && <RentalFiles propertyId={propertyId} rentalId={rental.id} hidden={!showsFiles} />}
       {showsChanges && (
         <Changes propertyId={propertyId} rental={rental} canChange={canChange} headingRef={headingRef} />
       )}
+      <div>
+        <Fold
+          title="Dados do contrato"
+          about={about}
+          summary={contractSummary(rental)}
+          isOpen={showsContract}
+          onToggle={() => setShowsContract(!showsContract)}
+        >
+          <Values>
+            <Party label="Locador" people={rental.landlords} />
+            <Party label="Fiadores" people={rental.guarantors} />
+            {state !== "starts_later" && start}
+            {rental.term_started_on !== starts_on && (
+              <Value label="Prazo atual desde">{formatDay(rental.term_started_on)}</Value>
+            )}
+            {amounts.map(
+              ([label, cents]) =>
+                typeof cents === "number" && (
+                  <Value key={label} label={label}>
+                    {monthly(cents)}
+                  </Value>
+                ),
+            )}
+            {guarantee && <Value label="Garantia">{guaranteeTexts[guarantee]}</Value>}
+            {!guaranteePassed && guaranteeEnd}
+            {rental.adjustment_index && <Value label="Índice">{rental.adjustment_index}</Value>}
+            {!adjustmentIsDue && nextAdjustment}
+            {management && (
+              <>
+                {feeText(management) && <Value label="Taxa de administração">{feeText(management)}</Value>}
+                {typeof management.rent_minus_fee_cents === "number" && (
+                  <Value label="Aluguel menos a taxa">
+                    {monthly(management.rent_minus_fee_cents)}
+                    <span className="block text-muted-foreground">
+                      É só uma conta. O valor do proprietário também depende de quem paga condomínio e IPTU.
+                    </span>
+                  </Value>
+                )}
+                {management.terms.transfer_day && <Value label="Dia do repasse">{management.terms.transfer_day}</Value>}
+              </>
+            )}
+            {typeof rental.brokerage_cents === "number" && (
+              <Value label="Comissão da locação">R$ {formatMoney(rental.brokerage_cents)}</Value>
+            )}
+            {ending?.reason && (
+              <Value label="Motivo" wide>
+                {ending.reason}
+              </Value>
+            )}
+          </Values>
+        </Fold>
+        <RentalFiles propertyId={propertyId} rentalId={rental.id} about={about} hasEnded={state === "ended"} />
+      </div>
     </li>
   );
 }

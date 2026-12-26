@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { useRowNote } from "@/components/shared/record-rows";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
@@ -16,6 +17,8 @@ export function SiteConsents({
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const query = useContactConsents(contactId);
+  const isUnproven = query.data?.rows.some(({ consent_version }) => typeof consent_version !== "number");
+  useRowNote(isUnproven && "Autorização sem comprovante", true);
   return (
     <div className="mt-2 space-y-3 empty:hidden">
       <RecordBlock query={query} headingRef={headingRef} what="os envios do site">

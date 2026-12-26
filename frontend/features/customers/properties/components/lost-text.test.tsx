@@ -8,7 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { PropertyPage, type ExtraSection } from "@/features/properties/record/components/property-page";
 import { PropertiesWatch } from "@/features/properties/shared/components/properties-watch";
-import { flat, list, servePlaces } from "@/features/properties/shared/test-support";
+import { flat, list, servePlaces, openRow } from "@/features/properties/shared/test-support";
 import { currentUserKey } from "@/lib/session";
 import { server } from "@/test/server";
 import { RegistryNumberSection } from "./registry-number-section";
@@ -22,7 +22,7 @@ const extra: ExtraSection[] = [
   {
     id: "matricula",
     title: "Matrícula",
-    place: { after: "location" },
+    group: "papers",
     permission: "customer:document",
     hidesItself: true,
     Content: RegistryNumberSection,
@@ -72,6 +72,7 @@ function open() {
 }
 const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 async function typeNumber(text: string) {
+  await openRow(await screen.findByRole("region", { name: "Matrícula" }));
   await press("Informar matrícula");
   const box = await screen.findByLabelText("Número da matrícula");
   if (text) await userEvent.type(box, text);
@@ -128,6 +129,7 @@ it("says it again for what was typed after the first notice", async () => {
   const loseBehindThePage = open();
   await typeNumber("12.345");
   await loseBehindThePage(without("customer:document"));
+  await openRow(await screen.findByRole("region", { name: "Descrição" }));
   await press("Editar Descrição");
   const sheet = await screen.findByRole("dialog", { name: "Editar Descrição" });
   await userEvent.type(within(sheet).getByRole("textbox", { name: "Descrição" }), "Texto digitado");

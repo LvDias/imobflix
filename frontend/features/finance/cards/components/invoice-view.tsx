@@ -15,11 +15,10 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { capitalize, shownDate } from "../../shared/periods";
 import { cardUsageKey, useInvoice, type CardUsage, type Invoice } from "../api/invoices";
-import { InvoiceAmount, InvoiceBadge } from "./invoice-amount";
+import { InvoiceAmount, InvoiceBadge, invoiceDays, invoiceName } from "@/components/shared/invoice";
 import { InvoiceEntries } from "./invoice-entries";
 import { PaymentSheet } from "./payment-sheet";
 import { Payments } from "./payments";
-import { invoiceDays, invoiceName } from "../../shared/invoice-texts";
 
 export function InvoiceView({
   book,
@@ -97,15 +96,13 @@ export function InvoiceView({
                   Próxima fatura
                   <ChevronRight aria-hidden />
                 </Button>
-                <Button asChild variant="outline" className="col-span-2 h-11 large-text:col-span-1 md:ml-auto md:h-9">
-                  <Link href={href("/financeiro/lancamentos", { origem: `cartao-${card.id}`, novo: "1" })}>Lançar no cartão</Link>
-                </Button>
               </div>
               <Summary book={book} invoice={data} headingRef={headingRef} />
               <InvoiceEntries
                 book={book}
                 entries={data.entries}
                 isOpen={data.summary.status === "open"}
+                newEntryHref={href("/financeiro/lancamentos", { origem: `cartao-${card.id}`, novo: "1" })}
                 headingRef={headingRef}
               />
             </div>
@@ -127,7 +124,14 @@ function Summary({ book, invoice, headingRef }: { book: Book; invoice: Invoice; 
         <p className="text-sm text-muted-foreground tabular-nums">{invoiceDays(summary)}</p>
       </div>
       <PaymentSheet key={closing_on} book={book} invoice={invoice} headingRef={headingRef} />
-      <Payments bookId={book.id} cardId={card.id} payments={payments} isPaid={status === "paid"} headingRef={headingRef} />
+      <Payments
+        bookId={book.id}
+        cardId={card.id}
+        invoiceText={`${invoiceName(summary)} (${card.name})`}
+        payments={payments}
+        isPaid={status === "paid"}
+        headingRef={headingRef}
+      />
       {status === "open" && pending > 0 && (
         <p className="text-sm">Você pode registrar o pagamento depois do fechamento, em {shownDate(closing_on)}.</p>
       )}

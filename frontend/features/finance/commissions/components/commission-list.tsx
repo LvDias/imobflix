@@ -13,9 +13,9 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { shownDate } from "../../shared/periods";
 import { discardCommission, resolveCommission, restoreCommission, type Commission } from "../api/commissions";
-import { cameDifferent, closedOnText, dealName, receivedText, shownPercentage } from "../texts";
+import { closedAgain, cameDifferent, closedOnText, dealName, receivedText, shownPercentage } from "../texts";
 import type { ShowFrom } from "./review-sheet";
-import { useReviewStep } from "./use-review-step";
+import { useReviewStep, type ReviewStep } from "./use-review-step";
 
 type RowProps = { commission: Commission; headingRef: HeadingRef; onReview?: ShowFrom };
 type Take = ReturnType<typeof useReviewStep>["take"];
@@ -121,7 +121,7 @@ function Details({ commission }: { commission: Commission }) {
       return (
         <>
           {closedOn && <p className={muted}>{closedOn}</p>}
-          {has_other_issue && <p>Este negócio tem outra comissão com pendência.</p>}
+          {has_other_issue && <p>{closedAgain}</p>}
         </>
       );
     case "issue": {
@@ -204,6 +204,18 @@ function Amounts({ commission }: { commission: Commission }) {
   );
 }
 
+const steps = {
+  discard: { send: discardCommission, done: "Comissão descartada.", was: "foi descartada" },
+  resolve: { send: resolveCommission, done: "Pendência resolvida.", was: "foi marcada como resolvida" },
+  restore: { send: restoreCommission, done: "Comissão de volta em A revisar.", was: "foi restaurada" },
+};
+
+const stepOf = ({ id, closed_on }: Commission, name: keyof typeof steps): ReviewStep => {
+  const { send, done, was } = steps[name];
+  const what = `a comissão do negócio fechado em ${shownDate(closed_on)} ${was}`;
+  return { run: () => send(id), done, key: `${name}-${id}`, what };
+};
+
 function Actions({ commission, headingRef, onReview, take, pending }: RowProps & { take: Take; pending: boolean }) {
   const { href } = useFinanceAddress();
   const { id, status, book } = commission;
@@ -240,7 +252,7 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
             title="Descartar a comissão?"
             description="Ela não entra no financeiro. O negócio não muda. Você pode restaurar em Encerradas."
             confirmLabel="Descartar comissão"
-            onConfirm={() => void take(() => discardCommission(id), "Comissão descartada.")}
+            onConfirm={() => void take(stepOf(commission, "discard"))}
             headingRef={headingRef}
           />
         </>
@@ -259,7 +271,7 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
             description="Os lançamentos ficam como estão agora."
             confirmLabel="Marcar como resolvida"
             destructive={false}
-            onConfirm={() => void take(() => resolveCommission(id), "Pendência resolvida.")}
+            onConfirm={() => void take(stepOf(commission, "resolve"))}
             headingRef={headingRef}
           />
         </>
@@ -274,7 +286,7 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
           className={actionClass}
           aria-label={`Restaurar ${name}`}
           aria-disabled={pending}
-          onClick={() => void take(() => restoreCommission(id), "Comissão de volta em A revisar.")}
+          onClick={() => void take(stepOf(commission, "restore"))}
         >
           Restaurar
         </Button>

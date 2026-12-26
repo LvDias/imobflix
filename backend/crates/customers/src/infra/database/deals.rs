@@ -1,5 +1,5 @@
 use rust_decimal::Decimal;
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, clock};
 use sqlx::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -358,7 +358,8 @@ pub async fn update(
          description = $13, due_on = $14, external_reference = $15, updated_at = $16, \
          fee_cents = $17, fee_percentage = $18, contract_url = $19, closing_id = $20, closed_on = $21, \
          loss_reason = $22, property_id = $23, development_id = $24, floor_plan_id = $25, \
-         simple_stage_since = coalesce($26, simple_stage_since) \
+         simple_stage_since = coalesce($26, simple_stage_since), \
+         lost_on = CASE WHEN $22::text IS NULL THEN NULL WHEN loss_reason IS NULL THEN $27 ELSE lost_on END \
          WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL",
     )
     .bind(workspace_id)
@@ -387,6 +388,7 @@ pub async fn update(
     .bind(data.property.development_id)
     .bind(data.property.floor_plan_id)
     .bind(simple_since)
+    .bind(clock::business_date(now))
     .execute(&mut *conn)
     .await?;
     if updated.rows_affected() == 0 {

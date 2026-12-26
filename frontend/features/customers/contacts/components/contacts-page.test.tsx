@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { ContactsPage } from "./contacts-page";
 import { bia, launch, list, refuse, summary, vip } from "./test-support";
@@ -75,8 +76,17 @@ describe("list", () => {
     open("?busca=bia&perfil=comprador&origem=lista-da-imobiliaria&pagina=2");
     const table = await screen.findByRole("table");
     expect(within(table).getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
-    expect(within(table).getByText("(62) 99999-0000")).toBeInTheDocument();
+    const number = within(table).getByRole("link", { name: "(62) 99999-0000, escrever no WhatsApp: Bia Inventada (abre em nova aba)" });
+    expect(number).toHaveTextContent(/^\(62\) 99999-0000$/);
+    expect(number).toHaveAttribute("href", "https://wa.me/5562999990000");
     expect(within(table).getByText("01/12/2026")).toBeInTheDocument();
+    // On the phone, the card opens the record and the number is another link, never inside it.
+    const card = screen.getAllByRole("link", { name: "Bia Inventada" }).find((link) => !table.contains(link))!.closest("li")!;
+    const [record, write] = within(card).getAllByRole("link");
+    expect(record).toHaveAttribute("href", "/clientes/bia");
+    expect(record).not.toContainElement(write!);
+    expect(write).toHaveAccessibleName("(62) 99999-0000, escrever no WhatsApp: Bia Inventada (abre em nova aba)");
+    expect(write).toHaveAttribute("href", "https://wa.me/5562999990000");
     expect(Object.fromEntries(asked[0])).toEqual({
       text: "bia",
       profile: "buyer",
@@ -85,6 +95,17 @@ describe("list", () => {
       per_page: "20",
     });
     expect(screen.getByRole("button", { name: "Filtros (2)" })).toBeInTheDocument();
+  });
+
+  it("shows three labels in the card, and says how many are left", async () => {
+    const labels = [1, 2, 3, 4, 5].map((n) => ({ ...launch, id: `${n}`, name: `Etiqueta ${n}` }));
+    server.use(http.get("*/api/contacts", () => list([{ ...summary("bia", "Bia Inventada"), labels }])));
+    open();
+    const table = within(await screen.findByRole("table"));
+    expect(table.getAllByText(/^Etiqueta \d$/)).toHaveLength(5);
+    const card = within(screen.getAllByRole("listitem").find((item) => within(item).queryByText("Bia Inventada"))!);
+    expect(card.getAllByText(/^Etiqueta \d$/)).toHaveLength(3);
+    expect(card.getByText("e mais 2 etiquetas")).toBeInTheDocument();
   });
 
   it("filters by label, and ignores one that is gone", async () => {
@@ -339,8 +360,13 @@ describe("new customer", () => {
     open("?novo=1");
     await fill();
     await save();
-    await userEvent.click(await screen.findByRole("button", { name: /cadastrar mesmo assim/ }));
+    holdLeavingSheets();
+    const anyway = await screen.findByRole("button", { name: /cadastrar mesmo assim/ });
+    await userEvent.click(anyway);
     await waitFor(() => expect(created).toHaveLength(1));
+    // On its way out it takes no second press, which would register the person twice.
+    await waitFor(() => expect(anyway.closest("[inert]")).not.toBeNull());
+    expect(anyway).toBeInTheDocument();
   });
 
   it("says that it failed after being discarded", async () => {

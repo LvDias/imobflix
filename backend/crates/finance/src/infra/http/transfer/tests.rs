@@ -327,3 +327,108 @@ async fn personal_money_waits_in_the_reconciliation_until_it_is_paired_and_undon
         .unwrap();
     assert_eq!(books, 4);
 }
+
+impl Scene {
+    /// Both already looked for the key, and found nothing.
+    async fn twice_at_once(&self, pool: &PgPool, uri: &str, body: Value) -> Value {
+        let mut held = pool.begin().await.unwrap();
+        sqlx::query("LOCK TABLE finance.actions IN SHARE MODE")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let release = async {
+            wait_for_two(pool, uri).await;
+            held.commit().await.unwrap();
+        };
+        let (one, other, ()) = tokio::join!(
+            self.send(&self.ana, "POST", uri, body.clone()),
+            self.send(&self.ana, "POST", uri, body),
+            release
+        );
+        assert_eq!((one.0, other.0), (201, 201), "{uri} {} {}", one.1, other.1);
+        assert_eq!(one.1["data"]["id"], other.1["data"]["id"], "{uri}");
+        one.1["data"].clone()
+    }
+}
+
+async fn wait_for_two(pool: &PgPool, uri: &str) {
+    for _ in 0..1_000 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock'",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting >= 2 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("{uri}: fewer than 2 waited for a lock");
+}
+
+#[sqlx::test(migrations = false)]
+async fn whatever_is_sent_twice_at_the_same_instant_is_saved_once(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let company = &scene.company;
+    let personal = scene.personal.book.book_id;
+    let personal_money = json!({
+        "book": company.book.book_id, "date": "2026-01-11", "amount": 18_745,
+        "status": "settled", "description": "Combustível de visitas",
+        "expense": { "category": company.category(EntryGroup::Expense) },
+        "receiver": { "category": company.category(EntryGroup::Contribution) },
+    });
+    let debt = json!({
+        "name": "Cartão antigo", "balance": 320_000, "monthly_rate": "12.50",
+        "monthly_payment": 60_000, "card": null,
+    });
+    let loan = json!({
+        "name": "Carro", "installment": 125_000, "total_installments": 48,
+        "paid_installments": 30, "next_due_on": "2026-01-31", "monthly_rate": "1.5",
+    });
+    let asset = json!({
+        "name": "Sala", "kind": "property", "value": 42_000_000,
+        "valued_on": "2026-01-10", "note": null,
+    });
+    let book = json!({ "name": "Loja", "kind": "business", "left_out_categories": [] });
+    let mut contribution = Value::Null;
+    for (uri, mut body) in [
+        ("/transfers".to_owned(), scene.transfer()),
+        ("/personal-money-expenses".to_owned(), personal_money),
+        (format!("/books/{personal}/card-debts"), debt),
+        (format!("/books/{personal}/loans"), loan),
+        (format!("/books/{personal}/assets"), asset),
+        ("/books".to_owned(), book),
+    ] {
+        body["action_id"] = json!(Uuid::now_v7());
+        let saved = scene.twice_at_once(&pool, &uri, body).await;
+        if uri == "/personal-money-expenses" {
+            contribution = saved["receiver"]["entry"].clone();
+        }
+    }
+    let missing = json!({
+        "action_id": Uuid::now_v7(),
+        "entry": {
+            "book": company.book.book_id,
+            "id": contribution["id"],
+            "version": contribution["version"],
+        },
+        "side": { "book": personal, "category": scene.personal.category(EntryGroup::Expense) },
+        "description": "Combustível da empresa",
+    });
+    scene.twice_at_once(&pool, "/missing-sides", missing).await;
+
+    // Two of the transfer, two of the personal money and the side that was missing.
+    let saved: Vec<i64> = sqlx::query_scalar(
+        "SELECT count(*) FROM finance.entries UNION ALL SELECT count(*) FROM finance.transfers \
+         UNION ALL SELECT count(*) FROM finance.card_debts \
+         UNION ALL SELECT count(*) FROM finance.loans \
+         UNION ALL SELECT count(*) FROM finance.assets \
+         UNION ALL SELECT count(*) FROM finance.books",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saved, [5, 2, 1, 1, 1, 3]);
+}

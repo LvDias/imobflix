@@ -2,9 +2,11 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 180, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 197, from the one of PR 188 when the ones after it go in one Deploy, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
+
+**Before pressing Deploy, `SIGN_UP_OPEN` has to be in EasyPanel,** with `true` or `false`: row "Sign-ups", below. Without it the Deploy stops.
 
 Deploy the latest `main`, with its CI green. The API and the screens go out together, from the same commit. Keep automatic deploy off, if EasyPanel offers it.
 
@@ -20,25 +22,38 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 180, the publication before this one, this is all there is, and the table below does not count.** Its commit says `Merge pull request #180`:
+**From the version of PR 207, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #207`, and PR 208 goes in alone:
 
-- **3 migrations:** two tables, which start empty, for the accounts that are closed or erased by hand, and three empty columns in the deals. No row changes its content.
-- No new variable, and nothing changes in the Compose. Only `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
-- **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. If sign-ups are closed, `SIGN_UP_OPEN=false` stays: without it they open.
+- **Only the screen of a deal changes.** What is missing to close, the next action and the last three contacts come first and stay open. The rest is in closed rows, as in the screen of a customer: each says what it has, and "Abrir tudo" opens them all.
+- **What is in another place:** the whole history is behind "Ver tudo", and "Remover negócio" is inside the row "Remoção do negócio". Nothing was taken out.
+- **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former screen until it is reloaded.
+- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
+- **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs the copy of step 2,** finished before this Deploy: the version of PR 180 refuses the updated database, and what was written after the copy is lost. Without a copy, the only ways out are a new version or starting from zero.
+- **Going back needs no copy:** choose the commit of PR 207 as the Git ref and press **Deploy**. What was written stays.
+
+**From the version of PR 188, only if Luan decided to put the ones after it in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only the last PR of the group is merged: it brings the others inside it, from PR 190 on. This list serves whichever is the last, from PR 194 on, while nothing after PR 188 changes `deploy/`, a migration, a variable, a permission, or the API beyond what is said here. Whoever merges checks it in git; if something did change, this list does not serve.
+
+- **The screens:** they show less at once, keep what was typed, and ask before throwing it away. When an answer is lost, the forms and most of the actions that change money, a deal, a customer or a property say that they could not confirm, instead of saying that it failed; before PR 199, some small actions still say that it was not possible. The button that confirms a question waits half a second.
+- **Buttons with another name:** "Alterações", in a rental and in an authorization, is now "Histórico". The buttons of a photo and of a person of a deal are inside "Mais ações", and so are, from PR 203 on, most of the ones of a floor plan.
+- **The API:** the e-mails, the notices, the departures of an agency and the chat change; from PR 205 on, the payment of a charge too. The departures and the chat stay off, as they are. No amount, permission or saved data changes.
+- **An e-mail may arrive twice, once:** a notice about a customer, a notice of the term of who left or an announcement of the terms that Resend accepted just before the Deploy, when its answer was lost.
+- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
+- **Leave the variables as they are in the panel,** the same ones of the list above, `SIGN_UP_OPEN` included: without it the Deploy stops.
+- In step 7 of part 1, start at "Two more conditions".
+- **Going back needs no copy:** choose the commit of PR 188 as the Git ref and press **Deploy**. All of them go back together. What was written stays, the dashboards included. The same e-mail may arrive twice here too.
 
 | Subject | What to do |
 |---|---|
-| Variables | None renamed, none to add. **Every new one stays out: the row "What stays off" has the list.** The others that are not in EasyPanel today stay out too: each has a default (`deploy.md`, section 2). Only with Luan's GO to turn Imóveis on in this deploy: `PROPERTIES_ENABLED=true`, `API_MEMORY_LIMIT=3g` and `PROPERTY_PHOTOS_TOTAL_GB=5`, all in the same change, after "Before turning on the photos of properties" (`deploy.md`). It turns on Locação, the rental contract inside each property, too: there is no variable for only one of them |
+| Variables | None renamed. **One has to be there before the Deploy: `SIGN_UP_OPEN`,** row "Sign-ups". **Every other new one stays out: the row "What stays off" has the list.** The others that are not in EasyPanel today stay out too: each has a default (`deploy.md`, section 2). Only with Luan's GO to turn Imóveis on in this deploy: `PROPERTIES_ENABLED=true`, `API_MEMORY_LIMIT=3g` and `PROPERTY_PHOTOS_TOTAL_GB=5`, all in the same change, after "Before turning on the photos of properties" (`deploy.md`). It turns on Locação, the rental contract inside each property, too: there is no variable for only one of them |
 | Memory | The same limits. **From `07fa991c`:** the API, the site and Caddy have a limit from now on. In both cases **the server must have room for them:** step 6 of part 1 |
-| Sign-ups | **Without `SIGN_UP_OPEN`, sign-ups are open:** anyone who finds the site can create an account. To close them, set `SIGN_UP_OPEN=false` before pressing **Deploy**: then only whoever opens an invitation sent to that same e-mail can sign up. To open again, remove the variable and deploy. Luan decides which one before the deploy |
+| Sign-ups | **`SIGN_UP_OPEN` is mandatory from this version on.** `true`: anyone who finds the site can create an account. `false`: only whoever opens an invitation sent to that same e-mail can. Luan decides which one, and it is set before pressing **Deploy**. Without it, or with its name misspelled, the Deploy stops and says `required variable SIGN_UP_OPEN is missing a value`: what to do is in `deploy.md`, section 6. Write exactly `true` or `false`: with any other value the API does not start, and the site stays down |
 | Service names | `imobflix-<name>`, the same as in both. Only a version from before #42 has others: step 5 of part 1 |
-| Migrations | 34, in three modules: customers (19: the requests about customers of a broker who left, the files lost in a departure, what keeps a follow-up or a contact from being saved twice, the development linked to a deal, the stage that the captor of a property reads, the notices to that captor, what leaves of the properties with a customer to be erased, the request that waits to confirm it again, the same for a customer who left, the files of an account erased whole, and what keeps a deal from being registered twice), properties (13: the files, the signed authorizations, the rentals, the developments, their images, the months of the rentals, whose each property of an agency is, the change of who looks after it, the requests to change its side, the properties that leave with a broker, the copy they take, what the page of an arrival says, and the files lost on the way) and the person (2: the e-mails of a departure, and the account closed at the request of its owner). **From `22e0d4ad`:** only 21 of these 34: the person (2), customers (8: the development linked to a deal, the stage that the captor reads, the notices to that captor, what leaves with a customer to be erased, the request that waits to confirm it again, the same for a customer who left, the files of an account erased whole, and what keeps a deal from being registered twice) and properties (11: all but the files and the signed authorizations). **From `07fa991c`:** 72, these 34 and 38 more, in four modules: the chat (8), the person (4: the terms each one accepted, was told of or dismissed, and "Baixar meus dados"), customers (21: what holds a deal, requests to change who brought a customer, requests to erase, their notices, the privacy notice of the site forms, the property linked to a deal, and the departure of a broker, with what is held, the package and the arrival) and properties (5: the property, its owners, the registry number, what an erasure leaves, and the photos). They change no existing data, except that each stage of the board gains the simple one that a captor reads. `imobflix-migrate` applies them alone, also with everything off. **From then on, a commit that lacks any of them refuses the database:** "If the new version started and does not work", below |
+| Migrations | 38, in four modules: the dashboards that each person arranges (1), customers (20: the requests about customers of a broker who left, the files lost in a departure, what keeps a follow-up or a contact from being saved twice, the development linked to a deal, the stage that the captor of a property reads, the notices to that captor, what leaves of the properties with a customer to be erased, the request that waits to confirm it again, the same for a customer who left, the files of an account erased whole, what keeps a deal from being registered twice, and the day a deal is lost), properties (13: the files, the signed authorizations, the rentals, the developments, their images, the months of the rentals, whose each property of an agency is, the change of who looks after it, the requests to change its side, the properties that leave with a broker, the copy they take, what the page of an arrival says, and the files lost on the way) and the person (4: the e-mails of a departure, the account closed at the request of its owner, the account that Imobflix suspended, and the invitation only to create an account). **From `22e0d4ad`:** only 25 of these 38: the dashboards (1), the person (4), customers (9: the development linked to a deal, the stage that the captor reads, the notices to that captor, what leaves with a customer to be erased, the request that waits to confirm it again, the same for a customer who left, the files of an account erased whole, what keeps a deal from being registered twice, and the day a deal is lost) and properties (11: all but the files and the signed authorizations). **From `07fa991c`:** 76, these 38 and 38 more, in four modules: the chat (8), the person (4: the terms each one accepted, was told of or dismissed, and "Baixar meus dados"), customers (21: what holds a deal, requests to change who brought a customer, requests to erase, their notices, the privacy notice of the site forms, the property linked to a deal, and the departure of a broker, with what is held, the package and the arrival) and properties (5: the property, its owners, the registry number, what an erasure leaves, and the photos). They change no existing data, except that each stage of the board gains the simple one that a captor reads. `imobflix-migrate` applies them alone, also with everything off. **From then on, a commit that lacks any of them refuses the database:** "If the new version started and does not work", below |
 | What stays off | **This is the only list. Before pressing Deploy, see that none of these is in EasyPanel.** What each one does, and what it needs before it is turned on, is in `deploy.md`, section 2.<br>Imóveis and Locação: `PROPERTIES_ENABLED`, unless it is turned on as in "Variables".<br>Empreendimentos: `DEVELOPMENTS_ENABLED`, also when Imóveis is on.<br>The months of the rentals: `RENTAL_MONTHS_ENABLED`, also when Imóveis is on.<br>Agencies: `AGENCY_CREATION_ENABLED`, and their Imóveis, `AGENCY_PROPERTIES_ENABLED`: with `true` in this one the API does not start.<br>The departure of a broker: `DEPARTURES_ENABLED`, its copy and arrival, `DEPARTURE_PACKAGES_ENABLED`, and the terms that erase, `DEPARTURE_WAIT_TERM_ENABLED` and `DEPARTURE_ORIGINALS_TERM_ENABLED`: with `true` in either of these two the API does not start.<br>New terms: `TERMS_VERSIONS`. The site has only the text of version 0.1, and nobody could sign up under another.<br>Erasing the record of sign-ins: `PERSON_EVENT_RETENTION_DAYS`.<br>The chat: `ANTHROPIC_API_KEY` and the five `ASSISTANT_…` |
-| What comes on | **From `07fa991c`:** "Baixar meus dados", in Configurações → Segurança, which has no variable. Check 12 of step 8. **From any of the three:** about 10 minutes after the deploy, `ALERT_EMAIL` may receive "Imobflix: a fila de eventos está parada", and again once a day. It is about an event that had already stopped, and that nothing counted before. The site goes on working: follow `gateways.md` |
+| What comes on | **From `07fa991c`:** "Baixar meus dados", in Configurações → Segurança, which has no variable. Check 12 of step 8. **From any of the three:** about 10 minutes after the deploy, `ALERT_EMAIL` may receive "A fila de eventos está parada" ("Imobflix: a fila de eventos está parada" in the versions before that subject changed), and again once a day. It is about an event that had already stopped, and that nothing counted before. The site goes on working: follow `gateways.md` |
 | Volumes | The same four. **From a commit before `343ee25b`, such as `07fa991c`:** four new ones, which start empty: `postgres-data-2`, `rustfs-data-2`, `evolution-postgres-data-2` and `evolution-instances-2`. The new version does not see the accounts, the customers, the files or the WhatsApp connection of the former ones (`postgres-data`, `rustfs-data`, `evolution-postgres-data` and `evolution-instances`), which stay on the server as they are. **Do not remove the former ones** unless the owner asks for it: what is in them may have no other copy |
-| Containers | Only `imobflix-migrate`, `imobflix-api`, `imobflix-web` and `imobflix-caddy`, whose Caddyfile changed, are created again. The volumes and the data stay. **From `07fa991c`: all of them, once**, because the limit of the logs changed, the one of the WhatsApp (Evolution) included, and so did the volumes. Both Postgres also start with `init: true` from then on |
+| Containers | Only `imobflix-migrate`, `imobflix-api`, `imobflix-web`, `imobflix-caddy`, whose Caddyfile changed, `imobflix-postgres` and `imobflix-rustfs` with its key, whose network and variables changed, are created again. `imobflix-evolution-instance` is new: it finds the WhatsApp instance or creates it, and stops. The volumes and the data stay. **From `07fa991c`: all of them, once**, because the limit of the logs changed, the one of the WhatsApp (Evolution) included, and so did the volumes. Both Postgres also start with `init: true` from then on |
 | Time down | About 1 second, and a few more while Caddy, the last one, is created again: these were not measured. **From `07fa991c`:** about 30 seconds. In both cases up to some 3 minutes if a table is busy. The times are from the rehearsals, with little data and the images ready: the API was out for 1.1 to 1.2 seconds, the pages for 0.6 to 0.8, and the whole update took about 8. EasyPanel builds the images first, for some minutes, which was not rehearsed there. In the first seconds an error 500 may show up: the old API is still up and the database is not |
 | Jobs | Inside the API, nothing to schedule: cleanups, and the charge reminder e-mails, which go out through Resend |
 | Site forms | `POST /api/public/lead-forms/<key>/leads` is public, on the same domain. CORS is answered by the API, only to the sites listed in each form: do not add CORS in EasyPanel |
@@ -73,9 +88,9 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    ```
 
    With `0`, nobody sent one. With any other number, see who they are in **Clientes**, with the filter **Origem** on **Site**, in each account that has a form: unless every one is a test of the owner, the copy cannot be skipped.
-3. In EasyPanel, the Compose service → Git source: the branch is `main`. Change it if it is another one. Decide `SIGN_UP_OPEN` now (table above).
+3. In EasyPanel, the Compose service → Git source: the branch is `main`. Change it if it is another one. Set `SIGN_UP_OPEN` now, to `true` or `false` (table above), and read its name again.
 
-   **`SIGN_UP_OPEN=false` with an empty database locks everybody out, the owner included:** nobody has a login, and only who has one can invite. The database starts empty when updating from a commit before `343ee25b`, such as `07fa991c` ("Volumes", above), and when starting from zero (part 2). Then deploy without the variable, create the owner's account in `/cadastro` right away, confirm the e-mail and the phone, and only then set `SIGN_UP_OPEN=false` and deploy again. Until that second deploy anyone can sign up: before it, count the accounts with the first command of step 2. The number must be the one of the accounts that the owner created.
+   **`SIGN_UP_OPEN=false` with an empty database locks everybody out, the owner included:** nobody has a login, and only who has one can invite. The database starts empty when updating from a commit before `343ee25b`, such as `07fa991c` ("Volumes", above), and when starting from zero (part 2). Then deploy with `SIGN_UP_OPEN=true`, create the owner's account in `/cadastro` right away, confirm the e-mail and the phone, and only then set `SIGN_UP_OPEN=false` and deploy again. Until that second deploy anyone can sign up: after it, see who did, as in step 6 of part 2.
 4. Domains: `app.example.com` → `imobflix-caddy`, port 80; `files.example.com` → `imobflix-caddy`, port 9000.
 5. **First, do check 8 of section 4 of `deploy.md`,** before every Deploy, even when the list below looks right. Then, on the server, list only the containers of this project:
 
@@ -114,7 +129,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
       ```
 
       If the first one answers `postgres`, the container was not created again: press **Deploy** once more. The data itself is checked by signing in with the old account, below.
-   2. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes. With sign-ups closed, do its item 5 from an invitation: invite an e-mail of yours and sign up with it.
+   2. `curl -s -o /dev/null -w '%{http_code}\n' https://app.example.com/api/health` answers 200, and the rest of section 4 of `deploy.md` passes, where checks 1 to 3 are a button on GitHub. With sign-ups closed, do its item 5 from an invitation: invite an e-mail of yours and sign up with it.
    3. `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://app.example.com/entrar` answers 303, and the same with `-X PUT` answers 405.
    4. Reload any tab that was open. A tab from `07fa991c` goes on saving as it was, and loads the new version by itself when it goes to another page. One from a version before the active account says "Atualize a página para continuar." when saving.
    5. Sign in with the account that already existed.
@@ -123,10 +138,10 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
    8. **Configurações → Formulários do site**: create a form for a site of yours, paste the code in a page of that site, and send it. The person appears in **Clientes**.
    9. In that customer, attach a file of more than 11 MB and less than 20 MB, and open it.
    10. What must be off is off: **Criar imobiliária** does not show in the menu of the account, **Imóveis** is not in the menu and `/imoveis` says "Página não encontrada" (read the page: its code is 200, not 404), and there is no **Ajuda com IA**, the chat with Claude. If Imóveis was turned on, check this instead of its absence: in an individual account, create an invented property, send a photo and wait until it opens, and register an invented rental in **Locação**. **Empreendimentos** does not show there, unless it was turned on too.
-   11. In a private window, `/cadastro` is open or closed, as decided in step 3.
+   11. In a private window, `/cadastro` is open or closed, as decided in step 3. And the log says what counts: "After every Deploy, read what counts", in `deploy.md`, section 3.
    12. **Configurações → Segurança**, with a test account: **Baixar meus dados** downloads the file, and the e-mail about it arrives.
 9. **Site forms from before the notice. From `07fa991c`;** from the other two, only if some form still shows the button below. In **Configurações → Formulários do site**, each one shows **Incluir o aviso de privacidade**. Press it, confirm, and paste the new code in the site, in the place of the old one. The old code goes on receiving meanwhile, without the notice. Each account does this for its own forms: tell the owners.
-10. If the Evolution instance was created before #42, its webhook still points to the old name `api`. Sending works, but the delivery status does not reach the log. Save as `webhook.json` the `webhook` part of the body in `deploy.md`, section 3, in the form `{"webhook": {…}}`, with the `url` of that section. `<instance>` is the value of `EVOLUTION_INSTANCE`. Run this and delete the file, which holds a key:
+10. If the Evolution instance was created before #42, its webhook still points to the old name `api`. Sending works, but the delivery status does not reach the log. Save as `webhook.json` the `webhook` part of the body in section 1.4 of `docs/product/research/phase-1-evolution-resend.md`, in the form `{"webhook": {…}}`, with `http://imobflix-api:8080/api/webhooks/evolution` as the `url` and `EVOLUTION_WEBHOOK_KEY` as the `jwt_key`. `<instance>` is the value of `EVOLUTION_INSTANCE`. Run this and delete the file, which holds a key:
 
    ```
    docker exec -i <evolution container> sh -c 'wget -q -O - --header "apikey: $AUTHENTICATION_API_KEY" --header "Content-Type: application/json" --post-data "$(cat)" http://localhost:8080/webhook/set/<instance>' < webhook.json
@@ -153,16 +168,74 @@ Rehearsed on 2026-12-24 with `docker compose` and invented data. How EasyPanel d
 Starting from zero **deletes everything**: database, files and the WhatsApp instance. Do it while there is only test data.
 
 1. Write down `<project>` (top of this page) before anything else.
-2. Destroy the Compose service in EasyPanel. Then list what is left of it:
+2. **If the backup of the test is on,** which is when the server has the folder `/opt/imobflix-backup`, take it out of the way: its schedule would go on running without the site, and with its password. Its copies stay in the storage:
+
+   ```
+   rm -f /etc/cron.d/imobflix-backup &&
+   mv /opt/imobflix-backup /opt/imobflix-backup-of-the-test
+   ```
+
+3. **Destroying the service erases its variables too.** Before it, open them in EasyPanel and write down the name of the service and the value of each of these that is there. Without one of them the new service starts all the same, with the default, and nothing warns:
+
+   - `TERMS_VERSIONS`: without it, the sign-up records the acceptance of the provisional text;
+   - every name that ends in `_ENABLED`: the area would be off;
+   - `API_MEMORY_LIMIT`, `WEB_MEMORY_LIMIT`, `CADDY_MEMORY_LIMIT`, `API_CPUS`;
+   - every name that starts with `PROPERTY_PHOTOS_`, `FILE_UPLOAD`, `PHONE_CODE_` or `ASSISTANT_`, and `PERSON_EVENT_RETENTION_DAYS`;
+   - `EVOLUTION_PUBLIC_URL`, `EVOLUTION_META_PHONE_NUMBER_ID` and `EVOLUTION_META_BUSINESS_ID`, only with `cloud_api`.
+
+   No secret is on this list, because all of them change. The deploy does not start without the required ones, and `EASYPANEL_PROXY` is found again in step 7.
+
+   Now destroy the Compose service in EasyPanel. Then see that no container of it is left:
+
+   ```
+   docker ps -a --filter label=com.docker.compose.project=<project> --format '{{.Names}}  {{.Status}}'
+   ```
+
+   Nothing may be listed. If a name is, run `docker stop <name>` and then `docker rm <name>`, one by one, until the list is empty. That erases no volume.
+
+   Now list the volumes that are left of it:
 
    ```
    docker volume ls --filter label=com.docker.compose.project=<project>
    ```
 
-   Remove only the four Imobflix volumes (`postgres-data-2`, `rustfs-data-2`, `evolution-postgres-data-2`, `evolution-instances-2`, each with `<project>_` before it), one by one, with `docker volume rm <name>`. **The four former ones, with the same names without `-2`, show up on this list too, and that is expected: do NOT remove them, unless the owner asks for it.** If any other name shows up, stop and ask.
-3. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
-4. Create the service again (`deploy.md`, sections 2 and 3), from `main`, with **new secrets**: do not reuse the ones of the test. Leave `SIGN_UP_OPEN` out of this first deploy, even to have the sign-ups closed: the database is empty, and step 3 of part 1 says when to close them. Then sections 4 and 5.
-5. Turn on the daily backup ("Turn it on", in `backup.md`). The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
-6. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
+   Remove only the four Imobflix volumes (`postgres-data-2`, `rustfs-data-2`, `evolution-postgres-data-2`, `evolution-instances-2`, each with `<project>_` before it), one by one, with `docker volume rm <name>`. **The four former ones, with the same names without `-2`, show up on this list too, and that is expected: do NOT remove them, unless the owner asks for it.** If any other name shows up, stop and ask. If the answer is `volume is in use`, a container is still there: go back to the first list, and force nothing.
+
+   At the end, the list has none of the four that end in `-2`. **If one is still there, do not go on:** the database in it keeps the passwords of the test, and the new ones would not open it.
+4. Do the items of `pre-deploy-checklist.md` that can be done before the service exists.
+5. Create the service again (`deploy.md`, section 2), from `main`, **with the same name** and with **new secrets**: do not reuse the ones of the test. With another name `<project>` changes, and the lists of step 3 would come empty with everything still there: write the new one down.
+   - Write again what you wrote down in step 3, `TERMS_VERSIONS` above all. Where `deploy.md` says "leave out", your list wins, except for `SIGN_UP_OPEN`, below.
+   - Generate again, one by one, all that section 2 calls a secret, and choose other names for `RUSTFS_ACCESS_KEY` and `S3_ACCESS_KEY`.
+   - What comes from outside is changed there: a new `RESEND_API_KEY` in the panel of Resend and, with `cloud_api`, a new permanent token of Meta in `EVOLUTION_API_KEY`. Then delete the ones of the test in both places.
+   - Add `POSTGRES_BACKUP_PASSWORD`, a new secret, even with the backup service off: only an empty database creates its role, and it cannot be added later from the panel.
+   - Set `SIGN_UP_OPEN=true`, even to have the sign-ups closed later: the database is empty, and closed it would lock you out too.
+   - **Do not create the domain `app.` yet.** Without it nobody opens the site, and nobody signs up while the WhatsApp is not ready.
+
+   Press **Deploy** and wait until the log of `imobflix-evolution-instance` says `WhatsApp instance ready: created now` (`deploy.md`, section 3). Evolution takes a minute to answer for the first time. With `baileys` it says that no phone is connected yet: connect it as that section says.
+6. **Your account, and then close the sign-ups.** Do it without a pause, because from the domain until the second Deploy anyone can sign up.
+   1. Create the domain `app.` (`deploy.md`, section 2).
+   2. Create your account in `/cadastro` right away, and confirm the e-mail and the phone. If a code does not arrive, take the domain out before looking for the cause.
+   3. Change it to `SIGN_UP_OPEN=false` and press **Deploy**. Then open `/cadastro` in a private window: it has to say "O cadastro está fechado no momento". If the form shows up, the value is still `true` or the Deploy did not end: check both. It is the line `SIGN_UP_OPEN` itself that has to say `false`: another one next to it, with the name misspelled, is ignored.
+   4. Only now see how many signed up. Before that Deploy somebody could still enter after you looked. Sign in once, to see that your account is there, and read `people_ready` and `people_unfinished` in the line `settings in force` of the log of the API that this last Deploy started:
+
+      | `people_ready` | `people_unfinished` | What to do |
+      |---|---|---|
+      | 1 | 0 | only you are in: go on |
+      | 2 or more | any | somebody else is in. **Put nothing real in:** take the domain `app.` out and ask for help |
+      | 1 | 1 or more | somebody started and can still finish, and the number does not say who. See it with the command below |
+      | 0, or missing | any | your sign-up did not end, or the database did not answer. Put nothing real in, and ask for help |
+
+      ```
+      docker exec <postgres container> psql -U imobflix -d imobflix -At -c "SELECT email, created_at, phone_verified_at IS NOT NULL FROM auth.users ORDER BY created_at"
+      ```
+
+      One line for each person. Yours has `t` at the end; `f` is who did not confirm the phone. **If there is an e-mail that is not yours, put nothing real in:** take the domain `app.` out and start again from step 3. Nothing is lost, because nothing real is in yet.
+
+   5. If `TERMS_VERSIONS` is on your list, see that it is on: in the line `settings in force` of the log of the API ("After every Deploy, read what counts", in `deploy.md`, section 3), `terms` has the number and the day of each version, also before that day. `/termos` alone proves nothing before the day, because it announces the version with or without the variable. If `terms` says `none`, write the variable again and deploy.
+
+   If you closed the sign-ups before having an account, change it back to `SIGN_UP_OPEN=true`, deploy and go back to item 2.
+7. Do sections 4 and 5 of `deploy.md`; checks 1 to 3 are a button on GitHub, with no command. The real sign-up that check 5 asks for is the one you just made.
+8. Turn on the daily backup ("Turn it on", in `backup.md`), with a bucket and a `RESTIC_PASSWORD` that the test never used. The one of the EasyPanel panel is not known to cover a Compose service. **You need a storage outside the server: choose it before this step.**
+9. The next day, see that the copy of the night is there, prove the key, and restore the copy on another machine ("Prove the key" and "Test a backup", in `backup.md`). **Put real data in only after it passes and the whole checklist is done.**
 
 From then on, every update starts with a backup.

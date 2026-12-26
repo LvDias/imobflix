@@ -158,6 +158,7 @@ impl SendDueNoticesUseCase {
         };
         EmailMessage {
             id: notice.id,
+            takes_replies: true,
             to: notice.recipient.clone(),
             subject: subject.into(),
             text: format!(
@@ -218,6 +219,7 @@ mod tests {
 
         assert!(notices.pending().is_empty());
         let sent = emails.sent();
+        assert!(sent.iter().all(|one| one.takes_replies));
         for (message, (subject, advice)) in sent.iter().zip([
             ("Sua senha do Imobflix foi alterada", "suporte@example.com"),
             (

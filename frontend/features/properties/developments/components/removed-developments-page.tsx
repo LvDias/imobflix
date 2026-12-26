@@ -13,6 +13,7 @@ const texts = {
     description: "Se você remover um empreendimento, ele aparece aqui.",
   },
   restored: "Empreendimento restaurado.",
+  one: "o empreendimento",
 };
 
 export function RemovedDevelopmentsPage() {

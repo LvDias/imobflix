@@ -1,4 +1,6 @@
 import { businessDate } from "../components/shared/business-date";
+import { openAll } from "../e2e/record-rows";
+import { createBook, createEntry } from "./finance";
 import { button, confirmBothChannels, expect, fillSignUp, get, heading, newPerson, newPhone, region, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -40,6 +42,14 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Negócio criado.").first()).toBeVisible();
     await expect(form).toBeHidden();
+    // The record of the deal, where the first follow-up already knows both; going back leads to the board, without the form.
+    await expect(page).toHaveURL(/\/negocios\/[0-9a-f-]{36}$/);
+    await expect(heading(page, customer)).toBeVisible();
+    await expect(button(page, "Novo follow-up").first()).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL("/negocios");
+    await expect(region(page, "Novo").getByRole("link", { name: customer })).toBeVisible();
+    await expect(form).toBeHidden();
   });
 
   await test.step("Início goes on with the first property", async () => {
@@ -48,8 +58,9 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     await nextSteps.getByRole("link", { name: "Cadastrar imóvel" }).click();
     const form = dialog("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Centro");
     await form.getByRole("button", { name: "Salvar" }).click();
@@ -74,18 +85,22 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
   });
 
   await test.step("the rental is not registered before saying whether she manages it", async () => {
+    await openAll(page);
     await section.getByRole("button", { name: "Registrar locação" }).click();
     const form = dialog("Registrar locação");
     await form.getByRole("radio", { name: "Residencial" }).click();
     await form.getByLabel("Início").fill(start);
     await form.getByRole("radio", { name: "Sem prazo" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("button", { name: "Cadastrar novo cliente" }).click();
     await form.getByLabel("Nome", { exact: true }).fill(tenant);
     await form.getByLabel("WhatsApp", { exact: true }).fill(newPhone());
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Aluguel por mês").fill("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("button", { name: "Registrar locação" }).click();
     await expect(form.getByText("Escolha se você administra este aluguel.")).toBeVisible();
     await form.getByRole("radio", { name: "Sim", exact: true }).click();
@@ -100,7 +115,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     const control = dialog("Controlar o mês a mês");
     await control.getByLabel("Mês", { exact: true }).selectOption(number);
     await control.getByLabel("Ano", { exact: true }).selectOption(year);
-    await control.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await control.getByRole("radio", { name: /^De fevereiro/ }).click();
     await control.getByRole("button", { name: "Começar controle" }).click();
     await expect(control).toBeHidden();
 
@@ -122,8 +137,19 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     expect(await get(context, path)).toMatchObject({ received_cents: 250_000, missing_cents: 0 });
   });
 
-  await test.step("Início only has the finances left as a next step", async () => {
+  await test.step("Início only has the finances left: the book, then its first entry, and then nothing", async () => {
     await goHome();
     await expect(nextSteps.getByRole("link")).toHaveText(["Criar livro"]);
+    const book = await createBook(context, "Livro da Ana", "personal");
+    await page.reload();
+    await expect(nextSteps.getByRole("link")).toHaveText(["Novo lançamento"]);
+    await nextSteps.getByRole("link").click();
+    await expect(dialog("Novo lançamento")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`livro=${book.id}`));
+    await createEntry(context, book, { category: "Essencial", date: businessDate(), amount: 1_000, description: "Mercado", payment_method: "pix" });
+    await page.goto("/");
+    await expect(region(page, /^Para hoje/)).toBeVisible();
+    await expect(page.locator("[data-loading]")).toHaveCount(0);
+    await expect(nextSteps).toBeHidden();
   });
 });

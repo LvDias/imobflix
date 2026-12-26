@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CircleCheck } from "lucide-react";
+import { ChevronDown, CircleCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
 import { Meter } from "@/components/shared/meter";
@@ -99,22 +99,28 @@ function ReserveContent({ book, reserve, headingRef }: Props) {
           <p>Meta escolhida: {monthCount(months)} de gastos.</p>
         </div>
       )}
-      <p className="text-muted-foreground">
-        Conta os investimentos de baixo risco, menos os resgates, efetivados até hoje.
-        {target && (
-          <>
-            {" "}
-            Gasto médio usado: <Money cents={target.average_expense} /> por mês, {averageMonthsText(target)}.
-          </>
-        )}
-      </p>
+      <details className="group">
+        <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          Como esta conta é feita
+          <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+        </summary>
+        <p className="text-muted-foreground">
+          Conta os investimentos de baixo risco, menos os resgates, efetivados até hoje.
+          {target && (
+            <>
+              {" "}
+              Gasto médio usado: <Money cents={target.average_expense} /> por mês, {averageMonthsText(target)}.
+            </>
+          )}
+        </p>
+      </details>
       <RecordSheet
         trigger={
-          <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto">
-            Alterar meta
+          <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto" aria-label="Editar meta da reserva">
+            Editar meta
           </Button>
         }
-        title="Alterar meta da reserva"
+        title="Editar meta da reserva"
         description={`Livro: ${bookLabel(book)}`}
         headingRef={headingRef}
       >
@@ -130,6 +136,7 @@ function ReserveForm({ book, reserve, headingRef, onClose }: Props & { onClose: 
   return (
     <RecordForm
       form={form}
+      recordId={book.id}
       onSave={({ months }) => setReserveGoal(book.id, { months, version: opened.version ?? null })}
       done="Meta da reserva salva."
       headingRef={headingRef}

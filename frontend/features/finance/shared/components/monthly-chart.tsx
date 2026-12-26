@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { Money } from "@/components/shared/money-text";
+import { useLateFile } from "@/components/shared/use-late-file";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { entryGroups } from "../amounts";
 import { capitalize, monthName } from "../periods";
-import type { MonthlyDrawing } from "./monthly-drawing";
 
 export const seriesLooks = {
   income: { label: entryGroups.income.plural, color: "var(--chart-1)" },
@@ -22,36 +22,7 @@ export type SeriesName = keyof typeof seriesLooks;
 export type Part = "total" | "settled";
 export type MonthRow<Name extends SeriesName = SeriesName> = { month: number } & Record<Name, Record<Part, number>>;
 
-// The library of charts is heavy, and the menu loads the pages of Financeiro ahead in every page: only who sees a chart
-// downloads it. Without connection, or after a deploy, the file may not come.
-function useDrawing() {
-  const [Drawing, setDrawing] = useState<typeof MonthlyDrawing>();
-  const [failed, setFailed] = useState(false);
-  const [retrying, setRetrying] = useState(false);
-  const [turn, setTurn] = useState(0);
-  useEffect(() => {
-    let isCurrent = true;
-    async function load() {
-      try {
-        const { MonthlyDrawing } = await import("./monthly-drawing");
-        if (isCurrent) setDrawing(() => MonthlyDrawing);
-      } catch {
-        if (!isCurrent) return;
-        setFailed(true);
-        setRetrying(false);
-      }
-    }
-    void load();
-    return () => {
-      isCurrent = false;
-    };
-  }, [turn]);
-  function retry() {
-    setRetrying(true);
-    setTurn((last) => last + 1);
-  }
-  return { Drawing, failed, retrying, retry };
-}
+const loadDrawing = () => import("./monthly-drawing").then(({ MonthlyDrawing }) => MonthlyDrawing);
 
 export function MonthlyChart<Name extends SeriesName>({
   form,
@@ -63,6 +34,7 @@ export function MonthlyChart<Name extends SeriesName>({
   part = "total",
   openMonth,
   emptyText = `Sem lançamentos em ${year}.`,
+  help,
 }: {
   form: "bars" | "line";
   title: string;
@@ -73,14 +45,17 @@ export function MonthlyChart<Name extends SeriesName>({
   part?: Part;
   openMonth?: number;
   emptyText?: string;
+  /** For a chart inside a row that already has the title: what stands in its place. */
+  help?: string;
 }) {
   const headingId = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
   const [asTable, setAsTable] = useState(false);
-  const { Drawing, failed, retrying, retry } = useDrawing();
+  const { loaded: Drawing, failed, retrying, retry } = useLateFile(loadDrawing);
   const wide = useMediaQuery("(min-width: 768px)");
   const values = rows.flatMap((row) => series.map((name) => row[name]));
   if (values.every(({ total, settled }) => total === 0 && settled === 0)) {
+    if (help) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
     return (
       <section aria-labelledby={headingId} className="space-y-4">
         <h2 id={headingId} className="text-base font-semibold">
@@ -91,12 +66,19 @@ export function MonthlyChart<Name extends SeriesName>({
     );
   }
 
+  const Box = help ? "div" : "section";
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
+    <Box aria-labelledby={help ? undefined : headingId} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 ref={headingRef} tabIndex={-1} id={headingId} className="text-base font-semibold">
-          {title}
-        </h2>
+        {help ? (
+          <p ref={headingRef} tabIndex={-1} className="text-sm text-muted-foreground">
+            {help}
+          </p>
+        ) : (
+          <h2 ref={headingRef} tabIndex={-1} id={headingId} className="text-base font-semibold">
+            {title}
+          </h2>
+        )}
         <Button variant="outline" className="h-11 md:h-9" onClick={() => setAsTable(!asTable)}>
           {asTable ? "Ver em gráfico" : "Ver em tabela"}
         </Button>
@@ -127,7 +109,7 @@ export function MonthlyChart<Name extends SeriesName>({
           )}
         </div>
       )}
-    </section>
+    </Box>
   );
 }
 

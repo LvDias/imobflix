@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Fold } from "@/components/shared/fold";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { businessDate } from "@/components/shared/business-date";
@@ -74,38 +75,82 @@ export function DueMonthPicker({
   );
 }
 
-const onlyByContract = " Dos meses a conferir, só o que falta pelo contrato.";
+type Sum = [name: string, cents: number, help: string];
 
-export function MonthSumsList({ sums, hasToCheck }: { sums: MonthSums; hasToCheck: boolean }) {
-  const ofContract = hasToCheck ? onlyByContract : "";
-  const rows: [string, number | null, string][] = [
-    ["A receber", sums.toReceive, `Neste mês. Do que o inquilino paga direto ao proprietário, só a sua taxa.${ofContract}`],
-    ["Em atraso", sums.late, `De todos os meses.${ofContract}`],
-    [
-      "De proprietários com você",
-      sums.ofOwners,
-      "Recebido e ainda não repassado, de todos os meses. Confira com o seu extrato.",
-    ],
-    [
-      "Taxa a receber",
-      sums.feeToReceive,
-      "De todos os meses em que o inquilino já pagou ao proprietário. Uma parte pode estar também em Em atraso: não some os dois.",
-    ],
-    ["Adiantado por você", sums.advanced || null, "Já repassado antes de receber."],
-    ["Pago a mais por inquilinos", sums.paidInExcess || null, "Precisa ser devolvido ou combinado."],
+export function MonthSumsList({
+  sums,
+  hasToCheck,
+  showsOthers,
+  onToggleOthers,
+}: {
+  sums: MonthSums;
+  hasToCheck: boolean;
+  // Kept by the page: this list leaves while another month loads.
+  showsOthers: boolean;
+  onToggleOthers: () => void;
+}) {
+  const { ofOwners, feeToReceive } = sums;
+  const main: Sum[] = [
+    ["A receber", sums.toReceive, "Neste mês."],
+    ["Em atraso", sums.late, "De todos os meses."],
   ];
+  // Money out of its place asks for something: never inside the fold.
+  if (sums.advanced > 0) main.push(["Adiantado por você", sums.advanced, "Já repassado antes de receber."]);
+  if (sums.paidInExcess > 0) {
+    main.push(["Pago a mais por inquilinos", sums.paidInExcess, "Precisa ser devolvido ou combinado."]);
+  }
+  const others: Sum[] = [];
+  const summary: string[] = [];
+  if (ofOwners !== null) {
+    others.push([
+      "De proprietários com você",
+      ofOwners,
+      "Recebido e ainda não repassado, de todos os meses. Confira com o seu extrato.",
+    ]);
+    summary.push(`De proprietários com você: ${reais(ofOwners)}`);
+  }
+  if (feeToReceive !== null) {
+    others.push([
+      "Taxa a receber",
+      feeToReceive,
+      "De todos os meses em que o inquilino já pagou ao proprietário. Uma parte pode estar também em Em atraso: não some os dois.",
+    ]);
+    if (feeToReceive > 0) summary.push(`Taxa a receber: ${reais(feeToReceive)} (pode já estar em Em atraso)`);
+    else if (ofOwners === null) summary.push(`Taxa a receber: ${reais(0)}`);
+  }
+  const ofOwnersTitle = feeToReceive === null ? "Dinheiro dos proprietários" : "Dinheiro dos proprietários e sua taxa";
+  const othersTitle = ofOwners === null ? "Sua taxa" : ofOwnersTitle;
   return (
-    <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
-      {rows.map(
-        ([name, cents, help]) =>
-          cents !== null && (
-            <div key={name} className="space-y-1">
-              <dt className="font-semibold">{name}</dt>
-              <dd className="text-lg font-semibold tabular-nums">{reais(cents)}</dd>
-              <dd className="text-muted-foreground">{help}</dd>
-            </div>
-          ),
+    <div className="space-y-4">
+      <SumList sums={main} />
+      <p className="text-sm text-muted-foreground">
+        Do que o inquilino paga direto ao proprietário, conta só a sua taxa.
+        {hasToCheck && " Dos meses a conferir, só o que falta pelo contrato."}
+      </p>
+      {others.length > 0 && (
+        <Fold
+          title={othersTitle}
+          summary={summary.join(" · ")}
+          isOpen={showsOthers}
+          onToggle={onToggleOthers}
+        >
+          <SumList sums={others} />
+        </Fold>
       )}
+    </div>
+  );
+}
+
+function SumList({ sums }: { sums: Sum[] }) {
+  return (
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      {sums.map(([name, cents, help]) => (
+        <div key={name} className="min-w-0 space-y-1 wrap-anywhere">
+          <dt className="font-semibold">{name}</dt>
+          <dd className="text-lg font-semibold tabular-nums">{reais(cents)}</dd>
+          <dd className="text-muted-foreground">{help}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -130,6 +175,7 @@ export function RentalFilters({
   return (
     <RadioField
       legend="Mostrar"
+      help="“Todos” é só do mês escolhido. As outras opções são de todos os meses."
       value={value}
       onValueChange={(filter) => onChange(filter as RentalFilter)}
       options={[
@@ -137,7 +183,6 @@ export function RentalFilters({
         ...everyMonth.map(([filter, name]) => ({
           value: filter,
           label: counts ? `${name} (${counts[filter]})` : name,
-          description: "De todos os meses",
         })),
       ]}
       className="flex flex-wrap gap-x-6 gap-y-0"

@@ -83,6 +83,9 @@ struct PackagedDeal {
     #[serde(default)]
     simple_stage_since: Option<OffsetDateTime>,
     loss_reason: Option<String>,
+    /// Absent in a package from before it. Goes only with the reason.
+    #[serde(default)]
+    lost_on: Option<Date>,
     #[sqlx(skip)]
     labels: Vec<PackagedLabel>,
     #[sqlx(skip)]
@@ -442,7 +445,7 @@ async fn deal(
     let mut deal: PackagedDeal = sqlx::query_as(
         "SELECT d.property_title, d.development, d.floor_plan, d.property_use, d.property_type, d.value_cents, \
          d.due_on, s.name AS stage_name, s.kind AS stage_kind, d.simple_stage_since, \
-         d.loss_reason FROM customers.deals d \
+         d.loss_reason, d.lost_on FROM customers.deals d \
          JOIN customers.stages s ON s.workspace_id = d.workspace_id AND s.id = d.stage_id \
          WHERE d.workspace_id = $1 AND d.id = $2",
     )
@@ -485,6 +488,7 @@ async fn deal(
     let last_loss = deal.history.iter().rev().find(|entry| entry.is_loss());
     if !last_loss.is_some_and(PackagedEntry::has_details) {
         deal.loss_reason = None;
+        deal.lost_on = None;
     }
     Ok(deal)
 }

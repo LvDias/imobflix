@@ -7,6 +7,8 @@ mod channel_routes;
 mod charge_mailer;
 mod cleanup;
 mod config;
+mod dashboard_members;
+mod dashboard_numbers;
 mod deal_properties;
 mod deals;
 mod departure_route;
@@ -24,11 +26,14 @@ mod members;
 mod migration;
 mod owned_properties;
 mod owner_notice_mailer;
+mod panics;
 mod passwords;
 mod personal_books;
 mod photo_space;
 mod property_members;
 mod property_owners;
+mod routines;
+mod settings;
 mod shutdown;
 mod spend_mailer;
 mod storage;
@@ -96,6 +101,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .with_env_filter(filter)
             .init();
     }
+    panics::log_only_the_place();
 
     let stopping = shutdown::on_signal()?;
     let chat = assistant_config::chat(|name| std::env::var(name).ok(), stopping.clone())
@@ -138,35 +144,27 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    tokio::spawn(dispatcher::run(
-        pool.clone(),
-        dispatcher::Consumers::new(&pool),
-    ));
-
     let listener = tokio::net::TcpListener::bind(&config.addr).await?;
     tracing::info!(addr = %config.addr, "api listening");
+    settings::log(
+        &config.auth,
+        config.departures,
+        &config.photo_space,
+        chat.is_some(),
+        &settings::Server::read(&pool).await,
+    );
     let encryption = config.auth.keys.encryption();
-    let charge_mailer = EmailChargeMailer {
+    let charge_mailer = Arc::new(EmailChargeMailer {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
-    };
-    let owner_notice_mailer = EmailOwnerNoticeMailer {
+    });
+    let owner_notice_mailer = Arc::new(EmailOwnerNoticeMailer {
         pool: pool.clone(),
         email_gateway: config.gateways.email.clone(),
         web_url: config.auth.web_url.clone(),
         has_properties: config.auth.properties_enabled && config.auth.agency_properties_enabled,
-    };
-    if let Some(chat) = &chat {
-        let mailer = chat.alert_email.as_ref().map(|to| {
-            Arc::new(EmailSpendMailer {
-                to: to.address().into(),
-                email_gateway: config.gateways.email.clone(),
-            }) as Arc<dyn SpendMailer>
-        });
-        let ceilings = chat.config.ceilings;
-        tokio::spawn(assistant::warn_of_spend(pool.clone(), ceilings, mailer));
-    }
+    });
     let email_gateway = config.gateways.email.clone();
     let alert_email = config.auth.phone_code_budget.alert_email.clone();
     let auth = AuthContext::new(
@@ -177,6 +175,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage.clone(),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount));
+    let operator_alert = Arc::new(OperatorAlert {
+        to: alert_email,
+        email_gateway: email_gateway.clone(),
+        rate_limiter: auth.rate_limiter(),
+    });
+    routines::start_always_in_a_minute("events", &operator_alert, pool.clone(), |pool| {
+        let consumers = dispatcher::Consumers::new(&pool);
+        dispatcher::run(pool, consumers)
+    });
+    if let Some(chat) = &chat {
+        let mailer = chat.alert_email.as_ref().map(|to| {
+            Arc::new(EmailSpendMailer {
+                to: to.address().into(),
+                email_gateway: email_gateway.clone(),
+            }) as Arc<dyn SpendMailer>
+        });
+        let ceilings = chat.config.ceilings;
+        routines::start(
+            "spend of the chat",
+            &operator_alert,
+            (pool.clone(), mailer),
+            move |(pool, mailer)| assistant::warn_of_spend(pool, ceilings, mailer),
+        );
+    }
     let properties = Arc::new(PropertiesOfDeals {
         pool: pool.clone(),
         is_enabled: auth.properties_enabled(),
@@ -201,48 +223,93 @@ async fn main() -> Result<(), Box<dyn Error>> {
         site_form_limits: SiteFormLimits::default(),
         departures: config.departures,
     };
-    tokio::spawn(auth::send_notices(auth.clone()));
-    tokio::spawn(auth::announce_terms(auth.clone()));
-    tokio::spawn(customers::apply_erasures(customers.clone()));
-    tokio::spawn(customers::send_owner_notices(
+    routines::start(
+        "security notices",
+        &operator_alert,
+        auth.clone(),
+        auth::send_notices,
+    );
+    routines::start(
+        "notices of the terms",
+        &operator_alert,
+        auth.clone(),
+        auth::announce_terms,
+    );
+    routines::start(
+        "erasure requests",
+        &operator_alert,
         customers.clone(),
-        Arc::new(owner_notice_mailer),
-    ));
-    tokio::spawn(customers::deliver_packages(
-        customers.clone(),
-        waiting_mailer.clone(),
-    ));
-    tokio::spawn(customers::follow_departures(
-        customers.clone(),
-        waiting_mailer,
-    ));
+        customers::apply_erasures,
+    );
+    routines::start(
+        "e-mails of customers",
+        &operator_alert,
+        (customers.clone(), owner_notice_mailer),
+        |(customers, mailer)| customers::send_owner_notices(customers, mailer),
+    );
+    routines::start(
+        "packages of who left",
+        &operator_alert,
+        (customers.clone(), waiting_mailer.clone()),
+        |(customers, mailer)| customers::deliver_packages(customers, mailer),
+    );
+    routines::start(
+        "departures",
+        &operator_alert,
+        (customers.clone(), waiting_mailer),
+        |(customers, mailer)| customers::follow_departures(customers, mailer),
+    );
     let finance = FinanceContext::new(pool.clone(), Arc::new(AuthFinanceMembers(auth.clone())));
-    tokio::spawn(finance::clean_up(finance.clone()));
-    tokio::spawn(finance::send_charge_notices(
-        finance,
-        Arc::new(charge_mailer),
-    ));
-    tokio::spawn(assistant::clean_up(pool.clone()));
+    routines::start(
+        "statement previews",
+        &operator_alert,
+        finance.clone(),
+        finance::clean_up,
+    );
+    routines::start(
+        "charge notices",
+        &operator_alert,
+        (finance, charge_mailer),
+        |(finance, mailer)| finance::send_charge_notices(finance, mailer),
+    );
+    routines::start(
+        "logins of the chat",
+        &operator_alert,
+        pool.clone(),
+        assistant::clean_up,
+    );
+    routines::start(
+        "dashboards of who left",
+        &operator_alert,
+        dashboard_members::context(&pool),
+        dashboards::clean_up,
+    );
     let properties =
         properties_context(pool.clone(), &auth, &customers, config.photo_space.clone());
-    let operator_alert = Arc::new(OperatorAlert {
-        to: alert_email,
-        email_gateway,
-        rate_limiter: auth.rate_limiter(),
-    });
     let storage = CleanupStorage::new(customers.storage.clone(), operator_alert.clone());
     cleanup::start(Arc::new(storage), &auth, &customers, &properties);
-    tokio::spawn(dispatcher::watch(
-        pool.clone(),
-        dispatcher::Consumers::new(&pool).event_types(),
-        operator_alert.clone(),
-    ));
-    tokio::spawn(properties::watch_photo_space(
-        properties.clone(),
-        operator_alert,
-    ));
+    routines::start(
+        "watch of the events",
+        &operator_alert,
+        (pool.clone(), operator_alert.clone()),
+        |(pool, alert)| {
+            let event_types = dispatcher::Consumers::new(&pool).event_types();
+            dispatcher::watch(pool, event_types, alert)
+        },
+    );
+    routines::start(
+        "space of the photos",
+        &operator_alert,
+        (properties.clone(), operator_alert.clone()),
+        |(properties, alert)| properties::watch_photo_space(properties, alert),
+    );
     if auth.properties_enabled() {
-        tokio::spawn(properties::prepare_photos(properties));
+        routines::start(
+            "photos",
+            &operator_alert,
+            properties,
+            properties::prepare_photos,
+        );
     }
     let router = http::router(
         pool,
@@ -266,6 +333,7 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     customers::migrate(pool).await?;
     finance::migrate(pool).await?;
     assistant::migrate(pool).await?;
+    dashboards::migrate(pool).await?;
     properties::migrate(pool).await
 }
 

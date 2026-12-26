@@ -18,6 +18,7 @@ import {
   dateText,
   detailOf,
   groupsOf,
+  isCommission,
   nameOf,
   settlesText,
   statusOf,
@@ -95,9 +96,9 @@ function LineCheckbox({ row, id, onTick }: Pick<LineProps, "row" | "id" | "onTic
   );
 }
 
-const answers: { value: Answer; label: string }[] = [
+const answersOf = (line: StatementLine): { value: Answer; label: string }[] => [
   { value: "out", label: "Deixar de fora" },
-  { value: "settle", label: "É esta comissão" },
+  { value: "settle", label: isCommission(line) ? "É esta comissão" : "É este lançamento" },
   { value: "import", label: "É outro dinheiro" },
 ];
 
@@ -111,7 +112,7 @@ function AnswerField({ row, account, onAnswer }: Pick<LineProps, "row" | "accoun
         className="gap-0"
         value={answerOf(row)}
         onValueChange={(answer) => onAnswer(row, answer as Answer)}
-        options={answers}
+        options={answersOf(row.line)}
       />
       <p role="status" className="text-sm wrap-anywhere tabular-nums empty:sr-only">
         {row.settles && settlesText(row.line, account)}

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { SettingsPage } from "./settings-page";
 
@@ -39,7 +40,7 @@ const removed = (path: string) => () => {
 const record = (path: string, id = "novo") => async ({ request }: { request: Request }) => {
   const body = (await request.json()) as object;
   sent.push({ method: request.method, path, body });
-  return HttpResponse.json({ data: { id, version: 1, ...body } });
+  return HttpResponse.json({ data: { id, version: 1, ...body } }, { status: successOf(request) });
 };
 
 beforeEach(() => {
@@ -160,11 +161,11 @@ describe("books", () => {
       http.post(base, async ({ request }) => {
         bodies.push((await request.json()) as Schemas["RegisterBookBody"]);
         if (bodies.length === 1) return HttpResponse.error();
-        return HttpResponse.json({ data: { id: "novo", name: "Empresa", kind: "business", version: 1 } });
+        return HttpResponse.json({ data: { id: "novo", name: "Empresa", kind: "business", version: 1 } }, { status: 201 });
       }),
     );
     expect(await sheet("Criar livro")).toHaveAccessibleDescription(
-      "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.",
+      "É onde você anota o que entra e o que sai. Você pode ter um da empresa e um pessoal.",
     );
     const submit = () => userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar livro" }));
     await submit();
@@ -173,7 +174,7 @@ describe("books", () => {
     expect(screen.getByLabelText("Nome do livro")).toHaveValue("Pessoal");
     await userEvent.click(screen.getByRole("radio", { name: /^Empresa \(PJ\)/ }));
     expect(screen.getByLabelText("Nome do livro")).toHaveValue("Empresa");
-    await press("Ver as 2 categorias");
+    await press("Categorias (2)");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
     await submit();
     expect(await screen.findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
@@ -205,7 +206,7 @@ describe("books", () => {
     server.use(
       http.post(base, async ({ request }) => {
         bodies.push((await request.json()) as Schemas["RegisterBookBody"]);
-        return HttpResponse.json({ data: { id: "novo" } });
+        return HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
       }),
     );
     const dialog = await sheet("Criar livro");
@@ -246,7 +247,7 @@ describe("books", () => {
     server.use(
       http.post(base, async ({ request }) => {
         bodies.push((await request.json()) as Schemas["RegisterBookBody"]);
-        if (bodies.length > 1) return HttpResponse.json({ data: { id: "novo" } });
+        if (bodies.length > 1) return HttpResponse.json({ data: { id: "novo" } }, { status: 201 });
         server.use(
           http.get("*/api/finance/starting-categories", () =>
             HttpResponse.json({ data: [{ name: "Vendas diretas", group: "income" }] }),
@@ -258,7 +259,7 @@ describe("books", () => {
     const dialog = await sheet("Criar livro");
     const submit = () => userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
     await userEvent.click(within(dialog).getByRole("radio", { name: /^Empresa \(PJ\)/ }));
-    await press("Ver as 2 categorias");
+    await press("Categorias (2)");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
     await submit();
     expect(await screen.findByText(problem)).toBeInTheDocument();
@@ -397,6 +398,12 @@ describe("accounts and cards", () => {
     expect(await screen.findByText(/alterados em outro lugar/)).toBeInTheDocument();
     expect(sent[0].body).toMatchObject({ version: 2 });
     await press("Recarregar");
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeVisible();
+    await press("Continuar editando");
+    expect(await screen.findByLabelText("Nome da conta bancária")).toHaveValue("Conta Nova");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Recarregar" })).toHaveFocus());
+    await press("Recarregar");
+    await press("Descartar");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -460,7 +467,7 @@ describe("accounts and cards", () => {
     );
     await press("Conta Exemplo");
     await save();
-    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhuma conta bancária")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Importar extrato" })).not.toBeInTheDocument();
   });
@@ -520,7 +527,7 @@ describe("categories", () => {
       http.post(`${inBook}/categories`, () => {
         const created = { id: "acoes", name: "Ações", group: "investment", risk: "high", version: 1 } as const;
         catalog = { ...catalog, categories: [...catalog.categories, created] };
-        return HttpResponse.json({ data: created });
+        return HttpResponse.json({ data: created }, { status: 201 });
       }),
     );
     expect(await screen.findByRole("button", { name: "Investimento (1)" })).toHaveAttribute("aria-expanded", "false");

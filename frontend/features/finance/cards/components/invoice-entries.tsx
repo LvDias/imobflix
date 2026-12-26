@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "cn";
+import Link from "next/link";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -15,22 +16,44 @@ import { EntrySheet } from "./entry-sheet";
 
 type Props = { book: Book; entries: Entry[]; headingRef: HeadingRef };
 
-export function InvoiceEntries({ isOpen, entries, ...props }: Props & { isOpen: boolean }) {
+// The invoice already says whether it is paid: only what is different from it has a badge.
+const withStatus = (entries: Entry[]) => {
+  const isPaidInPart = entries.some(({ status }) => status === "settled");
+  return entries.filter(({ status }) => status === "cancelled" || (status === "pending" && isPaidInPart));
+};
+
+export function InvoiceEntries({
+  isOpen,
+  newEntryHref,
+  entries,
+  ...props
+}: Props & { isOpen: boolean; newEntryHref: string }) {
   const wide = useMediaQuery("(min-width: 768px)");
+  const newEntry = (
+    <Button asChild variant="outline" className="h-11 md:h-9">
+      <Link href={newEntryHref}>Lançar no cartão</Link>
+    </Button>
+  );
   if (entries.length === 0) {
     return (
-      <p className="py-8 text-center text-sm">
-        Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão.{" "}
-        {isOpen && "Depois do fechamento, o botão Registrar pagamento aparece aqui. "}
-        Se você já importou o pagamento como Gasto, não lance as compras de novo.
-      </p>
+      <div className="space-y-3 py-8 text-center text-sm">
+        <p>
+          Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão.{" "}
+          {isOpen && "Depois do fechamento, o botão Registrar pagamento aparece aqui. "}
+          Se você já importou o pagamento como Gasto, não lance as compras de novo.
+        </p>
+        {newEntry}
+      </div>
     );
   }
   return (
     <section aria-labelledby="fatura-lancamentos" className="space-y-2">
-      <h3 id="fatura-lancamentos" className="text-base font-semibold">
-        Lançamentos
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 id="fatura-lancamentos" className="text-base font-semibold">
+          Lançamentos
+        </h3>
+        {newEntry}
+      </div>
       {wide ? <EntryTable entries={entries} {...props} /> : <EntryRows entries={entries} {...props} />}
     </section>
   );
@@ -49,6 +72,7 @@ function EntryButton({ entry, ...props }: { entry: Entry } & React.ComponentProp
 }
 
 function EntryRows({ entries, ...props }: Props) {
+  const marked = withStatus(entries);
   return (
     <ul className="divide-y rounded-xl border bg-card">
       {entries.map((entry) => (
@@ -61,7 +85,7 @@ function EntryRows({ entries, ...props }: Props) {
             <p className="text-sm wrap-anywhere text-muted-foreground tabular-nums">
               {[shownDate(entry.date), entry.category.name, installmentText(entry)].filter(Boolean).join(" · ")}
             </p>
-            <StatusBadge status={entryStatuses[entry.status]} />
+            {marked.includes(entry) && <StatusBadge status={entryStatuses[entry.status]} />}
           </div>
         </li>
       ))}
@@ -70,6 +94,8 @@ function EntryRows({ entries, ...props }: Props) {
 }
 
 function EntryTable({ entries, ...props }: Props) {
+  const marked = withStatus(entries);
+  const hasInstallments = entries.some(({ installment }) => installment);
   return (
     <div className="rounded-xl border bg-card">
       <Table>
@@ -79,8 +105,8 @@ function EntryTable({ entries, ...props }: Props) {
             <TableHead className="px-4">Data da compra</TableHead>
             <TableHead>Descrição</TableHead>
             <TableHead>Categoria</TableHead>
-            <TableHead>Parcela</TableHead>
-            <TableHead>Situação</TableHead>
+            {hasInstallments && <TableHead>Parcela</TableHead>}
+            {marked.length > 0 && <TableHead>Situação</TableHead>}
             <TableHead className="px-4 text-right">Valor</TableHead>
           </TableRow>
         </TableHeader>
@@ -92,10 +118,20 @@ function EntryTable({ entries, ...props }: Props) {
                 <EntrySheet {...props} entry={entry} trigger={<EntryButton entry={entry} />} />
               </TableCell>
               <TableCell className="wrap-anywhere whitespace-normal">{entry.category.name}</TableCell>
-              <TableCell className="tabular-nums">{installmentText(entry) ?? "Única"}</TableCell>
-              <TableCell>
-                <StatusBadge status={entryStatuses[entry.status]} />
-              </TableCell>
+              {hasInstallments && (
+                <TableCell className="tabular-nums">
+                  {installmentText(entry) ?? <span className="sr-only">Única</span>}
+                </TableCell>
+              )}
+              {marked.length > 0 && (
+                <TableCell>
+                  {marked.includes(entry) ? (
+                    <StatusBadge status={entryStatuses[entry.status]} />
+                  ) : (
+                    <span className="sr-only">{entryStatuses[entry.status].label}</span>
+                  )}
+                </TableCell>
+              )}
               <TableCell className="px-4 text-right">
                 <EntryAmount entry={entry} />
               </TableCell>

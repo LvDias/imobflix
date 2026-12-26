@@ -4,10 +4,13 @@ mod enterprise;
 mod infra;
 
 pub use application::ports::{
-    ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LossEmail, LostBy, Member,
-    MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory,
+    ErasureEmail, FloorPlanLink, Limit, Limits, ListedPrice, LiveAccount, LossEmail, LostBy,
+    Member, MemberDirectory, OwnerNoticeEmail, OwnerNoticeMailer, PasswordCheck, PropertyDirectory,
     PropertyName, RegisteredDevelopment, RegisteredFloorPlan, RegisteredProperty, RequestEmail,
     SiteFormLimits, StuckBy, StuckProperty, WaitingEmail, WaitingMailer,
+};
+pub use application::queries::{
+    Group as NumberGroup, Measure, Numbers, Period, Total as NumberTotal,
 };
 pub use application::repositories::traits::{
     ArrivedAs, ArrivedPropertyFiles, ArrivingProperty, ArrivingPropertyPhoto, CopyOutside,
@@ -26,6 +29,7 @@ pub use application::repositories::traits::{
 };
 pub use application::usecases::contact::reveal::REVEALS_PER_PERSON;
 pub use application::usecases::contact_document::reveal::OPENINGS_PER_PERSON;
+pub use application::usecases::dashboard::CustomerNumbersUseCase;
 pub use application::usecases::departure::lost_files::{
     AcceptLoss, AcceptedLoss, CheckedFile, CheckedFiles, FileState, LostFiles, LostFilesUseCase,
 };
@@ -59,6 +63,12 @@ pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateEr
     migrator.create_schema("customers");
     migrator.dangerous_set_table_name("customers._sqlx_migrations");
     migrator.run(pool).await
+}
+
+/// The sums that the dashboards show. `pool` has the time limit and the connections of who asks.
+pub fn customer_numbers(pool: sqlx::PgPool) -> CustomerNumbersUseCase {
+    let query = infra::database::PostgresNumberQuery::new(pool);
+    CustomerNumbersUseCase::new(std::sync::Arc::new(query))
 }
 
 #[cfg(test)]

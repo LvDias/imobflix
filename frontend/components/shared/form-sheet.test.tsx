@@ -1,9 +1,13 @@
 import { Activity, useEffect, useState } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
+import { ApiError } from "@/lib/api/client";
 import { FormSheet, FormSheetFooter, useAfterSuccess, useLateFailure } from "./form-sheet";
+import { changeNotSaved } from "./messages";
 
 function NameForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
@@ -154,6 +158,35 @@ describe("FormSheet", () => {
     await expectClosed();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
+
+  it("takes nothing more while it leaves, says that it was saved, and gives the focus back", async () => {
+    const { gone } = holdLeavingSheets();
+    render(<Toaster />);
+    const sheet = await openSheet();
+    const save = screen.getByRole("button", { name: "Salvar" });
+    // Open, it takes everything, also after a save that keeps it there.
+    expect(save.closest("[inert]")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Nome"), "Ana");
+    act(() => void toast.success("Contato salvo."));
+    await userEvent.click(save);
+    expect(sheet).toHaveAttribute("data-state", "closed");
+    expect(save.closest("[inert]")).not.toBeNull();
+    // The sheet itself is still there for the press, or it would reach the page behind.
+    expect(sheet.closest("[inert]")).toBeNull();
+    expect((await screen.findByText("Contato salvo.")).closest("[inert], [aria-hidden=true]")).toBeNull();
+    await gone(sheet);
+    await expectClosed();
+  });
+
+  it("takes everything again when it opens before it has left", async () => {
+    holdLeavingSheets();
+    const { rerender } = render(<FormSheet title="Contato" open onOpenChange={() => {}}><input aria-label="Nome" /></FormSheet>);
+    const field = screen.getByLabelText("Nome");
+    rerender(<FormSheet title="Contato" open={false} onOpenChange={() => {}}><input aria-label="Nome" /></FormSheet>);
+    expect(field.closest("[inert]")).not.toBeNull();
+    rerender(<FormSheet title="Contato" open onOpenChange={() => {}}><input aria-label="Nome" /></FormSheet>);
+    expect(screen.getByLabelText("Nome").closest("[inert]")).toBeNull();
+  });
 });
 
 describe("useLateFailure", () => {
@@ -205,7 +238,7 @@ describe("useLateFailure", () => {
     const { rerender } = render(<Page />);
     rerender(<Page isLeft />);
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Contato” falhou depois que você saiu da página.")).toBeInTheDocument();
+    expect(await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
     rerender(<Page />);
     expect(await screen.findByText("in the form")).toBeInTheDocument();
   });
@@ -214,8 +247,10 @@ describe("useLateFailure", () => {
     const { rerender } = render(<Page />);
     rerender(<Page isClosed />);
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Contato” falhou depois que você fechou.")).toBeInTheDocument();
+    const notice = await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.");
     expect(screen.queryByText("in the form")).not.toBeInTheDocument();
+    // It stays until the person closes it.
+    expect(within(notice.closest("li")!).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
   });
 
   it("takes the name of a form that is not in a sheet", async () => {
@@ -230,7 +265,7 @@ describe("useLateFailure", () => {
     const { rerender } = render(page("visible"));
     rerender(page("hidden"));
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Descrição” falhou depois que você saiu da página.")).toBeInTheDocument();
+    expect(await screen.findByText("O envio de “Descrição” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
   });
 
   it("does not say that the person left when the form went away with the page in sight", async () => {
@@ -245,7 +280,93 @@ describe("useLateFailure", () => {
     const { rerender } = render(page(false));
     rerender(page(true));
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Contato” falhou.")).toBeInTheDocument();
+    expect(await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
+  });
+
+  describe("after a try without an answer", () => {
+    const lost = () => new TypeError("Failed to fetch");
+    const stale = () => new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "Mudou." } });
+    const mayBeSaved = "O envio de “Contato” pode ter sido salvo. Confira antes de repetir.";
+    let saidLate: ReturnType<typeof useLateFailure>;
+    function Edit({ recordId }: { recordId?: string }) {
+      const late = useLateFailure(undefined, { recordId });
+      useEffect(() => {
+        saidLate = late;
+      });
+      return <FormSheetFooter dirty={false} pending={false} />;
+    }
+    const page = (isClosed: boolean, recordId?: string) => (
+      <>
+        <Toaster />
+        <FormSheet title="Contato" open={!isClosed} onOpenChange={() => undefined}>
+          <Edit recordId={recordId} />
+        </FormSheet>
+      </>
+    );
+    const fail = (error: Error) => act(() => void saidLate(error));
+
+    it.each([
+      ["is lost too", lost, "c1"],
+      ["is refused", stale, "c1"],
+      ["is refused, in a form that creates", stale, undefined],
+    ])("says once that it may have been saved when the next %s, with the sheet closed", async (_, failure, recordId) => {
+      const { rerender } = render(page(false, recordId));
+      fail(lost());
+      rerender(page(true, recordId));
+      fail(failure());
+      expect(await screen.findByText(mayBeSaved)).toBeInTheDocument();
+      expect(screen.getAllByText(mayBeSaved)).toHaveLength(1);
+      expect(screen.queryByText(changeNotSaved)).not.toBeInTheDocument();
+    });
+
+    const forbidden = () => new ApiError(new Response(null, { status: 403 }), { error: { code: "forbidden", message: "Não." } });
+    const tooMany = () => new ApiError(new Response(null, { status: 429 }), { error: { code: "rate_limited", message: "Calma." } });
+    it.each([
+      ["for lack of permission", forbidden, "c1", /permissão/],
+      ["for too many tries", tooMany, "c1", /tentativas/],
+      ["for too many tries, in a form that creates", tooMany, undefined, /tentativas/],
+    ])("says why the next is refused %s, and that the first may have been saved, with the sheet closed", async (_, failure, recordId, why) => {
+      const { rerender } = render(page(false, recordId));
+      fail(lost());
+      rerender(page(true, recordId));
+      fail(failure());
+      expect(await screen.findByText(why)).toBeInTheDocument();
+      expect(await screen.findByText(mayBeSaved)).toBeInTheDocument();
+      expect(screen.queryByText(/falhou/)).not.toBeInTheDocument();
+    });
+
+    it("says only that the record is gone when it is", async () => {
+      const { rerender } = render(page(false, "c1"));
+      fail(lost());
+      rerender(page(true, "c1"));
+      fail(new ApiError(new Response(null, { status: 404 }), { error: { code: "not_found", message: "Não." } }));
+      expect(await screen.findByText(/falhou/)).toBeInTheDocument();
+      expect(screen.queryByText(mayBeSaved)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["is lost too", lost],
+      ["is refused", stale],
+    ])("leaves it to the form when the next %s, with the sheet open", async (_, failure) => {
+      render(page(false, "c1"));
+      fail(lost());
+      fail(failure());
+      expect(toast.getToasts()).toEqual([]);
+    });
+
+    it.each([
+      ["it was saved", "c1", () => saidLate.answered()],
+      ["the form went on to another record", "c2", () => {}],
+    ])("says of a refusal that nothing was saved once %s", async (_, next, settle) => {
+      const { rerender } = render(page(false, "c1"));
+      fail(lost());
+      act(settle);
+      rerender(page(false, next));
+      rerender(page(true, next));
+      fail(stale());
+      expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+      expect(screen.queryByText(mayBeSaved)).not.toBeInTheDocument();
+    });
   });
 });
 

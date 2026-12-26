@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFormState, type FieldErrors, type FieldPath, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import {
   FormSheetFooter,
@@ -16,6 +16,8 @@ import {
   useSheetRefused,
   useUnconfirmedText,
 } from "@/components/shared/form-sheet";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
+import { dropDoubt, lastingNotice, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -41,6 +43,7 @@ export class QuestionAsked extends Error {}
 
 // Longer than a page takes to draw what it read and to say which text went away with it (useLostSheets).
 const pageHasSpoken = 200;
+const waitForPage = () => new Promise((resolve) => setTimeout(resolve, pageHasSpoken));
 
 export type FieldNames = Record<string, string>;
 
@@ -54,6 +57,7 @@ export function failureMessage(error: Error) {
 
 export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   form,
+  recordId,
   onSave,
   done,
   doneTone,
@@ -61,6 +65,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   fieldNames,
   saveLabel,
   arriving = [],
+  blockedBy,
   removal,
   headingRef,
   onClose,
@@ -68,6 +73,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   children,
 }: {
   form: UseFormReturn<Input, unknown, Output>;
+  // Of what the form edits: the next answer about it takes the doubt away. What creates has none, because another creation
+  // answers nothing about the first.
+  recordId?: string;
   onSave: (values: Output) => Promise<Saved>;
   done: string | ((saved: Saved) => string);
   doneTone?: (saved: Saved) => "success" | "warning";
@@ -76,6 +84,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   saveLabel?: string;
   // Fields whose list still loads: "Salvar" waits for them.
   arriving?: FieldPath<Input>[];
+  // The id of the text that says why nothing here can be saved any more.
+  blockedBy?: string;
   removal?: Removal<Removed>;
   headingRef: HeadingRef;
   onClose: () => void;
@@ -85,6 +95,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const client = useQueryClient();
   const element = useRef<HTMLFormElement>(null);
   const sending = useRef(false);
+  // The last try without an answer of each write, until a notice says so. A refusal of the next one does not settle it: the
+  // first may have been saved, and be what refuses the second.
+  const doubts = useRef<{ save?: unknown; removal?: unknown }>({});
   const { waiting, wait, giveUpProps } = useLateSubmit(element, arriving.length > 0);
   const { isDirty } = useFormState({ control: form.control });
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
@@ -100,19 +113,43 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const mayBeSaved = useUnconfirmedText();
   const refused = useSheetRefused();
 
+  // A label, because not every removal excludes: "Voltar ao calculado".
+  const removalLost = (failure: Error) =>
+    maybeDone(failure, `“${removal?.confirmLabel}” foi feito`, "confira antes de repetir");
+
+  // Each of this form, on this record.
+  const saveKey = recordId && `${recordId}-${mayBeSaved}`;
+  const removeKey = recordId && `${recordId}-removal`;
+  const say = (key: string | undefined, text: string) => (key ? sayDoubt(key, text) : toast.error(text, lastingNotice));
+  const answered = (key: string | undefined) => {
+    if (key) dropDoubt(key);
+  };
+
   // `sent`: the failure again, when what failed was saving what is typed.
   const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }, sent?: unknown) => {
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
+    if (gone || (failure instanceof Error && isConflict(failure))) answered(sent ? saveKey : removeKey);
     const place = placeOf();
     if (place === "shown" || place === "hidden") refused(sent);
     // Without an answer the lists are read too: whoever goes to check must see what was saved.
-    const unsure = sent instanceof Error && isUnconfirmed(sent);
+    const unsure = failure instanceof Error && isUnconfirmed(failure);
+    const write = sent ? "save" : "removal";
+    if (unsure) doubts.current[write] = failure;
+    const lost = doubts.current[write];
+    const sayUnsure = () => {
+      doubts.current[write] = undefined;
+      if (sent) say(saveKey, mayBeSaved);
+      else if (lost instanceof Error) say(removeKey, removalLost(lost));
+    };
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);
-    else if (late && unsure) toast.error(mayBeSaved);
-    else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
+    else if (late && lost) {
+      // Why this one was refused passes, and what became of the first stays.
+      if (!unsure && failure instanceof Error && !isStale(failure)) toast.error(failureMessage(failure));
+      sayUnsure();
+    } else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
     const needsReading = unsure || (failure instanceof ApiError && !isStale(failure));
     if ((place === "shown" || place === "hidden") && !needsReading) return;
     let lossWasSaid = false;
@@ -120,19 +157,22 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       lossWasSaid = true;
     });
     await reload();
-    if (unsure) await new Promise((resolve) => setTimeout(resolve, pageHasSpoken));
+    if (lost) await waitForPage();
+    // The reading that took the sheet away may have come at the end of that time: the page still has to speak.
+    if (lost && placeOf() === "gone" && !lossWasSaid) await waitForPage();
     stop();
     if (gone) afterSuccess(onClose, onClose);
     // What was read again may have taken the form away.
     const placeNow = placeOf();
     if (gone || late || placeNow === "shown" || !(failure instanceof Error)) return;
-    if (!unsure) toast.error(failureMessage(failure), { description: describe(placeNow) });
+    if (!unsure) toast.error(failureMessage(failure), lost ? undefined : { description: describe(placeNow) });
     // Another try may have been sent during the reading, and says by itself what came of it.
-    else if (placeNow === "gone" && !lossWasSaid && !sending.current) toast.error(mayBeSaved);
+    // The page speaks of what was typed, and never of a removal.
+    if (lost && placeNow === "gone" && (!sent || !lossWasSaid) && !sending.current && doubts.current[write] === lost) sayUnsure();
   };
 
   const send = async (values: Output) => {
-    if (sending.current) return;
+    if (sending.current || blockedBy) return;
     sending.current = true;
     remove.reset();
     let saved: Saved;
@@ -150,11 +190,15 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
+    doubts.current.save = undefined;
+    answered(saveKey);
     const action = doneAction?.(saved);
-    toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
-      action,
-      ...(action && { duration: 10_000 }),
-    });
+    leavesWithAccess(
+      toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
+        action,
+        ...(action && { duration: 10_000 }),
+      }),
+    );
     afterSuccess(() => onSaved(saved), onClose);
   };
 
@@ -168,6 +212,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     } catch (failure) {
       return settleFailure(failure, { inList: nothingRemoved, elsewhere: changeNotRemoved });
     }
+    doubts.current.removal = undefined;
+    answered(removeKey);
     toast.success(typeof removal.done === "string" ? removal.done : removal.done(removed));
     afterSuccess(onClose, onClose);
   };
@@ -181,7 +227,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       {error && (
         <WriteFailure
           error={error}
-          unconfirmed={save.error ? (save.error instanceof ApiError ? saveUnconfirmed : saveUnanswered) : undefined}
+          unconfirmed={save.error ? (save.error instanceof ApiError ? saveUnconfirmed : saveUnanswered) : removalLost(error)}
+          typed={isDirty}
           onReload={() => {
             void reload();
             onClose();
@@ -207,7 +254,13 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
           </ConfirmDialog>
         </div>
       )}
-      <FormSheetFooter dirty={isDirty} pending={saving || removing || waiting} pendingLabel={removing ? (saveLabel ?? "Salvar") : undefined}>
+      <FormSheetFooter
+        dirty={isDirty}
+        pending={saving || removing || waiting || Boolean(blockedBy)}
+        isChecking={Boolean(blockedBy) && !saving && !removing}
+        pendingLabel={removing || (blockedBy && !saving) ? (saveLabel ?? "Salvar") : undefined}
+        describedBy={blockedBy}
+      >
         {saveLabel}
       </FormSheetFooter>
     </form>
@@ -217,12 +270,17 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
 export function WriteFailure({
   error,
   unconfirmed,
+  typed = false,
   onReload,
 }: {
   error: Error;
   unconfirmed?: string;
+  // There is text not saved, which "Recarregar" throws away: it asks first.
+  typed?: boolean;
   onReload: () => void;
 }) {
+  const [asking, setAsking] = useState(false);
+  const reloadRef = useRef<HTMLButtonElement>(null);
   // The toast already says that the record is gone, and the sheet closes.
   if (error instanceof ApiError && error.status === 404) return null;
   if (!isConflict(error)) return <SaveFailure error={error} unconfirmed={unconfirmed} />;
@@ -231,11 +289,29 @@ export function WriteFailure({
       <FormAlert>
         <p>{failureMessage(error)}</p>
         {isStale(error) && (
-          <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
+          <Button
+            ref={reloadRef}
+            type="button"
+            variant="outline"
+            className="mt-2 h-11 text-foreground md:h-9"
+            onClick={() => (typed ? setAsking(true) : onReload())}
+          >
             Recarregar
           </Button>
         )}
       </FormAlert>
+      <LeaveDialog
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={() => {
+          setAsking(false);
+          onReload();
+        }}
+        fallbackFocus={reloadRef}
+        title="Descartar o que você digitou?"
+        description="O que você digitou será perdido."
+        leaveLabel="Descartar"
+      />
     </div>
   );
 }

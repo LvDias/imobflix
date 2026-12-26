@@ -69,7 +69,7 @@ export function AnswerClosingForm({
   formId: string;
   finish: (id: string, notice: string) => void;
 }) {
-  const { readAgain } = useErasureWrites();
+  const { readBefore } = useErasureWrites();
   const afterRedraw = useAfterRedraw();
   const [toYes] = useState(Boolean(live.refused_at));
   const [checking, setChecking] = useState(true);
@@ -78,7 +78,7 @@ export function AnswerClosingForm({
   const [refusal, setRefusal] = useState<Error>();
   const [judged, setJudged] = useState<string[]>();
   const [conflict, setConflict] = useState(false);
-  const check = useEffectEvent(() => readAgain().finally(() => setChecking(false)));
+  const check = useEffectEvent(() => readBefore().finally(() => setChecking(false)));
   useEffect(() => void check(), []);
 
   const request = sent ?? live;

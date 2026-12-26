@@ -1,6 +1,7 @@
-import type { Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -15,10 +16,11 @@ async function view(page: Page, width: number, colorScheme: "light" | "dark" = "
 
 const heading = (page: Page, name: string, level = 1) => page.getByRole("heading", { level, name });
 
-async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | null; invitation?: boolean }) {
+async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | null; invitation?: boolean; signingUp?: boolean }) {
   const api = { user: start.user, tokens: [] as string[], opened: start.invitation ?? false };
   const invitation = (): Schemas["OpenedInvitationDto"] => ({
     id: "0197a000-0000-7000-8000-000000000001",
+    kind: "member",
     workspace_name: `Corretora ${"Exemplo".repeat(8)}`,
     workspace_kind: "individual",
     role: "assistant",
@@ -31,6 +33,9 @@ async function mockEntry(page: Page, start: { user: Schemas["CurrentUserDto"] | 
     api.user ? route.fulfill({ json: { data: api.user } }) : refuse(route, 401),
   );
   await page.route("**/api/sessions/refresh", (route) => refuse(route, 401));
+  await page.route("**/api/sign-ups/current", (route) =>
+    start.signingUp ? route.fulfill({ json: { data: { completed: false } } }) : refuse(route, 401),
+  );
   await page.route("**/api/sign-in", (route) => {
     api.user = { ...owner, workspace: null, workspaces: [] };
     return route.fulfill({ json: { data: { status: "signed_in" } } });
@@ -77,9 +82,9 @@ async function mockPeople(page: Page) {
   const api = {
     members: [person(0, { name: owner.name, email: owner.email, role: "owner", is_current_user: true }), person(1), person(2)],
     invitations: [
-      { id: "i1", email: "davi@exemplo.com", role: "assistant", expires_at: "2026-12-28T15:00:00Z", is_expired: false },
-      { id: "i2", email: person(9).email ?? "", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
-    ] as Schemas["InvitationDto"][],
+      { id: "i1", email: "davi@exemplo.com", kind: "member", role: "assistant", expires_at: "2026-12-28T15:00:00Z", is_expired: false },
+      { id: "i2", email: person(9).email ?? "", kind: "member", role: "finance", expires_at: "2026-12-01T15:00:00Z", is_expired: true },
+    ] satisfies Schemas["InvitationDto"][] as Schemas["InvitationDto"][],
     total: 0,
   };
   await page.route("**/api/members?**", (route) =>
@@ -114,6 +119,7 @@ for (const width of [360, 1280]) {
       await view(page, width, colorScheme);
       await page.goto("/criar-conta");
       await expect(page.getByLabel("Nome da conta")).toHaveValue(owner.name);
+      await expect(page.getByText(/^Recebeu um convite\? Antes de criar a conta/)).toBeInViewport({ ratio: 1 });
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Criar conta" }).click();
       await expect(page.getByText("CPF inválido. Confira os números.")).toBeVisible();
@@ -163,10 +169,11 @@ for (const width of [360, 1280]) {
     });
 
     test(`invitation states have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
-      const api = await mockEntry(page, { user: null, invitation: true });
+      const api = await mockEntry(page, { user: null, invitation: true, signingUp: true });
       await view(page, width, colorScheme);
       await page.goto("/convite");
       await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Continuar de onde parei" })).toBeVisible();
       await expectAccessible(page, width);
       api.user = { ...owner, workspace: null, workspaces: [] };
       await page.reload();
@@ -179,6 +186,10 @@ for (const width of [360, 1280]) {
       api.opened = false;
       await page.reload();
       await expect(heading(page, "Este convite não vale mais")).toBeVisible();
+      await expectAccessible(page, width);
+      api.user = null;
+      await page.reload();
+      await expect(page.getByRole("link", { name: "Entrar", exact: true })).toBeVisible();
       await expectAccessible(page, width);
     });
 
@@ -265,7 +276,7 @@ test("trying again after a lost answer leads into the workspace created", async 
   await page.goto("/criar-conta");
   await page.getByLabel("CPF", { exact: true }).fill("52998224725");
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await expect(page.getByText(/^Não foi possível concluir\./)).toBeVisible();
+  await expect(page.getByText(/^Não deu para confirmar se a conta foi criada\./)).toBeVisible();
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page).toHaveURL("/");
   await expect(heading(page, "Início")).toBeVisible();
@@ -293,6 +304,40 @@ test("the invitation link survives signing in, leaves no token behind and is acc
   await expect(page).toHaveURL("/");
   await expect(page.getByText("Agora você participa da conta Corretora Exemplo.")).toBeVisible();
 });
+
+for (const size of ["360", "1280", "large"] as const) {
+  test(`who is invited only to create an account never joins another, at ${size === "large" ? "320 px with large text" : `${size}px`}`, async ({ page }) => {
+    const api = await mockEntry(page, { user: null });
+    await page.route("**/api/opened-invitation", (route) => {
+      if (route.request().method() === "DELETE") return route.fallback();
+      if (route.request().method() === "POST") api.opened = true;
+      const data = { id: "0197a000-0000-7000-8000-000000000002", kind: "own_account", viewer: api.user ? "recipient" : "signed_out" };
+      return api.opened ? route.fulfill({ json: { data } }) : refuse(route, 404);
+    });
+    if (size === "large") await largeText(page);
+    else await view(page, Number(size));
+    const check = () => (size === "large" ? expectNothingLost(page) : expectAccessible(page, Number(size)));
+    await page.goto("/convite#token=valido");
+    await expect(heading(page, "Convite para criar a sua conta")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Fazer cadastro" })).toBeVisible();
+    await check();
+    // As at the end of the sign-up: signed in, with no account.
+    api.user = { ...owner, workspace: null, workspaces: [] };
+    await page.goto("/convite");
+    await expect(page.getByRole("button", { name: "Criar minha conta" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Aceitar convite" })).toHaveCount(0);
+    await check();
+    await page.goto("/");
+    await expect(page).toHaveURL("/criar-conta?convite=conta");
+    expect(api.opened).toBe(false);
+    await expect(page.getByLabel("CPF", { exact: true })).toBeEnabled();
+    await expect(page.getByText(/^Recebeu um convite/)).toHaveCount(0);
+    await page.getByLabel("CPF", { exact: true }).fill("52998224725");
+    await page.getByRole("button", { name: "Criar conta" }).click();
+    await expect(page).toHaveURL("/");
+    await expect(heading(page, "Início")).toBeVisible();
+  });
+}
 
 test("the token leaves the address even while the session check hangs, and is still sent after it", async ({ page }) => {
   const api = await mockEntry(page, { user: null });
@@ -332,6 +377,7 @@ test("a second link pasted in the same tab replaces the first, and Agora não go
   const api = await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
   await page.goto("/convite#token=vencido");
   await expect(heading(page, "Este convite não vale mais")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ir para o Início" })).toBeVisible();
   await page.evaluate(() => (window.location.hash = "token=valido"));
   await page.getByRole("button", { name: "Agora não" }).click();
   await expect(page).toHaveURL("/criar-conta");
@@ -364,9 +410,17 @@ test("buttons and radio rows are 44px tall at 360px", async ({ page }) => {
   await mockPeople(page);
   await view(page, 360);
   await page.goto("/configuracoes/membros");
-  for (const name of ["Gerenciar Pessoa Exemplo 1", "Reenviar convite para davi@exemplo.com"]) {
-    expect(await visibleButton(page, name).boundingBox()).toMatchObject({ height: 44, width: 294 });
-  }
+  const topOf = async (element: Locator) => {
+    const box = (await element.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const names = ["Gerenciar Pessoa Exemplo 1", "Reenviar convite para davi@exemplo.com", "Cancelar convite para davi@exemplo.com"];
+  for (const name of names) expect(await visibleButton(page, name).boundingBox()).toMatchObject({ height: 44 });
+  // Beside what they are about, and not one line more for each.
+  const [manage, resend, cancel] = names.map((name) => visibleButton(page, name));
+  const email = page.getByText(person(1).email!, { exact: true }).filter({ visible: true });
+  expect(Math.abs((await topOf(manage!)) - (await topOf(email)))).toBeLessThan(2);
+  expect(await topOf(resend!)).toBe(await topOf(cancel!));
   await page.getByRole("button", { name: "Convidar pessoa" }).click();
   for (const row of await page.getByRole("dialog").locator("label", { hasText: "Assistente" }).all()) {
     expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -463,13 +517,13 @@ test("a refusal to create the account comes into view with the focus, in one ste
     await focus.clear();
     await page.keyboard.press("Enter");
     const notice = focusedNotice(page);
-    await expect(notice, `refusal ${turn}`).toContainText("Não foi possível concluir.");
+    await expect(notice, `refusal ${turn}`).toContainText("Não deu para confirmar se a conta foi criada.");
     await expect(notice).toBeInViewport({ ratio: 1 });
     expect(await focus.read()).toEqual([await notice.textContent()]);
   }
 });
 
-test("a refusal to change or remove a person comes into view with the focus at 360px", async ({ page }) => {
+test("the doubt after an error of the server when a person is changed or removed comes into view with the focus at 360px", async ({ page }) => {
   await mockPeople(page);
   await page.route("**/api/members/*", (route) => refuse(route, 500));
   await page.setViewportSize({ width: 360, height: 640 });
@@ -482,14 +536,14 @@ test("a refusal to change or remove a person comes into view with the focus at 3
   await focus.clear();
   await page.keyboard.press("Enter");
   const notice = focusedNotice(page);
-  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toContainText("Não deu para confirmar se a mudança foi feita.");
   await expect(notice).toBeInViewport({ ratio: 1 });
   expect(await focus.read()).toEqual([await notice.textContent()]);
 
   await sheet.getByRole("button", { name: "Remover da conta" }).click();
   await page.getByRole("button", { name: "Remover membro" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toContainText("Não deu para confirmar se a mudança foi feita.");
   await expect(notice).toBeInViewport({ ratio: 1 });
 });
 

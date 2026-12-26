@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ExternalLink, Info } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -9,7 +9,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { Delayed } from "@/components/shared/delayed";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
@@ -17,17 +17,19 @@ import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
-import { SupportContact } from "@/components/shared/support-contact";
+import { isUnconfirmed, useSheetPlace } from "@/components/shared/form-sheet";
+import { SupportAddress } from "@/components/shared/support-contact";
 import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { useTermsInForce } from "@/components/shared/use-terms-in-force";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
+import { brandName } from "@/lib/brand";
 import { legalVersions, marketingConsentText, marketingConsentVersion, versionText } from "@/lib/legal";
 import { replaceDocument, useCurrentUser } from "@/lib/session";
 import { useCreateSignUp, useCurrentSignUp } from "../api/use-sign-up";
+import { ContinueNotice } from "./continue-sign-up";
 import { FreshOnReturn } from "./fresh-on-return";
 import { linkClass } from "./link-class";
 import { phoneSchema } from "./phone-schema";
@@ -75,17 +77,7 @@ function SignUpContent() {
     if (signedIn) replaceDocument("/");
   }, [signedIn]);
 
-  const continueNotice = inProgress && (
-    <Alert role="status">
-      <Info aria-hidden />
-      <AlertDescription>
-        <p>Você tem um cadastro em andamento.</p>
-        <Link href="/cadastro/verificacao" className={`inline-flex min-h-11 items-center ${linkClass}`}>
-          Continuar de onde parei
-        </Link>
-      </AlertDescription>
-    </Alert>
-  );
+  const continueNotice = inProgress && <ContinueNotice />;
 
   if (access.isPending) {
     return (
@@ -104,7 +96,8 @@ function SignUpContent() {
       <div className="space-y-6">
         <PageHeader
           title="O cadastro está fechado no momento"
-          description="Se você recebeu um convite, abra o link do e-mail neste navegador."
+          description={`O ${brandName} é um sistema para corretores de imóveis cuidarem de clientes, negócios e finanças. Por enquanto, só se cadastra quem recebe um convite de quem já usa.`}
+          details={<p className="text-sm">Recebeu um convite? Abra o link do e-mail neste navegador.</p>}
         />
         {continueNotice}
         <div className="space-y-3">
@@ -114,7 +107,7 @@ function SignUpContent() {
           </Button>
           {process.env.NEXT_PUBLIC_SUPPORT_EMAIL && (
             <p className="text-sm">
-              <SupportContact />
+              Dúvidas? <SupportAddress />
             </p>
           )}
         </div>
@@ -141,6 +134,7 @@ function SignUpContent() {
 
 function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCreateSignUp>; invited: boolean }) {
   const router = useRouter();
+  const placeOf = useSheetPlace();
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const { mutateAsync, isPending, isSuccess, error } = creation;
   const terms = useTermsInForce();
@@ -192,7 +186,8 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
       return;
     }
     saveSignUpDraft({ name: values.name, email: values.email, phone: values.phone });
-    router.push("/cadastro/verificacao");
+    // Whoever already left goes on from Entrar, or from here on the way back.
+    if (placeOf() === "shown") router.push("/cadastro/verificacao");
   };
 
   return (
@@ -200,7 +195,11 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
       <fieldset disabled={!interactive} className="space-y-6">
         {error && !field && (
           <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>{closedText(error) ?? failureText(error)}</FormAlert>
+            <FormAlert>
+              {isUnconfirmed(error)
+                ? maybeDone(error, "o cadastro foi enviado", "toque de novo em Continuar; se chegar mais de um código, use os últimos")
+                : (closedText(error) ?? failureText(error))}
+            </FormAlert>
           </div>
         )}
         <FormField label="Nome completo" error={errors.name?.message}>

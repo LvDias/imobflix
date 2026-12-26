@@ -17,6 +17,7 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
+import { useEarlyStep } from "@/lib/use-early-step";
 import { RecordForm, RecordSheet, type RecordFormProps } from "../../record/components/record-form";
 import type { Editor } from "../../record/components/use-editors";
 import { mainFeatures } from "../../shared/format";
@@ -219,6 +220,7 @@ function PriceListForm({
   const form = useForm<PriceListValues>({ resolver, defaultValues: before });
   const { isSubmitted } = form.formState;
   const isFilled = useRef(false);
+  const isEarly = useEarlyStep(true, !imported);
   const [way, setWay] = useState<Way>(imported?.way ?? "thousands");
   const importedPrices = imported?.byWay[way];
 
@@ -294,8 +296,10 @@ function PriceListForm({
     <RecordForm
       {...props}
       form={form}
+      recordId={listId}
       keepsTyped
       savesOnlyOnButton
+      isEarly={isEarly}
       onReload={readAgain}
       goneText="Esta tabela não existe mais. O que você digitou não foi salvo."
       onGone={() => void refresh(id)}
@@ -310,10 +314,10 @@ function PriceListForm({
         return saved;
       }}
       notice={
-        <div className="space-y-1 text-sm text-muted-foreground">
+        <>
+          <p className="text-sm text-muted-foreground">Os negócios já criados não mudam.</p>
           <Count form={form} before={before} planIds={planIds} compares={source !== null} />
-          <p>Os negócios já criados não mudam.</p>
-        </div>
+        </>
       }
     >
       {imported && <StepTitle>Confira antes de salvar</StepTitle>}
@@ -510,7 +514,12 @@ function Count({
     return () => clearTimeout(timer);
   }, [values]);
   return (
-    <p role="status" className="empty:sr-only">
+    // Right above the footer of the sheet, which is 1px + 1rem + h-11 + 1rem high, less the 1.5rem of the padding under it.
+    // With large text the footer is higher and leaves little room: there it does not stay on the screen.
+    <p
+      role="status"
+      className="sticky bottom-[calc(3.25rem+1px)] -mx-4 mb-0 border-t bg-background px-4 py-2 text-sm text-muted-foreground tabular-nums empty:sr-only in-data-account-changed:static large-text:static"
+    >
       {shown}
     </p>
   );

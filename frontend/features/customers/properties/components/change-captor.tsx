@@ -52,6 +52,7 @@ function CaptorForm({ start: { id, listing, version }, ...props }: PropertyFormP
     <PropertyForm
       {...props}
       form={form}
+      recordId={id}
       notice="Captador alterado."
       before={async () => true}
       save={async ({ member_id }) => {

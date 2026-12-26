@@ -5,7 +5,7 @@ import { FormProvider, type FieldValues, type Path, type UseFormReturn } from "r
 import { toast } from "sonner";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { recordGone } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
@@ -15,6 +15,8 @@ type Reload<Item> = (id: string) => Promise<Item | undefined>;
 
 export type RecordFormProps<Item> = {
   record: Item;
+  // As in `useLateFailure`.
+  recordId?: string;
   field: string | undefined;
   onSaved: () => void;
   // False when the record is not there any more.
@@ -72,7 +74,7 @@ function Snapshot<Item extends { id: string }>({
 
   return (
     <div key={start.reloads} id={id}>
-      {children({ record: start.record, field, onSaved: closeOwn, onReload })}
+      {children({ record: start.record, recordId: start.record.id, field, onSaved: closeOwn, onReload })}
     </div>
   );
 }
@@ -92,8 +94,10 @@ export function RecordForm<Values extends FieldValues, Saved>({
   onReload,
   keepsTyped = false,
   unconfirmed,
+  recordId,
   goneText,
   savesOnlyOnButton = false,
+  isEarly,
   children,
 }: Omit<RecordFormProps<unknown>, "record"> & {
   form: UseFormReturn<Values>;
@@ -116,11 +120,14 @@ export function RecordForm<Values extends FieldValues, Saved>({
   goneText?: string;
   // Enter in a field would save a long form halfway.
   savesOnlyOnButton?: boolean;
+  // Of `useEarlyStep`, when the form is the last step of others.
+  isEarly?: boolean;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
   const [isGone, setIsGone] = useState(false);
-  const saidLate = useLateFailure(unconfirmed);
+  const saidLate = useLateFailure(unconfirmed, { recordId });
+  const rereadAfter = useRereadAfterDoubt(onReload);
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
   const { isDirty, isSubmitting } = form.formState;
@@ -153,10 +160,12 @@ export function RecordForm<Values extends FieldValues, Saved>({
       saved = await save(values);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) onGone();
+      rereadAfter(error);
       if (saidLate(error) || isHandled?.(error) || showFieldFailure(form, error, fieldNames)) return;
       if (error instanceof Error) setFailure(error);
       return;
     }
+    saidLate.answered();
     toast.success(typeof done === "string" ? done : done(values, saved));
     onSaved();
   }
@@ -192,7 +201,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
         )}
         {children}
         {notice}
-        <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
+        <FormSheetFooter dirty={isDirty} pending={isSubmitting} disabled={isEarly}>
           {saveLabel}
         </FormSheetFooter>
       </form>

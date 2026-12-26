@@ -79,6 +79,8 @@ impl Asked {
         let (status, waiting) = get_as(&self.router, &self.of_ana, TO_CONFIRM).await;
         assert_eq!(status, StatusCode::OK, "{waiting}");
         let (_, notices) = get_as(&self.router, &self.of_ana, "/api/owner-notices").await;
+        let counted = &notices["waiting_in_departures"]["erasures_to_confirm"];
+        assert_eq!(*counted, waiting["data"].as_array().unwrap().len());
         let notices = notices["data"].as_array().unwrap().iter();
         let notices = notices.filter(|notice| notice["kind"] == "erasure_items");
         let leads = notices.map(|notice| notice["waits_in_departures"].clone());

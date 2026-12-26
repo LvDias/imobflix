@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
+import { nothingYet } from "@/components/shared/record-rows";
 import { SensitiveField } from "@/components/shared/sensitive-field";
 import { useLostReading } from "@/components/shared/use-lost-reading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -50,7 +51,11 @@ function RegistryNumberBlock({
   useLostReading(editing, Boolean(query.data), headingRef);
   const canEdit = useCanChangeProperty(property);
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={query.data && (query.data.masked ? "Informada" : nothingYet)}
+    >
       <RecordBlock query={query} headingRef={headingRef} what="a matrícula">
         {(data) => (
           <>
@@ -118,6 +123,7 @@ function RegistryNumberForm({
     <PropertyForm
       {...props}
       form={form}
+      recordId={property.id}
       notice="Dados salvos."
       submitLabel={matches.length > 0 ? "Salvar mesmo assim" : undefined}
       before={({ registry_number }) => isNew(registry_number)}

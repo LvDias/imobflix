@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { nothingYet } from "@/components/shared/record-rows";
 import { useFiles } from "@/features/customers/shared/api/use-files";
 import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { DocumentUpload, documentKindLabels } from "@/features/customers/shared/components/document-upload";
@@ -22,8 +23,9 @@ export function FilesBlock({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { query, uploadTo, reload, remove } = useFiles({ contact_id: contactId });
   const { data: deals } = useContactDeals(contactId);
+  const count = query.data?.length;
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} summary={count === 0 ? nothingYet : count?.toString()}>
       <RecordBlock query={query} headingRef={headingRef}>
         {(files) => (
           <>

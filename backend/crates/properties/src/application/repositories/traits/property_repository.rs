@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
@@ -70,6 +70,40 @@ pub struct PropertyFilter {
     /// The ones that arrived from an agency and nobody marked as seen.
     pub new_arrivals: bool,
     pub sort: PropertySort,
+}
+
+impl PropertyFilter {
+    /// Nothing chosen but the statuses.
+    pub fn of(statuses: &[Status]) -> Self {
+        Self {
+            text: None,
+            code_number: None,
+            purpose: None,
+            statuses: statuses.to_vec(),
+            category: None,
+            state: None,
+            city: None,
+            district: None,
+            price_from: None,
+            price_to: None,
+            bedrooms_from: None,
+            without_anonymized: false,
+            authorization: None,
+            belongs_to: None,
+            captor_member_ids: Vec::new(),
+            may_be_repeated: false,
+            without_captor: false,
+            new_arrivals: false,
+            sort: PropertySort::Updated,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PropertyGroup {
+    Status,
+    Purpose,
+    Category,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +237,14 @@ pub trait PropertyRepository: Send + Sync {
         filter: &PropertyFilter,
         page: PageRequest,
     ) -> Result<(Vec<StoredProperty>, u64), UseCaseError>;
+
+    /// How many of the ones that `list` finds have each code. A code that nobody has does not come.
+    async fn count_by(
+        &self,
+        seen: SeenBy,
+        filter: &PropertyFilter,
+        group: PropertyGroup,
+    ) -> Result<HashMap<String, u64>, UseCaseError>;
 
     async fn list_removed(
         &self,

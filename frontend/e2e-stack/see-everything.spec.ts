@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Locator } from "@playwright/test";
 import { businessDate, formatDay } from "../components/shared/business-date";
 import { choose, photosOf } from "./files";
+import { openAll } from "../e2e/record-rows";
 import { button, expect, get, heading, region, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 300_000 });
@@ -73,7 +74,7 @@ test("the script to see everything works step by step, on the computer and on th
   await test.step("before: the three parts are there", async () => {
     await take("computer");
     await goTo("Imóveis");
-    await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Empreendimentos", "Aluguéis do mês"]);
+    await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Aluguéis do mês", "Empreendimentos"]);
   });
 
   await test.step("1. a house for rent, with its owner", async () => {
@@ -81,15 +82,18 @@ test("the script to see everything works step by step, on the computer and on th
     await button(page, "Cadastrar imóvel").first().click();
     const form = sheet("Cadastrar imóvel");
     await form.getByRole("radio", { name: "Locação", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Centro");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByLabel("Aluguel por mês").fill("2.500,00");
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(heading(page, house)).toBeVisible();
     await expect(page.getByText("IM-0001", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(ownerFirst).toHaveCount(1);
+    await openAll(page);
 
     await button(page, "Ir para Proprietários").first().click();
     await button(page, "Adicionar proprietário").click();
@@ -134,6 +138,7 @@ test("the script to see everything works step by step, on the computer and on th
     }
     await rowOf("Imóveis", house).getByRole("link").click();
     await expect(heading(page, house)).toBeVisible();
+    await openAll(page);
   });
 
   await test.step("2. the rental of the house", async () => {
@@ -142,12 +147,15 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByRole("radio", { name: "Residencial", exact: true }).click();
     await form.getByLabel("Início").fill(firstOfLastMonth);
     await form.getByRole("radio", { name: "Sem prazo" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByRole("checkbox", { name: olga })).toBeChecked();
     await newCustomer(form, tomas, "62 90000-0002");
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: new RegExp(`^Tirar.*${tomas}$`) })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("25");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Sim", exact: true }).click();
     await form.getByRole("radio", { name: "Passa pela minha conta" }).click();
     await form.getByRole("radio", { name: "Em porcentagem" }).click();
@@ -165,7 +173,7 @@ test("the script to see everything works step by step, on the computer and on th
     const [startYear, startMonth] = firstOfLastMonth.split("-");
     await control.getByLabel("Mês", { exact: true }).selectOption(startMonth);
     await control.getByLabel("Ano", { exact: true }).selectOption(startYear);
-    await control.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await control.getByRole("radio", { name: /^De fevereiro/ }).click();
     await control.getByRole("button", { name: "Começar controle" }).click();
     await expect(control).toBeHidden();
     await expect(monthRow(firstOfLastMonth)).toContainText("Em atraso");
@@ -203,6 +211,9 @@ test("the script to see everything works step by step, on the computer and on th
     await parts.getByRole("link", { name: "Aluguéis do mês" }).click();
     await expect(heading(page, "Aluguéis do mês")).toBeVisible();
     const ofOwners = page.locator("dl > div").filter({ has: page.getByText("De proprietários com você", { exact: true }) });
+    const others = page.getByRole("button", { name: /^Dinheiro dos proprietários/ });
+    await expect(others).toContainText(/De proprietários com você: R\$\s2\.250,00/);
+    await others.click();
     await expect(ofOwners).toContainText("R$ 2.250,00");
     await page.getByRole("radio", { name: /^A repassar/ }).click();
     await page.getByRole("main").getByRole("listitem").filter({ hasText: house }).getByRole("link").click();
@@ -213,13 +224,15 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByRole("button", { name: "Salvar repasse" }).click();
     await said("Repasse registrado.");
     await expect(form).toBeHidden();
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "A taxa do mês, R$ 250,00, ficou com você" });
+    await notice.getByRole("button", { name: "Fechar" }).click();
+    await expect(notice).toHaveCount(0);
     await expect(paid).not.toContainText("A repassar");
   });
 
   await test.step("3. a photo, which is the cover", async () => {
-    await page.getByLabel("Ir para", { exact: true }).filter({ visible: true }).selectOption("Fotos");
-    await button(page, "Ir para a seção").click();
-    await expect(heading(page, "Fotos", 2)).toBeFocused();
+    await button(page, "Pôr fotos").click();
+    await expect(button(page, "Adicionar fotos")).toBeFocused();
     const photos = region(page, "Fotos");
     await choose(page, photos.getByRole("button", { name: "Adicionar fotos" }), photo);
     const image = photos.getByRole("img", { name: "Foto 1" });
@@ -238,7 +251,7 @@ test("the script to see everything works step by step, on the computer and on th
     await form.getByLabel("Nome do empreendimento").fill(launch);
     await form.getByLabel("Construtora").fill("Construtora Exemplo");
     await form.getByLabel("Categoria principal").selectOption("Apartamento");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Setor Bueno");
     await form.getByRole("button", { name: "Salvar" }).click();
@@ -332,6 +345,8 @@ test("the script to see everything works step by step, on the computer and on th
     await expect(page.getByLabel("Situação", { exact: true }).filter({ visible: true }).locator("option:checked")).toHaveText("Todas");
     await expect(rowOf("Imóveis", house)).toContainText("Alugado");
     await rowOf("Imóveis", house).getByRole("link").click();
+    await expect(heading(page, house)).toBeVisible();
+    await openAll(page);
     if ((await paid.getAttribute("aria-expanded")) === "false") await paid.click();
     for (const record of ["este repasse, R$ 2.250,00", "este recebimento, R$ 1.000,00", "este recebimento, R$ 1.500,00"]) {
       const remove = lastMonth.getByRole("button", { name: `Remover ${record}` });
@@ -361,6 +376,8 @@ test("the script to see everything works step by step, on the computer and on th
     await button(page, "Remover negócio").click();
     await question.getByRole("button", { name: "Remover negócio" }).click();
     await said("Negócio removido.");
+    await expect(page).toHaveURL(/\/negocios(\?|$)/);
+    await expect(link(carla)).toHaveCount(0);
 
     await goTo("Imóveis");
     await parts.getByRole("link", { name: "Empreendimentos" }).click();
@@ -371,7 +388,7 @@ test("the script to see everything works step by step, on the computer and on th
 
     for (const name of [olga, tomas, carla]) {
       await goTo("Clientes");
-      await rowOf(/^Clientes, página 1/, name).getByRole("link").click();
+      await rowOf(/^Clientes, página 1/, name).getByRole("link", { name, exact: true }).click();
       await expect(heading(page, name)).toBeVisible();
       await button(page, "Remover cliente").click();
       await question.getByRole("button", { name: "Remover", exact: true }).click();

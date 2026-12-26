@@ -102,7 +102,9 @@ impl AgencyRuleRepository for PostgresAgencyRuleRepository {
         event: &OutboxEvent,
     ) -> Result<RuleRecording, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        lock_account(&mut tx, acceptance.workspace_id).await?;
+        if !lock_account(&mut tx, acceptance.workspace_id).await? {
+            return Err(UseCaseError::AccountSuspended);
+        }
         let user_id: Uuid = sqlx::query_scalar(
             "SELECT user_id FROM auth.members WHERE workspace_id = $1 AND id = $2",
         )

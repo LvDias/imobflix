@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Route } from "@playwright/test";
+import { savedProfile } from "../features/profile/components/test-support";
 import { brandName } from "../lib/brand";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
@@ -205,6 +206,51 @@ test("a session ended elsewhere closes the page when the person comes back to it
   await comeBackUntilAt(page, "/entrar?aviso=sessao-encerrada&voltar=%2Fconfiguracoes%2Fplano");
   await expect(page.getByText("Sua sessão terminou. Entre de novo.")).toBeVisible();
 });
+
+for (const width of [360, 1280]) {
+  for (const typed of [true, false]) {
+    test(`a session ended elsewhere ${typed ? "says" : "does not say"} that a text was lost at ${width}px`, async ({
+      page,
+      context,
+    }) => {
+      const session = await fakeSession(context, { access: true, refresh: true });
+      await context.route("**/api/profile", (route) => route.fulfill({ json: { data: savedProfile } }));
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/configuracoes/perfil?etapa=creci");
+      const role = page.getByRole("textbox", { name: "Cargo" });
+      await expect(role).toHaveValue("Corretora");
+      // Without the text, the field is still visited: only what changed counts.
+      await role.click();
+      if (typed) await role.fill("Gerente inventada");
+      session.access = session.refresh = false;
+      await comeBackUntilAt(page, "/entrar?aviso=sessao-encerrada&voltar=%2Fconfiguracoes%2Fperfil%3Fetapa%3Dcreci");
+
+      await expect(page.getByText("Sua sessão terminou. Entre de novo.")).toBeVisible();
+      await expect(page.getByLabel("E-mail")).toBeEnabled();
+      const notice = page.locator("[data-sonner-toast]");
+      if (!typed) {
+        // The page can already answer, and a notice would have come with it.
+        await page.waitForTimeout(1_000);
+        await expect(notice).toHaveCount(0);
+        return;
+      }
+      await expect(notice).toHaveText(/O que você digitou não foi salvo\./);
+      await expectAccessible(page, width);
+      // Longer than a notice that goes away by itself.
+      await page.waitForTimeout(5_000);
+      await expect(notice).toBeVisible();
+      await expect(page.getByText("Sua sessão terminou. Entre de novo.")).toBeVisible();
+      await notice.getByRole("button", { name: "Fechar" }).click();
+      await expect(notice).toHaveCount(0);
+      await page.getByLabel("E-mail").fill(owner.email);
+      await page.getByLabel("Senha", { exact: true }).fill(password);
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL("/configuracoes/perfil?etapa=creci");
+      await expect(role).toHaveValue("Corretora");
+      await expect(notice).toHaveCount(0);
+    });
+  }
+}
 
 test("the sign-in form follows the tab order of the spec", async ({ page, context }) => {
   await fakeSession(context, { access: false, refresh: false });

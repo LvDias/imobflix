@@ -178,7 +178,7 @@ Assumed by Maestro, Luan may revisit. The spec is `docs/product/referral-and-rev
 
 Asked by the Maestro; Luan may revisit:
 
-- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open. Closed, a sign-up needs an invitation opened in the same browser.
+- **`SIGN_UP_OPEN`** closes new sign-ups with `false`. Without it, they are open; from 2026-12-25 on, in production the Deploy stops without it, because a misspelled name would open them in silence. Closed, a sign-up needs an invitation opened in the same browser.
 
 Taken by the developer of the task; reversible:
 
@@ -206,6 +206,7 @@ Spec: `docs/product/legal-and-own-account.md`. Asked by the Maestro; Luan may re
 - **A new version holds only when configured** (`TERMS_VERSIONS`). Without it, nothing changes for anybody.
 - **Every signed-in route is closed to whoever did not accept, except an exact list,** checked by a test over every route.
 - **With a new version pending, each person still lists, reads and erases their own conversations with the chat.** Asking and accepting the text of the chat wait for the terms. It is the rule of criterion 6 of `assistant-chat.md`. Maestro, 2026-12-24.
+- **A request from a customer is read and answered before accepting,** only by the person it waits for: `OPEN_TO_ANSWER`, in `terms_routes.rs`, and `GET /api/me/requests-to-answer`, which is a reading of its own so that no list of customers opens. The active account may be changed, and the answer has only its id. Maestro, 2026-12-25.
 - **Accepting carries the version shown;** another is 409. The API only reads and inserts in the table.
 
 Taken by the developer of the task; reversible:
@@ -588,7 +589,7 @@ Taken by the developer of the task; all reversible. Contract in `docs/convention
 - **A removed deal takes its follow-ups and its timeline off the screens.** The rows stay in the database.
 - **The contact of a follow-up must take part in its deal,** so that the next action on a card is always about someone in it.
 - **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
-- **Activities and follow-ups have no version:** the last save wins. Completing or removing happens only once, and the second attempt gets 409 or 404.
+- **Activities and follow-ups have no version:** the last save wins. No longer so: an activity has a `version`, and for the follow-up see "A follow-up edited in two places". Completing or removing happens only once, and the second attempt gets 409 or 404.
 
 ## 2026-12-22 — Phase 2, agenda and Início (W5)
 
@@ -823,8 +824,8 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 
 ### Charges screen (3W5), all reversible. frontend-dev.
 
-- The block of Início uses the shared `HomeBlock`, with its texts for error and its number in the title, and comes after "Para hoje". Empty, it has no link.
-- Who has `finance:access` but no book does not see the block. If that person has no other block either, Início says "Nada para mostrar no Início ainda."
+- The block of Início uses the shared `HomeBlock`, with its texts for error and its number in the title, and comes after "Para hoje". Empty, it is not there.
+- Who has `finance:access` but no book does not see the block. If that person has no other block either, Início says "Nada para mostrar no Início agora."
 - While the form of a charge has unsaved changes, the actions on it (pay, undo, deactivate, end) give way to a sentence asking to save or cancel first: each of them closes the sheet and would drop what was typed.
 - When this due date was already paid by someone else, the payment sheet keeps the due date it was opened with and shows the last payments. A second click asks for the same due date and is refused again.
 - A category, subcategory or card that was removed, and a person who lost the book, come empty in the form with the reason, because the API does not take them back.
@@ -860,6 +861,7 @@ Recommendations of the PO for what the brief leaves open. All reversible. Detail
 - Known limit: taking the nearest first may leave without a pair a line that another arrangement would explain. Lines of the same amount on the 10th and 13th, with entries on the 8th and 11th: the 10th takes the 11th and the 13th comes as Nova. Explaining the most lines and still preferring the nearest needs a matching algorithm; the screen already warns that repeated amounts may be marked wrong.
 - A confirmed commission waits as Aguardando on the planned day, and the money comes on another: a line up to 60 days apart, with the same amount, looks repeated and starts unticked. Before, it entered as a second income. What it does not recognize is in `finance-import.md`.
 - A line that is an awaited commission settles it in the import itself, instead of being left out and settled by hand (2026-12-25). The installment takes the date and the account of the statement and keeps the rest. Only the commission suggested for the line at that moment is accepted.
+- The same for an entry typed as Aguardando, in or out, with the same amount and up to 3 days apart (2026-12-25). It keeps its category. What has a record of its own is out: a transfer, a purchase on a card, a charge and a loan. An imported entry keeps its line for good (2026-12-25): back in Aguardando, that line or another one may settle it, and cancelled, the line stays Já importada. Before, going back to Aguardando deleted the line, and an entry cancelled after that came back as Nova.
 - A line may also settle a commission with another amount, only when the person chooses the installment and sees the difference; the system never suggests it (2026-12-25). The installment takes the amount of the line, and the difference creates no entry, because the system does not know if it was a tax, the part of a colleague or a mistake. The expected amount is not stored apart, so that no migration is needed: it is in the answer of the import and in the audit.
 - The same for what goes out: the payment of a charge or of a loan looks repeated up to 10 days apart, and the payment of a card invoice up to 3 days, by the sum of its purchases. The import used to compare the line of the invoice with nothing, and a purchase on the card with any line of the account. All start unticked and none is refused. One field of the contract, `similar.kind`, says what the line looks like. What still counts twice is in `finance-import.md`.
 - The other way around, the money entered before the commission was confirmed: the confirmation asks about an income of the same amount in the chosen book, up to 60 days from an installment. It asks and does not refuse, because two equal incomes may both be real. The answer carries the id of the income the person saw, so a nearer one that appears meanwhile is asked about too. Nothing links the income to the commission: the person removes one of the two.
@@ -971,7 +973,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Gateways (G1), all reversible.** backend-dev.
   - `EMAIL_GATEWAY` and `WHATSAPP_GATEWAY` choose the implementation. Outside development only `resend`, `cloud_api` and `baileys` start.
   - Development sends through Mailpit's HTTP API, not SMTP, so no SMTP library is needed.
-  - Resend is retried up to 3 times with the same idempotency key. WhatsApp is retried once, only when Meta answers with a temporary error; with an unknown outcome the user asks for a new code.
+  - Resend is retried up to 3 times with the same idempotency key. `invalid_idempotent_request` counts as sent: Resend keeps a key for 24 hours, and it already knows this one with another text. Known limit: its docs do not say whether a failed request keeps its key. If it does, an e-mail that failed and then changed its text, such as the reminder of charges, counts as sent without having left. So one id never carries news that the first text did not have, and in the queues that try for longer (Terms, requests to erase, who left) the id also has the address: who changes it meanwhile is told at the new one. The reminder of charges keeps one id a day, because the next day has another. WhatsApp is retried once, only when Meta answers with a temporary error; with an unknown outcome the user asks for a new code.
   - Delivery statuses are logged, not stored: no screen shows them and they never verify a phone. The log has a hash of the Meta message id, because the id itself contains the phone number.
   - `cargo deny` checks only the Linux and macOS targets we build. It keeps the CDLA-licensed certificate bundle, used by `reqwest` on other systems, out of the policy.
 - **Sessions (A2), all reversible.** backend-dev.
@@ -1183,3 +1185,43 @@ Decided by the Maestro; the product owner may review it:
 
 - **"Para hoje" shows the follow-ups of today first, up to 5, and then up to 3 late ones.** Before, the five oldest came first, and five late ones hid a visit of the same day. The number in the title is still of all of them, and "Ver agenda (mais 4)" says how many are not in the block.
 - **The blocks go by what cannot wait:** today, late rents, transfers, charges, birthdays, stopped deals, and last the authorizations, rentals and price lists of the next weeks. The notices of properties were above "Para hoje" before.
+
+## 2026-12-25 — A follow-up edited in two places
+
+- **Editing says what the person saw.** `seen` in `PUT /follow-ups/{id}` has the six fields as they were on the screen. When the follow-up is no longer so, nothing is saved: 409 `refused`, "Este follow-up mudou em outro lugar. Feche, confira e edite de novo.". No version and no migration.
+- **All six, and not only the action and the date:** a page left behind also gave the follow-up back to who had it before.
+- **The same save sent again is not a change:** it answers 200 and writes nothing.
+- **Without `seen` the last save wins, as before,** so that a page opened before the update keeps saving.
+
+## 2026-12-25 — Many people at the same time
+
+- **The API keeps its 10 connections to the database.** They fill only when the processor is already all in use, and then more of them would not help.
+- **Measured** with the release build and the limits of production, on a GitHub runner with 4 cores: 60 accounts, 1.2 million entries, and in each stage pages, saves, photos and one statement of 500 lines. Nothing failed.
+
+  | | 10 people | 30 | 60 | 60 without a pause |
+  |---|---|---|---|---|
+  | Requests a second | 12 | 42 | 82 | 300 |
+  | Início, median / 95% within | 35 / 51 ms | 33 / 46 ms | 38 / 66 ms | 1,340 / 1,607 ms |
+  | The slowest page or save | 87 ms | 109 ms | 152 ms | 2,268 ms |
+  | Connections in use, on average | 0.1 | 0.3 | 0.8 | 7.5 |
+  | Cores in use, API / Postgres | 0.06 / 0.10 | 0.22 / 0.28 | 0.40 / 0.56 | 1.14 / 2.30 |
+  | Memory of the API, at most | 148 MB | 149 MB | 151 MB | 170 MB |
+
+  The first three pause 2 to 6 seconds between pages, as people do. The last one is an effort on purpose: there the processor ends first, most of it in Postgres, and a page takes 1 to 2 seconds.
+- **What it does not prove:** the server is shared and has another processor and another disk. Who asked was on the same machine, without the internet, HTTPS, a browser or the site. Several people in the same account were not measured, and each stage took about a minute.
+- **Look at it again** when Postgres uses more than half of the processor of the server for long, or when a page of the day passes 1 second.
+- **Left as an option:** a request waits up to 30 seconds for a connection. Waiting 5 would answer sooner if the database stopped, but nobody waited even 2 here, so it stays.
+
+## 2026-12-25 — The backup as a service of the Compose
+
+- **A service, and not a script of the server:** `imobflix-backup` is turned on by variables in the panel, because installing the script asks for root on the server. The script stays until the service passes its rehearsal.
+- **No access to Docker.** It reads the database with a role that only reads, and the files through the API of the storage, with a key that only reads. It shares a network with those two and nothing else.
+- **One stream, no disk:** the database first, then the files, straight into restic. When any part fails, no copy exists. Before, the open copy stayed on the disk for some minutes and the storage was paused.
+- **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those.
+- **It never stops the site:** it is in a profile of the Compose, so that a Deploy with it off downloads and builds nothing of it. No variable of it is required, and one that is missing goes to the log and to the e-mail.
+- **`BACKUP_NOW` asks for a copy** before a change of version. The word goes in the copy itself, so that a restart does not repeat it.
+
+## 2026-12-26 — Today before the late ones in Agenda
+
+- **Agenda lists "Hoje" first, as Início does,** with a line at the top that says how many are late and takes there.
+- **What counts as late did not change:** a follow-up of today whose time has passed is still among the late ones in Agenda.

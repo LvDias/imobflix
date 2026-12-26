@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { businessDate } from "@/components/shared/business-date";
+import { businessDate, formatDay } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
+import { followUpsKey } from "@/features/customers/shared/api/follow-ups-key";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
@@ -31,6 +32,12 @@ function open(
 }
 
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+const remove = async (action: string) => {
+  await press(`Editar: ${action}`);
+  await userEvent.click(await screen.findByRole("button", { name: "Remover follow-up" }));
+  await press("Remover");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+};
 const group = (name: string) => screen.findByRole("region", { name });
 const many = (count: number, name: string, days: number) =>
   Array.from({ length: count }, (_, index) => followUp(`${name}-${index}`, days));
@@ -90,6 +97,35 @@ describe("AgendaPage", () => {
     open();
     const link = within(await group("Hoje (1)")).getByRole("link", { name: "Ligar: Bia Inventada" });
     expect(link).toHaveAttribute("href", "tel:+5562999990000");
+  });
+
+  it.each([
+    [1, "1 atrasado, ir para a lista"],
+    [45, "45 atrasados, ir para a lista"],
+  ])("shows today first, and a line that takes to the %i late", async (count, name) => {
+    rows = [...many(count, "velho", -2), followUp("amanha", 1)];
+    serveFollowUps(() => rows);
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    open("", manager, onUrlUpdate);
+    const late = await group(`Atrasados (${count})`);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Hoje (0)",
+      `Atrasados (${count})`,
+      "Próximos (1)",
+    ]);
+    const line = screen.getByRole("button", { name });
+    expect(line.compareDocumentPosition(await group("Hoje (0)"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(line);
+    expect(within(late).getByRole("heading")).toHaveFocus();
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it("has no line of late ones when nothing is late", async () => {
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    open();
+    await group("Hoje (1)");
+    expect(screen.queryByRole("button", { name: /atrasado/ })).not.toBeInTheDocument();
   });
 
   it("brings today whole, however many", async () => {
@@ -188,11 +224,11 @@ describe("AgendaPage", () => {
       );
       open();
       await group(`${title} (45)`);
+      if (when === "next") await press("Mostrar mais 15");
     });
 
     const removeFirst = async () => {
-      await press(`Remover: ${rows[0].action}`);
-      await press("Remover");
+      await remove(rows[0].action);
     };
 
     it("says that it is loading while the list is read again, only when asked for more", async () => {
@@ -260,19 +296,22 @@ describe("AgendaPage", () => {
       await group(`${title} (44)`);
       answerAll();
       await new Promise((resolve) => setTimeout(resolve, 100));
-      await shows(20)();
+      await shows(when === "next" ? 5 : 20)();
       expect(person).toHaveFocus();
-      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: when === "next" ? "Mostrar mais 15" : more })).toBeInTheDocument();
     });
   });
 
-  it("brings next in pages of 20 with the focus on the first new one", async () => {
+  it("shows five of next, then the rest of the 20, then pages, with the focus on the first new one", async () => {
     rows = [followUp("velho", -2), ...Array.from({ length: 25 }, (_, index) => followUp(`novo-${index}`, 3))];
     serveFollowUps(() => rows);
     open();
     const next = await group("Próximos (25)");
-    expect(within(next).getAllByRole("listitem")).toHaveLength(20);
+    expect(within(next).getAllByRole("listitem")).toHaveLength(5);
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
+    await press("Mostrar mais 15");
+    await waitFor(() => expect(within(next).getAllByRole("listitem")[5]).toHaveFocus());
+    expect(within(next).getAllByRole("listitem")).toHaveLength(20);
     await press("Carregar mais");
     await waitFor(() => expect(within(next).getAllByRole("listitem")[20]).toHaveFocus());
     expect(within(next).getAllByRole("listitem")).toHaveLength(25);
@@ -296,6 +335,34 @@ describe("AgendaPage", () => {
     expect(await screen.findByText("2 follow-ups.")).toBeInTheDocument();
   });
 
+  it("sends what the sheet had when it opened, after the list was read again behind it", async () => {
+    rows = [followUp("hoje", 0, { due_time: "14:30" })];
+    serveFollowUps(() => rows);
+    const saved = vi.fn();
+    server.use(
+      http.put("*/api/follow-ups/:id", async ({ request }) => {
+        saved(await request.json());
+        return HttpResponse.json({ data: rows[0] });
+      }),
+    );
+    const { client } = open();
+    await group("Hoje (1)");
+    await press("Editar: Ação hoje");
+    const sheet = within(await screen.findByRole("dialog", { name: "Editar follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), " cedo");
+    rows = [{ ...rows[0]!, action: "Mudou no celular", due_time: "09:00" }];
+    await act(() => client.invalidateQueries({ queryKey: followUpsKey }));
+    // The list behind did change; the sheet did not.
+    expect(await screen.findByText("Mudou no celular")).toBeInTheDocument();
+    expect(sheet.getByLabelText("O que fazer?")).toHaveValue("Ação hoje cedo");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(saved.mock.calls[0]?.[0]).toMatchObject({
+      action: "Ação hoje cedo",
+      seen: { action: "Ação hoje", due_time: "14:30", assignee_id: ana },
+    });
+  });
+
   it("hands over what was left by who is gone", async () => {
     rows = [followUp("sobrou", -1, { assignee: null, due_time: "14:30", deal: { id: "negocio" } })];
     serveFollowUps(() => rows);
@@ -317,14 +384,15 @@ describe("AgendaPage", () => {
     await userEvent.click(within(sheet).getByRole("radio", { name: "Caio Teste" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
     expect(await screen.findByText("Follow-up passado para Caio Teste.")).toBeInTheDocument();
-    expect(saved).toHaveBeenCalledWith({
+    const seen = {
       action: "Ação sobrou",
       due_on: businessDate(-1),
       due_time: "14:30",
-      assignee_id: caio,
+      assignee_id: null,
       contact_id: "bia",
       deal_id: "negocio",
-    });
+    };
+    expect(saved).toHaveBeenCalledWith({ ...seen, assignee_id: caio, seen });
     await waitFor(() => expect(screen.getByRole("region", { name: "Follow-ups" })).toHaveFocus());
     await press("Limpar filtros");
     expect(screen.getByRole("combobox", { name: "De quem" })).toHaveFocus();
@@ -342,6 +410,55 @@ describe("AgendaPage", () => {
     expect(await screen.findByRole("radiogroup", { name: "Passar para" })).toHaveAccessibleDescription(
       "Só quem já vê este cliente.",
     );
+  });
+
+  it("does not ask whose they are to who works alone, until there is somebody else or something left", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    const alone = open();
+    await group("Hoje (1)");
+    await waitFor(() => expect(alone.client.isFetching()).toBe(0));
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    alone.unmount();
+    rows = [followUp("hoje", 0), followUp("sobrou", 0, { assignee: null })];
+    open();
+    expect(await screen.findByRole("option", { name: "Sem responsável (1)" })).toBeInTheDocument();
+  });
+
+  it("asks whose they are in an agency of one, and when the people cannot be read", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    serveFollowUps(() => rows);
+    const agency = open("", manager, undefined, "agency");
+    expect(screen.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
+    agency.unmount();
+    server.use(http.get("*/api/members", () => HttpResponse.json({}, { status: 500 })));
+    open();
+    expect(await screen.findByRole("combobox", { name: "De quem" })).toHaveValue("meus");
+  });
+
+  it("asks whose they are when what was left without anybody cannot be counted", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    serveFollowUps(() => rows);
+    server.use(
+      http.get("*/api/follow-ups", ({ request }) =>
+        new URL(request.url).searchParams.get("assignee") === "nobody" ? HttpResponse.json({}, { status: 500 }) : undefined,
+      ),
+    );
+    open();
+    expect(await screen.findByRole("option", { name: "Sem responsável" })).toBeInTheDocument();
+  });
+
+  it("keeps the field that brought who works alone back to the own ones", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    open("?responsavel=todos");
+    await group("Hoje (1)");
+    const person = screen.getByRole("combobox", { name: "De quem" });
+    await userEvent.selectOptions(person, "Meus");
+    await group("Hoje (1)");
+    expect(person).toHaveFocus();
   });
 
   it("offers what has no one in charge only to who manages", async () => {
@@ -373,6 +490,7 @@ describe("AgendaPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(completed).toHaveBeenCalledWith({ kind: "note", text: "Atendeu" });
     expect(screen.queryByRole("region", { name: /Atrasados/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /atrasado/ })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("region", { name: "Follow-ups" })).toHaveFocus());
     expect(screen.getAllByRole("status").every((status) => status.textContent === "")).toBe(true);
   });
@@ -391,9 +509,74 @@ describe("AgendaPage", () => {
     );
     open();
     await group("Hoje (1)");
-    await press("Remover: Ação hoje");
-    await press("Remover");
+    await remove("Ação hoje");
     await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
+  });
+
+  it.each([
+    ["its customer", "contacts", {}],
+    ["only its deal", "deals", { deal: { id: "venda", property_title: "Casa Inventada" } }],
+  ])("does not say that one was removed when %s is not seen any more", async (_, gone, more) => {
+    rows = [followUp("hoje", 0, more)];
+    serveFollowUps(() => rows);
+    server.use(
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        drop(params.id);
+        server.use(
+          http.get(`*/api/${gone}/:id`, () => new HttpResponse(null, { status: 404 })),
+          http.get("*/api/contacts/:id", ({ params }) => HttpResponse.json({ data: { id: params.id } })),
+        );
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await group("Hoje (1)");
+    await remove("Ação hoje");
+    expect(await screen.findByText(/^Não deu para confirmar se o follow-up “Ação hoje” foi removido\./)).toBeInTheDocument();
+    expect(screen.queryByText("Follow-up removido.")).not.toBeInTheDocument();
+  });
+
+  it("removes one whose answer was lost, once it is not among the open ones, and still undoes it", async () => {
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    server.use(
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        drop(params.id);
+        return HttpResponse.error();
+      }),
+      http.get("*/api/contacts/:id", ({ params }) => HttpResponse.json({ data: { id: params.id } })),
+    );
+    open();
+    await group("Hoje (1)");
+    await remove("Ação hoje");
+    expect(await screen.findByText("Follow-up removido.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desfazer" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+  });
+
+  it("removes also when the list was read again, and the row changed place, behind the sheet", async () => {
+    rows = [followUp("ontem", -1)];
+    serveFollowUps(() => rows);
+    const removed = vi.fn();
+    server.use(
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        removed(params.id);
+        drop(params.id);
+        return HttpResponse.json({ data: followUp("ontem", 3) });
+      }),
+    );
+    const { client } = open();
+    await group("Atrasados (1)");
+    await press("Editar: Ação ontem");
+    await screen.findByRole("button", { name: "Remover follow-up" });
+    rows = [followUp("ontem", 3)];
+    await client.invalidateQueries();
+    await waitFor(() => expect(screen.queryByText("Atrasado")).not.toBeInTheDocument());
+    await press("Remover follow-up");
+    await press("Remover");
+    expect(await screen.findByText("Follow-up removido.")).toBeInTheDocument();
+    expect(removed).toHaveBeenCalledWith("ontem");
+    await waitFor(() => expect(screen.getByRole("region", { name: "Follow-ups" })).toHaveFocus());
   });
 
   it("offers a new one, not to clear filters, when nobody has any", async () => {
@@ -417,7 +600,7 @@ describe("AgendaPage", () => {
     await press("Concluir: Ação ontem");
     await screen.findByRole("dialog");
     await press("Concluir");
-    expect(await screen.findByText("Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo.")).toBeInTheDocument();
+    expect(await screen.findByText("Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhum follow-up")).toBeInTheDocument();
   });
 
@@ -461,7 +644,7 @@ describe("AgendaPage", () => {
     await userEvent.selectOptions(await screen.findByLabelText("Negócio (opcional)"), await screen.findByRole("option", { name: "Casa Aberta" }));
     expect(screen.queryByRole("option", { name: "Casa Fechada" })).not.toBeInTheDocument();
     await press("Salvar");
-    expect(await screen.findByText("Follow-up salvo.")).toBeInTheDocument();
+    expect(await screen.findByText(`Follow-up salvo. Ele aparece no Início em ${formatDay(businessDate(1))}.`)).toBeInTheDocument();
     expect(created).toHaveBeenCalledWith({
       action_id: expect.any(String),
       action: "Marcar visita",

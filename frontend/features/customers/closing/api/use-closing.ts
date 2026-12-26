@@ -1,6 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
+import { readSoon } from "@/components/shared/as-asked";
+import { isStale } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { refusalOf } from "@/components/shared/use-refused-record";
 import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
@@ -17,6 +20,7 @@ export type ContactChange = Omit<Schemas["UpdateContactBody"], "version">;
 
 const dealKey = (id: string) => ["customers", "deal", id];
 const contactKey = (id: string) => ["customers", "contact", id];
+const closedBefore = ["customers", "closed-before"];
 
 const readDeal = (id: string, signal?: AbortSignal) =>
   answer(api.GET("/api/deals/{id}", { params: { path: { id } }, signal }));
@@ -53,10 +57,43 @@ async function closeDeal(id: string, body: Schemas["CloseDealBody"]): Promise<{ 
   throw new ApiError(response, error);
 }
 
+const hasFee = (deal: Deal, fee: Schemas["CloseDealBody"]["fee"]) =>
+  fee && "percentage" in fee
+    ? Number(deal.fee?.percentage) === Number(fee.percentage)
+    : deal.fee?.amount_cents === fee?.amount_cents;
+
+const leaves = (body: Schemas["LoseDealBody"] | Schemas["CloseDealBody"]) =>
+  Boolean(body.confirms_customer_leaves || body.confirms_deal_leaves || body.confirms_property_leaves);
+
 export function useClosingWrites(dealId: string) {
   const queryClient = useQueryClient();
   const queryKey = dealKey(dealId);
   const path = { id: dealId };
+  const wasLost = useRef(false);
+
+  // When the answer was lost, the deal says whether it is as asked. It never says by whom.
+  // A conflict right after a lost answer may come from that same request.
+  async function orAsAsked<Result>(
+    request: Promise<Result>,
+    isAsAsked: (deal: Deal) => boolean,
+    takesData = false,
+  ): Promise<Result | Deal> {
+    try {
+      return await request;
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      const isLost = isUnconfirmed(error);
+      if (!isLost && !(wasLost.current && isStale(error))) throw error;
+      wasLost.current ||= isLost;
+      // Out of the cache: the open form decides by itself when it takes another version.
+      const now = await readSoon((signal) => readDeal(dealId, signal)).catch((unread: unknown) => {
+        // Data was to leave with the ending: a deal that is gone is said as when the API answers that to the ending.
+        throw takesData && unread instanceof ApiError && unread.status === 404 ? unread : error;
+      });
+      if (isAsAsked(now)) return now;
+      throw error;
+    }
+  }
 
   // With `hasLeft` the deal is not of the agency any more: its page closes, and does not read it again.
   async function refresh(hasLeft = false) {
@@ -77,9 +114,37 @@ export function useClosingWrites(dealId: string) {
 
   return {
     refresh,
-    close: (body: Schemas["CloseDealBody"]) => closeDeal(dealId, body),
-    lose: (body: Schemas["LoseDealBody"]) => answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
-    reopen: (body: Schemas["ReopenDealBody"]) => answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
+    async close(body: Schemas["CloseDealBody"]): Promise<{ missing?: Missing }> {
+      const answer = await orAsAsked(
+        closeDeal(dealId, body),
+        (now) =>
+          now.closed_on === body.closed_on &&
+          now.value_cents === body.sale_value_cents &&
+          now.property_title === body.property_title &&
+          hasFee(now, body.fee),
+        leaves(body),
+      );
+      // A closed deal lacks nothing.
+      if ("id" in answer || !answer.missing) queryClient.removeQueries({ queryKey: [...closedBefore, dealId] });
+      return "id" in answer ? {} : answer;
+    },
+    lose: (body: Schemas["LoseDealBody"]) =>
+      orAsAsked(
+        answer(api.POST("/api/deals/{id}/lose", { params: { path }, body })),
+        ({ loss_reason }) => loss_reason === body.reason,
+        leaves(body),
+      ),
+    // The API forgets the day of the closing that is undone: it stays here, for who closes again in the same visit.
+    async reopen(body: Schemas["ReopenDealBody"], closedOn?: string | null) {
+      const deal = await orAsAsked(
+        answer(api.POST("/api/deals/{id}/reopen", { params: { path }, body })),
+        (now) => !now.closed_on && !now.loss_reason && now.stage_id === body.stage_id,
+      );
+      queryClient.setQueryDefaults(closedBefore, keptForReturn);
+      if (closedOn) queryClient.setQueryData([...closedBefore, dealId], closedOn);
+      return deal;
+    },
+    closedBefore: () => queryClient.getQueryData<string>([...closedBefore, dealId]),
     async changeParties(version: number, parties: Parties) {
       const deal = await answer(api.PATCH("/api/deals/{id}", { params: { path }, body: { version, parties } }));
       rememberOwnParticipants(dealId);

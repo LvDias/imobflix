@@ -83,7 +83,7 @@ impl DealData {
             },
             contract_url: text::https_url("contract_url", self.contract_url)?,
             description: text::paragraph("description", self.description, MAX_DESCRIPTION)?,
-            external_reference: text::line("external_reference", self.external_reference, SHORT)?,
+            external_reference: text::key("external_reference", self.external_reference, SHORT)?,
             assignees,
             ..self
         })

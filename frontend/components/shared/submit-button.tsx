@@ -8,6 +8,8 @@ export function SubmitButton({
   pending,
   pendingLabel,
   describedBy,
+  disabled,
+  justOpened = false,
   children,
 }: {
   form?: string;
@@ -15,6 +17,9 @@ export function SubmitButton({
   pending: boolean;
   pendingLabel: string;
   describedBy?: string;
+  disabled?: boolean;
+  // Of `useJustOpened`.
+  justOpened?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -22,11 +27,17 @@ export function SubmitButton({
       type="submit"
       form={form}
       variant={destructive ? "destructive" : "default"}
-      className="h-11 w-full"
-      aria-disabled={pending}
+      className="h-11 w-full disabled:opacity-100"
+      disabled={disabled}
+      aria-disabled={pending || justOpened}
+      data-just-opened={justOpened || undefined}
       aria-describedby={describedBy}
+      onMouseDown={(event) => {
+        if (justOpened) event.preventDefault();
+      }}
+      // Enter in a field also comes here.
       onClick={(event) => {
-        if (pending) event.preventDefault();
+        if (pending || justOpened) event.preventDefault();
       }}
     >
       {pending ? pendingLabel : children}

@@ -70,6 +70,11 @@ Every send reserves its highest cost in `assistant.model_calls` before it goes o
 | `done` | `answer` (a message), `is_stored` | replaces every line by `answer.text`, with links and warnings |
 | `error` | `code`, `message` | keeps the lines and shows the error; after `answer_refused` it erases them |
 
+- `action_id` is optional and made by the page for each question. It becomes the id of the question, and is repeated only until `started` or an error arrives: after `started` the question is stored, and asking again is another question, with another id. A repetition never calls the model and spends nothing, also with the limit of the day reached:
+  - answered: `started` and `done` with what is stored, or `answer_cut` when the first one was interrupted;
+  - without an answer yet: 409 `answer_in_progress`. Nobody can tell an answer still being written from one that stopped without storing anything, so it is not asked again. The message says so: look in "Conversas" in a few minutes and, without an answer there, ask again, which counts as another question. The page reads the conversations and offers no "Tentar novamente";
+  - with another text or another conversation: 409 `conflict`, and nothing is given back;
+  - of somebody else, of an answer, or of a question erased today or yesterday: 404. The limit of the day counts each id once and adds every account of the person, so an erased one cannot be asked again in any of them.
 - `answer_to` of a message is the id of its question, null in a question. Messages come in the order they were stored, so after two questions at the same time the screen puts each answer under its own.
 - A message is the one of `GET /assistant/conversations/{id}`: `links`, `has_outside_contact` and `is_interrupted` are stored, so it looks the same on returning.
 - A line that ends in a digit waits until the next one begins with something else, and each batch passes through `hide_numbers`. The whole text is filtered again for `done`, which is the correction.

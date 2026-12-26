@@ -38,7 +38,11 @@ async function openPage() {
     return (
       <>
         <p>{useCurrentUser().data?.name ?? "Sem sessão"}</p>
-        <input aria-label="Senha atual" />
+        <main>
+          <form>
+            <input aria-label="Senha atual" />
+          </form>
+        </main>
       </>
     );
   }
@@ -185,6 +189,21 @@ it.each(["read", "write"] as const)(
   },
 );
 
+it("says that what was typed was not saved when the session ended elsewhere", async () => {
+  window.history.replaceState(null, "", "/clientes");
+  server.use(http.post("*/api/sessions/refresh", () => new HttpResponse(null, { status: 401 })));
+  const { api } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  await userEvent.type(field()!, "texto digitado");
+  current = null;
+  await api.DELETE("/api/sessions").catch(() => {});
+  await waitFor(() =>
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/entrar?aviso=sessao-encerrada&voltar=%2Fclientes", {
+      warning: "O que você digitou não foi salvo.",
+    }),
+  );
+});
+
 it.each([true, false])(
   "without an active account, another tab that opens one drops what was typed and sends nothing (heard: %s)",
   async (heard) => {
@@ -226,14 +245,15 @@ it("keeps the page of the same account when new terms have to be accepted", asyn
 });
 
 it.each([null, "conta-bia"])(
-  "drops the page and what was typed when new terms wait and the active account is %s",
+  "drops the page, and says that what was typed was lost, when new terms wait and the active account is %s",
   async (active) => {
     const { client } = await openPage();
     await screen.findByText("Ana Exemplo");
     await userEvent.type(field()!, "texto digitado");
     current = asking(active);
     await client.refetchQueries();
-    await expectDropped();
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { warning: "O que você digitou não foi salvo." }));
+    expect(screen.queryByText("Ana Exemplo")).not.toBeInTheDocument();
     expect(field()).not.toBeInTheDocument();
   },
 );
@@ -295,5 +315,76 @@ it("changes the password for the active account on a page opened when the terms 
   await screen.findByText("Ana Exemplo");
   await api.PUT("/api/password", { body: {} as never });
   expect(changed).toHaveBeenCalledExactlyOnceWith("conta-ana");
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
+const withAccount = (is_suspended: boolean) =>
+  ({ ...ana, workspaces: [{ id: "conta-ana", name: "Conta Ana", is_suspended }] }) as typeof current;
+const accountSuspended = () =>
+  HttpResponse.json({ error: { code: "account_suspended", message: "Erro", field: null } }, { status: 403 });
+
+it.each([
+  ["", undefined],
+  ["texto digitado", { warning: "O que você digitou não foi salvo." }],
+])("opens the same address again when the account is suspended with %j typed", async (typed, notice) => {
+  window.history.replaceState(null, "", "/clientes?pagina=2");
+  current = withAccount(false);
+  const { api } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  if (typed) await userEvent.type(field()!, typed);
+  current = withAccount(true);
+  server.use(http.get("*/api/contacts", accountSuspended));
+  await expect(api.GET("/api/contacts")).rejects.toThrow();
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/clientes?pagina=2", ...(notice ? [notice] : [])));
+  expect(screen.queryByText("Ana Exemplo")).not.toBeInTheDocument();
+  expect(field()).not.toBeInTheDocument();
+  window.history.replaceState(null, "", "/");
+});
+
+it.each([
+  ["/clientes?novo=1", "/clientes"],
+  ["/clientes?busca=ana+exemplo&novo=1&pagina=2", "/clientes?busca=ana+exemplo&pagina=2"],
+])("suspended at %s, opens %s: the sheet does not come back empty when the suspension ends", async (address, opened) => {
+  window.history.replaceState(null, "", address);
+  current = withAccount(false);
+  const { api } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  current = withAccount(true);
+  server.use(http.get("*/api/contacts", accountSuspended));
+  await expect(api.GET("/api/contacts")).rejects.toThrow();
+  await waitFor(() => expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(opened));
+  window.history.replaceState(null, "", "/");
+});
+
+it("finds the suspension when the person comes back to the tab", async () => {
+  current = withAccount(false);
+  await openPage();
+  await screen.findByText("Ana Exemplo");
+  current = withAccount(true);
+  window.dispatchEvent(new Event("focus"));
+  await expectDropped();
+});
+
+it("does not open again and again an account that was suspended already, and gives it back when it opens", async () => {
+  current = withAccount(true);
+  const { api, client } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  expect(client.getQueryData(["current-user"])).toMatchObject({ workspace: null, suspended: { id: "conta-ana" } });
+  server.use(http.get("*/api/contacts", accountSuspended));
+  expect((await api.GET("/api/contacts")).response.status).toBe(403);
+  current = withAccount(false);
+  await client.refetchQueries();
+  expect(client.getQueryData(["current-user"])).toMatchObject({ workspace: { id: "conta-ana" } });
+  expect(replaceDocument).not.toHaveBeenCalled();
+});
+
+it("keeps the page when what is suspended is another account of the person", async () => {
+  current = withAccount(false);
+  const { api } = await openPage();
+  await screen.findByText("Ana Exemplo");
+  await userEvent.type(field()!, "texto digitado");
+  server.use(http.post("*/api/workspaces", accountSuspended));
+  expect((await api.POST("/api/workspaces", { body: {} as never })).response.status).toBe(403);
+  expect(field()).toHaveValue("texto digitado");
   expect(replaceDocument).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { focusOnMount } from "@/components/shared/failure-text";
 import type { Forms } from "./security-page";
@@ -8,6 +8,15 @@ export const isUnderDialog = () => Boolean(document.activeElement?.closest("[rol
 
 export function focusOnPage(element: HTMLElement | null | undefined) {
   if (!isUnderDialog()) focusOnMount(element ?? null);
+}
+
+// While `reason` is there, no other form opens in the place of this one.
+export function useWaitsFor({ setWaitsFor }: Forms, reason: string | false) {
+  useLayoutEffect(() => {
+    if (!reason) return;
+    setWaitsFor(reason);
+    return () => setWaitsFor(null);
+  }, [reason, setWaitsFor]);
 }
 
 export function useFormFocus(forms: Forms) {

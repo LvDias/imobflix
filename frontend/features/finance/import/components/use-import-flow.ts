@@ -3,8 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
 import { toast } from "sonner";
 import { z } from "zod";
-import { failureText } from "@/components/shared/failure-text";
-import { submitFailed } from "@/components/shared/messages";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { financeKey, type Book } from "../../shared/api/use-books";
 import { useCatalog, type Category } from "../../shared/api/use-catalog";
@@ -16,7 +16,7 @@ import {
   type StatementImport,
   type StatementLine,
 } from "../api/imports";
-import { changedNumbers, commissionOf, counted, doneText, noChoices, withTicks, type Choices, type ImportRow } from "../lines";
+import { areCommissions, changedNumbers, counted, doneText, noChoices, settledBy, withTicks, type Choices, type ImportRow } from "../lines";
 import { suggestedColumns, type ColumnValues } from "../schemas/import";
 
 type Sent = { file: File; account: string; table?: StatementColumns };
@@ -27,7 +27,9 @@ export type ImportResult = {
   steps: number;
   entries: number;
   settled: number;
-  // What each settled commission was planned for: the date in the book is now the one of the statement.
+  // Nothing else was settled.
+  areCommissions: boolean;
+  // What each settled entry was planned for: the date in the book is now the one of the statement.
   planned: { description: string; date: string }[];
   // The installments that took another amount: going back to Aguardando does not bring the expected one back.
   otherAmounts: { entry_id: string; description: string; expected_amount: number; amount: number }[];
@@ -36,8 +38,8 @@ export type ImportResult = {
   withError: number;
   notSelected: number;
   betweenBooks: boolean;
-  // The planned days of the awaited commissions whose lines stayed out.
-  awaited: string[];
+  // The entries still Aguardando whose lines stayed out.
+  awaited: NonNullable<StatementLine["similar"]>[];
 };
 type State = {
   sent?: Sent;
@@ -128,7 +130,14 @@ export function useImportFlow(book: Book) {
       toast.error(failureAway(failure));
       return client.invalidateQueries({ queryKey: query.queryKey });
     }
-    if (!(failure instanceof ApiError)) return change({ failure: submitFailed });
+    if (!(failure instanceof Error)) return;
+    if (isUnconfirmed(failure)) {
+      // The name of the button. Sending the file again would be another import, that nothing ties to this one.
+      const button = rows.every((row) => settledBy(row)) ? "Efetivar" : "Importar";
+      const next = `toque de novo em ${button}, sem enviar o arquivo outra vez: nada entra duas vezes`;
+      return change({ failure: maybeDone(failure, "o extrato foi importado", next) });
+    }
+    if (!(failure instanceof ApiError)) return change({ failure: failureText(failure) });
     if (failure.status === 404) return drop(expired);
     if (failure.status === 422) {
       if (failure.detail?.field === "account") {
@@ -196,8 +205,9 @@ export function useImportFlow(book: Book) {
           return settles ? { number, situation, settles_entry_id: similar?.id } : { number, situation, category };
         }),
       );
-      const commissions = rows.flatMap((row) => commissionOf(row) ?? []);
-      const isSettled = ({ similar }: StatementLine) => commissions.some(({ id }) => id === similar?.id);
+      const settledEntries = rows.flatMap((row) => settledBy(row) ?? []);
+      const ofCommissions = areCommissions(rows.filter(({ settles }) => settles));
+      const isSettled = ({ similar }: StatementLine) => settledEntries.some(({ id }) => id === similar?.id);
       const count = (situation: string) => preview.lines.filter((line) => line.situation === situation).length;
       const [alreadyImported, withError] = [count("already_imported"), count("error")];
       const groups = categories.filter(({ id }) => rows.some(({ category }) => category === id)).map(({ group }) => group);
@@ -217,7 +227,8 @@ export function useImportFlow(book: Book) {
             steps: preview.format === "csv" ? 4 : 3,
             entries,
             settled,
-            planned: unanswered.current.has(preview.id) ? [] : commissions,
+            areCommissions: ofCommissions,
+            planned: unanswered.current.has(preview.id) ? [] : settledEntries,
             otherAmounts,
             newestOn: newest_on,
             alreadyImported,
@@ -225,13 +236,13 @@ export function useImportFlow(book: Book) {
             notSelected: Math.max(0, preview.lines.length - entries - settled - alreadyImported - withError),
             awaited: preview.lines
               .filter((line) => !isSettled(line) && !rows.some((row) => row.line.number === line.number))
-              .flatMap(({ similar }) => (similar?.kind === "awaited_commission" ? [similar.date] : [])),
+              .flatMap(({ similar }) => (similar?.can_settle ? [similar] : [])),
             betweenBooks: book.kind === "business" && groups.some((group) => group === "contribution" || group === "withdrawal"),
           },
         }),
       }));
       if (stillShown) openPreview(null, "replace");
-      else toast.success(`${doneText(entries, settled)} em ${preview.account.name}.`);
+      else toast.success(`${doneText(entries, settled, ofCommissions)} em ${preview.account.name}.`);
       client.removeQueries({ queryKey: importQuery(book.id, preview.id).queryKey });
       void client.invalidateQueries({ queryKey: ["finance"] });
     } catch (failure) {

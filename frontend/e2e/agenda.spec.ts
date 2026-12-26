@@ -1,13 +1,18 @@
 import type { Page } from "@playwright/test";
-import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expectNothingLost, largeText, settled } from "./large-text";
 import { expect, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
+
+// The page stands still at noon of this day (serve), so that no scene has one day in the answers and another on the screen.
+const day = (daysFromToday = 0) => new Date(Date.UTC(2026, 11, 22 + daysFromToday)).toISOString().slice(0, 10);
 
 const ana = { id: "0193e0a0-0000-7000-8000-00000000000a", name: "Ana Exemplo" };
 const caio = { id: "0193e0a0-0000-7000-8000-00000000000c", name: "Caio Exemplo de Nome Bastante Comprido" };
@@ -16,7 +21,7 @@ const stage = { id: "0193e0a0-0000-7000-8000-0000000000f1", kind: "open", name: 
 const followUp = (id: string, action: string, days: number, more = {}): Schemas["FollowUpDto"] => ({
   id,
   action,
-  due_on: businessDate(days),
+  due_on: day(days),
   due_time: null,
   contact: { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" },
   deal: { id: "negocio", property_title: "Apartamento Exemplo no Residencial Inventado" },
@@ -29,7 +34,7 @@ const birthdays: Schemas["BirthdayDto"][] = [0, 1, 9].map((days) => ({
   name: `Cliente Inventado ${days}`,
   whatsapp: "+5562999990000",
   birth_date: "1984-02-29",
-  birthday_on: businessDate(days),
+  birthday_on: day(days),
   turns: 42,
 }));
 
@@ -47,7 +52,11 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
   version: 1,
 }));
 
-async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) {
+type Failure = "no answer" | "refused";
+
+async function serve(page: Page, { contacts = 1, late = 0, reach = true, failures = [] as Failure[] } = {}) {
+  await page.clock.setFixedTime(new Date(`${day()}T15:00:00Z`));
+  const created: Record<string, unknown>[] = [];
   let followUps = [
     followUp("ligar", "Ligar para confirmar a visita de sábado", -1),
     followUp("proposta", "Enviar a proposta", 0),
@@ -81,14 +90,27 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) 
     if (path === "deals") return route.fulfill({ json: { ...list(url, deals), counts: dealCounts(deals) } });
     if (path === "contacts") return route.fulfill({ json: list(url, Array(url.searchParams.has("arrival") ? 0 : contacts).fill({})) });
     if (path === "contacts/birthdays") return route.fulfill({ json: list(url, birthdays) });
+    if (path === "follow-ups" && request.method() === "POST") {
+      const { action, due_on, due_time, deal_id, ...body } = request.postDataJSON();
+      created.push({ action, due_on, due_time, deal_id, ...body });
+      const failure = failures.shift();
+      if (failure === "no answer") return route.abort();
+      if (failure) {
+        const message = "Escolha um responsável que faz parte da conta.";
+        return route.fulfill({ status: 422, json: { error: { code: "validation", field: "assignee_id", message } } });
+      }
+      const data = { ...followUp("de-volta", action, 0), due_on, due_time };
+      followUps = [data, ...followUps];
+      return route.fulfill({ status: 201, json: { data } });
+    }
     if (path === "follow-ups") {
       const [when, assignee] = [url.searchParams.get("when"), url.searchParams.get("assignee")];
       const wanted = { me: ana.id, nobody: undefined }[assignee ?? ""] ?? (assignee === "nobody" ? undefined : assignee);
       const rows = followUps
         .filter(({ due_on }) => {
           if (!when) return true;
-          if (when === "until_today") return due_on <= businessDate();
-          return when === (due_on < businessDate() ? "late" : due_on > businessDate() ? "next" : "today");
+          if (when === "until_today") return due_on <= day();
+          return when === (due_on < day() ? "late" : due_on > day() ? "next" : "today");
         })
         .filter((row) => !assignee || row.assignee?.id === wanted);
       return route.fulfill({ json: list(url, rows) });
@@ -100,6 +122,7 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true } = {}) 
     }
     return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } });
   });
+  return { created };
 }
 
 async function open(page: Page, path: string, width: number, colorScheme: "light" | "dark" = "light") {
@@ -143,6 +166,74 @@ for (const width of [320, 1280]) {
   });
 }
 
+test.describe("a follow-up removed by mistake, by keyboard at 360px", () => {
+  const action = "Ligar para confirmar a visita de sábado";
+  const row = (page: Page, text: string) => page.getByRole("listitem").filter({ hasText: text });
+
+  async function remove(page: Page) {
+    await open(page, "/agenda?responsavel=todos", 360);
+    await page.getByRole("button", { name: `Editar: ${action}` }).press("Enter");
+    await page.getByRole("button", { name: "Remover follow-up" }).press("Enter");
+    const question = page.getByRole("alertdialog", { name: "Remover este follow-up?" });
+    await expect(question).toContainText(`“${action}”. Data: Ontem. Depois de remover, você tem alguns segundos para desfazer.`);
+    await expectAccessible(page, 360);
+    await question.getByRole("button", { name: "Remover" }).press("Enter");
+    await expect(page.getByText("Follow-up removido.")).toBeVisible();
+    await expect(row(page, action)).toHaveCount(0);
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+  }
+
+  // The notices are out of the order of Tab: Alt+T is the key of the library that goes to them.
+  async function pressInNotice(page: Page, name: string) {
+    const target = page.getByRole("button", { name, exact: true });
+    await expect(target).toBeInViewport({ ratio: 0.99 });
+    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Alt+KeyT");
+    const isThere = () => target.evaluate((button) => button === document.activeElement);
+    for (let tabs = 0; tabs < 6 && !(await isThere()); tabs++) await page.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+    await page.keyboard.press("Enter");
+  }
+
+  test("comes back once, also when the first answer is lost", async ({ page }) => {
+    const { created } = await serve(page, { failures: ["no answer"] });
+    await remove(page);
+    await pressInNotice(page, "Desfazer");
+    await expect(page.getByText(/^Não deu para confirmar se o follow-up voltou\. .* ele não vai repetir\.$/)).toBeVisible();
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+    await expectAccessible(page, 360);
+    await pressInNotice(page, "Tentar de novo");
+    await expect(page.getByText("O follow-up voltou para a lista.")).toBeVisible();
+    await expect(row(page, action)).toHaveCount(1);
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+    expect(created).toHaveLength(2);
+    expect(created[1]).toEqual(created[0]);
+    expect(created[0]).toMatchObject({
+      action,
+      due_on: day(-1),
+      due_time: null,
+      assignee_id: ana.id,
+      contact_id: "bia",
+      deal_id: "negocio",
+      action_id: expect.any(String),
+    });
+  });
+
+  test("says why when the API refuses it", async ({ page }) => {
+    const { created } = await serve(page, { failures: ["refused"] });
+    await remove(page);
+    await pressInNotice(page, "Desfazer");
+    const why = page.getByText("O follow-up não voltou. Escolha um responsável que faz parte da conta.");
+    await expect(why).toBeVisible();
+    await expect(row(page, action)).toHaveCount(0);
+    await expect(row(page, "Retomar a conversa")).toBeFocused();
+    await expectAccessible(page, 360);
+    await pressInNotice(page, "Fechar");
+    await expect(why).toHaveCount(0);
+    expect(created).toHaveLength(1);
+  });
+});
+
 for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as const) {
   for (const isLarge of [false, true]) {
     const size = isLarge ? "with the text of the browser at 200%" : "with the common text";
@@ -174,10 +265,35 @@ for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as con
         await expect(link).toBeInViewport({ ratio: 0.99 });
         expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
-      if (isLarge) await expectNothingLost(page);
-      else await expectAccessible(page, 320);
+      const edit = row.getByRole("button", { name: /^Editar/ });
+      if (!isLarge) return expectAccessible(page, 320);
+      await expectNothingLost(page, edit);
+      await edit.click();
+      const remove = page.getByRole("button", { name: "Remover follow-up" });
+      // The work of the day is not where a follow-up is removed.
+      if (path === "/") {
+        await expect(page.getByRole("dialog", { name: "Editar follow-up" })).toBeVisible();
+        return expect(remove).toHaveCount(0);
+      }
+      await expectNothingLost(page, remove);
+      await remove.click();
+      await expectNothingLost(page, page.getByRole("alertdialog").getByRole("button", { name: "Remover" }));
     });
   }
+
+  test(`the buttons of a follow-up are in one row in ${place}, with Editar beside the text, at 360px`, async ({ page }) => {
+    await serve(page);
+    await open(page, path, 360);
+    const row = page.getByRole("listitem").filter({ hasText: "Ligar para confirmar a visita de sábado" });
+    const boxOf = async (role: "button" | "link", name: RegExp) => (await row.getByRole(role, { name }).boundingBox())!;
+    await expect(row.getByRole("link", { name: /^Ligar/ })).toBeVisible();
+    await settled(page);
+    const complete = await boxOf("button", /^Concluir/);
+    for (const name of [/WhatsApp/, /^Ligar/]) expect((await boxOf("link", name)).y).toBe(complete.y);
+    const edit = await boxOf("button", /^Editar/);
+    expect(edit.height).toBeGreaterThanOrEqual(44);
+    expect(edit.y + edit.height).toBeLessThanOrEqual(complete.y);
+  });
 }
 
 for (const width of [360, 1280]) {
@@ -214,7 +330,7 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
     });
 
-    test(`empty and failed blocks have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
+    test(`failed blocks, without the empty ones, have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await page.route("**/api/follow-ups?*", (route) => route.fulfill({ status: 404, json: {} }));
       // Without any customer Início shows no block at all.
       await page.route("**/api/contacts?*", (route) => {
@@ -223,13 +339,49 @@ for (const width of [360, 1280]) {
       });
       await open(page, "/", width, colorScheme);
       await expect(page.getByText("Não foi possível carregar.")).toBeVisible();
-      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
+      await expect(page.getByRole("heading", { name: /^(Negócios parados|Aniversários)/ })).toHaveCount(0);
       await expectAccessible(page, width);
       await page.goto("/agenda");
       await expect(page.getByText("Não foi possível carregar sua agenda.")).toBeVisible();
       await expectAccessible(page, width);
     });
   }
+}
+
+for (const width of [320, 1280]) {
+  test(`a quiet day has the next follow-up, and leaves no empty column at ${width}px`, async ({ page }) => {
+    await serve(page);
+    const none = { data: [], meta: { page: 1, per_page: 20, total: 0 } };
+    await page.route("**/api/contacts/birthdays?*", (route) => route.fulfill({ json: none }));
+    await page.route("**/api/follow-ups?*", (route) => {
+      const data = route.request().url().includes("until_today") ? [] : [followUp("depois", "Levar o contrato", 2)];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 1, total: data.length } } });
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/deals?*", async (route) => {
+      await held;
+      await route.fulfill({ json: { ...none, counts: dealCounts([]) } });
+    });
+    await open(page, "/", width);
+    const today = region(page, "Para hoje (0)");
+    await expect(today.getByText("O próximo:")).toBeVisible();
+    await expect(today.getByRole("button", { name: "Concluir: Levar o contrato" })).toBeVisible();
+    const before = (await today.boundingBox())!;
+    release();
+    if (width === 320) {
+      await expect(page.locator("[data-loading]")).toHaveCount(0);
+      expect((await today.boundingBox())!.width).toBe(before.width);
+    } else {
+      // Half of the page while something may come beside it, and then up to the width of a comfortable line.
+      expect(before.width).toBeLessThan(560);
+      await expect.poll(async () => (await today.boundingBox())!.width).toBeGreaterThan(700);
+      const after = (await today.boundingBox())!;
+      expect(after.width).toBeLessThanOrEqual(768);
+      expect(after.x).toBe(before.x);
+    }
+    await expectAccessible(page, width);
+  });
 }
 
 test("follow-ups are completed on Início by keyboard, with the focus on the next one", async ({ page }) => {
@@ -260,6 +412,29 @@ for (const isLarge of [false, true]) {
   });
 }
 
+test("today comes before the late ones, and their line takes there by keyboard at 360px", async ({ page }) => {
+  // With the one that is always there, six late.
+  await serve(page, { late: 5 });
+  await open(page, "/agenda", 360);
+  const visit = page.getByRole("button", { name: "Concluir: Enviar a proposta" });
+  await expect(visit).toBeInViewport({ ratio: 0.99 });
+  await page.getByRole("button", { name: "6 atrasados, ir para a lista" }).press("Enter");
+  const late = region(page, "Atrasados (6)");
+  await expect(late.getByRole("heading")).toBeFocused();
+  await expect(late.getByRole("heading")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(late.getByRole("listitem").first().locator(":focus")).toHaveCount(1);
+  await expectAccessible(page, 360);
+});
+
+test("the line of the late ones fits at 320px with the text at 200%", async ({ page }) => {
+  await largeText(page);
+  await serve(page, { late: 5 });
+  await open(page, "/agenda", 320);
+  await expect(page.getByRole("button", { name: "6 atrasados, ir para a lista" })).toBeVisible();
+  await expectNothingLost(page);
+});
+
 test("switching the view keeps the focus and the person, and more items take the focus", async ({ page }) => {
   await serve(page);
   await open(page, `/agenda?responsavel=${ana.id}`, 1280);
@@ -274,6 +449,10 @@ test("switching the view keeps the focus and the person, and more items take the
   await page.getByRole("link", { name: "Follow-ups" }).press("Enter");
   await expect(page).toHaveURL("/agenda?responsavel=todos");
   await expect(page.getByRole("combobox", { name: "De quem" })).toHaveValue("todos");
+  const next = region(page, "Próximos (23)");
+  await expect(next.getByRole("listitem")).toHaveCount(5);
+  await page.getByRole("button", { name: "Mostrar mais 15" }).press("Enter");
+  await expect(next.getByRole("listitem").nth(5)).toBeFocused();
   await page.getByRole("button", { name: "Carregar mais" }).press("Enter");
   await expect(page.getByRole("listitem").filter({ hasText: "Conversa 20" })).toBeFocused();
 });
@@ -309,6 +488,7 @@ test("a failure to bring more keeps the focus of who uses the keyboard, until th
     fails ? route.fulfill({ status: 404, json: {} }) : route.fallback(),
   );
   await open(page, "/agenda", 360);
+  await page.getByRole("button", { name: "Mostrar mais 15" }).press("Enter");
   const more = page.getByRole("button", { name: "Carregar mais" });
   await more.focus();
   await page.keyboard.press("Enter");

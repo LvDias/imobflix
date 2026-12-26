@@ -54,7 +54,7 @@ def use_version(folder, image):
 
 def turn_everything_off():
     with open(f"{WORK}/panel.env", encoding="utf-8") as file:
-        lines = [line for line in file if not line.endswith("=true\n")]
+        lines = [line for line in file if not line.endswith("=true\n") or line.startswith("SIGN_UP_OPEN=")]
     with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
         file.writelines(lines)
 
@@ -179,11 +179,11 @@ def columns():
     return dict(row.split("|", 1) for row in rows.split("\n"))
 
 
-def rows_of(tables):
+def rows_of(tables, postgres=None):
     """How many rows each table has, and a hash of all of them, only with these columns."""
     sql = "".join(f"SELECT '{table}', count(*), md5(coalesce(string_agg(r::text, E'\\n' ORDER BY r::text), '')) FROM (SELECT {names} FROM {table}) r;\n"
                   for table, names in tables.items())
-    answer = shell("docker", "exec", "-i", container("imobflix-postgres"), "psql", "-U", "imobflix", "-d", "imobflix",
+    answer = shell("docker", "exec", "-i", postgres or container("imobflix-postgres"), "psql", "-U", "imobflix", "-d", "imobflix",
                    "-v", "ON_ERROR_STOP=1", "-At", input=sql)
     return dict(row.split("|", 1) for row in answer.strip().split("\n"))
 

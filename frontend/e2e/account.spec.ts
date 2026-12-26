@@ -1,14 +1,18 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
+import type { components } from "../lib/api/schema";
 import { newProfile } from "../features/profile/components/test-support";
 import { expect, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 const id = (end: string) => `0193e0a0-0000-7000-8000-0000000000${end}`;
 const long = "Imobiliária Exemplo de Nome Muito Comprido Para Caber na Lista de Contas do Teste";
 type Account = (typeof owner)["workspaces"] extends (infer One)[] | undefined ? One : never;
-const first: Account = { id: owner.workspace!.id, name: long, kind: "agency", role: "admin" };
-const second: Account = { id: id("b2"), name: "I".repeat(80), kind: "agency", role: "broker" };
-const third: Account = { id: id("b3"), name: "Conta Três", kind: "individual", role: "owner" };
+const first: Account = { id: owner.workspace!.id, name: long, kind: "agency", role: "admin", is_suspended: false };
+const second: Account = { id: id("b2"), name: "I".repeat(80), kind: "agency", role: "broker", is_suspended: false };
+const third: Account = { id: id("b3"), name: "Conta Três", kind: "individual", role: "owner", is_suspended: false };
 
 async function serve(context: BrowserContext, start: { active?: string | null; mine?: Account[]; agencies?: boolean } = {}) {
   const session = {
@@ -30,7 +34,7 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
     }
     if (path === "workspaces") {
       const { name, kind } = request.postDataJSON();
-      const created = { id: id("b9"), name, kind, role: "owner" } as const;
+      const created = { id: id("b9"), name, kind, role: "owner", is_suspended: false } as const;
       session.mine = [...session.mine, created];
       return route.fulfill({ status: 201, json: { data: { id: created.id, name } } });
     }
@@ -39,14 +43,19 @@ async function serve(context: BrowserContext, start: { active?: string | null; m
       if (method === "POST" && request.postDataJSON().token === "outro") {
         session.kept = { id: id("e2"), workspace_name: "Conta Oito" };
       }
-      return route.fulfill({
-        json: { data: { ...session.kept, workspace_kind: "individual", role: "assistant", viewer: "recipient" } },
-      });
+      const invitation: components["schemas"]["OpenedInvitationDto"] = {
+        ...session.kept,
+        kind: "member",
+        workspace_kind: "individual",
+        role: "assistant",
+        viewer: "recipient",
+      };
+      return route.fulfill({ json: { data: invitation } });
     }
     if (path === "opened-invitation/accept") {
       if (request.postDataJSON().invitation_id !== session.kept.id) return route.fulfill(refuse(409, "invitation_changed"));
       if (session.mine.some((account) => account.id === id("b8"))) return route.fulfill(refuse(409, "conflict"));
-      const joined = { id: id("b8"), name: session.kept.workspace_name, kind: "individual", role: "assistant" } as const;
+      const joined = { id: id("b8"), name: session.kept.workspace_name, kind: "individual", role: "assistant", is_suspended: false } as const;
       session.mine = [...session.mine, joined];
       return route.fulfill({ json: { data: { id: joined.id, name: joined.name, role: joined.role } } });
     }

@@ -213,7 +213,7 @@ async fn write_payment(
     change: &PaymentChange,
 ) -> Result<(), UseCaseError> {
     let written = match change {
-        PaymentChange::Recorded(payment) => {
+        PaymentChange::Recorded(payment, _) => {
             sqlx::query(
                 "INSERT INTO finance.charge_payments (id, workspace_id, book_id, charge_id, \
                  due_date, previous_paid_until, entry_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
@@ -374,6 +374,13 @@ impl ChargeRepository for PostgresChargeRepository {
     async fn save(&self, change: &ChargeChange) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let workspace_id = change.before.workspace_id();
+        if let Some((PaymentChange::Recorded(payment, Some(action)), _)) = &change.payment {
+            // Waits for the same payment being saved now, and then says that something changed.
+            let previous = claim_action(&mut tx, action, &[payment.entry_id]).await?;
+            if previous.is_some() {
+                return Err(UseCaseError::Conflict("recurring charge".into()));
+            }
+        }
         hold_references(&mut tx, workspace_id, new_references(change)).await?;
         if let Some((_, batch)) = &change.payment {
             write_entries(&mut tx, batch).await?;

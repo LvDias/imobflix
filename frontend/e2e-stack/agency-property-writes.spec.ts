@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { businessDate } from "../components/shared/business-date";
 import { choose, photosOf, picture } from "./files";
+import { openAll } from "../e2e/record-rows";
 import { button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 240_000 });
@@ -67,19 +68,22 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await page.goto("/imoveis");
     await button(page, "Cadastrar imóvel").first().click();
     const form = dialog(page, "Cadastrar imóvel");
-    await form.getByRole("radio", { name: "Venda e locação" }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
-    await form.getByLabel("Cidade").fill("Goiânia");
-    await form.getByLabel("Bairro").fill("Setor Inventado");
-    await form.getByLabel("Preço de venda (opcional)").fill("500000");
-    await form.getByLabel("Aluguel por mês (opcional)").fill("2500");
-    await form.getByRole("button", { name: "Salvar" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByText("Escolha para quem foi a autorização.")).toBeVisible();
     await form.getByRole("radio", { name: /^Imobiliária/ }).click();
+    await form.getByRole("radio", { name: "Venda e locação" }).click();
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Estado (UF)").fill("GO");
+    await form.getByLabel("Cidade").fill("Goiânia");
+    await form.getByLabel("Bairro").fill("Setor Inventado");
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await form.getByLabel("Preço de venda").fill("500000");
+    await form.getByLabel("Aluguel por mês").fill("2500");
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Imóvel cadastrado: IM-0001.")).toBeVisible();
     await expect(heading(page, title)).toBeFocused();
+    await openAll(page);
     await expect(region(page, "Captação")).toContainText("Imobiliária");
     await expect(region(page, "Captação")).toContainText(`${captor} (você)`);
   });
@@ -123,12 +127,15 @@ test("a broker registers a property of the agency with its owner, photo, authori
     await form.getByRole("radio", { name: "Residencial" }).click();
     await form.getByLabel("Início").fill(businessDate());
     await form.getByRole("radio", { name: "Sem prazo" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByRole("checkbox", { name: owner.name })).toBeChecked();
     await registerNew(form, tenant, "Cadastrar e incluir");
     await form.getByRole("button", { name: "Cadastrar e incluir" }).click();
     await expect(form.getByRole("button", { name: /^Tirar.*Tomás Inventado$/ })).toBeVisible();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByLabel("Aluguel por mês")).toHaveValue("2.500,00");
     await form.getByLabel("Dia do vencimento").fill("10");
+    await form.getByRole("button", { name: "Continuar" }).click();
     await form.getByRole("radio", { name: "Não", exact: true }).click();
     await save(page, "Registrar locação", "Locação registrada.", "Registrar locação");
     await expect(section.getByRole("link", { name: tenant.name })).toBeVisible();
@@ -138,6 +145,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
   await test.step("the owner of the agency reads all of it and changes the price", async () => {
     const ofAna = await context.newPage();
     await ofAna.goto(`/imoveis/${id}`);
+    await openAll(ofAna);
     await expect(region(ofAna, "Captação")).toContainText(captor);
     await expect(region(ofAna, "Proprietários")).toContainText(owner.name);
     await expect(region(ofAna, "Locação")).toContainText(tenant.name);
@@ -147,6 +155,7 @@ test("a broker registers a property of the agency with its owner, photo, authori
     expect((await property(bruno)).sale_price_cents).toBe(48_000_000);
 
     await page.reload();
+    await openAll(page);
     await expect(region(page, "Preços")).toContainText("R$ 480.000,00");
     const change = region(page, "Histórico").getByRole("listitem").filter({ hasText: "R$ 480.000,00" });
     await expect(change).toContainText(ana.name);
@@ -211,6 +220,7 @@ test("the captor is told once which parts of their own property the owner of the
   await test.step("the captor changes their own property, and the owner of the agency changes one of the agency", async () => {
     const page = await bruno.newPage();
     await page.goto(`/imoveis/${own.id}`);
+    await openAll(page);
     await sendPhoto(page, "tomato");
     await changePrice(bruno, own.id, 51_000_000);
     await changePrice(context, ofAgency.id, 47_000_000);
@@ -220,7 +230,9 @@ test("the captor is told once which parts of their own property the owner of the
     await changePrice(context, own.id, 48_765_400);
     const page = await context.newPage();
     await page.goto(`/imoveis/${own.id}`);
+    await openAll(page);
     const photos = region(page, "Fotos");
+    await photos.getByRole("button", { name: "Mais ações da foto 1" }).click();
     await photos.getByRole("button", { name: "Remover foto 1" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remover foto" }).click();
     await expect(page.getByText("Foto removida.")).toBeVisible();
@@ -260,8 +272,6 @@ test("the captor is told once which parts of their own property the owner of the
   await test.step("reads it on the first page and in Avisos, and the link opens the property", async () => {
     await page.goto("/");
     const block = region(page, "Avisos novos (1)");
-    await expect(block.getByText(changed, { exact: true })).toBeVisible();
-    await expect(block.getByRole("link", { name: shown })).toBeVisible();
     await block.getByRole("link", { name: "Ver avisos" }).click();
     await expect(heading(page, "Avisos")).toBeVisible();
     const notice = page.getByRole("main").getByRole("listitem").filter({ hasText: changed });

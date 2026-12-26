@@ -135,7 +135,7 @@ mod tests {
         let register = fixture.register();
         let invitation = RegisterInvitationRequest {
             email: "outra@example.com".into(),
-            role: "admin".into(),
+            role: Some("admin".into()),
         };
         register
             .handle(&admin.actor(Channel::Web), invitation)

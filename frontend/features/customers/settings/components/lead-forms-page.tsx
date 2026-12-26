@@ -1,14 +1,16 @@
 "use client";
 
 import { CircleCheck, CircleOff, Globe, Plus, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { readSoon } from "@/components/shared/as-asked";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { focusNext, useLandingAfterRow } from "@/components/shared/focus-next";
-import { FormSheet } from "@/components/shared/form-sheet";
+import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
+import { dropDoubt, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { StatusBadge, type Status } from "@/components/shared/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -44,6 +46,8 @@ const intentWhileOffNotices = {
 };
 const missingForm = "Não encontramos este formulário na lista atual.";
 const newKeyNotice = "A chave foi trocada e o código antigo parou de funcionar. Copie e cole o novo no seu site.";
+// Read after a lost answer: someone else may have done it.
+const changedKeyNotice = "A chave deste formulário mudou. Cole o código novo no seu site: o antigo parou de funcionar.";
 
 type CodeView = { kind: "code"; form: LeadForm; notice?: string };
 type View = { kind: "editor"; form?: LeadForm; reloads: number } | CodeView;
@@ -56,6 +60,7 @@ function noticeAfter(before: LeadForm | undefined, saved: LeadForm) {
 
 // What the open code says after the form changed under it. With another key, the old code no longer works.
 function noticeOver({ form, notice }: CodeView, saved: LeadForm) {
+  if (notice === changedKeyNotice) return notice;
   if (notice === newKeyNotice || form.key !== saved.key) return newKeyNotice;
   const isSameCode = form.intent === saved.intent && form.consent_version === saved.consent_version;
   return isSameCode ? notice : noticeAfter(form, saved);
@@ -107,9 +112,11 @@ function LeadForms() {
     const confirming = document.querySelector("[role=alertdialog][data-state=open]");
     if (button && !shown.current && !confirming) open(button, { kind: "code", form, notice });
     else if (notice) {
-      toast.warning(
-        `A chave de ${form.name} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site.`,
-        { duration: Infinity, action: { label: "Entendi", onClick: () => {} } },
+      leavesWithAccess(
+        toast.warning(
+          `A chave de ${form.name} foi trocada e o código antigo parou de funcionar. Abra "Ver código" e cole o novo no seu site.`,
+          { duration: Infinity, action: { label: "Entendi", onClick: () => {} } },
+        ),
       );
     }
   }
@@ -258,51 +265,87 @@ function LeadFormCard({
   const keyRef = useRef<HTMLButtonElement>(null);
   const dialogClosed = useRef(() => {});
   const [busy, setBusy] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const moreId = useId();
+  const [showsMore, setShowsMore] = useState(false);
   const { update, replaceKey, reload } = useLeadFormWrites();
   useLandingAfterRow(rowRef, headingRef);
 
-  useEffect(() => {
-    if (turned.current) focusNext(null, switchRef.current);
+  // "Desligar" may be inside of what is closed.
+  const land = useEffectEvent(() => {
+    if (turned.current) focusNext(null, is_active && !showsMore ? moreRef.current : switchRef.current);
     turned.current = false;
-  }, [is_active]);
+  });
+  useEffect(() => land(), [is_active]);
 
-  async function run(write: () => Promise<void>) {
+  // `onLost`: nobody knows whether it was done. It gets the form as it is now, when that could be read.
+  async function run(write: () => Promise<void>, onLost?: (error: Error, current?: ListedLeadForm) => Promise<void> | void) {
     if (busy) return;
     setBusy(true);
     try {
       await write();
     } catch (error) {
-      const current = isGone(error) ? await reload(form.id).catch(() => undefined) : undefined;
+      const lost = onLost && error instanceof Error && isUnconfirmed(error) ? error : undefined;
+      const current = lost || isGone(error) ? await readSoon(() => reload(form.id)).catch(() => undefined) : undefined;
       // Someone else may have turned it: then the switch is drawn again, and the effect gives it the focus back.
       if (!current || current.is_active === is_active) turned.current = false;
-      if (isGone(error)) toast.error(changedElsewhere);
+      if (lost) await onLost?.(lost, current);
+      else if (isGone(error)) toast.error(changedElsewhere);
       else if (error instanceof Error) toast.error(failureText(error));
     } finally {
       setBusy(false);
     }
   }
 
-  const turn = (on: boolean) =>
-    run(async () => {
-      turned.current = true;
-      await update(form, { is_active: on });
+  const turnKey = `turn-${form.id}`;
+  const turn = (on: boolean) => {
+    const done = () => {
+      dropDoubt(turnKey);
       toast.success(on ? "Formulário ligado." : "Formulário desligado.");
-    });
+    };
+    return run(
+      async () => {
+        turned.current = true;
+        await update(form, { is_active: on });
+        done();
+      },
+      (error, current) => {
+        if (current?.is_active === on) return done();
+        const next = `confira a situação de ${name} em Formulários do site antes de repetir`;
+        leavesWithAccess(sayDoubt(turnKey, maybeDone(error, on ? "o formulário foi ligado" : "o formulário foi desligado", next)));
+      },
+    );
+  };
 
+  const newKey = `key-${form.id}`;
   const showCode = (button: HTMLElement) =>
     run(async () => {
       const current = await reload(form.id);
-      if (current) onShowCode(button, current);
-      else toast.error(missingForm);
+      if (current) {
+        dropDoubt(newKey);
+        onShowCode(button, current);
+      } else toast.error(missingForm);
     });
 
-  const changeKey = () =>
-    run(async () => {
-      const closed = new Promise<void>((resolve) => (dialogClosed.current = resolve));
-      const saved = await replaceKey(form);
+  const changeKey = () => {
+    const closed = new Promise<void>((resolve) => (dialogClosed.current = resolve));
+    const show = async (saved: LeadForm, notice: string) => {
       await closed;
-      onShowCode(keyRef.current, saved, newKeyNotice);
-    });
+      dropDoubt(newKey);
+      onShowCode(keyRef.current, saved, notice);
+    };
+    return run(
+      async () => show(await replaceKey(form), newKeyNotice),
+      (_, current) => {
+        if (current && current.key !== form.key) return show(current, changedKeyNotice);
+        // Never by itself again: another try makes another key, and stops the one that was just pasted.
+        const now = current
+          ? "No momento, ela é a mesma. Confira em Ver código antes de repetir."
+          : "Se foi, o código do seu site parou de funcionar. Abra Ver código e compare com o do site.";
+        leavesWithAccess(sayDoubt(newKey, `Não deu para confirmar se a chave de ${name} foi trocada. ${now}`));
+      },
+    );
+  };
 
   const hidden = <span className="sr-only">{name}</span>;
   const button = { variant: "outline", className: "h-11 aria-disabled:opacity-50 md:h-9", "aria-disabled": busy } as const;
@@ -352,7 +395,25 @@ function LeadFormCard({
           <Button {...button} aria-disabled={false} onClick={(event) => onEdit(event.currentTarget)}>
             Editar {hidden}
           </Button>
-          {is_active ? (
+          {!is_active && (
+            <Button {...button} ref={switchRef} onClick={() => void turn(true)}>
+              Ligar {hidden}
+            </Button>
+          )}
+          <Button
+            {...button}
+            ref={moreRef}
+            aria-disabled={false}
+            aria-expanded={showsMore}
+            aria-controls={moreId}
+            onClick={() => setShowsMore(!showsMore)}
+          >
+            Mais ações {hidden}
+          </Button>
+        </div>
+        {/* Only hidden: the focus comes back to the button that opened a question or the code. */}
+        <div id={moreId} hidden={!showsMore} className="grid grid-cols-2 gap-2 md:flex large-text:grid-cols-1">
+          {is_active && (
             <ConfirmDialog
               trigger={
                 <Button {...button} ref={switchRef}>
@@ -365,10 +426,6 @@ function LeadFormCard({
               onConfirm={() => void turn(false)}
               headingRef={headingRef}
             />
-          ) : (
-            <Button {...button} ref={switchRef} onClick={() => void turn(true)}>
-              Ligar {hidden}
-            </Button>
           )}
           <ConfirmDialog
             trigger={

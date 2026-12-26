@@ -84,7 +84,9 @@ impl PostgresConversationRepository {
         if links(&mut tx, writer.workspace_id, &[id]).await? != linked {
             return Ok(None);
         }
-        insert_message(&mut tx, writer.workspace_id, id, message).await?;
+        if !insert_message(&mut tx, writer.workspace_id, id, message).await? {
+            return Ok(Some(Stored::Repeated));
+        }
         sqlx::query(
             "UPDATE assistant.conversations SET last_message_at = greatest(last_message_at, $3) \
              WHERE workspace_id = $1 AND id = $2",
@@ -161,20 +163,22 @@ async fn lock_conversation(
     Ok(found.is_some())
 }
 
+/// False when the id is already of another message, of any account.
 async fn insert_message(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     conversation_id: Uuid,
     message: &Message,
-) -> Result<(), UseCaseError> {
+) -> Result<bool, UseCaseError> {
     let links = message.links.iter().cloned();
     let links: Vec<_> = links
         .map(|ScreenLink { label, href }| LinkRow { label, href })
         .collect();
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO assistant.messages (id, workspace_id, conversation_id, author, body, \
          created_at, links, has_outside_contact, is_interrupted, answer_to) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
+         ON CONFLICT (id) DO NOTHING",
     )
     .bind(message.id)
     .bind(workspace_id)
@@ -188,7 +192,7 @@ async fn insert_message(
     .bind(message.answer_to)
     .execute(conn)
     .await?;
-    Ok(())
+    Ok(inserted.rows_affected() == 1)
 }
 
 #[async_trait]
@@ -255,7 +259,31 @@ impl ConversationRepository for PostgresConversationRepository {
         rows.into_iter().map(MessageRow::into_message).collect()
     }
 
-    async fn start(&self, writer: Writer, question: &Message) -> Result<Uuid, UseCaseError> {
+    async fn conversation_of(
+        &self,
+        writer: Writer,
+        question_id: Uuid,
+    ) -> Result<Option<Uuid>, UseCaseError> {
+        let id = sqlx::query_scalar(
+            "SELECT c.id FROM assistant.messages m \
+             JOIN assistant.conversations c ON c.workspace_id = m.workspace_id \
+             AND c.id = m.conversation_id \
+             WHERE c.workspace_id = $1 AND c.member_id = $2 AND m.id = $3 AND m.author = $4",
+        )
+        .bind(writer.workspace_id)
+        .bind(writer.member_id)
+        .bind(question_id)
+        .bind(Author::Person.as_str())
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    async fn start(
+        &self,
+        writer: Writer,
+        question: &Message,
+    ) -> Result<Option<Uuid>, UseCaseError> {
         let id = Uuid::now_v7();
         let mut tx = self.pool.begin().await?;
         sqlx::query(
@@ -268,9 +296,11 @@ impl ConversationRepository for PostgresConversationRepository {
         .bind(question.created_at)
         .execute(&mut *tx)
         .await?;
-        insert_message(&mut tx, writer.workspace_id, id, question).await?;
+        if !insert_message(&mut tx, writer.workspace_id, id, question).await? {
+            return Ok(None);
+        }
         tx.commit().await?;
-        Ok(id)
+        Ok(Some(id))
     }
 
     async fn link(

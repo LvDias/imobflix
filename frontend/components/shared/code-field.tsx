@@ -11,6 +11,7 @@ export function CodeField({ className, onChange, ...props }: Omit<React.Componen
     <Input
       {...props}
       type="text"
+      data-not-kept
       inputMode="numeric"
       className={cn("text-lg tracking-widest tabular-nums md:h-11 md:text-lg", className)}
       onChange={(event) => {

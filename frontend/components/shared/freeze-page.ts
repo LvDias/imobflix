@@ -14,12 +14,14 @@ function freeze(original: Element, copy: Element) {
       return;
     }
     // The type of a password is text while the person shows it, and the HTML has the value too.
-    // `data-not-kept`: a field that takes the CPF or the WhatsApp of a customer only to search.
+    // `data-not-kept`: a code, or a field that takes the CPF or the WhatsApp of a customer only to search.
     const isDropped = original.matches("[data-password], [data-not-kept]");
     if (isDropped) copy.removeAttribute("value");
     copy.value = isDropped ? "" : original.value;
     copy.checked = original.checked;
     copy.readOnly = true;
+    // Only a text can be read only: a choice would still change with a tap.
+    if (["radio", "checkbox"].includes(original.type)) copy.disabled = true;
   } else if (original instanceof HTMLTextAreaElement && copy instanceof HTMLTextAreaElement) {
     copy.value = original.value;
     copy.readOnly = true;
@@ -27,8 +29,14 @@ function freeze(original: Element, copy: Element) {
     copy.selectedIndex = original.selectedIndex;
   } else if (copy instanceof HTMLButtonElement) copy.disabled = true;
   copy.removeAttribute("href");
+  // A closed part of a form, with what was typed in it. Its button does nothing in the copy.
+  if (original.hasAttribute("data-kept-hidden")) copy.removeAttribute("hidden");
+  // Of the closed rows of a record, only the one with text typed in it opens.
+  if (original.hasAttribute("data-row-content") && original.querySelector("[data-typed], [data-sending]")) copy.removeAttribute("hidden");
   // Hidden and out of reach of the mouse only by the question that was open over it.
   if (original.hasAttribute("data-aria-hidden")) copy.removeAttribute("aria-hidden");
+  // The sheet was leaving, and in the copy it stays: what was typed in it can still be copied.
+  if (original.matches("[role=dialog] > [inert]")) copy.removeAttribute("inert");
   if (copy instanceof HTMLElement) copy.style.pointerEvents = "";
 }
 

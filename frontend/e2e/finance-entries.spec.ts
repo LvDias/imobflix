@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expectInReach, expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -190,6 +190,9 @@ for (const width of [360, 1280]) {
       const form = sheet(page, "Novo lançamento");
       await expect(form.getByLabel("Valor em reais")).toBeFocused();
       if (width === 360) await form.getByRole("button", { name: /Mudar/ }).click();
+      await expect(form.getByLabel("Conta ou cartão")).toBeVisible();
+      await check(page);
+      await form.getByRole("button", { name: /^Mais detalhes/ }).click();
       await form.getByRole("checkbox", { name: "Parcelar" }).click();
       await form.getByRole("button", { name: "Salvar", exact: true }).click();
       await expect(form.getByText("Escolha uma categoria.")).toBeVisible();
@@ -199,6 +202,7 @@ for (const width of [360, 1280]) {
       await expect(form).toBeHidden();
 
       await button(page, "Lançamento dois").click();
+      await page.getByRole("button", { name: /^Fatura de .* Mover de fatura$/ }).click();
       await expect(button(page, "Mover para a próxima fatura")).toBeVisible();
       await check(page);
       await page.keyboard.press("Escape");
@@ -271,6 +275,41 @@ test("quick entry on the phone fits above the keyboard and is saved without movi
   await expect(page).not.toHaveURL(/novo=1/);
 });
 
+for (const isLarge of [false, true]) {
+  test(`a notice does not cover the floating button at 320px${isLarge ? " with large text" : ""}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    await visit(page, "?livro=empresa&novo=1", 320);
+    const form = sheet(page, "Novo lançamento");
+    await form.getByLabel("Valor em reais").fill("1234,50");
+    await form.getByLabel("Descrição").fill("Anúncio");
+    await form.getByLabel("Categoria").selectOption("Marketing");
+    await button(page, "Salvar").click();
+    await expect(form).toBeHidden();
+    const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Lançamento salvo." });
+    // A finger on it stops its clock: it would be there for as long as the person needs the button.
+    await notice.hover();
+    await settled(page);
+    await expect(notice).toHaveCSS("font-size", isLarge ? "26px" : "13px");
+    const [box, add] = [(await notice.boundingBox())!, (await button(page, "Novo lançamento").boundingBox())!];
+    expect(box.y + box.height).toBeLessThanOrEqual(add.y);
+  });
+}
+
+test("on a computer, the notice of a save goes to the corner, away from the pointer that saved", async ({ page }) => {
+  await visit(page, "?livro=empresa&novo=1", 1280);
+  const form = sheet(page, "Novo lançamento");
+  await form.getByLabel("Valor em reais").fill("1234,50");
+  await form.getByLabel("Descrição").fill("Anúncio");
+  await form.getByLabel("Categoria").selectOption("Marketing");
+  await button(page, "Salvar").click();
+  await expect(form).toBeHidden();
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Lançamento salvo." });
+  await expect(notice).toBeVisible();
+  await settled(page);
+  const box = (await notice.boundingBox())!;
+  expect(page.viewportSize()!.height - box.y - box.height).toBeCloseTo(24, 0);
+});
+
 test("the fixed button covers neither the last row nor the focus", async ({ page }) => {
   await visit(page, december, 360);
   const add = button(page, "Novo lançamento");
@@ -306,6 +345,27 @@ test("a search with nothing in January looks in the year before, at 320 px with 
   await expect(button(page, "Lançamento dois")).toBeVisible();
   await expect(page.getByLabel("Buscar")).toHaveValue("Aluguel");
   await expect(page).toHaveURL(/ano=2026&mes=todos/);
+});
+
+test("a search that finds something in the month offers the whole year below it, at 320 px with large text", async ({ page }) => {
+  await largeText(page);
+  await visit(page, `${december}&busca=Aluguel`, 320);
+  await page.route(/\/entries\?/, (route) => {
+    const totals = { income: 0, expense: 50_000, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
+    const found = new URL(route.request().url()).searchParams.has("month") ? entries.slice(1, 2) : entries;
+    return route.fulfill({ json: { data: found, meta: { page: 1, per_page: 20, total: found.length }, totals } });
+  });
+  await page.reload();
+  await expect(button(page, "Lançamento dois")).toBeVisible();
+  await expect(page.getByText("Esta busca olhou só dezembro de 2026.")).toBeVisible();
+  await expectNothingLost(page);
+  const wider = button(page, "Buscar em todo o ano de 2026");
+  await expectInReach(wider);
+  await expectAccessible(page, 320);
+  await wider.press("Enter");
+  await expect(page.getByRole("heading", { name: "Lista de lançamentos" })).toBeFocused();
+  await expect(button(page, "Lançamento n0")).toBeVisible();
+  await expect(wider).toHaveCount(0);
 });
 
 test("the sheet gives the focus back to what opened it", async ({ page }) => {

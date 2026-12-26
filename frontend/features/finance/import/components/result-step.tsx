@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { Fold } from "@/components/shared/fold";
 import { Button } from "@/components/ui/button";
 import { entryGroups } from "../../shared/amounts";
 import type { HeadingRef } from "../../shared/components/record-sheet";
@@ -9,6 +11,9 @@ import { shownDate, wholeYear } from "../../shared/periods";
 import { counted, differenceText, doneText } from "../lines";
 import { StepHeading } from "./step-heading";
 import type { ImportResult } from "./use-import-flow";
+
+// More than these and the list is folded.
+const mostPlanned = 5;
 
 function leftOutText({ alreadyImported, notSelected, withError }: ImportResult) {
   const total = alreadyImported + notSelected + withError;
@@ -22,12 +27,23 @@ function leftOutText({ alreadyImported, notSelected, withError }: ImportResult) 
 }
 
 // By year, because the list shows one at a time: the month they were planned for, or the whole year when there is more than one.
-function awaitedByYear(days: string[]) {
+function awaitedByYear(days: string[], grupo: string | null) {
   return [...new Set(days.map((day) => day.slice(0, 4)))].sort().map((ano) => {
     const months = new Set(days.filter((day) => day.startsWith(ano)).map((day) => String(Number(day.slice(5, 7)))));
     const mes = months.size === 1 ? [...months][0] : wholeYear;
-    return { ano, mes, grupo: entryGroups.income.slug, situacao: "aguardando" };
+    return { ano, mes, grupo, situacao: "aguardando" };
   });
+}
+
+function leftAwaitingText(count: number, areCommissions: boolean) {
+  if (areCommissions) {
+    return count === 1
+      ? "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão."
+      : `${count} linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma.`;
+  }
+  return count === 1
+    ? "Uma linha parecida com um lançamento em Aguardando ficou de fora. Se é o mesmo dinheiro, em Lançamentos, toque em Marcar como efetivado nele."
+    : `${count} linhas parecidas com lançamentos em Aguardando ficaram de fora. Se é o mesmo dinheiro, em Lançamentos, toque em Marcar como efetivado em cada um.`;
 }
 
 export function ResultStep({
@@ -44,7 +60,18 @@ export function ResultStep({
   const newest = { ano: year, mes: String(Number(month)) };
   const leftOut = leftOutText(result);
   const { awaited } = result;
-  const years = awaitedByYear(awaited);
+  const areCommissions = awaited.every(({ kind }) => kind === "awaited_commission");
+  const years = awaitedByYear(awaited.map(({ date }) => date), areCommissions ? entryGroups.income.slug : null);
+  const [isPlannedOpen, setPlannedOpen] = useState(false);
+  const planned = (
+    <ul className="list-disc pl-4">
+      {result.planned.map(({ description, date }, index) => (
+        <li key={index}>
+          {description}: {shownDate(date)}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="max-w-xl space-y-6">
       <StepHeading name="Resultado" steps={result.steps} headingRef={headingRef}>
@@ -52,7 +79,7 @@ export function ResultStep({
       </StepHeading>
       <div className="space-y-2 text-sm wrap-anywhere">
         <p>
-          {doneText(result.entries, result.settled)} em {result.account}.
+          {doneText(result.entries, result.settled, result.areCommissions)} em {result.account}.
         </p>
         {result.otherAmounts.length > 0 && (
           <div className="tabular-nums">
@@ -65,22 +92,29 @@ export function ResultStep({
               ))}
             </ul>
             <p className="text-muted-foreground">
-              Anote o valor esperado: se voltar para Aguardando, ele não volta sozinho e você precisa digitar.
+              Anote o valor esperado: se voltar para Aguardando, ele não volta sozinho e você precisa digitar. Se corrigir o valor, a linha do extrato não volta: se ela era outro dinheiro, lance à mão.
             </p>
           </div>
         )}
         {result.planned.length > 0 && (
           <div className="tabular-nums">
-            <p>Data prevista antes:</p>
-            <ul className="list-disc pl-4">
-              {result.planned.map(({ description, date }, index) => (
-                <li key={index}>
-                  {description}: {shownDate(date)}
-                </li>
-              ))}
-            </ul>
+            {result.planned.length > mostPlanned ? (
+              <Fold
+                title={`Datas previstas antes (${result.planned.length})`}
+                summary="Esta lista só aparece aqui."
+                isOpen={isPlannedOpen}
+                onToggle={() => setPlannedOpen(!isPlannedOpen)}
+              >
+                {planned}
+              </Fold>
+            ) : (
+              <>
+                <p>Data prevista antes:</p>
+                {planned}
+              </>
+            )}
             <p className="text-muted-foreground">
-              Se efetivou por engano, abra a comissão em Lançamentos, volte para Aguardando e use a data prevista.
+              Se efetivou por engano, abra {result.areCommissions ? "a comissão" : "cada um"} em Lançamentos, volte para Aguardando e use a data prevista.
             </p>
           </div>
         )}
@@ -88,9 +122,7 @@ export function ResultStep({
         {awaited.length > 0 && (
           <div>
             <p>
-              {awaited.length === 1
-                ? "Uma linha parecida com a sua comissão ficou de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado na comissão."
-                : `${awaited.length} linhas parecidas com as suas comissões ficaram de fora. Se o dinheiro caiu, em Lançamentos, toque em Marcar como efetivado em cada uma.`}
+              {leftAwaitingText(awaited.length, areCommissions)}
             </p>
             {years.map((filters) => (
               <p key={filters.ano}>

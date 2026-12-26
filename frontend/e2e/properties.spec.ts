@@ -1,8 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
@@ -181,6 +182,13 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 
 const main = (page: Page) => page.getByRole("main");
 const sheet = (page: Page, name: string) => page.getByRole("dialog", { name });
+const step = (form: Locator, name: string) => form.getByRole("heading", { level: 3, name, exact: true });
+async function fillPlace(form: Locator) {
+  await form.getByLabel("Estado (UF)").fill("GO");
+  // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
+  await form.getByLabel("Cidade").fill("Cidade Inventada");
+  await form.getByLabel("Bairro").fill("Vila Inventada");
+}
 
 for (const width of [320, 360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -238,6 +246,11 @@ for (const width of [320, 360, 1280]) {
         await expect(card.getByRole("listitem")).toHaveCount(8);
         const files = card.getByRole("listitem").filter({ hasText: /^2 arquivos não vieram\./ });
         await expect(files.getByRole("listitem")).toHaveText(["Autorização assinada", "Contrato de locação"]);
+        // The closed row says that they are missing, and the open one, what to do.
+        const photosRow = page.getByRole("button", { name: /^Fotos .*Faltam 3 fotos/ });
+        await expect(photosRow).toBeVisible();
+        await expectAccessible(page, width);
+        await photosRow.press("Enter");
         await expect(page.getByText("Faltam 3 fotos deste imóvel. Libere espaço para recebê-las.")).toBeVisible();
         await expectAccessible(page, width);
         for (const name of ["Proprietários", "Autorização", "Locação"]) {
@@ -310,6 +323,7 @@ for (const width of [320, 360, 1280]) {
           return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
         });
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await openAll(page);
         await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${captor.name}.`);
         await expect(page.getByRole("region", { name: "Captação" })).toContainText(captor.name);
         await expect(main(page)).not.toContainText("Rua Inventada");
@@ -329,6 +343,10 @@ for (const width of [320, 360, 1280]) {
         await serve(page);
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
         await page.getByRole("button", { name: "Falta 1 dado" }).click();
+        await expect(page.getByRole("button", { name: /^Fotos 1 de 4 fotos com problema/ })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Editar Preços" })).toBeHidden();
+        await expectAccessible(page, width);
+        await openAll(page);
         await expect(page.getByText("Localização alterada")).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("button", { name: "Ver histórico de preços" }).click();
@@ -347,6 +365,7 @@ for (const width of [320, 360, 1280]) {
         test(`the form of ${section} has no axe violations`, async ({ page }) => {
           await serve(page);
           await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+          await openAll(page);
           await page.getByRole("button", { name: `Editar ${section}` }).click();
           const form = sheet(page, `Editar ${section}`);
           await expect(form.getByLabel(field, { exact: true })).toBeVisible();
@@ -364,8 +383,12 @@ for (const width of [320, 360, 1280]) {
       test("the photos, their caption and their removal have no axe violations", async ({ page }) => {
         await serve(page);
         await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+        await openAll(page);
         await expect(page.getByRole("img", { name: "Sala com varanda e vista para o parque" })).toBeVisible();
         await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
+        await expectAccessible(page, width);
+        for (const position of [1, 2, 4]) await page.getByRole("button", { name: `Mais ações da foto ${position}` }).click();
+        await expect(page.getByRole("button", { name: "Tornar capa foto 4" })).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("button", { name: "Legenda da foto 2" }).click();
         await expect(sheet(page, "Legenda da foto 2").getByLabel("Legenda", { exact: true })).toBeVisible();
@@ -408,12 +431,32 @@ for (const width of [320, 360, 1280]) {
         const form = sheet(page, "Cadastrar imóvel");
         await expect(form).toBeVisible();
         await expectAccessible(page, width);
-        await form.getByLabel("Categoria").selectOption("Cobertura");
-        await form.getByRole("button", { name: "Mais dados" }).click();
-        await expect(form.getByLabel("Quartos")).toBeVisible();
-        await form.getByRole("button", { name: "Salvar" }).click();
+        await form.getByRole("button", { name: "Continuar" }).click();
         await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
+        await expect(form.getByText("Escolha a categoria.")).toBeVisible();
         await expectAccessible(page, width);
+        await form.getByRole("radio", { name: "Venda e locação" }).click();
+        await form.getByRole("radio", { name: "Cobertura", exact: true }).click();
+        await form.getByRole("button", { name: "Continuar" }).click();
+        await expect(step(form, "Onde fica")).toBeFocused();
+        await form.getByRole("button", { name: "Salvar" }).click();
+        await expect(form.getByText("Informe o bairro.")).toBeVisible();
+        await expectAccessible(page, width);
+        await fillPlace(form);
+        await form.getByRole("button", { name: "Continuar" }).click();
+        await expect(step(form, "Preço (opcional)")).toBeFocused();
+        await expectAccessible(page, width);
+        await form.getByRole("button", { name: "Continuar" }).click();
+        await expect(step(form, "Medidas e cômodos (opcional)")).toBeFocused();
+        await form.getByRole("button", { name: "Um quarto a mais" }).click();
+        await expect(form.getByLabel("Quartos")).toHaveValue("1");
+        await expectAccessible(page, width);
+        // Going back loses nothing.
+        for (const title of ["Preço (opcional)", "Onde fica"]) {
+          await form.getByRole("button", { name: "Voltar" }).press("Enter");
+          await expect(step(form, title)).toBeFocused();
+        }
+        await expect(form.getByLabel("Bairro")).toHaveValue("Vila Inventada");
       });
     });
   }
@@ -462,21 +505,78 @@ for (const width of [320, 1280]) {
     );
     await open(page, "/imoveis?novo=1", width);
     const form = sheet(page, "Cadastrar imóvel");
-    await form.getByRole("button", { name: "Salvar" }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
     await expect(form.getByText("Escolha para quem foi a autorização.")).toBeVisible();
     await expect(form.getByRole("radio", { name: /^Imobiliária/ })).toBeFocused();
     await expectAccessible(page, width);
     await page.keyboard.press("Space");
     await form.getByRole("radio", { name: "Venda", exact: true }).click();
-    await form.getByLabel("Categoria").selectOption("Casa");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
-    await form.getByLabel("Cidade").fill("Cidade Inventada");
-    await form.getByLabel("Bairro").fill("Vila Inventada");
+    await form.getByRole("radio", { name: "Casa", exact: true }).click();
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await fillPlace(form);
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect.poll(() => sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ belongs_to: "agency" });
   });
 }
+
+for (const [width, perLine] of [[320, 2], [360, 3], [1280, 3]] as const) {
+  test(`no word is cut in the blocks of a new property, ${perLine} per line at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis?novo=1", width);
+    const blocks = sheet(page, "Cadastrar imóvel").locator("label").filter({ has: page.locator("input[type=radio]") });
+    await expect(blocks).toHaveCount(20);
+    const tops = await blocks.evaluateAll((all) => all.slice(3).map((block) => block.getBoundingClientRect().top));
+    expect(tops.filter((top) => top === tops[0])).toHaveLength(perLine);
+    const cut = await blocks.evaluateAll((all) =>
+      all.flatMap((block) => {
+        const text = [...block.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+        const { right } = block.getBoundingClientRect();
+        return [...text.textContent!.matchAll(/\S+/g)].flatMap((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          const lines = range.getClientRects();
+          return lines.length === 1 && lines[0].right <= right - 7 ? [] : [word[0]];
+        });
+      }),
+    );
+    expect(cut).toEqual([]);
+  });
+}
+
+test("the state and the city are found and chosen with the finger, at 320px", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 320, height: 700 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await serve(page);
+  await page.route("**/api/properties/places", (route) => route.fulfill({ json: { data: [] } }));
+  const lists: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).host.includes("ibge")) lists.push(request.url());
+  });
+  await open(page, "/imoveis?novo=1", 320);
+  const form = sheet(page, "Cadastrar imóvel");
+  await form.getByRole("radio", { name: "Venda", exact: true }).tap();
+  await form.getByRole("radio", { name: "Casa", exact: true }).tap();
+  await form.getByRole("button", { name: "Continuar" }).tap();
+  await expect(step(form, "Onde fica")).toBeFocused();
+  const [state, city] = [form.getByLabel("Estado (UF)"), form.getByLabel("Cidade")];
+  await city.tap();
+  await city.pressSequentially("bom jesus");
+  const option = form.getByRole("option", { name: "Bom Jesus PI", exact: true });
+  await expect(option).toBeVisible();
+  await expectAccessible(page, 320);
+  await option.tap();
+  await expect(city).toHaveValue("Bom Jesus");
+  await expect(state).toHaveValue("PI");
+  await state.tap();
+  await form.getByRole("option", { name: "AC – Acre" }).tap();
+  await expect(state).toHaveValue("AC");
+  await expect(city).toHaveValue("Bom Jesus");
+  await expect(form.getByText("Bom Jesus não é uma cidade do estado escolhido (AC). Confira a cidade ou o estado.").first()).toBeVisible();
+  expect(lists).toEqual([]);
+  await context.close();
+});
 
 test("fills the required fields with the keyboard and lands on the refused one", async ({ page }) => {
   const { sent } = await serve(page);
@@ -486,16 +586,27 @@ test("fills the required fields with the keyboard and lands on the refused one",
   const form = sheet(page, "Cadastrar imóvel");
   await form.getByRole("radio", { name: "Venda", exact: true }).focus();
   await page.keyboard.press("Space");
-  await form.getByLabel("Categoria").selectOption("Casa");
-  await form.getByLabel("Estado (UF)").selectOption("GO");
-  // Neither is a suggestion: in Safari, Enter over an open suggestion goes to the list, and not to the form.
-  await form.getByLabel("Cidade").fill("Cidade Inventada");
-  await form.getByLabel("Bairro").fill("Vila Inventada");
+  await form.getByRole("radio", { name: "Apartamento" }).focus();
+  await page.keyboard.press("Space");
+  // By the arrows, through the blocks and from a group to the next.
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press("ArrowDown");
+  await expect(form.getByRole("radio", { name: "Casa", exact: true })).toBeChecked();
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press("ArrowDown");
+  await expect(form.getByRole("radio", { name: "Sala" })).toBeFocused();
+  for (let step = 0; step < 3; step += 1) await page.keyboard.press("ArrowUp");
+  await form.getByRole("button", { name: "Continuar" }).press("Enter");
+  await expect(step(form, "Onde fica")).toBeFocused();
+  await fillPlace(form);
+  // Enter in a field only goes on. A new step takes it after a moment.
+  await expect(form.getByRole("button", { name: "Continuar" })).toBeEnabled();
   await page.keyboard.press("Enter");
+  await expect(step(form, "Preço (opcional)")).toBeFocused();
+  expect(sent).toHaveLength(0);
+  await form.getByRole("button", { name: "Salvar" }).press("Enter");
   await expect(form.getByText("Informe o bairro.")).toBeVisible();
   await expect(form.getByLabel("Bairro")).toBeFocused();
   expect(sent).toHaveLength(1);
-  await form.getByRole("button", { name: "Cancelar" }).click();
+  await form.getByRole("button", { name: "Fechar" }).click();
   await page.getByRole("button", { name: "Descartar" }).click();
   await expect(form).toBeHidden();
   await expect(page.getByRole("button", { name: "Cadastrar imóvel" })).toBeFocused();
@@ -541,6 +652,30 @@ test("opens the field that is missing, by keyboard, and comes back to it", async
   await expect(page.getByRole("button", { name: "Descrição", exact: true })).toBeFocused();
 });
 
+for (const width of [320, 1280]) {
+  test(`a row opens and closes by keyboard and by its whole width, and the address opens its block, at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, `/imoveis/${id(1)}`, width);
+    const prices = page.getByRole("button", { name: /^Preços/ });
+    const edit = page.getByRole("button", { name: "Editar Preços" });
+    await prices.press("Enter");
+    await expect(edit).toBeVisible();
+    await expect(prices).toBeFocused();
+    await prices.press("Enter");
+    await expect(edit).toBeHidden();
+    // Over the title, which must not open it a second time.
+    const title = (await page.getByRole("heading", { level: 2, name: "Preços" }).boundingBox())!;
+    await page.mouse.click(title.x + 5, title.y + title.height / 2);
+    await expect(edit).toBeVisible();
+
+    await page.goto(`/imoveis/${id(1)}#localizacao`);
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeFocused();
+    await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Editar Localização" })).toBeVisible();
+  });
+}
+
 test("a property without photos leads to where they are added, at 320px", async ({ page }) => {
   await serve(page);
   await page.route(`**/api/properties/${id(1)}/photos`, (route) =>
@@ -561,6 +696,7 @@ test("the only city of the account comes filled, and closes without a question, 
   const form = sheet(page, "Cadastrar imóvel");
   await expect(form.getByLabel("Cidade")).toHaveValue("Goiânia");
   await expect(form.getByLabel("Estado (UF)")).toHaveValue("GO");
+  await expect(form.getByText("Etapa 1 de 4")).toBeVisible();
   await expectAccessible(page, 320);
   await form.getByRole("button", { name: "Cancelar" }).click();
   await expect(form).toBeHidden();
@@ -582,6 +718,7 @@ test("photos are sent, and the keyboard changes their order without losing the p
     return route.fulfill({ status: 201, json: { data: added } });
   });
   await open(page, `/imoveis/${id(1)}`, 360);
+  await openAll(page);
   // Until the photos load, there is no telling how many fit, and the button is off.
   await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
   const file = (name: string) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") });
@@ -590,6 +727,7 @@ test("photos are sent, and the keyboard changes their order without losing the p
   await expect(page.getByText("Envio terminado.")).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Mais ações da foto 1" }).press("Enter");
   await page.getByRole("button", { name: "Depois foto 1" }).focus();
   for (const position of [2, 3]) {
     await page.keyboard.press("Enter");
@@ -620,6 +758,7 @@ for (const width of [360, 1280]) {
       });
       await page.setViewportSize({ width, height: 640 });
       await page.goto(`/imoveis/${id(1)}`);
+      await openAll(page);
       const button = page.getByRole("button", { name: "Adicionar fotos" });
       await expect(page.getByRole("img", { name: "Sala" })).toBeAttached();
       await button.evaluate((element) => element.scrollIntoView({ block: "end" }));
@@ -629,10 +768,10 @@ for (const width of [360, 1280]) {
       const focused = await page.evaluateHandle(() => document.activeElement);
       const files = ["1.jpg", "2.jpg", "3.jpg"].map((name) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") }));
       await (await chooser).setFiles(files);
-      const summary = page.getByRole("status").filter({ hasText: "Envio terminado. 3 fotos não foram enviadas." });
+      const summary = page.getByRole("status").filter({ hasText: "Envio terminado. Confira se 3 fotos foram enviadas." });
       await expect(summary).toBeVisible();
       await expect.poll(() => isUncovered(summary)).toBe(true);
-      await expect(page.locator("body")).toHaveAttribute("data-moves", "|Envio terminado. 3 fotos não foram enviadas.");
+      await expect(page.locator("body")).toHaveAttribute("data-moves", "|Envio terminado. Confira se 3 fotos foram enviadas.");
       expect(await focused.evaluate((element) => element === document.activeElement)).toBe(true);
     });
   }
@@ -645,6 +784,7 @@ test("40 photos fit in 320 px", async ({ page }) => {
     route.fulfill({ json: { data: many, meta: { version: 3 } } }),
   );
   await open(page, `/imoveis/${id(1)}`, 320);
+  await openAll(page);
   await expect(page.getByRole("listitem", { name: "Foto 40 de 40" })).toBeAttached();
   await expect(page.getByText(/^Já são 40 fotos neste imóvel/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Adicionar fotos" })).toHaveAttribute("aria-disabled", "true");
@@ -663,6 +803,7 @@ for (const place of ["in sight", "left behind"]) {
     const push = (url: string) =>
       page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), url);
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     const shown = page.getByRole("heading", { level: 1, name: "Acesso não permitido" });
     await page.getByRole("button", { name: "Editar Descrição" }).click();
     await page.getByRole("dialog").getByLabel("Descrição").fill("Texto digitado");
@@ -706,6 +847,7 @@ for (const width of [320, 1280]) {
         return path === "" ? route.fulfill({ json: { data: { ...record, listing } } }) : route.fallback();
       });
       await open(page, `/imoveis/${id(1)}`, width);
+      await openAll(page);
       const secrets = [record.street!, record.private_notes!, "Bia Exemplo"];
       for (const secret of secrets) await expect(main(page)).toContainText(secret);
       if (typed) {
@@ -723,6 +865,7 @@ for (const width of [320, 1280]) {
       await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1, name: record.title })).toBeFocused();
       await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${other}.`);
+      await openAll(page);
       for (const secret of secrets) await expect(main(page)).not.toContainText(secret);
       await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
       // Whoever sees the property may still sell it.
@@ -765,6 +908,7 @@ for (const width of [320, 360, 1280]) {
       await expect(main(page).getByRole("heading", { level: 2 }).last()).toHaveText("Seus imóveis em negociação");
       await expectAccessible(page, width);
       await block.getByRole("link").first().click();
+      await openAll(page);
       const section = page.getByRole("region", { name: "Negócios de outras pessoas" });
       await expect(section.getByRole("listitem")).toHaveCount(3);
       await expect(section.getByRole("listitem").nth(1)).toContainText("em 20/12/2026");
@@ -800,10 +944,10 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   await main(page).getByRole("link", { name: "Imóveis", exact: true }).click();
   await main(page).getByRole("link", { name: /^Casa/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Casa, Setor Bueno" })).toBeFocused();
-  await page.getByLabel("Ir para").filter({ visible: true }).selectOption("Localização");
-  await page.getByRole("button", { name: "Ir para a seção" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Localização" })).toBeFocused();
+  await page.getByRole("button", { name: "Pôr fotos" }).click();
+  await expect(page.getByRole("button", { name: "Adicionar fotos" })).toBeFocused();
 
+  await openAll(page);
   await page.getByRole("button", { name: "Editar Descrição" }).click();
   await sheet(page, "Editar Descrição").getByLabel("Descrição").fill("Sol da manhã.");
   await page.route(new RegExp(`/api/properties/${id(2)}$`), (route) =>
@@ -854,6 +998,7 @@ for (const width of [320, 360, 1280]) {
         route.fulfill({ status: 409, json: { error: { code: "refused", field: null, message: refusal } } }),
       );
       await open(page, `/imoveis/${id(1)}`, width, colorScheme);
+      await openAll(page);
       const listed = page.getByRole("region", { name: "Captação" });
       const dialog = page.getByRole("alertdialog");
       const rule = `Só dá para passar o imóvel a ${captor.name} se ${captor.name} trouxe os proprietários`;
@@ -894,21 +1039,35 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of the list, its filters and the form is lost", async ({ page }) => {
     await open(page, "/imoveis", 320);
     await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
+    await expect(page.getByText("Os vendidos, alugados e fora do mercado não aparecem aqui.")).toBeVisible();
     await expectNothingLost(page);
+    await expectInReach(page.getByRole("button", { name: "Ver todos" }));
     await page.getByRole("button", { name: "Filtros" }).click();
     await expect(sheet(page, "Filtros")).toBeVisible();
     await expectNothingLost(page);
     await open(page, "/imoveis?novo=1", 320);
     const form = sheet(page, "Cadastrar imóvel");
-    await form.getByLabel("Categoria").selectOption("Cobertura");
-    await form.getByRole("button", { name: "Mais dados" }).click();
-    await form.getByRole("button", { name: "Salvar" }).click();
+    const next = form.getByRole("button", { name: "Continuar" });
+    await next.click();
     await expect(form.getByText("Escolha a finalidade.")).toBeVisible();
+    await expectNothingLost(page, next);
+    await form.getByRole("radio", { name: "Venda e locação" }).click();
+    await form.getByRole("radio", { name: "Cobertura", exact: true }).click();
+    await next.click();
+    await fillPlace(form);
+    for (const title of ["Onde fica", "Preço (opcional)"]) {
+      await expect(step(form, title)).toBeVisible();
+      await expectNothingLost(page, form.getByRole("button", { name: "Salvar" }));
+      await expectNothingLost(page, next);
+      await next.click();
+    }
+    await expect(step(form, "Medidas e cômodos (opcional)")).toBeFocused();
     await expectNothingLost(page, form.getByRole("button", { name: "Salvar" }));
   });
 
   test("nothing is lost when a photo is refused", async ({ page }) => {
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     const add = page.getByRole("button", { name: "Adicionar fotos" });
     await expect(add).toHaveAttribute("aria-disabled", "false");
     const chooser = page.waitForEvent("filechooser");
@@ -921,8 +1080,16 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
 
   test("nothing of the record, its forms and its questions is lost", async ({ page }) => {
     await open(page, `/imoveis/${id(1)}`, 320);
+    await expect(page.getByRole("button", { name: /^Fotos 1 de \d+ fotos? com problema/ })).toBeVisible();
+    await expectNothingLost(page);
+    await openAll(page);
     await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
     await expect(page.getByText("Imóvel cadastrado")).toBeVisible();
+    await expectNothingLost(page);
+    const more = page.getByRole("button", { name: "Mais ações da foto 4" });
+    await expectInReach(more);
+    await more.click();
+    await expect(page.getByRole("button", { name: "Tornar capa foto 4" })).toBeVisible();
     await expectNothingLost(page);
     for (const section of ["Preços", "Localização"]) {
       await page.getByRole("button", { name: `Editar ${section}` }).click();
@@ -987,6 +1154,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
   test("nothing of what a colleague and the captor read in an agency is lost", async ({ page }) => {
     await inAgency(page, "broker", nobodys);
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     await expect(page.getByRole("region", { name: "Localização" })).toContainText(`fale com ${captor.name}.`);
     await expectNothingLost(page);
 
@@ -1003,6 +1171,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       }),
     );
     await page.reload();
+    await openAll(page);
     await expect(page.getByRole("region", { name: "Negócios de outras pessoas" }).getByRole("listitem")).toHaveCount(2);
     await expectNothingLost(page);
   });
@@ -1022,6 +1191,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       route.fulfill({ json: { data: requests, meta: { page: 1, per_page: 1, total: requests.length } } }),
     );
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     const section = page.getByRole("region", { name: "Captação" });
     const question = page.getByRole("alertdialog");
     await section.getByRole("button", { name: "Trocar captador" }).click();
@@ -1047,6 +1217,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       },
     ];
     await page.reload();
+    await openAll(page);
     await expect(section.getByRole("button", { name: "Aceitar" })).toBeVisible();
     await expectNothingLost(page);
     await section.getByRole("button", { name: "Aceitar" }).click();
@@ -1075,6 +1246,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
     await expectNothingLost(page);
     await open(page, `/imoveis/${id(1)}`, 320);
+    await openAll(page);
     await expect(page.getByRole("button", { name: "Já conferi" })).toBeVisible();
     await expect(page.getByText(/^Faltam 3 fotos deste imóvel\./)).toBeVisible();
     await expectNothingLost(page);
@@ -1089,8 +1261,9 @@ for (const size of middleSizes) {
     await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
     await expectInPlace(page);
     await page.goto("/imoveis?novo=1");
-    await expectInPlace(page, sheet(page, "Cadastrar imóvel").getByRole("button", { name: "Salvar" }));
+    await expectInPlace(page, sheet(page, "Cadastrar imóvel").getByRole("button", { name: "Continuar" }));
     await page.goto(`/imoveis/${id(1)}`);
+    await openAll(page);
     const photo = main(page).getByRole("listitem", { name: /^Foto 1 de/ });
     await expect(photo).toBeVisible();
     await expectInPlace(page);

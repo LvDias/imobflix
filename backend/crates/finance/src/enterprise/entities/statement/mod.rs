@@ -228,6 +228,13 @@ impl StatementImport {
     }
 
     pub fn checked(&self, history: &StatementHistory) -> Vec<CheckedLine> {
+        // What came from a line and waits again may be settled by it, however far its date is now.
+        let awaited_again: HashMap<Uuid, i64> = history
+            .entries
+            .iter()
+            .filter(|entry| entry.is_awaited())
+            .map(|entry| (entry.id(), signed_cents(entry)))
+            .collect();
         let mut imported: HashMap<(&str, Date, i64), Vec<Uuid>> = HashMap::new();
         for line in &history.imported {
             let key = (line.bank_id.as_str(), line.date, line.cents);
@@ -247,6 +254,10 @@ impl StatementImport {
                 });
                 explained.extend(entry_id);
                 match entry_id {
+                    Some(id) if awaited_again.get(&id) == Some(&movement.cents) => CheckedLine {
+                        situation: LineSituation::Similar,
+                        similar: Some(id),
+                    },
                     Some(_) => LineSituation::AlreadyImported.into(),
                     None => LineSituation::New.into(),
                 }

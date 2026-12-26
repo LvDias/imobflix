@@ -251,7 +251,7 @@ test("an import whose answer got lost is confirmed again and enters once", async
     await route.abort();
   }, { times: 1 });
   await button(page, "Importar 2 lançamentos").click();
-  await expect(page.getByText("Não foi possível concluir. Verifique sua conexão e tente de novo.")).toBeVisible();
+  await expect(page.getByText("Não deu para confirmar se o extrato foi importado. Verifique sua conexão e toque de novo em Importar, sem enviar o arquivo outra vez: nada entra duas vezes.")).toBeVisible();
   expect(await descriptions(context, company)).toEqual([ad[3], sale[3]]);
   await button(page, "Importar 2 lançamentos").click();
   await expect(page.getByText("2 lançamentos importados em Conta Exemplo.")).toBeVisible();
@@ -457,6 +457,47 @@ test("a commission settled by the statement of the wrong account is undone, and 
   });
 });
 
+test("an expense typed before is settled by its line, and by the same line again after it waited, always as one entry", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = await createAccount(context, company);
+  const { id } = await createEntry(context, company, {
+    category: "Marketing",
+    date: "2026-10-14",
+    amount: 20_000,
+    description: "Anúncio digitado",
+    status: "pending",
+  });
+  const stored = async () => {
+    const entries = await entriesOf(context, company);
+    return entries.map((entry) => [entry.id, entry.status, entry.date, entry.account?.id ?? null, entry.category.name]);
+  };
+  const paid: Line = ["15", "-200.00", "G1", "Pagamento do anuncio"];
+  const settled = [[id, "settled", "2026-10-15", account, "Marketing"]];
+  const settle = async () => {
+    await openPreview(page, company, [paid]);
+    const question = page.getByRole("radiogroup", { name: /^O que fazer com Pagamento do anuncio,/ });
+    await expect(question.getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+    await question.getByRole("radio", { name: "É este lançamento" }).click();
+    await button(page, "Efetivar 1 lançamento").click();
+    await expect(page.getByText("1 lançamento efetivado em Conta Exemplo.")).toBeVisible();
+    expect(await stored()).toEqual(settled);
+  };
+  await settle();
+  expect((await previewOf(context, company, account, ofx([paid]))).lines[0].situation).toBe("already_imported");
+
+  await page.goto(place("/lancamentos", company, october));
+  await button(page, "Anúncio digitado").click();
+  const form = dialog(page, "Editar lançamento");
+  await form.getByRole("radio", { name: "Aguardando" }).click();
+  // Far from the line: the line still knows its entry.
+  await form.getByLabel("Data", { exact: true }).fill("2026-11-30");
+  await form.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Lançamento salvo em novembro de 2026.")).toBeVisible();
+  await settle();
+});
+
 test("a commission that came with another amount is chosen in its line, again after it changed in another tab, and is one income", async ({ page, context }) => {
   test.setTimeout(180_000);
   await signUpOwner(context, "Ana");
@@ -558,5 +599,87 @@ test("a commission that came with another amount is chosen in its line, again af
     expect(await stored()).toEqual(settled);
     await page.goto(place("", company, october));
     await expect.poll(async () => (await statement(page, "Outubro de 2026")).Receitas).toEqual(["4.750,00", "4.750,00"]);
+  });
+});
+
+test("an imported income that is the commission is cancelled, the commission takes its place, and the same file brings nothing again", async ({ page, context }) => {
+  test.setTimeout(180_000);
+  await signUpOwner(context, "Ana");
+  const company = await createBook(context, "Empresa", "business");
+  const account = await createAccount(context, company);
+  await closedDeal(context, 1_000_000);
+  const [{ id: commission }] = await commissions(context, "to_review");
+  const stored = async () =>
+    (await entriesOf(context, company))
+      .map((entry) => [entry.origin, entry.status, entry.date, entry.amount, entry.account?.id ?? null])
+      .sort(([one], [other]) => String(one).localeCompare(String(other)));
+  const received: Line = ["20", "10000.00", "P1", "Pix recebido"];
+  const incomeOfOctober = async (amount: string) => {
+    await page.goto(place("", company, october));
+    await expect.poll(async () => (await statement(page, "Outubro de 2026")).Receitas).toEqual([amount, amount]);
+  };
+
+  await test.step("the money enters by the statement before the commission is reviewed", async () => {
+    await openPreview(page, company, [received]);
+    await expect(line(page, received[3])).toContainText("Nova");
+    await category(page, received[3]).selectOption("Vendas diretas");
+    await button(page, "Importar 1 lançamento").click();
+    await expect(page.getByText("1 lançamento importado em Conta Exemplo.")).toBeVisible();
+    expect(await stored()).toEqual([["statement", "settled", "2026-10-20", 1_000_000, account]]);
+  });
+
+  const review = dialog(page, "Revisar comissão");
+  const steps = review.getByRole("group", { name: "Para não contar duas vezes" });
+  await test.step("the commission finds it, saves nothing and says to cancel it", async () => {
+    await page.goto("/financeiro/comissoes");
+    await button(page, "Revisar Casa Inventada · Bia Inventada").click();
+    await expect(review.getByLabel("Categoria")).toHaveValue(company.category("Vendas diretas"));
+    await review.getByLabel("Data", { exact: true }).fill("2026-11-30");
+    await review.getByRole("button", { name: "Confirmar comissão" }).click();
+    const question = review.getByRole("group", { name: "Este dinheiro já está no livro?" });
+    await expect(question).toContainText(/já tem uma receita parecida: Pix recebido, R\$\s10\.000,00, em 20\/10\/2026\./);
+    expect(await stored()).toHaveLength(1);
+    await question.getByRole("button", { name: "É esta comissão" }).click();
+    await expect(steps.getByRole("listitem").first()).toHaveText("Em Lançamentos, mude a situação desta receita para Cancelado.");
+  });
+
+  const cancelled = ["statement", "cancelled", "2026-10-20", 1_000_000, account];
+  await test.step("cancelled on the other page, the way back still has the steps, and the commission is confirmed", async () => {
+    await steps.getByRole("link", { name: "Ver receitas do mês" }).click();
+    await expect(page).toHaveURL(/\/financeiro\/lancamentos\?/);
+    await button(page, received[3]).click();
+    const form = dialog(page, "Editar lançamento");
+    await form.getByRole("radio", { name: "Cancelado" }).click();
+    await form.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(page.getByText("Lançamento salvo.")).toBeVisible();
+    expect(await stored()).toEqual([cancelled]);
+
+    await page.goBack();
+    await expect(steps).toBeVisible();
+    await review.getByLabel("Data", { exact: true }).fill("2026-10-20");
+    await review.getByRole("button", { name: "Confirmar comissão" }).click();
+    await expect(
+      page.getByText(/^Comissão confirmada\. Agora, em Lançamentos, .* na parcela de R\$\s10\.000,00, com a data 20\/10\/2026\.$/),
+    ).toBeVisible();
+    await expect(review).toHaveCount(0);
+    expect(await stored()).toEqual([["commission", "pending", "2026-10-20", 1_000_000, null], cancelled]);
+  });
+
+  const settled = [["commission", "settled", "2026-10-20", 1_000_000, null], cancelled];
+  await test.step("the installment is settled as the last step says, and the month has one income", async () => {
+    await page.goto(place("/lancamentos", company, { comissao: commission }));
+    await button(page, /^Marcar como efetivado/).click();
+    await dialog(page, "Marcar como efetivado").getByRole("button", { name: "Marcar como efetivado" }).click();
+    await expect(page.getByText("Lançamento efetivado.")).toBeVisible();
+    expect(await stored()).toEqual(settled);
+    await incomeOfOctober("10.000,00");
+  });
+
+  await test.step("the same file again brings nothing", async () => {
+    await openPreview(page, company, [received]);
+    await expect(line(page, received[3])).toContainText("Já importada");
+    await expect(line(page, received[3]).getByRole("checkbox")).toBeDisabled();
+    expect(await stored()).toEqual(settled);
+    await incomeOfOctober("10.000,00");
   });
 });

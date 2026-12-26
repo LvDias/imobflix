@@ -9,11 +9,15 @@ Next.js (App Router) + TypeScript strict + Tailwind v4 + shadcn/ui. Rules: `docs
 | `features/finance/shared` | base of the finance area: page frame, navigation, book and period, chart (`docs/conventions/frontend.md`, "Finance area") |
 | `features/properties` | properties: list, record and how another feature adds a section to it (`docs/conventions/properties-frontend.md`) |
 | `features/home` | frame of Início. Its blocks are listed, in order and with their permission, in `app/(app)/page.tsx`: a module adds one entry there |
+| `features/dashboards` | the panel: ready cards, one reading for all, formulas over it (`docs/product/screens/dashboards.md`) |
 | `components/ui` | shadcn components (only those listed in the design system) |
 | `components/shared` | app shell, nav items, page header, empty/error states, pagination, form fields, sheets and dialogs, blocks of a record (`RecordSection`, `RecordBlock`, `Values`, `LoadMore`), `HomeBlock`, shared copy (`messages.ts`) |
 | `lib/brand.ts` | the only place with the brand name |
 | `lib/api/` | `openapi-fetch` client; `schema.d.ts` is generated, never edit. On a 401 it refreshes the session once across tabs and repeats the request. `ApiError(response, error)` has `status`, `retryAfter` (seconds) and `detail` (`code`, `field`, `message`) |
 | `lib/api/send.ts` | how requests go out: refresh, session lock, the account of the page in `X-Workspace-Id` (set once, never read again), and the check that a write still belongs to the person who opened the page. Another person, a lost account or a session that ended drops the page; another active account stops it (`components/shared/person-watch.tsx`), so no screen handles `workspace_changed`. `sendWithProgress` is the same path for an upload that shows progress |
+| `lib/formula/panel.ts` | the formulas of a dashboard: `toSaved` and `toTyped` for the field, `calculate` for the results of the whole panel. Exact fractions, never floating point, with a ceiling of steps. Give it the state of the last reading of each card, never an older number |
+| `lib/formula/csv.ts` | the file of one card (`csvOf`, `csvName`, `downloadCsv`). A text that a spreadsheet would run is neutralized, and a column with `isPerson` never leaves. Any other CSV written in the browser reuses its rules |
+| `lib/cities.ts` | the municipalities of Brazil and their search. 28 KB compressed: only with `import()`, when the person enters the field. The states are in `lib/states.ts` |
 | `lib/session.ts` | `useCurrentUser`, `useAccountEntry` (where someone without a workspace goes), `switchAccount`, `signOut`, `signInPath` (notice and return page), `replaceDocument` (its second argument is a notice the next page shows as a toast) |
 | `test/` | Vitest setup and the MSW server |
 | `e2e/` | Playwright + axe |

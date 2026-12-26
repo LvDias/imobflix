@@ -57,8 +57,8 @@ export function CardDebts({ book }: { book: Book }) {
           const rows = { book, list, headingRef };
           return (
             <div className="space-y-4">
-              <PayoffSimulator bookId={book.id} plan={list.plan} />
               {wide ? <DebtTable {...rows} /> : <DebtRows {...rows} />}
+              <PayoffSimulator bookId={book.id} plan={list.plan} />
             </div>
           );
         }}

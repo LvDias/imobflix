@@ -78,6 +78,20 @@ impl SpendRepository for InMemorySpendRepository {
         Ok(())
     }
 
+    async fn charged_for(
+        &self,
+        user_id: Uuid,
+        answer_id: Uuid,
+        since: Date,
+    ) -> Result<Vec<Option<i64>>, UseCaseError> {
+        let calls = self.calls.lock().unwrap();
+        let calls = calls.iter().filter(|(call, _)| {
+            (call.user_id, call.answer_id) == (user_id, answer_id)
+                && clock::business_date(call.started_at) >= since
+        });
+        Ok(calls.map(|(_, charged)| *charged).collect())
+    }
+
     async fn account_spend(&self, workspace_id: Uuid, day: Date) -> Result<i64, UseCaseError> {
         let calls = self.calls.lock().unwrap();
         let calls = calls.iter().filter(|(call, _)| {

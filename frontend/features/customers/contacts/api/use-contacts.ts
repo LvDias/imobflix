@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAsAsked } from "@/components/shared/as-asked";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 
@@ -58,7 +60,7 @@ export function useContact(id: string) {
   return useQuery({
     ...keptForReturn,
     queryKey: contactKey(id),
-    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal })),
+    queryFn: ({ signal }) => readContact(id, signal),
   });
 }
 
@@ -76,8 +78,12 @@ export function revealField(id: string, field: Schemas["RevealableFieldDto"]) {
   };
 }
 
+const readContact = (id: string, signal?: AbortSignal) =>
+  answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal }));
+
 export function useContactWrites() {
   const queryClient = useQueryClient();
+  const orAsAsked = useAsAsked();
 
   async function keep(contact: Contact) {
     const queryKey = contactKey(contact.id);
@@ -98,7 +104,8 @@ export function useContactWrites() {
     },
     async update(id: string, version: number, change: ContactChange) {
       const body = { ...change, version };
-      await keep(await answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body })));
+      const request = answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body }));
+      await keep(await orAsAsked(request, change, (signal) => readContact(id, signal)));
     },
     async changeLabels(id: string, change: { add: string[]; remove: string[] }) {
       const queryKey = contactKey(id);
@@ -111,12 +118,16 @@ export function useContactWrites() {
       }
     },
     async remove(id: string) {
-      await answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } }));
-      void queryClient.invalidateQueries({ queryKey: contactKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: ["customers"],
-        predicate: ({ queryKey }) => !queryKey.includes(id),
-      });
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        await answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } }));
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: contactKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: ["customers"],
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
+      }
     },
     forget: (id: string) =>
       queryClient.removeQueries({
@@ -125,8 +136,7 @@ export function useContactWrites() {
       }),
     async reload(id: string) {
       const queryKey = contactKey(id);
-      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
-      return queryClient.getQueryData<Contact>(queryKey);
+      return readAgain<Contact>(queryClient, queryKey);
     },
   };
 }

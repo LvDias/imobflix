@@ -1,12 +1,14 @@
 import { File as NodeFile } from "node:buffer";
+import { onlineManager } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import Link from "next/link";
 import { Activity } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { broker, flat, refuse, renderSignedIn } from "../../shared/test-support";
 import type { Photo, PhotosWaiting } from "../api/use-photos";
@@ -57,8 +59,12 @@ function open(permissions = broker) {
 
 const card = (position: number, count = photos.length) =>
   screen.findByRole("listitem", { name: `Foto ${position} de ${count}` });
-const press = async (position: number, name: string) =>
-  userEvent.click(within(await card(position)).getByRole("button", { name: `${name} foto ${position}` }));
+const press = async (position: number, name: string) => {
+  const inCard = within(await card(position));
+  const more = inCard.getByRole("button", { name: `Mais ações da foto ${position}` });
+  if (name !== "Tentar novamente" && more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
+  await userEvent.click(inCard.getByRole("button", { name: `${name} foto ${position}` }));
+};
 const add = (...files: File[]) => userEvent.upload(screen.getByLabelText("Fotos", { selector: "input" }), files, { applyAccept: false });
 const queue = () => screen.queryByRole("list", { name: "Fotos em envio" });
 
@@ -115,6 +121,26 @@ describe("photos of a property", () => {
     expect(screen.queryByText(/Evite fotos|envie um print/)).not.toBeInTheDocument();
   });
 
+  it("keeps the question of a photo that fails behind it, with the focus in it", async () => {
+    photos = [waiting("a", "preparing"), photo("b")];
+    open();
+    await press(1, "Remover");
+    const question = screen.getByRole("alertdialog", { name: "Remover esta foto?" });
+    photos = [waiting("a", "failed"), photo("b")];
+    expect(await screen.findByText("Não foi possível preparar esta foto.", undefined, { timeout: 5_000 })).toBeInTheDocument();
+    expect(question).toBeInTheDocument();
+    expect(question).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.click(within(question).getByRole("button", { name: "Cancelar" }));
+    const failed = within(await card(1));
+    expect(failed.getByRole("button", { name: "Remover foto 1" })).toHaveFocus();
+    await userEvent.click(failed.getByRole("button", { name: "Mais ações da foto 1" }));
+    expect(failed.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Tentar novamente foto 1",
+      "Mais ações da foto 1",
+      "Remover foto 1",
+    ]);
+  }, 10_000);
+
   it("sends several in one batch, and one that fails does not lose the others", async () => {
     open();
     await card(1);
@@ -143,13 +169,81 @@ describe("photos of a property", () => {
     expect(within(rows[2]).getByRole("alert")).toHaveTextContent("4.pdf: Este arquivo não é JPG, PNG ou WebP.");
     expect(within(rows[1]).queryByRole("button", { name: /Tentar novamente/ })).not.toBeInTheDocument();
     expect(sent[1].place).toBe("2");
-    expect(await screen.findByText("Envio terminado. 3 fotos não foram enviadas.")).toBeInTheDocument();
+    expect(await screen.findByText("Envio terminado. 2 fotos não foram enviadas. Confira se 1 foto foi enviada.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tentar todas de novo" })).not.toBeInTheDocument();
 
     await userEvent.click(within(rows[0]).getByRole("button", { name: "Tentar novamente 1.jpg" }));
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toEqual({ action: sent[0].action, batch: sent[1].batch, place: "1" });
     expect(await card(5, 5)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["was saved", true],
+    ["was not saved", false],
+  ])("does not say that a photo failed when its answer was lost and it %s", async (_what, isSaved) => {
+    photos = [photo("a")];
+    open();
+    await card(1);
+    server.use(
+      http.post(
+        at,
+        () => {
+          if (isSaved) photos = [...photos, photo("b")];
+          return HttpResponse.error();
+        },
+        { once: true },
+      ),
+    );
+    await add(file("1.jpg"));
+    const unsure = "Não deu para confirmar se a foto foi enviada. Verifique sua conexão e toque em Tentar novamente: ela não será enviada duas vezes.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.getByText("Envio terminado. Confira se 1 foto foi enviada.")).toBeInTheDocument();
+    expect(screen.queryByText(/não foi enviada/)).not.toBeInTheDocument();
+    expect(await card(isSaved ? 2 : 1, isSaved ? 2 : 1)).toBeInTheDocument();
+  });
+
+  it("asks to check the photos when the lost one filled the last place: there is no button to try again", async () => {
+    photos = Array.from({ length: 39 }, (_, index) => photo(`p${index}`));
+    open();
+    await card(1);
+    server.use(
+      http.post(at, () => {
+        photos = [...photos, photo("last")];
+        return HttpResponse.error();
+      }),
+    );
+    await add(file("1.jpg"));
+    const unsure = "Não deu para confirmar se a foto foi enviada. Verifique sua conexão e confira as fotos antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente 1.jpg" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the doubt of every photo when trying again is refused before the API looks for them", async () => {
+    photos = [photo("a")];
+    open();
+    await card(1);
+    server.use(http.post(at, () => HttpResponse.error()));
+    await add(file("1.jpg"), file("2.jpg"), file("3.jpg"));
+    expect(await screen.findByText("Envio terminado. Confira se 3 fotos foram enviadas.")).toBeInTheDocument();
+
+    let tries = 0;
+    server.use(
+      http.post(at, () => {
+        tries += 1;
+        return tries === 1 ? HttpResponse.json({ data: photo("b") }, { status: 201 }) : refuse(429, "x", null, "rate_limited");
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Tentar todas de novo" }));
+    expect(await screen.findByText("Envio terminado. Confira se 2 fotos foram enviadas.")).toBeInTheDocument();
+    expect(tries).toBe(2);
+    expect(screen.queryByText(/não foi enviada|não foram enviadas/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/^Não deu para confirmar se a foto foi enviada\. Muitas tentativas/)).toHaveLength(2);
+
+    // The API looks for the photo before it says that there is no space: that one did not arrive.
+    server.use(http.post(at, () => refuse(409, "Sem espaço.", null, "photo_space_full")));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar todas de novo" }));
+    expect(await screen.findByText("Envio terminado. 2 fotos não foram enviadas.")).toBeInTheDocument();
   });
 
   it("stops the queue when there is no more space, with the reason", async () => {
@@ -240,7 +334,7 @@ describe("photos of a property", () => {
       }),
     );
     open();
-    await press(3, "Para o início");
+    await press(3, "Tornar capa");
     await waitFor(async () => expect(within(await card(1)).getByRole("img")).toHaveAttribute("src", expect.stringContaining("/c?")));
     expect(orders).toEqual([{ version: 5, photo_ids: ["c", "a", "b"] }]);
     expect(screen.getByText("Foto movida para a posição 1 de 3.")).toBeInTheDocument();
@@ -259,6 +353,28 @@ describe("photos of a property", () => {
     photos = photos.slice(1);
     await userEvent.click(screen.getByRole("button", { name: "Depois foto 1" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Fotos" })).toHaveFocus());
+  });
+
+  it("keeps only one button in each photo until the person asks to change it, and nothing of a problem hidden", async () => {
+    photos = [photo("a"), waiting("b", "failed"), photo("c")];
+    open();
+    const names = async (position: number) =>
+      within(await card(position)).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+    expect(await names(1)).toEqual(["Mais ações da foto 1"]);
+    expect(await names(2)).toEqual(["Tentar novamente foto 2", "Mais ações da foto 2", "Remover foto 2"]);
+    const more = within(await card(3)).getByRole("button", { name: "Mais ações da foto 3" });
+    more.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(more).toHaveFocus();
+    expect(await names(3)).toEqual(
+      ["Mais ações da", "Tornar capa", "Antes", "Depois", "Legenda da", "Remover"].map((name) => `${name} foto 3`),
+    );
+    expect(await names(1)).toEqual(["Mais ações da foto 1"]);
+    await userEvent.click(within(await card(1)).getByRole("button", { name: "Mais ações da foto 1" }));
+    // The first one is the cover already.
+    expect(await names(1)).not.toContain("Tornar capa foto 1");
+    await userEvent.click(more);
+    expect(await names(3)).toEqual(["Mais ações da foto 3"]);
   });
 
   it("asks before leaving while it sends, also when closing the tab", async () => {
@@ -359,6 +475,47 @@ describe("photos of a property", () => {
     expect(saved).toEqual([{ caption: "Varanda" }]);
   });
 
+  it("comes back with the caption that was typed after the 5 minutes of the cache", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <PhotosSection id="fotos" title="Fotos" property={flat} />
+      </Activity>
+    );
+    const { client, rerender } = renderSignedIn(page("visible"), broker);
+    await press(1, "Legenda da");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Legenda" }), "Varanda");
+    rerender(page("hidden"));
+    client.removeQueries({
+      type: "inactive",
+      predicate: ({ gcTime, queryKey }) => queryKey.includes(flat.id) && (gcTime ?? 0) <= 5 * 60_000,
+    });
+    rerender(page("visible"));
+    expect(await screen.findByRole("textbox", { name: "Legenda" })).toHaveValue("Varanda");
+  });
+
+  it("asks nothing of an address that expired while the photos were kept, until they are read again", async () => {
+    photos = [photo("a")];
+    const { client, rerender } = renderSignedIn(<PhotosSection id="fotos" title="Fotos" property={flat} />, broker);
+    const image = async () => within(await card(1)).queryByRole("img")?.getAttribute("src") ?? null;
+    expect(await image()).toContain("signature=1");
+    rerender(<p>Outra página</p>);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(at, async () => {
+        await held;
+        return album();
+      }),
+    );
+    vi.setSystemTime(Date.now() + 20 * 60_000);
+    onTestFinished(() => void vi.useRealTimers());
+    rerender(<PhotosSection id="fotos" title="Fotos" property={flat} />);
+    expect(await image()).toBeNull();
+    answer();
+    await waitFor(async () => expect(await image()).toContain("signature=2"));
+    expect(client.isFetching()).toBe(0);
+  });
+
   it("closes the caption, and says that the text is gone, when the photos left the cache with the page hidden", async () => {
     const page = (mode: "visible" | "hidden") => (
       <>
@@ -378,6 +535,64 @@ describe("photos of a property", () => {
     expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
     expect(await card(1)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says what became of a removal without waiting for the network to come back", async () => {
+    server.use(http.delete(`${at}/a`, () => HttpResponse.error()));
+    const { client } = open();
+    await press(1, "Remover");
+    const back = loseNetworkIn(client, at);
+    photos = photos.slice(1);
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover foto" }));
+    expect(await screen.findByText("Não deu para confirmar se a foto foi removida. Verifique sua conexão e confira as fotos antes de repetir.")).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    back();
+    expect(await card(1, 2)).toBeInTheDocument();
+  });
+
+  it("says that the order or the preparation may have changed, until another try has its answer", async () => {
+    photos = [photo("a"), waiting("b", "failed")];
+    let isLost = true;
+    server.use(
+      http.post(`${at}/b/preparation`, () => (isLost ? refuse(500) : HttpResponse.json({ data: photos[1] }))),
+      http.put(`${at}/order`, () => refuse(500)),
+    );
+    open();
+    await press(1, "Depois");
+    expect(await screen.findByText("Não deu para confirmar se a ordem das fotos mudou. Confira a ordem antes de repetir.")).toBeInTheDocument();
+    await press(2, "Tentar novamente");
+    const doubt = "Não deu para confirmar se a foto está sendo preparada. Se Tentar novamente ainda aparecer, toque nele.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    isLost = false;
+    await waitFor(async () => expect(within(await card(2)).getByRole("button", { name: /^Tentar novamente/ })).toHaveAttribute("aria-disabled", "false"));
+    await press(2, "Tentar novamente");
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("says of a refused removal that the photos changed when only the preparation had no answer", async () => {
+    photos = [photo("a"), waiting("b", "failed")];
+    server.use(
+      http.post(`${at}/b/preparation`, () => refuse(500)),
+      http.delete(`${at}/b`, () => refuse(409, "Conflito", null, "conflict")),
+    );
+    open();
+    await press(2, "Tentar novamente");
+    const doubt = /^Não deu para confirmar se a foto está sendo preparada\./;
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    await press(2, "Remover");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover foto" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(2));
+    expect(screen.queryByText(/^Não deu para confirmar se a foto foi removida/)).not.toBeInTheDocument();
+    expect(screen.getByText(doubt)).toBeInTheDocument();
+  });
+
+  it("goes on to the next photo without waiting for the network to come back", async () => {
+    const { client } = open();
+    await card(1);
+    loseNetworkIn(client, at);
+    await add(file("um.jpg"), file("dois.jpg"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(onlineManager.isOnline()).toBe(false);
   });
 
   it("removes a photo only after asking, and goes to the next one", async () => {

@@ -18,11 +18,12 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { findMatches, searchContacts } from "@/features/customers/shared/api/contacts";
 import { seesOwners, useLinkedOwners, type SeenProperty } from "@/features/customers/shared/api/use-linked-owners";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-contacts";
 import { CaptorWillFollow } from "@/features/customers/shared/components/captor-follows";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
-import { noPlan, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
+import { expiredList, noPlan, titleHelp, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
 import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
@@ -34,9 +35,17 @@ import { newDealSchema } from "../schemas/deal";
 import { earlierDeal, useNewDeal } from "./use-new-deal";
 
 type Customer = { id: string; name: string };
-export type FixedProperty = SeenProperty & { id: string; code: string; title: string; sale_price_cents?: number | null };
+export type FixedProperty = SeenProperty & {
+  id: string;
+  code: string;
+  title: string;
+  purpose?: "sale" | "rent" | "sale_and_rent";
+  sale_price_cents?: number | null;
+};
 // The price of an expired list is only shown: who types the value confirms it with the developer.
-export type FixedDevelopment = FoundDevelopment & Pick<ChosenPlan, "is_unavailable" | "plan" | "price">;
+// `list_expired_on` is also of a deal without a plan or a price, whose value is typed from memory.
+export type FixedDevelopment = FoundDevelopment &
+  Pick<ChosenPlan, "is_unavailable" | "plan" | "price"> & { list_expired_on: string | null };
 
 const intents = [
   { value: "buy", label: "Comprar" },
@@ -56,7 +65,8 @@ export function NewDealForm({
   // The deal starts from this one, and takes its title.
   property?: FixedProperty;
   development?: FixedDevelopment;
-  onCreated: (deal: { id: string }) => void;
+  // `isFirst`: with the first customer of the account.
+  onCreated: (deal: { id: string }, isFirst: boolean) => void;
   // Where the page stays the same after saving.
   onOpen?: (id: string) => void;
   onClose: () => void;
@@ -69,6 +79,8 @@ export function NewDealForm({
   const { create, isAnother, lostTry } = useNewDeal();
   const earlierId = useId();
   const noOwnership = useOwnershipStart();
+  const { canWrite: registersProperties } = usePropertyAccess();
+  const mayBeForRent = registersProperties && !development && property?.purpose !== "sale";
   const takesTitle = Boolean(property ?? development);
   const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
   const nobody = useStartsWithNobody();
@@ -115,6 +127,8 @@ export function NewDealForm({
       setFailure(undefined);
       const again = choice ? undefined : lostTry(typed);
       const chosen = typeof choice === "object" ? choice : contact;
+      // Not when somebody like this was found, nor after a lost answer: there may be another deal already.
+      const isFirst = nobody && !chosen && !choice && !again && !isAnother(typed);
       try {
         if (!again && !chosen && !choice && !(await isNew({ name, whatsapp }))) return;
         const deal = await create(typed, again ?? {
@@ -126,11 +140,17 @@ export function NewDealForm({
           ...(!takesTitle && { property_title: property_title || null }),
           value_cents: parseMoney(value) ?? null,
         });
+        let opensByItself = false;
+        afterSuccess(() => {
+          opensByItself = isFirst;
+          onCreated(deal, isFirst);
+        }, onClose);
         toast.success(
           "Negócio criado.",
-          onOpen && { duration: 10_000, action: { label: "Abrir negócio", onClick: () => onOpen(deal.id) } },
+          onOpen && !opensByItself
+            ? { duration: 10_000, action: { label: "Abrir negócio", onClick: () => onOpen(deal.id) } }
+            : undefined,
         );
-        afterSuccess(() => onCreated(deal), onClose);
         // After: the first deal of a property takes the button that opened this form away.
         await refresh();
       } catch (error) {
@@ -171,7 +191,7 @@ export function NewDealForm({
             Empreendimento
             <span className="block text-base font-semibold wrap-anywhere">{development.name}</span>
             <span className="block text-muted-foreground wrap-anywhere">{development.developer_name}</span>
-            <span className="block wrap-anywhere">{development.plan?.name ?? noPlan}</span>
+            <span className="block wrap-anywhere">{development.plan?.name ?? `${noPlan}. Você pode escolher depois, no negócio.`}</span>
           </p>
           {development.is_unavailable && <p>{unavailablePlan}</p>}
         </div>
@@ -264,7 +284,18 @@ export function NewDealForm({
         control={control}
         name="intent"
         render={({ field: { onChange, ...field } }) => (
-          <RadioField {...field} legend="O cliente quer" options={intents} onValueChange={onChange} className="gap-0" />
+          <RadioField
+            {...field}
+            legend="O cliente quer"
+            help={
+              mayBeForRent
+                ? "Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel."
+                : undefined
+            }
+            options={intents}
+            onValueChange={onChange}
+            className="gap-0"
+          />
         )}
       />
       <FormField label="Origem (opcional)" error={errors.source?.message}>
@@ -282,7 +313,7 @@ export function NewDealForm({
         )}
       </FormField>
       {!takesTitle && (
-        <FormField label="Imóvel (opcional)" error={errors.property_title?.message}>
+        <FormField label="Imóvel (opcional)" help={titleHelp(false)} error={errors.property_title?.message}>
           {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
         </FormField>
       )}
@@ -290,6 +321,7 @@ export function NewDealForm({
         label="Valor em reais (opcional)"
         help={
           (development?.price && valueNotFilled(development.price)) ||
+          (development?.list_expired_on && expiredList(development.list_expired_on)) ||
           (price ? `Se ficar vazio, o negócio usa o preço ${property ? "do imóvel" : "da tabela"}.` : undefined)
         }
         error={errors.value?.message}

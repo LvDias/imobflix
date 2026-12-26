@@ -22,7 +22,7 @@ import { usePropertyAccess } from "@/features/customers/shared/api/use-property-
 import { useRefusal } from "@/components/shared/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, takesData, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, propertyLeavesText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
-import { developmentPath, unitInDescription } from "@/features/customers/shared/components/development-texts";
+import { developmentPath, priceOfToday, titleHelp } from "@/features/customers/shared/components/development-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
@@ -36,18 +36,23 @@ import type { EndingFormProps } from "./ending-sheet";
 import { OwnerNotice } from "./owner-notice";
 import { MissingToClose, type MissingHandle } from "./missing-to-close";
 import { ChangedOnReturn, changedOnReturn, changedUnderTyping, UnreadOnReturn } from "./unread-on-return";
-import { changedByOthers, hasEnded, useEnding } from "./use-ending";
+import { changedElsewhere, hasEnded, useEnding } from "./use-ending";
 
 const nothing: Missing = { deal: [], contacts: [] };
 
 const countPeople = ({ contacts, deal }: Missing) =>
   contacts.reduce((total, { fields }) => total + fields.length, deal.includes("buyer") ? 1 : 0);
 
-function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<keyof ClosingValues, boolean>>) {
+function withTyped(
+  loaded: Deal,
+  closedOn: string,
+  typed: ClosingValues,
+  dirty: Partial<Record<keyof ClosingValues, boolean>>,
+) {
   const saved: ClosingValues = {
     ...toFeeValues(loaded.value_cents, loaded.fee),
     property_title: loaded.property_title ?? "",
-    closed_on: businessDate(),
+    closed_on: closedOn,
   };
   const shown = { ...saved };
   if (dirty.property_title) shown.property_title = typed.property_title;
@@ -69,12 +74,12 @@ function withTyped(loaded: Deal, typed: ClosingValues, dirty: Partial<Record<key
 const withoutTheDeal = ({ hold, ...deal }: Deal) =>
   hold && takesData(hold) ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
 
-export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
+export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormProps) {
   const formId = useId();
   const router = useRouter();
   const client = useQueryClient();
   const { data: user } = useCurrentUser();
-  const { canRead } = usePropertyAccess();
+  const { canRead, canReadDevelopments } = usePropertyAccess();
   const query = useDealToEnd(deal.id);
   const loaded = query.data;
   const isRefused = Boolean(useRefusal(deal.id, query));
@@ -95,23 +100,25 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const [unread, setUnread] = useState(false);
   const held = loaded && withoutTheDeal(loaded);
   const leaving = held?.hold.customer_leaves ? whoLeaves(held) : undefined;
-  const { changeParties, close, keepMissing, missing, refresh } = useClosingWrites(deal.id);
+  const { changeParties, close, closedBefore, keepMissing, missing, refresh } = useClosingWrites(deal.id);
+  const [before] = useState(closedBefore);
   const rootRef = useRef<HTMLDivElement>(null);
   const placeOf = useSheetPlace();
   const refused = useSheetRefused();
-  const { failure, attempt, finish, isFinished } = useEnding({
+  const { failure, unconfirmed, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
     undone: "O negócio não foi fechado",
     rootRef,
     onFinished,
+    onUnsure,
   });
   const form = useForm<ClosingValues>({
     resolver: zodResolver(closingSchema),
     defaultValues: {
       ...toFeeValues(deal.value_cents, undefined),
       property_title: deal.property_title ?? "",
-      closed_on: businessDate(),
+      closed_on: before ?? businessDate(),
     },
   });
   const { control, formState, getValues, register, reset, setError, setFocus, setValue } = form;
@@ -122,13 +129,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const startFrom = useCallback(
     (deal: Deal, keepErrors = false) => {
       version.current = deal.version;
-      const { saved, shown } = withTyped(deal, getValues(), dirtyFields);
+      const { saved, shown } = withTyped(deal, before ?? businessDate(), getValues(), dirtyFields);
       reset(saved, { keepErrors });
       for (const name of Object.keys(saved) as (keyof ClosingValues)[]) {
         if (shown[name] !== saved[name]) setValue(name, shown[name], { shouldDirty: true });
       }
     },
-    [dirtyFields, getValues, reset, setValue],
+    [before, dirtyFields, getValues, reset, setValue],
   );
   // Before the screen is painted: what is typed right after it, and not known here yet, would go back to the saved value.
   useLayoutEffect(() => {
@@ -251,6 +258,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           return isLeavingRefused || showFieldFailure(form, error, names);
         },
         held?.hold,
+        "o negócio foi fechado",
       );
       if (isLeavingRefused) {
         const { isSuccess } = await query.refetch();
@@ -284,7 +292,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const checking = changing || (!loaded && !query.isError) || (!isFresh && query.isFetching);
   return (
     <div ref={rootRef} className="space-y-6">
-      {failure && <SaveFailure error={failure} staleText={changedByOthers} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} unconfirmed={unconfirmed} onReload={onReload} />}
       <ChangedOnReturn change={change} />
       {lackingCount > 0 && (
         <div key={lacking.turn} data-slot="save-failure" tabIndex={-1}>
@@ -306,7 +314,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
         >
           <FormField
             label="Título do imóvel"
-            help={loaded?.linked_development ? unitInDescription : undefined}
+            help={titleHelp(Boolean(loaded?.linked_development))}
             error={errors.property_title?.message}
           >
             {(field) => <Input {...field} {...register("property_title")} autoComplete="off" />}
@@ -314,13 +322,20 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           <ValueAndFee
             label="Valor de venda em reais"
             withFee
+            valueHelp={canReadDevelopments && loaded && priceOfToday(loaded)}
             feeHelp="Use o que foi combinado. Se não houver honorários, informe zero."
           />
           <Controller
             control={control}
             name="closed_on"
             render={({ field }) => (
-              <DateField {...field} label="Data de fechamento" max={businessDate()} error={errors.closed_on?.message} />
+              <DateField
+                {...field}
+                label="Data de fechamento"
+                max={businessDate()}
+                help={before && "Esta data veio do fechamento anterior. Troque se mudou."}
+                error={errors.closed_on?.message}
+              />
             )}
           />
         </form>

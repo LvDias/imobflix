@@ -1,8 +1,10 @@
 import { File as NodeFile } from "node:buffer";
+import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { renderSignedIn } from "../components/test-support";
 import { erasureDocumentAddress, useErasures, useErasureWrites } from "./use-erasures";
@@ -83,6 +85,15 @@ describe("requests to erase", () => {
     server.use(http.post("*/api/contacts/:id/erasure-requests", () => HttpResponse.json({ data: retained })));
     open();
     expect(await writes.ask(contact, { reason: "x", password: "y" }, sending)).toEqual({ retained });
+  });
+
+  it("says that a request may have been made without waiting for the network to come back", async () => {
+    server.use(http.post("*/api/contacts/:id/erasure-requests", () => HttpResponse.error()));
+    const { client } = open();
+    await screen.findByText("2 pedidos");
+    loseNetworkIn(client, "*/api/erasure-requests");
+    await expect(writes.ask(contact, { reason: "x", password: "y" }, sending)).rejects.toThrow();
+    await waitFor(() => expect(onlineManager.isOnline()).toBe(false));
   });
 
   it("keeps the field of a refusal", async () => {

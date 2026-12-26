@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { focusNext, useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadMore } from "@/components/shared/load-more";
 import { RecordBlock } from "@/components/shared/record-block";
+import { useRowNote } from "@/components/shared/record-rows";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
@@ -172,6 +173,7 @@ export function ControlSheet({
         <RentalControlForm
           {...props}
           start={toControlStart(start)}
+          recordId={rentalId}
           fieldNames={controlFields}
           save={(choices) => setControl(start, choices)}
           onSaved={() => onSaved(landing)}
@@ -215,6 +217,7 @@ function useMonthSheets(property: RentalProperty, rental: Rental, control: Docum
           <MonthAmountsForm
             {...props}
             readAgain={readAgain}
+            recordId={`${rental.id}-${chosen.month.month}`}
             fieldNames={amountFields}
             save={(amounts, confirmsLower, actionId, about) => changeAmounts(about, amounts, confirmsLower, actionId)}
             onSaved={() => onSaved(landing)}
@@ -267,6 +270,12 @@ function Months({
   }
 
   const { data, fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = query;
+  const late = data?.rows.filter(({ situation }) => situation === "late").length ?? 0;
+  const toCheck = data?.rows.filter(({ isToCheck }) => isToCheck).length ?? 0;
+  // Only of the months already read.
+  const counted = (count: number) => (hasNextPage ? `${count} ou mais meses` : count === 1 ? "1 mês" : `${count} meses`);
+  useRowNote(late > 0 && `${counted(late)} em atraso`, "first");
+  useRowNote(toCheck > 0 && `${counted(toCheck)} a conferir`, true);
   const place = data && wanted ? data.rows.findIndex(({ month }) => month === wanted) : -1;
   const isFound = place >= 0;
   const isMissing = useIsMissing(data && wanted, isFound) && !hasNextPage;

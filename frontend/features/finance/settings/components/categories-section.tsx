@@ -211,6 +211,7 @@ function CategoryForm({
   return (
     <RecordForm
       form={form}
+      recordId={opened?.id}
       onSave={({ name, group, risk }) =>
         saveCategory(book.id, opened, { name, group, risk: hasRisk(group) && risk ? risk : null })
       }
@@ -275,6 +276,7 @@ function SubcategoryForm({
   return (
     <RecordForm
       form={form}
+      recordId={opened?.id}
       onSave={({ name, category }) =>
         saveSubcategory(book.id, opened, { name, category: category === allCategories ? null : category })
       }

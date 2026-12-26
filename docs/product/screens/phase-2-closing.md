@@ -12,10 +12,10 @@ Title: "Fechar negócio de {cliente}".
 
 | Field | Label | Notes |
 |---|---|---|
-| property title | "Título do imóvel" | filled if known |
-| sale value | "Valor de venda" | `MoneyField`, starts with the deal's value. Zero or empty: "Informe o valor de venda." |
+| property title | "Título do imóvel" | filled if known; the help of `phase-2-deal.md` |
+| sale value | "Valor de venda" | `MoneyField`, starts with the deal's value. In a deal with a floor plan, the price of today under it (`developments.md`, 4). Zero or empty: "Informe o valor de venda." |
 | fee | "Honorários em reais" and "Honorários em %" | below |
-| close date | "Data de fechamento" | today by default; future: "A data não pode ser futura." |
+| close date | "Data de fechamento" | today by default; closed again by who reopened it, in the same visit, the date of the closing that was undone, with "Esta data veio do fechamento anterior. Troque se mudou." † (kept only in memory, for up to an hour, and forgotten when the deal closes); future: "A data não pode ser futura." |
 
 **Honorários, two linked fields** in a `<fieldset>`:
 
@@ -43,7 +43,8 @@ Only when something is missing. "Complete os dados de quem compra:", then one bl
 - "Fechar negócio" / "Fechando…". Pressing with items missing does not send: focus goes to the first one, and the form alert says "Faltam 3 itens para fechar.".
 - Under the button: "O valor, os honorários e os participantes ficam bloqueados. Dá para reabrir depois, informando o motivo.".
 - Success: card in Fechado and toast "Negócio fechado.". With a fee above zero, for who has `finance:manage`: "Negócio fechado. A comissão vai para o Financeiro, em Comissões, para você revisar.", for 10 seconds, with "Ver comissões", which opens the list and reads it again.
-- **422 with a list** (something changed meanwhile): section 2 redraws with the API's list. **409:** "Este negócio foi alterado por outra pessoa." + "Recarregar". A repeated click sends nothing. If the sheet was discarded while sending, a toast: "O negócio não foi fechado: outra pessoa o alterou antes." (or "não foi marcado como perdido", "não foi reaberto").
+- **422 with a list** (something changed meanwhile): section 2 redraws with the API's list. **409:** "Este negócio mudou em outro lugar." † + "Recarregar". A repeated click sends nothing. If the sheet was discarded while sending, a toast: "O negócio não foi fechado: ele mudou em outro lugar antes." (or "não foi marcado como perdido", "não foi reaberto").
+- **No answer,** in closing, losing and reopening: the deal is read again, for 10 seconds at most. As asked (closed with the same title, date, value and fee; lost for the same reason; open in the stage chosen), it is the usual success, and nothing says by whom. Otherwise the sheet stays, with what was typed: "Não deu para confirmar se o negócio foi fechado. Confira o negócio antes de repetir." † (or "foi marcado como perdido", "foi reaberto"; without connection, "Verifique sua conexão e confira…"). Repeating never ends it twice. When that sheet closes, the page behind is read again, and not before: under the open form it would take what was typed. A 409 after a lost answer is compared in the same way, and one that arrives with the sheet closed never says that it was not done. A deal that the API does not give any more, when data was to leave with the ending, is said as when the ending itself gets that 404. **Limit:** the text of "Outro" and the reason to reopen are not in the deal, so they are not compared.
 
 ### Without `deal:close`
 
@@ -57,7 +58,7 @@ Button "Marcar como perdido". Text: "O negócio sai das etapas abertas. Você po
 
 ## Reabrir negócio (`deal:close`)
 
-Title "Reabrir negócio de {cliente}". "Motivo" (textarea, required: "Conte por que está reabrindo."), "Voltar para a etapa" (`native-select` of the open stages; from a drop, the column it was dropped on; otherwise the last one before Fechado). Text: "O fechamento de 22/12/2026 deixa de valer. Para concluir, será preciso fechar de novo.".
+Title "Reabrir negócio de {cliente}". "Motivo" (textarea, required: "Conte por que está reabrindo."), "Voltar para a etapa" (`native-select` of the open stages; from a drop, the column it was dropped on; otherwise the last one before Fechado). Text: "O fechamento de 22/12/2026 deixa de valer. Para concluir, será preciso fechar de novo. Ao fechar, confira a data: ela pode vir com o dia de hoje." †. Only for who has `finance:access`: "Se a comissão já entrou, ela continua no livro. Confira em Comissões antes de confirmar a nova." † It never says whether there is one, nor how much.
 
 Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the history.
 
@@ -82,5 +83,5 @@ Button "Reabrir negócio". Toast "Negócio reaberto.". The reason enters the his
   - Data of who buys goes with the version just read only when the record still lacks everything that is sent and has the same issuer of the RG and, when the address is asked, the same address in every part. **Limit:** otherwise it goes with the version read before, and the API answers 409, because what was typed could take the place of something newer.
   - Losing a deal that is not held does not read nor wait: it sends the version of the opening.
   - Another version read with the page in sight, as when the window gets the focus back, does not go with the click: the version is the one that the person saw, and the API answers 409.
-  - **Known limits:** when the API saved the ending but answered 500, the sheet closes saying "Este negócio foi alterado por outra pessoa.", although the same person did it. Nothing is lost.
+  - **Known limits:** when the API saved the ending but answered 500, the sheet closes saying "Este negócio mudou em outro lugar.", and not that it was this very ending. Nothing is lost.
 - Closing the sheet returns focus to the card, or to the button that opened it.

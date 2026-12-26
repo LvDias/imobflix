@@ -141,7 +141,7 @@ pub struct MemberDepartureListResponse {
 #[derive(Serialize, ToSchema)]
 pub struct MemberDepartureResponse {
     data: MemberDepartureDto,
-    /// The held ones first. At most 500.
+    /// The ones that wait for the agency first, then the held ones. At most 500.
     deals: Vec<SettledDealDto>,
     /// Of the broker, by code. Nothing else is said of them.
     properties: Vec<DepartedPropertyDto>,
@@ -161,6 +161,8 @@ struct MemberDepartureDto {
     held_deals: i64,
     contests_to_answer: i64,
     without_commission: i64,
+    /// Deals with a contest without an answer (of a hold that still runs, or that asks for a commission), or without a hold that runs and with no commission recorded, or one the broker disagreed with. Each deal once.
+    deals_to_answer: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -189,6 +191,8 @@ struct DealInAgencyDto {
     /// Link to the deal only when true.
     can_open: bool,
     has_assignee: bool,
+    /// Whether it is one of deals_to_answer.
+    waits_for_agency: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -306,6 +310,7 @@ impl SettledDealDto {
             in_agency: is_agency.then_some(DealInAgencyDto {
                 can_open: deal.can_open,
                 has_assignee: deal.has_assignee,
+                waits_for_agency: deal.waits_for_agency,
             }),
             hold: deal.hold.map(Into::into),
             takes_commission: deal.takes_commission,
@@ -363,6 +368,7 @@ impl From<DepartureView> for MemberDepartureDto {
             held_deals: summary.held_deals,
             contests_to_answer: summary.contests_to_answer,
             without_commission: summary.without_commission,
+            deals_to_answer: summary.deals_to_answer,
         }
     }
 }

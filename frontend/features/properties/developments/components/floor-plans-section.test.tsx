@@ -45,6 +45,12 @@ function open(development: Partial<Development> = {}, permissions = broker) {
 }
 const section = () => screen.findByRole("region", { name: "Plantas e preços" });
 const button = async (name: string) => within(await section()).findByRole("button", { name });
+// "Mais ações" of the plan is closed at first.
+async function action(verb: string, plan: string) {
+  const more = await button(`Mais ações ${plan}`);
+  if (more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
+  return button(`${verb} ${plan}`);
+}
 
 afterEach(() => {
   toast.dismiss();
@@ -131,7 +137,7 @@ it("keeps the sheet open with the refusal of a repeated name", async () => {
     http.put(`${at}/floor-plans/${store.id}`, () => refuse(422, "Já existe uma planta com este nome.", "name", "validation_error")),
   );
   open();
-  await userEvent.click(await button("Editar Loja"));
+  await userEvent.click(await action("Editar", "Loja"));
   const dialog = await screen.findByRole("dialog", { name: "Editar planta" });
   await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
   expect(await within(dialog).findByText("Já existe uma planta com este nome.")).toBeInTheDocument();
@@ -151,7 +157,7 @@ it("notes the check of today at once, and says when somebody else saved first", 
     }),
   );
   open();
-  const check = await button(`Conferi agora ${twoBedrooms.name}`);
+  const check = await action("Conferi agora", twoBedrooms.name);
   await userEvent.click(check);
   expect(await screen.findByText("Conferência de hoje anotada.")).toBeInTheDocument();
   expect(await screen.findByText("Conferido em 25/12/2026")).toBeInTheDocument();
@@ -165,6 +171,31 @@ it("notes the check of today at once, and says when somebody else saved first", 
   expect(await screen.findByText(/não foi salva/i)).toBeInTheDocument();
 });
 
+// The first may reach the server after its answer was given up, and be what refuses the second.
+it.each([
+  ["check", "put", "/availability", "Conferi agora", /^Não deu para confirmar se a conferência da planta “.+” foi anotada\./],
+  ["removal", "delete", "", "Remover", /^Não deu para confirmar se a planta “.+” foi removida\./],
+] as const)("says that a %s may have been done after a lost answer, also when the next is refused", async (kind, method, path, name, doubt) => {
+  let answers = 0;
+  server.use(
+    http[method](`${at}/floor-plans/${twoBedrooms.id}${path}`, () => {
+      answers += 1;
+      return answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict");
+    }),
+  );
+  open();
+  for (const times of [1, 2]) {
+    await userEvent.click(await action(name, twoBedrooms.name));
+    if (kind === "removal") {
+      await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover" }));
+    }
+    await waitFor(() => expect(answers).toBe(times));
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    await waitFor(async () => expect(await action(name, twoBedrooms.name)).toHaveAttribute("aria-disabled", "false"));
+  }
+  expect(screen.queryByText(/não foi salva|Não foi possível/)).not.toBeInTheDocument();
+});
+
 it("removes for good, and goes to the next one", async () => {
   server.use(
     http.delete(`${at}/floor-plans/${twoBedrooms.id}`, ({ request }) => {
@@ -174,7 +205,7 @@ it("removes for good, and goes to the next one", async () => {
     }),
   );
   open();
-  await userEvent.click(await button(`Remover ${twoBedrooms.name}`));
+  await userEvent.click(await action("Remover", twoBedrooms.name));
   const question = await screen.findByRole("alertdialog", { name: `Remover a planta ${twoBedrooms.name}?` });
   expect(question).toHaveTextContent("Não é possível restaurar.");
   await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
@@ -191,17 +222,17 @@ it("goes to the heading after the last one, also when somebody else had removed 
     }),
   );
   open({ floor_plans: [store] });
-  await userEvent.click(await button("Remover Loja"));
+  await userEvent.click(await action("Remover", "Loja"));
   const question = await screen.findByRole("alertdialog", { name: "Remover a planta Loja?" });
   await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
-  expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+  expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Plantas e preços" })).toHaveFocus());
 });
 
 it("reads a floor plan again after a conflict, and says when it is not there any more", async () => {
   server.use(http.put(`${at}/floor-plans/${store.id}`, () => refuse(409, "Conflito", null, "conflict")));
   open();
-  await userEvent.click(await button("Editar Loja"));
+  await userEvent.click(await action("Editar", "Loja"));
   const dialog = await screen.findByRole("dialog", { name: "Editar planta" });
   const saveAndReload = async () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
@@ -248,6 +279,22 @@ it("shows the limit that the API says, and adds another one only when something 
 
 it("does not offer to remove to who did not register the development", async () => {
   open({ can_manage: false });
-  await button("Editar Loja");
+  await action("Editar", "Loja");
   expect(screen.queryByRole("button", { name: "Remover Loja" })).not.toBeInTheDocument();
+});
+
+it("keeps in sight only what a floor plan asks for, and the rest behind one button", async () => {
+  open({ price_list: { id: "janeiro", starts_on: "2027-01-01", ends_on: null, state: "in_force", can_remove: false, saved_at: "2026-12-28T15:00:00Z" } });
+  const [, second] = within(await section()).getAllByRole("listitem");
+  const names = () => within(second).getAllByRole("button").map((each) => each.textContent);
+  expect(names()).toEqual(["Informar preço Loja", "Mais ações Loja"]);
+  expect(within(second).getByText("Conferido em 20/12/2026")).toBeInTheDocument();
+  const more = within(second).getByRole("button", { name: "Mais ações Loja" });
+  await userEvent.click(more);
+  expect(names().slice(2)).toEqual(["Conferi agora Loja", "Editar Loja", expect.stringMatching(/^Imagens \(\d+\) Loja$/), "Remover Loja"]);
+  await userEvent.click(within(second).getByRole("button", { name: "Editar Loja" }));
+  await userEvent.click(within(await screen.findByRole("dialog", { name: "Editar planta" })).getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(within(second).getByRole("button", { name: "Editar Loja" })).toHaveFocus());
+  await userEvent.click(more);
+  expect(names()).toHaveLength(2);
 });

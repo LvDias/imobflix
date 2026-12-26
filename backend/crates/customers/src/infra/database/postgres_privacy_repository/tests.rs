@@ -80,7 +80,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "deals",
-        "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id",
+        "action_content_hash action_hash action_user_id closed_on closing_id contract_url created_at deleted_at description development development_id due_on external_reference fee_cents fee_percentage floor_plan floor_plan_id id loss_reason lost_on position possible_duplicate property_id property_title property_type property_use simple_stage_since stage_id transferred_at updated_at value_cents version workspace_id",
     ),
     (
         "departure_commissions",

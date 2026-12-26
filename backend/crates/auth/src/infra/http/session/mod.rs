@@ -38,6 +38,7 @@ use crate::infra::database::{
 use crate::infra::http::client_ip::ClientIp;
 use crate::infra::http::cookies::{read_cookie, set_cookie};
 use crate::infra::http::member::RoleDto;
+use crate::infra::http::protection::TermsOutdated;
 use crate::infra::http::session_cookies::{REFRESH_COOKIE, clear_session_cookies, session_cookies};
 use crate::infra::http::workspace::WorkspaceKindDto;
 
@@ -176,6 +177,7 @@ struct OwnWorkspaceDto {
     name: String,
     kind: WorkspaceKindDto,
     role: RoleDto,
+    is_suspended: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -274,6 +276,7 @@ impl CurrentUserDto {
                     name: membership.workspace_name,
                     kind: membership.workspace_kind.into(),
                     role: membership.member.role().into(),
+                    is_suspended: membership.is_suspended,
                 })
                 .collect(),
             pending_terms: response.pending_terms.map(Into::into),
@@ -470,7 +473,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -516,7 +519,17 @@ struct SwitchWorkspaceBody {
 
 #[derive(Serialize, ToSchema)]
 struct ActiveWorkspaceResponseBody {
-    data: CurrentUserWorkspaceDto,
+    data: ActiveWorkspaceDto,
+}
+
+/// While a version of the terms has to be accepted, only the id.
+#[derive(Serialize, ToSchema)]
+struct ActiveWorkspaceDto {
+    id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    permissions: Option<Vec<String>>,
 }
 
 #[utoipa::path(
@@ -526,7 +539,7 @@ struct ActiveWorkspaceResponseBody {
     operation_id = "switchWorkspace",
     request_body = SwitchWorkspaceBody,
     responses(
-        (status = 200, description = "The account is now the active one in every tab of this session; other sessions keep theirs", body = ActiveWorkspaceResponseBody),
+        (status = 200, description = "The account is now the active one in every tab of this session; other sessions keep theirs. While a version of the terms has to be accepted, the answer has only the id", body = ActiveWorkspaceResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "Not from the same origin", body = ErrorBody),
         (status = 404, description = "Not an account of the caller, or it does not exist", body = ErrorBody),
@@ -536,6 +549,7 @@ struct ActiveWorkspaceResponseBody {
 async fn switch_workspace(
     State(state): State<SessionState>,
     user: SignedInUser,
+    outdated: Option<Extension<TermsOutdated>>,
     body: Result<Json<SwitchWorkspaceBody>, JsonRejection>,
 ) -> Result<Json<ActiveWorkspaceResponseBody>, UseCaseError> {
     let Json(body) = body?;
@@ -543,8 +557,14 @@ async fn switch_workspace(
         workspace_id: body.workspace_id,
     };
     let response = state.switch_workspace.handle(&user, request).await?;
+    let shown = CurrentUserWorkspaceDto::from(response.data);
+    let accepted = outdated.is_none();
     Ok(Json(ActiveWorkspaceResponseBody {
-        data: response.data.into(),
+        data: ActiveWorkspaceDto {
+            id: shown.id,
+            role: accepted.then_some(shown.role),
+            permissions: accepted.then_some(shown.permissions),
+        },
     }))
 }
 

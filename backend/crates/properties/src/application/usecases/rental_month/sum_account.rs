@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use shared_kernel::{Actor, UseCaseError, clock};
 
-use super::MonthDesk;
+use crate::application::repositories::traits::RentalMonthRepository;
+use crate::application::scope::{Access, Scope};
 use crate::application::usecases::property::require_documents;
 use crate::enterprise::entities::{MonthSums, RentalMonth};
 
@@ -10,12 +13,12 @@ pub struct SumAccountMonthsResponse {
 }
 
 pub struct SumAccountMonthsUseCase {
-    desk: MonthDesk,
+    month_repository: Arc<dyn RentalMonthRepository>,
 }
 
 impl SumAccountMonthsUseCase {
-    pub fn new(desk: MonthDesk) -> Self {
-        Self { desk }
+    pub fn new(month_repository: Arc<dyn RentalMonthRepository>) -> Self {
+        Self { month_repository }
     }
 
     /// The current month without one.
@@ -29,9 +32,8 @@ impl SumAccountMonthsUseCase {
         let today = clock::business_date(clock::now());
         let due_month = due_month.unwrap_or(RentalMonth::of(today));
         let rentals = self
-            .desk
             .month_repository
-            .list_ledgers(actor.workspace_id())
+            .list_ledgers(Scope::from(actor).seen(Access::Everything))
             .await?;
         let sheets = rentals
             .iter()

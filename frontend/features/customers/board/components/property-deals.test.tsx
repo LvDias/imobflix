@@ -41,7 +41,12 @@ let deals: Card[];
 let created: unknown[];
 let asked: string[];
 
-const open = (property: Partial<Parameters<typeof PropertyDeals>[0]["property"]> = {}, enabled = true, kind?: "agency") =>
+const open = (
+  property: Partial<Parameters<typeof PropertyDeals>[0]["property"]> = {},
+  enabled = true,
+  kind?: "agency",
+  more: string[] = [],
+) =>
   renderSignedIn(
     <>
       <CreateDeal property={{ ...flat, ...property }} />
@@ -51,7 +56,7 @@ const open = (property: Partial<Parameters<typeof PropertyDeals>[0]["property"]>
       </DealCounts>
       <Toaster />
     </>,
-    ["customer:read", "customer:write", "property:read"],
+    ["customer:read", "customer:write", "property:read", ...more],
     kind,
     enabled,
   );
@@ -158,6 +163,16 @@ it("creates a deal of the property, with its price, and opens it", async () => {
     { contact_id: "bia", intent: "buy", source: null, property_id: flat.id, value_cents: 65_000_000, action_id: expect.any(String) },
   ]);
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it.each([
+  ["sale_and_rent" as const, "Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel."],
+  ["sale" as const, ""],
+])("a deal of a property for %s says the way of a rental only when it may be one", async (purpose, text) => {
+  open({ purpose }, true, undefined, ["property:write"]);
+  await userEvent.click((await screen.findAllByRole("button", { name: "Criar negócio" }))[0]);
+  const dialog = within(await screen.findByRole("dialog", { name: "Novo negócio" }));
+  expect(dialog.getByRole("radiogroup", { name: "O cliente quer" })).toHaveAccessibleDescription(text);
 });
 
 it("offers no deal in the section of a property only for rent", async () => {

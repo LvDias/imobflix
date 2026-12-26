@@ -88,7 +88,7 @@ fn external_entities_and_nested_expansion_are_refused() {
 
 #[test]
 fn what_is_not_a_statement_is_refused_on_the_file() {
-    let wrong = "Este arquivo não é um extrato OFX ou CSV.";
+    let wrong = "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.";
     let utf_16: Vec<u8> = "Data;Valor\n1;2\n"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
@@ -104,7 +104,10 @@ fn what_is_not_a_statement_is_refused_on_the_file() {
         assert_eq!(refusal(bytes), wrong);
     }
     for bytes in [b"".as_slice(), b" \r\n", "\u{feff}".as_bytes()] {
-        assert_eq!(refusal(bytes), "O arquivo não tem lançamentos.");
+        assert_eq!(
+            refusal(bytes),
+            "Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento."
+        );
     }
     let one = transaction("20261222", "1", "A", "x");
     let complete = ofx(&one);
@@ -168,7 +171,7 @@ fn size_and_number_of_lines_have_a_limit() {
 fn a_value_has_a_limit_wherever_it_is() {
     let unreadable =
         "Não conseguimos ler este arquivo. Baixe de novo no banco ou tente o outro formato.";
-    let wrong = "Este arquivo não é um extrato OFX ou CSV.";
+    let wrong = "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.";
     let fits = "a ".repeat(VALUE_MAX / 2);
     let long = fits.clone() + "a";
     for (date, amount, id, memo) in [
@@ -452,6 +455,51 @@ fn already_imported_needs_the_identifier_the_date_and_the_amount() {
         [Similar],
         "the same movement under another identifier"
     );
+}
+
+#[test]
+fn a_line_whose_entry_waits_again_shows_that_entry_and_any_other_stays_imported() {
+    type Change = fn(&mut EntryData);
+    let day = date!(2026 - 12 - 22);
+    let changes: [(Change, bool); 6] = [
+        (|_| {}, true),
+        (|data| data.date = date!(2027 - 03 - 10), true),
+        (|data| data.amount = cents(9_000), false),
+        (|data| data.transfer_id = Some(Uuid::now_v7()), false),
+        (|data| data.status = EntryStatus::Cancelled, false),
+        (|data| data.status = EntryStatus::Settled, false),
+    ];
+    for (index, (change, waits)) in changes.into_iter().enumerate() {
+        let mut ledger = Ledger::new();
+        let mut data = EntryData {
+            date: day,
+            amount: cents(10_000),
+            status: EntryStatus::Pending,
+            origin: EntryOrigin::Statement,
+            ..ledger.catalog.entry(EntryGroup::Expense)
+        };
+        change(&mut data);
+        let entry = Entry::new(&ledger.catalog.book, data).unwrap();
+        let entry_id = entry.id();
+        ledger.history.entries.push(entry);
+        ledger.history.imported.push(ImportedLine {
+            entry_id,
+            bank_id: "A".into(),
+            date: day,
+            cents: -10_000,
+        });
+        let expected = if waits {
+            CheckedLine {
+                situation: Similar,
+                similar: Some(entry_id),
+            }
+        } else {
+            AlreadyImported.into()
+        };
+        // The other line is something else: one entry never explains two.
+        let lines = [("20261222", "-100.00", "A"), ("20261222", "-100.00", "B")];
+        assert_eq!(ledger.check(&lines), [expected, New.into()], "case {index}");
+    }
 }
 
 #[test]

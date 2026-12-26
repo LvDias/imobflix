@@ -176,23 +176,19 @@ const openPayment = async () => {
 const submit = (sheet: HTMLElement) =>
   userEvent.click(within(sheet).getByRole("button", { name: "Registrar pagamento" }));
 
-it("leads to a new entry on the card of the invoice", async () => {
+it("leads to a new entry on the card of the invoice, after what there is to pay", async () => {
   open(view);
-  expect(await screen.findByRole("link", { name: "Lançar no cartão" })).toHaveAttribute(
-    "href",
-    "/financeiro/lancamentos?livro=empresa&origem=cartao-azul&novo=1",
-  );
+  const link = await screen.findByRole("link", { name: "Lançar no cartão" });
+  expect(link).toHaveAttribute("href", "/financeiro/lancamentos?livro=empresa&origem=cartao-azul&novo=1");
+  const pay = screen.getByRole("button", { name: "Registrar pagamento" });
+  expect(pay.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 describe("cards", () => {
   it("shows the limit in sentences and the invoice to pay first", async () => {
     open("?livro=empresa&ano=2025&mes=3");
     const card = (await screen.findByRole("heading", { name: "Cartão Azul" })).closest("li")!;
-    expect(card).toHaveTextContent("Fecha dia 5 · Vence dia 12");
-    expect(card).toHaveTextContent("Usado R$ 3.200,00 de R$ 8.000,00");
-    expect(card).toHaveTextContent("Disponível R$ 4.800,00");
-    expect(card).toHaveTextContent("Atrasada");
-    expect(card).toHaveTextContent("Vence em 12/01/2026");
+    expect(card).toHaveTextContent(/Atrasada.*Fecha em 05\/01\/2026 · Vence em 12\/01\/2026.*Disponível R\$ 4\.800,00 de R\$ 8\.000,00/);
     expect(card).not.toHaveTextContent("Limite ultrapassado");
     expect(within(card).getByRole("link", { name: "Ver faturas de Cartão Azul" })).toHaveAttribute(
       "href",
@@ -245,7 +241,7 @@ describe("cards", () => {
 describe("invoice", () => {
   it("says, before paying, what to do when the payment already came with the statement", async () => {
     open(view);
-    expect(within(await openPayment()).getByText("Se este pagamento já entrou pela importação do extrato, exclua antes o lançamento importado em Lançamentos, para não contar duas vezes.")).toBeVisible();
+    expect(within(await openPayment()).getByText("Se este pagamento já entrou pela importação do extrato, mude antes o lançamento importado para Cancelado, em Lançamentos, para não contar duas vezes.")).toBeVisible();
   });
 
   it.each([
@@ -265,6 +261,30 @@ describe("invoice", () => {
     expect(rowOf("Compra a")).toHaveTextContent("2 de 12");
     expect(within(screen.getByRole("button", { name: "Compra c" })).getByText("Compra c")).toHaveClass("line-through");
     expect(rowOf("Compra c")).toHaveTextContent("Cancelado");
+  });
+
+  it.each([false, true])("marks only the purchases that differ from the invoice (wide: %s)", async (wide) => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: wide }) as unknown as MediaQueryList,
+    );
+    const statusOf = (name: string) =>
+      within(screen.getByRole("button", { name }).closest<HTMLElement>("li, tr")!).queryByText(/^(Aguardando|Efetivado)$/);
+    invoice.entries = [entry("a", { status: "settled" }), entry("b", { status: "pending", installment: null })];
+    open(view);
+    await screen.findByRole("button", { name: "Compra b" });
+    expect(statusOf("Compra b")).not.toHaveClass("sr-only");
+    if (wide) expect(statusOf("Compra a")).toHaveClass("sr-only");
+    else expect(statusOf("Compra a")).not.toBeInTheDocument();
+  });
+
+  it("has no column that says the same of every purchase", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      () => Object.assign(new EventTarget(), { matches: true }) as unknown as MediaQueryList,
+    );
+    invoice.entries = [entry("a", { status: "pending", installment: null })];
+    open(view);
+    expect(await screen.findByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Situação|Parcela/ })).not.toBeInTheDocument();
   });
 
   it("opens the invoice to pay first when the address has none or a wrong one", async () => {
@@ -493,8 +513,39 @@ describe("undoing a payment", () => {
       }),
     );
     await confirm();
-    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
     await waitFor(async () => expect(await title("janeiro de 2026")).toHaveFocus());
+  });
+
+  it("never says that it failed when the answer was lost, until the next answer", async () => {
+    paid();
+    open(view);
+    let isLost = true;
+    server.use(http.delete(`${inBook}/cards/azul/invoice-payments/pago`, () => (isLost ? refuse(500, "internal") : refuse(404, "not_found"))));
+    await confirm();
+    const doubt = "Não deu para confirmar se o pagamento da fatura de janeiro de 2026 (Cartão Azul) foi desfeito. Confira na fatura antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(screen.queryByText(/^Não foi possível concluir/)).not.toBeInTheDocument();
+    isLost = false;
+    await waitFor(() => expect(screen.getByRole("button", { name: "Desfazer pagamento" })).toHaveAttribute("aria-disabled", "false"));
+    await confirm();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("still says that it may have been undone when the next try is refused because it changed", async () => {
+    paid();
+    open(view);
+    let answers = 0;
+    server.use(
+      http.delete(`${inBook}/cards/azul/invoice-payments/pago`, () => (++answers === 1 ? refuse(500, "internal") : refuse(409, "conflict"))),
+    );
+    for (const times of [1, 2]) {
+      await confirm();
+      await waitFor(() => expect(answers).toBe(times));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Desfazer pagamento" })).toHaveAttribute("aria-disabled", "false"));
+    }
+    expect(await screen.findByText(/^Não deu para confirmar se o pagamento da fatura de janeiro de 2026 /)).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
   });
 
   it("says why it was refused", async () => {
@@ -520,6 +571,24 @@ describe("moving an entry", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByText("Este cartão foi excluído.")).toBeInTheDocument();
+  });
+
+  it("never says that it failed when the answer was lost, in the sheet and after it", async () => {
+    open(view);
+    let wait = 0;
+    server.use(http.put(`${inBook}/entries/a/invoice`, async () => {
+      await delay(wait);
+      return refuse(500, "internal");
+    }));
+    const doubt = "Não deu para confirmar se o lançamento mudou para a fatura de fevereiro de 2026. Confira a fatura dele antes de repetir.";
+    await press("Compra a");
+    await press("Mover para a próxima fatura");
+    expect(await within(screen.getByRole("dialog")).findByText(doubt)).toBeInTheDocument();
+    wait = 300;
+    await press("Mover para a próxima fatura");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
   });
 
   it("moves it to the next invoice and leaves the focus on the title", async () => {

@@ -3,7 +3,7 @@
 import { Building2, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { createParser, parseAsInteger, useQueryStates } from "nuqs";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -30,6 +30,7 @@ const address = {
 export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
   const [{ mes, mostrar, pagina }, setAddress] = useQueryStates(address);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [showsOthers, setShowsOthers] = useState(false);
   const current = businessDate().slice(0, 7);
   const month = mes ?? current;
   const filter = mostrar ?? "all";
@@ -62,7 +63,17 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
         count={ofMonth?.counts.all}
         onChange={(next) => void setAddress({ mes: next === current ? null : next, pagina: null })}
       />
-      {!failed && (ofMonth ? <MonthSumsList sums={ofMonth.sums} hasToCheck={ofMonth.counts.toCheck > 0} /> : <LoadingSums />)}
+      {!failed &&
+        (ofMonth ? (
+          <MonthSumsList
+            sums={ofMonth.sums}
+            hasToCheck={ofMonth.counts.toCheck > 0}
+            showsOthers={showsOthers}
+            onToggleOthers={() => setShowsOthers(!showsOthers)}
+          />
+        ) : (
+          <LoadingSums />
+        ))}
       <RentalFilters
         value={filter}
         counts={sums.data?.counts}
@@ -88,7 +99,7 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
             // The API does not tell an account without the control from a month without rents.
             description={
               filter === "all"
-                ? "Aqui aparecem os aluguéis que você administra, menos os de temporada. No imóvel, registre a locação com Sim em Você administra este aluguel? e toque em Controlar o mês a mês. Se respondeu Não, mude em Mais ações, Corrigir."
+                ? "Abra o imóvel alugado e, na locação, toque em Controlar o mês a mês. Não achou o botão? Em Mais ações, Corrigir, diga que você administra o aluguel. Temporada não entra aqui."
                 : undefined
             }
             action={
@@ -128,10 +139,12 @@ export function DueRentalsPage({ areas }: { areas: React.ReactNode }) {
 function LoadingSums() {
   return (
     <Delayed>
-      <div aria-hidden className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {["receive", "late", "owners"].map((sum) => (
-          <Skeleton key={sum} className="h-20 w-full" />
-        ))}
+      <div aria-hidden className="space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+        <Skeleton className="h-11 w-full" />
       </div>
     </Delayed>
   );

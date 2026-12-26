@@ -26,6 +26,7 @@ mod ownership_request_repository;
 mod privacy_repository;
 mod property_arrival_repository;
 mod property_copy_repository;
+mod request_to_answer_repository;
 mod site_lead_repository;
 mod stage_repository;
 mod waiting_term_repository;
@@ -89,7 +90,7 @@ pub use original_term_repository::{
     CopyOutside, FileOutside, KeptOriginals, LostSharedFile, OriginalTermRepository, SharedFiles,
     StoredFile,
 };
-pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository};
+pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository, WaitingInDepartures};
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use ownership_request_repository::{
     ListedOwnershipRequest, NewOwnershipRequest, OwnershipAnswer, OwnershipRequestFilter,
@@ -112,6 +113,9 @@ pub use property_arrival_repository::{
 };
 pub use property_copy_repository::{
     PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,
+};
+pub use request_to_answer_repository::{
+    AskedOf, AskedOfWhoLeft, RequestToAnswer, RequestToAnswerRepository,
 };
 pub use site_lead_repository::{
     Arrival, ContactConsent, SiteLead, SiteLeadRepository, SiteSubmission,

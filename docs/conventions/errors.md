@@ -23,6 +23,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | Asked for an agency while their creation is turned off (`agency_unavailable`) | 403 |
 | Signing up while it is closed, without an invitation opened in this browser (`sign_up_closed`): the same whether or not the e-mail has a login | 403 |
 | Signed in, with accounts but none active in this session (`workspace_choice_required`) | 403 |
+| The active account is suspended (`account_suspended`): every route of that account, the chat included, and creating another account while the own one is suspended | 403 |
 | Does not exist in this workspace (or unknown route) | 404 |
 | HTTP method not allowed on the route (`method_not_allowed`) | 405 |
 | Conflict or stale version (`conflict`) | 409 |
@@ -34,7 +35,7 @@ Error types live only in `shared_kernel`, built with `thiserror`. The API respon
 | The month of a rental does not allow it: `error.reason` says why, `month_changed` (code `conflict`), `person_erased`, `receipt_returned` or `has_records` (code `refused`) | 409 |
 | Anonymizing someone in a deal closed less than 5 years ago (`retention_period`): `error.closed_on` and `error.allowed_on` | 409 |
 | Temporary limit (`rate_limited`), daily limit (`daily_limit_reached`), spending ceiling (`sending_unavailable`) | 429 |
-| A limit with a code and a text of its own (`LimitReached`) | 429 with `retry_after`; 409 without it, when waiting does not help, as `photo_space_full` (the account), `photo_server_full` and `server_full` (the server) |
+| A limit with a code and a text of its own (`LimitReached`) | 429 with `retry_after`; 409 without it, when waiting does not help, as `dashboard_limit` (the person), `photo_space_full` (the account), `photo_server_full` and `server_full` (the server) |
 | The body did not arrive in time (`body_too_slow`) | 408 |
 | External service failed | 502 |
 | Too many bodies arriving at the same time in the API (`server_busy`) | 503 |

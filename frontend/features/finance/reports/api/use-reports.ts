@@ -12,6 +12,8 @@ export type Statement = Schemas["StatementDto"];
 export type OpeningBalance = Schemas["OpeningBalanceDto"];
 export type CashFlow = Schemas["CashFlowDto"];
 export type CategoryTotal = Schemas["CategoryTotalDto"];
+// With the month that it is of: while the next one loads, the numbers on screen are still the ones of before.
+export type Summary = Schemas["SummaryDto"] & { shown: { year: number; month: number } };
 
 export function useSummary(bookId: string, year: number, month: number) {
   return useQuery({

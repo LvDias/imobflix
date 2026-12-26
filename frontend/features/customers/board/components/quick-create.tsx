@@ -111,6 +111,8 @@ function QuickForm({
         const chosen = typeof choice === "object" ? choice : undefined;
         const customer = chosen ? { contact_id: chosen.id } : { ...person, ownership: toOwnership(person.ownership) };
         const deal = await create(person, again ?? { ...customer, stage_id: stage.id, intent: "buy" });
+        // The form goes on, and what comes next is another deal.
+        saidLate.answered();
         clear();
         reset();
         setRound((current) => current + 1);

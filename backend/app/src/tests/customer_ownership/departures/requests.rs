@@ -1,3 +1,4 @@
+mod before_terms;
 mod by_the_broker;
 mod by_whatsapp;
 mod lost_files;
@@ -340,7 +341,14 @@ async fn an_erasure_waits_for_the_copy_and_applies_on_the_eleventh_day(pool: PgP
     assert_eq!(sent[0].to, bia.email);
     let told = &sent[0].text;
     assert!(told.contains("Responda até o fim do dia"), "{told}");
+    assert!(told.contains("Sem resposta até lá"), "{told}");
+    assert!(
+        told.contains("Responder a este e-mail não vale como resposta ao pedido."),
+        "{told}"
+    );
+    assert!(sent[0].subject.starts_with("Responda até "));
     assert!(!told.contains("Cliente"), "{told}");
+    assert!(told.contains("nunca pede sua senha"), "{told}");
 
     asked.settle(11).await;
     assert_eq!(asked.copies().await, "agency false, waits 0");
@@ -498,6 +506,8 @@ async fn a_correction_is_told_without_a_term_and_changes_nothing(pool: PgPool) {
     assert_eq!(asked.copies().await, "agency true, waits 1");
     let sent = asked.emails.sent();
     assert!(!sent[0].text.contains("Responda até"), "{}", sent[0].text);
+    assert!(!sent[0].text.contains("apagados"), "{}", sent[0].text);
+    assert_eq!(sent[0].subject, "Pedido de um cliente que você trouxe");
     assert_eq!(sent.len(), 1, "one tells both");
 
     // Asked after the page was read: the answer ends only the one it was about.

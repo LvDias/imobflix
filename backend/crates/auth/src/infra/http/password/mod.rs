@@ -61,6 +61,7 @@ pub fn router(context: &AuthContext) -> Router {
             email_gateway: context.email_gateway.clone(),
             secrets: context.secrets.clone(),
             web_url: context.config.web_url.clone(),
+            support_email: context.config.support_email.clone(),
         }),
         reset: Arc::new(ResetPasswordUseCase {
             user_repository: users,

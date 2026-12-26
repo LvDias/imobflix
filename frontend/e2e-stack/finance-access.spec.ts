@@ -188,14 +188,17 @@ test("a member sees only the books that the owner opened, and nothing of the oth
     expect((await call(broker, "GET", "/finance/commissions?view=to_review")).status).toBe(403);
   });
 
-  await test.step("the owner opens the company book on the screen", async () => {
+  const share = async (book: Book, opens: boolean) => {
     await page.goto("/financeiro/ajustes?secao=livros");
-    await button(page, `Gerenciar ${company.name}`).click();
-    const form = dialog(page, company.name);
-    await form.getByRole("checkbox", { name: new RegExp(`^${name}`) }).click();
+    await button(page, `Gerenciar ${book.name}`).click();
+    const form = dialog(page, book.name);
+    const member = form.getByRole("checkbox", { name: new RegExp(`^${name}`) });
+    await expect(member).toBeChecked({ checked: !opens });
+    await member.click();
     await form.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Livro atualizado.")).toBeVisible();
-  });
+  };
+  await test.step("the owner opens the company book on the screen", () => share(company, true));
 
   await test.step("the member works in it and does not discover the other", async () => {
     await theirs.goto(place("", company, october));
@@ -227,6 +230,27 @@ test("a member sees only the books that the owner opened, and nothing of the oth
       amount: 700,
       description: "Do Bruno",
     });
+  });
+
+  await test.step("a book closed again closes only that one, for who goes on in the other", async () => {
+    const books = async () => (await get<Schemas["BookDto"][]>(broker, "/finance/books")).map(({ id }) => id).sort();
+    const entry = `/finance/books/${personal.id}/entries/${received.id}`;
+    await share(personal, true);
+    expect(await books()).toEqual([company.id, personal.id].sort());
+    expect((await call(broker, "GET", entry)).status).toBe(200);
+    await theirs.goto(place("", personal, october));
+    await expect.poll(async () => (await statement(theirs, "Outubro de 2026")).Receitas).toEqual(["50,00", "50,00"]);
+
+    await share(personal, false);
+    expect(await books()).toEqual([company.id]);
+    for (const path of [entry, `/finance/books/${personal.id}/entries`, `/finance/books/${personal.id}/catalog`]) {
+      expect((await call(broker, "GET", path)).status, path).toBe(404);
+    }
+    await theirs.reload();
+    await expect(theirs.getByText("Livro não encontrado")).toBeVisible();
+    await expect(theirs.locator("body")).not.toContainText("Pessoal da Ana");
+    await theirs.goto(place("/lancamentos", company, october));
+    await expect(button(theirs, "Do Bruno")).toBeVisible();
   });
 
   await test.step("who loses the grant is stopped on the next request", async () => {

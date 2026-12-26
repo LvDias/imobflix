@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
+import { useCanSeeDocuments } from "@/features/customers/shared/api/use-privacy-access";
 import { answer } from "@/features/customers/shared/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";

@@ -5,7 +5,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <>
       <AccessHeader />
       <main className="px-4 py-6 md:px-6">
-        <div className="max-w-prose space-y-6">{children}</div>
+        <div className="mx-auto max-w-prose space-y-6">{children}</div>
       </main>
     </>
   );

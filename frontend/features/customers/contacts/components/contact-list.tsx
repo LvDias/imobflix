@@ -2,10 +2,11 @@ import { PackageOpen } from "lucide-react";
 import Link from "next/link";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { LabelBadges } from "@/features/customers/shared/components/label-badge";
+import { LabelBadges, maxLabelsInCard } from "@/features/customers/shared/components/label-badge";
 import type { ContactSummary } from "../api/use-contacts";
 import { ContactTags, ProfileBadges } from "./contact-tags";
 
@@ -46,7 +47,22 @@ export function ContactList({
                   </Link>
                   {arrived && arrivedNow}
                 </TableCell>
-                <TableCell className="tabular-nums">{formatInternationalPhone(whatsapp)}</TableCell>
+                <TableCell className="tabular-nums">
+                  {whatsapp ? (
+                    <WhatsappLink
+                      phone={whatsapp}
+                      name={name}
+                      shown={formatInternationalPhone(whatsapp)}
+                      label={`${formatInternationalPhone(whatsapp)}, escrever no WhatsApp`}
+                      variant="link"
+                      className="h-6 p-0 font-normal underline"
+                      // Dragged, a link would leave as an address: this way the number is selected and copied.
+                      draggable={false}
+                    />
+                  ) : (
+                    missing
+                  )}
+                </TableCell>
                 <TableCell className="hidden min-w-40 whitespace-normal wrap-anywhere xl:table-cell">{email ?? missing}</TableCell>
                 <TableCell className="xl:min-w-46">
                   <div className="flex flex-wrap gap-1">
@@ -77,8 +93,18 @@ export function ContactList({
                 <span className="line-clamp-2 wrap-anywhere">{name}</span>
               </Link>
               {arrived && arrivedNow}
-              <p className="text-sm tabular-nums">{formatInternationalPhone(whatsapp)}</p>
-              <ContactTags profiles={profiles} labels={labels} />
+              {whatsapp && (
+                <WhatsappLink
+                  phone={whatsapp}
+                  name={name}
+                  shown={formatInternationalPhone(whatsapp)}
+                  label={`${formatInternationalPhone(whatsapp)}, escrever no WhatsApp`}
+                  variant="link"
+                  // Beside the link of the card, and over the area that it covers.
+                  className="relative h-auto min-h-11 max-w-full self-start px-0 font-normal whitespace-normal underline tabular-nums"
+                />
+              )}
+              <ContactTags profiles={profiles} labels={labels} maxLabels={maxLabelsInCard} />
             </Card>
           </li>
         ))}

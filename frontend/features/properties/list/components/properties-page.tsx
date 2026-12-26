@@ -31,7 +31,7 @@ import { AllFilters, PurposeFilter, SortChoice, StatusFilter } from "./property-
 import { PropertyList } from "./property-list";
 import { usePropertyAddress } from "./use-property-address";
 
-export function PropertiesPage() {
+export function PropertiesPage({ lateRents }: { lateRents?: React.ReactNode }) {
   const router = useRouter();
   const address = usePropertyAddress();
   const { chosen, filters, page, refused, search } = address;
@@ -80,7 +80,7 @@ export function PropertiesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Imóveis" actions={canWrite && <NewButton ref={newRef} onClick={openNew} />} />
-      <PropertyAreas active="properties" />
+      <PropertyAreas active="properties" lateRents={lateRents} />
       <div className="space-y-2">
         <div className="grid items-end gap-3 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <SearchField
@@ -235,6 +235,23 @@ export function PropertiesPage() {
                     headingRef.current?.focus();
                   }}
                 />
+              )}
+              {!filtered && page === totalPages && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <p className="text-sm text-muted-foreground">
+                    Os vendidos, alugados e fora do mercado não aparecem aqui.
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="h-11 md:h-9"
+                    onClick={() => {
+                      headingRef.current?.focus();
+                      void address.change({ situacao: "all" });
+                    }}
+                  >
+                    Ver todos
+                  </Button>
+                </div>
               )}
             </div>
           )}

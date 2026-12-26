@@ -4,6 +4,22 @@ import type { CustomerRequest } from "../api/use-record";
 
 export const unsureAnswer = "Não deu para confirmar se a resposta foi enviada. Confira no pedido antes de tentar de novo.";
 
+// Of who has to accept the new terms. `returnTo` is the page that the person wanted, for after the acceptance.
+export const requestsToAnswerPath = (returnTo: string, more: Record<string, string> = {}) => {
+  const params = new URLSearchParams({ ...(returnTo !== "/" && { voltar: returnTo }), ...more });
+  return params.size > 0 ? `/novos-termos/pedidos?${params}` : "/novos-termos/pedidos";
+};
+
+// The customer is in the account of this person, which is closed until the new terms are accepted.
+export function arrivedBeforeTerms(request: CustomerRequest) {
+  if (request.kind === "correction") {
+    return "Para corrigir o cadastro, é preciso aceitar os novos Termos. “Já resolvi” só registra a resposta.";
+  }
+  return isOneItem(request)
+    ? "Para apagar este dado no cadastro, é preciso aceitar os novos Termos. “Já apaguei” só registra a resposta."
+    : "Para apagar os dados, é preciso aceitar os novos Termos e usar Anonimizar no cadastro. Antes de aceitar, você só pode contestar.";
+}
+
 export const requestHeadingId = (id: string) => `pedido-de-cliente-${id}`;
 
 export const isOneItem = ({ block, document_kind }: CustomerRequest) => Boolean(block || document_kind);

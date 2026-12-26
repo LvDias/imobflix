@@ -60,8 +60,16 @@ const refuse = (status: number, code: string, message = "Recusado", field: strin
   HttpResponse.json({ error: { code, message, field } }, { status });
 const saved = (more: Partial<Commission> = {}) =>
   HttpResponse.json({
-    data: commission("a", { status: "confirmed", amount: 800_000, book: { id: "empresa", name: "Empresa Exemplo" }, ...more }),
+    data: commission("a", {
+      status: "confirmed",
+      amount: 800_000,
+      book: { id: "empresa", name: "Empresa Exemplo" },
+      entries: { settled_count: 0, pending_count: 1, received: 0, pending: 800_000 },
+      ...more,
+    }),
   });
+
+const inTwoParts = { entries: { settled_count: 0, pending_count: 2, received: 0, pending: 790_000 } };
 
 function showAt(width: number) {
   vi.spyOn(window, "matchMedia").mockImplementation(
@@ -241,7 +249,13 @@ describe("the lists", () => {
     lists.issues = [commission("c", { status: "issue" })];
     open();
     expect(await screen.findByRole("link", { name: name("a") })).toHaveAttribute("href", "/negocios/negocio-a");
-    expect(screen.getByText("Este negócio tem outra comissão com pendência.")).toBeInTheDocument();
+    const again =
+      "Este negócio foi reaberto, e a comissão de antes ainda está no livro. Confira em Lançamentos e confirme aqui só o que falta receber.";
+    expect(screen.getByText(again)).toBeInTheDocument();
+    await review();
+    expect(within(screen.getByRole("dialog")).getByText(again)).toBeInTheDocument();
+    await press("Cancelar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByText(/^2,6% de/)).toHaveTextContent("2,6% de R$ 350.000,00");
     const picker = screen.getByRole("combobox", { name: "Mostrar" });
     await waitFor(() =>
@@ -397,6 +411,30 @@ describe("the steps of a row", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: name("b") }).closest("li")).toHaveFocus());
   });
 
+  it("never says that discarding failed when its answer was lost", async () => {
+    open();
+    answer = () => refuse(500, "internal");
+    await press(`Descartar ${name("a")}`);
+    await press("Descartar comissão");
+    const doubt = "Não deu para confirmar se a comissão do negócio fechado em 20/12/2026 foi descartada. Confira em Comissões antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(screen.queryByText(/^Não foi possível concluir/)).not.toBeInTheDocument();
+  });
+
+  it("still says that it may have been discarded when the next try is refused because it changed", async () => {
+    open();
+    for (const [times, failure] of [refuse(500, "internal"), refuse(409, "conflict")].entries()) {
+      answer = () => failure;
+      await press(`Descartar ${name("a")}`);
+      await press("Descartar comissão");
+      await waitFor(() => expect(sent).toHaveLength(times + 1));
+      expect(await screen.findByText(/^Não deu para confirmar se a comissão do negócio fechado em 20\/12\/2026 foi descartada\./)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    }
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("does not take the focus from the sheet opened while the answer was on the way", async () => {
     open();
     let arrive = () => {};
@@ -423,7 +461,7 @@ describe("the steps of a row", () => {
   it.each([
     [409, "refused", "Esta comissão já foi revisada.", "Esta comissão já foi revisada."],
     [409, "conflict", "x", /^Sua alteração não foi salva/],
-    [404, "not_found", "x", "Este registro não existe mais."],
+    [404, "not_found", "x", "Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista."],
   ])("says what happened and reloads after %s %s", async (status, code, message, shown) => {
     open();
     answer = () => {
@@ -578,6 +616,19 @@ describe("the review", () => {
     expect(notice.closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
   });
 
+  it("says that another division was saved first, on another device", async () => {
+    open();
+    await review();
+    fill("Receber em", "3");
+    await confirm();
+    const notice = await screen.findByText(/^Esta comissão já estava confirmada/);
+    expect(notice).toHaveTextContent(
+      "com outra divisão em parcelas, no livro Empresa Exemplo. Vale o que já estava gravado: confira em Lançamentos.",
+    );
+    expect(notice.closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
+    expect(screen.getByRole("button", { name: "Ver lançamentos" })).toBeInTheDocument();
+  });
+
   it("keeps the focus on a part clicked right after the amount was typed", async () => {
     open();
     await review();
@@ -607,7 +658,7 @@ describe("the review", () => {
     await confirm();
     await press("Confirmar assim");
     expect(await screen.findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
-    answer = () => saved();
+    answer = () => saved(inTwoParts);
     await confirm();
     expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     expect(sent).toHaveLength(2);
@@ -650,7 +701,7 @@ describe("the review", () => {
       expect(amounts()).toEqual(["4.000,00", "3.900,00"]);
       expect(sent[0].body).not.toHaveProperty("similar_income_id");
 
-      answer = () => saved();
+      answer = () => saved(inTwoParts);
       await press("É outro dinheiro");
       expect(await screen.findByText(/^Comissão confirmada\./)).toBeInTheDocument();
       expect(sent).toHaveLength(2);
@@ -683,11 +734,11 @@ describe("the review", () => {
       const steps = screen.getByRole("group", { name: "Para não contar duas vezes" });
       expect(steps).toHaveFocus();
       expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
-        "Em Lançamentos, exclua esta receita.",
+        "Em Lançamentos, mude a situação desta receita para Cancelado.",
         "Volte aqui, ponha a data 10/12/2026 na parcela que já entrou e confirme a comissão.",
         "Em Lançamentos, toque em Marcar como efetivado nessa parcela. Se usa contas, escolha a conta no lançamento.",
       ]);
-      expect(steps).toHaveAccessibleDescription(/exclua esta receita/);
+      expect(steps).toHaveAccessibleDescription(/mude a situação desta receita para Cancelado/);
       expect(within(steps).getByRole("link", { name: "Ver receitas do mês" })).toHaveAttribute(
         "href",
         "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12&grupo=receita",
@@ -707,7 +758,7 @@ describe("the review", () => {
       await press("É esta comissão");
       const steps = screen.getByRole("group", { name: "Para não contar duas vezes" });
       expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
-        "Em Lançamentos, exclua esta receita.",
+        "Em Lançamentos, mude a situação desta receita para Cancelado.",
         "Volte aqui e confirme a comissão.",
       ]);
       answer = () => saved();
@@ -715,7 +766,7 @@ describe("the review", () => {
       expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     });
 
-    it("keeps the steps and the form while the income is removed on the other page", async () => {
+    it("keeps the steps and the form while the income is cancelled on the other page", async () => {
       const client = open();
       await review();
       fill("Valor da comissão em reais", "7.500,00");

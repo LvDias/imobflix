@@ -2,7 +2,8 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/components/shared/kept-for-return";
-import { joinPages, pages } from "@/features/customers/shared/api/pages";
+import { removedOrGone } from "@/components/shared/lost-write";
+import { joinPages, pages, readWhole, wholePage } from "@/features/customers/shared/api/pages";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
 import { api, ApiError } from "@/lib/api/client";
 
@@ -21,6 +22,28 @@ export function useTimeline(dealId: string, type: "record" | "history" | undefin
       return data;
     },
     ...pages,
+    select: joinPages,
+  });
+}
+
+const latestShown = 3;
+
+// The last contacts registered by hand. Under the key of the timeline: whatever reads it again reads these too.
+export function useLatestContacts(dealId: string) {
+  return useInfiniteQuery({
+    ...keptForReturn,
+    queryKey: ["customers", "timeline", "deal", dealId, "latest"],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/deals/{id}/timeline", {
+        params: { path: { id: dealId }, query: { page: pageParam, per_page: latestShown, type: "record" } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    // Never more than these: the rest is in the whole history.
+    getNextPageParam: () => undefined,
     select: joinPages,
   });
 }
@@ -49,6 +72,18 @@ export function useTimelineWrites(dealId: string) {
       saved(answer(api.POST("/api/activities", { body: { ...body, deal_id: dealId, action_id } }))),
     update: (id: string, body: Activity & { version: number }) =>
       saved(answer(api.PUT("/api/activities/{id}", { params: { path: { id } }, body }))),
-    remove: (id: string) => saved(answer(api.DELETE("/api/activities/{id}", { params: { path: { id } } }))),
+    remove: (id: string) =>
+      saved(
+        removedOrGone(answer(api.DELETE("/api/activities/{id}", { params: { path: { id } } })), id, (signal) =>
+          readWhole(async (page) => {
+            const { data, error, response } = await api.GET("/api/deals/{id}/timeline", {
+              params: { path: { id: dealId }, query: { page, per_page: wholePage, type: "record" } },
+              signal,
+            });
+            if (!data) throw new ApiError(response, error);
+            return data;
+          }),
+        ),
+      ),
   };
 }

@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { focusNext } from "@/components/shared/focus-next";
+import { Fold } from "@/components/shared/fold";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { shownElement } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -122,6 +123,14 @@ function nextAction(month: MonthDetail) {
 
 const maxButtons = 3;
 
+// A deduction may advance too, with no transfer to remove, and who left the rental could not be chosen again.
+const canRedoTransfer = ({ actions, advanced, landlords, transferred }: MonthDetail) =>
+  advanced > 0 &&
+  transferred > 0 &&
+  actions.includes("removeRecord") &&
+  actions.includes("transfer") &&
+  landlords.every(({ isLandlord, transferred }) => isLandlord || transferred === 0);
+
 export function MonthDetails({
   month,
   writes,
@@ -156,6 +165,9 @@ export function MonthDetails({
   return (
     <>
       <MonthAmountsList month={month} />
+      {canRedoTransfer(month) && (
+        <p className="text-sm">Se o proprietário devolver, remova o repasse. Se uma parte ficou com ele, registre de novo só essa parte.</p>
+      )}
       <ContractChanged month={month} writes={writes} headingRef={headingRef} />
       {actions.length > 0 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -179,6 +191,7 @@ export function MonthDetails({
         </div>
       )}
       <LateTenants month={month} />
+      <HowItWasMade month={month} />
     </>
   );
 }
@@ -238,11 +251,12 @@ function ActionButton({
   isNext: boolean;
   onOpen: (action: SheetAction, opener: HTMLElement) => void;
 }) {
-  const { isPending, run } = useReportedWrite();
+  const { isPending, run } = useReportedWrite(`${rowId(month)}-undo-dismissal`);
   const name = monthText(month.month);
   if (action === "dismissal") {
     return (
       <ConfirmedWrite
+        recordId={rowId(month)}
         label="Dispensar o mês"
         about={`de ${name}`}
         pendingLabel="Salvando…"
@@ -302,6 +316,7 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
         ))}
         {month.actions.includes("useContract") && (
           <ConfirmedWrite
+            recordId={rowId(month)}
             label="Usar este valor"
             isNext={nextAction(month) === "useContract"}
             about={`em ${monthText(month.month)}`}
@@ -321,14 +336,31 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
   );
 }
 
-function MonthAmountsList({ month }: { month: MonthDetail }) {
-  const { amounts, isToCheck, parts, situation, way } = month;
-  const missing = owed(month);
-  const isDirect = way === "direct";
-  const isDismissed = situation === "dismissed";
-  // Only what there is to say: a zero says nothing, but in what the month is worth.
-  const some = (cents: number) => (cents > 0 ? reais(cents) : undefined);
-  const rows: [string, React.ReactNode][] = [
+type AmountRow = [label: string, value: React.ReactNode];
+
+// Only what there is to say: a zero says nothing, but in what the month is worth.
+const some = (cents: number) => (cents > 0 ? reais(cents) : undefined);
+
+function Amounts({ rows }: { rows: AmountRow[] }) {
+  return (
+    <Values>
+      {rows.map(
+        ([label, value]) =>
+          value && (
+            <Value key={label} label={label}>
+              {value}
+            </Value>
+          ),
+      )}
+    </Values>
+  );
+}
+
+// What explains the amounts on sight. What is still to come in, to pass on or to give back is never here.
+function HowItWasMade({ month }: { month: MonthDetail }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const { amounts, parts, way } = month;
+  const rows: AmountRow[] = [
     [
       "Aluguel",
       <>
@@ -342,6 +374,39 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
     ],
     ["Condomínio", amounts.condominium !== null && reais(amounts.condominium)],
     ["IPTU", amounts.propertyTax !== null && reais(amounts.propertyTax)],
+    [
+      "Taxa de administração",
+      month.situation !== "dismissed" && (
+        <>
+          {reais(amounts.fee)}
+          {way !== "direct" && month.missing > 0 && month.earnedFee > 0 && (
+            <span className="block text-muted-foreground">Já descontada: {reais(month.earnedFee)}</span>
+          )}
+        </>
+      ),
+    ],
+    ["Descontos do repasse", way !== "direct" && some(month.deducted)],
+    ["Devolvido ao inquilino", some(month.returned)],
+  ];
+  const shown = rows.filter(([, value]) => value);
+  return (
+    <Fold
+      title="De onde vêm os valores"
+      about={`em ${monthText(month.month)}`}
+      summary={shown.map(([label]) => label).join(" · ")}
+      isOpen={isOpen}
+      onToggle={() => setIsOpen(!isOpen)}
+    >
+      <Amounts rows={shown} />
+    </Fold>
+  );
+}
+
+function MonthAmountsList({ month }: { month: MonthDetail }) {
+  const { isToCheck, situation, way } = month;
+  const missing = owed(month);
+  const isDirect = way === "direct";
+  const rows: AmountRow[] = [
     ["Valor do mês", reais(month.total)],
     ["Vencimento", formatDay(month.dueOn)],
     [isDirect ? "Pago ao proprietário" : "Recebido", some(month.received)],
@@ -355,24 +420,12 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
       ),
     ],
     ["Multa e juros", some(month.lateCharges)],
-    [
-      "Taxa de administração",
-      !isDismissed && (
-        <>
-          {reais(amounts.fee)}
-          {!isDirect && month.missing > 0 && month.earnedFee > 0 && (
-            <span className="block text-muted-foreground">Já descontada: {reais(month.earnedFee)}</span>
-          )}
-        </>
-      ),
-    ],
     ...(isDirect
       ? ([
           ["Taxa recebida", some(month.receivedFee)],
           ["Taxa a receber", some(month.feeToReceive)],
-        ] satisfies [string, React.ReactNode][])
+        ] satisfies AmountRow[])
       : ([
-          ["Descontos do repasse", some(month.deducted)],
           [
             "Repassado",
             month.transferred > 0 && (
@@ -398,22 +451,12 @@ function MonthAmountsList({ month }: { month: MonthDetail }) {
               </>
             ),
           ],
-        ] satisfies [string, React.ReactNode][])),
+        ] satisfies AmountRow[])),
     ["Pago a mais", some(month.paidInExcess)],
-    ["Devolvido ao inquilino", some(month.returned)],
   ];
   return (
     <>
-      <Values>
-        {rows.map(
-          ([label, value]) =>
-            value && (
-              <Value key={label} label={label}>
-                {value}
-              </Value>
-            ),
-        )}
-      </Values>
+      <Amounts rows={rows} />
       {isDirect && situation === "late" && <p className="text-sm">Confirme com o proprietário se o aluguel foi pago.</p>}
     </>
   );
@@ -473,14 +516,18 @@ function RemoveRecord({
   writes: MonthWrites;
   headingRef: Heading;
 }) {
+  const seesFinances = useCurrentUser().data?.workspace?.permissions.includes("finance:access");
   const noun = recordNoun(record.kind, month.way);
+  // Entered there by hand: nothing here takes it away. The brokerage may be there as a commission, which is another matter.
+  const mayHaveFee = record.kind === "receipt" ? month.amounts.fee > 0 : record.kind === "fee" && record.reason === "administration";
   const what = `${recordAmount(record)}, de ${formatDay(record.on)}`;
   return (
     <ConfirmedRemoval
+      recordId={record.id}
       label="Remover"
       about={`${noun}, ${what}`}
       title={`Remover ${noun}?`}
-      description={`${what}. O histórico mostra que foi removido. Isso não mexe no dinheiro.${record.kind === "receipt" ? ` ${calculatedAgain(month.way)}` : ""}`}
+      description={`${what}. O histórico mostra que foi removido. Isso não mexe no dinheiro.${record.kind === "receipt" ? ` ${calculatedAgain(month.way)}` : ""}${seesFinances && mayHaveFee ? " Se você já lançou a taxa no Financeiro, confira lá também." : ""}`}
       pendingLabel="Removendo…"
       write={() => writes.remove(month, record)}
       notice="Registro removido."

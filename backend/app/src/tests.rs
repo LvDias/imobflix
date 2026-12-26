@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ::properties::{Disk, DiskSpace, PhotoSpace, SpaceAlert, SpaceWarning};
 use auth::{
-    AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, InMemoryEmailGateway,
+    AccessTokenKeys, AuthConfig, AuthContext, AuthKeys, AuthLimits, Email, InMemoryEmailGateway,
     InMemoryWhatsAppGateway, PhoneCodeBudget, RateLimit, TermsSchedule,
 };
 use axum::Router;
@@ -12,7 +12,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode, header};
 use axum::middleware::{self, Next};
-use customers::{CustomersContext, Member, MemberDirectory, SiteFormLimits};
+use customers::{CustomersContext, DepartureSwitches, Member, MemberDirectory, SiteFormLimits};
 use finance::{FinanceContext, FinanceMembers};
 use serde_json::{Value, json};
 use shared_kernel::{
@@ -57,12 +57,14 @@ mod commissions;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
+mod dashboard_numbers;
 mod deal_developments;
 mod deal_properties;
 mod followed_deals;
 mod grants;
 mod old_data;
 mod own_data;
+mod person_dashboards;
 mod person_record;
 mod photo_space;
 mod plain_logs;
@@ -78,6 +80,7 @@ mod restore;
 mod restore_owners;
 mod site_forms;
 mod stuck_queue;
+mod suspended_accounts;
 mod terms;
 mod uploads;
 
@@ -197,7 +200,9 @@ fn showing_the_active_account(router: Router) -> Router {
                     let me = api.oneshot(me).await.unwrap().into_body();
                     let me = to_bytes(me, usize::MAX).await.unwrap();
                     let me: Value = serde_json::from_slice(&me).unwrap_or_default();
-                    if let Some(id) = me["data"]["workspace"]["id"].as_str() {
+                    let me = &me["data"];
+                    let pending = &me["pending_terms"]["active_workspace_id"];
+                    if let Some(id) = me["workspace"]["id"].as_str().or(pending.as_str()) {
                         let id = id.parse().unwrap();
                         request.headers_mut().insert(SHOWN_WORKSPACE, id);
                     }
@@ -491,7 +496,8 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 18] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 19] = [
+    "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
     "/api/terms",
@@ -736,6 +742,7 @@ fn openapi_documents_every_route() {
         "/api/departures/{id}/deals/{deal_id}/commission-answer",
         "/api/departures/{id}/deals/{deal_id}/contest",
         "/api/departures/{id}/requests",
+        "/api/me/requests-to-answer",
         "/api/departures/{id}/customers/search",
         "/api/departures/{id}/customers/{contact_id}/requests",
         "/api/broker-requests",
@@ -1377,6 +1384,44 @@ async fn subscription_returns_403_without_billing_read(pool: PgPool) {
     assert_eq!(body["error"]["code"], "forbidden");
 }
 
+/// A new route enters here by itself, from the contract.
+#[tokio::test]
+async fn every_route_asks_for_a_session_except_the_ones_of_the_list() {
+    let router = router(unreachable_pool());
+    let open = [
+        crate::terms_routes::WITHOUT_SIGNING_IN,
+        // Signing out twice is not an error: it only clears the cookies.
+        &[("GET", "/api/terms"), ("POST", "/api/sign-out")],
+    ]
+    .concat();
+    let mut wrong = Vec::new();
+    for (method, path) in assistant_locks::operations() {
+        if open.contains(&(method.as_str(), path.as_str())) {
+            continue;
+        }
+        let uri = assistant_locks::with_ids(&path);
+        let (status, body) = call(&router, "", &method, &uri, json!({})).await;
+        if (status, &body["error"]["code"]) != (401, &json!("unauthorized")) {
+            wrong.push(format!("{method} {path} {status} {body}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[tokio::test]
+async fn the_contract_is_answered_whole_every_time() {
+    let router = router(unreachable_pool());
+    let contract = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    for _ in 0..2 {
+        let request = Request::get("/api/openapi.json").body(Body::empty());
+        let response = router.clone().oneshot(request.unwrap()).await.unwrap();
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        // Not `assert_eq`, which would print the whole of it twice.
+        assert!(serde_json::from_slice::<Value>(&body).unwrap() == contract);
+    }
+}
+
 #[tokio::test]
 async fn no_answer_of_the_api_may_be_cached() {
     for (method, uri, site, status) in [
@@ -1597,6 +1642,8 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM assistant.model_calls",
         "UPDATE assistant.spend_warnings SET warned_at = now()",
         "DELETE FROM assistant.spend_warnings",
+        "UPDATE dashboards.dashboards SET member_id = id",
+        "UPDATE dashboards.dashboards SET workspace_id = id",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",

@@ -1,11 +1,13 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TagField } from "@/components/shared/tag-field";
@@ -15,6 +17,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useLeadFormWrites, type LeadForm } from "../api/use-lead-forms";
 import { intentLabels, leadFormSchema, siteProblem, suggestedConsent, toSite } from "../schemas/lead-form";
+
+// A new one has no code against repeating: a second one would have another key. An edition is held by its version.
+const unsure = (error: unknown) => maybeDone(error, "o formulário foi salvo", "confira a lista antes de repetir");
 
 const intentOptions = Object.entries(intentLabels).map(([value, label]) => ({ value, label }));
 
@@ -27,9 +32,10 @@ export function LeadFormEditor({
   onSaved: (saved: LeadForm) => void;
   onReload: () => Promise<unknown>;
 }) {
-  const { create, update } = useLeadFormWrites();
+  const { create, update, reload } = useLeadFormWrites();
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: leadForm?.id });
+  const rereadAfter = useRereadAfterDoubt(async () => leadForm && reload(leadForm.id));
   const form = useForm<z.input<typeof leadFormSchema>, unknown, z.output<typeof leadFormSchema>>({
     resolver: zodResolver(leadFormSchema),
     defaultValues: {
@@ -47,9 +53,12 @@ export function LeadFormEditor({
   const submit = form.handleSubmit(async (values) => {
     setFailure(undefined);
     try {
-      onSaved(await (leadForm ? update(leadForm, values) : create(values)));
+      const saved = await (leadForm ? update(leadForm, values) : create(values));
+      saidLate.answered();
+      onSaved(saved);
     } catch (error) {
-      if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      rereadAfter(error);
+      if (!saidLate(error, leadForm ? undefined : unsure(error)) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
     }
   });
 
@@ -62,7 +71,7 @@ export function LeadFormEditor({
         if (!isSubmitting) void submit();
       }}
     >
-      {failure && <SaveFailure error={failure} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} unconfirmed={leadForm ? undefined : unsure(failure)} onReload={onReload} />}
       <FormField label="Nome" help="Quem visita o site não vê este nome." error={errors.name?.message}>
         {(field) => <Input {...field} {...register("name")} autoComplete="off" />}
       </FormField>
@@ -136,7 +145,8 @@ function SuggestedConsent({ onUse }: { onUse: () => void }) {
         aria-controls={id}
         onClick={() => setOpen(!open)}
       >
-        Ver o texto sugerido
+        Texto sugerido
+        <ChevronDown className={open ? "rotate-180" : undefined} aria-hidden />
       </Button>
       <div id={id} hidden={!open} className="space-y-2 rounded-md border p-3 text-sm">
         <p>{suggestedConsent}</p>

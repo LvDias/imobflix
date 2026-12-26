@@ -121,7 +121,7 @@ site("who fills in the form on another site becomes a customer and a card in Nov
 
   await test.step("the customer and one card are there, with where they came from", async () => {
     await page.goto("/clientes");
-    await expect(page.getByRole("link", { name: bia.name }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: bia.name, exact: true }).filter({ visible: true })).toHaveCount(1);
     await page.goto("/negocios");
     await region(page, "Novo").getByRole("link", { name: bia.name }).click();
     const interest = region(page, "Dados do interesse");
@@ -130,7 +130,7 @@ site("who fills in the form on another site becomes a customer and a card in Nov
     await expect(interest.getByText("R$ 50.000,00")).toBeVisible();
     await expect(interest.getByText(text)).toBeVisible();
     await expect(interest.getByRole("link")).toHaveCount(0);
-    await interest.getByRole("button", { name: "Ver dados da campanha" }).first().click();
+    await interest.getByRole("button", { name: "Dados da campanha" }).first().click();
     await expect(interest.getByText("lancamento").first()).toBeVisible();
   });
 
@@ -207,6 +207,7 @@ site("only the listed site and the current key of a form that is on are accepted
   });
 
   await test.step("a replaced key stops the old code at once", async () => {
+    await button(page, /^Mais ações/).click();
     await button(page, /^Trocar chave/).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Trocar chave" }).click();
     await expect(page.getByText(/^A chave foi trocada e o código antigo parou de funcionar\./)).toBeVisible();

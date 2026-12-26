@@ -1,7 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -14,9 +14,11 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -29,7 +31,7 @@ let changes: unknown[];
 const PrivacyActions: PrivacyActionsType = ({ mergeWith }) => <p>Privacidade {mergeWith?.name}</p>;
 
 const open = (permissions = broker) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <PageLeftBehind>
         <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
@@ -37,7 +39,7 @@ const open = (permissions = broker) =>
       <Toaster />
     </>,
     permissions,
-  );
+  ));
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const edit = async (title: string) => {
@@ -84,11 +86,11 @@ describe("data", () => {
   it.each([
     ["+5562999990000", "https://wa.me/5562999990000"],
     ["+351912345678", "https://wa.me/351912345678"],
-  ])("writes to %s and calls it, saying to whom", async (whatsapp, address) => {
+  ])("writes to %s and calls it, saying to whom, above the blocks", async (whatsapp, address) => {
     contact = { ...bia, whatsapp };
     open();
-    const data = within(await section("Contato"));
-    const write = data.getByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
+    const data = screen;
+    const write = await data.findByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
     expect(write).toHaveAttribute("href", address);
     expect(write).toHaveAttribute("rel", "noopener noreferrer");
     expect(data.getByRole("link", { name: `Ligar: ${bia.name}` })).toHaveAttribute("href", `tel:${whatsapp}`);
@@ -119,6 +121,102 @@ describe("data", () => {
     const dialog = await edit("Contato");
     await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
     await expectFailureAfterDiscarding(dialog, { title: "Editar Contato", release });
+  });
+
+  it("shows what was saved after all once the sheet whose answer was lost goes away", async () => {
+    server.use(
+      http.patch("*/api/contacts/:id", () => {
+        contact = { ...contact, name: "Bia Salva", version: 4 };
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await edit("Contato");
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Nome")).toHaveValue("Bia Inventada de Tal");
+    expect(screen.queryByText("Bia Salva")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Salva" })).toBeInTheDocument();
+  });
+
+  it("shows it by itself when the network comes back after the sheet went away", async () => {
+    onTestFinished(() => onlineManager.setOnline(true));
+    server.use(
+      http.patch("*/api/contacts/:id", () => {
+        contact = { ...contact, name: "Bia Salva", version: 4 };
+        onlineManager.setOnline(false);
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await edit("Contato");
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await within(dialog).findByText(/^Não deu para confirmar se foi salvo/);
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.queryByRole("heading", { level: 1, name: "Bia Salva" })).not.toBeInTheDocument();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Salva" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["at once", false],
+    ["on the second try, that the API refuses", true],
+  ])("takes a change whose answer was lost as saved when the record is as asked: %s", async (_, isUnread) => {
+    let isDown = isUnread;
+    server.use(
+      http.patch("*/api/contacts/:id", async ({ request }) => {
+        const { version, ...sent } = (await request.json()) as { version: number; name: string };
+        if (version !== contact.version) return refuse(409, "Mudou", null, "conflict");
+        contact = { ...contact, ...sent, version: 4 };
+        return HttpResponse.error();
+      }),
+      http.get("*/api/contacts/:id", () => (isDown ? HttpResponse.error() : HttpResponse.json({ data: contact }))),
+    );
+    isDown = false;
+    open();
+    const dialog = await edit("Contato");
+    isDown = isUnread;
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    if (isUnread) {
+      expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
+      isDown = false;
+      await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    }
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Inventada de Tal" })).toBeInTheDocument();
+    expect(screen.queryByText(/alterados em outro lugar/)).not.toBeInTheDocument();
+  });
+
+  it("says the doubt when the record does not answer in ten seconds either, and keeps what was typed", async () => {
+    const start = AbortSignal.timeout.bind(AbortSignal);
+    const limits: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => {
+      limits.push(limit);
+      return start(50);
+    });
+    onTestFinished(() => timeout.mockRestore());
+    open();
+    const dialog = await edit("Contato");
+    server.use(
+      http.patch("*/api/contacts/:id", () => HttpResponse.error()),
+      http.get("*/api/contacts/:id", async () => {
+        await delay("infinite");
+        return HttpResponse.json({ data: contact });
+      }),
+    );
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
+    expect(limits).toEqual([10_000]);
+    expect(within(dialog).getByLabelText("Nome")).toHaveValue("Bia Inventada de Tal");
+    expect(within(dialog).getByRole("button", { name: "Salvar" })).toBeEnabled();
   });
 
   it("keeps a sheet opened again when the discarded save ends late", async () => {
@@ -182,6 +280,38 @@ describe("data", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(changes).toHaveLength(1));
     expect(changes[0]).toMatchObject({ version: 8, name: "Bia Atualizada" });
+  });
+
+  it.each([
+    ["the text and the rest", "Texto do celular", true],
+    ["only the rest", bia.notes ?? "", false],
+  ])("keeps the notes typed here when the other device changed %s", async (_, notes, hasChanged) => {
+    server.use(http.patch("*/api/contacts/:id", () => refuse(409, "Mudou", null, "conflict"), { once: true }));
+    open();
+    const dialog = within(await edit("Perfil e origem"));
+    const field = () => dialog.getByLabelText("Anotações (opcional)");
+    await userEvent.clear(field());
+    await userEvent.type(field(), "Texto do computador");
+    await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+    const reload = await dialog.findByRole("button", { name: "Recarregar" });
+    expect(reload).toHaveAccessibleDescription("O que você digitou continua aqui.");
+    await userEvent.selectOptions(dialog.getByLabelText("Base legal"), "consent");
+    expect(reload).toHaveAccessibleDescription(
+      "As anotações que você digitou continuam aqui. As outras mudanças serão perdidas.",
+    );
+    contact = { ...bia, notes, version: 8 };
+    await userEvent.click(reload);
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect(field()).toHaveValue("Texto do computador");
+    expect(dialog.getByLabelText("Base legal")).toHaveValue(bia.legal_basis);
+    expect(dialog.queryAllByText("Salvo agora")).toHaveLength(hasChanged ? 1 : 0);
+    if (hasChanged) {
+      expect(dialog.getByText(notes)).toBeInTheDocument();
+      expect(field()).toHaveAccessibleDescription(/^Este texto mudou em outro lugar\./);
+    }
+    await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]).toMatchObject({ version: 8, notes: "Texto do computador" });
   });
 
   it("does not offer Site as a source that a person can choose", async () => {
@@ -371,9 +501,10 @@ describe("documents", () => {
     const documents = await section("Documentos pessoais");
     expect(within(documents).getByText("•••.•••.•••-25")).toBeInTheDocument();
     expect(within(documents).getByText("Você não tem acesso aos documentos.")).toBeInTheDocument();
-    expect(within(documents).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(documents).queryByRole("button", { name: /^(Mostrar|Editar)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Locações" })).not.toBeInTheDocument();
   });
 });
 
@@ -386,7 +517,7 @@ describe("files", () => {
     size_bytes: 1_572_864,
     created_at: "2026-12-01T15:00:00Z",
     contact_id: bia.id,
-    deal_id: null,
+    deal_id: null as string | null,
   });
   let files: ReturnType<typeof file>[];
   const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
@@ -433,6 +564,83 @@ describe("files", () => {
     expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument();
   });
 
+  it("counts a file as removed when only the answer was lost", async () => {
+    server.use(
+      http.delete("*/api/contact-documents/:id", ({ params }) => {
+        files = files.filter(({ id }) => id !== params.id);
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await section("Arquivos");
+    await press("Remover primeiro.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["the customer", "contacts"],
+    ["only the deal of the file", "deals"],
+  ])("does not say that a file was removed when the list is empty because %s is not seen any more", async (_, gone) => {
+    files = [{ ...file("primeiro"), deal_id: "venda" }];
+    server.use(
+      http.delete("*/api/contact-documents/:id", () => {
+        files = [];
+        server.use(http.get(`*/api/${gone}/:id`, () => refuse(404)));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await section("Arquivos");
+    await press("Remover primeiro.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo “primeiro.pdf” foi removido\./)).toBeInTheDocument();
+    expect(screen.queryByText("Arquivo removido.")).not.toBeInTheDocument();
+  });
+
+  it("finds out that the customer is gone when a file is refused, and says that it was not sent", async () => {
+    files = [];
+    server.use(
+      http.post("*/api/contact-documents", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(404, "Erro", null, "not_found")));
+        return refuse(404, "Erro", null, "not_found");
+      }),
+    );
+    open();
+    const list = within(await section("Arquivos"));
+    await userEvent.selectOptions(await list.findByLabelText("Tipo do documento"), "RG ou CNH");
+    await userEvent.upload(
+      list.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "rg.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
+    expect(await screen.findByText(/^O arquivo não foi enviado\. Não encontramos o registro/)).toBeInTheDocument();
+  });
+
+  it("says that a file may have been sent without waiting for the network to come back", async () => {
+    files = [];
+    server.use(
+      http.post("*/api/contact-documents", () => {
+        files = [file("chegou")];
+        return HttpResponse.error();
+      }),
+    );
+    const { client } = open();
+    await within(await section("Arquivos")).findByLabelText("Tipo do documento");
+    const back = loseNetworkIn(client, "*/api/contact-documents");
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "chegou.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo foi enviado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
+    back();
+    expect(await screen.findByText("chegou.pdf", { selector: "p" })).toBeInTheDocument();
+  });
+
   it("reloads the list after a cancelled upload", async () => {
     files = [];
     vi.stubGlobal(
@@ -464,25 +672,32 @@ describe("files", () => {
 });
 
 describe("deals, timeline and removal", () => {
-  it("lists the deals with the stage and the role of this person", async () => {
+  it("lists the deals with the stage and the role of this person in each, and opens none of them for it", async () => {
+    const opened: string[] = [];
     const deal = {
       id: "negocio",
       property_title: null,
       stage_id: "visita",
       value_cents: 35_000_000,
       updated_at: "2026-12-01T15:00:00Z",
+      contact_role: "seller",
     };
-    const parties = [{ contact_id: bia.id, role: "seller", name: bia.name, whatsapp: bia.whatsapp, is_main: false }];
+    const other = { ...deal, id: "outro", property_title: "Casa Inventada", value_cents: null, contact_role: "buyer" };
     server.use(
-      http.get("*/api/deals", () => list([deal])),
-      http.get("*/api/deals/negocio", () => HttpResponse.json({ data: { ...deal, parties } })),
+      http.get("*/api/deals", () => list([deal, other])),
+      http.get("*/api/deals/:id", ({ params }) => {
+        opened.push(String(params.id));
+        return refuse(404);
+      }),
       http.get("*/api/stages", () => HttpResponse.json({ data: [{ id: "visita", name: "Visita", kind: "open" }] })),
     );
     open();
     const deals = await section("Negócios");
     expect(await within(deals).findByText("Visita · Vendedor")).toBeInTheDocument();
+    expect(within(deals).getByText("Visita · Comprador")).toBeInTheDocument();
     expect(within(deals).getByRole("link", { name: "Negócio" })).toHaveAttribute("href", "/negocios/negocio");
     expect(within(deals).getByText("R$ 350.000,00")).toBeInTheDocument();
+    expect(opened).toEqual([]);
   });
 
   it("reads the timeline again when it is not known whether a conversation was saved", async () => {
@@ -506,17 +721,19 @@ describe("deals, timeline and removal", () => {
   it("says that the timeline is not up to date when reading it again fails too, and tries again", async () => {
     let reads = 0;
     server.use(
-      http.get("*/api/contacts/:id/timeline", () => (++reads === 2 ? refuse(500) : list([]))),
+      http.get("*/api/contacts/:id/timeline", ({ request }) =>
+        new URL(request.url).searchParams.has("type") && ++reads === 2 ? refuse(500) : list([]),
+      ),
       http.post("*/api/activities", () => HttpResponse.error()),
     );
     open();
     const timeline = within(await section("Linha do tempo"));
-    await timeline.findByText("Nada registrado ainda");
+    await timeline.findByText("Nenhum contato registrado ainda.");
     await press("Registrar contato");
     await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou");
     await press("Salvar");
     expect(await timeline.findByText("Não foi possível atualizar.")).toBeInTheDocument();
-    expect(timeline.getByText("Nada registrado ainda")).toBeInTheDocument();
+    expect(timeline.getByText("Nenhum contato registrado ainda.")).toBeInTheDocument();
     await userEvent.click(timeline.getByText("Tentar novamente"), { pointerEventsCheck: 0 });
     await waitFor(() => expect(timeline.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument());
     expect(reads).toBe(3);
@@ -562,6 +779,62 @@ describe("deals, timeline and removal", () => {
     ]);
   });
 
+  describe("the notice of a conversation", () => {
+    async function record() {
+      const followUps: unknown[] = [];
+      server.use(
+        http.post("*/api/activities", () => HttpResponse.json({ data: {} }, { status: 201 })),
+        http.post("*/api/follow-ups", async ({ request }) => {
+          followUps.push(await request.json());
+          return HttpResponse.json({ data: {} }, { status: 201 });
+        }),
+      );
+      open();
+      await section("Linha do tempo");
+      await press("Registrar contato");
+      await press("Salvar");
+      await screen.findByText("Registro salvo.");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      return followUps;
+    }
+
+    it("leads to the next follow-up, with the customer chosen, and gives the focus back", async () => {
+      const followUps = await record();
+      await press("Marcar follow-up");
+      const sheet = within(await screen.findByRole("dialog", { name: "Novo follow-up" }));
+      expect(sheet.getByText(bia.name)).toBeInTheDocument();
+      await userEvent.type(sheet.getByLabelText("O que fazer?"), "Enviar a planta");
+      await press("Amanhã");
+      await sheet.findByText(/\(você\)$/);
+      await press("Salvar");
+      await waitFor(() => expect(followUps).toMatchObject([{ contact_id: bia.id, action: "Enviar a planta" }]));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Registrar contato" })).toHaveFocus());
+    });
+
+    it("takes the place of no other sheet, and waits for it to close", async () => {
+      await record();
+      const sheet = await edit("Contato");
+      await userEvent.type(within(sheet).getByLabelText("Nome"), " Silva");
+      fireEvent.click(screen.getByText("Marcar follow-up"));
+      expect(
+        await screen.findByText("Salve ou feche o que está aberto antes de marcar o follow-up."),
+      ).toBeInTheDocument();
+      expect(within(sheet).getByLabelText("Nome")).toHaveValue(`${bia.name} Silva`);
+      expect(screen.queryByRole("dialog", { name: "Novo follow-up" })).not.toBeInTheDocument();
+      await press("Cancelar");
+      await press("Descartar");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await press("Marcar follow-up");
+      expect(await screen.findByRole("dialog", { name: "Novo follow-up" })).toBeInTheDocument();
+    });
+
+    it("leaves with the page", async () => {
+      await record();
+      await hidePage(true);
+      await waitFor(() => expect(screen.queryByText("Marcar follow-up")).not.toBeInTheDocument());
+    });
+  });
+
   it("edits an entry with the version that was read", async () => {
     const changes: unknown[] = [];
     const entry = {
@@ -586,6 +859,53 @@ describe("deals, timeline and removal", () => {
     await press("Salvar");
     expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
     expect(changes).toMatchObject([{ version: 3, text: "Gosta de varanda!" }]);
+  });
+
+  it.each([
+    ["removed when it is not in the whole timeline", true],
+    ["maybe removed when it is on a later page", false],
+  ])("takes a record whose removal had no answer as %s", async (_, works) => {
+    const entry = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true };
+    const note = { ...entry, id: "nota", text: "Gosta de varanda" };
+    let isLost = false;
+    server.use(
+      http.get("*/api/contacts/:id/timeline", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        if (!isLost) return list([note]);
+        const data = page === 1 ? [{ ...entry, id: "outra", text: "Outra" }] : works ? [] : [note];
+        return HttpResponse.json({ data, meta: { page, per_page: 100, total: 101 } });
+      }),
+      http.delete("*/api/activities/nota", () => {
+        isLost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    const said = works
+      ? "Registro removido."
+      : "Não deu para confirmar se o registro de 01/12/2026 foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it("does not say that a record was removed when only its deal is not seen any more", async () => {
+    const deal = { id: "venda", property_title: "Casa Inventada" };
+    const note = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true, id: "nota", text: "Oi", deal };
+    let rows = [note];
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => list(rows)),
+      http.get("*/api/deals/venda", () => refuse(404)),
+      http.delete("*/api/activities/nota", () => {
+        rows = [];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    expect(await screen.findByText(/^Não deu para confirmar se o registro de 01\/12\/2026 foi removido\./)).toBeInTheDocument();
+    expect(screen.queryByText("Registro removido.")).not.toBeInTheDocument();
   });
 
   it("keeps the sheet opened after a save that was left behind", async () => {
@@ -651,6 +971,13 @@ describe("deals, timeline and removal", () => {
     expect(await within(await section("Arquivos")).findByText("Nenhum arquivo.")).toBeInTheDocument();
   });
 
+  it("has in the block of privacy, besides what opens it, only the removal", async () => {
+    open();
+    const block = await section("Dados e privacidade");
+
+    expect((await within(block).findAllByRole("button")).map((button) => button.textContent)).toEqual(["", "Remover cliente"]);
+  });
+
   it.each([
     ["owner and admin", [...broker, "customer:manage"], /Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos\.$/],
     ["the others", broker, /Só o titular e os administradores podem apagar de vez\.$/],
@@ -658,7 +985,7 @@ describe("deals, timeline and removal", () => {
     open(permissions);
     await press("Remover cliente");
     const question = await screen.findByRole("alertdialog", { name: "Remover Bia Inventada?" });
-    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, e não dá para trazer de volta por aqui\. Os dados continuam guardados\. /);
+    expect(question).toHaveAccessibleDescription(/^O cadastro sai das listas, e não dá para trazer de volta por aqui\. Os follow-ups deste cliente saem da Agenda\. Os dados continuam guardados\. /);
     expect(question).toHaveAccessibleDescription(how);
   });
 
@@ -676,7 +1003,7 @@ describe("deals, timeline and removal", () => {
   });
 
   it.each([
-    "Este cliente tem negócios ou arquivos e não pode ser removido.",
+    "Este cliente tem negócios ou arquivos, e o cadastro precisa ficar. Se ele está repetido, o titular ou um administrador pode unir os cadastros.",
     "Este cliente foi trazido por outra pessoa. Só ela pode remover.",
   ])("explains a refused removal with the reason of the API, and leaves after one that worked: %s", async (reason) => {
     server.use(http.delete("*/api/contacts/:id", () => refuse(409, reason, null, "refused"), { once: true }));
@@ -693,6 +1020,61 @@ describe("deals, timeline and removal", () => {
     server.use(http.delete("*/api/contacts/:id", () => HttpResponse.json({ data: bia })));
     await remove();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/clientes"));
+  });
+
+  it("does not say that it was removed when a second try finds nothing, and leaves nothing of it", async () => {
+    server.use(http.delete("*/api/contacts/:id", () => HttpResponse.error(), { once: true }));
+    const { client, unmount } = open();
+    await section("Dados e privacidade");
+    const remove = async () => {
+      await press("Remover cliente");
+      await press("Remover");
+    };
+    await remove();
+    const doubt = "Não deu para confirmar se o cliente foi removido. Verifique sua conexão e confira o cliente antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    server.use(http.delete("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
+    await remove();
+    expect(await screen.findByText("Não encontramos este cliente. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Cliente removido.")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/clientes");
+    unmount();
+    expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+  });
+
+  it("tells whoever left the page that the customer may have been removed, once, and says the same on the way back", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    server.use(http.delete("*/api/contacts/:id", () => held.then(() => refuse(500, "x", null, "internal"))));
+    open();
+    await section("Dados e privacidade");
+    await press("Remover cliente");
+    await press("Remover");
+    await hidePage(true);
+    fail();
+    const doubt = "Não deu para confirmar se o cliente foi removido. Confira o cliente antes de repetir.";
+    await waitFor(() => expect(screen.getAllByText(doubt).filter((text) => text.closest("[data-sonner-toast]"))).toHaveLength(1));
+    expect(screen.queryByText(/falhou/)).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    await hidePage(false);
+    expect(within(await section("Dados e privacidade")).getByRole("alert")).toHaveTextContent(doubt);
+  });
+
+  it("finds out that the customer is gone when the answer of the removal is lost", async () => {
+    server.use(
+      http.delete("*/api/contacts/:id", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
+        return HttpResponse.error();
+      }),
+    );
+    const { client } = open();
+    await section("Dados e privacidade");
+    await press("Remover cliente");
+    await press("Remover");
+    expect(await screen.findByText("Não encontramos este cliente. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/clientes");
+    expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
   });
 });
 
@@ -910,7 +1292,7 @@ describe("a record the API does not give any more", () => {
     await hidePage(false);
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
-    expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
+    expect(screen.queryAllByText(/ pode ter sido salvo\. /)).toHaveLength(failures);
   });
 
   it("shows nothing of a page left behind once the role changed, also when the reading fails", async () => {
@@ -959,4 +1341,92 @@ it("shows that it is loading while the first reading waits for the network", asy
   open();
   expect(await screen.findByText("Carregando…")).toBeInTheDocument();
   expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
+});
+
+it("shows the last three contacts registered by hand, and the whole timeline when asked", async () => {
+  const asked: string[] = [];
+  server.use(
+    http.get("*/api/contacts/:id/timeline", ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return list([]);
+    }),
+  );
+  open();
+
+  expect(await screen.findByText("Nenhum contato registrado ainda.")).toBeVisible();
+  expect(asked.some((search) => search.includes("per_page=3") && search.includes("type=record"))).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "Ver tudo" }));
+
+  expect(await screen.findByText("Nada registrado ainda")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ver só os últimos" })).toHaveFocus();
+});
+
+describe("closed rows", () => {
+  const open_ = () =>
+    renderSignedIn(<ContactPage id={bia.id} PrivacyActions={PrivacyActions} />, broker);
+  const row = async (name: string) =>
+    screen.findByRole("button", { name: new RegExp(`^${name}`), expanded: false });
+
+  it("say what there is, never a number of a document, a street or a note", async () => {
+    open_();
+
+    expect(await row("Contato")).toHaveAccessibleName("Contato Telefone e e-mail");
+    expect(await row("Documentos pessoais")).toHaveAccessibleName("Documentos pessoais CPF guardado · RG guardado");
+    expect(await row("Sobre a pessoa")).toHaveAccessibleName("Sobre a pessoa Informado");
+    expect(await row("Endereço")).toHaveAccessibleName("Endereço Centro, Goiânia");
+    expect((await row("Perfil e origem")).getAttribute("aria-labelledby")).toContain("perfil");
+    expect(await row("Perfil e origem")).not.toHaveAccessibleName(/varanda/);
+    expect(await row("Perfil e origem")).toHaveAccessibleName(/tem anotações/);
+  });
+
+  it("say on the closed row that a block could not be read, and never that it is empty", async () => {
+    server.use(http.get("*/api/contact-documents", () => refuse(500)));
+    open_();
+
+    await waitFor(async () => expect(await row("Arquivos")).toHaveAccessibleName("Arquivos Não carregou"));
+  });
+
+  it("warn on the closed row of an authorization of the site with no proof", async () => {
+    server.use(http.get("*/api/contacts/:id/consents", () => list([{ accepted_at: "2026-12-01T15:00:00Z", consent_version: null }])));
+    open_();
+
+    await waitFor(async () => expect(await row("Perfil e origem")).toHaveAccessibleName(/Autorização sem comprovante/));
+  });
+
+  it("mask a shown CPF again after the row is closed", async () => {
+    server.use(http.post("*/api/contacts/:id/reveals", () => HttpResponse.json({ data: { value: "52998224725" } })));
+    open_();
+    await userEvent.click(await row("Documentos pessoais"));
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar CPF" }));
+    expect(await screen.findByText("529.982.247-25")).toBeVisible();
+
+    const toggle = screen.getByRole("button", { name: /^Documentos pessoais/ });
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+
+    expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mostrar CPF" })).toBeVisible();
+  });
+
+  it("open the row of a removal that is refused after everything was closed", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.delete("*/api/contacts/:id", async () => {
+        await held;
+        return refuse(409, "Este cliente tem negócios.", null, "refused");
+      }),
+    );
+    open_();
+    await userEvent.click(await row("Dados e privacidade"));
+    await userEvent.click(screen.getByRole("button", { name: "Remover cliente" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+    answer();
+
+    expect(await screen.findByText("Este cliente tem negócios.")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Dados e privacidade/ })).toHaveAttribute("aria-expanded", "true");
+  });
 });

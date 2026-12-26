@@ -176,7 +176,7 @@ impl ContactData {
             rg_issuer: text::line("rg_issuer", self.rg_issuer, SHORT)?,
             profession: text::line("profession", self.profession, SHORT)?,
             notes: text::paragraph("notes", self.notes, LONG)?,
-            external_reference: text::line("external_reference", self.external_reference, SHORT)?,
+            external_reference: text::key("external_reference", self.external_reference, SHORT)?,
             profiles: ContactProfile::ALL
                 .iter()
                 .copied()

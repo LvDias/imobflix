@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, test } from "./test";
+import { centerOf, putAtHeight } from "./double-press";
+import { expect, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -59,13 +60,16 @@ const entries = [
   entry("cancelada", { status: "cancelled" }),
 ];
 
-async function visit(page: Page, search: string, width: number, colorScheme: "light" | "dark" = "light") {
-  let summary = late;
-  let payments: Schemas["InvoicePaymentDto"][] = [];
+async function visit(page: Page, search: string, width: number, colorScheme: "light" | "dark" = "light", isPaid = false) {
+  const paid: Schemas["InvoiceSummaryDto"] = { ...late, status: "paid", pending: 0, pending_count: 0, settled: late.total };
+  const account = { id: "conta", name: "Conta Exemplo" };
+  const paidOn = (date: string, total = late.total) => ({ id: "pago", closing_on: late.closing_on, date, account, total, entry_count: 2 });
+  let summary = isPaid ? paid : late;
+  let payments: Schemas["InvoicePaymentDto"][] = isPaid ? [paidOn("2026-01-11")] : [];
   await page.route("**/api/finance/books/empresa/**", async (route) => {
     const request = route.request();
     const [, resource] = new URL(request.url()).pathname.split("/books/empresa/");
-    const answer = (data: unknown) => route.fulfill({ json: { data } });
+    const answer = (data: unknown) => route.fulfill({ status: successStatus(request), json: { data } });
     if (resource === "cards") return answer(cards);
     if (resource === "catalog") {
       const accounts = [{ id: "conta", name: "Conta Exemplo", version: 1 }];
@@ -80,9 +84,8 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
     }
     if (request.method() === "POST") {
       const { date, total } = request.postDataJSON();
-      const account = { id: "conta", name: "Conta Exemplo" };
-      const payment = { id: "pago", closing_on: late.closing_on, date, account, total, entry_count: 2 };
-      summary = { ...late, status: "paid", pending: 0, pending_count: 0, settled: late.total };
+      const payment = paidOn(date, total);
+      summary = paid;
       payments = [payment];
       return answer(payment);
     }
@@ -187,6 +190,38 @@ test("undoing the payment by keyboard returns the button to pay", async ({ page 
   await expect(page.getByText("Pagamento desfeito.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Registrar pagamento" })).toBeVisible();
   await expect(heading(page, "janeiro")).toBeFocused();
+});
+
+test("two touches where the question opens do not undo the payment at 360px", async ({ page }) => {
+  await visit(page, view, 360, "light", true);
+  const undone: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") undone.push(request.url());
+  });
+  const undo = page.getByRole("button", { name: "Desfazer pagamento" });
+  const question = page.getByRole("alertdialog", { name: "Desfazer o pagamento?" });
+  const confirm = question.getByRole("button", { name: "Desfazer pagamento" });
+  const cancel = question.getByRole("button", { name: "Cancelar" });
+  await undo.click();
+  const { y } = await centerOf(confirm);
+  await cancel.click();
+  await expect(question).toHaveCount(0);
+  await putAtHeight(undo, y);
+
+  await undo.dblclick();
+  await expect(question).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(undone).toEqual([]);
+  // Never out of the question, nor on the button that confirms. The question itself does nothing with Enter.
+  const focused = await question.evaluate((question) => {
+    const active = document.activeElement;
+    if (active === question) return "the question";
+    return `${question.contains(active) ? "" : "outside: "}${active?.tagName} ${active?.textContent?.slice(0, 80)}`;
+  });
+  expect(["the question", "BUTTON Cancelar"]).toContain(focused);
+  await confirm.click();
+  await expect(page.getByText("Pagamento desfeito.")).toBeVisible();
+  expect(undone).toHaveLength(1);
 });
 
 for (const [width, height] of [[320, 44], [360, 44], [1280, 36]]) {

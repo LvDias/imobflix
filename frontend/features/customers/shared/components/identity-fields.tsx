@@ -7,8 +7,10 @@ import { FormField } from "@/components/shared/form-field";
 import { MaskedValue, SensitiveField } from "@/components/shared/sensitive-field";
 import { Input } from "@/components/ui/input";
 import type { components } from "@/lib/api/schema";
-import { useCurrentUser } from "@/lib/session";
+import { useCanSeeDocuments } from "../api/use-privacy-access";
 import type { IdentityValues } from "../schemas/identity";
+
+export { useCanManagePrivacy, useCanSeeDocuments } from "../api/use-privacy-access";
 
 type Masked = components["schemas"]["MaskedDto"];
 type SavedValue = { recordId: string; saved: Masked | null | undefined; reveal: () => Promise<string> };
@@ -20,11 +22,6 @@ export function tooManyReveals(retryAfterSeconds?: number) {
 }
 
 export const documentLocked = "Só quem trouxe o cliente, o titular ou um administrador preenche o CPF ou CNPJ.";
-
-const useCan = (permission: string) => useCurrentUser().data?.workspace?.permissions.includes(permission) ?? false;
-
-export const useCanSeeDocuments = () => useCan("customer:document");
-export const useCanManagePrivacy = () => useCan("customer:manage");
 
 function PersonalNumberField({
   name,

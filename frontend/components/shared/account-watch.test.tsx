@@ -3,9 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useEffect, useRef, useState } from "react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { useForm } from "react-hook-form";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
+import { FormSteps, useFormSteps } from "./form-steps";
 import { useLateSubmit } from "./late-submit";
 import { PasswordField } from "./password-field";
 
@@ -71,18 +73,20 @@ async function openPage(sheet?: React.ReactNode, account = "conta-a") {
     const { data } = useCurrentUser();
     if (!data) return null;
     return (
-      <form>
-        <label>
-          Anotação <textarea defaultValue="" />
-        </label>
-        <label>
-          Nome <input defaultValue="Antes" />
-        </label>
-        <a href="https://exemplo.com">Clientes</a>
-        <p data-revealed>529.982.247-25</p>
-        <button type="submit">Salvar</button>
-        <Data />
-      </form>
+      <main>
+        <form>
+          <label>
+            Anotação <textarea defaultValue="" />
+          </label>
+          <label>
+            Nome <input defaultValue="Antes" />
+          </label>
+          <a href="https://exemplo.com">Clientes</a>
+          <p data-revealed>529.982.247-25</p>
+          <button type="submit">Salvar</button>
+          <Data />
+        </form>
+      </main>
     );
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -126,6 +130,58 @@ it.each([true, false])("keeps an open sheet only when something was changed in i
   expect(copy.querySelectorAll("[role=dialog]")).toHaveLength(dirty ? 1 : 0);
   expect(copy.querySelectorAll("[data-slot=sheet-overlay]")).toHaveLength(dirty ? 1 : 0);
   expect(screen.getByLabelText("Anotação").closest("[inert]") !== null).toBe(dirty);
+});
+
+it("shows every step of a form in the still copy, with what was typed in them", async () => {
+  function Register() {
+    const [open, setOpen] = useState(false);
+    const form = useForm({ defaultValues: { start: "", district: "", rent: "" } });
+    const control = useFormSteps(form, [["start"], ["district"], ["rent"]]);
+    const field = (name: "start" | "district" | "rent", label: string) => ({
+      title: `Etapa de ${label}`,
+      content: <input aria-label={label} {...form.register(name)} />,
+    });
+    return (
+      <FormSheet trigger={<button>Registrar</button>} title="Registrar locação" open={open} onOpenChange={setOpen}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void control.submit(() => {});
+          }}
+        >
+          <FormSteps
+            control={control}
+            steps={[field("start", "Início"), field("district", "Bairro"), field("rent", "Aluguel")]}
+            dirty={form.formState.isDirty}
+            pending={false}
+            onSave={() => {}}
+          />
+        </form>
+        <p hidden>Nunca à vista</p>
+      </FormSheet>
+    );
+  }
+  await openPage(<Register />);
+  await userEvent.click(screen.getByRole("button", { name: "Registrar" }));
+  await userEvent.type(await screen.findByLabelText("Início"), "01/02/2027");
+  await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  await waitFor(() => expect(screen.getByLabelText("Bairro")).toBeVisible());
+  await userEvent.type(screen.getByLabelText("Bairro"), "Setor Inventado");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
+  await waitFor(() => expect(screen.getByLabelText("Aluguel")).toBeVisible());
+  expect(screen.getByLabelText("Início")).not.toBeVisible();
+  current = at("conta-b");
+  announce("account");
+  await notice();
+  for (const [label, typed] of [
+    ["Início", "01/02/2027"],
+    ["Bairro", "Setor Inventado"],
+  ]) {
+    expect(screen.getByLabelText(label)).toBeVisible();
+    expect(screen.getByLabelText(label)).toHaveValue(typed);
+  }
+  expect(screen.getByText("Nunca à vista")).not.toBeVisible();
 });
 
 it("sends the account of the page in reads and writes", async () => {
@@ -350,6 +406,44 @@ it("drops the page when another tab switches to an account of who left this one"
   await expectDropped();
 });
 
+describe("the account of the page was suspended, and another tab opened a second one", () => {
+  const suspended = () => at("conta-b", accounts.map((own) => ({ ...own, is_suspended: own.id === "conta-a" })));
+  const cases = [
+    ["with nothing typed", false, "A conta Conta A está suspensa."],
+    ["with typed text", true, "A conta Conta A está suspensa. O que você digitou não foi salvo."],
+  ] as const;
+
+  it.each(cases)("drops the page instead of keeping a still copy, %s", async (_, typed, warning) => {
+    await openPage();
+    if (!typed) await userEvent.clear(screen.getByLabelText("Anotação"));
+    current = suspended();
+    announce("account");
+    await expectDropped();
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { warning });
+    expect(document.querySelector("[data-account-changed]")).not.toBeInTheDocument();
+  });
+
+  it.each(cases)("drops a copy that was still already when the person comes back to it, %s", async (_, typed, warning) => {
+    await openPage();
+    if (!typed) await userEvent.clear(screen.getByLabelText("Anotação"));
+    current = at("conta-b");
+    announce("account");
+    await notice();
+    current = suspended();
+    fireEvent.focus(window);
+    await expectDropped();
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/", { warning });
+  });
+
+  it("sends nothing to any account when a save finds it", async () => {
+    const { write } = await openPage();
+    current = suspended();
+    await expect(write()).rejects.toThrow();
+    await expectDropped();
+    expect(asked.filter(({ method }) => method === "PATCH")).toEqual([]);
+  });
+});
+
 it.each(["read", "write"] as const)("a %s repeated after a 401 keeps the account it was created with", async (kind) => {
   const page = await openPage();
   asked = [];
@@ -377,7 +471,9 @@ it("drops the page when the session cannot be renewed", async () => {
   server.use(http.get("*/api/subscription", () => new HttpResponse(null, { status: 401 })));
   await read();
   await expectDropped();
-  expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=sessao-encerrada");
+  expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=sessao-encerrada", {
+    warning: "O que você digitou não foi salvo.",
+  });
 });
 
 it("drops the page when the person also left the old account", async () => {

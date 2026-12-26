@@ -39,6 +39,7 @@ Show where the login is open and let the person end any of it.
 - **Loading:** 3 skeleton rows.
 - **Empty:** cannot happen; the current session is always there. With only that one, the text "Nenhum outro aparelho conectado." appears below it.
 - **Load error:** shared error state in the card: "Não foi possível carregar suas sessões."
+- **Without an answer** (none, or an error of the server): the list is read again. Ending one: gone from it, "Sessão encerrada."; still there, or not read, "Não deu para confirmar se a sessão “{aparelho}” foi encerrada. Confira em Sessões ativas: se ela ainda estiver lá, encerre de novo." †, in a notice that stays. Ending all: "Não deu para confirmar se as sessões foram encerradas. Confira em Sessões ativas: se ainda houver outras, encerre de novo." †; when they did end, that reading is refused and leads to `/entrar`.
 - **Already ended elsewhere (404):** the row leaves; toast "Esta sessão já tinha sido encerrada."
 - **Failure or 429:** toast with the shared copy; the row stays.
 - **This session was ended from another device:** the next request goes to `/entrar` with "Sua sessão terminou. Entre de novo."

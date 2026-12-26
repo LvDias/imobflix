@@ -1,10 +1,12 @@
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, pasted_line, without_invisible};
 
 pub const SHORT: usize = 120;
 pub const TITLE: usize = 200;
 pub const LONG: usize = 2_000;
 pub const POLICY_URL: usize = 500;
 pub const MIN_YEAR: i32 = 1900;
+/// The same as `Amount::MAX_CENTS` of finance.
+pub const MAX_CENTS: i64 = 99_999_999_999;
 
 const STATES: [&str; 27] = [
     "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE",
@@ -14,10 +16,16 @@ const STATES: [&str; 27] = [
 type Text = Result<Option<String>, UseCaseError>;
 
 pub fn line(field: &str, value: Option<String>, max: usize) -> Text {
+    key(field, value.as_deref().map(pasted_line), max)
+}
+
+/// For what is compared or kept as a key: an address, a number, a reference. Nothing inside it is changed.
+pub fn key(field: &str, value: Option<String>, max: usize) -> Text {
     text(field, value, max, |_| false)
 }
 
 pub fn paragraph(field: &str, value: Option<String>, max: usize) -> Text {
+    let value = value.as_deref().map(without_invisible);
     text(field, value, max, |c| matches!(c, '\n' | '\r' | '\t'))
 }
 
@@ -36,12 +44,16 @@ pub fn cents(field: &str, value: Option<i64>) -> Result<Option<i64>, UseCaseErro
             field,
             "Informe um valor igual ou maior que zero.",
         )),
+        Some(value) if value > MAX_CENTS => Err(UseCaseError::validation(
+            field,
+            "Este valor passa do limite.",
+        )),
         value => Ok(value),
     }
 }
 
 pub fn https_url(field: &str, value: Option<String>) -> Text {
-    let Some(value) = line(field, value, LONG)? else {
+    let Some(value) = key(field, value, LONG)? else {
         return Ok(None);
     };
     let host = value
@@ -61,7 +73,7 @@ pub fn https_url(field: &str, value: Option<String>) -> Text {
 
 pub fn policy_url(value: Option<String>) -> Text {
     let field = "policy_url";
-    let url = line(field, https_url(field, value)?, POLICY_URL)?;
+    let url = key(field, https_url(field, value)?, POLICY_URL)?;
     if url
         .as_ref()
         .is_some_and(|url| url.contains(['"', '\'', '<', '>']))
@@ -75,7 +87,7 @@ pub fn policy_url(value: Option<String>) -> Text {
 }
 
 pub fn state(value: Option<String>) -> Text {
-    let value = line("state", value, SHORT)?.map(|value| value.to_uppercase());
+    let value = key("state", value, SHORT)?.map(|value| value.to_uppercase());
     match value {
         Some(state) if !STATES.contains(&state.as_str()) => Err(UseCaseError::validation(
             "state",
@@ -86,7 +98,7 @@ pub fn state(value: Option<String>) -> Text {
 }
 
 pub fn zip_code(value: Option<String>) -> Text {
-    let Some(value) = line("zip_code", value, SHORT)? else {
+    let Some(value) = key("zip_code", value, SHORT)? else {
         return Ok(None);
     };
     let digits: String = value
@@ -108,7 +120,7 @@ fn text(field: &str, value: Option<String>, max: usize, allowed_control: fn(char
     if value.chars().any(|c| c.is_control() && !allowed_control(c)) {
         return Err(UseCaseError::validation(
             field,
-            "Este texto tem caracteres inválidos.",
+            "Este texto trouxe um caractere invisível, comum ao copiar e colar. Apague e digite de novo.",
         ));
     }
     if value.chars().count() > max {
@@ -139,6 +151,19 @@ mod tests {
         assert_eq!(paragraph("notes", some("a\nb"), 3).unwrap(), some("a\nb"));
         assert_eq!(field_of(line("name", some("Anas"), 3)), some("name"));
         assert_eq!(field_of(line("name", some("a\nb"), 3)), some("name"));
+        assert_eq!(line("name", some("a\tb"), 3).unwrap(), some("a b"));
+        assert_eq!(line("name", some("a\u{200b}b"), 2).unwrap(), some("ab"));
+        assert_eq!(line("name", some("\u{200b}"), 2).unwrap(), None);
+        assert_eq!(
+            paragraph("notes", some("a\u{feff}b"), 2).unwrap(),
+            some("ab")
+        );
+        assert_eq!(
+            field_of(key("reference", some("a\tb"), 3)),
+            some("reference")
+        );
+        assert_eq!(field_of(zip_code(some("74000\t000"))), some("zip_code"));
+        assert_eq!(paragraph("notes", some("a\tb"), 3).unwrap(), some("a\tb"));
         assert_eq!(field_of(paragraph("notes", some("a\0b"), 3)), some("notes"));
         assert_eq!(field_of(required("name", " ".into(), 3, "x")), some("name"));
     }
@@ -177,5 +202,12 @@ mod tests {
             field_of(cents("value_cents", Some(-1))),
             some("value_cents")
         );
+        assert_eq!(MAX_CENTS, 99_999_999_999);
+        let most = Some(MAX_CENTS);
+        assert_eq!(cents("value_cents", most).unwrap(), most);
+        for value in [MAX_CENTS + 1, i64::MAX] {
+            let refused = cents("value_cents", Some(value));
+            assert_eq!(field_of(refused), some("value_cents"));
+        }
     }
 }

@@ -31,7 +31,7 @@ See every deal by stage, move it, and find what is late or stopped.
 
 **≥ lg.** Columns 288 px, `gap-3`, side by side in one area with horizontal scroll. The board fills the height that is left, and each column scrolls on its own. Column header stays at the top of the column.
 
-**360 px.** One column at a time, 85% wide, so the next one shows at the edge, with scroll snap. Above it, a `native-select` labelled "Etapa", with "Novo (12)", goes straight to a stage and follows the scroll. The page itself scrolls vertically and never horizontally. Between the two, same layout with more columns visible.
+**360 px.** One column at a time, 85% wide, so the next one shows at the edge, with scroll snap. Above it, a `native-select` labelled "Etapa", with "Novo (12)", goes straight to a stage and follows the scroll. **With a filter,** if the stage in view has no result and another has, the board goes to the first that has, only to the side and without moving the focus, and says "Mostrando a etapa {etapa}." † to screen readers; without the filters, it goes back to the stage where the person was, unless they went to another one meanwhile. The page itself scrolls vertically and never horizontally. Between the two, same layout with more columns visible.
 
 **Column:** `<section aria-labelledby>` with `h2` "{etapa}" and the number of cards ("12", read as "12 negócios"). `bg-muted`, `rounded-lg`, `p-2`. Cards in an `<ul>`. After 30: "Carregar mais" ("Mostrando 30 de 84").
 
@@ -40,11 +40,11 @@ See every deal by stage, move it, and find what is late or stopped.
 `Card`, `p-3`, `gap-2`, one column:
 
 1. Customer name, `font-semibold`, the link to `/negocios/{id}`. The whole card is clickable by pointer, but there is one link.
-2. Property, `text-sm`, 2 lines at most. None: "Imóvel não informado".
+2. Property, `text-sm`, 2 lines at most. None: no line.
 3. Value, `tabular-nums`, when there is one.
 4. Labels: up to 3, then "+2" with hidden text "e mais 2 etiquetas".
 5. Next action: `CalendarClock` + action + date. None: "Sem próxima ação".
-6. Footer: checklist "3/7" (`ListChecks`, read as "3 de 7 itens feitos"), people in charge as initials with full names for screen readers ("Sem responsável" in text), and the actions.
+6. Footer: checklist "3/7" (`ListChecks`, read as "3 de 7 itens feitos"), people in charge as initials with full names for screen readers ("Sem responsável" in text), and the actions. When every deal on the screen has the person who reads it as the only one in charge, the people are left out, as in the table of the list.
 
 **Highlights**, at the top of the card, icon + text + a 3 px left border:
 
@@ -68,7 +68,7 @@ A card in Fechado shows the close date instead of the next action, and one in Pe
 - Success: the card enters at the top, the form empties and keeps focus on "Nome" for the next one. Polite: "Negócio de {nome} criado em {etapa}.".
 - If the active filters hide the new card: toast "Negócio criado. Os filtros atuais escondem este cartão." with "Limpar filtros".
 
-**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"), "Origem (opcional)", "Imóvel (opcional)", "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). After saving, the page stays, and "Negócio criado." has "Abrir negócio" † for 10 seconds. Quick creation assumes "Comprar"; it changes in the open card.
+**"Novo negócio"** in the header opens a `FormSheet` for the full version: customer (`ContactSearch`, or name and WhatsApp), "O cliente quer" ("Comprar" / "Vender"; for who registers properties, the help "Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel." †, because there is no deal of a rental before P4, and not in a deal of a development), "Origem (opcional)", "Imóvel (opcional)" (help "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro." †, because the title stays after a customer is erased), "Valor (opcional)". It enters Novo. "Cadastrar novo cliente" is there from the start, before any search (`phase-2-shared.md`). After saving, the page stays, and "Negócio criado." has "Abrir negócio" † for 10 seconds. **With the first customer of the account** the record of the deal opens instead, where "Novo follow-up" already knows the customer and the deal, and going back leads to the board. Not after a lost answer, nor when the person may be registered already. Limit: the page knows that there is nobody only from Início or Agenda; who comes straight to Negócios stays on the board. Quick creation assumes "Comprar"; it changes in the open card.
 
 **Lost answer (none, or an error of the server), in both:** "Não deu para confirmar se o negócio foi criado. Toque de novo em Salvar, sem mudar nada: ele não será criado duas vezes." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. In the column the button is "Adicionar". The board and the list are read again and what was typed stays. The same content goes again with the same code, without "Esta pessoa já está cadastrada?", and the API answers the deal that it had made. Anything changed is another deal, with another code, and a new customer is looked for again. Until what was typed is the same as before, a line above the button, which is also its description, says "O negócio de antes pode já ter sido criado. Confira em Negócios antes de salvar este." †, or "… antes de adicionar este." † in the column. "Novo negócio" discarded meanwhile: "O envio de “Novo negócio” pode ter sido salvo. Confira em Negócios antes de repetir." † "Adicionar negócio" left during the sending says the same of "Adicionar negócio" †, or the reason of a refusal; left while the person is still being looked for, it creates nothing.
 
@@ -124,14 +124,14 @@ A column that does not accept the card is dimmed during the drag, with the icon 
 
 - The board refreshes every 30 s and when the window gets the focus back. It waits while a card is held, a dialog is open or a move is being saved. Scroll and focus stay; a refresh is not announced.
 - If the focused card is gone, focus goes to the heading of its column.
-- **409 on a move:** the card goes to its current place, and a toast says "Este negócio foi alterado por outra pessoa. O quadro já mostra a versão atual.". If a "Mover para" sheet was open, it closes.
-- **404:** the card leaves: "Este negócio foi removido.".
-- **Network failure:** the card goes back: "Não foi possível mover. Verifique sua conexão e tente de novo.". With a 5xx, the second sentence of `access-shared.md`.
+- **409 on a move:** the card goes to its current place, and a toast says "Este negócio mudou em outro lugar. O quadro já mostra a versão atual." †. It blames nobody: most times it was the same person, in another tab, or in a try whose answer was lost. If a "Mover para" sheet was open, it closes.
+- **404:** the card leaves: "Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista." †.
+- **No answer (network failure or 5xx):** the move may have been saved. The card goes back, the board is read again, and a toast says "Não deu para confirmar se o negócio foi movido. Verifique sua conexão e confira a etapa antes de repetir." †, or "… Confira a etapa antes de repetir." with a 5xx. It says nothing of what the board shows, because reading it again may fail too. "Mover para" stays open: "… toque de novo em Mover, sem mudar nada: ele não será movido duas vezes." † The version of the deal keeps that promise.
 - Refresh fails with cards on screen: they stay, and a line above the board says "Não foi possível atualizar. Última atualização às 14:05." with "Tentar novamente".
 
 ## List view (`?ver=lista`)
 
-- **≥ md:** `Table`: "Cliente" (link), "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Responsáveis", "Última mudança", and the "Mover" button. "Atrasado" / "Parado" under the customer's name. Below 1280 px the table scrolls inside its card.
+- **≥ md:** `Table`: "Cliente" (link), "Imóvel", "Etapa", "Valor", "Próxima ação", "Prazo", "Responsáveis", "Última mudança", and the "Mover" button. "Atrasado" / "Parado" under the customer's name. "Responsáveis" shows only when some deal of the page is not only of who reads: an individual account may have other people. "Última mudança" shows from 1536 px on; below, "Ordenar por" still orders by it. So the table fits at 1280 px for who works alone, and at 1440 px for a team. **Limit:** with "Responsáveis" at 1280 px, and below it, the table scrolls inside its card, with "Mover" always in sight.
 - **< md:** cards as on the board, with the stage as a `Badge`, one under the other.
 - "Ordenar por" (`ordem`): "Última mudança" (default, newest first), "Maior valor", "Menor valor", "Prazo mais próximo". Deals without a value or a date go last.
 - Shared pagination, 20 per page. Changing a filter or the order returns to page 1.

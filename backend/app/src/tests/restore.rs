@@ -11,7 +11,7 @@ const DEPLOY: &str = include_str!("../../../../docs/ops/deploy.md");
 const COLUMNS: &str = "SELECT table_schema || '.' || table_name || ': ' \
      || string_agg(column_name, ' ' ORDER BY column_name COLLATE \"C\") \
      FROM information_schema.columns \
-     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'properties') \
+     WHERE table_schema IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel', 'assistant', 'dashboards', 'properties') \
      AND table_name NOT LIKE '\\_%' \
      GROUP BY table_schema, table_name ORDER BY (table_schema || '.' || table_name) COLLATE \"C\"";
 
@@ -35,6 +35,8 @@ pub(super) async fn run(pool: &PgPool, sql: &str) -> Vec<sqlx::postgres::PgRow> 
         .await
         .unwrap()
 }
+
+const SUSPEND: &str = "UPDATE auth.workspaces SET suspended_at = now() WHERE id = id('a', 1)";
 
 #[sqlx::test(migrations = false)]
 async fn going_back_reopens_nothing_that_was_closed_since_the_backup(pool: PgPool) {
@@ -169,6 +171,7 @@ async fn going_back_keeps_the_copies_of_the_own_data_and_who_hears_about_them(po
     }
     run(&pool, "DELETE FROM auth.previous_emails").await;
     run(&pool, include_str!("restore/after.sql")).await;
+    run(&pool, SUSPEND).await;
 
     run(&restored, &KEEP.replace("imobflix_before", &current)).await;
 
@@ -191,6 +194,9 @@ async fn going_back_keeps_the_copies_of_the_own_data_and_who_hears_about_them(po
         is_waiting,
         "an account closed since goes on waiting for the same day"
     );
+    let is_suspended =
+        "SELECT 1 FROM auth.workspaces WHERE id = id('a', 1) AND suspended_at IS NOT NULL";
+    assert_eq!(run(&restored, is_suspended).await.len(), 1);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
@@ -235,7 +241,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
     let told: Vec<bool> = sqlx::query_scalar(told).fetch_all(&restored).await.unwrap();
     assert_eq!(told, [true]);
 
-    // Conversation 4 is of a membership that was lost.
+    // Conversation 4 and dashboard 4 are of a membership that was lost.
     let chat = async |database: &PgPool| -> Vec<String> {
         sqlx::query_scalar(
             "SELECT line FROM (SELECT 'account ' || t::text AS line FROM assistant.account_choices t \
@@ -243,6 +249,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
              UNION ALL SELECT 'books ' || t::text FROM assistant.personal_book_choices t \
              UNION ALL SELECT 'spent ' || t::text FROM assistant.model_calls t \
              UNION ALL SELECT 'warned ' || t::text FROM assistant.spend_warnings t \
+             UNION ALL SELECT 'dashboard ' || t::text FROM dashboards.dashboards t WHERE id <> id('db', 4) \
              UNION ALL SELECT 'conversation ' || t::text FROM assistant.conversations t WHERE id <> id('v', 4) \
              UNION ALL SELECT 'message ' || t::text FROM assistant.messages t WHERE conversation_id <> id('v', 4) \
              UNION ALL SELECT 'record ' || t::text FROM assistant.conversation_records t WHERE conversation_id <> id('v', 4) \
@@ -253,7 +260,7 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .unwrap()
     };
     let kept = chat(&restored).await;
-    assert_eq!(kept.len(), 17);
+    assert_eq!(kept.len(), 19);
     assert_eq!(kept, chat(&pool).await);
     let conversations: Vec<bool> =
         sqlx::query_scalar("SELECT id IN (id('v', 2), id('v', 3)) FROM assistant.conversations")
@@ -668,6 +675,76 @@ async fn a_lost_contest_of_who_left_is_asked_again(pool: PgPool) {
 fn both_guides_close_what_nobody_can_check_with_the_same_command() {
     let section = BACKUP.find("### Requests to erase and the chat").unwrap();
     assert_eq!(command_of(GUIDE), command_of(&BACKUP[section..]));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_that_would_open_a_suspended_account_is_refused(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = restored_database(&pool).await;
+    run(&restored, include_str!("restore/backup.sql")).await;
+    run(&pool, SUSPEND).await;
+    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep.clone()))
+        .execute(&restored)
+        .await
+        .unwrap_err();
+    assert!(refused.to_string().contains("is suspended"), "{refused}");
+
+    // The way out of the guide, in the database put aside.
+    let lift = "UPDATE auth.workspaces SET suspended_at = NULL WHERE suspended_at IS NOT NULL";
+    assert_eq!(
+        GUIDE
+            .matches(&format!(
+                "-d imobflix_before -v ON_ERROR_STOP=1 -c \"{lift}\""
+            ))
+            .count(),
+        1
+    );
+    run(&pool, lift).await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// It was sent after the backup, so it is lost like any other, and its row fits no column of the old version.
+#[sqlx::test(migrations = false)]
+async fn a_version_without_invitations_to_create_an_account_loses_only_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    run(
+        &restored,
+        "ALTER TABLE auth.invitations DROP CONSTRAINT invitations_accepted_role_check, ALTER COLUMN role SET NOT NULL",
+    )
+    .await;
+    run(&restored, include_str!("restore/backup.sql")).await;
+    run(
+        &pool,
+        "INSERT INTO auth.invitations (id, workspace_id, email, email_normalized, token_hash, invited_by, expires_at, created_at, updated_at) \
+         VALUES (id('i', 2), id('a', 1), 'y@example.com', 'y@example.com', 'u', id('u', 1), now() + interval '7 days', now(), now())",
+    )
+    .await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let kept: Vec<(String, bool)> =
+        sqlx::query_as("SELECT role, deleted_at IS NULL FROM auth.invitations")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(kept, [("broker".to_string(), true)]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
 #[sqlx::test(migrations = false)]

@@ -1,10 +1,18 @@
+use std::collections::BTreeSet;
+
+use axum::Extension;
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
 use serde_json::{Value, json};
 use shared_kernel::clock;
 use sqlx::PgPool;
+use tower::ServiceExt;
 
 use super::*;
+use crate::application::usecases::property::{READ, READ_DOCUMENTS, WRITE};
 use crate::enterprise::value_objects::rental_math::plus_months;
-use crate::infra::http::rental::tests::{Scene, WHOLE};
+use crate::infra::http::rental::tests::{ASSISTANT, Scene, WHOLE};
+use crate::infra::http::seen_tests::both_waiting;
 
 fn month_in(months: i32) -> RentalMonth {
     let today = clock::business_date(clock::now());
@@ -486,6 +494,41 @@ async fn the_same_action_is_recorded_once_and_two_receipts_never_pass_the_month(
     assert_eq!(answers[0].0, 200);
     assert_eq!(answers[1], (409, Some("conflict"), Some("month_changed")));
     assert_eq!(months.count(RECORDS).await, 2);
+}
+
+#[sqlx::test(migrations = false)]
+async fn amounts_sent_twice_at_the_same_instant_change_the_month_once(pool: PgPool) {
+    const EVENTS: &str = "SELECT count(*) FROM properties.rental_month_events";
+    let months = Months::on(&pool).await;
+    let month = month_in(-2);
+    let little = json!({ "kind": "receipt", "amount_cents": 1_000 });
+    assert_eq!(months.add(month, 0, little).await.0, 200);
+
+    let twice = async |method: &str, path: String, version: i64, mut amounts: Value| {
+        amounts["action_id"] = json!(Uuid::now_v7());
+        let send = || months.send((method, &path), version, amounts.clone());
+        let (one, other) = both_waiting(&pool, send(), send()).await;
+        for answer in [one, other] {
+            assert_eq!(answer.0, 200, "{path} {}", answer.1);
+            assert_eq!(answer.1["data"]["version"], version + 1, "{path}");
+        }
+    };
+    let amounts = json!({ "rent_cents": 240_000, "condominium_fee_cents": null,
+        "property_tax_cents": null, "fee_cents": 24_000 });
+    twice("PUT", format!("{month}/amounts"), 1, amounts).await;
+    assert_eq!(months.count(EVENTS).await, 1);
+
+    // The contract gives others by now.
+    months
+        .run(
+            "UPDATE properties.rentals SET ended_on = (SELECT min(month) \
+             FROM properties.rental_months WHERE rental_id = $2) WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    let shown = months.get(&format!("months/{month}")).await;
+    let amounts = shown["by_contract"]["amounts"].clone();
+    twice("POST", format!("{month}/contract-amounts"), 2, amounts).await;
+    assert_eq!(months.count(EVENTS).await, 2);
 }
 
 #[sqlx::test(migrations = false)]
@@ -1154,4 +1197,187 @@ async fn every_history_reads_what_came_without_its_author(pool: PgPool) {
     let of = |kind: &str| lines.iter().find(|line| line["kind"] == kind).unwrap();
     assert_eq!(of("status_changed").get("to_status"), None);
     assert_eq!(of("updated")["sections"], json!([]));
+}
+
+/// Without the door that closes the months to the agencies: with it every answer is 404 and proves nothing.
+#[sqlx::test(migrations = false)]
+async fn in_an_agency_the_list_the_sums_and_the_notices_are_only_of_who_sees_the_property(
+    pool: PgPool,
+) {
+    let months = Months::on(&pool).await;
+    let scene = &months.scene;
+    let flat = scene.property("rent", &[scene.rui]).await;
+    let terms = json!({ "starts_on": month_in(-2).first_day().to_string(), "due_day": 1,
+        "rent_cents": 100_000, "management": { "rent_receiver": "broker", "fee_cents": null,
+            "fee_percentage": "10.00", "fee_base": "rent", "transfer_day": 5 } });
+    let (status, saved) = scene.register(&flat, terms).await;
+    assert_eq!(status, 201, "{saved}");
+    let another = saved["data"]["id"].as_str().unwrap().to_owned();
+    let uri = format!("{flat}/rentals/{another}");
+    let control = json!({ "rental_version": 1, "charged_month": "current",
+        "first_month": month_in(-2).to_string() });
+    let path = format!("{uri}/month-control");
+    assert_eq!(scene.call("PUT", &path, control).await.0, 200);
+    // In each one, a month is late and another was paid and waits to be transferred.
+    let paid = month_in(-1);
+    for (uri, amount_cents) in [(&months.uri, 250_000), (&uri, 100_000)] {
+        let receipt = json!({ "action_id": Uuid::now_v7(), "rental_version": 2, "month_version": 0,
+            "record": { "kind": "receipt", "on": paid.first_day().to_string(),
+                "amount_cents": amount_cents } });
+        let path = format!("{uri}/months/{paid}/records");
+        assert_eq!(scene.call("POST", &path, receipt).await.0, 200);
+    }
+
+    let open = router(&scene.api.context);
+    let ask = async |who: &Actor, path: &str| {
+        let request = Request::get(format!("/properties/{path}"));
+        let request = request.body(Body::empty()).unwrap();
+        let router = open.clone().layer(Extension(who.clone()));
+        let response = router.oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice::<Value>(&body).unwrap())
+    };
+    let rentals_of = |lines: &[Value]| -> BTreeSet<String> {
+        let id = |line: &Value| line["rental_id"].as_str().unwrap().to_owned();
+        lines.iter().map(id).collect()
+    };
+    // Which rentals the person reads, and the sums, after comparing them with the lines and the notices.
+    let read = async |who: &Actor| {
+        let (status, answer) = ask(who, "rental-months/summary").await;
+        assert_eq!(status, 200, "{answer}");
+        let sums = answer["data"].clone();
+        let mut rentals = BTreeSet::new();
+        for (filter, field) in [
+            ("all", None),
+            ("late", Some("late_cents")),
+            ("to_transfer", Some("to_transfer_cents")),
+            ("fee_to_receive", None),
+            ("to_check", None),
+        ] {
+            let path = format!("rental-months?filter={filter}&per_page=50");
+            let (status, listed) = ask(who, &path).await;
+            assert_eq!(status, 200, "{filter} {listed}");
+            assert_eq!(listed["meta"]["total"], sums["counts"][filter], "{filter}");
+            let lines = listed["data"].as_array().unwrap();
+            if let Some(field) = field {
+                let cents = lines
+                    .iter()
+                    .map(|line| line["month"][field].as_i64().unwrap());
+                let total: i64 = cents.sum();
+                assert_eq!(total, sums[field].as_i64().unwrap_or_default(), "{field}");
+            }
+            rentals.append(&mut rentals_of(lines));
+        }
+        for kind in ["late", "transfer"] {
+            let (status, told) = ask(who, &format!("rental-month-notices?kind={kind}")).await;
+            assert_eq!(status, 200, "{kind} {told}");
+            assert_eq!(
+                rentals_of(told["data"].as_array().unwrap()),
+                rentals,
+                "{kind}"
+            );
+        }
+        (rentals, sums)
+    };
+
+    let both = BTreeSet::from([months.id.to_string(), another.clone()]);
+    let whole = read(&scene.owner).await;
+    assert_eq!(whole.0, both);
+
+    let account = scene.owner.workspace_id();
+    let person = |permissions: &[&str], member_id| {
+        let person = scene.api.person(account, permissions);
+        person.in_agency(member_id)
+    };
+    let broker = [READ, WRITE, READ_DOCUMENTS, "customer:read"];
+    let captors = [Uuid::now_v7(), Uuid::now_v7()];
+    let owner = person(&WHOLE, Uuid::now_v7());
+    let [of_one, of_another] = captors.map(|id| person(&broker, id));
+    let colleague = person(&broker, Uuid::now_v7());
+    // Also who was the captor before becoming the assistant.
+    let assistants = [captors[0], Uuid::now_v7()].map(|id| person(&ASSISTANT, id));
+    let elsewhere = scene.api.person(Uuid::now_v7(), &WHOLE);
+    let nothing = read(&elsewhere.in_agency(Uuid::now_v7())).await;
+    assert!(nothing.0.is_empty());
+    for belongs_to in ["agency", "captor"] {
+        for (uri, captor) in [&scene.flat, &flat].into_iter().zip(captors) {
+            let id: Uuid = uri.replace("/properties/", "").parse().unwrap();
+            let given = "UPDATE properties.properties SET belongs_to = $1, captor_member_id = $2 \
+                         WHERE id = $3";
+            let given = sqlx::query(given).bind(belongs_to).bind(captor).bind(id);
+            given.execute(&pool).await.unwrap();
+        }
+        assert_eq!(read(&owner).await, whole, "{belongs_to}");
+        let (one, other) = (read(&of_one).await, read(&of_another).await);
+        assert_eq!(one.0, BTreeSet::from([months.id.to_string()]));
+        assert_eq!(other.0, BTreeSet::from([another.clone()]));
+        for field in ["to_receive_cents", "late_cents", "to_transfer_cents"] {
+            let [one, other, whole] =
+                [&one, &other, &whole].map(|(_, sums)| sums[field].as_i64().unwrap());
+            assert!(one > 0 && other > 0, "{field}");
+            assert_eq!(one + other, whole, "{field}");
+        }
+        // The same as in an account without any rental.
+        assert_eq!(read(&colleague).await, nothing, "{belongs_to}");
+        for assistant in &assistants {
+            for path in [
+                "rental-months",
+                "rental-months/summary",
+                "rental-month-notices?kind=late",
+            ] {
+                assert_eq!(ask(assistant, path).await.0, 403, "{path}");
+            }
+        }
+    }
+
+    // One broker leaves, and the property waits to go too: only who manages still reads it.
+    let leaving = "UPDATE properties.properties SET leaving_since = now() \
+                   WHERE captor_member_id = $1";
+    let leaving = sqlx::query(leaving).bind(captors[0]);
+    leaving.execute(&pool).await.unwrap();
+    assert_eq!(read(&of_one).await, nothing);
+    assert_eq!(read(&owner).await, whole);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_numbers_of_a_dashboard_are_the_ones_of_the_page_and_closed_to_an_agency(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let scene = &months.scene;
+    let numbers = crate::rental_month_numbers(pool.clone());
+    for due_month in [None, Some(month_in(-1)), Some(month_in(-9))] {
+        let query = due_month.map_or(String::new(), |month| format!("?due_month={month}"));
+        let page = months.account(&format!("/summary{query}")).await["data"].clone();
+        let read = numbers.handle(&scene.owner, due_month).await.unwrap();
+        assert_eq!(page["due_month"], read.due_month.to_string());
+        assert_eq!(page["to_receive_cents"], read.sums.to_receive_cents);
+        assert_eq!(page["late_cents"], read.sums.late_cents);
+        assert_eq!(
+            page["to_transfer_cents"],
+            json!(read.sums.to_transfer_cents)
+        );
+        assert_eq!(
+            page["fee_to_receive_cents"],
+            json!(read.sums.fee_to_receive_cents)
+        );
+        assert!(read.sums.late_cents > 0);
+    }
+
+    let account = scene.owner.workspace_id();
+    let whole = scene.api.person(account, &WHOLE);
+    let status = async |who: &Actor| {
+        let refused = numbers.handle(who, None).await;
+        refused.err().map(|error| error.status().as_u16())
+    };
+    assert_eq!(status(&whole).await, None);
+    assert_eq!(status(&whole.in_agency(Uuid::now_v7())).await, Some(404));
+    assert_eq!(
+        status(&scene.api.person(account, &ASSISTANT)).await,
+        Some(403)
+    );
+    let finance = [READ_DOCUMENTS, "finance:access"];
+    assert_eq!(
+        status(&scene.api.person(account, &finance)).await,
+        Some(403)
+    );
 }

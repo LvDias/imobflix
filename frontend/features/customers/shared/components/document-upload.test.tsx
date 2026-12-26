@@ -1,6 +1,8 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { RecordRows } from "@/components/shared/record-rows";
+import { RecordSection } from "@/components/shared/record-section";
 import { ApiError } from "@/lib/api/client";
 import { DocumentUpload, documentKindLabels, type UploadDocument } from "./document-upload";
 import { refusal, renderSignedIn } from "./test-support";
@@ -8,6 +10,9 @@ import { refusal, renderSignedIn } from "./test-support";
 const pdf = new File(["%PDF"], "documento.pdf", { type: "application/pdf" });
 const input = () => screen.getByLabelText<HTMLInputElement>("Arquivo", { selector: "input" });
 const chooseKind = () => userEvent.selectOptions(screen.getByLabelText("Tipo do documento"), "RG ou CNH");
+
+const coded = (status: number, code: string, message: string) =>
+  new ApiError(new Response(null, { status }), { error: { code, field: null, message } });
 
 function sized(size: number) {
   const file = new File(["%PDF"], "grande.pdf", { type: "application/pdf" });
@@ -86,7 +91,17 @@ describe("DocumentUpload", () => {
 
   it.each([
     [refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."), "Este arquivo não é PDF, JPG, PNG ou WebP."],
-    [new Error("rede"), "O envio falhou. Tente de novo."],
+    [refusal(400, null, "Erro"), "O envio falhou. Tente de novo."],
+    [
+      refusal(404, null, "Erro"),
+      "O arquivo não foi enviado. Não encontramos o registro onde ele ficaria: pode ter saído da sua lista.",
+    ],
+    [coded(503, "server_busy", "Muitos envios ao mesmo tempo."), "Muitos envios ao mesmo tempo."],
+    [refusal(500, null, "Erro"), "Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir."],
+    [
+      new Error("rede"),
+      "Não deu para confirmar se o arquivo foi enviado. Verifique sua conexão e confira a lista antes de repetir.",
+    ],
   ])("explains a refusal: %s", async (error, problem) => {
     renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={() => Promise.reject(error)} />);
     await chooseKind();
@@ -114,6 +129,56 @@ describe("DocumentUpload", () => {
     expect(second).not.toBe(first);
     expect(scrolled.mock.contexts.some((element) => element === second.parentElement)).toBe(true);
     Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("says in the closed row that a file is on its way or was not sent, without its name or kind", async () => {
+    let settle: { resolve: () => void; reject: (error: Error) => void };
+    const upload: UploadDocument = (_document, { signal }) =>
+      new Promise<void>((resolve, reject) => {
+        settle = { resolve, reject };
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    const inRow = (savedCount: number) => (
+      <RecordRows>
+        <RecordSection id="arquivos" title="Arquivos">
+          <DocumentUpload kinds={documentKindLabels} savedCount={savedCount} upload={upload} />
+        </RecordSection>
+      </RecordRows>
+    );
+    renderSignedIn(inRow(0));
+    const row = (name: string, expanded = false) => screen.findByRole("button", { name, expanded });
+    const send = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: /^Arquivos/, expanded: false }));
+      await chooseKind();
+      await userEvent.upload(input(), pdf);
+      await userEvent.click(await row("Arquivos", true));
+    };
+    await send();
+    expect(await row("Arquivos Enviando 1 arquivo")).toBeInTheDocument();
+    settle!.reject(new Error("rede"));
+    expect(await row("Arquivos Confira se o arquivo foi enviado")).toBeInTheDocument();
+    await send();
+    settle!.reject(refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."));
+    expect(await row("Arquivos 1 arquivo não foi enviado")).toBeInTheDocument();
+    await send();
+    settle!.resolve();
+    expect(await row("Arquivos")).toBeInTheDocument();
+    await send();
+    await userEvent.click(await row("Arquivos Enviando 1 arquivo"));
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar envio" }));
+    await userEvent.click(await row("Arquivos", true));
+    expect(await row("Arquivos")).toBeInTheDocument();
+  });
+
+  it("does not take a full list for a file that was not sent", async () => {
+    renderSignedIn(
+      <RecordRows>
+        <RecordSection id="arquivos" title="Arquivos">
+          <DocumentUpload kinds={documentKindLabels} savedCount={50} upload={vi.fn()} />
+        </RecordSection>
+      </RecordRows>,
+    );
+    expect(await screen.findByRole("button", { name: "Arquivos", expanded: false })).toBeInTheDocument();
   });
 
   it("stops at 50 files", async () => {

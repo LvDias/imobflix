@@ -14,7 +14,7 @@ const FILL: &str = include_str!("account_closure/fill.sql");
 const ASKED: &str = "2020-01-10 09:00-03";
 
 /// The script as psql sends it, with the values of the command line in their places.
-fn script(step: &str, person: &Person, asked_at: &str) -> String {
+pub(super) fn script(step: &str, person: &Person, asked_at: &str) -> String {
     let person = person.user_id.to_string();
     let mut sql = SCRIPT.to_string();
     for (name, value) in [("step", step), ("person", &person), ("asked_at", asked_at)] {
@@ -26,7 +26,7 @@ fn script(step: &str, person: &Person, asked_at: &str) -> String {
 }
 
 /// What the `sed` of the guide makes of a step.
-fn preview(sql: &str) -> String {
+pub(super) fn preview(sql: &str) -> String {
     let lines = sql.lines().filter(|line| !line.starts_with("LOCK TABLE "));
     let kept: Vec<&str> = lines
         .map(|line| if line == "COMMIT;" { "ROLLBACK;" } else { line })
@@ -35,7 +35,7 @@ fn preview(sql: &str) -> String {
 }
 
 /// In a connection of its own, as psql: what fails leaves nothing open. Answers with how many lines it showed.
-async fn run(pool: &PgPool, sql: String) -> Result<usize, String> {
+pub(super) async fn run(pool: &PgPool, sql: String) -> Result<usize, String> {
     let mut connection = pool.acquire().await.unwrap().detach();
     let answer = sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
         .fetch_all(&mut connection)
@@ -72,7 +72,7 @@ async fn change(pool: &PgPool, sql: &str) {
 }
 
 /// Every row the script may touch, whole.
-async fn everything(pool: &PgPool) -> Value {
+pub(super) async fn everything(pool: &PgPool) -> Value {
     let mut rows = serde_json::Map::new();
     for table in [
         "auth.users",
@@ -329,6 +329,11 @@ async fn each_reason_to_refuse_changes_nothing(pool: PgPool) {
             ),
             "DELETE FROM properties.arrivals",
             "from an agency",
+        ),
+        (
+            format!("UPDATE auth.workspaces SET suspended_at = now() WHERE id = '{account}'"),
+            "UPDATE auth.workspaces SET suspended_at = NULL",
+            "the account is suspended",
         ),
     ] {
         change(&pool, &row).await;
@@ -896,6 +901,8 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
             row["workspace_id"] == json!(bia.workspace_id)
                 && !table.starts_with("assistant.")
                 && !["auth.members", "auth.invitations"].contains(&table)
+                // The dashboard that the person arranged there goes with the person.
+                && !(table == "dashboards.dashboards" && mentions(row, &person))
         })
     };
     assert_eq!(recorded_there(&after), recorded_there(&before));
@@ -970,6 +977,12 @@ async fn each_reason_to_keep_the_data_erases_nothing(pool: PgPool) {
             "asked_at = now()".into(),
             "asked_at = '2020-01-10 09:00-03'",
             "the wait ends on",
+        ),
+        (
+            "auth.workspaces",
+            "suspended_at = now()".into(),
+            "suspended_at = NULL",
+            "the account is suspended",
         ),
         (
             "kernel.outbox",

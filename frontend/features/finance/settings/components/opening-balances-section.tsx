@@ -121,6 +121,7 @@ function OpeningBalanceForm({
   return (
     <RecordForm
       form={form}
+      recordId={opened && `${book.id}-${opened.year}`}
       onSave={({ year, amount, sign }) =>
         saveOpeningBalance(book.id, year, sign === "negative" ? -amount : amount, version)
       }

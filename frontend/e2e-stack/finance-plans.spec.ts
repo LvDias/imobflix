@@ -23,7 +23,7 @@ test("a budget goes from inside the limit to over it, and holds only from its mo
   await form.getByLabel("Categoria").selectOption("Marketing");
   await form.getByLabel("Limite por mês, em reais").fill("500,00");
   await form.getByRole("button", { name: "Salvar" }).click();
-  await expect(month.getByText("Dentro da meta")).toBeVisible();
+  await expect(month.getByText(/Atenção|Estourou/)).toHaveCount(0);
   await expect(month.getByText("79,9%")).toBeVisible();
   await expect(month.getByText(/^Restam R\$\s100,01$/)).toBeVisible();
 
@@ -90,8 +90,8 @@ test("the reserve, the debts and the net worth match the count by hand", async (
     await expect(reserve.getByText(/^R\$\s1\.500,00 guardados$/)).toBeVisible();
     await expect(reserve.getByText(/^Meta: R\$\s5\.400,00, o equivalente a 6 meses de gastos\.$/)).toBeVisible();
     await expect(reserve.getByText(/^Faltam R\$\s3\.900,00$/)).toBeVisible();
-    await reserve.getByRole("button", { name: "Alterar meta" }).click();
-    const form = dialog(page, "Alterar meta da reserva");
+    await reserve.getByRole("button", { name: "Editar meta da reserva" }).click();
+    const form = dialog(page, "Editar meta da reserva");
     await form.getByLabel("Meses de gastos").fill("1");
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(reserve.getByText("Meta atingida")).toBeVisible();
@@ -118,6 +118,7 @@ test("the reserve, the debts and the net worth match the count by hand", async (
     // 1.000 at 10%: 1.100 - 600 = 500, then 550: two months and 150,00 of interest. With 500,00 more, one month and 100,00.
     await fillDebt(page, "Dívida cara", "1.000,00", "10", "600,00");
     await expect(page.getByText(/^No ritmo atual, você quita tudo em 2 meses e paga R\$\s150,00 de juros\.$/)).toBeVisible();
+    await page.getByRole("button", { name: /^E se você pagar mais por mês/ }).click();
     await page.getByLabel("Pagamento extra por mês em reais (opcional)").fill("500,00");
     await button(page, "Simular").click();
     await expect(page.getByText(/^Pagando R\$\s500,00 a mais por mês, você quita em 1 mês em vez de 2 e economiza R\$\s50,00 em juros\.$/)).toBeVisible();

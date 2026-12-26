@@ -25,13 +25,15 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
+import { useJustOpened } from "@/lib/use-just-opened";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { failureText, isStale, isTermsOutdated } from "./failure-text";
+import { dropDoubt, lastingNotice, sayDoubt } from "./lasting-notice";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
-import { mayBeSaved, sheetWasRefused } from "./text-loss";
+import { mayBeSaved, onSheetsLost, sheetWasRefused } from "./text-loss";
 
 // Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
 export const SheetPage = createContext<string | undefined>(undefined);
@@ -177,7 +179,30 @@ export const isUnconfirmed = (error: Error) => {
   // `server_busy` is answered before anything is read, and says by itself what to do.
   return !(error instanceof ApiError) || (error.status >= 500 && error.detail?.code !== "server_busy");
 };
-const ifUnconfirmed = (error: unknown, text: string) => (error instanceof Error && isUnconfirmed(error) ? text : undefined);
+const ifUnconfirmed = (error: unknown, text: string | undefined) => (error instanceof Error && isUnconfirmed(error) ? text : undefined);
+
+// After a lost answer, what is behind the form may be old: it is read again when the form goes away, and not before, because
+// under the open form it would take what was typed.
+export function useRereadAfterDoubt(reread: () => Promise<unknown>) {
+  const isUnsure = useRef(false);
+  const isGone = useRef(false);
+  const read = useEffectEvent(() => {
+    void reread().catch(() => {});
+  });
+  useEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = true;
+      if (isUnsure.current) read();
+      isUnsure.current = false;
+    };
+  }, []);
+  return (error: unknown) => {
+    if (!(error instanceof Error) || !isUnconfirmed(error)) return;
+    if (isGone.current) void reread().catch(() => {});
+    else isUnsure.current = true;
+  };
+}
 
 const howLate = { shown: "", gone: "", closed: " depois que você fechou", hidden: " depois que você saiu da página" };
 
@@ -194,32 +219,55 @@ export function useUnconfirmedText() {
 
 // Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left
 // behind the form is still there, so it keeps the failure too, for whoever comes back.
-// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong. `outside` is for a form that
-// is not in a sheet.
+// After a lost answer nobody knows whether it failed: `unconfirmed` says what to check, and is false for an answer that says by
+// itself that nothing was done; its notice stays, because who closed the form is not looking. `name` and `formRef` are for a form that is
+// not in a sheet. `recordId` is of what the form edits: the next answer about it takes the notice away, and the form calls `answered` when
+// it saves. What creates has none, because another creation answers nothing about the first.
 export function useLateFailure(
   unconfirmed?: string,
-  outside?: { name: string; formRef?: React.RefObject<HTMLFormElement | null> },
+  { name, formRef, recordId }: { name?: string; formRef?: React.RefObject<HTMLFormElement | null>; recordId?: string } = {},
 ) {
-  const describe = useLateDescription(outside?.name);
+  const { title } = useContext(SheetState);
+  const describe = useLateDescription(name);
   const placeOf = useSheetPlace();
   const refused = useSheetRefused();
   // React lets go of the ref when the page is left behind, with the form still in the document.
   const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
-    form.current = outside?.formRef?.current ?? null;
+    form.current = formRef?.current ?? null;
   });
-  return (error: unknown, unconfirmedNow = unconfirmed) => {
+  const key = recordId && `${recordId}-${name ?? title}`;
+  // Of a try without an answer, until one is saved. A refusal of the next does not settle it: the first may have been saved,
+  // and be what refuses the second.
+  const doubt = useRef<{ recordId?: string; text: string }>(undefined);
+  const answered = () => {
+    doubt.current = undefined;
+    if (key) dropDoubt(key);
+  };
+  const sayMayBeSaved = (text: string) => (key ? sayDoubt(key, text) : toast.error(text, lastingNotice));
+  const say = (error: unknown, unconfirmedNow: string | false | undefined = unconfirmed ?? mayBeSaved(name ?? title)) => {
+    if (error instanceof ApiError && [404, 409].includes(error.status) && key) dropDoubt(key);
+    const isNotFound = error instanceof ApiError && error.status === 404;
+    const isLost = error instanceof Error && unconfirmedNow && isUnconfirmed(error);
+    if (isLost) doubt.current = { recordId, text: unconfirmedNow };
+    const earlier = doubt.current?.recordId === recordId ? doubt.current?.text : undefined;
     const place = placeOf();
     if (place === "shown" || place === "hidden") {
-      if (outside?.formRef) {
-        sheetWasRefused(form.current, ifUnconfirmed(error, unconfirmedNow ?? mayBeSaved(outside.name)));
-      } else refused(error, unconfirmedNow);
+      const said = unconfirmedNow || undefined;
+      if (formRef) sheetWasRefused(form.current, ifUnconfirmed(error, said));
+      else refused(error, said);
     }
     if (place === "shown") return false;
-    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
-    else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
+    if (isLost) sayMayBeSaved(unconfirmedNow);
+    else if (error instanceof Error && earlier && !isNotFound) {
+      // Why this one was refused passes, and what became of the first stays.
+      if (!isStale(error)) toast.error(failureText(error));
+      sayMayBeSaved(earlier);
+    } else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
     return place !== "hidden";
   };
+  say.answered = answered;
+  return say;
 }
 
 export function FormSheet({
@@ -303,6 +351,11 @@ export function FormSheet({
     seen.current = closed;
   });
   useEffect(() => close(), [closed]);
+  const page = useContext(SheetPage);
+  const closeLost = useEffectEvent((lost: string) => {
+    if (lost === page && open) onOpenChange(false);
+  });
+  useEffect(() => onSheetsLost((lost) => closeLost(lost)), []);
   const setAsks = useCallback((asks: boolean) => {
     dirty.current = asks;
     // Hiding the page undoes the effects of the form too, after the ones here: that takes no question away.
@@ -363,6 +416,9 @@ export function FormSheet({
         </SheetHeader>
         <div
           ref={keepBody}
+          // A sheet stays on the screen while it leaves, and a second press would send again. Only what is inside: the sheet
+          // still takes the press, which would otherwise reach the page behind it.
+          inert={!open}
           {...(readOnly && { role: "region", "aria-label": title, tabIndex: 0 })}
           className="min-h-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-pt-10 scroll-pb-40 space-y-6 overflow-y-auto px-4 pt-1 pb-6 in-data-account-changed:scroll-pt-0 in-data-account-changed:scroll-pb-[calc(min(272px,50dvh)+26px)] in-data-account-changed:pb-[calc(min(272px,50dvh)+26px)]"
         >
@@ -397,6 +453,7 @@ export function FormSheetFooter({
   pendingLabel = "Salvando…",
   cancelLabel = "Cancelar",
   describedBy,
+  disabled,
   children = "Salvar",
 }: {
   form?: string;
@@ -408,9 +465,11 @@ export function FormSheetFooter({
   pendingLabel?: string;
   cancelLabel?: string;
   describedBy?: string;
+  disabled?: boolean;
   children?: React.ReactNode;
 }) {
   const page = useContext(SheetPage);
+  const justOpened = useJustOpened();
   useAskBeforeClosing(dirty);
   return (
     <>
@@ -422,7 +481,7 @@ export function FormSheetFooter({
         data-pending={(pending && !isChecking) || undefined}
         className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4 large-text:grid-cols-1"
       >
-        <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy}>
+        <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy} disabled={disabled} justOpened={justOpened}>
           {children}
         </SubmitButton>
         <SheetClose asChild>

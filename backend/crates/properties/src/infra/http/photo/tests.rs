@@ -18,7 +18,8 @@ use crate::application::ports::fakes::{
     InMemoryFollowedDeals, InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::ports::{
-    Member, PhotoPreparer, PhotoSpace, PreparedVersion, SpaceAlert, SpaceWarning, UnreadablePhoto,
+    Member, PhotoLimits, PhotoPreparer, PhotoSpace, PreparedVersion, SpaceAlert, SpaceWarning,
+    UnreadablePhoto,
 };
 use crate::application::repositories::traits::{
     PhotoAlbum, PhotoOrder, PhotoRepository, Recorded, Registered,
@@ -1024,6 +1025,37 @@ async fn a_photo_recorded_whose_answer_was_lost_keeps_its_file(pool: PgPool) {
     let album = api.album().await;
     assert_eq!(album["data"].as_array().unwrap().len(), 1);
     assert_eq!(album["data"][0]["status"], "ready");
+}
+
+struct FallsWhenItLooks;
+
+impl PhotoLimits for FallsWhenItLooks {
+    fn is_too_large(&self, _: &PhotoFile) -> bool {
+        panic!("a defect of the decoder")
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_that_makes_the_decoder_fall_is_refused_and_leaves_nothing(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let desk = PhotoDesk {
+        photo_limits: Arc::new(FallsWhenItLooks),
+        ..crate::infra::http::photo_desk(&api.context)
+    };
+    let router = router(desk).layer(Extension(api.ana.clone()));
+    let key = Uuid::now_v7();
+    let uri = format!("{}?action_id={key}&batch_id={key}&place=1", api.photos());
+    let request = Request::post(uri).body(Body::from(jpg(10, 10))).unwrap();
+    let answer = router.oneshot(request).await.unwrap();
+    assert_eq!(answer.status(), 422);
+    let refused = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+    let refused: Value = serde_json::from_slice(&refused).unwrap();
+    assert_eq!(refused["error"]["field"], "file");
+    assert_eq!(
+        refused["error"]["message"],
+        "Não foi possível ler esta foto. Envie outra versão ou um print dela."
+    );
+    assert!(api.order().await.is_empty() && api.files().await.is_empty());
 }
 
 #[sqlx::test(migrations = false)]

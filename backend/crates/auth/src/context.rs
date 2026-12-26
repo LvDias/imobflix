@@ -12,7 +12,7 @@ use crate::application::gateways::{EmailGateway, WhatsAppGateway};
 use crate::application::identity::{ConfirmedIdentity, IdentityCheck};
 use crate::application::limits::AuthLimits;
 use crate::application::phone_code_budget::PhoneCodeBudget;
-use crate::application::ports::{PasswordHasher, Secrets};
+use crate::application::ports::{OwnDashboards, PasswordHasher, Secrets};
 use crate::application::rate_limiter::{RateLimiter, Reservation};
 use crate::application::repositories::traits::{
     MemberRepository, SessionRepository, UserRepository,
@@ -73,6 +73,7 @@ pub struct AuthContext {
     pub(crate) whatsapp_gateway: Arc<dyn WhatsAppGateway>,
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
+    pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
 }
 
 impl AuthContext {
@@ -98,11 +99,17 @@ impl AuthContext {
             whatsapp_gateway,
             storage,
             manager_guard: None,
+            own_dashboards: None,
         }
     }
 
     pub fn with_manager_guard(mut self, guard: Arc<dyn ManagerGuard>) -> Self {
         self.manager_guard = Some(guard);
+        self
+    }
+
+    pub fn with_own_dashboards(mut self, dashboards: Arc<dyn OwnDashboards>) -> Self {
+        self.own_dashboards = Some(dashboards);
         self
     }
 
@@ -137,6 +144,11 @@ impl AuthContext {
     /// They are part of the properties, and do not exist without them.
     pub fn rental_months_enabled(&self) -> bool {
         self.config.properties_enabled && self.config.rental_months_enabled
+    }
+
+    /// The same account, read through another set of connections.
+    pub fn reading_through(self, pool: PgPool) -> Self {
+        Self { pool, ..self }
     }
 
     pub async fn members_with(
@@ -183,7 +195,12 @@ impl AuthContext {
             ActiveAccount::Chosen(member) if member.workspace_id() == workspace_id => {
                 Ok(member.actor(Channel::Assistant))
             }
-            ActiveAccount::Chosen(_) => Err(UseCaseError::WorkspaceChanged),
+            ActiveAccount::Suspended(member) if member.workspace_id() == workspace_id => {
+                Err(UseCaseError::AccountSuspended)
+            }
+            ActiveAccount::Chosen(_) | ActiveAccount::Suspended(_) => {
+                Err(UseCaseError::WorkspaceChanged)
+            }
             ActiveAccount::ChoiceRequired => Err(UseCaseError::WorkspaceChoiceRequired),
             ActiveAccount::Missing => Err(UseCaseError::WorkspaceRequired),
         }
@@ -291,6 +308,7 @@ impl AuthContext {
             limits: self.config.limits.clone(),
             budget: self.config.phone_code_budget.clone(),
             web_url: self.config.web_url.clone(),
+            support_email: self.config.support_email.clone(),
         }
     }
 

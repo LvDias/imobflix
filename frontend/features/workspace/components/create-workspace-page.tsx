@@ -8,8 +8,9 @@ import { newAccounts, newAccountsFor, type AccountKind } from "@/components/shar
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated, maybeDone, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { RadioField } from "@/components/shared/radio-field";
@@ -25,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { replaceDocument, signInPath, signOut, useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { useCreateWorkspace } from "../api/use-create-workspace";
 import { AccountReady } from "./account-ready";
 
@@ -72,15 +74,27 @@ const ownsIndividual = "Você já é titular de uma conta individual. Cada pesso
 type User = components["schemas"]["CurrentUserDto"];
 type Created = { id: string; name: string };
 
+// With "suspended", the open account is one that Imobflix suspended, and "workspace" comes empty.
+type Person = User & Pick<NonNullable<ReturnType<typeof useCurrentUser>["data"]>, "suspended">;
+
 const hasAccount = ({ workspace, workspaces }: User) => Boolean(workspace || workspaces?.length);
 
 // "another" is a further account, for who has one open; "leave" has nothing to do here.
-function entryOf(user: User, kind: AccountKind | undefined) {
+function entryOf(user: Person, kind: AccountKind | undefined) {
   if (!hasAccount(user)) return "first";
-  return kind && user.workspace && newAccountsFor(user).includes(kind) ? "another" : "leave";
+  return kind && (user.workspace || user.suspended) && newAccountsFor(user).includes(kind) ? "another" : "leave";
 }
 
-export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; waiting?: React.ReactNode }) {
+export function CreateWorkspacePage({
+  kind,
+  invited = false,
+  waiting,
+}: {
+  kind?: AccountKind;
+  // Only to create this account: a text about joining the one of who invited would stop the person here.
+  invited?: boolean;
+  waiting?: React.ReactNode;
+}) {
   const { data: user, error, isFetching, refetch } = useCurrentUser();
   const termsFirst = useNewTermsFirst(true, true);
   const signedOut = error instanceof ApiError && error.status === 401;
@@ -116,6 +130,13 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
         }
       />
       {user && !leaving && another !== "agency" && waiting}
+      {/* The page does not know whether there is an invitation, nor of which kind: it has to be true for both.
+          In its place until the person is known: arriving later, it would push the form under the finger. */}
+      {!another && !leaving && !invited && (
+        <p className={cn("rounded-md border p-3 text-sm", !user && "invisible")}>
+          Recebeu um convite? Antes de criar a conta, abra de novo o link do e-mail, neste navegador.
+        </p>
+      )}
       {error && !signedOut && !user ? (
         <ErrorState
           description={retryAdvice(error)}
@@ -139,9 +160,6 @@ export function CreateWorkspacePage({ kind, waiting }: { kind?: AccountKind; wai
       )}
       {!another && (
         <div className="space-y-3 border-t pt-6">
-          <p className="text-sm">
-            Recebeu um convite? Abra o link do e-mail para entrar na conta de quem convidou você.
-          </p>
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <SecurityLink />
             <SignOutButton onSignOut={signOut} />
@@ -169,7 +187,7 @@ function Ready({ created, kind, user }: { created: Created; kind: AccountKind; u
       title="A conta está pronta"
       description="Ela já aparece na sua lista de contas."
       label="Conta nova"
-      account={{ ...created, kind, role: "owner" }}
+      account={{ ...created, kind, role: "owner", is_suspended: false }}
       current={user?.workspaces?.find(({ id }) => id === user.workspace?.id)}
     />
   );
@@ -231,6 +249,9 @@ function WorkspaceForm({
     if (kind === "") clearErrors();
   };
 
+  const submitLabel = fixedKind ? newAccounts[fixedKind].label : "Criar conta";
+  // With another document the server makes a second agency: a person may have many of them, and only one individual account.
+  const beforeChanging = isAgency ? ". Para corrigir algo, atualize a página antes: se ela já foi criada, aparece nas suas contas" : "";
   const submit = handleSubmit(async ({ kind, ...values }) => {
     let created: Created;
     try {
@@ -258,7 +279,9 @@ function WorkspaceForm({
                 ? "Ainda não é possível criar conta de imobiliária."
                 : isConflict(error)
                   ? ownsIndividual
-                  : <SupportText text={failureText(error)} />}
+                  : isUnconfirmed(error)
+                    ? maybeDone(error, "a conta foi criada", `toque de novo em ${submitLabel}, sem mudar nada: ela não é criada duas vezes${beforeChanging}`)
+                    : <SupportText text={failureText(error)} />}
             </FormAlert>
           </div>
         )}
@@ -323,7 +346,7 @@ function WorkspaceForm({
           </>
         )}
         <SubmitButton pending={isPending || isSuccess} pendingLabel="Criando…">
-          {fixedKind ? newAccounts[fixedKind].label : "Criar conta"}
+          {submitLabel}
         </SubmitButton>
       </fieldset>
     </form>

@@ -1,5 +1,5 @@
 """Restores a backup by the two guides, on a machine that is thrown away:
-restore_rehearsal.py <commit> agency|packages|account, as root. Each one starts from nothing, so they run at the same time.
+restore_rehearsal.py <commit> agency|packages|account|suspension, as root. Each one starts from nothing, so they run at the same time.
 
 Every command of a restore comes out of the guides when this runs, so a wrong guide fails here. A command that the
 guides gain or change in a way that this does not know fails too. `--check` only looks for them, without running any.
@@ -8,6 +8,7 @@ All the data is invented.
 `agency`: first with nobody out of the agency, and then with a broker who left it after the copy. In both ways back a
 broker who entered after the copy loses the membership, and gets a property back only when the same person is invited
 again. The full way back also saves the files that the API erases when it opens, and opens that copy in a storage of its own.
+It keeps the dashboards as they are now, one erased after the copy included, and the plain one brings back the ones of the copy.
 
 Limits: the version does not change on the way back, and one without the tables of an agency is only imitated, by taking
 them out of the restored database. The days to
@@ -25,9 +26,17 @@ mark that it leaves, because no production has that switch yet. No photo leaves 
 back and erase it again. Caio takes part in her account, where his photo stays, and she in the one of Caio. The 30 days
 are only the day written in the list, and the files have the age that the cleanup waits for. The Financeiro has no files.
 In the complete restore the files prove nothing, because they had already left: the first `erase` and the plain restore do.
+Each `erase` takes the dashboards of her account, and hers in the one of Caio, and leaves his.
 The first `erase` is interrupted while the database works, and what the guide says to do next finds out what was done.
 NOT PROVED here: the first `close` with `asked_at=now`, 30 days that really pass, how long a large account takes and its
 four indexes.
+
+`suspension`: the account of Ana is suspended after the copy. It stays suspended in the complete restore, and after the
+plain one the list suspends it again. The copy from before the column is only imitated, by taking the column and its
+migration out of the restored database: step 6 stops, and the way out of the guide is followed until the site opens. Each
+time, lifting the suspension gives the account back. The rows of the account of Caio are compared around every step, and
+after each restore only what he opens.
+NOT PROVED here: what EasyPanel does with a Deploy that waits for the API, a version that never had the column, and the page that explains the suspension.
 """
 import glob
 import hashlib
@@ -52,7 +61,7 @@ from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLAIN, AFTER, DEPLOY = "docs/ops/backup.md", "docs/ops/restore-after-changes.md", "docs/ops/deploy.md"
-ACCOUNT = "docs/ops/erase-account.md"
+ACCOUNT, SUSPENSION = "docs/ops/erase-account.md", "docs/ops/suspend-account.md"
 SITE = "http://localhost:3400"
 FILES = "http://localhost:9000"
 BACKUPS = "/opt/imobflix-backup"
@@ -69,9 +78,13 @@ CLOSE, COPY = "1. Close the site", "4. Copy the current database"
 BESIDE, KEEP, OPEN = "5. Restore next to the current one", "6. Keep what cannot go back", "7. Open again"
 CHECK = "4. Check"
 TEST = "Test a backup"
+TEST_SERVICE = "Test a copy of the backup service"
+WITH_SERVICE = "With a copy of the backup service"
 AGENCIES = "Before turning on the properties of agencies"
-FIND, SEE, APPLY, ERASE = "2. Find the person", "3. See what would change", "4. Close", "Erase"
+WHO, FIND, SEE, APPLY, ERASE = "1. Confirm who is asking", "2. Find the person", "3. See what would change", "4. Close", "Erase"
 INTERRUPTED = "If it was interrupted"
+HAS_NO_PLACE = "An account is suspended"
+FIND_IT, SEE_IT, SUSPEND = "1. Find the account", "2. See what would change", "3. Suspend"
 ID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 MIGRATIONS = f"{ROOT}/backend/crates/properties/migrations"
@@ -84,6 +97,8 @@ NOT_NEEDED = {
     (PLAIN, RESTORE): [],
     (PLAIN, REQUESTS): [],
     (PLAIN, ONE_FILE): [],
+    (PLAIN, WITH_SERVICE): [],
+    (PLAIN, TEST_SERVICE): [],
     (AFTER, LOST_FILE): [],
     (AFTER, GIVE_BACK): [],
     (AFTER, CLOSE): [],
@@ -94,6 +109,11 @@ NOT_NEEDED = {
         "DELETE FROM properties.authorizations",
     ],
     (AFTER, OPEN): [],
+    (AFTER, HAS_NO_PLACE): [],
+    (SUSPENSION, FIND_IT): [],
+    (SUSPENSION, SEE_IT): [],
+    (SUSPENSION, SUSPEND): [],
+    (ACCOUNT, WHO): [],
     (ACCOUNT, FIND): [],
     (ACCOUNT, SEE): [],
     (ACCOUNT, APPLY): [],
@@ -122,12 +142,16 @@ USED = {
     ],
     (PLAIN, REQUESTS): ["DO $$ BEGIN", "SELECT DISTINCT u.email", "SELECT w.name AS agency"],
     (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN",
-                        "test -s files-to-put-back.txt", "FROM properties.departure_package_files f"],
+                        "test -s files-to-put-back.txt", "restore.py put files-to-put-back.txt", "FROM properties.departure_package_files f"],
+    # restore_service_rehearsal.py runs these.
+    (PLAIN, WITH_SERVICE): ["docker stop <backup container>", "restore.py copies", "restore.py get <id>", "docker start -a <rustfs key container>",
+                            "restore.py put", "roles.sh"],
+    (PLAIN, TEST_SERVICE): ["restore.py copies", "restore.py get latest", "tar xOf", "docker rm -fv restore-pg"],
     (AFTER, LOST_FILE): ["lost-property-files show", "AS outside", "lost-property-files accept", "lost-property-files undo"],
     (AFTER, GIVE_BACK): ["> brokers.sql"],
     (AFTER, CLOSE): ["docker stop"],
     (AFTER, COPY): ["pg_dump"],
-    (AFTER, BESIDE): ["./backup.sh restore <id>", "pg_restore -l", "ALTER DATABASE imobflix RENAME TO imobflix_before"],
+    (AFTER, BESIDE): ["./backup.sh restore <id>", "cp /opt/imobflix-backup/restored/imobflix.dump", "pg_restore -l", "ALTER DATABASE imobflix RENAME TO imobflix_before"],
     (AFTER, KEEP): [
         "restore-keep.sql",
         "REVOKE CONNECT ON DATABASE imobflix_before",
@@ -140,6 +164,12 @@ USED = {
     (PLAIN, TEST): ["--name restore-pg", "docker rm -fv restore-pg"],
     (DEPLOY, CHECK): ["AS rewrites_audit"],
     (DEPLOY, AGENCIES): ["(p.belongs_to IS NOT NULL)"],
+    (AFTER, HAS_NO_PLACE): ["SELECT id, suspended_at", "SET suspended_at = NULL", "imobflix_app NOLOGIN", "imobflix_app LOGIN",
+                            "SELECT rolcanlogin"],
+    (SUSPENSION, FIND_IT): ["FROM auth.users"],
+    (SUSPENSION, SEE_IT): ["ROLLBACK;"],
+    (SUSPENSION, SUSPEND): ["echo APPLIED"],
+    (ACCOUNT, WHO): ["LEFT JOIN auth.person_events"],
     (ACCOUNT, FIND): ["FROM auth.users"],
     (ACCOUNT, SEE): ["ROLLBACK;"],
     (ACCOUNT, APPLY): ["echo APPLIED"],
@@ -172,7 +202,7 @@ def sections(guide):
     return found
 
 
-GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT)}
+GUIDES = {guide: sections(guide) for guide in (PLAIN, AFTER, DEPLOY, ACCOUNT, SUSPENSION)}
 
 
 def one(candidates, part, where):
@@ -225,6 +255,7 @@ class Terminal:
         names = {
             "postgres container": "imobflix-postgres", "postgres": "imobflix-postgres", "caddy": "imobflix-caddy",
             "api container": "imobflix-api", "api": "imobflix-api", "rustfs container": "imobflix-rustfs",
+            "backup container": "imobflix-backup", "rustfs key container": "imobflix-rustfs-key",
         }
         for name in set(re.findall(r"<([a-z][a-z0-9_ ]*)>", command)):
             value = values.get(name.replace(" ", "_")) or (container(names[name]) if name in names else None)
@@ -352,6 +383,13 @@ def invite(owner, guest):
     accepted = {"invitation_id": opened["id"], "rule": rule and {"accepted": True, **rule}}
     guest.ok("POST", "/opened-invitation/accept", accepted)
     guest.sign_in()
+
+
+def arrange(person, name):
+    """A dashboard, with one card."""
+    card = {"id": "lost", "kind": "numbers", "source": "lost_deals", "measures": ["count"], "period": "this_month", "title": name,
+            "width": 3, "height": 3, "chart": "number"}
+    person.ok("POST", "/dashboards", {"name": name, "cards": [card]})
 
 
 def form(*fields):
@@ -499,17 +537,24 @@ def expect_erased(files, what):
     expect(left, set(), what)
 
 
-def compose(*arguments, folder=ROOT):
+def compose_command(*arguments, folder=ROOT):
     files = [f"{folder}/deploy/compose.prod.yml", f"{ROOT}/.github/scripts/restore_rehearsal.compose.yml"]
     command = ["docker", "compose", "--env-file", f"{WORK}/panel.env"]
     for file in files:
         command += ["-f", file]
-    subprocess.run([*command, *arguments], check=True)
+    return [*command, *arguments]
+
+
+def compose(*arguments, folder=ROOT):
+    subprocess.run(compose_command(*arguments, folder=folder), check=True)
+
+
+DEPLOYED = ("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit")
 
 
 def deploy(folder=ROOT):
     """What the button of EasyPanel does with the same commit."""
-    compose("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit", folder=folder)
+    compose(*DEPLOYED, folder=folder)
 
 
 def turn(switch, value):
@@ -544,7 +589,7 @@ def prepare(switches):
     values = {name: secrets.token_hex(32 if name.startswith("AUTH_") else 16) for name in required}
     values |= {name: secrets.token_hex(8) for name in required if name.endswith("ACCESS_KEY")}
     values |= {name: "operation@example.com" for name in required if name.endswith("EMAIL") or name == "EMAIL_FROM"}
-    values |= {"WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, **{name: "true" for name in switches}}
+    values |= {"WEB_URL": SITE, "S3_PUBLIC_ENDPOINT": FILES, "SIGN_UP_OPEN": "true", **{name: "true" for name in switches}}
     with open(f"{WORK}/panel.env", "w", encoding="utf-8") as file:
         file.writelines(f"{name}={value}\n" for name, value in values.items())
     # On Mondays backup.sh writes to the operation. Here nothing leaves.
@@ -568,6 +613,28 @@ def turn_the_backup_on(terminal, commit):
     os.chmod(f"{BACKUPS}/backup.env", 0o600)
     answer = terminal.run(PLAIN, ON, "./backup.sh init")
     expect_that("backup finished" in answer, "the first copy ended with `backup finished`")
+
+
+# What depends on who makes the copies. restore_service_rehearsal.py has its own of these and of turn_the_backup_on.
+
+def make_a_copy():
+    shell(f"{BACKUPS}/backup.sh")
+
+
+def get_the_copy(terminal, copy):
+    terminal.run(PLAIN, RESTORE, f"./backup.sh restore {copy}")
+
+
+def get_beside(terminal, copy, folder):
+    terminal.run(AFTER, BESIDE, "./backup.sh restore <id>", id=copy, folder_of_step_4=folder)
+
+
+def put_every_file_back(terminal):
+    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+
+
+def put_the_listed_back(terminal):
+    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
 
 
 def newest_copy():
@@ -937,6 +1004,43 @@ class Agency:
         expect([one["id"] for one in self.bia.ok("GET", "/departures")], [self.departure], f"{when}, Bia still has the page of the departure")
 
 
+class Dashboards:
+    """What people arranged for themselves: going back after changes keeps them as they are now, and the plain restore as in the copy."""
+
+    def __init__(self, account, agency):
+        self.ana, self.dora, self.bia, self.nara = account.ana, agency.dora, agency.bia, agency.nara
+        for person, name in ((self.ana, "Fica"), (self.ana, "Some"), (self.bia, "Da Bia")):
+            arrange(person, name)
+        self.of_the_copy, self.of_bia = self.of(self.ana), self.of(self.bia)
+
+    @staticmethod
+    def of(person):
+        return person.ok("GET", "/dashboards")
+
+    def change(self):
+        kept, erased = self.of_the_copy
+        self.ana.ok("PUT", f"/dashboards/{kept['id']}", {"version": kept["version"], "name": "Fica, com outro nome", "cards": kept["cards"]})
+        self.ana.ok("DELETE", f"/dashboards/{erased['id']}")
+        arrange(self.ana, "Depois da cópia")
+        arrange(self.nara, "Da Nara")
+        self.of_now = self.of(self.ana)
+        expect([one["name"] for one in self.of_now], ["Fica, com outro nome", "Depois da cópia"], "Ana changed one dashboard, erased another and made a third")
+
+    def expect_them(self, wanted, when):
+        for person in (self.ana, self.bia, self.nara):
+            person.sign_in()
+        expect((self.of(self.ana), self.of(self.bia)), (wanted, self.of_bia), f"{when}, the dashboards of Ana and of Bia are the ones that the guide says")
+        expect(self.of(self.nara), [], f"{when}, Nara, whose membership was lost, has none")
+        expect(psql("SELECT count(*) FROM dashboards.dashboards"), "3", f"{when}, and nothing of hers is in the database")
+
+    def expect_the_ones_of_who_left(self, when):
+        """They stay for a while, as the membership may come back, and nobody opens them."""
+        ids = psql(f"SELECT id FROM dashboards.dashboards WHERE workspace_id = '{self.dora.workspace}' ORDER BY created_at").split()
+        expect(ids, [one["id"] for one in self.of_bia], f"{when}, the dashboards of Bia, who left, came back with the one from after the copy")
+        opens = [person.call("GET", f"/dashboards/{ids[0]}")[0] == 200 for person in (self.bia, self.dora)]
+        expect(opens, [False, False], f"{when}, neither Bia nor Dora opens them")
+
+
 class Delivery:
     """Davi leaves the agency of Dora with four properties, each with one owner and one file. They are named by the owner."""
 
@@ -1043,18 +1147,22 @@ class Closed(Account):
         # Ana in the account of Caio, and Caio in hers.
         self.enter(self.ana, self.of_caio)
         self.ana.customer("Rosa Inventada")
+        arrange(self.ana, f"Painel {self.mark}")
         self.enter(self.ana, self.of_ana)
+        arrange(self.ana, f"Painel {self.of_a_customer}")
         self.enter(self.caio, self.of_ana)
+        arrange(self.caio, f"Painel de {self.mark}")
         for person, shade in ((self.caio, 120), (self.ana, 160)):
             sent = {"Content-Type": "application/octet-stream"}
             person.ok("PUT", "/profile/photo", raw=picture(shade), headers=sent)
         self.enter(self.caio, self.of_caio)
         self.removed_later = self.caio.customer("Hugo Inventado")
+        arrange(self.caio, "Painel do Caio")
 
         ana, name = self.ana, self.of_a_customer
         customer = ana.customer(f"Rita {name}")
-        house = ana.property(customer, street=f"Rua {name}", private_notes=f"Nota {name}")
-        paper = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", f"rg-{name}.pdf", pdf("rg"))
+        house = self.house = ana.property(customer, street=f"Rua {name}", private_notes=f"Nota {name}")
+        paper = self.paper = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", f"rg-{name}.pdf", pdf("rg"))
         record = ana.upload(f"{house}/documents?kind=registry_record", f"matricula-{name}.pdf", pdf("matricula"))
         self.send_photo(f"{house}/photos", 80)
         book = ana.ok("POST", "/finance/books", {"action_id": key(), "name": f"Livro {name}", "kind": "personal"})["id"]
@@ -1139,7 +1247,7 @@ class Closed(Account):
         expect(psql(waiting), "0", "every event was delivered")
 
     def account_of_caio(self):
-        """Every row, but the place of Ana in it and the invitations, which change on purpose."""
+        """Every row, but the place of Ana in it, her dashboard there and the invitations, which change on purpose."""
         tables = psql("SELECT format('%I.%I', c.table_schema, c.table_name) FROM information_schema.columns c "
                       "JOIN information_schema.tables t USING (table_schema, table_name) WHERE c.column_name = 'workspace_id' "
                       "AND t.table_type = 'BASE TABLE' ORDER BY 1").split()
@@ -1149,8 +1257,10 @@ class Closed(Account):
                  f"SELECT 'auth.users ' || to_jsonb(t)::text FROM auth.users t WHERE t.id = '{self.caio_id}'",
                  f"SELECT 'auth.broker_profiles ' || to_jsonb(t)::text FROM auth.broker_profiles t WHERE t.user_id = '{self.caio_id}'"]
         found = sorted(psql(" UNION ALL ".join(rows)).split("\n"))
-        kept = [row for row in found if not (row.startswith("auth.members ") and self.person in row)]
-        expect_that(len(kept) > 5 and len(kept) == len(found) - 1, "the account of Caio has rows, and one is the place of Ana")
+        place = [row for row in found if row.startswith("auth.members ") and self.person in row]
+        hers = [row for row in found if row.startswith("dashboards.dashboards ") and self.mark in row]
+        kept = [row for row in found if row not in place + hers]
+        expect_that(len(kept) > 5 and len(place) == 1, "the account of Caio has rows, and one is the place of Ana")
         return kept
 
     def values(self, step):
@@ -1214,9 +1324,16 @@ class Closed(Account):
             self.step("erase")
         expect(self.account_of_caio(), there, "every row of the account of Caio is as it was")
         expect(self.left(), [], "nothing of Ana nor of her customer is in the whole database")
+        self.expect_only_the_dashboard_of_caio("after `erase`")
+
+    def expect_only_the_dashboard_of_caio(self, when):
+        expect(psql("SELECT name FROM dashboards.dashboards"), "Painel do Caio",
+               f"{when}, the dashboards of the account of Ana, and hers in the one of Caio, are not in the database")
 
     def leave(self):
         print("\n=== Ana closes her account and is erased", flush=True)
+        asking = self.terminal.run(ACCOUNT, WHO, "LEFT JOIN auth.person_events", instead={"pessoa@example.com": self.ana.email})
+        expect_that(self.ana.phone in asking, "the guide shows the phone of the login of Ana")
         found = self.terminal.run(ACCOUNT, FIND, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
         # From here on, the list of closed accounts: outside the database.
         [self.person] = re.findall(ID, found)
@@ -1298,12 +1415,71 @@ class Closed(Account):
         self.forget_the_messages()
 
 
+class Suspended(Closed):
+    """The same accounts, and Ana does not ask to leave: hers is suspended. `account` is all that the list outside the database needs."""
+
+    def __init__(self):
+        super().__init__()
+        # What `account_of_caio` leaves out: her place in it.
+        self.person = self.ana.ok("GET", "/me")["id"]
+        self.terminal.folder = f"{WORK}/suspend-account"
+        os.mkdir(self.terminal.folder, 0o700)
+        shutil.copy(f"{ROOT}/docs/ops/suspend-account.sql", self.terminal.folder)
+        found = self.terminal.run(SUSPENSION, FIND_IT, "FROM auth.users", instead={"pessoa@example.com": self.ana.email})
+        [self.account] = re.findall(ID, found)
+        expect(self.account, self.of_ana, "the guide finds the account of Ana, and not the one of Caio where she takes part")
+        self.whole, self.of_his_own = self.what_ana_opens(), self.what_caio_opens()
+        expect((len(self.whole[0]), len(self.whole[1])), (1, 1), "Ana opens her customer and her property")
+        expect_that(isinstance(self.whole[3], str), "and the document of the customer")
+
+    def what_ana_opens(self):
+        self.enter(self.ana, self.of_ana)
+        lists = [sorted(one["id"] for one in self.ana.ok("GET", path)) for path in ("/contacts", "/properties")]
+        return [*lists, self.photos(f"{self.house}/photos"), self.opened(f"/contact-documents/{self.paper['id']}")]
+
+    def what_caio_opens(self):
+        self.enter(self.caio, self.of_caio)
+        return sorted(one["id"] for one in self.caio.ok("GET", "/contacts")), self.photo()
+
+    def step(self, step):
+        """The preview, and then the step, which touches nothing of Caio."""
+        instead = {} if step == "suspend" else {"step=suspend": f"step={step}"}
+        if not the_site_is_closed():
+            self.wait_for_the_events()
+        before, there = self.suspended(), self.account_of_caio()
+        for title in (SEE_IT, SUSPEND):
+            [part] = USED[SUSPENSION, title]
+            answer = self.terminal.run(SUSPENSION, title, part, instead=instead, id=self.account)
+            if title == SEE_IT:
+                expect(self.suspended(), before, f"the preview of `{step}` changes nothing")
+        expect(answer.strip().split("\n")[-1], "APPLIED", f"`{step}` ended with `APPLIED`")
+        expect(self.suspended(), "t" if step == "suspend" else "f", f"the database says so after `{step}`")
+        expect(self.account_of_caio(), there, "every row of the account of Caio is as it was")
+
+    def suspended(self):
+        return psql(f"SELECT suspended_at IS NOT NULL FROM auth.workspaces WHERE id = '{self.account}'")
+
+    def expect_shut(self, when):
+        for person, name in ((self.ana, "Ana"), (self.caio, "Caio, who takes part in it,")):
+            person.sign_in()
+            self.enter(person, self.of_ana)
+            status, answer = person.call("GET", "/contacts")
+            expect((status, answer["error"]["code"]), (403, "account_suspended"), f"{when}, {name} signs in and does not open the account")
+        self.enter(self.ana, self.of_caio)
+        expect(self.ana.call("GET", "/contacts")[0], 200, f"{when}, Ana opens the account of Caio")
+        expect(self.what_caio_opens(), self.of_his_own, f"{when}, Caio opens the same customers in his own, and his photo")
+
+    def lift(self, when):
+        self.step("lift")
+        expect(self.what_ana_opens(), self.whole, f"{when}, lifting gives Ana the same customer, property, photo and document")
+
+
 def the_site_is_closed():
+    """Also when Caddy is there and answers an error for the API."""
     try:
-        send(f"{SITE}/api/health")
+        return send(f"{SITE}/api/health")[0] != 200
     except OSError:
         return True
-    return False
 
 
 def open_again(terminal, account):
@@ -1331,7 +1507,7 @@ def put_one_file_back(terminal, account):
     expect_that(lost in before, "the guide lists the file of the customer, and only it")
     lose(lost)
     expect(before - bucket(), {lost}, "the file of the customer is lost")
-    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
+    put_the_listed_back(terminal)
     expect(bucket(), before, "only the file of the customer is back")
 
 
@@ -1389,7 +1565,7 @@ def restore_beside(terminal, copy, name):
     expect_that(the_site_is_closed(), "the site is closed")
     shutil.copy(f"{ROOT}/docs/ops/restore-keep.sql", folder)
     terminal.run(AFTER, COPY, "pg_dump")
-    terminal.run(AFTER, BESIDE, "./backup.sh restore <id>", id=copy, folder_of_step_4=folder)
+    get_beside(terminal, copy, folder)
     terminal.folder = folder
     expect_that("Archive created at" in terminal.run(AFTER, BESIDE, "pg_restore -l"), "the copy says its date")
     terminal.run(AFTER, BESIDE, "ALTER DATABASE imobflix RENAME TO imobflix_before")
@@ -1523,7 +1699,7 @@ def use_this_copy(copy):
 
 def put_the_copy_in_place(terminal, copy):
     """Steps 1 to 4 of the guide, until who was erased is hidden. The answer is who was."""
-    terminal.run(PLAIN, RESTORE, f"./backup.sh restore {copy}")
+    get_the_copy(terminal, copy)
     terminal.run(PLAIN, RESTORE, "docker stop <api container>")
     expect_that("imobflix_before" not in terminal.run(PLAIN, RESTORE, "psql -U imobflix -d postgres -l"), "no restore was started before")
     terminal.run(PLAIN, RESTORE, "ALTER DATABASE imobflix RENAME TO imobflix_before")
@@ -1547,7 +1723,7 @@ def stop_a_restore_after_a_departure(terminal, agency, copy):
 def restore_the_copy(terminal, account, agency, copy, copied_at):
     print("\n=== Restore, with the files lost too", flush=True)
     changed = agency.state()
-    shell(f"{BACKUPS}/backup.sh")
+    make_a_copy()
     storage = container("imobflix-rustfs")
     shell("docker", "run", "--rm", "--network", "none", "--volumes-from", storage, "postgres:18.7", "find", "/data/imobflix-private", "-mindepth", "1", "-delete")
     expect(bucket(), set(), "the files are lost")
@@ -1570,7 +1746,7 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
     terminal.run(PLAIN, REQUESTS, "SELECT w.name AS agency")
     terminal.run(PLAIN, ONE_FILE, "-d imobflix_before -At > files-to-put-back.txt")
     expect(os.path.getsize(f"{terminal.folder}/files-to-put-back.txt"), 0, "no file left the bucket, as nobody left an agency")
-    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+    put_every_file_back(terminal)
     open_again(terminal, account)
 
     when = "after the plain restore"
@@ -1616,7 +1792,7 @@ def restore_the_copy(terminal, account, agency, copy, copied_at):
 
 
 def new_copy():
-    shell(f"{BACKUPS}/backup.sh")
+    make_a_copy()
     copy, _ = newest_copy()
     use_this_copy(copy)
     return copy
@@ -1650,7 +1826,7 @@ def deliver_the_properties(terminal, delivery):
     turn("DEPARTURE_PACKAGES_ENABLED", "true")
     delivery.expect_copied(["Ugo", "Zeca", "Hugo"], "the ones with every file are copied, also without an answer to the request")
     of_iris = f"Imóvel: {delivery.properties['Iris']}"
-    expect(mail_sent("operation@example.com", "falta arquivo de imóvel", of_iris), of_iris, "the operation is told of the one that waits")
+    expect(mail_sent("operation@example.com", "Falta arquivo de imóvel", of_iris), of_iris, "the operation is told of the one that waits")
     delivery.go_on_without_the_file_of_iris(terminal)
     delivery.expect_copied(["Ugo", "Iris", "Zeca", "Hugo"], "a day after the decision the other one is copied")
     outside, original = delivery.paths(terminal, "Ugo")
@@ -1685,7 +1861,7 @@ def go_back_before_the_arrival(terminal, account, delivery, copy, outside):
     with open(f"{terminal.folder}/files-to-put-back.txt", encoding="utf-8") as file:
         expect(file.read().split(), [outside], "the guide finds where it was, and only it")
     before = bucket()
-    terminal.run(PLAIN, ONE_FILE, "test -s files-to-put-back.txt")
+    put_the_listed_back(terminal)
     expect(bucket() - before, {f"/data/imobflix-private/{outside}"}, "only the file of Ugo is back")
 
     open_again(terminal, account)
@@ -1712,6 +1888,7 @@ def go_back_after_changes_with_ana_erased(terminal, closed, copy):
     # The script keeps the person as they are now, already emptied. The rest comes from the copy.
     came_back = closed.left()
     expect({closed.of_a_customer, closed.cpf} - set(came_back), set(), "the copy brought back the customer and the CPF of the account")
+    closed.expect_only_the_dashboard_of_caio("after step 6")
     answer = closed.step("close", refused=True)
     expect_that("the account is already closed" in answer, "`close` says that there is nothing to repeat")
     psql("UPDATE kernel.outbox SET processed_at = NULL WHERE id = "
@@ -1763,7 +1940,7 @@ def restore_with_ana_erased(terminal, closed, copy):
     [account, _] = re.findall(ID, closed.step("close"))
     expect(account, closed.account, "`close` finds the account, which step 4 left without its owner")
     closed.erase()
-    terminal.run(PLAIN, RESTORE, "docker stop <rustfs container>")
+    put_every_file_back(terminal)
     expect(closed.files(), closed.files_sent, "the copy brought every file of the account back")
 
     when = "after the plain restore"
@@ -1775,6 +1952,99 @@ def restore_with_ana_erased(terminal, closed, copy):
     terminal.folder = WORK
     terminal.run(PLAIN, RESTORE, "rm -r /opt/imobflix-backup/restored")
     terminal.run(PLAIN, RESTORE, "DROP DATABASE imobflix_before")
+
+
+def go_back_with_an_account_suspended(terminal, held, copy):
+    print("\n=== Go back after people used the new version, with an account suspended since the copy", flush=True)
+    restore_beside(terminal, copy, "step-4-suspended")
+    expect(held.suspended(), "f", "the copy does not know about the suspension")
+    keep(terminal)
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+    expect((held.suspended(), the_site_is_closed()), ("t", True), "the account is suspended before the site opens")
+    open_again(terminal, SimpleNamespace(ana=held.caio))
+    held.expect_shut("after going back")
+    held.lift("after going back")
+    throw_away_the_database_of_before(terminal, AFTER, OPEN)
+
+
+def go_back_to_before_the_column(terminal, held, copy):
+    """The database restored has no place for the suspension, and the version that goes on the air creates it."""
+    print("\n=== Go back to a copy from before an account could be suspended", flush=True)
+    restore_beside(terminal, copy, "step-4-no-column")
+    psql("ALTER TABLE auth.workspaces DROP COLUMN suspended_at")
+    [version] = re.findall(r"(\d+)_suspended_accounts\.sql", " ".join(glob.glob(f"{ROOT}/backend/crates/auth/migrations/*")))
+    expect(psql(f"DELETE FROM auth._sqlx_migrations WHERE version = {version}"), "DELETE 1", "the copy is from before the migration")
+    answer = terminal.run(AFTER, KEEP, "restore-keep.sql", refused=True)
+    expect(("ERROR:  an account is suspended" in answer, "APPLIED" in answer), (True, False), "step 6 stops: an account is suspended")
+    expect(psql("SELECT to_regnamespace('was_auth') IS NULL"), "t", "and nothing of it was applied")
+
+    listed = re.findall(ID, terminal.run(AFTER, HAS_NO_PLACE, "SELECT id, suspended_at"))
+    expect(listed, [held.account], "the guide shows which account it is")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SET suspended_at = NULL").strip(), "UPDATE 1", "it is lifted in the database put aside")
+    keep(terminal)
+    terminal.run(AFTER, KEEP, "REVOKE CONNECT ON DATABASE imobflix_before")
+
+    terminal.run(AFTER, HAS_NO_PLACE, "imobflix_app NOLOGIN")
+    deploying = subprocess.Popen(compose_command(*DEPLOYED))
+    column = ("SELECT count(*) FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at' "
+              "AND NOT attisdropped")
+    expect_later(lambda: psql(column), "1", "the Deploy creates the column")
+
+    def state(service, what):
+        return shell("docker", "inspect", "-f", what, container(service)).strip()
+
+    expect_later(lambda: state("imobflix-migrate", "{{.State.Status}} {{.State.ExitCode}}"), "exited 0", "`imobflix-migrate` stops with 0")
+    expect_later(lambda: int(state("imobflix-api", "{{.RestartCount}}")) > 0, True, "the API starts, and cannot enter the database")
+    expect((held.suspended(), the_site_is_closed()), ("f", True), "the account is open in the database, and the site is still closed")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SELECT rolcanlogin").strip(), "f", "the guide shows why the site does not open")
+    held.step("suspend")
+    expect_that(the_site_is_closed(), "the account is suspended before the site opens")
+    terminal.run(AFTER, HAS_NO_PLACE, "imobflix_app LOGIN")
+    expect(terminal.run(AFTER, HAS_NO_PLACE, "SELECT rolcanlogin").strip(), "t", "and that the API may enter again")
+    try:
+        ended = deploying.wait(timeout=300)
+    except subprocess.TimeoutExpired:
+        deploying.kill()
+        sys.exit("the Deploy did not end after the API could enter")
+    print(f"the first Deploy {'ended in an error: pressed again' if ended else 'went on by itself'}", flush=True)
+    # It is also what presses Deploy again.
+    open_again(terminal, SimpleNamespace(ana=held.caio))
+    held.expect_shut("after going back to before the column")
+    held.lift("after going back to before the column")
+    throw_away_the_database_of_before(terminal, AFTER, OPEN)
+
+
+def restore_with_an_account_suspended(terminal, held, copy):
+    print("\n=== Restore, with an account suspended since the copy", flush=True)
+    expect(put_the_copy_in_place(terminal, copy)[-1], "CHECKED", "step 4 ended with `CHECKED`")
+    expect(terminal.run(PLAIN, RESTORE, "> departures.sql").split(), ["CHECKED"], "nobody left an agency")
+    terminal.run(PLAIN, RESTORE, "UPDATE auth.sessions")
+    expect(terminal.run(PLAIN, REQUESTS, "DO $$ BEGIN").split(), ["DO"], "the requests to erase and the chat answered `DO`")
+    expect(held.suspended(), "f", "the copy opens the account again")
+    held.step("suspend")
+    expect((held.suspended(), the_site_is_closed()), ("t", True), "the account is suspended before the site opens")
+    open_again(terminal, SimpleNamespace(ana=held.caio))
+    held.expect_shut("after the plain restore")
+    held.lift("after the plain restore")
+    throw_away_the_database_of_before(terminal, PLAIN, RESTORE)
+
+
+def expect_later(read, wanted, what):
+    """For what a Deploy does: up to two minutes."""
+    for _ in range(120):
+        if read() == wanted:
+            break
+        time.sleep(1)
+    expect(read(), wanted, what)
+
+
+def throw_away_the_database_of_before(terminal, guide, title):
+    terminal.folder = WORK
+    terminal.run(guide, title, "rm -r /opt/imobflix-backup/restored")
+    if guide == PLAIN:
+        terminal.run(guide, title, "DROP DATABASE imobflix_before")
+    else:
+        terminal.run(guide, title, "DROP DATABASE <name>", name="imobflix_before")
 
 
 def main():
@@ -1789,26 +2059,35 @@ def main():
     deploy()
     if scenes == "account":
         return rehearse_the_account(terminal, commit)
+    if scenes == "suspension":
+        return rehearse_the_suspension(terminal, commit)
     account, agency = Account(), Agency()
     {"agency": rehearse_the_agency, "packages": rehearse_the_packages}[scenes](terminal, commit, account, agency)
 
 
 def rehearse_the_agency(terminal, commit, account, agency):
     account.fill()
+    dashboards = Dashboards(account, agency)
     turn_the_backup_on(terminal, commit)
     copy, copied_at = newest_copy()
     use_this_copy(copy)
     account.change()
     agency.change()
+    dashboards.change()
 
     go_back_after_changes(terminal, account, agency, copy)
+    dashboards.expect_them(dashboards.of_now, "after going back")
     restore_the_copy(terminal, account, agency, copy, copied_at)
+    dashboards.expect_them(dashboards.of_the_copy, "after the plain restore")
 
     agency.ask(agency.bia, agency.taken)
+    arrange(agency.bia, "Da Bia, depois da cópia")
+    dashboards.of_bia = dashboards.of(agency.bia)
     agency.let_bia_leave()
     stop_a_restore_after_a_departure(terminal, agency, copy)
     refuse_a_version_without(terminal, agency, copy)
     go_back_after_a_departure(terminal, account, agency, copy)
+    dashboards.expect_the_ones_of_who_left("after going back with Bia out")
     print("\nBoth guides brought back what they say. Rui did not come back, and neither did what left with Bia.")
 
 
@@ -1830,6 +2109,23 @@ def rehearse_the_account(terminal, commit):
     go_back_after_changes_with_ana_erased(terminal, closed, copy)
     restore_with_ana_erased(terminal, closed, copy)
     print("\nBoth guides brought the data of Ana back, and `erase` took it out again. Nothing of Caio changed.")
+
+
+def rehearse_the_suspension(terminal, commit):
+    held = Suspended()
+    # After the plain restore the API is stopped, and nobody would deliver what the copy still had waiting.
+    held.wait_for_the_events()
+    turn_the_backup_on(terminal, commit)
+    copy, _ = newest_copy()
+    use_this_copy(copy)
+    held.step("suspend")
+    held.expect_shut("after `suspend`")
+    go_back_with_an_account_suspended(terminal, held, copy)
+    held.step("suspend")
+    go_back_to_before_the_column(terminal, held, copy)
+    held.step("suspend")
+    restore_with_an_account_suspended(terminal, held, copy)
+    print("\nBoth guides kept the account of Ana suspended before the site opened, and lifting it gave everything back.")
 
 
 if __name__ == "__main__":

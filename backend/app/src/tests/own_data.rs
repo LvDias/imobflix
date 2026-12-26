@@ -155,6 +155,21 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
     ] {
         send(&router, method, uri, &session, body).await;
     }
+    let card = |title: &str| {
+        json!({ "name": "Painel", "cards": [{ "id": "a", "kind": "formula", "title": title,
+            "width": 3, "height": 3, "text": "=1+1" }] })
+    };
+    let (status, _) = call(&router, &session, "POST", "/api/dashboards", card("Meta")).await;
+    assert_eq!(status, 201);
+    sqlx::query(
+        "INSERT INTO dashboards.dashboards \
+         SELECT gen_random_uuid(), workspace_id, id, 'Antigo', '[]', 1, now(), now() \
+         FROM auth.members WHERE user_id = $1 AND deleted_at IS NOT NULL",
+    )
+    .bind(ana.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let customer = json!({ "name": "Cliente Reservada", "whatsapp": "62987650001" });
     let (status, _) = call(&router, &session, "POST", "/api/contacts", customer).await;
     assert_eq!(status, 201);
@@ -163,6 +178,9 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
         let body =
             json!({ "version": 0, "bank_name": "Banco do Colega", "bank_account": "11122-3" });
         send(&router, "PUT", "/api/profile/bank-details", &session, body).await;
+        let reserved = card("Meta reservada");
+        let (status, _) = call(&router, &session, "POST", "/api/dashboards", reserved).await;
+        assert_eq!(status, 201);
     }
     let audits =
         "SELECT (SELECT count(*) FROM audit.records) + (SELECT count(*) FROM kernel.outbox)";
@@ -212,6 +230,12 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
     assert!(json["accounts"][1].get("document").is_none());
     assert_eq!(listed("left_accounts", "name"), ["Conta de caio"]);
     assert_eq!(json["left_accounts"][0].as_object().unwrap().len(), 3);
+    assert_eq!(listed("dashboards", "name"), ["Painel", "Antigo"]);
+    assert_eq!(
+        listed("dashboards", "account"),
+        ["Conta de ana", "Conta de caio"]
+    );
+    assert_eq!(json["dashboards"][0]["cards"], json!(["Meta: =1+1"]));
     assert_eq!(listed("terms_acceptances", "version"), ["0.1"]);
     let mut rules = listed("rule_acceptances", "agency_name");
     rules.sort_by_key(Value::to_string);
@@ -251,6 +275,7 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
         "Banco do Colega",
         "11122-3",
         "Cliente Reservada",
+        "Meta reservada",
         "62987650001",
         "termo-alheio",
         PASSWORD,
@@ -321,10 +346,10 @@ async fn every_role_and_who_has_no_account_download_only_their_own(pool: PgPool)
     app.close().await;
 }
 
-/// Columns outside `auth` that name a person. None goes in the file: they are data of an account,
+/// Columns outside `auth` that name a person. Only the dashboards go in the file: the others are data of an account,
 /// or, in `assistant`, of the chat: neither the conversations nor the acceptance of its text go.
 /// `customers.departure*`: the person reads them in /departures; to be decided with the lawyer before departures are turned on.
-const NAMES_A_PERSON: [&str; 19] = [
+const NAMES_A_PERSON: [&str; 20] = [
     "assistant.account_choices.member_id",
     "assistant.conversations.member_id",
     "assistant.model_calls.user_id",
@@ -341,6 +366,7 @@ const NAMES_A_PERSON: [&str; 19] = [
     "customers.erasure_requests.requested_by_user_id",
     "customers.follow_ups.action_user_id",
     "customers.owner_notices.removed_user_ids",
+    "dashboards.dashboards.member_id",
     "finance.actions.user_id",
     "finance.charge_emails.user_id",
     "finance.statement_imports.user_id",
@@ -354,7 +380,7 @@ async fn a_new_column_that_names_a_person_is_decided_for_the_file(pool: PgPool) 
          FROM information_schema.columns \
          WHERE table_schema NOT IN ('auth', 'information_schema', 'pg_catalog') \
          AND (column_name LIKE '%user_id%' OR column_name = 'actor_id' \
-         OR table_schema = 'assistant' AND column_name = 'member_id') ORDER BY name",
+         OR table_schema IN ('assistant', 'dashboards') AND column_name = 'member_id') ORDER BY name",
     )
     .fetch_all(&pool)
     .await

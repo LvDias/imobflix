@@ -46,6 +46,10 @@ function open(development: Partial<Development> = {}, permissions = broker) {
 }
 const section = () => screen.findByRole("region", { name: "Imagens" });
 async function openPlan() {
+  await screen.findByRole("heading", { level: 3, name: twoBedrooms.name });
+  // Who only reads has the images in sight.
+  const more = screen.queryByRole("button", { name: `Mais ações ${twoBedrooms.name}` });
+  if (more) await userEvent.click(more);
   await userEvent.click(await screen.findByRole("button", { name: `Imagens (${planImages.length}) ${twoBedrooms.name}` }));
   return screen.findByRole("dialog", { name: `Imagens da planta ${twoBedrooms.name}` });
 }
@@ -91,6 +95,7 @@ it("shows the images of the development, and moves, describes and removes them",
   );
   expect(within(area).queryByRole("link")).not.toBeInTheDocument();
 
+  await userEvent.click(within(area).getByRole("button", { name: "Mais ações da imagem 1" }));
   await userEvent.click(within(area).getByRole("button", { name: "Depois imagem 1" }));
   expect(await within(area).findByText("Imagem movida para a posição 2 de 2.")).toBeInTheDocument();
   expect(sent).toEqual([{ version: 4, photo_ids: ["b", "a"] }]);
@@ -174,7 +179,8 @@ it("keeps the focus in the sheet when an image leaves: on the next one, and then
   open();
   const sheet = await openPlan();
   const removeFirst = async () => {
-    await userEvent.click(await within(sheet).findByRole("button", { name: "Remover imagem 1" }));
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Mais ações da imagem 1" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Remover imagem 1" }));
     const question = await screen.findByRole("alertdialog", { name: "Remover esta imagem?" });
     await userEvent.click(within(question).getByRole("button", { name: "Remover imagem" }));
   };

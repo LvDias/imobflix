@@ -11,7 +11,6 @@ import { RecordSheet, type HeadingRef } from "../../shared/components/record-she
 import { NewButton, RowButton } from "../../shared/components/rows";
 import { shownDate } from "../../shared/periods";
 import { useLoans, type Loan } from "../api/debts";
-import { shownRate } from "../texts";
 import { DebtRowsSkeleton } from "./card-debts";
 import { LoanForm } from "./loan-form";
 import { LoanPaymentForm } from "./loan-payment-form";
@@ -113,13 +112,8 @@ function OpenLoan({ book, loan, headingRef }: RowProps) {
         <p>
           Saldo devedor <Money cents={loan.outstanding} className="font-semibold" />
         </p>
-        <p>{paidText(loan)}</p>
-        <p>
-          Parcela de <Money cents={loan.installment} />
-        </p>
-        <p>Próxima em {shownDate(loan.next_due_on)}</p>
         <p className="text-muted-foreground">
-          {loan.monthly_rate ? `Taxa ${shownRate(loan.monthly_rate)} ao mês` : "Sem taxa informada"}
+          Próxima: {shownDate(loan.next_due_on)} · <Money cents={loan.installment} />
         </p>
       </div>
       <RecordSheet

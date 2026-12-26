@@ -32,7 +32,11 @@ export function ListingSection({
   const { belongs_to, captor, is_captor } = listing;
   const isOfCaptor = belongs_to === "captor";
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={captor ? `${captor.name}${is_captor ? " (você)" : ""}` : "Sem captador"}
+    >
       <Values>
         <Value label="Autorização dada a" wide>
           {!isOfCaptor ? "Imobiliária" : `${is_captor ? "Você" : (captor?.name ?? "Ninguém")}, como captador`}

@@ -4,9 +4,10 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { BackLink } from "@/components/shared/settings-back-link";
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,7 @@ export function MyDeparturePage({ id }: { id: string }) {
           <p className="text-sm">
             A entrega está parada no momento.
             {hasTerm(departure) &&
-              " Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados."}
+              " Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados quando nada mais obrigar a guardá-los."}
           </p>
         )}
       {departure && <CustomerRequests departureId={id} hasProperties={Boolean(data?.properties.length)} />}
@@ -289,12 +290,15 @@ function Commission({ departureId, deal, itemRef, failure, setFailure }: Commiss
     waitForAnswer(true);
     try {
       await answerCommission(deal.deal_id, { commission_id: id, answer: choice });
-      await reload();
       toast.success("Resposta enviada.");
+      await reload();
     } catch (error) {
       waitForAnswer(false);
-      if (error instanceof ApiError && [404, 409].includes(error.status)) await reload();
-      if (error instanceof Error) setFailure(error);
+      if (error instanceof Error) {
+        // Said before the reading, which without network ends only when that comes back.
+        setFailure(error);
+        if (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status))) void reload();
+      }
     }
     setPending(false);
   }
@@ -319,7 +323,13 @@ function Commission({ departureId, deal, itemRef, failure, setFailure }: Commiss
           <FormAlert>A comissão mudou. Confira e responda de novo.</FormAlert>
         </div>
       )}
-      {failure && <SaveFailure error={failure} staleText={failureText(failure)} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          staleText={failureText(failure)}
+          unconfirmed={maybeDone(failure, "a resposta foi enviada", "confira se ela aparece aqui antes de repetir")}
+        />
+      )}
       <dl>
         <Fact label="Comissão">{commissionText(value)}</Fact>
       </dl>

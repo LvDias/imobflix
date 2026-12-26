@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { BudgetsPage } from "./budgets-page";
 import { averageMonthsText, coveredText, percentageText, validityText } from "./texts";
@@ -102,14 +103,14 @@ const answer = (method: "post" | "put" | "delete", path: string, then: () => voi
       const text = await request.text();
       const url = new URL(request.url);
       sent.push({ method, path: url.pathname.split("/empresa/")[1] + url.search, body: text ? JSON.parse(text) : null });
-      return then() ?? HttpResponse.json({ data: {} });
+      return then() ?? HttpResponse.json({ data: {} }, { status: successOf(request) });
     }),
   );
 
 const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 const save = (sheet: HTMLElement) => userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
 const reserveCard = async () => {
-  await screen.findByRole("button", { name: "Alterar meta" });
+  await screen.findByRole("button", { name: "Editar meta da reserva" });
   return screen.getByRole("region", { name: "Reserva" });
 };
 
@@ -132,15 +133,14 @@ describe("goals of the month", () => {
     open();
     const list = (await screen.findByRole("link", { name: /^Lazer/ })).closest("ul")!;
     const [exceeded, exact, attention, within_limit] = within(list).getAllByRole("listitem");
-    expect(exceeded).toHaveTextContent("100,0%Estourou");
-    expect(exceeded).toHaveTextContent("R$ 0,75 acima da meta");
+    expect(exceeded).toHaveTextContent("R$ 0,75 acima da metaEstourou");
     expect(exceeded).toHaveTextContent("Categoria excluída");
-    expect(exact).toHaveTextContent("100,0%Atenção");
-    expect(exact).toHaveTextContent("Restam R$ 0,00");
+    expect(exact).toHaveTextContent("Restam R$ 0,00Atenção");
+    expect(within(exact).getByText(", 100,0%")).toHaveClass("sr-only");
     expect(attention).toHaveTextContent("R$ 840,00 de R$ 1.000,00");
-    expect(attention).toHaveTextContent("Efetivado: R$ 600,00");
+    expect(attention).not.toHaveTextContent("Efetivado");
     expect(attention).toHaveTextContent("Restam R$ 160,00");
-    expect(within_limit).toHaveTextContent("79,9%Dentro da meta");
+    expect(within_limit).not.toHaveTextContent("Dentro da meta");
     expect(screen.getByText(/^Gasto nas categorias com meta/)).toHaveTextContent("R$ 4.200,00 de R$ 5.000,00.");
     expect(within(attention).getByRole("link")).toHaveAttribute(
       "href",
@@ -188,7 +188,7 @@ describe("goals of the month", () => {
     };
     open();
     expect(await screen.findByText("Nenhuma meta definida")).toBeInTheDocument();
-    await userEvent.click(screen.getByText("Ver gastos sem meta (2)"));
+    await userEvent.click(screen.getByText("Gastos sem meta (2)"));
     expect(screen.queryByRole("button", { name: "Definir meta para Antiga" })).not.toBeInTheDocument();
     await press("Definir meta para Lazer");
     const sheet = await screen.findByRole("dialog", { name: "Definir meta" });
@@ -379,8 +379,8 @@ describe("reserve", () => {
 
   it("changes the months, from 1 to 60", async () => {
     open();
-    await press("Alterar meta");
-    const sheet = await screen.findByRole("dialog", { name: "Alterar meta da reserva" });
+    await press("Editar meta da reserva");
+    const sheet = await screen.findByRole("dialog", { name: "Editar meta da reserva" });
     const months = within(sheet).getByLabelText("Meses de gastos");
     expect(months).toHaveValue("6");
     for (const wrong of ["0", "61", "1,5"]) {

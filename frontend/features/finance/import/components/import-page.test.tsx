@@ -34,7 +34,7 @@ const line = (number: number, more: Partial<Line> = {}): Line => ({
   situation: "new",
   ...more,
 });
-const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, kind: "other" as const };
+const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 3_000, kind: "other" as const, status: "settled" as const, can_settle: false };
 const someLines = [
   line(1),
   line(2),
@@ -192,7 +192,7 @@ const row = (number: number) => screen.findByRole("checkbox", { name: new RegExp
 const awaits = (number: number, id = `parcela-${number}`, date = "2026-11-10") =>
   line(number, {
     situation: "similar",
-    similar: { id, date, description: `Comissão ${id}`, amount: 1_000 * number, kind: "awaited_commission" },
+    similar: { id, date, description: `Comissão ${id}`, amount: 1_000 * number, kind: "awaited_commission", status: "pending", can_settle: true },
   });
 const ask = (number: number) => screen.findByRole("radiogroup", { name: new RegExp(`^O que fazer com Linha ${number},`) });
 const answer = async (number: number, name: string) =>
@@ -220,11 +220,11 @@ test("the first step points out what is missing and what the API refuses", async
   expect(await screen.findByText("Preencha este campo.")).toBeInTheDocument();
   expect(screen.getByText("Escolha um arquivo.")).toBeInTheDocument();
   expect(scene.uploads).toEqual([]);
-  scene.upload = () => problem(422, "validation", "Este arquivo não é um extrato OFX ou CSV.", "file");
+  scene.upload = () => problem(422, "validation", "Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.", "file");
   await choose("Conta bancária", "Banco Exemplo");
   await attach(container);
   await press("Continuar");
-  expect(await screen.findByText("Este arquivo não é um extrato OFX ou CSV.")).toBeInTheDocument();
+  expect(await screen.findByText("Este arquivo não é um extrato OFX ou CSV. PDF e print não servem: no site ou no aplicativo do banco, procure exportar o extrato em OFX.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Trocar arquivo" })).toHaveFocus();
 });
 
@@ -381,10 +381,17 @@ test("only a preview opened by its address says that earlier choices are not the
   expect(screen.queryByText(lost)).not.toBeInTheDocument();
 });
 
-test("says what to leave out and how to choose the categories", async () => {
+test("the line says that the entry that looks the same still waits, to the screen reader too", async () => {
+  scene.lines = [line(1), line(3, { situation: "similar", similar: { ...similar, status: "pending" } })];
+  openPreview();
+  const waits = await row(3);
+  expect(waits).not.toBeChecked();
+  expect(waits).toHaveAccessibleDescription(/^Parecida com Aluguel, .*, que ainda está em Aguardando\. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos/);
+});
+
+test("says what to leave out", async () => {
   openPreview();
   await row(1);
-  expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
   const note = screen.getByRole("note");
   expect(note.textContent?.match(/duas vezes/g)).toHaveLength(1);
   expect(within(note).getByText(/^As Novas começam marcadas\./)).toBeVisible();
@@ -393,25 +400,25 @@ test("says what to leave out and how to choose the categories", async () => {
       "Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com outro valor”.",
     ),
   ).toBeVisible();
-  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
-  await userEvent.click(within(note).getByText("Ver o que deixar de fora"));
-  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
+  expect(within(note).getByText("É um movimento entre contas do mesmo livro? Deixe de fora.")).not.toBeVisible();
+  await userEvent.click(within(note).getByText("O que deixar de fora"));
+  expect(within(note).getByText("É um movimento entre contas do mesmo livro? Deixe de fora.")).toBeVisible();
   const items = within(note).getAllByRole("listitem");
-  expect(items).toHaveLength(3);
+  expect(items.map(({ textContent }) => textContent)).toEqual([
+    "Já está em Lançamentos como Aguardando, com o mesmo valor? Deixe de fora e, lá, toque em Marcar como efetivado. Se a linha está marcada com Confira, responda nela.",
+    "Já está como Aguardando, com outro valor, e não é comissão? Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.",
+    "Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma. Se a soma não bate, corrija os valores antes.",
+    "É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se não estão, importe a linha como Gasto.",
+    "É um movimento entre contas do mesmo livro? Deixe de fora.",
+  ]);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
-  expect(items[0]).toHaveTextContent(
-    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se não é comissão e o valor caiu diferente, abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, deixe a linha de fora e marque cada uma\.$/,
-  );
-  expect(items[1]).toHaveTextContent(
-    "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
-  );
   expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
   expect(within(note).queryByText(/taxa/)).not.toBeInTheDocument();
   expect(within(note).getByText(/^Uma linha parece repetida e começa desmarcada\. A marca pode errar\. Se o lançamento do livro ainda está Aguardando, veja abaixo\.$/)).toBeVisible();
 });
 
 test("the lines to answer have a filter of their own, which the notice opens", async () => {
-  const commission = { ...similar, kind: "awaited_commission" as const };
+  const commission = { ...similar, kind: "awaited_commission" as const, status: "pending" as const, can_settle: true };
   scene.lines = [...someLines.filter(({ number }) => number !== 6), line(6, { situation: "similar", similar: commission }), line(7, { situation: "similar", similar: { ...commission, id: "f" } })];
   openPreview();
   await ask(6);
@@ -427,11 +434,14 @@ test("the lines to answer have a filter of their own, which the notice opens", a
   expect(screen.queryByRole("radiogroup", { name: /^O que fazer com/ })).not.toBeInTheDocument();
 });
 
-test("has no filter Confira without a line to answer, and shows every line to an address that asks for it", async () => {
+test("offers only the situations of this file, and shows every line to an address that asks for another", async () => {
+  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
   openPreview("&situacao=confira");
   await row(1);
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  for (const name of ["Todas 2", "Novas 1", "Já importadas 1"]) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
   expect(screen.queryByRole("radio", { name: /^Confira/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("radio", { name: "Todas 5" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Todas 2" })).toBeChecked();
 });
 
 test("says that the rents of others are not of the person, only with the control of the months", async () => {
@@ -446,7 +456,7 @@ test("says that the rents of others are not of the person, only with the control
     "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão.",
   );
   expect(folded).not.toBeVisible();
-  await userEvent.click(screen.getByText("Ver o que deixar de fora"));
+  await userEvent.click(screen.getByText("O que deixar de fora"));
   expect(folded).toBeVisible();
 });
 
@@ -457,7 +467,7 @@ test.each([
   const media = Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList;
   vi.spyOn(window, "matchMedia").mockReturnValue(media);
   onTestFinished(() => void vi.mocked(window.matchMedia).mockRestore());
-  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const };
+  const commission = { ...similar, date: "2026-11-10", description: "Comissão da Casa Inventada", kind: "awaited_commission" as const, status: "pending" as const, can_settle: true };
   scene.lines = [line(1, { situation: "similar", similar: commission })];
   openPreview();
   const question = await ask(1);
@@ -504,6 +514,27 @@ test("settles a commission beside the new lines, counts it apart and remembers w
   expect(screen.queryByText(/de fora/)).not.toBeInTheDocument();
 });
 
+test("a link takes the keyboard past the lines to the button, and counts every ticked one", async () => {
+  scene.lines = [line(1), line(2), awaits(3)];
+  openPreview();
+  await answer(3, "É esta comissão");
+  await userEvent.click(screen.getByRole("link", { name: "Pular para Importar (3 linhas marcadas)" }));
+  expect(screen.getByRole("button", { name: "Importar 2 lançamentos e efetivar 1 comissão" })).toHaveFocus();
+});
+
+test("with every category chosen, one Enter skips the lines without importing, and the next one imports", async () => {
+  scene.lines = [line(1), line(2)];
+  openPreview();
+  await categorize();
+  screen.getByRole("link", { name: "Pular para Importar (2 linhas marcadas)" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: "Importar 2 lançamentos" })).toHaveFocus();
+  expect(scene.confirmations).toEqual([]);
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Importação concluída" })).toHaveFocus());
+  expect(scene.confirmations).toHaveLength(1);
+});
+
 test("a statement with only a commission settles it and speaks of no entry", async () => {
   scene.lines = [awaits(3)];
   openPreview();
@@ -512,6 +543,79 @@ test("a statement with only a commission settles it and speaks of no entry", asy
   await answer(3, "É esta comissão");
   await press("Efetivar 1 comissão");
   expect(await screen.findByText("1 comissão efetivada em Banco Exemplo.")).toBeInTheDocument();
+});
+
+const awaitsPlain = (number: number, more: Partial<NonNullable<Line["similar"]>> = {}) =>
+  line(number, {
+    situation: "similar",
+    similar: { ...similar, id: `lancamento-${number}`, description: `Conta ${number}`, amount: 1_000 * number, status: "pending", can_settle: true, ...more },
+  });
+
+test("settles entries still in Aguardando by their lines, of money in and out, without a category", async () => {
+  scene.lines = [line(1), awaitsPlain(3), awaitsPlain(4), awaitsPlain(6)];
+  openPreview();
+  await choose(/^Categoria de Linha 1,/, "Vendas");
+  const awaited = screen.getByText(/^3 linhas podem já estar no livro como Aguardando e começam de fora\.$/);
+  expect(within(awaited).getByRole("button", { name: "Mostrar só Confira" })).toBeInTheDocument();
+  const question = await ask(3);
+  expect(question).toHaveAccessibleDescription("Pode ser um lançamento que ainda está em Aguardando: Conta 3, previsto para 09/12/2026.");
+  expect(within(question).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
+  await answer(3, "É outro dinheiro");
+  await choose(/^Categoria de Linha 3,/, "Vendas");
+  await answer(3, "É este lançamento");
+  expect(screen.queryByLabelText(/^Categoria de Linha 3,/)).not.toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Conta 3, previsto para 09/12/2026, passa a Efetivado em 10/12/2026, em Banco Exemplo. A categoria continua a mesma, e nenhum lançamento novo é criado.",
+    ),
+  ).toBeInTheDocument();
+  await answer(4, "É este lançamento");
+  // Money in and money out are not added together.
+  expect(screen.getByText(/^2 lançamentos a efetivar:/)).toHaveTextContent("2 lançamentos a efetivar: entradas R$ 30,00, saídas R$ 40,00");
+  await press("Importar 1 lançamento e efetivar 2 lançamentos");
+  await heading("Importação concluída");
+  expect(scene.confirmations).toEqual([
+    {
+      lines: [
+        { number: 1, situation: "new", category: sales },
+        { number: 3, situation: "similar", settles_entry_id: "lancamento-3" },
+        { number: 4, situation: "similar", settles_entry_id: "lancamento-4" },
+      ],
+    },
+  ]);
+  expect(screen.getByText("1 lançamento importado e 2 lançamentos efetivados em Banco Exemplo.")).toBeInTheDocument();
+  expect(screen.getByText("Conta 4: 09/12/2026")).toBeInTheDocument();
+  expect(screen.getByText(/^Uma linha parecida com um lançamento em Aguardando ficou de fora\./)).toBeInTheDocument();
+  const { searchParams } = new URL(screen.getByRole("link", { name: "Ver lançamentos aguardando" }).getAttribute("href")!, "http://localhost");
+  expect(Object.fromEntries(searchParams)).toEqual({ livro: "empresa", ano: "2026", mes: "12", situacao: "aguardando" });
+});
+
+test("a commission and another entry together are counted as entries, and one entry in two lines is pointed out", async () => {
+  scene.lines = [awaits(3), awaitsPlain(5, { id: "o-mesmo" }), awaitsPlain(7, { id: "o-mesmo" })];
+  openPreview();
+  await answer(3, "É esta comissão");
+  await answer(5, "É este lançamento");
+  await answer(7, "É este lançamento");
+  await press("Efetivar 3 lançamentos");
+  expect(await screen.findByText("O mesmo lançamento está em mais de uma linha. Deixe em uma só.")).toBeInTheDocument();
+  await press("Mostrar essas linhas");
+  expect(screen.getAllByRole("radiogroup", { name: /^O que fazer com/ })).toHaveLength(2);
+  expect(scene.confirmations).toEqual([]);
+});
+
+test("an entry settled in another tab meanwhile is not imported as new, and its line is shown", async () => {
+  scene.lines = [awaitsPlain(3)];
+  openPreview();
+  await answer(3, "É outro dinheiro");
+  await choose(/^Categoria de Linha 3,/, "Vendas");
+  await answer(3, "É este lançamento");
+  scene.lines = [awaitsPlain(3, { status: "settled", can_settle: false })];
+  scene.confirm = () => problem(409, "refused", "1 linha mudou de situação. Confira e importe de novo.");
+  await press("Efetivar 1 lançamento");
+  expect(await screen.findByText("1 linha mudou de situação. Confira e importe de novo.")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Mudaram 1" })).toBeChecked();
+  expect(await row(3)).not.toBeChecked();
+  expect(screen.getByRole("button", { name: "Importar lançamentos" })).toBeInTheDocument();
 });
 
 test("choosing many lines at once never answers for a commission", async () => {
@@ -549,13 +653,40 @@ test("a commission that is no longer the one shown has to be answered again", as
   expect(within(await ask(3)).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
 });
 
+test("a commission settled in another tab meanwhile is not imported as new, and its line is shown", async () => {
+  const answered = awaits(3);
+  scene.lines = [answered];
+  openPreview();
+  await answer(3, "É outro dinheiro");
+  await choose(/^Categoria de Linha 3,/, "Vendas");
+  await answer(3, "É esta comissão");
+  scene.lines = [{ ...answered, similar: { ...answered.similar!, kind: "other", status: "settled", can_settle: false } }];
+  scene.confirm = () => problem(409, "refused", "1 linha mudou de situação. Confira e importe de novo.");
+  await press("Efetivar 1 comissão");
+  expect(await screen.findByText("1 linha mudou de situação. Confira e importe de novo.")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "Mudaram 1" })).toBeChecked();
+  expect(await row(3)).not.toBeChecked();
+});
+
+test("a long list of planned dates is folded, and what to do with them stays on sight", async () => {
+  scene.lines = [3, 5, 7, 9, 11, 13].map((number) => awaits(number));
+  openPreview();
+  for (const { number } of scene.lines) await answer(number, "É esta comissão");
+  await press("Efetivar 6 comissões");
+  await heading("Importação concluída");
+  expect(screen.getByText("Comissão parcela-3: 10/11/2026")).not.toBeVisible();
+  expect(screen.getByText(/^Se efetivou por engano, abra a comissão/)).toBeVisible();
+  await press("Datas previstas antes (6) Esta lista só aparece aqui.");
+  expect(screen.getByText("Comissão parcela-3: 10/11/2026")).toBeVisible();
+});
+
 test("an answer that may be of an earlier request says no planned date", async () => {
   scene.lines = [awaits(3)];
   openPreview();
   await answer(3, "É esta comissão");
   scene.confirm = () => HttpResponse.error();
   await press("Efetivar 1 comissão");
-  expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+  expect(await screen.findByText(/Verifique sua conexão e toque de novo em Efetivar, sem enviar o arquivo outra vez/)).toBeInTheDocument();
   scene.confirm = undefined;
   await press("Efetivar 1 comissão");
   expect(await screen.findByText("1 comissão efetivada em Banco Exemplo.")).toBeInTheDocument();
@@ -742,7 +873,7 @@ test("a personal book has no commission to choose", async () => {
   open(`?livro=pessoal&importacao=${importId}`);
   await row(1);
   expect(screen.queryByRole("button", { name: /outro valor/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("note")).toHaveTextContent("Se o valor caiu diferente (imposto, divisão), abra o lançamento");
+  expect(screen.getByRole("note")).toHaveTextContent("Já está como Aguardando e caiu com outro valor (imposto, divisão)? Deixe de fora.");
 });
 
 const twoLeftOut =
@@ -789,11 +920,18 @@ test.each([
   expect(shown).toEqual(links);
 });
 
-test("a single line has no shortcut to explain", async () => {
-  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
+test.each([
+  [[line(1)], "Vale para a linha selecionada, em todas as páginas."],
+  [
+    [line(1), line(2)],
+    "Vale para as 2 linhas selecionadas, em todas as páginas. Se uma delas é diferente, escolha a categoria na própria linha.",
+  ],
+])("the sheet of the category says what it is for", async (lines, text) => {
+  scene.lines = lines;
   openPreview();
   await row(1);
-  expect(screen.queryByText(/^Escolha a categoria das linhas diferentes\./)).not.toBeInTheDocument();
+  await press("Definir categoria");
+  expect(screen.getByRole("dialog", { name: "Definir categoria" })).toHaveAccessibleDescription(text);
 });
 
 test("a category for many lines spares the ones that already have it", async () => {
@@ -856,7 +994,8 @@ test("trying again after a lost answer shows the first one", async () => {
   await categorize();
   scene.confirm = () => HttpResponse.error();
   await press("Importar 2 lançamentos");
-  expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+  const doubt = "Não deu para confirmar se o extrato foi importado. Verifique sua conexão e toque de novo em Importar, sem enviar o arquivo outra vez: nada entra duas vezes.";
+  expect(await screen.findByText(doubt)).toBeInTheDocument();
   await userEvent.click(await row(1));
   scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, other_amounts: [], newest_on: "2026-12-10" } });
   await press("Importar 1 lançamento");

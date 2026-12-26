@@ -2,21 +2,26 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { createContext, use, useRef, useState } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { giveFocusBack, lastingNotice, saidDoubt, twoButtons } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { maybeRegistered } from "@/components/shared/messages";
+import { shownElement } from "@/components/shared/shown-element";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import type { SearchContacts } from "./contact-search";
 import type { DealRef } from "./deal-link";
-import type { DueDate } from "./dates";
+import { dueText, type DueDate } from "./dates";
 import { CompletionForm, type FollowUpResult } from "./completion-form";
 import { HandOverForm } from "./hand-over-form";
 import { FollowUpForm, type FollowUpStart, type FollowUpValues } from "./follow-up-form";
-import { isGone } from "./is-gone";
+import { goneText, isGone } from "./is-gone";
 
 export type FollowUp = DueDate & {
   id: string;
@@ -31,16 +36,17 @@ export type FollowUpSource = {
   openDeals: (contactId: string, signal: AbortSignal) => Promise<DealRef[]>;
   // `actionId` repeats when the same form sends the same content again: the API then answers the first follow-up.
   create: (values: FollowUpValues, actionId: string) => Promise<unknown>;
-  update: (id: string, values: FollowUpValues) => Promise<unknown>;
+  // `seen`: as it was when the sheet opened, never as the list reads it again behind.
+  update: (id: string, values: FollowUpValues, seen: FollowUpValues) => Promise<unknown>;
   complete: (id: string, result: FollowUpResult | null) => Promise<unknown>;
-  remove: (id: string) => Promise<unknown>;
+  remove: (followUp: FollowUp) => Promise<unknown>;
   reload: () => Promise<unknown>;
 };
 
 type Step =
   | { kind: "create"; start?: FollowUpStart }
-  | { kind: "edit"; followUp: FollowUp }
-  | { kind: "complete" | "handOver"; followUp: FollowUp };
+  // `onRemove`: only "Editar" offers it.
+  | { kind: "edit" | "complete" | "handOver"; followUp: FollowUp; onRemove?: () => void };
 
 const titles = {
   create: "Novo follow-up",
@@ -80,26 +86,54 @@ export function FollowUpProvider({
     setOpen(true);
   }
 
+  function showNext({ action, contact, deal, assignee }: FollowUp) {
+    show({ kind: "create", start: { action, contact, deal, assignee } });
+  }
+
   function close() {
     shown.current = null;
     setOpen(false);
   }
 
+  const readAgain = () => source.reload().catch(() => {});
+
   async function reportGone(error: unknown) {
-    const changed = error instanceof ApiError && error.status === 409;
-    toast.error(
-      changed
-        ? "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."
-        : "Este follow-up já foi concluído ou removido.",
-    );
-    await source.reload().catch(() => {});
+    toast.error(goneText(error));
+    await readAgain();
   }
 
-  async function remove({ id }: FollowUp) {
+  // A new follow-up, equal to the one removed: with the same code, trying again never makes two.
+  async function restore(followUp: FollowUp & { assignee: { id: string } }, actionId: string) {
+    giveFocusBack();
+    const values = valuesOf(followUp);
     try {
-      await source.remove(id);
-      toast.success("Follow-up removido.");
+      await source.create(values, actionId);
+      toast.success("O follow-up voltou para a lista.");
     } catch (error) {
+      if (!(error instanceof Error)) return;
+      const again = { label: "Tentar de novo", onClick: () => void restore(followUp, actionId) };
+      if (isUnconfirmed(error)) {
+        const text = maybeDone(error, "o follow-up voltou", "toque em Tentar de novo: ele não vai repetir");
+        toast.error(text, { ...lastingNotice, action: again, cancel: lastingNotice.action, classNames: twoButtons });
+      } else toast.error(`O follow-up não voltou. ${failureText(error)}`, lastingNotice);
+    }
+  }
+
+  async function remove(followUp: FollowUp) {
+    const { id, assignee } = followUp;
+    const key = `remove-${id}`;
+    try {
+      await answered(key, readAgainIfUnsure(source, source.remove(followUp)));
+      // The API takes no new follow-up without a person in charge.
+      const undo = assignee && {
+        duration: 10_000,
+        action: { label: "Desfazer", onClick: () => void restore({ ...followUp, assignee }, crypto.randomUUID()) },
+        classNames: lastingNotice.classNames,
+      };
+      toast.success("Follow-up removido.", undo || undefined);
+    } catch (error) {
+      const what = `o follow-up “${followUp.action}” foi removido`;
+      if (saidDoubt(error, key, what, "confira os follow-ups do cliente antes de repetir", { hasName: true })) return;
       if (!isGone(error)) throw error;
       await reportGone(error);
     }
@@ -136,7 +170,8 @@ export function FollowUpProvider({
         {step.kind === "handOver" && (
           <HandOverForm
             followUp={step.followUp}
-            onSave={(values) => source.update(step.followUp.id, values)}
+            onSave={(values) => source.update(step.followUp.id, values, valuesOf(step.followUp))}
+            onKept={readAgain}
             onSaved={(name) => {
               toast.success(`Follow-up passado para ${name}.`);
               finish(step, close);
@@ -149,19 +184,21 @@ export function FollowUpProvider({
         )}
         {step.kind === "complete" && (
           <CompletionForm
-            onComplete={(result) => source.complete(step.followUp.id, result)}
+            onComplete={(result) => readAgainIfUnsure(source, source.complete(step.followUp.id, result))}
             onCompleted={(another) => {
-              const { action, contact, deal, assignee } = step.followUp;
+              const { deal } = step.followUp;
               // Not over the next follow-up, nor in the page of that deal.
               toast.success("Follow-up concluído.", deal && !another && !fixed?.deal ? toDeal(deal.id) : undefined);
               finish(step, () => {
-                if (another) show({ kind: "create", start: { action, contact, deal, assignee } });
+                if (another) showNext(step.followUp);
                 else close();
               });
             }}
-            onGone={async (error) => {
+            onKept={readAgain}
+            onGone={async (error, opensNext) => {
               await reportGone(error);
-              finish(step, close);
+              const isDone = error instanceof ApiError && error.status === 409;
+              finish(step, () => (opensNext && isDone ? showNext(step.followUp) : close()));
             }}
           />
         )}
@@ -170,8 +207,8 @@ export function FollowUpProvider({
             source={source}
             fixed={fixed}
             start={{ ...step.start, ...fixed }}
-            onSaved={() => {
-              toast.success("Follow-up salvo.");
+            onSaved={(said) => {
+              toast.success(said);
               finish(step, close);
             }}
           />
@@ -181,23 +218,72 @@ export function FollowUpProvider({
             source={source}
             fixed={fixed}
             start={step.followUp}
+            recordId={step.followUp.id}
             keepsNobody={!step.followUp.assignee}
             startsInText={false}
-            onSave={(values) => source.update(step.followUp.id, values)}
-            onSaved={() => {
-              toast.success("Follow-up salvo.");
+            onSave={(values) => source.update(step.followUp.id, values, valuesOf(step.followUp))}
+            onKept={readAgain}
+            onSaved={(said) => {
+              toast.success(said);
               finish(step, close);
             }}
             onGone={async (error) => {
               await reportGone(error);
               finish(step, close);
             }}
+            end={
+              step.onRemove && (
+                <RemoveButton followUp={step.followUp} onRemove={step.onRemove} onClosed={() => finish(step, close)} />
+              )
+            }
           />
         )}
       </FormSheet>
     </FollowUpContext>
   );
 }
+
+function RemoveButton({
+  followUp: { action, assignee, ...due },
+  onRemove,
+  onClosed,
+}: {
+  followUp: FollowUp;
+  onRemove: () => void;
+  onClosed: () => void;
+}) {
+  const { closed, onClosed: questionClosed } = useWhenClosed();
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button variant="outline" type="button" className="h-11 w-full md:h-9 md:w-auto">
+          Remover follow-up
+        </Button>
+      }
+      title="Remover este follow-up?"
+      description={`“${action}”. Data: ${dueText(due)}. ${
+        assignee ? "Depois de remover, você tem alguns segundos para desfazer." : "Não dá para desfazer."
+      }`}
+      confirmLabel="Remover"
+      onConfirm={() => {
+        onRemove();
+        // The sheet gives the focus back to the list, and the question would take it from there.
+        void closed().then(onClosed);
+      }}
+      onClosed={questionClosed}
+      headingRef={useRef<HTMLElement>(null)}
+    />
+  );
+}
+
+const valuesOf = ({ action, due_on, due_time, assignee, contact, deal }: FollowUp): FollowUpValues => ({
+  action,
+  due_on,
+  due_time: due_time?.slice(0, 5) ?? null,
+  assignee_id: assignee?.id ?? null,
+  contact_id: contact.id,
+  deal_id: deal?.id ?? null,
+});
 
 const toDeal = (id: string) => {
   const notice = `follow-up-of-${id}`;
@@ -212,21 +298,57 @@ const toDeal = (id: string) => {
   };
 };
 
+// The notice asks to check the list, which has to show what was saved.
+async function readAgainIfUnsure(source: FollowUpSource, request: Promise<unknown>) {
+  try {
+    await request;
+  } catch (error) {
+    if (error instanceof Error && isUnconfirmed(error)) void source.reload().catch(() => {});
+    throw error;
+  }
+}
+
 function NewFollowUpForm({
   source,
   ...props
 }: Pick<React.ComponentProps<typeof FollowUpForm>, "fixed" | "start" | "onSaved"> & { source: FollowUpSource }) {
   const actionId = useActionId();
-  async function create(values: FollowUpValues) {
-    try {
-      await source.create(values, actionId(values));
-    } catch (error) {
-      // The notice asks to check the list, which has to show what was saved.
-      if (error instanceof Error && isUnconfirmed(error)) void source.reload();
-      throw error;
-    }
-  }
+  const create = (values: FollowUpValues) => readAgainIfUnsure(source, source.create(values, actionId(values)));
   return <FollowUpForm {...props} source={source} unconfirmed={maybeRegistered} onSave={create} />;
+}
+
+// The notice of a conversation leads to the next follow-up, about the customer or the deal of the page. It leaves with the page.
+export function useOfferFollowUp(openerRef: React.RefObject<HTMLElement | null>) {
+  const { open } = useFollowUps();
+  const isShown = useRef(false);
+  const notice = useRef<string | number>(undefined);
+  useLayoutEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+      if (notice.current !== undefined) toast.dismiss(notice.current);
+    };
+  }, []);
+  return (said: string) => {
+    if (!isShown.current) return void toast.success(said);
+    notice.current = toast.success(said, {
+      duration: 10_000,
+      classNames: lastingNotice.classNames,
+      action: {
+        label: "Marcar follow-up",
+        onClick: (event) => {
+          // It may have something typed, and this one would take its place.
+          if (shownElement("[role=dialog][data-state=open]")) {
+            event.preventDefault();
+            toast.info("Salve ou feche o que está aberto antes de marcar o follow-up.");
+            return;
+          }
+          giveFocusBack();
+          open({ kind: "create" }, () => openerRef.current?.focus());
+        },
+      },
+    });
+  };
 }
 
 export function NewFollowUpButton({

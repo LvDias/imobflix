@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { erasuresToConfirmKey } from "@/features/customers/shared/api/use-erasures";
@@ -21,6 +22,7 @@ export type NewCustomerRequest = Schemas["RecordCustomerRequestBody"];
 
 export const departuresPerPage = 20;
 const recordKey = ["customers", "departure-record"];
+export const mineKey = [...recordKey, "mine"];
 
 type Result<Data> = Promise<{ data?: Data; error?: ConstructorParameters<typeof ApiError>[1]; response: Response }>;
 
@@ -146,14 +148,19 @@ export function useBrokerRequestWrites() {
 export function useMemberDepartureWrites(id: string) {
   const queryClient = useQueryClient();
   const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
+  // Início counts there what waits in Quem saiu.
+  const readNotices = () => void queryClient.invalidateQueries({ queryKey: ["customers", "owner-notices"] });
   return {
-    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] }),
+    reload: () => {
+      readNotices();
+      return queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] });
+    },
     // What the deal has now, also when another person changed it a moment ago.
     async rereadCommission(dealId: string) {
       const queryKey = [...recordKey, "members", "one", id];
+      readNotices();
       void queryClient.invalidateQueries({ queryKey: [...recordKey, "members", "list"] });
-      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
-      const read = queryClient.getQueryData<{ deals: SettledDeal[] }>(queryKey);
+      const read = await readAgain<{ deals: SettledDeal[] }>(queryClient, queryKey);
       return read?.deals.find(({ deal_id }) => deal_id === dealId)?.commission;
     },
     recordCommission: (dealId: string, body: Schemas["RecordCommissionBody"]) =>
@@ -167,7 +174,7 @@ export function useMyDepartureWrites(id: string) {
   const queryClient = useQueryClient();
   const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
   return {
-    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "mine"] }),
+    reload: () => queryClient.invalidateQueries({ queryKey: mineKey }),
     answerCommission: (dealId: string, body: Schemas["AnswerCommissionBody"]) =>
       done(api.POST("/api/departures/{id}/deals/{deal_id}/commission-answer", { ...path(dealId), body })),
     answerRequest: async (request_id: string, body: Schemas["AnswerCustomerRequestBody"]) => {

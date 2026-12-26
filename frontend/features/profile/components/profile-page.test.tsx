@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -57,12 +57,15 @@ describe("publishing summary", () => {
   it("links to the exact field of each missing item, even in another step", async () => {
     serve(newProfile);
     renderPage();
-    expect(await screen.findByText("Faltam 4 itens no seu perfil")).toBeInTheDocument();
+    const summary = await screen.findByRole("button", { name: /^Faltam 4 itens no seu perfil .*Foto/ });
+    expect(screen.queryByRole("link", { name: "Foto" })).not.toBeInTheDocument();
+    await userEvent.click(summary);
     expect(screen.getByText("Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Foto" }));
     expect(screen.getByRole("button", { name: "Escolher foto" })).toHaveFocus();
     await userEvent.click(screen.getByRole("link", { name: "Endereço" }));
     await waitFor(() => expect(screen.getByLabelText("CEP")).toHaveFocus());
+    expect(screen.getByRole("group", { name: "Endereço" })).toHaveAccessibleDescription(/^É exigido para publicar imóveis\./);
     await userEvent.click(screen.getByRole("link", { name: "Área de atuação" }));
     await waitFor(() => expect(screen.getByLabelText("Cidades", { selector: "input" })).toHaveFocus());
     await userEvent.click(screen.getByRole("link", { name: "CRECI" }));
@@ -89,10 +92,13 @@ describe("publishing summary", () => {
       missing_publishing_items: ["creci"],
     });
     renderPage("?etapa=creci");
-    expect(await screen.findByText("Falta 1 item no seu perfil")).toBeInTheDocument();
+    const summary = await screen.findByRole("button", { name: "Falta 1 item no seu perfil CRECI" });
+    // In sight with the list closed, and where it is filled.
     expect(screen.getAllByText(note)).toHaveLength(2);
+    for (const said of screen.getAllByText(note)) expect(said).toBeVisible();
     expect(screen.getByLabelText(field)).toHaveAccessibleDescription(expect.stringContaining(note));
-    await userEvent.click(within(screen.getByText(note, { selector: "p" }).closest("li")!).getByRole("link"));
+    await userEvent.click(summary);
+    await userEvent.click(screen.getByRole("link", { name: "CRECI" }));
     expect(screen.getByLabelText(field)).toHaveFocus();
   });
 });
@@ -200,7 +206,7 @@ describe("saving", () => {
   });
 
   it.each([
-    [500, "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
+    [500, "Não deu para confirmar se foi salvo. Toque de novo em Salvar e continuar: se já foi, a tela avisa."],
     [403, "Você não tem permissão para fazer isso."],
   ])("keeps what was typed when the API answers %i", async (status, text) => {
     serve(newProfile);
@@ -226,6 +232,33 @@ describe("saving", () => {
   });
 });
 
+describe("a lost answer", () => {
+  it("says, on the next try, that the change may be the one that was sent", async () => {
+    serve(savedProfile);
+    server.use(http.put(`${profileUrl}/creci`, () => HttpResponse.error(), { once: true }));
+    renderPage("?etapa=creci");
+    await userEvent.type(await screen.findByLabelText("Cargo"), " chefe");
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se foi salvo. Verifique sua conexão e toque de novo em Salvar e continuar: se já foi, a tela avisa.",
+    );
+    server.use(http.put(`${profileUrl}/creci`, () => refuse(409)));
+    await save();
+    expect(await screen.findByText(/talvez pelo seu próprio envio/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+  });
+
+  it("does not say that a photo was not removed", async () => {
+    serve(savedProfile);
+    server.use(http.delete(`${profileUrl}/photo`, () => HttpResponse.error()));
+    renderPage("?etapa=identificacao");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover Foto de perfil" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se a foto foi removida. Verifique sua conexão e veja se ela ainda aparece aqui antes de repetir.",
+    );
+  });
+});
+
 describe("unsaved changes", () => {
   it("asks before changing step, and loses the changes only when told to", async () => {
     const api = serve(savedProfile);
@@ -241,6 +274,24 @@ describe("unsaved changes", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Sair sem salvar" }));
     expect(await findStep(/Identificação/)).toHaveFocus();
     expect(api.bodies).toEqual([]);
+  });
+
+  // Without `act`, which runs every effect before the test goes on: a browser may give the click first.
+  it("asks when the click comes right after the first letter", async () => {
+    serve(savedProfile);
+    renderPage("?etapa=creci");
+    const role = await screen.findByLabelText<HTMLInputElement>("Cargo");
+    const away = screen.getByRole("link", { name: "Fazer depois" });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    try {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(role, "Gerente");
+      role.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      await Promise.resolve();
+      away.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      expect(await screen.findByRole("alertdialog", { name: "Sair sem salvar?" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks before leaving the page, and does not ask when nothing changed", async () => {

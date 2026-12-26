@@ -120,7 +120,7 @@ First line, always: "{quem pediu} pediu em 23/12/2026." Then the situation below
 1. "Pedido: apagar {o que} de {cliente}." Whole customer: "Pedido: apagar todos os dados do cliente, {cliente}."
 2. Without the document: "Depois da contestação, a imobiliária tem um prazo para anexar o pedido escrito da pessoa. **Se anexar, os dados são apagados.** Se não anexar, nada é apagado."
    With it (B): "**O pedido escrito da pessoa já foi anexado. A sua contestação fica registrada, mas não impede que os dados sejam apagados** depois de {contest_until}."
-   This one is an `Alert` in the warning tone, right above the field, and part of the description of "Enviar contestação". Opening the sheet reads the request again before the button is available; if the document arrives with the sheet open and the page learns of it, the text changes, is announced, and what was typed stays.
+   This one is an `Alert` in the warning tone, right above the field, and part of the description of "Enviar contestação". Opening the sheet, and the one that answers about a closed deal, reads the request again before the button is available, also waiting for the network when there is none; if the document arrives with the sheet open and the page learns of it, the text changes, is announced, and what was typed stays.
 3. "Não dá para retirar nem mudar a contestação."
 4. `Textarea` "Motivo da contestação", required, up to 500. Help: "O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente. O motivo também sai na exportação dos dados do cliente." Error when empty: "Diga por que você contesta."
 
@@ -141,7 +141,7 @@ Button "Anexar" / "Enviando… {N}%", destructive in the first case of 2. Succes
 
 ## 6. Cancelling
 
-`ConfirmDialog` "Cancelar o pedido?": "Nada será apagado. Para apagar depois, é preciso fazer outro pedido, com um novo prazo." Buttons "Voltar", "Cancelar pedido" / "Cancelando…". Not destructive. Success: the notice leaves, focus on the name of the customer (`h1`), toast "Pedido cancelado. Nada foi apagado."
+`ConfirmDialog` "Cancelar o pedido?": "Nada será apagado. Para apagar depois, é preciso fazer outro pedido, com um novo prazo." Buttons "Voltar", "Cancelar pedido" / "Cancelando…". Not destructive. Success: the notice leaves, focus on the name of the customer (`h1`), toast "Pedido cancelado. Nada foi apagado." Without an answer (none, or an error of the server), it says so only when the list of cancelled requests has it, cancelled by a person: the system also cancels, when the customer was erased another way. If not, a notice that stays: "Não deu para confirmar se o pedido de {dia} para apagar dados foi cancelado. Confira em Pedidos para apagar dados antes de repetir." † Never the name: the data may already have been erased. Limit: two requests of the same day have the same sentence.
 
 ## 7. Page "Pedidos para apagar dados" (`/clientes/apagamentos`)
 
@@ -203,8 +203,8 @@ Both reasons are null when the reader does not see the customer: the line is not
 
 ## 9. E-mail to the broker
 
-- **Subject:** "Pedido para apagar dados de um cliente"
-- **Body:** "Na conta {conta}, pediram para apagar dados de um cliente que você trouxe." / "Você pode contestar até o fim do dia {contest_until}. Se não contestar, os dados são apagados depois dessa data, e não dá para desfazer." / "Veja em:" {site}/clientes/apagamentos?conta={id}
+- **Subject:** "Conteste até {dd/mm}: dados de um cliente" †
+- **Body:** "Na conta {conta}, pediram para apagar dados de um cliente que você trouxe." / "Você pode contestar até o fim do dia {contest_until}. Se não contestar, os dados são apagados depois dessa data, quando nada mais obrigar a guardá-los, e não dá para desfazer." † / "Veja em:" {site}/clientes/apagamentos?conta={id} / "Responder a este e-mail não vale como contestação. Responda só pelo link." †, because an answer reaches the support / "O Imobflix nunca pede sua senha ou código por e-mail."
 - **With the date.** It is fixed when the request is made, and two requests for the same customer on the same day have the same one, so one e-mail is right for both.
 - **Straight to the page of requests,** not to the notices: a term is running. The question of the account before opening is the one that `/clientes/avisos` already has; the path enters the same list.
 - Not sent when there is no request of that customer still open.

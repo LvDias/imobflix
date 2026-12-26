@@ -8,6 +8,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { bia, list, refuse, serveRecord } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
@@ -58,14 +59,14 @@ beforeEach(async () => {
 });
 
 const show = (permissions = owner) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <ContactPage id={bia.id} />
       <Toaster />
     </>,
     permissions,
     "agency",
-  );
+  ));
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const emptyProfession = async () => {
   await press("Editar Sobre a pessoa");
@@ -140,4 +141,24 @@ it("asks to erase a file that only its sender may remove", async () => {
   await press("Pedir para apagar um arquivo (Contrato)");
   await send();
   expect(sent[0]).toMatch(/name="document_id"\s+arquivo/);
+});
+
+it("opens the closed row of the files for a removal that is refused", async () => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  server.use(
+    http.delete("*/api/contact-documents/:id", async () => {
+      await held;
+      return refuse(409, "Só essa pessoa pode remover.", null, "refused");
+    }),
+  );
+  show();
+  await press("Remover contrato.pdf");
+  await press("Remover");
+  const row = screen.getByRole("button", { name: /^Arquivos/ });
+  await userEvent.click(row);
+  answer();
+
+  expect(await screen.findByText("Só essa pessoa pode remover.")).toBeVisible();
+  expect(row).toHaveAttribute("aria-expanded", "true");
 });

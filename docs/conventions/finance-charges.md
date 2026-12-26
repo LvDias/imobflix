@@ -14,7 +14,7 @@ Under `/finance/books/{book_id}/charges`:
 | `PUT /{id}` | the whole form, with `version`; an empty field goes as `null`, one left out is 422 |
 | `PUT /{id}/activation` | `version` and `is_active` |
 | `POST /{id}/end` | `version`; there is no reopening |
-| `POST /{id}/payments` | `due_date` (the `next_due_date` on the screen), `date` and `amount` of the expense |
+| `POST /{id}/payments` | `due_date` (the `next_due_date` on the screen), `date` and `amount` of the expense, `version` and `action_id` |
 | `DELETE /{id}/payments/{payment_id}` | undoes the last payment |
 
 `GET /finance/charge-notices` has the notices of every book the person opens, the oldest first, in pages. `meta.total` is the number beside the menu item; `books` has the number of each book, zero included. With `per_page=5` it feeds the block of Início.
@@ -30,6 +30,8 @@ Under `/finance/books/{book_id}/charges`:
 - `external_reference` is accepted only on creation and is kept on a change.
 - `responsible` is a member id from `responsibles`. It comes null when that person no longer opens the book, and the notices go to the owner. When that person closed their own account they are still the one shown, and only the e-mail goes to the owner; an owner who closed it gets none.
 - A payment creates an expense with the charge as origin: `pending` on a credit card, `settled` otherwise. The expense is changed or removed only here (`is_linked` in `finance-entries.md`).
+- **`version` and `action_id` of a payment** come from the same reading as the amount on the form, and are optional. Another `version` is 409 `conflict` and creates nothing: the category and the card of the expense are the ones the person saw. The same `action_id` creates nothing and answers 201 with the charge of now, also after it was changed or ended. After that payment was undone it is 409 `conflict`. Another date or amount takes a new `action_id`. Without them only `due_date` is compared.
+- "Este vencimento já foi pago" is only for a due date that `paid_until` reaches. Any other due date than the next one, as after the due day changed, is 409 `conflict`.
 - 409 `conflict`: reload. 409 `refused`: show the message (cycle already paid, charge ended, something chosen was removed, not the last payment, expense in a paid invoice or paired with another book, dates changed after the payment).
 - A charge is never removed, only ended, so its book cannot be removed and its category does not change group.
 
@@ -39,7 +41,7 @@ Under `/finance/books/{book_id}/charges`:
 
 - Approved by the Maestro on 2026-12-22: finance has its own table, `finance.charge_emails`, instead of `auth.notices`, whose text is fixed when it is saved. Here the list is built again on every attempt, so a book lost or a charge paid in between is not in the e-mail.
 - `claim_email` is one atomic statement on `(workspace_id, user_id, day)`: two workers never hold the same e-mail. It also sets the next attempt, 5 minutes later and then doubling up to 1 hour, until the day is over. The row has no name, address or text, and is deleted after 30 days.
-- The id of the row is the same on every attempt and is the idempotency key of the provider. If the first attempt arrived but its answer was lost, a second one with another list is refused by the provider: one e-mail, never two.
+- The id of the row is the same on every attempt and is the idempotency key of the provider. If the first attempt arrived but its answer was lost, a second one with another list is refused by the provider and counts as sent: one e-mail, never two.
 - Finance knows only the port `ChargeMailer` and a user id. `app/src/charge_mailer.rs` finds the address and the name of the account, writes the text and uses the `EmailGateway` of `auth`. A person removed (`auth.users.deleted_at`) gets none, and it is not tried again that day.
 - The text names the account and the link carries its id (`/financeiro/avisos?conta=<workspace id>`). The id is only a hint: the screen asks before switching, and the server checks the membership.
 - Logs have ids and the error code only.

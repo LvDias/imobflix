@@ -4,9 +4,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown } from "lucide-react";
 import { useQueryState } from "nuqs";
-import { cn } from "cn";
 import { Controller, useForm, useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
 import { useLeaveSheetFor } from "@/components/shared/form-sheet";
@@ -22,6 +20,7 @@ import type { Entry } from "../../shared/api/entry-invoice";
 import { useBooks, type Book } from "../../shared/api/use-books";
 import type { Catalog } from "../../shared/api/use-catalog";
 import { ExternalReference } from "../../shared/components/external-reference";
+import { Folded } from "../../shared/components/folded";
 import { InvoiceOfEntry } from "../../shared/components/invoice-of-entry";
 import { NoCategories } from "../../shared/components/no-categories";
 import { RecordForm, type Removal } from "../../shared/components/record-form";
@@ -58,7 +57,8 @@ export type EntryDraft = Pick<EntryInput, "type" | "date" | "source">;
 type Form = UseFormReturn<EntryInput, unknown, EntryOutput>;
 
 const fieldNames = { account: "source", card: "source" };
-const foldedFields = ["source", "date", "status", "subcategory", "payment_method", "installments", "frequency", "note"] as const;
+const placeFields = ["source", "date", "status"] as const;
+const detailFields = ["subcategory", "payment_method", "installments", "frequency", "note"] as const;
 const cardHelp = "O gasto conta no mês da compra, mesmo que a fatura vença depois.";
 const cardStatusHelp = "Fica aguardando até você registrar o pagamento da fatura.";
 const plannedHelp =
@@ -132,6 +132,7 @@ export function EntryForm({
     defaultValues: defaultsOf(entry, draft, lastSource(book.id, catalog)),
   });
   const { isDirty } = useFormState({ control: form.control });
+  const [wide] = useState(useMediaQuery("(min-width: 768px)"));
   const [type, split] = useWatch({ control: form.control, name: ["type", "split"] });
   const removal = useEntryRemoval(book.id, entry);
   // Only when the form opens: Next runs the effect again when the person comes back to the page, where the sheet, or its
@@ -185,6 +186,7 @@ export function EntryForm({
     >
       <RecordForm
         form={form}
+        recordId={entry?.id}
         onSave={save}
         done={(saved) =>
           isElsewhere(saved) ? `Lançamento salvo em ${periodLabel(monthOf(saved))}.` : "Lançamento salvo."
@@ -257,13 +259,40 @@ export function EntryForm({
         ) : (
           <NoCategories group={type} />
         )}
-        <Folded form={form} catalog={catalog} startsOpen={entry !== undefined}>
+        <Folded
+          form={form}
+          names={placeFields}
+          alwaysOpen={wide || entry !== undefined}
+          label={(open) => (
+            <>
+              <Filled form={form} catalog={catalog} />
+              <span className="font-semibold">{open ? "Ocultar" : "Mudar"}</span>
+            </>
+          )}
+        >
+          <Place form={form} catalog={catalog} entry={entry} />
+        </Folded>
+        <Folded
+          form={form}
+          names={detailFields}
+          label={() => (
+            <span className="min-w-0 flex-1 wrap-anywhere">
+              <span className="block font-semibold">Mais detalhes</span>
+              <FilledDetails form={form} catalog={catalog} entry={entry} />
+            </span>
+          )}
+        >
           <Details form={form} catalog={catalog} entry={entry} />
         </Folded>
         {entry?.card && (
-          <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} />
+          <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} folded />
         )}
         <ExternalReference text={entry?.external_reference} />
+        {/* Never by removing it: the next statement would offer its line again. Not of a commission, which would leave the
+            list of the confirmed ones and not come back to be reviewed. */}
+        {entry && seesAnotherBook && entry.origin !== "commission" && entry.status !== "cancelled" && (
+          <p className="text-sm text-muted-foreground">Para mudar de livro, lance de novo no outro livro e depois mude a situação deste para Cancelado.</p>
+        )}
         {!entry && (
           <Button
             type="button"
@@ -290,8 +319,9 @@ function useEntryRemoval(bookId: string, entry: Entry | undefined): Removal<Entr
   return {
     label: "Excluir",
     title: "Excluir este lançamento?",
-    description:
-      "Ele sai de todos os totais. Se ele só não aconteceu, você pode mudar a situação para Cancelado e manter o histórico.",
+    description: `Ele sai de todos os totais, e não dá para desfazer. Se ele só não aconteceu, mude a situação para Cancelado e mantenha o histórico.${
+      entry.origin === "commission" ? " A comissão não volta para A revisar." : ""
+    }`,
     choice: entry.installment && (
       <RadioField
         legend="O que excluir"
@@ -318,56 +348,6 @@ function useEntryRemoval(bookId: string, entry: Entry | undefined): Removal<Entr
   };
 }
 
-function Folded({
-  form,
-  catalog,
-  startsOpen,
-  children,
-}: {
-  form: Form;
-  catalog: Catalog;
-  startsOpen: boolean;
-  children: React.ReactNode;
-}) {
-  const id = useId();
-  const wide = useMediaQuery("(min-width: 768px)");
-  const [alwaysOpen] = useState(wide || startsOpen);
-  const [open, setOpen] = useState(alwaysOpen);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const { errors } = useFormState({ control: form.control });
-  const hasError = foldedFields.some((name) => errors[name]);
-  if (hasError && !open) setOpen(true);
-
-  useEffect(() => {
-    if (!hasError || document.activeElement?.matches("[aria-invalid=true]")) return;
-    contentRef.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
-  }, [hasError]);
-
-  return (
-    <div className="space-y-6">
-      {!alwaysOpen && (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto min-h-11 w-full justify-between gap-3 py-2 text-left font-normal whitespace-normal"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-        >
-          <Filled form={form} catalog={catalog} />
-          <span className="flex shrink-0 items-center gap-1 font-semibold">
-            {open ? "Ocultar" : "Mudar"}
-            <ChevronDown className={cn(open && "rotate-180")} aria-hidden />
-          </span>
-        </Button>
-      )}
-      <div id={id} ref={contentRef} hidden={!open} className="space-y-6">
-        {open && children}
-      </div>
-    </div>
-  );
-}
-
 function Filled({ form, catalog: { accounts, cards } }: { form: Form; catalog: Catalog }) {
   const [date, source, status] = useWatch({ control: form.control, name: ["date", "source", "status"] });
   const day = date === businessDate() ? "Hoje" : isValidDate(date) ? shownDate(date) : "Sem data";
@@ -376,17 +356,45 @@ function Filled({ form, catalog: { accounts, cards } }: { form: Form; catalog: C
     ...cards.filter((card) => sourceOf({ card }) === source),
   ];
   return (
-    <span className="min-w-0 wrap-anywhere">
+    <span className="min-w-0 flex-1 wrap-anywhere">
       {[day, chosen?.name ?? "Sem conta", entryStatuses[statusFor({ status, date, source })].label].join(" · ")}
     </span>
   );
 }
 
-function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
-  const [type, category, source, date, status] = useWatch({
+function useSubcategories(form: Form, catalog: Catalog, entry: Entry | undefined) {
+  const category = useWatch({ control: form.control, name: "category" });
+  return withCurrent(
+    category ? subcategoriesOf(catalog, category) : [],
+    category === entry?.category.id ? entry?.subcategory : undefined,
+  );
+}
+
+function FilledDetails({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
+  const [source, subcategory, method, split, installments, frequency, note] = useWatch({
     control: form.control,
-    name: ["type", "category", "source", "date", "status"],
+    name: ["source", "subcategory", "payment_method", "split", "installments", "frequency", "note"],
   });
+  const chosen = useSubcategories(form, catalog, entry).find(({ id }) => id === subcategory);
+  const shownMethod = cardIn(source) ? "credit_card" : method;
+  const count = split && readInstallments(installments);
+  return (
+    <span className="block text-muted-foreground">
+      {[
+        chosen?.name,
+        methods.find(({ value }) => value === shownMethod)?.label,
+        count && `${count} parcelas`,
+        frequency !== "once" && frequencies.find(({ value }) => value === frequency)?.label,
+        note.trim() && "com observação",
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
+  );
+}
+
+function Place({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
+  const [type, source, date, status] = useWatch({ control: form.control, name: ["type", "source", "date", "status"] });
   const card = cardIn(source);
   // Settling put in it the day and the account of the money, and the planned date is no longer in the entry. With the account
   // of a wrong statement, the right one would not find the commission.
@@ -403,10 +411,6 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
       if (!source) form.setValue("source", settledIn, { shouldDirty: true });
     }
   };
-  const subcategories = withCurrent(
-    category ? subcategoriesOf(catalog, category) : [],
-    category === entry?.category.id ? entry?.subcategory : undefined,
-  );
   return (
     <>
       <SelectField form={form} name="source" label="Conta ou cartão">
@@ -424,6 +428,15 @@ function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry
         help={card ? cardStatusHelp : isUndone ? plannedHelp : undefined}
         error={form.formState.errors.status?.message}
       />
+    </>
+  );
+}
+
+function Details({ form, catalog, entry }: { form: Form; catalog: Catalog; entry?: Entry }) {
+  const card = cardIn(useWatch({ control: form.control, name: "source" }));
+  const subcategories = useSubcategories(form, catalog, entry);
+  return (
+    <>
       {subcategories.length > 0 && (
         <SelectField
           form={form}

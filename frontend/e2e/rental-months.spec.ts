@@ -2,8 +2,9 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
+import { openAll } from "./record-rows";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -137,6 +138,7 @@ async function serve(
   {
     isOn = true,
     hasRental = true,
+    hasDevelopments = false,
     receiver = "broker" as Schemas["PropertyRentReceiverDto"],
     month = {} as Partial<Detail>,
     // What happens to the first record sent: somebody recorded before, its answer is lost, or a person was anonymized.
@@ -156,6 +158,7 @@ async function serve(
     properties_enabled: true,
     can_register_properties: true,
     rental_months_enabled: true,
+    developments_enabled: hasDevelopments,
     workspace: { ...owner.workspace, permissions },
   };
   const has = (kind: string) => changes.some(({ content }) => content.type === "record" && !content.is_removed && content.kind === kind);
@@ -353,6 +356,7 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 }
 const address = "/imoveis/imovel?locacao=locacao&mes=2026-11";
 const row = (page: Page) => page.getByRole("button", { name: /^Novembro de 2026/ });
+const menu = (page: Page) => page.getByRole("navigation", { name: "Principal" });
 const month = (page: Page) => page.getByRole("region", { name: "Novembro de 2026", exact: true });
 
 for (const width of [320, 360, 768, 1280]) {
@@ -364,17 +368,28 @@ for (const width of [320, 360, 768, 1280]) {
       await expect(row(page)).toBeInViewport();
       await expectAccessible(page, width);
       await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
-      await month(page).getByRole("button", { name: /^Mudar valores do mês/ }).press("Enter");
+      const amounts = month(page).getByRole("button", { name: /^Mudar valores do mês/ });
+      await amounts.press("Enter");
       await expect(page.getByRole("dialog", { name: "Mudar valores do mês" })).toBeVisible();
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
+      // The focus comes back right after the sheet leaves, and would take the next key with it.
+      await expect(amounts).toBeFocused();
       await month(page).getByRole("button", { name: /^Registrar recebimento/ }).press("Enter");
       await expect(page.getByRole("dialog", { name: "Registrar recebimento" })).toBeVisible();
       await expectAccessible(page, width);
 
       await open(page, "/imoveis/alugueis", width, colorScheme);
       await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
+      // Money out of its place is on sight, with the rest closed.
       await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+      await expect(page.getByText("Adiantado por você")).toBeVisible();
+      const others = page.getByRole("button", { name: /^Dinheiro dos proprietários/ });
+      await expect(others).toHaveAttribute("aria-expanded", "false");
+      await expect(others).toContainText("De proprietários com você: R$");
+      await expectAccessible(page, width);
+      await others.press("Enter");
+      await expect(page.getByText("De proprietários com você", { exact: true })).toBeVisible();
       await expectAccessible(page, width);
     });
   }
@@ -382,12 +397,13 @@ for (const width of [320, 360, 768, 1280]) {
   test(`the control is turned on by keyboard at ${width}px`, async ({ page }) => {
     await serve(page, { isOn: false });
     await open(page, "/imoveis/imovel", width);
+    await openAll(page);
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
-    await expect(sheet.getByText("Escolha qual mês o vencimento cobra.")).toBeVisible();
+    await expect(sheet.getByText("Escolha de qual mês é o aluguel.")).toBeVisible();
     await expectAccessible(page, width);
-    await sheet.getByRole("radio", { name: /^O próprio mês/ }).press("Space");
+    await sheet.getByRole("radio", { name: /^De fevereiro/ }).press("Space");
     await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
     await expect(page.getByText("Controle mês a mês ligado.")).toBeVisible();
@@ -413,14 +429,23 @@ for (const width of [320, 1280]) {
     });
     await open(page, "/imoveis/alugueis?mostrar=conferir", width);
     await expect(page.getByRole("radio", { name: /^A conferir \(1\)/ })).toBeChecked();
-    await expect(page.getByText(/^De todos os meses\. Dos meses a conferir/)).toBeVisible();
+    await expect(page.getByText(/^Do que o inquilino paga direto .* Dos meses a conferir/)).toBeVisible();
     const link = page.getByRole("link", { name: /Novembro de 2026 A conferir/ });
     await expect(link).toContainText("Em atraso há 12 dias. Faltam R$ 971,43");
     await expectAccessible(page, width);
     await link.press("Enter");
     await expect(row(page)).toBeFocused();
     await expect(row(page)).toContainText("A conferir");
-    await expect(month(page).getByText("Pelo contrato, este mês seria R$ 1.071,43. Aqui está R$ 2.500,00.")).toBeVisible();
+    const changed = month(page).getByText("Pelo contrato, este mês seria R$ 1.071,43. Aqui está R$ 2.500,00.");
+    await expect(changed).toBeVisible();
+    // What changes how the amount reads comes before the button that records it.
+    const receipt = month(page).getByRole("button", { name: /^Registrar recebimento/ });
+    expect((await changed.boundingBox())!.y).toBeLessThan((await receipt.boundingBox())!.y);
+    const made = month(page).getByRole("button", { name: /^De onde vêm os valores/ });
+    await expect(made).toHaveAttribute("aria-expanded", "false");
+    await expectAccessible(page, width);
+    await made.press("Enter");
+    await expect(month(page).getByText("Taxa de administração", { exact: true })).toBeVisible();
     await expectAccessible(page, width);
   });
 }
@@ -432,9 +457,18 @@ async function registerManaged(page: Page) {
   await form.getByRole("radio", { name: "Residencial" }).press("Space");
   await form.getByLabel("Início").fill("2026-01-01");
   await form.getByRole("radio", { name: "Sem prazo" }).press("Space");
+  const next = async (title: string) => {
+    // A key press does not wait for it, as a click does: it is disabled for a moment in each new step.
+    await expect(form.getByRole("button", { name: "Continuar" })).toBeEnabled();
+    await form.getByRole("button", { name: "Continuar" }).press("Enter");
+    await expect(form.getByRole("heading", { level: 3, name: title, exact: true })).toBeFocused();
+  };
+  await next("Pessoas");
   await form.getByLabel("Buscar cliente").fill("Caio");
   await form.getByRole("button", { name: /^Caio Exemplo/ }).press("Enter");
+  await next("Valores");
   await form.getByLabel("Dia do vencimento").fill("10");
+  await next("Administração");
   await form.getByRole("radio", { name: "Sim", exact: true }).press("Space");
   await form.getByRole("radio", { name: "Passa pela minha conta" }).press("Space");
   await form.getByRole("button", { name: "Registrar locação" }).press("Enter");
@@ -454,7 +488,7 @@ for (const width of [320, 1280]) {
       await expectAccessible(page, width);
       if (leaves) await page.keyboard.press("Escape");
       else {
-        await sheet.getByRole("radio", { name: /^O mês que terminou/ }).press("Space");
+        await sheet.getByRole("radio", { name: /^De janeiro/ }).press("Space");
         await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
         await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
       }
@@ -488,19 +522,18 @@ for (const width of [320, 1280]) {
       route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
     );
     const authorizations = page.getByRole("region", { name: "Autorizações vencendo ou vencidas (9)" });
-    const stopped = page.getByRole("heading", { name: /^Negócios parados/ });
     const read = page.waitForResponse("**/api/properties/authorization-notices?*");
     await open(page, "/", width);
     await read;
     await expect(page.getByRole("heading", { name: /^Para hoje/ })).toBeVisible();
-    // They wait for the notice that comes before them.
-    await expect(stopped).toBeHidden();
+    // It waits for the notice that comes before it.
     await expect(authorizations).toBeHidden();
     answer();
     await expect(authorizations).toBeVisible();
-    await expect(stopped).toBeVisible();
+    // With nothing to say, they do not come in between.
+    await expect(page.getByRole("heading", { name: /^(Negócios parados|Aniversários)/ })).toHaveCount(0);
     const titles = await page.getByRole("heading", { level: 2 }).allTextContents();
-    const places = ["Para hoje", "Aluguéis em atraso", "Aniversários de hoje", "Negócios parados", "Autorizações vencendo"].map((name) =>
+    const places = ["Para hoje", "Aluguéis em atraso", "Autorizações vencendo"].map((name) =>
       titles.findIndex((text) => text.startsWith(name)),
     );
     expect(places).not.toContain(-1);
@@ -515,6 +548,8 @@ test("a late month goes from Início to paid and transferred, and a record is re
   await open(page, "/", 360);
   const notices = page.getByRole("region", { name: "Aluguéis em atraso (1)" });
   await expect(notices).not.toContainText("R$");
+  const area = page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: /^Imóveis/ });
+  await expect(area).toHaveAccessibleName(/^Imóveis ?, 1 para ver$/);
   await notices.getByRole("link", { name: title }).press("Enter");
   await expect(row(page)).toBeFocused();
 
@@ -530,6 +565,7 @@ test("a late month goes from Início to paid and transferred, and a record is re
     if (left) await expect(row(page)).toContainText(`Faltam ${left}`);
   }
   await expect(row(page)).toContainText("Pago");
+  await expect(area).toHaveAccessibleName("Imóveis");
   await expect(row(page)).toContainText("A repassar: R$ 2.250,00 em 15/12/2026");
 
   await month(page).getByRole("button", { name: /^Registrar repasse/ }).press("Enter");
@@ -538,6 +574,10 @@ test("a late month goes from Início to paid and transferred, and a record is re
   await sheet.getByRole("button", { name: "Salvar repasse" }).press("Enter");
   await expect(sheet).toBeHidden();
   await expect(row(page)).not.toContainText("A repassar");
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Repasse registrado." });
+  await expect(notice).toContainText("A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão.");
+  await notice.getByRole("button", { name: "Fechar" }).press("Enter");
+  await expect(notice).toHaveCount(0);
 
   await month(page).getByRole("button", { name: /^Remover este repasse/ }).press("Enter");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
@@ -595,6 +635,7 @@ test("when the owner receives the rent, only the fee is recorded", async ({ page
   await month(page).getByRole("button", { name: /^Registrar taxa/ }).press("Enter");
   await page.getByRole("dialog").getByRole("button", { name: "Salvar taxa" }).press("Enter");
   await expect(row(page)).not.toContainText("Taxa a receber");
+  await expect(page.getByText("Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.")).toBeVisible();
 });
 
 // Types an amount in the sheet of what came in and saves it by keyboard.
@@ -699,6 +740,8 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await serve(page, { month: { late_tenants: lateTenants, amounts } });
     await open(page, address, 320);
     await expect(month(page).getByText(/^A conversa abre com o texto pronto/)).toBeVisible();
+    await expectNothingLost(page);
+    await month(page).getByRole("button", { name: /^De onde vêm os valores/ }).press("Enter");
     await month(page).getByRole("button", { name: /^Mais ações/ }).press("Enter");
     await expectNothingLost(page);
     for (const [action, submit] of [
@@ -713,15 +756,152 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
     }
+
+    // More is transferred than what came in, and the person sees how to put both right.
+    for (const [action, submit, amount] of [
+      ["Registrar recebimento", "Salvar recebimento", "1.000,00"],
+      ["Registrar repasse", "Salvar repasse", "2.250,00"],
+    ] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      const sheet = page.getByRole("dialog", { name: action });
+      await sheet.getByLabel("Valor", { exact: true }).fill(amount);
+      await sheet.getByRole("button", { name: submit }).press("Enter");
+      if (action === "Registrar repasse") {
+        const tick = sheet.getByRole("checkbox", { name: "Confirmo que adiantei o resto" });
+        await expect(tick).toBeFocused();
+        await tick.press("Space");
+        await sheet.getByRole("button", { name: submit }).press("Enter");
+      }
+      await expect(sheet).toBeHidden();
+    }
+    await expect(row(page)).toContainText("Você adiantou R$ 1.350,00");
+    await expect(
+      month(page).getByText("Se o proprietário devolver, remova o repasse. Se uma parte ficou com ele, registre de novo só essa parte."),
+    ).toBeVisible();
+    await expectNothingLost(page, month(page).getByRole("button", { name: /^Remover este repasse/ }));
+    const removal = month(page).getByRole("button", { name: /^Remover este recebimento/ });
+    await expectInReach(removal);
+    await removal.press("Enter");
+    const question = page.getByRole("alertdialog", { name: "Remover este recebimento?" });
+    await expect(question).toContainText("Se você já lançou a taxa no Financeiro, confira lá também.");
+    await expectNothingLost(page, question.getByRole("button", { name: "Remover" }));
+    await expectInReach(question.getByRole("button", { name: "Cancelar" }));
+    await page.keyboard.press("Escape");
+    await expect(question).toBeHidden();
+
+    const contract = page.getByRole("button", { name: /^Dados do contrato/ });
+    await expect(contract).toHaveAttribute("aria-expanded", "false");
+    await contract.press("Enter");
+    await expect(page.getByRole("button", { name: /^Arquivos da locação de / })).toBeVisible();
+    await expectNothingLost(page);
     await open(page, "/imoveis/alugueis", 320);
     await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
     await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
+    await page.getByRole("button", { name: /^Dinheiro dos proprietários/ }).press("Enter");
+    await expectNothingLost(page);
+  });
+
+  for (const { receiver, steps, text } of [
+    {
+      receiver: "broker",
+      steps: [["Registrar recebimento", "Salvar recebimento"], ["Registrar repasse", "Salvar repasse"]],
+      text: "Repasse registrado.A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão.",
+    },
+    {
+      receiver: "landlord",
+      steps: [["Registrar pagamento", "Salvar pagamento"], ["Registrar taxa", "Salvar taxa"]],
+      text: "Taxa registrada.Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.",
+    },
+  ] as const) {
+    test(`the notice of the fee is read whole and holds nobody, when the rent goes to the ${receiver}`, async ({ page }) => {
+      await serve(page, receiver === "landlord" ? { receiver, month: { landlords: [], actions: ["receipt"] } } : {});
+      await open(page, address, 320);
+      for (const [action, submit] of steps) {
+        await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+        await page.getByRole("dialog").getByRole("button", { name: submit }).press("Enter");
+        await expect(page.getByRole("dialog")).toBeHidden();
+      }
+      const notice = page.locator("[data-sonner-toast]").filter({ hasText: "não vai sozinha" });
+      await expect(notice.locator("[data-content]")).toHaveText(text);
+      await expect(notice).toBeInViewport({ ratio: 0.99 });
+      await expectNothingLost(page);
+      const [box, bar] = [(await notice.boundingBox())!, (await menu(page).boundingBox())!];
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+      const close = notice.getByRole("button", { name: "Fechar" });
+      await expectInReach(close);
+      // The page goes on with the notice open.
+      await row(page).click({ trial: true });
+      await menu(page).getByRole("link", { name: "Início" }).click({ trial: true });
+      await close.press("Enter");
+      await expect(notice).toHaveCount(0);
+    });
+  }
+
+  test("the tallest notice stays on the screen: its text scrolls, with the buttons in sight", async ({ page }) => {
+    await serve(page, { receiver: "landlord", month: { landlords: [], actions: ["receipt"] } });
+    await open(page, address, 320);
+    for (const [action, submit] of [["Registrar pagamento", "Salvar pagamento"], ["Registrar taxa", "Salvar taxa"]] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      await page.getByRole("dialog").getByRole("button", { name: submit }).press("Enter");
+      await expect(page.getByRole("dialog")).toBeHidden();
+    }
+    const notice = page.locator("[data-sonner-toast]").filter({ has: page.getByRole("button", { name: "Fechar" }) });
+    await expect(notice).toContainText("Taxa registrada.");
+    const close = notice.getByRole("button", { name: "Fechar" });
+    await expect(close).toHaveCSS("font-size", "24px");
+    // The longest texts of the site, of a request to erase that was refused after the person left the page.
+    await notice.evaluate((element) => {
+      element.querySelector("[data-title]")!.textContent = "Nada foi pedido: uma locação encerrada guarda estes dados.";
+      element.querySelector("[data-description]")!.textContent =
+        "“Pedir para apagar dados” não foi feito. A resposta chegou depois que você fechou ou saiu da página. É de um cliente que você abriu antes. Veja qual em “Abrir ficha”.";
+    });
+    const content = notice.locator("[data-content]");
+    expect(await content.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    const [box, bar, text, button] = await Promise.all([notice, menu(page), content, close].map(async (part) => (await part.boundingBox())!));
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+    expect(button.y).toBeGreaterThanOrEqual(text.y + text.height);
+    expect(button.y + button.height).toBeLessThanOrEqual(box.y + box.height);
+    await content.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    expect(await content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  });
+
+  test("the number of late rents and the three parts of Imóveis fit", async ({ page }) => {
+    await serve(page, { hasDevelopments: true });
+    await page.route("**/api/properties/rental-month-notices?*", (route) =>
+      route.fulfill({ json: { data: [], meta: { page: 1, per_page: 5, total: 12 } } }),
+    );
+    await open(page, "/imoveis/alugueis", 320);
+    await expect(menu(page).getByRole("link", { name: /^Imóveis ?, 12 para ver$/ })).toBeVisible();
+    const parts = page.getByRole("navigation", { name: "Partes de Imóveis" });
+    await expect(parts.getByRole("link")).toHaveText(["Imóveis", "Aluguéis do mês (12), 12 para ver", "Empreendimentos"]);
+    await expectNothingLost(page);
+    // They scroll in their own place: the text of each one has to fit in it, and to be reached.
+    const room = (await parts.boundingBox())!.width;
+    for (const part of await parts.getByRole("link").all()) {
+      const text = await part.evaluate((link) => {
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        return range.getBoundingClientRect().width;
+      });
+      expect(text).toBeLessThanOrEqual(room);
+      await part.click({ trial: true });
+    }
+  });
+
+  test("the closed row says what is late, then that the contract is missing, and nothing of it is lost", async ({ page }) => {
+    await serve(page);
+    await open(page, "/imoveis/imovel", 320);
+    const closed = page.getByRole("button", { name: /^Locação 1 mês em atraso · Falta o contrato assinado · Em vigor · / });
+    await expect(closed).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText("1 mês em atraso · Falta o contrato assinado", { exact: true })).toBeVisible();
     await expectNothingLost(page);
   });
 
   test("nothing of turning the control on is lost", async ({ page }) => {
     await serve(page, { isOn: false });
     await open(page, "/imoveis/imovel", 320);
+    await openAll(page);
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await expectNothingLost(page, sheet.getByRole("button", { name: "Começar controle" }));

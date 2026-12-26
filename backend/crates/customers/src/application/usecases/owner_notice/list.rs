@@ -3,7 +3,8 @@ use std::sync::Arc;
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError};
 
 use crate::application::ports::{PropertyDirectory, PropertyName};
-use crate::application::repositories::traits::OwnerNoticeRepository;
+use crate::application::repositories::traits::{OwnerNoticeRepository, WaitingInDepartures};
+use crate::application::usecases::departure::request::authorize;
 use crate::enterprise::entities::{OwnerNotice, OwnerNoticeKind};
 
 pub struct ListOwnerNoticesRequest {
@@ -15,6 +16,8 @@ pub struct ListOwnerNoticesResponse {
     /// With the property it is about, when the reader sees it now.
     pub data: Vec<(OwnerNotice, Option<PropertyName>)>,
     pub meta: PageMeta,
+    /// None: the reader may not answer them.
+    pub waiting_in_departures: Option<WaitingInDepartures>,
 }
 
 pub struct ListOwnerNoticesUseCase {
@@ -58,10 +61,19 @@ impl ListOwnerNoticesUseCase {
             (notice, property)
         });
         let data = data.collect();
+        let waiting_in_departures = match authorize(actor) {
+            Ok(()) => Some(
+                self.notices
+                    .count_in_departures(actor.workspace_id())
+                    .await?,
+            ),
+            Err(_) => None,
+        };
 
         Ok(ListOwnerNoticesResponse {
             data,
             meta: page.meta(total),
+            waiting_in_departures,
         })
     }
 }

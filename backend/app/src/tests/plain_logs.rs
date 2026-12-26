@@ -8,6 +8,7 @@ use tracing::subscriber::NoSubscriber;
 use tracing_subscriber::fmt::format::FmtSpan;
 
 use super::*;
+use crate::{panics, settings};
 
 /// With only one subscriber, `tracing` remembers for all threads what the first of them wanted.
 static SECOND_DISPATCH: LazyLock<Dispatch> = LazyLock::new(|| Dispatch::new(NoSubscriber::new()));
@@ -152,6 +153,220 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
             let says = |text: &str| text.contains(line) && text.contains(&cause);
             assert!(logs.lines().any(says), "{line} {event_type}: {logs}");
         }
+    }
+    let kept: Vec<String> =
+        sqlx::query_scalar("SELECT last_error FROM kernel.outbox WHERE last_error IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kept.len(), types.len());
+    for text in kept.iter().chain([&logs]) {
+        assert!(!text.contains("Lia") && !text.contains("lia@"), "{text}");
+    }
+}
+
+#[tokio::test]
+async fn the_start_says_what_counts_and_nothing_secret() {
+    let line = async |auth: AuthConfig, departures, has_chat| {
+        let (_, logs) = logs_of(async {
+            settings::log(
+                &auth,
+                departures,
+                &roomy(),
+                has_chat,
+                &settings::Server::default(),
+            )
+        })
+        .await;
+        logs
+    };
+    let secret = Uuid::now_v7().simple().to_string();
+    let key = secret.repeat(2);
+    let config = || AuthConfig {
+        keys: AuthKeys::from_hex(&key, &key).unwrap(),
+        access_token_keys: AccessTokenKeys::from_hex(&key, None).unwrap(),
+        evolution_webhook_key: Some(secret.clone()),
+        web_url: format!("https://{secret}.example.com"),
+        support_email: Email::parse(&format!("{secret}@example.com")).ok(),
+        phone_code_budget: PhoneCodeBudget {
+            alert_email: Email::parse(&format!("{secret}@example.com")).ok(),
+            ..PhoneCodeBudget::default()
+        },
+        ..auth_config()
+    };
+
+    // The three that need the properties are turned on, and do not count without them.
+    let without_properties = AuthConfig {
+        sign_up_open: false,
+        terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),
+        properties_enabled: false,
+        agency_properties_enabled: true,
+        ..config()
+    };
+    let off = line(without_properties, DepartureSwitches::default(), false).await;
+    let packages = DepartureSwitches {
+        packages: true,
+        ..DepartureSwitches::default()
+    };
+    let on = line(config(), packages, true).await;
+    for (logs, parts) in [
+        (
+            &off,
+            [
+                r#"sign_up="closed""#,
+                "terms=1.0@2027-01-15",
+                r#" properties="off""#,
+                r#"developments="off""#,
+                r#"rental_months="off""#,
+                r#"agency_properties="off""#,
+                r#"departure_packages="off""#,
+                r#"chat="off""#,
+            ],
+        ),
+        (
+            &on,
+            [
+                r#"sign_up="open""#,
+                "terms=none",
+                r#" properties="on""#,
+                r#"developments="on""#,
+                r#"rental_months="on""#,
+                r#"departure_packages="on""#,
+                r#"chat="on""#,
+                "person_events_kept_days=all",
+            ],
+        ),
+    ] {
+        assert_eq!(logs.matches("settings in force").count(), 1, "{logs}");
+        for part in parts {
+            assert!(logs.contains(part), "{part}: {logs}");
+        }
+        assert!(!logs.contains(&secret), "{logs}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    // The same two people in two limits, where each address has another hash.
+    sqlx::query(
+        "INSERT INTO auth.rate_limits (scope, subject_hash, hits) VALUES \
+         ('failed_sign_ins_per_ip', 'hash-a', ARRAY[now()]), ('failed_sign_ins_per_ip', 'hash-b', ARRAY[now()]), \
+         ('codes_per_ip', 'hash-c', ARRAY[now()]), ('codes_per_ip', 'hash-d', ARRAY[now()]), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-e', ARRAY[now()]), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-f', ARRAY[now()]), \
+         ('failed_sign_ins_per_email_and_ip', 'hash-g', ARRAY[now()])",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // One ready; three who did not finish, each with something else missing; and two who were removed.
+    for (name, email, phone, removed) in [
+        ("lia", true, true, false),
+        ("bia", true, false, false),
+        ("ana", false, true, false),
+        ("rui", false, false, false),
+        ("davi", true, true, true),
+        ("nina", false, false, true),
+    ] {
+        sqlx::query(
+            "INSERT INTO auth.users (id, name, email, email_normalized, phone, password_hash, created_at, updated_at, \
+             email_verified_at, phone_verified_at, deleted_at) \
+             SELECT $1, 'Inventada', $2, $2, '+55' || $2, 'hash-h', now(), now(), \
+             CASE WHEN $3 THEN now() END, CASE WHEN $4 THEN now() END, CASE WHEN $5 THEN now() END",
+        )
+        .bind(Uuid::now_v7())
+        .bind(format!("{name}@example.com"))
+        .bind(email)
+        .bind(phone)
+        .bind(removed)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let line = async |pool: &PgPool| {
+        let server = settings::Server::read(pool).await;
+        let departures = DepartureSwitches::default();
+        let (_, logs) =
+            logs_of(async { settings::log(&auth_config(), departures, &roomy(), false, &server) })
+                .await;
+        logs
+    };
+
+    let logs = line(&app).await;
+    for part in [
+        r#"database_role="imobflix_app""#,
+        "database_role_is_superuser=false",
+        "database_role_rewrites_audit=false",
+        "database_log=",
+        "visitor_addresses=2",
+        "people_ready=1",
+        "people_unfinished=3",
+    ] {
+        assert!(logs.contains(part), "{part}: {logs}");
+    }
+    for secret in ["hash-", "example.com", "Inventada", "+55"] {
+        assert!(!logs.contains(secret), "{secret}: {logs}");
+    }
+
+    // Two of yesterday and one of now: the proxy may have broken in between.
+    sqlx::query(
+        "UPDATE auth.rate_limits SET hits = ARRAY[now() - interval '1 day'] \
+         WHERE subject_hash IN ('hash-a', 'hash-c', 'hash-d')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let logs = line(&app).await;
+    assert!(logs.contains("visitor_addresses=1"), "{logs}");
+
+    let logs = line(&pool).await;
+    for part in [
+        "database_role_is_superuser=true",
+        "database_role_rewrites_audit=true",
+    ] {
+        assert!(logs.contains(part), "{part}: {logs}");
+    }
+
+    app.close().await;
+    let logs = line(&app).await;
+    assert!(logs.contains("settings in force"), "{logs}");
+    assert!(!logs.contains("visitor_addresses"), "{logs}");
+}
+
+/// What a request does here has the text of a person in its panic.
+async fn falls() -> StatusCode {
+    panic!("Lia Inventada, lia@example.com")
+}
+
+#[tokio::test]
+async fn a_panic_says_its_place_and_its_route_and_never_its_message() {
+    // The tests share the process: the hook of before still shows why another one failed.
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        panics::log_place(info);
+        before(info);
+    }));
+    let router = Router::new()
+        .route("/api/contacts/{id}", axum::routing::get(falls))
+        .layer(middleware::from_fn(http::name_the_route));
+    let request = Request::get("/api/contacts/lia@example.com?search=Lia")
+        .body(Body::empty())
+        .unwrap();
+    let (fell, logs) =
+        logs_of(async { tokio::spawn(router.oneshot(request).with_current_subscriber()).await })
+            .await;
+
+    assert!(fell.unwrap_err().is_panic());
+    let line = logs.lines().find(|line| line.contains("the code panicked"));
+    let line = line.unwrap_or_else(|| panic!("no line of the panic: {logs}"));
+    for part in [
+        "plain_logs.rs",
+        "line=",
+        r#"route="/api/contacts/{id}""#,
+        "method=GET",
+    ] {
+        assert!(line.contains(part), "{part}: {line}");
     }
     assert!(!logs.contains("Lia") && !logs.contains("lia@"), "{logs}");
 }

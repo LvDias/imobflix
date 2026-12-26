@@ -1,13 +1,16 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useSearchParams } from "next/navigation";
 import { Activity } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { RecordRows } from "@/components/shared/record-rows";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { MonthControl } from "../api/month-answers";
 import type { Rental, RentalProperty } from "../api/use-rentals";
@@ -183,6 +186,31 @@ const open = (permissions = everything, isOn = true) =>
 const heading = () => screen.findByRole("heading", { name: /^Meses/ });
 const rows = () => screen.queryAllByRole("button", { name: /vence em 10\/02\/2027/ });
 
+it.each([
+  [14, "2 ou mais meses em atraso"],
+  [12, "2 meses em atraso"],
+])("says in the closed row that there may be more months late than the ones read: %i months", async (count, text) => {
+  list = names.slice(0, count);
+  server.use(
+    http.get(months, ({ request }) => {
+      const size = Number(new URL(request.url).searchParams.get("per_page"));
+      const data = list.slice(0, size).map((month, index) => ({ ...monthOf(month), situation: index < 2 ? "late" : "due" }));
+      return HttpResponse.json({ data, meta: { page: 1, per_page: size, total: list.length } });
+    }),
+  );
+  renderSignedIn(
+    <RecordRows>
+      <RentalSection id="locacao" title="Locação" property={property} />
+    </RecordRows>,
+    everything,
+    "individual",
+    true,
+    false,
+    true,
+  );
+  expect(await screen.findByRole("button", { name: new RegExp(`^Locação ${text} · Falta o contrato assinado · Em vigor`), expanded: false })).toBeInTheDocument();
+});
+
 it("reads and shows nothing while the control is off for the account", async () => {
   open(everything, false);
   expect(await screen.findByRole("heading", { name: "Residencial" })).toBeInTheDocument();
@@ -198,7 +226,7 @@ it("turns the control on and lands on the title of the months", async () => {
   };
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Controlar o mês a mês" }));
-  await userEvent.click(await screen.findByRole("radio", { name: /^O mês que terminou/ }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^De janeiro/ }));
   await userEvent.click(screen.getByRole("button", { name: "Começar controle" }));
   expect(await screen.findByText("Controle mês a mês ligado.")).toBeInTheDocument();
   expect(sent).toEqual([
@@ -280,6 +308,19 @@ it("records what came in, with the versions that were on the screen, and goes ba
   await waitFor(() => expect(button).toHaveFocus());
 });
 
+it("says that a record may have been saved without waiting for the network to come back", async () => {
+  answerToWrite = () => HttpResponse.error();
+  const { client } = open();
+  await userEvent.click((await screen.findAllByRole("button", { name: /^Janeiro de 2027/ }))[0]!);
+  await userEvent.click(await screen.findByRole("button", { name: /^Registrar recebimento/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Registrar recebimento" }));
+  loseNetworkIn(client, rentals);
+  await userEvent.click(sheet.getByRole("button", { name: "Salvar recebimento" }));
+  expect(await sheet.findByText(/^Não deu para confirmar se foi salvo\./)).toBeInTheDocument();
+  expect(onlineManager.isOnline()).toBe(false);
+  expect(sheet.getByRole("button", { name: "Salvar recebimento" })).toHaveAttribute("aria-disabled", "false");
+});
+
 it("shows what somebody else recorded meanwhile and sends the new version, with what was typed kept", async () => {
   answerToWrite = () => {
     detail = { ...detail, version: 1, missing_cents: 100_000 };
@@ -346,6 +387,7 @@ it("says in the correction that the months with a record stay, once something of
   await userEvent.click(await screen.findByRole("button", { name: /^Mais ações ?da locação/ }));
   await userEvent.click(screen.getByRole("button", { name: /^Corrigir/ }));
   const sheet = within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
+  await userEvent.click(sheet.getByRole("button", { name: /^Valores/ }));
   const day = sheet.getByLabelText("Dia do vencimento");
   expect(sheet.queryByText(text)).not.toBeInTheDocument();
   await userEvent.clear(day);
@@ -379,7 +421,7 @@ it("closes to the months when the control was turned on elsewhere", async () => 
   };
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Controlar o mês a mês" }));
-  await userEvent.click(await screen.findByRole("radio", { name: /^O mês que terminou/ }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^De janeiro/ }));
   await userEvent.click(screen.getByRole("button", { name: "Começar controle" }));
   const reload = await screen.findByRole("button", { name: "Recarregar" });
   // The refusal read the control again, and the sheet is still the one that was opened.

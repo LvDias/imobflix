@@ -21,20 +21,25 @@ type DealDevelopment = {
 };
 
 function fixed({ developer, id, name, price_list: list }: DealDevelopment, plan?: Plan): FixedDevelopment {
+  const expired_on = (list?.state === "expired" && list.ends_on) || null;
   return {
     id,
     name,
     developer_name: developer.name,
     plan: plan ? { id: plan.id, name: plan.name } : null,
-    price: plan?.price
-      ? { price_cents: plan.price.price_cents, expired_on: (list?.state === "expired" && list.ends_on) || null }
-      : null,
+    price: plan?.price ? { price_cents: plan.price.price_cents, expired_on } : null,
+    list_expired_on: expired_on,
     is_unavailable: plan?.availability === "unavailable",
   };
 }
 
-export function CreatePlanDeal({ development, plan }: { development: DealDevelopment; plan: Plan }) {
-  return useCanCreateDeals() && <CreateButton development={fixed(development, plan)} of={plan.name} variant="outline" />;
+// Without a plan it is the main action of the page: the plan may be chosen later, in the deal.
+export function CreateDevelopmentDeal({ development, plan }: { development: DealDevelopment; plan?: Plan }) {
+  return (
+    useCanCreateDeals() && (
+      <CreateButton development={fixed(development, plan)} of={plan?.name} variant={plan && "outline"} />
+    )
+  );
 }
 
 export function DevelopmentDeals({

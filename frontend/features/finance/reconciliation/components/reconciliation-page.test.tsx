@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { dayDifference } from "../texts";
 import { ReconciliationPage } from "./reconciliation-page";
@@ -131,7 +132,7 @@ const write = async ({ request }: { request: Request }) => {
     if (item) paired = [...paired, pairOf(item, personalEntry("p1", "2026-12-20"))];
     unpaired = unpaired.filter((one) => one !== item);
   }
-  return HttpResponse.json({ data: { id: "t1", version: "v1" } });
+  return HttpResponse.json({ data: { id: "t1", version: "v1" } }, { status: successOf(request) });
 };
 
 let client: ReturnType<typeof createQueryClient>;
@@ -307,10 +308,17 @@ describe("lists", () => {
     );
   });
 
-  it("says when only the 20 nearest suggestions are there", async () => {
+  it("starts with the 3 nearest suggestions, and says when only the 20 nearest are there", async () => {
     unpaired = [row("a", { suggestions: Array.from({ length: 20 }, (_, day) => personalEntry(`s${day}`, "2026-12-18")) })];
     open();
-    expect(await screen.findByText("Aqui aparecem só os 20 de data mais próxima.")).toBeInTheDocument();
+    await heading("a");
+    expect(screen.getAllByRole("button", { name: /^Parear com/ })).toHaveLength(3);
+    expect(screen.queryByText(/^Aqui aparecem só os 20/)).not.toBeInTheDocument();
+    await press("Ver mais 17 parecidos com Lançamento a, 18/12/2026");
+    expect(screen.getAllByRole("button", { name: /^Parear com/ })).toHaveLength(20);
+    expect(await button(/^Parear com Lançamento s3,/)).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^Ver mais/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Aqui aparecem só os 20 de data mais próxima.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "no livro pessoal" }).getAttribute("href")).toMatch(/livro=pessoal&.*mes=todos/);
     expect(screen.queryByText(/As datas são mantidas/)).not.toBeInTheDocument();
   });
@@ -430,7 +438,7 @@ describe("pairing", () => {
 
   it.each([
     [{ status: 409, code: "conflict", message: "x" }, /estes dados mudaram em outro lugar/],
-    [{ status: 404, code: "not_found", message: "x" }, "Este registro não existe mais."],
+    [{ status: 404, code: "not_found", message: "x" }, "Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista."],
   ])("explains a pair that changed between the readings (%o)", async (answer, text) => {
     paired = [pairOf(row("c"), personalEntry("p1", "2026-12-20"))];
     open("?livro=empresa&ver=pareados");
@@ -439,6 +447,51 @@ describe("pairing", () => {
     await press("Desfazer par");
     expect(await screen.findByText(text)).toBeInTheDocument();
     await waitFor(() => expect(reads).toHaveLength(2));
+  });
+
+  it("never says that a pairing failed when its answer was lost, until it works", async () => {
+    open();
+    await heading("a");
+    refusal = { status: 500, code: "internal", message: "x" };
+    await press(/^Parear com Lançamento p1/);
+    const doubt = "Não deu para confirmar se o lançamento de 18/12/2026 foi pareado. Confira na Conciliação antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    refusal = undefined;
+    await waitFor(async () => expect(await button(/^Parear com Lançamento p1/)).toHaveAttribute("aria-disabled", "false"));
+    await press(/^Parear com Lançamento p1/);
+    expect(await screen.findByText("Lançamentos pareados.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("still says that a pairing may have been done when the next try is refused because the entry changed", async () => {
+    open();
+    await heading("a");
+    refusal = { status: 500, code: "internal", message: "x" };
+    await press(/^Parear com Lançamento p1/);
+    const doubt = /^Não deu para confirmar se o lançamento de 18\/12\/2026 foi pareado\./;
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    refusal = { status: 409, code: "conflict", message: "Mudou." };
+    await waitFor(async () => expect(await button(/^Parear com Lançamento p1/)).toHaveAttribute("aria-disabled", "false"));
+    await press(/^Parear com Lançamento p1/);
+    await waitFor(async () => expect(await button(/^Parear com Lançamento p1/)).toHaveAttribute("aria-disabled", "false"));
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
+  it("takes the doubt of a pairing away when it works after the row left the screen", async () => {
+    open();
+    await heading("a");
+    refusal = { status: 500, code: "internal", message: "x" };
+    await press(/^Parear com Lançamento p1/);
+    const doubt = /^Não deu para confirmar se o lançamento de 18\/12\/2026 foi pareado\./;
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    refusal = undefined;
+    await act(() => setVer("pareados"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Parear com/ })).not.toBeInTheDocument());
+    await act(() => setVer("sem-par"));
+    await press(/^Parear com Lançamento p1/);
+    expect(await screen.findByText("Lançamentos pareados.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
   });
 
   it("undoes a pair after asking", async () => {

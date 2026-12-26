@@ -740,6 +740,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard-numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readDashboardNumbers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDashboards"];
+        put?: never;
+        post: operations["registerDashboard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dashboards/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDashboard"];
+        put: operations["updateDashboard"];
+        post?: never;
+        delete: operations["removeDashboard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/deals": {
         parameters: {
             query?: never;
@@ -2801,6 +2849,22 @@ export interface paths {
         get: operations["getDataCopy"];
         put?: never;
         post: operations["downloadOwnData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/requests-to-answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRequestsToAnswer"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4870,8 +4934,15 @@ export interface components {
         AccountResponse: {
             data: components["schemas"]["AccountDto"];
         };
+        /** @description While a version of the terms has to be accepted, only the id. */
+        ActiveWorkspaceDto: {
+            /** Format: uuid */
+            id: string;
+            permissions?: string[] | null;
+            role?: string | null;
+        };
         ActiveWorkspaceResponseBody: {
-            data: components["schemas"]["CurrentUserWorkspaceDto"];
+            data: components["schemas"]["ActiveWorkspaceDto"];
         };
         ActivityDto: {
             /** Format: int64 */
@@ -5125,6 +5196,12 @@ export interface components {
             departure_id: string;
         };
         AskAssistantBody: {
+            /**
+             * Format: uuid
+             * @description Made by the page for each question and repeated until `started` or an error arrives, so that a lost answer is not
+             *     asked twice
+             */
+            action_id?: string | null;
             /**
              * Format: uuid
              * @description Without it a new conversation starts
@@ -5702,7 +5779,7 @@ export interface components {
         ChooseAssistantPersonalBooksBody: {
             enabled: boolean;
         };
-        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id */
+        /** @description situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the entry shown in similar with can_settle: it is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the entry has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id */
         ChosenLineBody: {
             /** Format: uuid */
             category?: string | null;
@@ -5886,7 +5963,7 @@ export interface components {
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
         };
-        /** @description entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
+        /** @description entries is how many were created, settled_entries how many that were Aguardando were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed */
         ConfirmedStatementDto: {
             entries: number;
             /** Format: date */
@@ -6256,6 +6333,7 @@ export interface components {
         };
         CreateInvitationBody: {
             email?: string;
+            kind?: components["schemas"]["InvitationKindDto"];
             role?: components["schemas"]["RoleDto"];
         };
         CreateLeadFormBody: {
@@ -6404,6 +6482,200 @@ export interface components {
         };
         /** @enum {string} */
         CustomerRequestReplyDto: "done" | "contested";
+        /** @description A card of numbers without what only the page draws. */
+        DashboardAskDto: {
+            filter?: components["schemas"]["DashboardFilterDto"] | null;
+            group_by?: components["schemas"]["DashboardGroupingDto"] | null;
+            /**
+             * @description Chosen by the page and given back with the answer.
+             * @example income
+             */
+            id: string;
+            /** @description One, or two of money in groups, as income and expense by month. */
+            measures: components["schemas"]["DashboardMeasureDto"][];
+            /**
+             * @description `this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.
+             * @example this_month
+             */
+            period?: string | null;
+            source: components["schemas"]["DashboardSourceDto"];
+        };
+        DashboardCardDto: {
+            chart?: components["schemas"]["DashboardChartDto"] | null;
+            filter?: components["schemas"]["DashboardFilterDto"] | null;
+            format?: components["schemas"]["DashboardFormatDto"] | null;
+            group_by?: components["schemas"]["DashboardGroupingDto"] | null;
+            /**
+             * Format: int32
+             * @description In steps of the grid.
+             */
+            height: number;
+            /**
+             * @description Chosen by the page, with letters, digits, `-` and `_`, and unique in the dashboard. A formula cites it as `{id}`.
+             * @example income
+             */
+            id: string;
+            kind: components["schemas"]["DashboardCardKindDto"];
+            /** @description One, or two of money in groups, as income and expense by month. */
+            measures?: components["schemas"]["DashboardMeasureDto"][];
+            /**
+             * @description `this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.
+             * @example this_month
+             */
+            period?: string | null;
+            source?: components["schemas"]["DashboardSourceDto"] | null;
+            /** @description The formula. Up to 1,000 characters, with each cited card counted as one. */
+            text?: string | null;
+            title?: string | null;
+            /**
+             * Format: int32
+             * @description In columns of a grid of 12. The cards fill it in the order of the list.
+             */
+            width: number;
+        };
+        /** @enum {string} */
+        DashboardCardKindDto: "numbers" | "formula" | "unknown";
+        /** @enum {string} */
+        DashboardChartDto: "number" | "bar" | "line" | "area" | "donut" | "table";
+        DashboardColumnDto: {
+            /**
+             * @description One word, which a formula writes as `[Título].Receitas`.
+             * @example Receitas
+             */
+            label: string;
+            /**
+             * Format: int64
+             * @description Of the month before. Null when the period is not one month.
+             */
+            previous_total: number | null;
+            /**
+             * Format: int64
+             * @description Of everything, also of what does not fit in `rows`. Null: there is no value yet, which is not zero.
+             */
+            total: number | null;
+        };
+        /** @enum {string} */
+        DashboardCountedDto: "account" | "agency" | "captured";
+        /**
+         * @description The credit card as its screen shows it, in cents. `available` is negative when the limit is exceeded. `invoice` is
+         *     the oldest one with something pending or, with nothing pending, the open one.
+         */
+        DashboardCreditCardDto: {
+            /** Format: int64 */
+            available: number;
+            invoice: components["schemas"]["DashboardInvoiceDto"];
+            /** Format: int64 */
+            limit: number;
+            name: string;
+        };
+        DashboardDto: {
+            cards: components["schemas"]["DashboardCardDto"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
+        };
+        DashboardFilterDto: {
+            /** Format: uuid */
+            book_id?: string | null;
+            /**
+             * Format: uuid
+             * @description A credit card of the book. Only in `credit_card`, which always has it.
+             */
+            card_id?: string | null;
+            /** Format: uuid */
+            category_id?: string | null;
+            /** Format: uuid */
+            stage_id?: string | null;
+            /** @description Counts also what is not settled yet. */
+            with_pending?: boolean | null;
+        };
+        /** @enum {string} */
+        DashboardFormatDto: "money" | "number" | "percent";
+        /** @enum {string} */
+        DashboardGroupingDto: "month" | "category" | "stage" | "reason" | "origin" | "status" | "purpose" | "property_category";
+        /** @description In cents, as `InvoiceSummaryDto`: total = pending + settled. */
+        DashboardInvoiceDto: {
+            /** Format: date */
+            closing_on: string;
+            /** Format: date */
+            due_on: string;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            pending_count: number;
+            /** Format: int64 */
+            settled: number;
+            status: components["schemas"]["DashboardInvoiceStatusDto"] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        /** @enum {string} */
+        DashboardInvoiceStatusDto: "open" | "closed" | "late" | "paid";
+        /** @enum {string} */
+        DashboardMeasureDto: "income" | "expense" | "result" | "balance" | "count" | "value" | "to_receive" | "late" | "to_transfer" | "fee" | "to_pay" | "available";
+        DashboardNumbersDto: {
+            /** @description One for each measure, in order. The first is the number of the card. */
+            columns: components["schemas"]["DashboardColumnDto"][];
+            counted: components["schemas"]["DashboardCountedDto"] | null;
+            /** @description False: a part of what the card sums was not reached. */
+            covers_everything: boolean;
+            credit_card: components["schemas"]["DashboardCreditCardDto"] | null;
+            /**
+             * Format: date
+             * @description The days that the period meant now, both included. Null without a period, and in the sums of the rentals that are of every month: only what is to be received is of one month.
+             */
+            from: string | null;
+            /**
+             * @description One word. Null without `group_by`.
+             * @example Categoria
+             */
+            group_label: string | null;
+            id: string;
+            /** @description False: there were more than 1,000 rows, and only the first came. */
+            is_whole: boolean;
+            /** @description Null without `group_by`. By month, every month of the period comes, with zero where there was nothing. */
+            rows: components["schemas"]["DashboardRowDto"][] | null;
+            /** @description `no_access` never says why. `failed`: ask again. In both, nothing else comes. */
+            state: components["schemas"]["DashboardNumbersStateDto"];
+            /** Format: date */
+            to: string | null;
+            /**
+             * Format: int64
+             * @description Lost deals without the day of the loss, which the period leaves out. Null in every other card.
+             */
+            undated: number | null;
+            unit: components["schemas"]["DashboardUnitDto"] | null;
+        };
+        DashboardNumbersResponse: {
+            /** @description One for each card, in the order of the request. */
+            data: components["schemas"]["DashboardNumbersDto"][];
+        };
+        /** @enum {string} */
+        DashboardNumbersStateDto: "ok" | "no_access" | "failed";
+        DashboardResponse: {
+            data: components["schemas"]["DashboardDto"];
+        };
+        DashboardRowDto: {
+            /** @description A month as 2026-12, an id or a code. */
+            key: string;
+            /** @description The month comes whole, as "Dezembro de 2026". */
+            label: string;
+            /** @description In the order of `columns`. Null: there are deals and none has a value yet, which is not zero. */
+            values: (number | null)[];
+        };
+        /** @enum {string} */
+        DashboardSourceDto: "finance_results" | "open_deals" | "closed_deals" | "lost_deals" | "customers" | "properties" | "rental_month" | "credit_card";
+        /** @enum {string} */
+        DashboardUnitDto: "cents" | "count";
+        DashboardsResponse: {
+            data: components["schemas"]["DashboardDto"][];
+        };
         /** @enum {string} */
         DataBlockDto: "name" | "whatsapp" | "email" | "document" | "rg" | "address" | "birth_date" | "marital_status" | "profession";
         DataCopyDto: {
@@ -6418,6 +6690,7 @@ export interface components {
             checklist: components["schemas"]["ChecklistCountDto"];
             /** Format: date */
             closed_on?: string | null;
+            contact_role?: components["schemas"]["PartyRoleDto"] | null;
             customer: components["schemas"]["CardCustomerDto"];
             /** Format: date */
             due_on?: string | null;
@@ -6541,6 +6814,8 @@ export interface components {
             /** @description Link to the deal only when true. */
             can_open: boolean;
             has_assignee: boolean;
+            /** @description Whether it is one of deals_to_answer. */
+            waits_for_agency: boolean;
         };
         DealLinkDto: {
             /** Format: uuid */
@@ -7660,6 +7935,7 @@ export interface components {
             due_on: string;
             /** @example 14:30 */
             due_time?: string | null;
+            seen?: components["schemas"]["SeenFollowUpBody"] | null;
         };
         /** @description whatsapp is null when the person may not write to this customer any more, and the answer does not say why */
         FollowUpContactDto: {
@@ -7793,6 +8069,7 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description role comes only with the kind member */
         InvitationDto: {
             email: string;
             /** Format: date-time */
@@ -7800,8 +8077,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_expired: boolean;
-            role: components["schemas"]["RoleDto"];
+            kind: components["schemas"]["InvitationKindDto"];
+            role?: components["schemas"]["RoleDto"] | null;
         };
+        /**
+         * @description member: to join this account, with a role. own_account: only to create an account of their own
+         * @enum {string}
+         */
+        InvitationKindDto: "member" | "own_account";
         InvitationListResponse: {
             data: components["schemas"]["InvitationDto"][];
             meta: components["schemas"]["PageMeta"];
@@ -8188,6 +8471,11 @@ export interface components {
         MemberDepartureDto: {
             /** Format: int64 */
             contests_to_answer: number;
+            /**
+             * Format: int64
+             * @description Deals with a contest without an answer (of a hold that still runs, or that asks for a commission), or without a hold that runs and with no commission recorded, or one the broker disagreed with. Each deal once.
+             */
+            deals_to_answer: number;
             /** @description Who removed them. Null when they left by themselves. */
             ended_by_name?: string | null;
             /** Format: int64 */
@@ -8209,7 +8497,7 @@ export interface components {
         };
         MemberDepartureResponse: {
             data: components["schemas"]["MemberDepartureDto"];
-            /** @description The held ones first. At most 500. */
+            /** @description The ones that wait for the agency first, then the held ones. At most 500. */
             deals: components["schemas"]["SettledDealDto"][];
             /** @description Of the broker, by code. Nothing else is said of them. */
             properties: components["schemas"]["DepartedPropertyDto"][];
@@ -8459,15 +8747,16 @@ export interface components {
             /** @description The side it would go to. */
             belongs_to: components["schemas"]["PropertyBelongsToDto"];
         };
-        /** @description rule comes only in an agency that has a deadline: what the caller has to accept before joining */
+        /** @description With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
             /** Format: uuid */
             id: string;
-            role: components["schemas"]["RoleDto"];
+            kind: components["schemas"]["InvitationKindDto"];
+            role?: components["schemas"]["RoleDto"] | null;
             rule?: components["schemas"]["RuleTermsDto"] | null;
             viewer: components["schemas"]["InvitationViewerDto"];
-            workspace_kind: components["schemas"]["WorkspaceKindDto"];
-            workspace_name: string;
+            workspace_kind?: components["schemas"]["WorkspaceKindDto"] | null;
+            workspace_name?: string | null;
         };
         OpenedInvitationResponse: {
             data: components["schemas"]["OpenedInvitationDto"];
@@ -8515,6 +8804,7 @@ export interface components {
         OwnWorkspaceDto: {
             /** Format: uuid */
             id: string;
+            is_suspended: boolean;
             kind: components["schemas"]["WorkspaceKindDto"];
             name: string;
             role: components["schemas"]["RoleDto"];
@@ -8551,6 +8841,7 @@ export interface components {
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
+            waiting_in_departures?: components["schemas"]["WaitingInDeparturesDto"] | null;
         };
         /** @enum {string} */
         OwnershipDto: "broker" | "agency";
@@ -8617,14 +8908,18 @@ export interface components {
         PartyAccessDto: "full" | "deal";
         /** @enum {string} */
         PartyRoleDto: "buyer" | "co_buyer" | "seller";
-        /** @description due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense */
+        /** @description due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense. version is the one the person was looking at: another one is 409 conflict. action_id is the same while the same payment is sent again, and the first answer counts: a new one for another date or amount. Without them only due_date is compared */
         PayChargeBody: {
+            /** Format: uuid */
+            action_id?: string | null;
             /** Format: int64 */
             amount: number;
             /** Format: date */
             date: string;
             /** Format: date */
             due_date: string;
+            /** Format: int32 */
+            version?: number | null;
         };
         /** @description total is the pending amount the person was looking at, in cents: it is never paid in part */
         PayInvoiceBody: {
@@ -10014,6 +10309,10 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        ReadDashboardNumbersBody: {
+            /** @description Of a stored dashboard, of the ready-made one or of one being arranged. Up to 24. */
+            cards: components["schemas"]["DashboardAskDto"][];
+        };
         /** @enum {string} */
         ReadOnlyReasonDto: "anonymized" | "personal_book";
         ReceivedDto: {
@@ -10236,6 +10535,11 @@ export interface components {
             street?: string | null;
             whatsapp: string;
             zip_code?: string | null;
+        };
+        RegisterDashboardBody: {
+            /** @description In the order in which they fill the grid, on every screen. */
+            cards: components["schemas"]["DashboardCardDto"][];
+            name: string;
         };
         /** @description action_id is made once per form: a repetition by the same person answers the first development. developer_name is only the name of the company, never of who works there: the same name, ignoring case and accents, is the same developer */
         RegisterDevelopmentBody: {
@@ -10528,6 +10832,25 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        RequestAfterLeavingDto: {
+            agency_name?: string | null;
+            /** @description What was contested before leaving does not count here: it is asked again. */
+            contested_before: boolean;
+            /** Format: uuid */
+            departure_id: string;
+            /** @description The customer is in the individual account of this person, and any erasing is done there, after accepting the terms. About the whole customer, done is refused until the record there is anonymized. About one item, done is only recorded. */
+            has_arrived: boolean;
+            /** @description This person recorded that the customer asked to be erased, whatever the agency answered. */
+            has_own_erasure_request: boolean;
+            /** @description Some property is of this departure, whoever is in it: erasing a customer may erase one too. */
+            has_properties: boolean;
+            /** @description The customer is still held in the agency: the agency reads this answer, and done also erases there. */
+            is_held: boolean;
+            /** @description What to correct. */
+            note?: string | null;
+            /** @description This person had removed the customer before leaving: the answer counts as for a held one. */
+            was_removed: boolean;
+        };
         /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
@@ -10555,6 +10878,38 @@ export interface components {
         };
         /** @enum {string} */
         RequestStatusDto: "open" | "accepted" | "refused" | "cancelled";
+        /** @description One of contest and departure is null, and the other says which route answers it. */
+        RequestToAnswerDto: {
+            /**
+             * Format: date
+             * @description The last day to contest: on the next one the data is erased. Null without a term.
+             */
+            answer_until?: string | null;
+            block?: components["schemas"]["DataBlockDto"] | null;
+            contest?: components["schemas"]["RequestToContestDto"] | null;
+            /** @description In a departure, the first name and the last initial. Null when this person does not see the customer now. */
+            customer_name?: string | null;
+            departure?: components["schemas"]["RequestAfterLeavingDto"] | null;
+            document_kind?: components["schemas"]["DocumentKindDto"] | null;
+            /** Format: uuid */
+            id: string;
+            /** @description The agency has the written request. Send it back with the answer. */
+            is_attached: boolean;
+            kind: components["schemas"]["CustomerRequestKindDto"];
+            /** Format: date */
+            recorded_on: string;
+        };
+        RequestToAnswerListResponse: {
+            data: components["schemas"]["RequestToAnswerDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        RequestToContestDto: {
+            account_name?: string | null;
+            /** @description Null when this person does not see the customer now. */
+            reason?: string | null;
+            /** Format: uuid */
+            workspace_id: string;
+        };
         /** @enum {string} */
         ResendBlockDto: "daily_limit_reached" | "sending_unavailable";
         ReserveDto: {
@@ -10742,6 +11097,20 @@ export interface components {
             data: components["schemas"]["SecurityEventDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /** @description The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins */
+        SeenFollowUpBody: {
+            action: string;
+            /** Format: uuid */
+            assignee_id?: string | null;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: date */
+            due_on: string;
+            /** @example 14:30 */
+            due_time?: string | null;
+        };
         /** @description expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line */
         SeenInstallmentBody: {
             /** Format: uuid */
@@ -10896,16 +11265,20 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
-        /** @description awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
+        /** @description when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
+            /** @description Pending and with no record of its own: false for what is of a transfer, an invoice, a charge or a loan. */
+            can_settle: boolean;
             /** Format: date */
             date: string;
             description: string;
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["SimilarKindDto"];
+            /** @description settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled. */
+            status: components["schemas"]["EntryStatusDto"];
         };
         SimilarIncomeDto: {
             /** Format: int64 */
@@ -11422,6 +11795,16 @@ export interface components {
             whatsapp?: string | null;
             zip_code?: string | null;
         };
+        UpdateDashboardBody: {
+            /** @description All of them: one that is not here is removed. */
+            cards: components["schemas"]["DashboardCardDto"][];
+            name: string;
+            /**
+             * Format: int32
+             * @description The one that the page read.
+             */
+            version: number;
+        };
         /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out */
         UpdateDealBody: {
             assignee_ids?: string[] | null;
@@ -11662,6 +12045,24 @@ export interface components {
             /** Format: int64 */
             rental_version: number;
         };
+        /** @description What still waits for the agency in the departures of the whole account. Seeing the notices does not change it, and neither do unseen and the page. */
+        WaitingInDeparturesDto: {
+            /**
+             * Format: int64
+             * @description The ones of listBrokerRequests.
+             */
+            customer_requests: number;
+            /**
+             * Format: int64
+             * @description The sum of deals_to_answer of every row of listMemberDepartures.
+             */
+            deals_to_answer: number;
+            /**
+             * Format: int64
+             * @description The ones in data of listErasuresToConfirm.
+             */
+            erasures_to_confirm: number;
+        };
         WorkspaceDto: {
             /** Format: uuid */
             id: string;
@@ -11694,7 +12095,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The account is now the active one in every tab of this session; other sessions keep theirs */
+            /** @description The account is now the active one in every tab of this session; other sessions keep theirs. While a version of the terms has to be accepted, the answer has only the id */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -12466,7 +12867,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The conversation does not exist or is of somebody else, or the server has no chat for this account */
+            /** @description The conversation does not exist or is of somebody else, the action_id is of an erased question or of somebody else, or the server has no chat for this account */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12475,7 +12876,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The chat is not on, the person did not accept the current text, the conversation cannot be continued, or conversation_too_long */
+            /** @description The chat is not on, the person did not accept the current text, the conversation cannot be continued, conversation_too_long, answer_in_progress when a question with this action_id has no answer stored yet, or the action_id is of another question of this person */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15067,6 +15468,331 @@ export interface operations {
             };
             /** @description Invalid query */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readDashboardNumbers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadDashboardNumbersBody"];
+            };
+        };
+        responses: {
+            /** @description Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book, category or credit card of another account, an invented or a removed one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardNumbersResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, as `cards[2].period`: nothing is read. Up to 24 cards and 5 books */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 readings in one minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listDashboards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ones that this person arranged in this account, the oldest first, never paginated: up to 10. Only the arrangement, never a number. The ready-made one of the page is not stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    registerDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDashboardBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `dashboard_limit`: the person already has 10 in this account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers, which read up to 5 books, and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A card that this version does not read comes as `unknown`, only with its place */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It does not exist, or is of another person or account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDashboardBody"];
+            };
+        };
+        responses: {
+            /** @description Saved whole, with the next version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It does not exist, or is of another person or account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It changed since the page read it: nothing is saved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As when creating. An `unknown` card is refused: it has to be taken out first */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased for good */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description It does not exist, or is of another person or account */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21773,7 +22499,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle */
+            /** @description The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -21809,7 +22535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, reload */
+            /** @description refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, or this same payment was recorded and then undone, reload */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23449,7 +24175,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every chosen line is now a settled entry, new or an awaited commission, and the preview is gone. Repeating it changes nothing and gives the same answer */
+            /** @description Every chosen line is now a settled entry, new or one that was Aguardando, and the preview is gone. Repeating it changes nothing and gives the same answer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -23485,7 +24211,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation */
+            /** @description Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not an entry that can be settled and is suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23494,7 +24220,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too */
+            /** @description Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an entry to settle, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -24963,7 +25689,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Already completed */
+            /** @description conflict: already completed; refused, with the message to show: it is no longer as in seen */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -25245,6 +25971,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Without kind, it is member, which needs role. With own_account, role is ignored */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateInvitationBody"];
@@ -25278,7 +26005,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid email or role, already a member or already invited */
+            /** @description Invalid email or role, already a member or already invited, or an agency that invites to create an account (kind) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -26044,7 +26771,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -26153,6 +26880,47 @@ export interface operations {
             };
             /** @description The photo or the card could not be read */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listRequestsToAnswer: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What customers asked for and only this person can answer, in every account of theirs that is not suspended and in every agency they left, the nearest last day first. It answers also before the terms are accepted, and so do contestErasure, answerCustomerRequest and switchWorkspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestToAnswerListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -26406,7 +27174,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Who left this agency, newest first */
+            /** @description Who left this agency: the ones with deals_to_answer first, and then the newest */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27206,7 +27974,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description None opened, or it can no longer be used */
+            /** @description None opened, it can no longer be used, or it is only to create an account */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -33788,7 +34556,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Unknown key or a form that is off */
+            /** @description Unknown key, a form that is off or a suspended account */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -35074,7 +35842,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Agencies cannot be created yet (agency_unavailable) */
+            /** @description Agencies cannot be created yet (agency_unavailable), or the caller owns an account that is suspended (account_suspended) */
             403: {
                 headers: {
                     [name: string]: unknown;

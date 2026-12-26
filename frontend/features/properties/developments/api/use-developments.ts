@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@t
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
+import { readAgain, thenReread } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components, operations } from "@/lib/api/schema";
@@ -131,8 +132,7 @@ export function useDevelopmentWrites() {
 
   async function reload(id: string) {
     const queryKey = developmentKey(id);
-    await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
-    return queryClient.getQueryData<Development>(queryKey);
+    return readAgain<Development>(queryClient, queryKey);
   }
 
   // The ranges, the lowest price and what is missing come with the record. What was saved stays saved if it does not come.
@@ -165,23 +165,24 @@ export function useDevelopmentWrites() {
       }
     },
     async remove({ id, version }: Development) {
-      const { error, response } = await api.DELETE("/api/developments/{id}", {
-        params: { path: { id }, query: { version } },
-      });
-      if (!response.ok) throw new ApiError(response, error);
-      void queryClient.invalidateQueries({ queryKey: developmentKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: developmentsKey,
-        predicate: ({ queryKey }) => !queryKey.includes(id),
-      });
-    },
-    async restore(id: string) {
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
       try {
-        return await answer(api.POST("/api/developments/{id}/restoration", { params: { path: { id } } }));
+        const { error, response } = await api.DELETE("/api/developments/{id}", {
+          params: { path: { id }, query: { version } },
+        });
+        if (!response.ok) throw new ApiError(response, error);
       } finally {
-        await queryClient.invalidateQueries({ queryKey: developmentsKey });
+        void queryClient.invalidateQueries({ queryKey: developmentKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: developmentsKey,
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
       }
     },
+    restore: (id: string) =>
+      thenReread(answer(api.POST("/api/developments/{id}/restoration", { params: { path: { id } } })), () =>
+        queryClient.invalidateQueries({ queryKey: developmentsKey }),
+      ),
     reload,
   };
 }

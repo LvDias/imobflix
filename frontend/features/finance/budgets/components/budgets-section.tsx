@@ -103,30 +103,26 @@ function BudgetRow({ use, ...sheet }: SheetProps & { use: BudgetUse }) {
           }
         />
       </div>
-      <Meter value={spending.counted} max={amount} tone={tones[status]} />
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className="flex items-center gap-2">
-          <span className="font-semibold tabular-nums">{percentageText(percentage)}</span>
-          <StatusBadge status={budgetStatuses[status]} />
-        </span>
-        <span>
-          <Money cents={spending.counted} /> de <Money cents={amount} />
-        </span>
-      </div>
-      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-        <span className="text-muted-foreground">
-          Efetivado: <Money cents={spending.settled} />
-        </span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {remaining < 0 ? (
-          <span>
+          <span className="text-base font-semibold">
             <Money cents={-remaining} /> acima da meta
           </span>
         ) : (
-          <span>
+          <span className="text-base font-semibold">
             Restam <Money cents={remaining} />
           </span>
         )}
+        {status !== "within_limit" && <StatusBadge status={budgetStatuses[status]} />}
       </div>
+      <Meter value={spending.counted} max={amount} tone={tones[status]} />
+      <p className="text-muted-foreground">
+        <span>
+          <Money cents={spending.counted} /> de <Money cents={amount} />
+        </span>
+        {/* The bar draws it. */}
+        <span className="sr-only">, {percentageText(percentage)}</span>
+      </p>
     </li>
   );
 }
@@ -162,7 +158,7 @@ function WithoutBudget({
   return (
     <details className="group">
       <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-        Ver gastos sem meta ({categories.length})
+        Gastos sem meta ({categories.length})
         <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
       </summary>
       <ul className="mt-2 divide-y rounded-xl border bg-card">
@@ -175,9 +171,6 @@ function WithoutBudget({
               <CategoryName category={category} month={sheet.month} />
               <p>
                 <Money cents={category.counted} />
-              </p>
-              <p className="text-muted-foreground">
-                Efetivado: <Money cents={category.settled} />
               </p>
             </div>
             {!category.is_category_removed && (

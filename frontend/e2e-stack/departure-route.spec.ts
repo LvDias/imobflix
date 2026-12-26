@@ -82,7 +82,7 @@ async function takeWaitingMail(departure: string, { email }: Person) {
     if (isAgain) tellAgain(departure);
     isAgain = true;
     await withErasuresApplied(async () => {
-      text = await takeMail(email, "Clientes esperam por você no Imobflix");
+      text = await takeMail(email, "Sua saída da imobiliária: falta um passo");
     });
   }).toPass({ timeout: 100_000 });
   return text;
@@ -296,18 +296,32 @@ test("a held deal has its commission and its contest answered, and ends closed, 
   await agency.goto(`/configuracoes/membros/saidas/${departure}`);
   await expect(region(agency, "Negócios retidos").getByRole("listitem")).toHaveCount(4);
 
-  const record = async (opener: string, option: string, field: string, value: string) => {
-    await button(agency, `${opener}: ${closed.name}`).click();
+  const record = async (opener: string, option: string, field: string, value: string, who = closed.name) => {
+    await button(agency, `${opener}: ${who}`).click();
     const sheet = agency.getByRole("dialog", { name: opener });
     await sheet.getByRole("radio", { name: option, exact: true }).click();
     await sheet.getByLabel(field, { exact: true }).fill(value);
     await sheet.getByRole("button", { name: "Salvar" }).click();
     await expect(sheet).toHaveCount(0);
   };
-  const answer = async (label: string) => {
+  const answer = async (label: string, who = "Fábio") => {
     await own.reload();
-    await button(own, new RegExp(`^${label}: comissão de Fábio`)).click();
+    await button(own, new RegExp(`^${label}: comissão de ${who}`)).click();
     await own.getByRole("alertdialog").getByRole("button", { name: label }).click();
+  };
+
+  const start = await context.newPage();
+  // On the first page, after the notices were seen, and in the row of this departure: nothing else waits in this account.
+  const expectWaiting = async (deals: number) => {
+    await start.goto("/clientes/avisos");
+    await expect(heading(start, /^Avisos/)).toBeVisible();
+    await start.goto("/");
+    await expect(region(start, /^Para hoje/)).toBeVisible();
+    const line = region(start, /^Esperam por você em Quem saiu/);
+    if (deals === 0) return expect(line).toHaveCount(0);
+    await expect(line).toHaveAccessibleName(`Esperam por você em Quem saiu (${deals})`);
+    await line.getByRole("link", { name: "Ver em Quem saiu" }).click();
+    await expect(start.getByText(`Esperam por você: ${deals}`, { exact: true })).toBeVisible();
   };
 
   await test.step("a commission is recorded, refused, recorded again and accepted", async () => {
@@ -342,12 +356,14 @@ test("a held deal has its commission and its contest answered, and ends closed, 
 
     await agency.reload();
     await expect(agency.getByText("A proposta foi recusada")).toBeVisible();
+    await expectWaiting(3);
     for (const [label, title] of [["Manter retido", "Casa da Lia"], ["Recusar", "Casa do Rui"], ["Aceitar comissão", "Casa da Ada"]]) {
       const row = agency.getByRole("listitem").filter({ hasText: title });
       await row.getByRole("button", { name: new RegExp(`^${label}: `) }).click();
       await agency.getByRole("alertdialog").getByRole("button", { name: label }).click();
       await expect(row.getByRole("button", { name: new RegExp(`^${label}: `) })).toHaveCount(0);
     }
+    await expectWaiting(0);
     const contestOf = async (id: string) => (await settled(broker, theirs, id)).contest;
     expect(await contestOf(freed)).toMatchObject({ answer: "kept", asked: null });
     expect(await contestOf(before)).toMatchObject({ answer: "refused", asked: { amount_cents: 50_000 } });
@@ -406,6 +422,19 @@ test("a held deal has its commission and its contest answered, and ends closed, 
     for (const path of [`/deals/${loss}`, `/deals/${freed}`, `/contacts/${lost.id}`, `/contacts/${released.id}`]) {
       expect((await call(context, "GET", path)).status, path).toBe(404);
     }
+  });
+
+  await test.step("a hold that ended waits for its commission, and again when who left does not agree", async () => {
+    await expectWaiting(2);
+    await agency.reload();
+    await record("Registrar comissão", "Valor", "Valor em reais", "800,00", "Casa da Paula");
+    await expectWaiting(1);
+    await answer("Não concordo", "(Paula|Casa da Paula)");
+    await expect(own.getByText(/^Você não concordou em/)).toBeVisible();
+    await expectWaiting(2);
+    await agency.reload();
+    await record("Alterar comissão", "Valor", "Valor em reais", "900,00", "Casa da Paula");
+    await expectWaiting(1);
   });
 
   await test.step("after its last day a hold no longer closes, and the routine takes the customer and the deal", async () => {
@@ -488,9 +517,11 @@ type Asked = { note: string } | { password?: string };
 /** Finds a customer by a whole number and records what they asked for, on the page of either side. */
 async function recordOnPage(page: Page, title: string, number: string, name: string | undefined, asked: Asked) {
   const search = region(page, title);
+  // The one of the agency is a closed line.
+  if (title === "Procurar cliente que saiu") await search.getByRole("button", { name: title }).click();
   await search.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill(number);
   if (name) await search.getByLabel("Nome de quem está pedindo").fill(name);
-  await search.getByRole("button", { name: "Procurar" }).click();
+  await search.getByRole("button", { name: "Procurar", exact: true }).click();
   await search.getByRole("button", { name: /^Registrar pedido: / }).click();
   const sheet = page.getByRole("dialog", { name: "Registrar pedido" });
   await sheet.getByRole("radio", { name: "note" in asked ? "Corrigir dados" : "Apagar dados" }).click();

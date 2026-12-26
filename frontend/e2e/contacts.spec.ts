@@ -2,7 +2,11 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expect, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 
@@ -96,7 +100,7 @@ async function serve(page: Page, { total = 45 } = {}) {
       if (method === "PATCH") contact = { ...contact, ...request.postDataJSON(), version: contact.version + 1 };
       return route.fulfill({ json: { data: contact } });
     }
-    if (path === "deals") return route.fulfill({ json: { data: [deal], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([deal]) } });
+    if (path === "deals") return route.fulfill({ json: { data: [{ ...deal, contact_role: "buyer" }], meta: { page: 1, per_page: 20, total: 1 }, counts: dealCounts([deal]) } });
     if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
     if (path === "labels") return route.fulfill({ json: { data: [vip] } });
     if (path === "stages") return route.fulfill({ json: { data: [{ id: "visita", name: "Visita", kind: "open" }] } });
@@ -126,7 +130,7 @@ for (const width of [360, 1280]) {
     test(`the list and the new form have no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
       await serve(page);
       await open(page, "/clientes", width, colorScheme);
-      await expect(page.getByRole("link", { name: longName })).toBeVisible();
+      await expect(page.getByRole("link", { name: longName, exact: true })).toBeVisible();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Novo cliente" }).click();
       const dialog = page.getByRole("dialog", { name: "Novo cliente" });
@@ -270,6 +274,30 @@ test("a section is edited, a number revealed and a file removed by keyboard", as
   await expect(edit).toBeFocused();
 });
 
+for (const isLarge of [false, true]) {
+  test(`the notice of a conversation leads to the next follow-up at 320px${isLarge ? " with large text" : ""}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    await serve(page);
+    await page.route("**/api/activities", (route) => route.fulfill({ status: 201, json: { data: {} } }));
+    await open(page, record, 320);
+    const opener = page.getByRole("button", { name: "Registrar contato" });
+    await opener.click();
+    await page.getByRole("dialog", { name: "Registrar contato" }).getByRole("button", { name: "Salvar" }).click();
+    await expect(page.getByText("Registro salvo.")).toBeVisible();
+    const next = page.getByRole("button", { name: "Marcar follow-up" });
+    await expectInReach(next);
+    if (isLarge) await expectNothingLost(page);
+    await next.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Novo follow-up" });
+    await expect(sheet.getByLabel("O que fazer?")).toBeFocused();
+    await expect(sheet.getByText(longName)).toBeVisible();
+    await expect(next).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+}
+
 test("without the permission there is no way to a number or a file", async ({ page }) => {
   await serve(page);
   const permissions = ["customer:read", "customer:write"];
@@ -285,6 +313,45 @@ test("without the permission there is no way to a number or a file", async ({ pa
   await expect(region(page, "Arquivos")).toHaveCount(0);
   expect(asked.filter((url) => url.includes("contact-documents"))).toEqual([]);
 });
+
+for (const width of [360, 1280]) {
+  test(`a sheet takes no second press while it leaves, and nor does the page behind it, at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, record, width);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // It almost stands still until the end of the test. The dark layer leaves first, as it does without this.
+    await page.addStyleTag({ content: "[data-slot=sheet-content][data-state=closed] { animation-duration: 60s !important; }" });
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PATCH") sent.push(request.url());
+    });
+    const edit = page.getByRole("button", { name: "Editar Endereço" });
+    await edit.click();
+    const sheet = page.getByRole("dialog", { name: "Editar Endereço" });
+    await sheet.getByLabel("Bairro").fill("Setor Inventado");
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    // The sheet takes no press in its first half second, and the mouse, unlike a click on the button, does not wait for it.
+    await expect(save).toBeEnabled();
+    // Once it has stopped coming in: measured before that, the press falls outside the sheet, which asks whether to discard.
+    await settled(page);
+    const place = await save.boundingBox();
+    if (!place) throw new Error("The button is not on the screen");
+    const middle = [place.x + place.width / 2, place.y + place.height / 2] as const;
+    await page.mouse.click(...middle);
+    await expect(page.locator("[data-slot=sheet-content][data-state=closed]")).toBeVisible();
+    await expect(page.locator("[data-slot=sheet-overlay]")).toHaveCount(0);
+    await page.mouse.click(...middle);
+    await page.keyboard.press("Enter");
+    await page.locator("[data-slot=sheet-content][data-state=closed]").evaluate((leaving) => {
+      for (const animation of leaving.getAnimations()) animation.finish();
+    });
+    await expect(sheet).toHaveCount(0);
+    await expect(edit).toBeFocused();
+    expect(sent).toHaveLength(1);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${record}$`));
+  });
+}
 
 test("an error under a focused field stays clear of the sheet footer at 360x800", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
@@ -339,7 +406,7 @@ for (const width of [360, 1280]) {
       await expect(page).toHaveURL(/\/clientes\?chegada=pendentes$/);
       await expect(page.getByText("Chegou agora").filter({ visible: true })).toHaveCount(1);
       await expectAccessible(page, width);
-      await page.getByRole("link", { name: longName }).click();
+      await page.getByRole("link", { name: longName, exact: true }).click();
 
       const card = region(page, "Este cliente chegou de uma imobiliária");
       await expect(card.getByRole("link", { name: /^Escrever no WhatsApp/ })).toHaveAttribute(
@@ -376,7 +443,7 @@ test("Conferir goes to the record on the screen, with another one opened before"
   await page.getByRole("link", { name: "Cliente 1", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Cliente 1" })).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: "Clientes", exact: true }).click();
-  await page.getByRole("link", { name: longName }).click();
+  await page.getByRole("link", { name: longName, exact: true }).click();
   const card = region(page, "Este cliente chegou de uma imobiliária");
   await card.getByRole("button", { name: "Conferir a base legal" }).click();
   await expect(page.getByRole("heading", { name: "Perfil e origem" })).toBeFocused();

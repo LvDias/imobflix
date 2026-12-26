@@ -1,9 +1,12 @@
+import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
-import { renderSignedIn } from "../../shared/test-support";
+import { refuse, renderSignedIn } from "../../shared/test-support";
 import type { RentalNotice } from "../api/use-rental-notices";
 import { RentalNoticesBlock } from "./rental-notices";
 
@@ -70,6 +73,39 @@ describe("rentals to follow, on Início", () => {
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
     expect(dismissed).toEqual(["d?version=4"]);
     await waitFor(() => expect(screen.getByRole("listitem")).toHaveFocus());
+  });
+
+  it("says that it may have been done without waiting for the network to come back", async () => {
+    notices = [renewal];
+    server.use(http.post("*/api/properties/a/rentals/:id/renewal-dismissal", () => HttpResponse.error()));
+    const { client } = renderSignedIn(<><RentalNoticesBlock /><Toaster /></>, both);
+    const button = await screen.findByRole("button", { name: /^Entendi/ });
+    loseNetworkIn(client, "*/api/properties/rental-notices");
+    await userEvent.click(button);
+    expect(await screen.findByText("Não deu para confirmar se o aviso foi dispensado. Verifique sua conexão e confira no Início antes de repetir.")).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(button).toHaveAttribute("aria-disabled", "false");
+  });
+
+  // The first may reach the server after its answer was given up, and be what refuses the second.
+  it("still says that it may have been done when the next try is refused", async () => {
+    notices = [renewal];
+    let answers = 0;
+    server.use(
+      http.post("*/api/properties/a/rentals/:id/renewal-dismissal", () => {
+        answers += 1;
+        return answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict");
+      }),
+    );
+    renderSignedIn(<><RentalNoticesBlock /><Toaster /></>, both);
+    const button = await screen.findByRole("button", { name: /^Entendi/ });
+    for (const times of [1, 2]) {
+      await userEvent.click(button);
+      await waitFor(() => expect(answers).toBe(times));
+      await waitFor(() => expect(button).toHaveAttribute("aria-disabled", "false"));
+    }
+    expect(await screen.findByText(/^Não deu para confirmar se o aviso foi dispensado\./)).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
   });
 
   it("goes to the title of the page when the only notice leaves with its block", async () => {

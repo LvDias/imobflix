@@ -195,6 +195,9 @@ async fn a_busy_table_makes_the_migration_give_up_with_the_index_in_place(pool: 
 async fn an_open_session_and_a_pending_invitation_outlive_the_index(pool: PgPool) {
     let migrator = sqlx::migrate!("./migrations");
     migrator.run_to(LAST_WITH_ONE_ACCOUNT, &pool).await.unwrap();
+    // What the API of today reads in every request, and its own migration adds.
+    let column = "ALTER TABLE auth.workspaces ADD COLUMN suspended_at TIMESTAMPTZ";
+    sqlx::query(column).execute(&pool).await.unwrap();
     let api = Api::new(pool.clone()).await;
     let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
     let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
@@ -206,6 +209,8 @@ async fn an_open_session_and_a_pending_invitation_outlive_the_index(pool: PgPool
     api.invite(bia, "ana@example.com", "broker").await;
     let (token, _) = api.open_last_invitation(None).await;
 
+    let column = "ALTER TABLE auth.workspaces DROP COLUMN suspended_at";
+    sqlx::query(column).execute(&pool).await.unwrap();
     migrator.run(&pool).await.unwrap();
 
     assert_eq!(me().await.body, before);

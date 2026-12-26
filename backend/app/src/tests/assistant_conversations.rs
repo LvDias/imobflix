@@ -41,7 +41,12 @@ impl Desk {
 
     async fn start(&self, writer: Writer, records: &[(RecordKind, Uuid)]) -> Uuid {
         let question = message(Author::Person, "Pergunta inventada");
-        let id = self.repository.start(writer, &question).await.unwrap();
+        let id = self
+            .repository
+            .start(writer, &question)
+            .await
+            .unwrap()
+            .unwrap();
         let records: Vec<_> = records
             .iter()
             .map(|(kind, id)| LinkedRecord {
@@ -645,7 +650,7 @@ async fn a_consultation_is_audited_and_the_ones_of_finance_only_for_the_owner(po
         .repository
         .start(mine, &message(Author::Person, "Pergunta inventada"))
         .await;
-    let id = id.unwrap();
+    let id = id.unwrap().unwrap();
     let [contact, book] = [RecordKind::Contact, RecordKind::Book].map(|kind| LinkedRecord {
         kind,
         id: Uuid::now_v7(),

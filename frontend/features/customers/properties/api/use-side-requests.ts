@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
 import { useReadsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
@@ -56,9 +57,9 @@ export function useSideRequestWrites(id: string) {
       if (whole) {
         void queryClient.invalidateQueries({ queryKey: ["customers"] });
         void queryClient.invalidateQueries({ queryKey: ["properties"] });
-        await queryClient.refetchQueries({ queryKey: record, exact: true });
+        await whileOnline(queryClient.refetchQueries({ queryKey: record, exact: true }));
       }
-      await queryClient.invalidateQueries({ queryKey: sideKey });
+      await whileOnline(queryClient.invalidateQueries({ queryKey: sideKey }));
     },
   };
 }

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { saveUnanswered } from "../../shared/messages";
 import { DebtsPage } from "./debts-page";
@@ -92,7 +93,7 @@ const accept =
       path: pathname.split("/books/empresa")[1] + search,
       body: text ? JSON.parse(text) : null,
     });
-    return HttpResponse.json({ data });
+    return HttpResponse.json({ data }, { status: successOf(request) });
   };
 
 beforeEach(() => {
@@ -217,6 +218,7 @@ describe("card debts", () => {
         });
       }),
     );
+    await press(/^E se você pagar mais por mês/);
     await type(/^Pagamento extra/, "300");
     await press("Simular");
     expect(await screen.findByText("Não foi possível concluir. Verifique sua conexão e tente de novo.")).toBeInTheDocument();
@@ -234,10 +236,29 @@ describe("card debts", () => {
     expect(await screen.findByText(/^No ritmo atual/)).toBeInTheDocument();
   });
 
+  it("shows the list first, and keeps the result in sight when the line is closed", async () => {
+    server.use(
+      http.get(`${inBook}/payoff-simulation`, () =>
+        HttpResponse.json({ data: { without_extra: plan, with_extra: plan, saving: { months: 0, interest: 0 } } }),
+      ),
+    );
+    openDebts("?livro=empresa&extra=30000");
+    const debtButton = await screen.findByRole("button", { name: "Cartão Azul" });
+    const result = await screen.findByText("A lista acima mostra o ritmo atual, sem o extra.");
+    expect(debtButton.compareDocumentPosition(result)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByLabelText(/^Pagamento extra/)).toBeVisible();
+    expect(screen.getByLabelText(/^Pagamento extra/)).toHaveValue("300,00");
+    await press("E se você pagar mais por mês?");
+    expect(screen.getByLabelText(/^Pagamento extra/)).not.toBeVisible();
+    expect(result).toBeVisible();
+    expect(screen.getByRole("button", { name: /Com R\$\s300,00 a mais por mês$/ })).toBeInTheDocument();
+  });
+
   it("ignores an extra in the address that is not an amount", async () => {
     openDebts("?livro=empresa&extra=-500");
     expect(await screen.findByText(/^No ritmo atual/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Pagamento extra/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Pagamento extra/)).not.toBeVisible();
   });
 
   it("registers a debt", async () => {
@@ -306,7 +327,7 @@ describe("card debts", () => {
     expect(await screen.findByText("Nenhuma dívida de cartão.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhum empréstimo.")).toBeInTheDocument();
     expect(await screen.findByText(/^Total em dívidas/)).toHaveTextContent("R$ 0,00");
-    expect(screen.queryByRole("button", { name: "Simular" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^E se você pagar mais/ })).not.toBeInTheDocument();
   });
 
   it("does not show a total when one part is missing", async () => {
@@ -328,11 +349,10 @@ describe("loans", () => {
     openDebts();
     const section = await region("Empréstimos e financiamentos");
     expect(await within(section).findByRole("button", { name: "Carro" })).toBeInTheDocument();
-    const [car, works] = within(section).getAllByRole("listitem");
+    const [car] = within(section).getAllByRole("listitem");
     expect(car).toHaveTextContent(
-      "CarroSaldo devedor R$ 36.000,0012 de 48 parcelas pagasParcela de R$ 1.200,00Próxima em 10/01/2027Taxa 1,2% ao mêsRegistrar parcela paga",
+      "CarroSaldo devedor R$ 36.000,00Próxima: 10/01/2027 · R$ 1.200,00Registrar parcela paga",
     );
-    expect(works).toHaveTextContent("Sem taxa informada");
     expect(screen.getByText("48 de 48 parcelas pagas", { exact: false })).not.toBeVisible();
     await userEvent.click(screen.getByText("Quitados (1)"));
     expect(screen.getByText("48 de 48 parcelas pagas", { exact: false })).toBeVisible();
@@ -451,7 +471,7 @@ describe("loans", () => {
   it("moves to the next installment when someone has just recorded this one", async () => {
     server.use(
       http.post(`${inBook}/loans/:id/payments`, () => {
-        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35, next_due_on: "2027-02-10" })];
         return refuse(409, "refused", "Esta parcela já foi registrada.");
       }),
     );
@@ -486,7 +506,7 @@ describe("loans", () => {
     server.use(
       http.post(`${inBook}/loans/:id/payments`, () => {
         failed = true;
-        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35, next_due_on: "2027-02-10" })];
         return refuse(429, "rate_limited");
       }),
     );
@@ -494,7 +514,7 @@ describe("loans", () => {
     await press("Registrar parcela paga de Carro");
     await press("Registrar parcela 13");
     await waitFor(() => expect(failed).toBe(true));
-    await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^Próxima: 10\/02\/2027/)).toBeInTheDocument());
     expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
   });
 
@@ -503,7 +523,7 @@ describe("loans", () => {
     server.use(
       http.post(`${inBook}/loans/:id/payments`, async ({ request }) => {
         numbers.push(((await request.json()) as { number: number }).number);
-        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35, next_due_on: "2027-02-10" })];
         return HttpResponse.error();
       }),
     );
@@ -511,7 +531,7 @@ describe("loans", () => {
     await press("Registrar parcela paga de Carro");
     await press("Registrar parcela 13");
     expect(await screen.findByText(saveUnanswered)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^Próxima: 10\/02\/2027/)).toBeInTheDocument());
     expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
     await press("Registrar parcela 13");
     await waitFor(() => expect(numbers).toEqual([13, 13]));
@@ -581,6 +601,47 @@ describe("loans", () => {
     expect(screen.getByText("Salve ou cancele as mudanças para desfazer uma parcela registrada.")).toBeInTheDocument();
   });
 
+  const onScreen = "O que você digitou continua na tela.";
+  const failed = `“Desfazer parcela” falhou. ${onScreen}`;
+  const unsure = "Não deu para confirmar se “Desfazer parcela” foi feito. Verifique sua conexão e confira em Dívidas antes de repetir.";
+
+  it.each([
+    { answer: "a success", respond: accept(loan("Carro")), said: "Parcela desfeita.", isOutdated: true },
+    { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora.", why: failed, isOutdated: false },
+    { answer: "none", respond: () => HttpResponse.error(), said: unsure, why: onScreen, isOutdated: false },
+    { answer: "a stale one", respond: () => refuse(409, "conflict"), said: "Estes dados foram alterados em outro lugar.", why: failed, isOutdated: true },
+    { answer: "a loan that is gone", respond: () => refuse(404, "not_found"), said: "Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.", why: failed, isOutdated: true },
+  ])("keeps what was typed while the undoing was on its way: $answer", async ({ respond, said, why, isOutdated }) => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.delete(`${inBook}/loans/:id/payments/:payment`, async (info) => {
+        await held;
+        return respond(info);
+      }),
+    );
+    openDebts();
+    await press("Carro");
+    await press("Desfazer última parcela");
+    await confirm("Desfazer parcela");
+    await type("Nome", "Carro novo");
+    release();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    if (why) expect(screen.getByText(why)).toBeInTheDocument();
+    if (isOutdated) {
+      const outdated = /^O empréstimo mudou, e o que você digitou não pode mais ser salvo aqui\./;
+      expect(await screen.findByText(outdated)).toBeVisible();
+      const save = screen.getByRole("button", { name: "Salvar" });
+      expect(save).toHaveAttribute("aria-disabled", "true");
+      expect(save).toHaveAccessibleDescription(outdated);
+    } else {
+      expect(screen.getByText("Salve ou cancele as mudanças para desfazer uma parcela registrada.")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Salvar" })).not.toHaveAttribute("aria-disabled", "true");
+    }
+    expect(screen.queryByRole("button", { name: "Desfazer última parcela" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Carro" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome")).toHaveValue("Carro novo");
+  });
+
   it("shows why a loan with installments cannot be removed", async () => {
     const reason = "Este empréstimo tem parcelas registradas. Desfaça os registros antes de excluir.";
     server.use(http.delete(`${inBook}/loans/:id`, () => refuse(409, "refused", reason)));
@@ -611,7 +672,11 @@ describe("net worth", () => {
       "/financeiro/dividas?livro=empresa",
       "/financeiro/dividas?livro=empresa",
     ]);
-    expect(statement).toHaveTextContent("O saldo das contas bancárias e as faturas de cartão em aberto também não.");
+    expect(within(statement).getByText("Não entram o saldo das contas bancárias nem as faturas de cartão em aberto.")).toBeVisible();
+    const explained = within(statement).getByText(/Rendimentos não entram\.$/);
+    expect(explained).not.toBeVisible();
+    await press(/^Como os investimentos são contados/);
+    expect(explained).toBeVisible();
     expect(within(statement).queryByText(/^Suas dívidas são maiores/)).not.toBeInTheDocument();
   });
 
@@ -746,7 +811,7 @@ describe("what every form keeps", () => {
     const bodies: Record<string, unknown>[] = [];
     const answer = async ({ request }: { request: Request }) => {
       bodies.push((await request.json()) as Record<string, unknown>);
-      if (bodies.length > 1) return HttpResponse.json({ data: loan("Salvo") });
+      if (bodies.length > 1) return HttpResponse.json({ data: loan("Salvo") }, { status: successOf(request) });
       whenFailing();
       return refuse(429, "rate_limited");
     };

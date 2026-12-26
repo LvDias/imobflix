@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { localDateTime, nearDay } from "@/features/customers/shared/components/dates";
@@ -12,7 +12,7 @@ import { LoadMore } from "@/features/customers/shared/components/load-more";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Timeline } from "@/features/customers/shared/components/timeline";
-import { useContactDeals, useContactTimeline, useRoleInDeal, type Deal } from "../api/use-record";
+import { useContactDeals, useContactTimeline, useLatestContacts, type Deal } from "../api/use-record";
 
 type Block = { id: string; title: string; contactId: string };
 
@@ -39,7 +39,7 @@ export function DealsBlock({ contactId, readOnly = false, ...section }: Block & 
             <>
               <ul ref={listRef} className="divide-y">
                 {rows.map((deal) => (
-                  <DealRow key={deal.id} deal={deal} contactId={contactId} />
+                  <DealRow key={deal.id} deal={deal} />
                 ))}
               </ul>
               <LoadMore query={query} listRef={listRef}>
@@ -53,9 +53,9 @@ export function DealsBlock({ contactId, readOnly = false, ...section }: Block & 
   );
 }
 
-function DealRow({ deal, contactId }: { deal: Deal; contactId: string }) {
+function DealRow({ deal }: { deal: Deal }) {
   const { data: stages } = useStageNames();
-  const { data: role } = useRoleInDeal(deal.id, contactId);
+  const role = deal.contact_role;
   const { date } = localDateTime(deal.updated_at);
   return (
     <li tabIndex={-1} className="space-y-1 py-3 text-sm first:pt-0">
@@ -74,12 +74,24 @@ function DealRow({ deal, contactId }: { deal: Deal; contactId: string }) {
 }
 
 export function TimelineBlock({
-  timeline: { query, update, remove },
+  contactId,
+  timeline: { query: whole, update, remove },
   ...section
-}: Omit<Block, "contactId"> & { timeline: ReturnType<typeof useContactTimeline> }) {
+}: Block & { timeline: ReturnType<typeof useContactTimeline> }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [showsAll, setShowsAll] = useState(false);
+  const latest = useLatestContacts(contactId);
+  const query = showsAll ? whole : latest;
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      action={
+        <Button variant="outline" className="h-11 md:h-9" onClick={() => setShowsAll(!showsAll)}>
+          {showsAll ? "Ver só os últimos" : "Ver tudo"}
+        </Button>
+      }
+    >
       {query.isRefetchError && !query.isFetchNextPageError && (
         <LoadFailure
           retrying={query.isFetching}
@@ -91,14 +103,18 @@ export function TimelineBlock({
           Não foi possível atualizar.
         </LoadFailure>
       )}
-      <Timeline
-        place="contact"
-        entries={query.data?.rows}
-        query={query}
-        headingRef={headingRef}
-        onSave={update}
-        onRemove={remove}
-      />
+      {!showsAll && query.data?.rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum contato registrado ainda.</p>
+      ) : (
+        <Timeline
+          place="contact"
+          entries={query.data?.rows}
+          query={query}
+          headingRef={headingRef}
+          onSave={update}
+          onRemove={remove}
+        />
+      )}
     </RecordSection>
   );
 }

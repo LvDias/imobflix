@@ -1,0 +1,18 @@
+# On top of deploy/compose.prod.yml, only for start_from_zero_rehearsal.py. Everything is as in production, but for what is outside
+# the server: Resend and Meta are answered by the rehearsal, and nothing leaves the machine.
+services:
+  imobflix-migrate:
+    build: !reset null
+    image: imobflix-api:e2e
+  imobflix-api:
+    build: !reset null
+    image: imobflix-api:e2e
+    environment:
+      SSL_CERT_FILE: /rehearsal/ca.pem
+    volumes:
+      - /opt/imobflix-rehearsal/ca.pem:/rehearsal/ca.pem:ro
+    extra_hosts: ["api.resend.com:host-gateway"]
+  imobflix-evolution:
+    environment:
+      WA_BUSINESS_URL: http://meta.example.com:8081
+    extra_hosts: ["meta.example.com:host-gateway"]

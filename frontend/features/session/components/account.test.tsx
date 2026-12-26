@@ -6,13 +6,20 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newAccountsFor } from "@/components/shared/account-kind";
+import type { Account } from "@/components/shared/account-list";
 import { AccountSwitcher } from "@/components/shared/account-switcher";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import { leavePage } from "@/lib/api/send";
 import { keepLostAccount, signOut, useCurrentUser } from "@/lib/session";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { SessionGuard } from "./session-guard";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  usePathname: () => window.location.pathname,
+}));
 
 vi.mock("@/lib/api/send", async (original) => ({
   ...(await original<typeof import("@/lib/api/send")>()),
@@ -20,8 +27,8 @@ vi.mock("@/lib/api/send", async (original) => ({
   leavePage: vi.fn(),
 }));
 
-const a = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner" } as const;
-const b = { id: "conta-b", name: "Conta B", kind: "agency", role: "admin" } as const;
+const a = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
+const b = { id: "conta-b", name: "Conta B", kind: "agency", role: "admin", is_suspended: false } as const;
 const rowA = "Conta A Conta individual · Titular";
 const rowB = "Conta B Imobiliária · Administrador";
 let switched: unknown[];
@@ -94,6 +101,8 @@ describe("switcher", () => {
     [[a], false, []],
     [[b], false, ["individual"]],
     [[{ ...a, role: "assistant" as const }, b], true, ["agency", "individual"]],
+    [[{ ...b, is_suspended: true }], false, ["individual"]],
+    [[{ ...b, role: "owner" as const, is_suspended: true }], true, []],
   ])("knows what each person may create (%#)", (workspaces, agency_creation_enabled, kinds) => {
     const person = {
       id: "ana",
@@ -124,7 +133,8 @@ describe("switcher", () => {
   });
 
   it.each([
-    [500, "Não foi possível trocar de conta. Tente de novo."],
+    [500, "Não deu para confirmar se a conta foi trocada. Tente de novo."],
+    [403, "Não foi possível trocar de conta. Tente de novo."],
     [404, "Não foi possível abrir esta conta."],
   ])("says why it did not switch after %i, and can try again", async (refusal, text) => {
     status = refusal;
@@ -268,7 +278,7 @@ describe("switcher", () => {
   });
 });
 
-function openGuard(active: string | null, workspaces = [a, b]) {
+function openGuard(active: string | null, workspaces: Account[] = [a, b]) {
   server.use(
     http.get("*/api/me", () =>
       HttpResponse.json({
@@ -298,6 +308,58 @@ describe("choosing an account", () => {
     openGuard(null);
     expect(await screen.findByRole("heading", { name: "Escolha outra conta" })).toBeInTheDocument();
     expect(screen.getByText("Você não tem mais acesso à conta Conta C.")).toBeInTheDocument();
+  });
+});
+
+describe("a suspended account", () => {
+  const suspendedB = { ...b, is_suspended: true };
+
+  it.each(["/", "/clientes/1", "/financeiro", "/configuracoes/membros"])("takes the place of %s", async (path) => {
+    window.history.replaceState(null, "", path);
+    openGuard(b.id, [suspendedB]);
+    expect(await screen.findByRole("heading", { level: 1, name: "Conta suspensa" })).toBeInTheDocument();
+    expect(screen.getByText("Conta B")).toBeInTheDocument();
+    expect(screen.getByText(/^Esta conta está suspensa\. Fale com o/)).toHaveTextContent(
+      "Esta conta está suspensa. Fale com o suporte.",
+    );
+    expect(screen.queryByText("Página da conta")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Abrir outra conta" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Segurança do seu acesso" })).toHaveAttribute("href", "/configuracoes/seguranca");
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+  });
+
+  it("opens another account, and offers no other suspended one", async () => {
+    openGuard(b.id, [a, suspendedB, { ...b, id: "conta-c", name: "Conta C", is_suspended: true }]);
+    await screen.findByRole("heading", { name: "Abrir outra conta" });
+    expect(screen.queryByText("Conta C")).not.toBeInTheDocument();
+    await press(rowA);
+    await waitFor(() => expect(leavePage).toHaveBeenCalledWith("/"));
+    expect(switched).toEqual([{ workspace_id: a.id }]);
+  });
+
+  it.each([
+    ["who only takes part in it", suspendedB, true],
+    ["its owner", { ...suspendedB, role: "owner" as const }, false],
+  ])("offers an individual account or not to %s", async (_, account, offers) => {
+    openGuard(account.id, [account]);
+    await screen.findByRole("heading", { level: 1, name: "Conta suspensa" });
+    const link = screen.queryByRole("link", { name: "Criar conta individual" });
+    if (offers) expect(link).toHaveAttribute("href", "/criar-conta?tipo=individual");
+    else expect(link).not.toBeInTheDocument();
+  });
+
+  it("leaves Segurança open", async () => {
+    window.history.replaceState(null, "", "/configuracoes/seguranca");
+    openGuard(b.id, [suspendedB]);
+    expect(await screen.findByText("Página da conta")).toBeInTheDocument();
+  });
+
+  it("changes nothing while another one is active, and the list says it", async () => {
+    openGuard(a.id, [a, suspendedB]);
+    expect(await screen.findByText("Página da conta")).toBeInTheDocument();
+    wrap(<AccountSwitcher accounts={[a, suspendedB]} activeId={a.id} creatable={[]} side="left" />);
+    await press("Conta ativa: Conta A, Conta individual. Trocar de conta");
+    expect(screen.getByRole("button", { name: `${rowB} · Suspensa` })).toBeInTheDocument();
   });
 });
 
@@ -355,6 +417,17 @@ describe("the link of the daily e-mail", () => {
     expect(switched).toEqual([]);
     await press("Ficar na conta atual");
     await waitFor(() => expect(address()).toBe("/financeiro/avisos?livro=x"));
+    expect(switched).toEqual([]);
+  });
+
+  it("does not switch while the question leaves after staying", async () => {
+    holdLeavingSheets();
+    visit(b.id);
+    openGuard(a.id);
+    const question = within(await screen.findByRole("alertdialog"));
+    await press("Ficar na conta atual");
+    await userEvent.click(question.getByRole("button", { name: "Abrir a conta" }));
+    expect(question.queryByText("Trocando…")).not.toBeInTheDocument();
     expect(switched).toEqual([]);
   });
 

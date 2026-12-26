@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -9,7 +9,9 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { focusNext, rowAfter, useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
 import { RecordBlock } from "@/components/shared/record-block";
+import { nothingYet, useRowNote } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
 import { shownElement } from "@/components/shared/shown-element";
 import { useLostReading, useTyped, type OnTyped } from "@/components/shared/use-lost-reading";
@@ -18,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import { useCanEditProperty, type Property } from "../../shared/api/use-properties";
+import { counted } from "../../shared/format";
 import { tooLong } from "../../shared/text";
 import { capitalized, propertyAlbum, type PhotoAlbum } from "../api/photo-album";
 import { photoFailure } from "../api/use-photo-uploads";
@@ -75,6 +78,12 @@ export function AlbumPhotos({
   const [moving, setMoving] = useState(false);
   const [moved, setMoved] = useState("");
   const photos = query.data?.data ?? [];
+  const { photos_waiting: waiting } = query.data?.meta ?? {};
+  const failed = photos.filter(({ status }) => status === "failed").length;
+  const nameOf = (count: number) => counted(count, album.one, album.many);
+  useRowNote(query.data && failed === 0 && (photos.length > 0 ? nameOf(photos.length) : nothingYet));
+  useRowNote(failed > 0 && `${failed} de ${nameOf(photos.length)} com problema`, true);
+  useRowNote(waiting && `${waiting.count === 1 ? "Falta" : "Faltam"} ${nameOf(waiting.count)}`, true);
 
   function land(id: string, label: string) {
     const row = shownElement(`[id="${id}"]`);
@@ -82,6 +91,7 @@ export function AlbumPhotos({
     focusNext(row, button ?? row ?? headingRef.current);
   }
 
+  const orderKey = album.photosKey.join();
   async function move(id: string, label: string, to: number) {
     if (!query.data || moving) return;
     const ids = photos.map((photo) => photo.id).filter((other) => other !== id);
@@ -90,8 +100,10 @@ export function AlbumPhotos({
     setMoved("");
     try {
       await reorder(query.data.meta.version, ids);
+      dropDoubt(orderKey);
       setMoved(`${capitalized(album.one)} movida para a posição ${to + 1} de ${ids.length}.`);
     } catch (error) {
+      if (saidDoubt(error, orderKey, `a ordem das ${album.many} mudou`, "confira a ordem antes de repetir")) return;
       const changed = error instanceof ApiError && (error.detail?.code === "conflict" || error.status === 422);
       toast.error(changed ? `As ${album.many} ${album.ofPlace} mudaram em outro lugar. Confira a ordem e tente de novo.` : photoFailure(error));
     } finally {
@@ -111,7 +123,7 @@ export function AlbumPhotos({
           ) : (
             // By the room of the section, and not of the screen: at 1024px the column beside it takes half.
             <div className="@container">
-              <ul className="grid gap-4 @sm:grid-cols-2 @min-[44rem]:grid-cols-3">
+              <ul className="grid gap-3 @min-[17rem]:grid-cols-2 @min-[44rem]:grid-cols-3">
                 {photos.map((photo, index) => (
                   <PhotoCard
                     key={photo.id}
@@ -153,6 +165,9 @@ function Waiting({ count, reason, max }: PhotosWaiting & { max: number }) {
   return <p className="text-sm">{texts[reason]}</p>;
 }
 
+// Two photos in a line leave little room: the words go to a second line, and do not push the button out.
+const action = "h-auto min-h-11 px-3 whitespace-normal aria-disabled:opacity-50 md:min-h-9";
+
 function PhotoCard({
   photo,
   position,
@@ -181,16 +196,23 @@ function PhotoCard({
   const { caption, id, is_cover, status } = photo;
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
-  const { prepareAgain, reload, remove } = usePhotoWrites(album);
+  const { prepareAgain, readAgain, remove } = usePhotoWrites(album);
   const name = `${album.one} ${position}`;
   const [busy, setBusy] = useState(false);
+  const [isOpen, setOpen] = useState(false);
+  const actionsId = useId();
 
-  async function act(action: () => Promise<unknown>, done?: string) {
+  const preparation = `a ${album.one} está sendo preparada`;
+  // `what`: "a foto foi removida". With the photo, it is the key of the action.
+  async function act(what: string, action: () => Promise<unknown>, done?: string, next = `confira as ${album.many} antes de repetir`) {
+    const key = `${id}-${what}`;
     setBusy(true);
     try {
       await action();
+      dropDoubt(key);
       if (done) toast.success(done);
     } catch (error) {
+      if (saidDoubt(error, key, what, next)) return;
       if (!(error instanceof ApiError && error.status === 404)) toast.error(photoFailure(error));
     } finally {
       setBusy(false);
@@ -200,7 +222,10 @@ function PhotoCard({
   function confirmRemoval() {
     const row = rowRef.current;
     landingRef.current = (row && rowAfter(row)) ?? headingRef.current;
-    void act(() => remove(id), `${capitalized(album.one)} removida.`);
+    void act(`a ${album.one} foi removida`, async () => {
+      await remove(id);
+      dropDoubt(`${id}-${preparation}`);
+    }, `${capitalized(album.one)} removida.`);
   }
 
   const mover = (label: string, to: number) => {
@@ -208,7 +233,7 @@ function PhotoCard({
     return (
       <Button
         variant="outline"
-        className="h-11 aria-disabled:opacity-50 md:h-9"
+        className={action}
         aria-label={`${label} ${name}`}
         aria-disabled={off}
         data-move={label}
@@ -227,52 +252,71 @@ function PhotoCard({
       ref={rowRef}
       tabIndex={-1}
       aria-label={`${capitalized(name)} de ${count}`}
-      className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-sm"
+      className="flex min-w-0 flex-col gap-2 self-start rounded-lg border p-2 text-sm"
     >
-      <div className="relative flex aspect-4/3 min-h-fit items-center justify-center overflow-hidden rounded-md bg-muted p-4 text-center">
+      <div className="relative flex aspect-4/3 min-h-fit items-center justify-center overflow-hidden rounded-md bg-muted p-2 text-center">
         <PhotoImage photo={photo} position={position} album={album} />
         {is_cover && <Badge className="absolute top-2 left-2">Capa</Badge>}
       </div>
       {caption && <p className="wrap-anywhere">{caption}</p>}
       {canWrite && status === "failed" && <p>Se tentar de novo não resolver, remova e envie um print dela.</p>}
+      {canWrite && status === "failed" && (
+        <Button
+          variant="outline"
+          className={action}
+          aria-label={`Tentar novamente ${name}`}
+          aria-disabled={busy}
+          onClick={() => {
+            if (busy) return;
+            // The button leaves when the photo is being prepared, or is ready.
+            const next = "se Tentar novamente ainda aparecer, toque nele";
+            void act(preparation, () => prepareAgain(id), undefined, next);
+          }}
+        >
+          Tentar novamente
+        </Button>
+      )}
       {canWrite && (
-        <div className="mt-auto flex flex-wrap gap-2">
-          {status === "failed" && (
+        <Button
+          variant="outline"
+          className={action}
+          aria-label={`Mais ações da ${name}`}
+          aria-expanded={isOpen}
+          aria-controls={actionsId}
+          onClick={() => setOpen(!isOpen)}
+        >
+          Mais ações
+        </Button>
+      )}
+      {/* Only hidden: the focus comes back to the button that opened the caption or the question. */}
+      {canWrite && (
+        <div id={actionsId} hidden={!isOpen && status !== "failed"} className="grid gap-2">
+          <div hidden={!isOpen} className="grid gap-2">
+            {position > 1 && !is_cover && mover(status === "ready" ? "Tornar capa" : "Para o início", 0)}
+            {count > 1 && (
+              <>
+                {mover("Antes", position - 2)}
+                {mover("Depois", position)}
+              </>
+            )}
             <Button
               variant="outline"
-              className="h-11 aria-disabled:opacity-50 md:h-9"
-              aria-label={`Tentar novamente ${name}`}
-              aria-disabled={busy}
-              onClick={() => {
-                if (!busy) void act(() => prepareAgain(id));
+              className={action}
+              aria-label={`Legenda da ${name}`}
+              onClick={(event) => {
+                onCaption(id);
+                editor.show(event.currentTarget);
               }}
             >
-              Tentar novamente
+              Legenda
             </Button>
-          )}
-          {count > 1 && (
-            <>
-              {mover("Antes", position - 2)}
-              {mover("Depois", position)}
-              {position > 2 && mover("Para o início", 0)}
-            </>
-          )}
-          <Button
-            variant="outline"
-            className="h-11 md:h-9"
-            aria-label={`Legenda da ${name}`}
-            onClick={(event) => {
-              onCaption(id);
-              editor.show(event.currentTarget);
-            }}
-          >
-            Legenda
-          </Button>
+          </div>
+          {/* In one place, so that its question stays when the photo fails behind it. Then the sentence above asks for it. */}
           <ConfirmDialog
             trigger={
               <Button
                 variant="outline"
-                className="h-11 aria-disabled:opacity-50 md:h-9"
+                className={action}
                 aria-label={`Remover ${name}`}
                 aria-disabled={busy}
               >
@@ -288,7 +332,7 @@ function PhotoCard({
           <RecordSheet
             title={`Legenda da ${name}`}
             record={photo}
-            reload={async () => (await reload())?.data.find((other) => other.id === id)}
+            reload={async () => (await readAgain())?.data.find((other) => other.id === id)}
             editor={editor}
           >
             {(props) => <CaptionForm {...props} album={album} onTyped={onTyped} />}
@@ -303,13 +347,14 @@ function PhotoImage({ photo, position, album }: { photo: Photo; position: number
   const { caption, status, versions } = photo;
   if (status === "preparing") return <p className="text-muted-foreground">Preparando…</p>;
   if (status === "failed") return <FieldProblem>Não foi possível preparar esta {album.one}.</FieldProblem>;
+  if (versions.length === 0) return null;
   const image = (
     // The browser asks the storage directly: the image cache of Next would keep a copy.
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={versions[0]?.url}
+      src={versions[0].url}
       srcSet={versions.map(({ url, width }) => `${url} ${width}w`).join(", ")}
-      sizes="(min-width: 640px) 24rem, 90vw"
+      sizes="(min-width: 640px) 24rem, 50vw"
       alt={caption || album.altOf(position)}
       loading="lazy"
       className="absolute inset-0 size-full object-contain"

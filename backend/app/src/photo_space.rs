@@ -38,7 +38,7 @@ impl SpaceAlert for OperatorAlert {
                 total_bytes,
             } => (
                 "app.photo_space_alerts",
-                "Imobflix: o espaço das fotos e imagens está acabando",
+                "Espaço das fotos e imagens acabando",
                 format!(
                     "As fotos de imóveis e as imagens de empreendimentos e plantas ocupam {} GB dos {} GB \
                      reservados para elas.\n\n\
@@ -50,12 +50,13 @@ impl SpaceAlert for OperatorAlert {
             ),
             SpaceWarning::Disk(disk) => (
                 "app.disk_space_alerts",
-                "Imobflix: o disco do servidor está enchendo",
+                "Disco do servidor enchendo",
                 format!(
                     "O disco do servidor tem {} GB livres de {} GB.\n\n\
                      Com menos de 20% livres, ninguém envia arquivo. O arquivo de um pedido de \
                      apagar dados ainda entra até sobrarem 10%. Nada é apagado.\n\n\
-                     Aumente o disco ou libere espaço nele.\n",
+                     Aumente o disco ou libere espaço nele, como diz \"The disk is filling up\", no guia gateways.md. \
+                     O servidor é dividido com outros projetos: não use comandos que limpam tudo.\n",
                     gigabytes(disk.free_bytes),
                     gigabytes(disk.total_bytes),
                 ),
@@ -68,13 +69,27 @@ impl SpaceAlert for OperatorAlert {
 impl OperatorAlert {
     /// Never which file or whose.
     pub async fn files_not_erased(&self) -> Result<(), UseCaseError> {
-        let subject = "Imobflix: arquivos que deviam sair não foram apagados";
+        let subject = "Não apagados: arquivos que deviam sair";
         let text = "A limpeza não conseguiu apagar arquivos que já saíram do sistema, ou nem conseguiu ver o que há \
              na pasta. Ela tentou duas vezes, em horas diferentes.\n\n\
              Enquanto isso, o sistema diz que esses dados foram apagados, mas o arquivo continua no servidor.\n\n\
              Procure \"the cleanup could not erase a file\" nos registros da API para ver o motivo, e veja o que \
              fazer no guia gateways.md. A limpeza tenta de novo sozinha.\n";
         self.send_once_a_day("app.cleanup_alerts", subject, text.into())
+            .await
+    }
+
+    /// Only the name: what a routine was doing may be about a customer.
+    pub async fn routine_stopped(&self, name: &str) -> Result<(), UseCaseError> {
+        let subject = "Uma rotina do sistema parou";
+        let text = format!(
+            "A rotina \"{name}\" parou por um defeito do sistema. Ela recomeça sozinha, e espera mais \
+             a cada vez que para, até uma hora.\n\n\
+             Se o defeito se repetir, o que essa rotina faz fica parado até o conserto.\n\n\
+             Procure \"a routine stopped\" nos registros da API para ver se ela continua parando, ou se outra parou \
+             hoje, e veja o que fazer no guia gateways.md. Só um aviso destes sai por dia.\n"
+        );
+        self.send_once_a_day("app.routine_alerts", subject, text)
             .await
     }
 
@@ -99,6 +114,7 @@ impl OperatorAlert {
         };
         let message = EmailMessage {
             id: Uuid::now_v7(),
+            takes_replies: false,
             to: to.address().to_string(),
             subject: subject.into(),
             text,

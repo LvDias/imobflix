@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { photosOf } from "./files";
 import { bucketUrl } from "./stack";
+import { openAll } from "../e2e/record-rows";
 import { expect, region, send, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -21,6 +22,7 @@ test("photos sent on the screen are prepared, open by a signed address, change p
   } satisfies Schemas["RegisterPropertyBody"]);
   const files = await photosOf(context, "tomato", "teal");
   await page.goto(`/imoveis/${property.id}`);
+  await openAll(page);
   const section = region(page, "Fotos");
   const images = section.getByRole("img", { name: /^Foto \d$/ });
 
@@ -52,16 +54,19 @@ test("photos sent on the screen are prepared, open by a signed address, change p
 
   const [first, second] = await idsOf(page);
   await test.step("the order changes and stays after a reload", async () => {
+    await section.getByRole("button", { name: "Mais ações da foto 1" }).click();
     await section.getByRole("button", { name: "Depois foto 1" }).click();
     await expect(section.getByText("Foto movida para a posição 2 de 2.")).toBeAttached();
     expect(await idsOf(page)).toEqual([second, first]);
     await page.reload();
+    await openAll(page);
     await expect(photos(page)).toHaveCount(2);
     expect(await idsOf(page)).toEqual([second, first]);
     await expect(photos(page).first()).toContainText("Capa");
   });
 
   await test.step("a removed photo leaves the property and the storage, and the other one stays", async () => {
+    await section.getByRole("button", { name: "Mais ações da foto 1" }).click();
     await section.getByRole("button", { name: "Remover foto 1" }).click();
     const question = page.getByRole("alertdialog", { name: "Remover esta foto?" });
     await question.getByRole("button", { name: "Remover foto" }).click();

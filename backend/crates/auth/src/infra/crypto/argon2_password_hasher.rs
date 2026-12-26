@@ -6,6 +6,7 @@ use argon2::password_hash::{Error, PasswordHasher as _, PasswordVerifier as _};
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use tokio::sync::Semaphore;
+use tracing::Span;
 
 use crate::application::ports::PasswordHasher;
 use crate::enterprise::value_objects::Password;
@@ -34,9 +35,10 @@ impl Argon2PasswordHasher {
             .acquire_owned()
             .await
             .map_err(|_| UseCaseError::Internal("password hashing is closed".into()))?;
+        let span = Span::current();
         tokio::task::spawn_blocking(move || {
             let _slot = slot;
-            work()
+            span.in_scope(work)
         })
         .await
         .map_err(|_| UseCaseError::Internal("password hashing stopped".into()))?

@@ -32,7 +32,7 @@ test("a development goes from the registration to a price list, removed and rest
     await form.getByLabel("Nome do empreendimento").fill(name);
     await form.getByLabel("Construtora").fill("Construtora Exemplo");
     await form.getByLabel("Categoria principal").selectOption("Apartamento");
-    await form.getByLabel("Estado (UF)").selectOption("GO");
+    await form.getByLabel("Estado (UF)").fill("GO");
     await form.getByLabel("Cidade").fill("Goiânia");
     await form.getByLabel("Bairro").fill("Setor Bueno");
     await form.getByRole("button", { name: "Salvar" }).click();
@@ -40,7 +40,7 @@ test("a development goes from the registration to a price list, removed and rest
     await expect(heading(page, name)).toBeVisible();
     await expect(page).toHaveURL(/\/imoveis\/empreendimentos\/[0-9a-f-]{36}$/);
     await expect(page.getByText("Construtora Exemplo · ").filter({ visible: true }).first()).toBeVisible();
-    await expect(button(page, "Faltam 7 dados")).toBeVisible();
+    await expect(button(page, "Faltam 6 dados")).toBeVisible();
   });
   const record = page.url();
   const id = new URL(record).pathname.split("/").at(-1)!;
@@ -73,7 +73,7 @@ test("a development goes from the registration to a price list, removed and rest
     await expect(button(page, "Corrigir tabela")).toBeFocused();
     await expect(plans).toContainText("R$ 500.000,00");
     await expect(plans).toContainText("Entrada R$ 50.000,00 · Parcela R$ 2.500,00 por mês");
-    await expect(button(page, "Faltam 6 dados")).toBeVisible();
+    await expect(button(page, "Faltam 5 dados")).toBeVisible();
   });
 
   await test.step("corrects it, and the list tells what changed", async () => {
@@ -132,6 +132,7 @@ test("a development goes from the registration to a price list, removed and rest
     checkedLongAgo((await read()).floor_plans[0].id);
     await page.reload();
     await expect(plans).toContainText(`Conferido em ${formatDay(businessDate(-30))}`);
+    await button(page, `Mais ações ${plan}`).click();
     await button(page, `Conferi agora ${plan}`).click();
     await said("Conferência de hoje anotada.");
     await expect(plans).toContainText(`Conferido em ${formatDay(businessDate())}`);

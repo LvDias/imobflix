@@ -1,7 +1,7 @@
 "use client";
 
 import { createParser, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
 import { pageForbidden } from "@/components/shared/messages";
@@ -59,9 +59,10 @@ export function AgendaPage() {
 
 function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency: boolean }) {
   const [{ ver, responsavel }, setAddress] = useQueryStates(address);
-  const { data: members } = useAllMembers();
-  const { data: left = 0 } = useUnassignedCount(managesOthers);
+  const { data: members, isError: membersFailed } = useAllMembers();
+  const { data: left = 0, isError: leftFailed } = useUnassignedCount(managesOthers);
   const personRef = useRef<HTMLSelectElement>(null);
+  const [hasChosen, setHasChosen] = useState(false);
   const source = useFollowUpSource();
 
   const others = members?.filter(({ is_current_user }) => !is_current_user);
@@ -70,6 +71,10 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
     (responsavel === unassigned ? managesOthers : !others || others.some(({ id }) => id === responsavel));
   const person = known ? responsavel : mine;
   const assignee = assignees.has(person) ? assignees.get(person) : person;
+
+  // Who works alone has nobody to choose. Once used, it stays: it has the focus.
+  const asksWhose =
+    inAgency || person !== mine || hasChosen || membersFailed || leftFailed || Boolean(others?.length) || left > 0;
 
   const showsBirthdays = ver === "aniversarios";
   const late = useLateFollowUps(assignee, !showsBirthdays);
@@ -83,7 +88,10 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
       ? undefined
       : resultText(followUps, "follow-up", "follow-ups");
 
-  const choose = (value: string) => void setAddress({ responsavel: value });
+  const choose = (value: string) => {
+    setHasChosen(true);
+    void setAddress({ responsavel: value });
+  };
 
   return (
     <FollowUpProvider source={source}>
@@ -108,31 +116,33 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
           <BirthdaysView query={birthdays} />
         ) : (
           <>
-            <div className="md:max-w-xs">
-              <FormField label="De quem">
-                {(control) => (
-                  <NativeSelect
-                    {...control}
-                    ref={personRef}
-                    value={person}
-                    onChange={(event) => choose(event.currentTarget.value)}
-                  >
-                    <NativeSelectOption value={mine}>Meus</NativeSelectOption>
-                    {others?.map(({ id, name }) => (
-                      <NativeSelectOption key={id} value={id}>
-                        {name}
-                      </NativeSelectOption>
-                    ))}
-                    <NativeSelectOption value={everyone}>Todos</NativeSelectOption>
-                    {managesOthers && (
-                      <NativeSelectOption value={unassigned}>
-                        {left > 0 ? `Sem responsável (${left})` : "Sem responsável"}
-                      </NativeSelectOption>
-                    )}
-                  </NativeSelect>
-                )}
-              </FormField>
-            </div>
+            {asksWhose && (
+              <div className="md:max-w-xs">
+                <FormField label="De quem">
+                  {(control) => (
+                    <NativeSelect
+                      {...control}
+                      ref={personRef}
+                      value={person}
+                      onChange={(event) => choose(event.currentTarget.value)}
+                    >
+                      <NativeSelectOption value={mine}>Meus</NativeSelectOption>
+                      {others?.map(({ id, name }) => (
+                        <NativeSelectOption key={id} value={id}>
+                          {name}
+                        </NativeSelectOption>
+                      ))}
+                      <NativeSelectOption value={everyone}>Todos</NativeSelectOption>
+                      {managesOthers && (
+                        <NativeSelectOption value={unassigned}>
+                          {left > 0 ? `Sem responsável (${left})` : "Sem responsável"}
+                        </NativeSelectOption>
+                      )}
+                    </NativeSelect>
+                  )}
+                </FormField>
+              </div>
+            )}
             <FollowUpsView
               key={person}
               late={late}

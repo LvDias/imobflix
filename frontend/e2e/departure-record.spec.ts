@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { asAgency, expect, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 
@@ -16,7 +19,7 @@ const held: Schemas["SettledDealDto"] = {
   has_left: false,
   takes_commission: true,
   hold: { state: "in_progress", until: "2099-03-20", ended_on: null, reasons: ["proposal"] },
-  in_agency: { can_open: true, has_assignee: false },
+  in_agency: { can_open: true, has_assignee: false, waits_for_agency: false },
   commission: { id: "comissao", value: { amount_cents: 910_000 }, recorded_on: "2026-12-21", answer: null, answered_on: null },
   contest: null,
   contestable: null,
@@ -35,7 +38,7 @@ const mine: Schemas["MyDepartureDto"] = {
   customers_arrived: 0, customers_waiting: 0, documents_erased_customers: 0, documents_until_customers: 0, properties_arrived: 0, properties_total: 2, is_late: false, is_delivery_paused: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {
-  id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1,
+  id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1, deals_to_answer: 2,
 };
 
 const request: Schemas["CustomerRequestDto"] = {
@@ -82,6 +85,8 @@ const items: Schemas["ErasureItemsDto"] = {
 async function serve(page: Page) {
   await asAgency(page);
   const list = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
+  // Without them, the warning about the names arrives late and moves the list under the click.
+  await page.route("**/api/members?*", (route) => route.fulfill({ json: list([]) }));
   await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
   await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost], properties } }));
   await page.route(`**/api/departures/${id}/requests`, (route) => route.fulfill({ json: { data: requests } }));
@@ -102,7 +107,12 @@ async function serve(page: Page) {
   let open = brokerRequests;
   await page.route("**/api/erasure-requests?*", (route) => route.fulfill({ json: list([{ id: "aberto" }]) }));
   await page.route("**/api/broker-requests", (route) => route.fulfill({ json: { data: open } }));
-  await page.route("**/api/owner-notices?*", (route) => route.fulfill({ json: list([reminder, { ...reminder, id: "conferir", kind: "erasure_items", waits_in_departures: true }]) }));
+  await page.route("**/api/owner-notices?*", (route) => {
+    const isUnseen = new URL(route.request().url()).searchParams.has("unseen");
+    const notices = [reminder, { ...reminder, id: "conferir", kind: "erasure_items", waits_in_departures: true }];
+    const waiting_in_departures = { customer_requests: open.length, erasures_to_confirm: waiting.length, deals_to_answer: theirs.deals_to_answer };
+    return route.fulfill({ json: { ...list(isUnseen ? [] : notices), waiting_in_departures } });
+  });
   await page.route("**/api/broker-requests/*/answer", (route) => {
     open = open.filter(({ id }) => !route.request().url().includes(`/${id}/`));
     return route.fulfill({ status: 204 });
@@ -112,11 +122,23 @@ async function serve(page: Page) {
   );
   await page.route("**/api/member-departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
   await page.route("**/api/member-departures?*", (route) => route.fulfill({ json: list([theirs]) }));
+  let refusal: Pick<Schemas["ContestDto"], "answer" | "answered_on"> = { answer: null, answered_on: null };
+  await page.route("**/api/member-departures/*/deals/*/contest-answer", (route) => {
+    refusal = { answer: "refused", answered_on: "2026-12-26" };
+    return route.fulfill({ status: 204 });
+  });
   await page.route(`**/api/member-departures/${id}`, (route) =>
     route.fulfill({
       json: {
         data: theirs,
-        deals: [{ ...held, contest }, { ...lost, contest: { ...contest, reason: null, asked: { percentage: "2.5000" } } }],
+        deals: [
+          { ...held, contest, in_agency: { ...held.in_agency!, waits_for_agency: true } },
+          {
+            ...lost,
+            contest: { ...contest, reason: null, asked: { percentage: "2.5000" }, ...refusal },
+            in_agency: { ...held.in_agency!, waits_for_agency: !refusal.answer },
+          },
+        ],
         properties,
       },
     }),
@@ -194,7 +216,7 @@ for (const width of [320, 360, 1280]) {
         await page.goto(`/configuracoes/seguranca/saidas/${id}`);
         await expect(
           page.getByText(
-            "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados.",
+            "A entrega está parada no momento. Se um cliente pedir para apagar os dados dele, o prazo para você responder continua valendo: sem resposta, os dados desse cliente são apagados quando nada mais obrigar a guardá-los.",
           ),
         ).toBeVisible();
         await expect(page.getByText("Chegaram 4 de 12 clientes. Você pode sair desta página.")).toBeVisible();
@@ -295,13 +317,22 @@ for (const width of [320, 360, 1280]) {
         }
         await expect(list).toHaveCount(0);
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await page.goto("/");
+        // Every notice was seen: the requests still wait.
+        const line = page.getByRole("region", { name: `Esperam por você em Quem saiu (${brokerRequests.length + theirs.deals_to_answer})` });
+        await expect(line).toBeVisible();
+        await expect(page.getByRole("region", { name: /^Avisos novos/ })).toHaveCount(0);
+        await expectAccessible(page, width);
+        await line.getByRole("link", { name: "Ver em Quem saiu" }).click();
+        await expect(page.getByRole("heading", { name: "Pedidos de clientes" })).toBeVisible();
       });
 
       test("the agency records what a customer who left asked for", async ({ page }) => {
         await page.goto("/configuracoes/membros/saidas");
+        await page.getByRole("button", { name: /^Procurar cliente que saiu/ }).click();
         await page.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill("62999990000");
         await page.getByLabel("Nome de quem está pedindo").fill("Bia Inventada");
-        await page.getByRole("button", { name: "Procurar" }).click();
+        await page.getByRole("button", { name: "Procurar", exact: true }).click();
         await expect(page.getByText(/^Os dados foram para .* em 20\/12\/2026\.$/)).toBeVisible();
         expect(page.url()).not.toContain("62999");
         await expectAccessible(page, width);
@@ -319,9 +350,17 @@ for (const width of [320, 360, 1280]) {
       test("the agency reads who left and answers", async ({ page }) => {
         await page.goto("/configuracoes/membros/saidas");
         await expect(page.getByText("Contestação para responder")).toBeVisible();
+        await expect(page.getByText("Esperam por você: 2")).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("link", { name: /^Ver saída de/ }).click();
-        await expect(page.getByRole("region", { name: "Contestações" })).toContainText("O texto não foi guardado");
+        const waits = page.getByRole("region", { name: "Esperam por você" });
+        await expect(waits).toContainText("O texto não foi guardado");
+        await expectAccessible(page, width);
+        // Answered, the last one goes to a closed group: it opens, and the focus follows.
+        await waits.getByRole("button", { name: /^Recusar/ }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Recusar" }).click();
+        const over = page.getByRole("region", { name: /^(Outros negócios da imobiliária|Negócios que saíram com o corretor)$/ });
+        await expect(over.getByRole("heading", { level: 3 })).toBeFocused();
         await expectAccessible(page, width);
         await page.getByRole("button", { name: /^Alterar comissão/ }).click();
         await expect(page.getByRole("dialog", { name: "Alterar comissão" })).toBeVisible();

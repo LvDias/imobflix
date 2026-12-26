@@ -14,7 +14,9 @@ export function EditableSection({
   Form,
   children,
   ...section
-}: SectionProps & { Form: React.ComponentType<PropertyFormProps>; children: React.ReactNode }) {
+}: SectionProps & {
+  // What the closed row says.
+  summary?: string; Form: React.ComponentType<PropertyFormProps>; children: React.ReactNode }) {
   const canEdit = useCanEditProperty(property) && !property.anonymized_at;
   return (
     <RecordSection

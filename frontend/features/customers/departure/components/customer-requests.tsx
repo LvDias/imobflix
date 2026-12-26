@@ -17,14 +17,14 @@ import { useCurrentUser } from "@/lib/session";
 import { useCustomerRequests, useMyDepartureWrites, type CustomerRequest } from "../api/use-record";
 import { Section } from "./held-deals";
 import { RequestSheet, type RequestAction } from "./request-sheet";
-import { isInAgency, isOneItem, requestHeadingId, stillKept, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
+import { arrivedBeforeTerms, isInAgency, isOneItem, requestHeadingId, stillKept, unsureAnswer, whatIsErased, whoAsked } from "./request-texts";
 import { titleRef } from "./title-ref";
 import { UnsureFailure } from "./unsure-failure";
 import { useFocusWhenAnswered } from "./use-focus-when-answered";
 
 const buttonClass = "h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto";
 type Act = (action: RequestAction, opener: HTMLElement) => void;
-type Acting = { action: RequestAction; request: CustomerRequest; waitForAnswer: (waits: boolean) => void };
+export type Acting = { action: RequestAction; request: CustomerRequest; waitForAnswer: (waits: boolean) => void };
 
 // What the customers who left with this person asked the agency for.
 export function CustomerRequests({ departureId, hasProperties }: { departureId: string; hasProperties: boolean }) {
@@ -52,7 +52,7 @@ export function CustomerRequests({ departureId, hasProperties }: { departureId: 
         <Card className="py-0">
           <ul className="divide-y px-4">
             {rows.map((request) => (
-              <Item
+              <RequestItem
                 key={request.id}
                 departureId={departureId}
                 request={request}
@@ -84,7 +84,19 @@ export function CustomerRequests({ departureId, hasProperties }: { departureId: 
   );
 }
 
-function Item({ departureId, request, onAct }: { departureId: string; request: CustomerRequest; onAct: (acting: Acting, opener: HTMLElement) => void }) {
+// `agencyName`: in the page of who did not accept the new terms, with every agency that the person left. No record opens there.
+export function RequestItem({
+  departureId,
+  request,
+  agencyName,
+  onAct,
+}: {
+  departureId: string;
+  request: CustomerRequest;
+  agencyName?: string;
+  onAct: (acting: Acting, opener: HTMLElement) => void;
+}) {
+  const isBeforeTerms = agencyName !== undefined;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { kind, answer, recorded_on, note } = request;
   // Here and not with the button, which leaves the page with the answer.
@@ -97,19 +109,26 @@ function Item({ departureId, request, onAct }: { departureId: string; request: C
         <h3 ref={headingRef} id={requestHeadingId(request.id)} tabIndex={-1} className="font-semibold">
           Pedido para {what} de {whoAsked(request)}
         </h3>
-        <p>Feito em {formatDay(recorded_on)}.</p>
+        <p>
+          Feito em {formatDay(recorded_on)}
+          {agencyName && `. Você saiu de ${agencyName}`}.
+        </p>
       </div>
       {failure && <UnsureFailure error={failure} unsure={unsureAnswer} />}
       {answer && <Answered request={request} />}
       {!answer && kind === "correction" && (
         <>
           <p className="whitespace-pre-line">O que corrigir: {note}</p>
-          <CustomerRecord request={request} />
+          {isBeforeTerms ? (
+            request.has_arrived && <p>Este cliente já está na sua conta. {arrivedBeforeTerms(request)}</p>
+          ) : (
+            <CustomerRecord request={request} />
+          )}
           <Solved departureId={departureId} request={request} headingRef={headingRef} waitForAnswer={waitForAnswer} setFailure={setFailure} />
         </>
       )}
       {!answer && kind === "erasure" && (
-        <OpenErasure request={request} onAct={(action, opener) => onAct({ action, request, waitForAnswer }, opener)} />
+        <OpenErasure request={request} isBeforeTerms={isBeforeTerms} onAct={(action, opener) => onAct({ action, request, waitForAnswer }, opener)} />
       )}
     </li>
   );
@@ -164,7 +183,7 @@ function CustomerRecord({ request: { has_arrived, arrived_contact_id } }: { requ
   );
 }
 
-function OpenErasure({ request, onAct }: { request: CustomerRequest; onAct: Act }) {
+function OpenErasure({ request, isBeforeTerms, onAct }: { request: CustomerRequest; isBeforeTerms: boolean; onAct: Act }) {
   const { answer_until, has_arrived, is_held, was_removed, was_applied, is_attached, contested_before } = request;
   const isOver = Boolean(answer_until && answer_until < businessDate());
   const act = (action: RequestAction) => (event: React.MouseEvent<HTMLButtonElement>) =>
@@ -183,19 +202,21 @@ function OpenErasure({ request, onAct }: { request: CustomerRequest; onAct: Act 
         {answer_until && (
           <p>
             <strong className="font-semibold">
-              Responda até o fim do dia {formatDay(answer_until)}. Sem resposta, os dados são apagados.
+              Responda até o fim do dia {formatDay(answer_until)}. Sem resposta, os dados são apagados quando nada
+              mais obrigar a guardá-los.
             </strong>
           </p>
         )}
         {contested_before && (
           <p>A contestação que você fez antes de sair não vale para a sua cópia. Responda de novo.</p>
         )}
-        {has_arrived && !isOneItem(request) && (
+        {has_arrived && isBeforeTerms && <p>Este cliente já está na sua conta. {arrivedBeforeTerms(request)}</p>}
+        {has_arrived && !isBeforeTerms && !isOneItem(request) && (
           <p>
             Este cliente já está na sua conta. Responda a ele e, se for o caso, use Anonimizar no cadastro.
           </p>
         )}
-        {has_arrived && isOneItem(request) && (
+        {has_arrived && !isBeforeTerms && isOneItem(request) && (
           <p>Este cliente já está na sua conta. Apague só este dado no cadastro e depois marque aqui.</p>
         )}
         {is_held && <p>Este cliente ainda está num negócio retido. A imobiliária vê a sua resposta.</p>}
@@ -204,7 +225,7 @@ function OpenErasure({ request, onAct }: { request: CustomerRequest; onAct: Act 
         )}
         {is_attached && <p>O pedido escrito da pessoa já foi anexado.</p>}
       </div>
-      <CustomerRecord request={request} />
+      {!isBeforeTerms && <CustomerRecord request={request} />}
       <div className="flex flex-col gap-2 md:flex-row">
         {canErase && (
           <Button className={buttonClass} aria-label={label(erase)} onClick={act("erase")}>
@@ -235,6 +256,15 @@ function Solved({
   const { answerRequest, reload } = useMyDepartureWrites(departureId);
   const [isPending, setPending] = useState(false);
 
+  // Where only what waits is listed, the row goes with the answer, and the focus with it.
+  async function leftTheList() {
+    // The list is drawn right after it is read.
+    await new Promise((drawn) => setTimeout(drawn));
+    if (headingRef.current) return false;
+    if (document.activeElement === document.body) titleRef.current?.focus();
+    return true;
+  }
+
   async function send() {
     if (isPending) return;
     setPending(true);
@@ -244,11 +274,13 @@ function Solved({
       await answerRequest(request.id, { answer: "done", saw_arrival: request.has_arrived });
       toast.success("Pedido resolvido.");
       await reload();
+      await leftTheList();
     } catch (error) {
       waitForAnswer(false);
       // Read again after any failure: the answer may have been lost, or the request over.
       await reload();
       if (error instanceof Error) setFailure(error);
+      if (await leftTheList()) toast.info("Este pedido não está mais aberto.");
     }
     setPending(false);
   }

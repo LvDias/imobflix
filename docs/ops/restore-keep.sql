@@ -19,14 +19,15 @@ IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
 IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
--- The chat and the properties, only when both versions have them. The generated columns are computed here again.
+-- The chat, the dashboards and the properties, only when both versions have them. The generated columns are computed here again.
 CREATE SCHEMA was_assistant;
+CREATE SCHEMA was_dashboards;
 CREATE SCHEMA was_properties;
 CREATE FOREIGN TABLE was_kernel.schemas (nspname name) SERVER was OPTIONS (schema_name 'pg_catalog', table_name 'pg_namespace');
 DO $$ DECLARE
     module text;
 BEGIN
-    FOREACH module IN ARRAY ARRAY['assistant', 'properties'] LOOP
+    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties'] LOOP
         IF to_regnamespace(module) IS NOT NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas s WHERE s.nspname = module) THEN
             EXECUTE format('IMPORT FOREIGN SCHEMA %I FROM SERVER was INTO %I OPTIONS (import_generated ''false'')', module, 'was_' || module);
         END IF;
@@ -39,6 +40,13 @@ ALTER FOREIGN TABLE IF EXISTS was_properties.departure_packages OPTIONS (ADD fet
 DO $$ BEGIN
     IF to_regclass('customers.departures') IS NULL AND EXISTS (SELECT 1 FROM was_customers.departures) THEN
         RAISE EXCEPTION 'someone already left an agency: restore a version that has customers.departures';
+    END IF;
+    -- The account would open again without anybody deciding it.
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'suspended_at')
+        AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at') THEN
+        IF EXISTS (SELECT 1 FROM was_auth.workspaces WHERE suspended_at IS NOT NULL) THEN
+            RAISE EXCEPTION 'an account is suspended: restore a version that has auth.workspaces.suspended_at';
+        END IF;
     END IF;
     IF to_regclass('properties.rental_months') IS NULL AND to_regclass('was_properties.rental_months') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_properties.rental_months) THEN
@@ -296,6 +304,13 @@ CALL pg_temp.copy_rows('auth.invitations', '{workspace_id,invited_by}');
 -- Who closed their account since the backup goes on waiting, with the same day and what a withdrawal gives back.
 CALL pg_temp.replace_rows('auth.account_closures');
 UPDATE auth.workspaces t SET hold_days = w.hold_days, deleted_at = w.deleted_at FROM was_auth.workspaces w WHERE w.id = t.id;
+-- An account suspended since the backup stays so, and one that opened again stays open.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at')
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'suspended_at') THEN
+        UPDATE auth.workspaces t SET suspended_at = w.suspended_at FROM was_auth.workspaces w WHERE w.id = t.id;
+    END IF;
+END $$;
 INSERT INTO auth.rule_acceptances
 SELECT w.* FROM was_auth.rule_acceptances w JOIN auth.members m ON m.id = w.member_id ON CONFLICT DO NOTHING;
 -- The proof of each acceptance of the terms, and nothing already told is told again. A version from before these tables has no place for them.
@@ -605,6 +620,8 @@ CALL pg_temp.replace_rows('assistant.conversation_records', 'w.conversation_id I
 -- Every call, also of an account that was lost: the general ceiling adds them all.
 CALL pg_temp.replace_rows('assistant.model_calls');
 CALL pg_temp.replace_rows('assistant.spend_warnings');
+-- The same for what each person arranged for themselves.
+CALL pg_temp.replace_rows('dashboards.dashboards', 'w.member_id IN (SELECT id FROM auth.members)');
 
 -- Properties: the removed and the anonymized ones as they are now, with their history, what was emptied, and who owns each one. The photos, files and authorizations of all of them as they are now, because the files are not in the backup of the database. A code is never given twice.
 CREATE TEMP TABLE ownerless_properties (id uuid) ON COMMIT DROP;
@@ -1137,7 +1154,7 @@ SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'cust
   FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
  ORDER BY account, customer, asked_at, request;
 
-DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_properties CASCADE;
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
 COMMIT;

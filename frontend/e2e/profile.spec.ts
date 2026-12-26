@@ -62,7 +62,8 @@ for (const width of [360, 1280]) {
       await mockProfile(page, newProfile);
       await page.goto("/configuracoes/perfil");
       await expect(page).toHaveTitle(`Perfil · ${brandName}`);
-      await expect(page.getByText("Faltam 4 itens no seu perfil")).toBeVisible();
+      await page.getByRole("button", { name: /^Faltam 4 itens no seu perfil/ }).click();
+      await expect(page.getByRole("link", { name: "Área de atuação" })).toBeVisible();
       if (width === 360) await page.getByRole("button", { name: "Ver etapas" }).click();
       await expect(page.getByRole("navigation", { name: "Etapas do perfil" })).toBeVisible();
       await expectAccessible(page, width);
@@ -97,6 +98,7 @@ test("Configurações says what is missing and leads to the profile, step by ste
   await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeFocused();
   await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
 
+  await page.getByRole("button", { name: /^Faltam 4 itens no seu perfil/ }).press("Enter");
   await page.getByRole("link", { name: "Área de atuação" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/configuracoes/perfil?etapa=atuacao");
@@ -164,6 +166,22 @@ test("unsaved changes hold every way out until the person decides", async ({ pag
   await expect(page.getByRole("heading", { level: 1, name: "Clientes" })).toBeFocused();
   await page.goBack();
   await expect(role).toHaveValue("Corretora");
+});
+
+test("the page is held from the first letter on", async ({ page }) => {
+  await mockProfile(page, savedProfile);
+  await page.goto("/configuracoes/perfil?etapa=creci");
+  const role = page.getByRole("textbox", { name: "Cargo" });
+  await expect(role).toBeEditable();
+  // Both in the page, with nothing between them: from outside, the click only sometimes comes this early.
+  await role.evaluate(async (field: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Gerente");
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await Promise.resolve();
+    document.querySelector<HTMLAnchorElement>('nav a[href="/clientes"]')!.click();
+  });
+  await page.getByRole("alertdialog", { name: "Sair sem salvar?" }).getByRole("button", { name: "Continuar editando" }).click();
+  await expect(role).toHaveValue("Gerente");
 });
 
 test("on the phone, the menu closes and the page is left only after the answer", async ({ page }) => {

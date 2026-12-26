@@ -1,4 +1,5 @@
 import type { BrowserContext } from "@playwright/test";
+import { openAll } from "../e2e/record-rows";
 import { newCpf, storeAgencyProperty } from "./stack";
 import { address, button, call, expect, get, heading, joinAccount, newPhone, region, send, signUpAgency, test, type Schemas } from "./test";
 
@@ -74,6 +75,7 @@ test("a broker leaves with their properties: one goes, one waits for a held deal
       ["Imóveis que ficam", staying],
     ] as const) {
       const group = region(page, name);
+      await group.getByRole("button", { expanded: false }).click();
       await expect(group.getByRole("listitem")).toHaveCount(1);
       await expect(group.getByRole("heading", { name: title, exact: true })).toBeVisible();
       await expect(group).toContainText(code);
@@ -145,6 +147,7 @@ test("a broker leaves with their properties: one goes, one waits for a held deal
     for (const { title } of [going, waiting]) await expect(list.getByRole("link", { name: title })).toHaveCount(0);
     await list.getByRole("link", { name: staying.title }).filter({ visible: true }).click();
     await expect(heading(ofAna, staying.title)).toBeVisible();
+    await openAll(ofAna);
 
     await button(ofAna, "Escolher captador").click();
     const form = ofAna.getByRole("dialog", { name: "Escolher captador" });

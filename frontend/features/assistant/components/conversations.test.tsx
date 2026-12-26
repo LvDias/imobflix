@@ -215,12 +215,49 @@ it("counts as erased what another tab already erased", async () => {
   expect(await screen.findByText("Nenhuma conversa guardada")).toBeInTheDocument();
 });
 
-it("keeps the conversation when erasing fails", async () => {
-  server.use(http.delete(`${url}/:id`, () => fail(500)));
+it("says that a conversation may have been erased, until another try has its answer", async () => {
+  server.use(http.delete(`${url}/:id`, () => fail(500), { once: true }));
   await openEntry();
   await erase("Apagar conversa de 23/12/2026 14:05");
-  expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+  const doubt =
+    "Não deu para confirmar se a conversa de 23/12/2026 14:05 foi apagada. Confira em Ajuda com IA: se ela ainda estiver lá, apague de novo.";
+  expect(await screen.findByText(doubt)).toBeInTheDocument();
   expect(await button("Conversa de 23/12/2026 14:05")).toBeInTheDocument();
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText("Conversa apagada.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+});
+
+it("counts as erased one whose answer was lost and that is not there any more", async () => {
+  server.use(
+    http.delete(`${url}/:id`, ({ params }) => {
+      conversations = conversations.filter(({ id }) => id !== params.id);
+      return HttpResponse.error();
+    }),
+  );
+  await openEntry();
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText("Conversa apagada.")).toBeInTheDocument();
+  expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+});
+
+it.each([
+  ["the answer was lost", () => HttpResponse.error()],
+  ["it is answered as not found", () => fail(404)],
+])("does not say that a conversation was erased when the account has no chat any more and %s", async (_, answer) => {
+  server.use(
+    http.delete(`${url}/:id`, () => {
+      server.use(
+        http.get("*/api/assistant", () => fail(404)),
+        http.get(`${url}/:id`, () => fail(404)),
+      );
+      return answer();
+    }),
+  );
+  await openEntry();
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText(/^(Não deu para confirmar|Não encontramos)/)).toBeInTheDocument();
+  expect(screen.queryByText("Conversa apagada.")).not.toBeInTheDocument();
 });
 
 it("loads 20 at a time and moves to the first new one", async () => {

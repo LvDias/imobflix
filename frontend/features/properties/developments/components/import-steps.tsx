@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useEarlyStep } from "@/lib/use-early-step";
 import type { FloorPlan } from "../api/use-developments";
 import {
   exampleOf,
@@ -197,6 +198,8 @@ export function StepTitle({ children }: { children: React.ReactNode }) {
 }
 
 function StepForm({ onSubmit, onBack, children }: { onSubmit: () => Promise<void>; onBack: () => void; children: React.ReactNode }) {
+  // Each step is a form of its own, born after the press of the one before.
+  const isEarly = useEarlyStep(true, false);
   return (
     <form
       noValidate
@@ -210,7 +213,7 @@ function StepForm({ onSubmit, onBack, children }: { onSubmit: () => Promise<void
       <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onBack}>
         Voltar
       </Button>
-      <FormSheetFooter dirty={false} pending={false}>
+      <FormSheetFooter dirty={false} pending={false} disabled={isEarly}>
         Continuar
       </FormSheetFooter>
     </form>

@@ -336,6 +336,7 @@ impl InvitationFixture {
             emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
             emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
+            support_email: Some(Email::parse("suporte@example.com").unwrap()),
         }
     }
 
@@ -350,6 +351,7 @@ impl InvitationFixture {
             emails_per_workspace: AuthLimits::default().invitation_emails_per_workspace,
             emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
+            support_email: Some(Email::parse("suporte@example.com").unwrap()),
         }
     }
 
@@ -391,12 +393,20 @@ impl InvitationFixture {
     }
 
     pub async fn invite(&self, email: &str, role: &str) -> Invitation {
+        self.send(email, Some(role)).await
+    }
+
+    pub async fn invite_to_create(&self, email: &str) -> Invitation {
+        self.send(email, None).await
+    }
+
+    async fn send(&self, email: &str, role: Option<&str>) -> Invitation {
         self.register()
             .handle(
                 &self.members[0].actor(Channel::Web),
                 RegisterInvitationRequest {
                     email: email.into(),
-                    role: role.into(),
+                    role: role.map(Into::into),
                 },
             )
             .await

@@ -8,6 +8,7 @@ import { vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { EntriesPage } from "./components/entries-page";
 
@@ -130,7 +131,7 @@ const write = async ({ request }: { request: Request }) => {
   if (request.method === "DELETE") {
     return HttpResponse.json({ data: Array.from({ length: scene.removed }, (_, index) => entryOf(String(index))) });
   }
-  return HttpResponse.json({ data: answerTo(path, body) });
+  return HttpResponse.json({ data: answerTo(path, body) }, { status: successOf(request) });
 };
 
 export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
@@ -186,7 +187,7 @@ export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
   );
   const { rerender } = render(at("visible"));
   // Next hides the page left behind, and shows the same one on the way back.
-  return { leave: () => rerender(at("hidden")), comeBack: () => rerender(at("visible")) };
+  return { client, leave: () => rerender(at("hidden")), comeBack: () => rerender(at("visible")) };
 }
 
 export const atWidth = (wide: boolean) =>

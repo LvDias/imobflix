@@ -4,6 +4,9 @@ import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expect, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 
@@ -213,7 +216,7 @@ test("a deal is closed by keyboard from the board, filling in who buys", async (
   await first.getByLabel("Número").fill("10");
   await first.getByLabel("Bairro").fill("Centro");
   await first.getByLabel("Cidade").fill("Goiânia");
-  await first.getByLabel("Estado (UF)").selectOption("GO");
+  await first.getByLabel("Estado (UF)").fill("GO");
   await first.getByLabel("Cidade").press("Enter");
   await expect(page.getByText(`${bia.name}: dados completos`, { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: caio.name })).toBeFocused();
@@ -267,6 +270,38 @@ test("a deal is lost and another reopened from the open card", async ({ page }) 
     { path: "lose", body: { version: 2, reason: "no_answer" } },
   ]);
 });
+
+for (const width of [360, 1280]) {
+  test(`a deal reopened by mistake closes again with the date that it had, at ${width}px`, async ({ page }) => {
+    const { sent } = await serve(page, {
+      stage_id: closed,
+      closed_on: "2026-12-20",
+      fee: { amount_cents: 910_000, percentage: "2.6", typed: "percentage" },
+      missing: null,
+    });
+    await open(page, `/negocios/${id}`, width);
+    await button(page, "Reabrir").click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toContainText("Ao fechar, confira a data: ela pode vir com o dia de hoje.");
+    await expect(sheet.getByText("Se a comissão já entrou, ela continua no livro. Confira em Comissões antes de confirmar a nova.")).toBeVisible();
+    await expectAccessible(page, width);
+    await expectNothingCut(page);
+    await sheet.getByLabel("Motivo").fill("Valor errado");
+    await sheet.getByRole("button", { name: "Reabrir negócio" }).click();
+    await expect(page.getByText("Negócio reaberto.")).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+
+    await button(page, "Fechar negócio").click();
+    await expect(sheet.getByLabel("Honorários em %")).toHaveValue("2,6");
+    await expect(sheet.getByLabel("Data de fechamento")).toHaveValue("2026-12-20");
+    await expect(sheet.getByText("Esta data veio do fechamento anterior. Troque se mudou.")).toBeVisible();
+    await expectAccessible(page, width);
+    await expectNothingCut(page);
+    await sheet.getByRole("button", { name: "Fechar negócio" }).click();
+    await expect(page.getByText(/^Negócio fechado em 20\/12\/2026/)).toBeVisible();
+    expect(sent.map(({ path, body }) => [path, body.closed_on])).toEqual([["reopen", undefined], ["close", "2026-12-20"]]);
+  });
+}
 
 test("a fee typed as soon as the deal is loaded is the one that is saved", async ({ page }) => {
   const { sent } = await serve(page, {
@@ -472,9 +507,9 @@ test.describe("the page left behind", () => {
     expect(sent[0]?.body).toMatchObject({ reason: "Banco pediu outro contrato" });
   });
 
-  for (const [what, askFor, address] of [
-    ["losing", "Perdido", "lose"],
-    ["moving", "Novo", "place"],
+  for (const [what, askFor, address, words] of [
+    ["losing", "Perdido", "lose", "Não deu para confirmar se o negócio foi marcado como perdido"],
+    ["moving", "Novo", "place", "Não deu para confirmar se o negócio foi movido"],
   ] as const) {
     test(`${what}: the focus goes to the failure that arrived while away`, async ({ page }) => {
       await serve(page);
@@ -494,7 +529,7 @@ test.describe("the page left behind", () => {
       answer.resolve();
       await leaving;
       const failure = sheet(page).getByRole("alert");
-      await expect(failure).toContainText("Não foi possível concluir");
+      await expect(failure).toContainText(words);
       expect(await failure.evaluate((alert) => alert.parentElement === document.activeElement)).toBe(true);
     });
   }
@@ -962,7 +997,7 @@ test.describe("the page left behind", () => {
         await goTo(page, "/configuracoes/perfil");
         state.isAway = true;
         await page.goBack();
-        await expect(page.getByText("Este negócio foi alterado por outra pessoa. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
+        await expect(page.getByText("Este negócio mudou em outro lugar. A página já mostra a versão atual. O que você digitou não foi salvo.")).toHaveCount(1);
         await expect(sheet(page)).toHaveCount(0);
         expect(sent).toHaveLength(0);
       });
@@ -1031,7 +1066,7 @@ test.describe("the page left behind", () => {
         answer.resolve();
         await expect(page.getByText(ending === "close" ? /^Negócio fechado\./ : /^Negócio marcado como perdido\./)).toBeVisible();
         await expect(sheet(page)).toHaveCount(0);
-        await expect(page.getByText("alterado por outra pessoa")).toHaveCount(0);
+        await expect(page.getByText("mudou em outro lugar")).toHaveCount(0);
         expect(sent).toBe(1);
       });
 
@@ -1112,7 +1147,7 @@ test.describe("the page left behind", () => {
           answer.resolve();
           if (what === "somebody ended the deal") {
             const name = ending === "close" ? "Fechar negócio" : "Marcar negócio como perdido";
-            await expect(page.getByText(`alterado por outra pessoa. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
+            await expect(page.getByText(`mudou em outro lugar. A página já mostra a versão atual. ${mayBeSaved(name)}`)).toHaveCount(1);
             await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(0);
             await expect(sheet(page)).toHaveCount(0);
             return;
@@ -1195,15 +1230,25 @@ test.describe("the page left behind", () => {
             await expect.poll(() => state.reads).toBeGreaterThan(0);
             await page.waitForTimeout(500);
             await expect(sheet(page)).toBeVisible();
-            const notice = page.getByText(what === "who left" ? "Um participante deste negócio mudou." : "Este negócio não está mais disponível.");
+            // The customer was to leave with the ending: a deal that is gone takes the document away, with what it kept of them.
+            const notice = page.getByText(
+              what === "who left"
+                ? "Um participante deste negócio mudou."
+                : "Não encontramos este negócio. Ele pode já ter saído da imobiliária.",
+            );
             await expect(notice).toHaveCount(0);
+            await page.evaluate(() => document.documentElement.setAttribute("data-before", ""));
             answer.resolve();
             if (isSaved) await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
             else await expect(notice).toHaveCount(1);
             await expect(sheet(page)).toHaveCount(0);
             await page.waitForTimeout(300);
             if (isSaved) await expect(notice).toHaveCount(0);
-            else await expect(notice).toContainText(mayBeSaved("Fechar negócio"));
+            else if (what === "who left") await expect(notice).toContainText(mayBeSaved("Fechar negócio"));
+            else {
+              await expect(page.locator("html[data-before]")).toHaveCount(0);
+              await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+            }
             expect(sent).toBe(1);
           });
         }

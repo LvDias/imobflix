@@ -1,20 +1,23 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { onlineManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useState } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { heldRequest } from "@/test/late-failure";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
 import { RequestsPage } from "./requests-page";
 import { bia, list, refuse, serveRecord } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 const { push, replaceDocument } = vi.hoisted(() => ({ push: vi.fn(), replaceDocument: vi.fn() }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
@@ -53,14 +56,14 @@ const team = (current: string) => {
   ]);
 };
 const openRecord = (permissions = manager) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <ContactPage id={bia.id} />
       <Toaster />
     </>,
     permissions,
     "agency",
-  );
+  ));
 const attendance = async () => within(await screen.findByRole("region", { name: "Atendimento" }));
 const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 const confirm = async (name: string) =>
@@ -382,6 +385,24 @@ describe("accepting", () => {
     await waitFor(() => expect(sent).toEqual([{ version: 4 }]));
   });
 
+  it("accepts once while the question leaves, and not after Cancelar", async () => {
+    origin = { ...ofAgency, open_request: { ...toAnswer, to: "broker", requested_by_id: "caio" } };
+    const { gone } = holdLeavingSheets();
+    openRecord();
+    const cancelled = (await dialog()).getByRole("button", { name: "Aceitar pedido" });
+    await press("Cancelar");
+    await userEvent.click(cancelled);
+    await gone(screen.getByRole("alertdialog"));
+    const accept = (await dialog()).getByRole("button", { name: "Aceitar pedido" });
+    expect(sent).toEqual([]);
+    // With no wait between them: the answer takes the question away.
+    fireEvent.click(accept);
+    expect(screen.getByRole("alertdialog")).toHaveAttribute("data-state", "closed");
+    fireEvent.click(accept);
+    expect(await screen.findByText("Pedido aceito.")).toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
   it("does not accept while the record is being read", async () => {
     origin = { ...ofCaio, open_request: { ...toAnswer, requested_by_id: "caio" } };
     openRecord();
@@ -402,6 +423,39 @@ describe("accepting", () => {
     held.release();
     expect((await box.findAllByRole("listitem")).length).toBeGreaterThan(1);
     expect(live).toContainElement(box.getAllByRole("listitem")[0]);
+  });
+
+  it("waits for the network to say what happens to the customer, and accepts nothing before", async () => {
+    team("caio");
+    origin = { ...ofCaio, open_request: toAnswer };
+    openRecord(broker);
+    await screen.findByRole("button", { name: "Aceitar" });
+    origin = { ...origin, assignee_id: "davi" };
+    version = 4;
+    onTestFinished(() => act(() => onlineManager.setOnline(true)));
+    act(() => onlineManager.setOnline(false));
+    const box = await dialog(false);
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    const accept = box.getByRole("button", { name: "Aceitar pedido" });
+    expect(accept).toHaveAttribute("aria-disabled", "true");
+    expect(box.queryByRole("listitem")).not.toBeInTheDocument();
+    await userEvent.click(accept);
+    expect(sent).toEqual([]);
+    act(() => onlineManager.setOnline(true));
+    expect(await box.findByText("Você deixa de ver este cliente na hora.")).toBeInTheDocument();
+    expect(accept).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("closes and says why when the customer could not be read", async () => {
+    origin = { ...ofCaio, open_request: { ...toAnswer, requested_by_id: "caio" } };
+    openRecord();
+    await screen.findByRole("button", { name: "Aceitar" });
+    server.use(http.get("*/api/contacts/:id", () => refuse(500)));
+    await press("Aceitar");
+    const alert = await screen.findByText(/^Não foi possível concluir\./);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(sent).toEqual([]);
   });
 
   it("closes and says so when the customer changes with the question open", async () => {
@@ -495,6 +549,7 @@ describe("accepting", () => {
         </>
       );
     }
+    openRowsWhenShown();
     renderSignedIn(<Page />, broker, "agency");
     await userEvent.click((await dialog()).getByRole("button", { name: "Aceitar pedido" }));
     await screen.findByRole("button", { name: "Aceitando…" });
@@ -510,6 +565,18 @@ describe("accepting", () => {
     expect(screen.getByText(/É de um cliente que você abriu antes\. Veja qual em “Abrir ficha”\.$/)).toBeInTheDocument();
     await userEvent.click(screen.getByText("Abrir ficha"));
     expect(push).toHaveBeenCalledWith(`/clientes/${bia.id}`);
+  });
+
+  it("says that the answer was lost without waiting for the network to come back", async () => {
+    origin = { ...ofCaio, open_request: { ...open, can_answer: true } };
+    server.use(http.post("*/api/ownership-requests/:id/:action", () => HttpResponse.error()));
+    const { client } = openRecord();
+    await press("Recusar");
+    loseNetworkIn(client, "*/api/contacts/:id");
+    await confirm("Recusar pedido");
+    expect(await screen.findByText(/^Não deu para confirmar se o pedido foi recusado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Recusar" })).toHaveAttribute("aria-disabled", "false");
   });
 
   it.each([
@@ -568,6 +635,14 @@ describe("list of requests", () => {
       broker,
       kind,
     );
+
+  it("says under the list that the names failed", async () => {
+    server.use(http.get("*/api/members", () => refuse(500)));
+    server.use(http.get("*/api/ownership-requests", () => list([row("1")])));
+    openList();
+    const failure = await screen.findByText("Não foi possível carregar os nomes.");
+    expect((await screen.findByText("Bia Inventada")).compareDocumentPosition(failure)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 
   it("tells what waits for whom and how each one ended", async () => {
     server.use(

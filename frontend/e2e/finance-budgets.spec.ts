@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, test } from "./test";
+import { expect, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -52,7 +52,7 @@ async function visit(page: Page, width: number, colorScheme: "light" | "dark" = 
   await page.route("**/api/finance/books/empresa/**", async (route) => {
     const request = route.request();
     const [, resource] = new URL(request.url()).pathname.split("/books/empresa/");
-    const answer = (data: unknown) => route.fulfill({ json: { data } });
+    const answer = (data: unknown) => route.fulfill({ status: successStatus(request), json: { data } });
     if (resource === "reserve") return answer(reserve);
     if (resource === "catalog") {
       const categories = [lazer, { category_id: "marketing", name: "Marketing" }].map(({ category_id, name }) => ({
@@ -95,7 +95,7 @@ for (const width of [360, 768, 1024, 1280]) {
       await expect(page.getByText("Estourou")).toBeVisible();
       await expect(page.getByText("Hoje cobre 3 meses e meio")).toBeVisible();
       await expect(page).toHaveTitle(`Metas · Financeiro · ${brandName}`);
-      await page.getByText("Ver gastos sem meta (2)").click();
+      await page.getByText("Gastos sem meta (2)").click();
       await check(page);
 
       await page.getByRole("button", { name: "Editar meta de Marketing" }).click();
@@ -108,7 +108,7 @@ for (const width of [360, 768, 1024, 1280]) {
       await expect(page.getByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeVisible();
       await page.getByRole("button", { name: "Descartar" }).click();
 
-      await page.getByRole("button", { name: "Alterar meta" }).click();
+      await page.getByRole("button", { name: "Editar meta da reserva" }).click();
       await expect(sheet.getByLabel("Meses de gastos")).toHaveValue("6");
       await check(page);
     });
@@ -126,7 +126,7 @@ test("a page without goals and its sheet have no axe violations at 360px", async
 
 test("the keyboard defines a goal, removes it and keeps the focus", async ({ page }) => {
   await visit(page, 1280);
-  await page.getByText("Ver gastos sem meta (2)").focus();
+  await page.getByText("Gastos sem meta (2)").focus();
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Definir meta para Lazer" }).press("Enter");
   const sheet = page.getByRole("dialog", { name: "Definir meta" });

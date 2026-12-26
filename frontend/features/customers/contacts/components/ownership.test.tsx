@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { PrivacyActions } from "@/features/customers/privacy/components/privacy-actions";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { dropNoticesWithData } from "@/components/shared/lasting-notice";
 import type { components } from "@/lib/api/schema";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
@@ -14,6 +15,7 @@ import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
 import { ReviewsPage } from "./reviews-page";
 import { bia, list, refuse, serveRecord, summary } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/clientes" }));
 
@@ -29,14 +31,14 @@ let contact: Contact;
 let sent: unknown[];
 
 const openRecord = (permissions = manager, kind: "agency" | "individual" = "agency") =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
       <Toaster />
     </>,
     permissions,
     kind,
-  );
+  ));
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -308,6 +310,37 @@ describe("a value that someone else changed", () => {
   });
 });
 
+describe("a value that goes back without an answer", () => {
+  it.each([
+    ["went back", 4, [], "Seu valor voltou."],
+    [
+      "may have gone back, when it is still kept",
+      3,
+      [changed("profession")],
+      "Não deu para confirmar se o seu valor voltou. Verifique sua conexão e confira este dado antes de repetir.",
+    ],
+    [
+      "may have gone back, when it only left the list with its term",
+      3,
+      [],
+      "Não deu para confirmar se o seu valor voltou. Verifique sua conexão e confira este dado antes de repetir.",
+    ],
+  ])("says that it %s", async (_, version, kept, text) => {
+    contact = { ...contact, origin: { ...agency, owner_id: "ana", changed_by_others: [changed("profession")] } };
+    server.use(
+      http.post("*/api/contacts/:id/restore-data", () => {
+        contact = { ...contact, version, origin: { ...agency, owner_id: "ana", changed_by_others: kept } };
+        return HttpResponse.error();
+      }),
+    );
+    openRecord(broker);
+    await press("Voltar ao meu valor: a profissão");
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Voltar ao meu valor" }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+});
+
 describe("a repeated customer", () => {
   it("offers the merge only with the same origin, and returns the focus to its button", async () => {
     contact = {
@@ -436,6 +469,13 @@ describe("reviewing who brought", () => {
       kind,
     );
 
+  it("says under the list that the names failed", async () => {
+    server.use(http.get("*/api/members", () => refuse(500)));
+    openReviews();
+    const failure = await screen.findByText("Não foi possível carregar os nomes.");
+    expect((await screen.findByText("Cliente dois")).compareDocumentPosition(failure)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("marks each one with what was shown, and moves the focus on", async () => {
     openReviews();
     expect(await screen.findByText("Parece repetido")).toBeInTheDocument();
@@ -464,11 +504,26 @@ describe("reviewing who brought", () => {
     expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
   });
 
+  it("reads the list again when the answer was lost", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/ownership-review", () => {
+        rows = rows.slice(1);
+        return HttpResponse.error();
+      }),
+    );
+    openReviews();
+    await press("Marcar como revisado: Cliente um");
+    expect(await screen.findByText(/^Não deu para confirmar se o cliente Cliente um foi marcado como revisado/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Cliente um")).not.toBeInTheDocument());
+    act(() => dropNoticesWithData());
+    await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
+  });
+
   it("says when it is no longer in the list, and keeps the row when refused", async () => {
     server.use(http.post("*/api/contacts/:id/ownership-review", () => refuse(500), { once: true }));
     openReviews();
     await press("Marcar como revisado: Cliente um");
-    expect(await screen.findByText(/O problema é nosso/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o cliente Cliente um foi marcado como revisado\. Veja a lista/)).toBeInTheDocument();
     expect(screen.getByText("Cliente um")).toBeInTheDocument();
     server.use(
       http.post("*/api/contacts/:id/ownership-review", () => {
@@ -512,4 +567,16 @@ describe("reviewing who brought", () => {
     expect(screen.queryByRole("link", { name: /Revisar quem trouxe/ })).not.toBeInTheDocument();
     expect(asked).toEqual([]);
   });
+});
+
+it("says on each closed row that another person changed it, in place of the usual words", async () => {
+  contact = {
+    ...bia,
+    origin: { ...agency, changed_by_others: [changed("whatsapp"), changed("document"), changed("profession"), changed("address")] },
+  };
+  renderSignedIn(<ContactPage id={bia.id} />, broker, "agency");
+
+  for (const name of ["Contato", "Documentos pessoais", "Sobre a pessoa", "Endereço"]) {
+    expect(await screen.findByRole("button", { name: `${name} Mudado por outra pessoa`, expanded: false })).toBeVisible();
+  }
 });

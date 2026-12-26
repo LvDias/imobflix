@@ -473,7 +473,7 @@ pub struct EndChargeBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense"
+    description = "due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense. version is the one the person was looking at: another one is 409 conflict. action_id is the same while the same payment is sent again, and the first answer counts: a new one for another date or amount. Without them only due_date is compared"
 )]
 pub struct PayChargeBody {
     #[serde(with = "business_date")]
@@ -484,6 +484,8 @@ pub struct PayChargeBody {
     date: Date,
     #[schema(minimum = 1, maximum = 99_999_999_999_i64)]
     amount: i64,
+    version: Option<i32>,
+    action_id: Option<Uuid>,
 }
 
 impl PayChargeBody {
@@ -499,6 +501,8 @@ impl PayChargeBody {
             due_date: self.due_date,
             date: self.date,
             amount: Amount::new("amount", self.amount)?,
+            version: self.version,
+            action_id: self.action_id,
             today,
         })
     }

@@ -1,7 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
-import { expect, financeBooks, owner, test } from "./test";
+import { expect, financeBooks, owner, successStatus, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 test.describe.configure({ mode: "parallel" });
 
@@ -106,7 +109,7 @@ async function serve(page: Page) {
     }
     if (request.method() === "GET" || path === "contacts/matches") return route.fulfill({ json: answerOf(path) });
     sent.push(path);
-    return route.fulfill(await answer.promise);
+    return route.fulfill({ status: successStatus(request), ...(await answer.promise) });
   });
   return { sent, answer, removed };
 }
@@ -172,8 +175,9 @@ const cases: Case[] = [
     send: async (page) => {
       const form = sheet(page, "Cadastrar imóvel");
       await form.getByRole("radio", { name: "Venda", exact: true }).click();
-      await form.getByLabel("Categoria").selectOption("Casa");
-      await form.getByLabel("Estado (UF)").selectOption("GO");
+      await form.getByRole("radio", { name: "Casa", exact: true }).click();
+      await press(form, "Continuar");
+      await form.getByLabel("Estado (UF)").fill("GO");
       await form.getByLabel("Cidade").fill("Goiânia");
       await form.getByLabel("Bairro").fill("Setor Inventado");
       await press(form, "Salvar");
@@ -256,6 +260,27 @@ test("a customer that was removed does not take the person away from another pag
   await expect(value).toHaveValue("650.000,00");
 });
 
+for (const [what, reply, text] of [
+  ["was removed", { status: 204 }, "Imóvel removido."],
+  ["is not found", failure(404, "not_found"), "Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista."],
+] as const) {
+  test(`a property that ${what} does not take the person away from another page`, async ({ page }) => {
+    const { sent, answer } = await serve(page);
+    await page.goto(`/imoveis/${property.id}`);
+    await press(page, "Remover imóvel");
+    await page.getByRole("alertdialog").getByRole("button", { name: /^Remover/ }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    await go(page, "/negocios?novo=1");
+    const value = sheet(page, "Novo negócio").getByLabel("Valor em reais (opcional)");
+    await value.fill("650.000,00");
+    answer.resolve(reply);
+    await expect(page.getByText(text)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/negocios\?novo=1$/);
+    await expect(value).toHaveValue("650.000,00");
+  });
+}
+
 // The answer of a server failure says nothing about the entry: it may have been saved. A refusal says that it was not.
 const mayBeSaved = "O envio de “Novo lançamento” pode ter sido salvo. Confira antes de repetir.";
 
@@ -284,6 +309,19 @@ for (const [what, reply, text] of [
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
     await expect(page.getByText(/falhou/)).toHaveCount(what === "was refused" ? 1 : 0);
     await expect(transfer.getByLabel("Valor em reais")).toHaveValue("70,00");
+    if (what !== "may have been saved") return;
+    // It stays until "Fechar", and may not hide the buttons of the open sheet, which stand at the bottom of the screen.
+    const [notice, footer] = [page.locator("[data-sonner-toast]"), transfer.locator("[data-slot=form-sheet-footer]")];
+    for (const viewport of [{ width: 1280, height: 600 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(viewport);
+      const bottomOf = async (part: Locator) => {
+        const box = (await part.boundingBox())!;
+        return box.y + box.height;
+      };
+      await expect.poll(() => bottomOf(footer)).toBeGreaterThan(viewport.height - 24);
+      await expect(notice.getByRole("button", { name: "Fechar" })).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => (await footer.boundingBox())!.y - (await bottomOf(notice))).toBeGreaterThanOrEqual(0);
+    }
   });
 }
 
@@ -341,10 +379,15 @@ const fillDeal = async (page: Page) => {
 const fillProperty = async (page: Page) => {
   const form = sheet(page, "Cadastrar imóvel");
   await form.getByRole("radio", { name: "Venda", exact: true }).click();
-  await form.getByLabel("Categoria").selectOption("Casa");
-  await form.getByLabel("Estado (UF)").selectOption("GO");
+  await form.getByRole("radio", { name: "Casa", exact: true }).click();
+  await press(form, "Continuar");
+  await form.getByLabel("Estado (UF)").fill("GO");
   await form.getByLabel("Cidade").fill("Goiânia");
   await form.getByLabel("Bairro").fill("Setor Inventado");
+  // To the last step, where the button of the form is the one that saves.
+  await press(form, "Continuar");
+  await press(form, "Continuar");
+  await expect(form.getByRole("heading", { name: "Medidas e cômodos (opcional)" })).toBeFocused();
   return form;
 };
 const dealSaved = { json: { data: { id: uuid("d1"), version: 1 } } };
@@ -353,7 +396,7 @@ const value = "Valor em reais (opcional)";
 const creations = [
   { name: "a new customer", url: "/clientes", isInAddress: true, open: "Novo cliente", fill: (page: Page) => fillCustomer(page, "Leo Inventado"), field: "Nome", text: "Rui Inventado", reply: { json: { data: contact } }, said: "Cliente cadastrado." },
   { name: "a new deal", url: "/negocios", isInAddress: true, open: "Novo negócio", fill: fillDeal, field: value, text: "650.000,00", reply: dealSaved, said: "Negócio criado." },
-  { name: "a new property", url: "/imoveis", isInAddress: true, open: "Cadastrar imóvel", fill: fillProperty, field: "Cidade", text: "Anápolis", reply: { json: { data: property } }, said: "Imóvel cadastrado: IMV-0001." },
+  { name: "a new property", url: "/imoveis", isInAddress: true, open: "Cadastrar imóvel", fill: fillProperty, field: "Categoria", text: "Casa", reply: { json: { data: property } }, said: "Imóvel cadastrado: IMV-0001." },
   { name: "a deal created from a property", url: `/imoveis/${property.id}`, isInAddress: false, open: "Criar negócio", fill: fillDeal, field: value, text: "650.000,00", reply: dealSaved, said: "Negócio criado." },
   { name: "a new entry", url: `/financeiro/lancamentos?${december}`, isInAddress: true, open: "Novo lançamento", fill: fillEntry, field: "Descrição", text: "Outra placa", reply: saved, said: "Lançamento salvo." },
 ];
@@ -368,12 +411,15 @@ for (const { name, url, isInAddress, open, fill, field, text, reply, said } of c
     await expect.poll(() => sent.length).toBe(1);
     await discard(page, form);
     await press(page, open);
-    await form.getByLabel(field).fill(text);
+    const block = form.getByRole("radio", { name: text, exact: true });
+    if (field === "Categoria") await block.click();
+    else await form.getByLabel(field).fill(text);
     answer.resolve(reply);
     await expect(page.getByText(said)).toHaveCount(1);
     await page.waitForTimeout(500);
     await expect(page).toHaveURL((now) => now.pathname === url.split("?")[0]);
-    await expect(form.getByLabel(field)).toHaveValue(text);
+    if (field === "Categoria") await expect(block).toBeChecked();
+    else await expect(form.getByLabel(field)).toHaveValue(text);
   });
 
   if (!isInAddress) continue;
@@ -392,7 +438,10 @@ for (const { name, url, isInAddress, open, fill, field, text, reply, said } of c
     await expect(page).toHaveURL(/novo=1/);
     await page.waitForTimeout(500);
     await expect(form).toHaveCount(1);
-    if (field !== value) await expect(form.getByLabel(field)).toHaveValue("");
+    if (field === "Categoria") {
+      await expect(form.getByRole("radiogroup", { name: field })).toBeVisible();
+      await expect(form.getByRole("radio", { checked: true })).toHaveCount(0);
+    } else if (field !== value) await expect(form.getByLabel(field)).toHaveValue("");
     if (field === value) await expect(form.getByRole("button", { name: /Bia Teste/ })).toHaveCount(0);
     await expect(form.locator("button[type=submit]")).toBeEnabled();
     expect(sent).toHaveLength(1);
@@ -466,7 +515,8 @@ test("a book created in another tab stays in the address while the list is read 
     return route.fallback();
   });
   await go(page, "/configuracoes/perfil");
-  await expect(page).toHaveURL(/perfil$/);
+  // Perfil writes its step in the address as soon as it opens, and that drops a navigation asked for just before.
+  await expect(page).toHaveURL(/perfil\?etapa=/);
   await go(page, "/financeiro/ajustes?secao=livros&livro=novo");
   await expect(page.getByRole("button", { name: "Gerenciar Pessoal" }).filter({ visible: true })).toHaveCount(1);
   await page.waitForTimeout(500);
@@ -475,7 +525,7 @@ test("a book created in another tab stays in the address while the list is read 
   await expect(page).toHaveURL(/livro=novo$/);
 });
 
-test("a customer that could not be removed is said on another page, and on the record on the way back", async ({ page }) => {
+test("a customer that may not have been removed is said on another page, and on the record on the way back", async ({ page }) => {
   const { sent, answer } = await serve(page);
   await page.goto(`/clientes/${contact.id}`);
   await press(page, "Remover cliente");
@@ -484,7 +534,8 @@ test("a customer that could not be removed is said on another page, and on the r
   await go(page, "/clientes");
   await expect(page).toHaveURL(/\/clientes$/);
   answer.resolve(failure(500, "internal"));
-  await expect(page.getByText("O envio de “Remover cliente” falhou depois que você saiu da página.")).toHaveCount(1);
+  const doubt = "Não deu para confirmar se o cliente foi removido. Confira o cliente antes de repetir.";
+  await expect(page.locator("[data-sonner-toast]")).toContainText([doubt]);
   await page.goBack();
-  await expect(page.getByRole("main").getByRole("alert").filter({ visible: true })).toContainText("O problema é nosso");
+  await expect(page.getByRole("main").getByRole("alert").filter({ visible: true })).toContainText(doubt);
 });

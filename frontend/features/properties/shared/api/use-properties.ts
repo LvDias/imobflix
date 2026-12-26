@@ -1,8 +1,10 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAsAsked } from "@/components/shared/as-asked";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/lib/api/answer";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
@@ -114,6 +116,7 @@ export const findMatches = (address: Address, exceptId: string) =>
 
 export function usePropertyWrites() {
   const queryClient = useQueryClient();
+  const orAsAsked = useAsAsked();
 
   async function keep(property: Property) {
     const queryKey = propertyKey(property.id);
@@ -146,32 +149,42 @@ export function usePropertyWrites() {
           answer(api.PATCH("/api/properties/{id}", { params: { path: { id } }, body: { ...values, version } })),
         ),
       ),
+    updatePrices: async ({ id, version }: Property, values: PropertyChange) => {
+      const params = { path: { id } };
+      const request = answer(api.PATCH("/api/properties/{id}", { params, body: { ...values, version } }));
+      return keep(await change(id, orAsAsked(request, values, (signal) => answer(api.GET("/api/properties/{id}", { params, signal })))));
+    },
     setStatus: async ({ id, version }: Property, status: Property["status"]) =>
       keep(
         await change(
           id,
-          answer(api.PUT("/api/properties/{id}/status", { params: { path: { id } }, body: { status, version } })),
+          orAsAsked(
+            answer(api.PUT("/api/properties/{id}/status", { params: { path: { id } }, body: { status, version } })),
+            { status },
+            (signal) => answer(api.GET("/api/properties/{id}", { params: { path: { id } }, signal })),
+          ),
         ),
       ),
     async remove({ id, version }: Property) {
-      await change(
-        id,
-        api
-          .DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } })
-          .then(({ error, response }) => {
-            if (!response.ok) throw new ApiError(response, error);
-          }),
-      );
-      void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: propertiesKey,
-        predicate: ({ queryKey }) => !queryKey.includes(id),
-      });
+      const request = api
+        .DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } })
+        .then(({ error, response }) => {
+          if (!response.ok) throw new ApiError(response, error);
+        });
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        await change(id, request);
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: propertiesKey,
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
+      }
     },
     async reload(id: string) {
       const queryKey = propertyKey(id);
-      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
-      return queryClient.getQueryData<Property>(queryKey);
+      return readAgain<Property>(queryClient, queryKey);
     },
   };
 }

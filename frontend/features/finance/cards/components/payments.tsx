@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { dropDoubt, leavesWithAccess } from "@/components/shared/lasting-notice";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatMoney } from "@/components/shared/money";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
+import { sayActionFailure } from "../../shared/action-doubt";
 import { undoPayment, type InvoicePayment } from "../api/invoices";
 import { actionFailure } from "../../shared/invoice-texts";
 import { shownDate } from "../../shared/periods";
@@ -17,12 +19,15 @@ const undoText = (count: number) =>
 export function Payments({
   bookId,
   cardId,
+  invoiceText,
   payments,
   isPaid,
   headingRef,
 }: {
   bookId: string;
   cardId: string;
+  // Which one, for who is on another page.
+  invoiceText: string;
   payments: InvoicePayment[];
   isPaid: boolean;
   headingRef: HeadingRef;
@@ -31,13 +36,15 @@ export function Payments({
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const undo = useMutation({
     mutationFn: (paymentId: string) => undoPayment(bookId, cardId, paymentId),
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
+      dropDoubt(id);
       await reload();
       toast.success("Pagamento desfeito.");
       focusHeadingIfLost(headingRef);
     },
-    onError: async (error) => {
-      toast.error(actionFailure(error));
+    onError: async (error, id) => {
+      const what = `o pagamento da ${invoiceText} foi desfeito`;
+      leavesWithAccess(sayActionFailure(id, error, actionFailure(error), what, "confira na fatura antes de repetir"));
       await reload();
       focusHeadingIfLost(headingRef);
     },
@@ -65,8 +72,8 @@ export function Payments({
             <ConfirmDialog
               trigger={
                 <Button
-                  variant="outline"
-                  className="h-11 md:h-9"
+                  variant="link"
+                  className="h-11 justify-start px-0 underline md:h-9"
                   aria-disabled={undo.isPending}
                   aria-label={only || undoing ? undefined : `Desfazer pagamento de ${which}`}
                 >

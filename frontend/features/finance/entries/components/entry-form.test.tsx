@@ -1,6 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { server } from "@/test/server";
+import { freezePage } from "@/components/shared/freeze-page";
 import { saveUnconfirmed } from "../../shared/messages";
 import {
   account,
@@ -48,7 +51,7 @@ const fillQuick = async () => {
 
 describe("an expense of every month", () => {
   const link = () => screen.findByRole("link", { name: "Cobranças" });
-  const unfold = () => press(/^Hoje · /);
+  const unfold = () => press(/^Mais detalhes/);
 
   it("leads to Cobranças", async () => {
     openEntries(newEntry);
@@ -79,7 +82,7 @@ describe("quick entry", () => {
     openEntries(newEntry);
     await waitFor(() => expect(screen.getByLabelText("Valor em reais")).toHaveFocus());
     expect(screen.getByRole("button", { name: /Hoje · Banco Exemplo · Efetivado/ })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByLabelText("Data")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Data")).not.toBeVisible();
     await fillQuick();
     await userEvent.type(screen.getByLabelText("Descrição"), "{Enter}");
     expect(await screen.findByText("Lançamento salvo.")).toBeInTheDocument();
@@ -202,13 +205,59 @@ describe("quick entry", () => {
     await type("Valor em reais", "100");
     await type("Descrição", "Curso");
     await choose("Categoria", "Marketing");
-    await press(/Mudar/);
+    await press(/^Mais detalhes/);
     await userEvent.click(screen.getByRole("checkbox", { name: "Parcelar" }));
     await type("Número de parcelas", "3");
     expect(screen.getByLabelText("Valor total em reais")).toHaveValue("100,00");
     expect(screen.getByText(/^3 parcelas: a 1ª de R\$ 33,34 e as outras de R\$ 33,33\./)).toBeInTheDocument();
     await press("Salvar");
     await waitFor(() => expect(scene.sent[0]?.body).toMatchObject({ amount: 10_000, installments: 3 }));
+  });
+
+  it.each([false, true])("says in the closed details what they have, and opens them for a refused one (wide: %s)", async (wide) => {
+    atWidth(wide);
+    openEntries(newEntry);
+    // The filters of the page have fields with the same names.
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo lançamento" }));
+    const fill = async (label: string, value: string) => {
+      const field = await sheet.findByLabelText(label);
+      await userEvent.clear(field);
+      await userEvent.type(field, value);
+    };
+    const pick = async (label: string, option: string) => userEvent.selectOptions(await sheet.findByLabelText(label), option);
+    await fill("Valor em reais", "1234,5");
+    await fill("Descrição", "Anúncio");
+    await pick("Categoria", "Marketing");
+    // On the computer the account and the date are always in sight.
+    const source = await sheet.findByRole("combobox", { name: "Conta ou cartão", hidden: true });
+    if (wide) expect(source).toBeVisible();
+    else expect(source).not.toBeVisible();
+    expect(sheet.queryAllByRole("button", { name: /Mudar$/ })).toHaveLength(wide ? 0 : 1);
+    const details = sheet.getByRole("button", { name: /^Mais detalhes/ });
+    expect(details).toHaveTextContent(/^Mais detalhesPix$/);
+    await userEvent.click(details);
+    await pick("Forma", "Boleto");
+    await pick("Periodicidade (opcional)", "Mensal");
+    await fill("Observação (opcional)", "Conferido");
+    await userEvent.click(sheet.getByRole("checkbox", { name: "Parcelar" }));
+    await fill("Número de parcelas", "1");
+    await userEvent.click(details);
+    expect(sheet.getByLabelText("Forma")).not.toBeVisible();
+    // The still copy of the page, when the account changes in another tab.
+    const note = freezePage().copies.map((copy) => copy.querySelector("textarea")).find(Boolean)!;
+    expect(note).toHaveValue("Conferido");
+    expect(note.closest("[hidden]")).toBeNull();
+    expect(details).toHaveTextContent(/^Mais detalhesBoleto · Mensal · com observação$/);
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sheet.getByLabelText("Número de parcelas")).toHaveFocus());
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(scene.sent).toEqual([]);
+    await fill("Número de parcelas", "3");
+    await userEvent.click(details);
+    expect(details).toHaveTextContent(/^Mais detalhesBoleto · 3 parcelas · Mensal · com observação$/);
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(scene.sent).toHaveLength(1));
+    expect(scene.sent[0].body).toMatchObject({ payment_method: "boleto", frequency: "monthly", note: "Conferido", installments: 3 });
   });
 
   it("says in which month an entry went when it is not the open one", async () => {
@@ -323,8 +372,44 @@ describe("editing", () => {
     openEntries();
     await press("Lançamento a");
     expect(await screen.findByLabelText("Categoria")).toHaveDisplayValue("Categoria antiga");
+    await press(/^Mais detalhes ?Subcategoria antiga · Pix$/);
     expect(screen.getByLabelText("Subcategoria (opcional)")).toHaveDisplayValue("Subcategoria antiga");
     expect(screen.getByLabelText("Conta ou cartão")).toHaveDisplayValue("Conta antiga");
+  });
+
+  it.each([
+    ["an entry", "manual", /mantenha o histórico\.$/],
+    ["the entry of a commission", "commission", /mantenha o histórico\. A comissão não volta para A revisar\.$/],
+  ] as const)("says that removing %s cannot be undone", async (_, origin, end) => {
+    scene.entries = [entryOf("a", { origin })];
+    openEntries();
+    await press("Lançamento a");
+    await press("Excluir");
+    const dialog = await screen.findByRole("alertdialog", { name: "Excluir este lançamento?" });
+    expect(dialog).toHaveAccessibleDescription(/^Ele sai de todos os totais, e não dá para desfazer\./);
+    expect(dialog).toHaveAccessibleDescription(end);
+  });
+
+  const toAnotherBook = "Para mudar de livro, lance de novo no outro livro e depois mude a situação deste para Cancelado.";
+
+  it("says how to put it in another book", async () => {
+    scene.entries = [entryOf("a")];
+    openEntries();
+    await press("Lançamento a");
+    expect(await screen.findByText(toAnotherBook)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["there is only one book", 1, {}],
+    ["it came from a commission", 2, { origin: "commission" }],
+    ["it is already cancelled", 2, { status: "cancelled" }],
+  ] as const)("does not when %s", async (_, books, more) => {
+    scene.books = scene.books.slice(0, books);
+    scene.entries = [entryOf("a", more)];
+    openEntries();
+    await press("Lançamento a");
+    expect(await screen.findByRole("button", { name: "Excluir" })).toBeInTheDocument();
+    expect(screen.queryByText(toAnotherBook)).not.toBeInTheDocument();
   });
 
   it("removes this installment or the next ones too", async () => {
@@ -356,12 +441,41 @@ describe("editing", () => {
     scene.entries = [entryOf("a", { status: "pending", payment_method: "credit_card", card: { id: card, name: "Cartão Azul" } })];
     openEntries();
     await press("Lançamento a");
-    expect(await screen.findByRole("heading", { name: "Fatura de janeiro de 2027" })).toBeInTheDocument();
+    const fold = await screen.findByRole("button", { name: /^Fatura de janeiro de 2027 Fecha em .* · Mover de fatura$/ });
+    expect(screen.queryByRole("button", { name: /^Mover/ })).not.toBeInTheDocument();
+    await userEvent.click(fold);
+    expect(screen.getByRole("button", { name: "Mover para a próxima fatura" })).toBeInTheDocument();
     await type("Descrição", "Outro");
     expect(screen.queryByRole("button", { name: "Mover para a próxima fatura" })).not.toBeInTheDocument();
     await type("Descrição", "Lançamento a");
     await press("Mover para a próxima fatura");
     expect(await screen.findByText("Movido para a fatura de fevereiro de 2027.")).toBeInTheDocument();
+  });
+});
+
+describe("moving an entry to another invoice", () => {
+  it("opens its line again to say the refusal, when it was closed meanwhile", async () => {
+    scene.entries = [entryOf("a", { status: "pending", payment_method: "credit_card", card: { id: card, name: "Cartão Azul" } })];
+    openEntries();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.put("*/api/finance/books/:book/entries/a/invoice", async () => {
+        await held;
+        return HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Este cartão foi excluído." } },
+          { status: 409 },
+        );
+      }),
+    );
+    await press("Lançamento a");
+    const line = await screen.findByRole("button", { name: /^Fatura de janeiro de 2027/ });
+    await userEvent.click(line);
+    await press("Mover para a próxima fatura");
+    await userEvent.click(line);
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    release();
+    expect(await screen.findByText("Este cartão foi excluído.")).toBeVisible();
+    expect(line).toHaveAttribute("aria-expanded", "true");
   });
 });
 

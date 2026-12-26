@@ -108,7 +108,10 @@ function AccountQuestion({
           <Button
             className="h-11 aria-disabled:opacity-50 md:h-9"
             aria-disabled={pending}
-            onClick={() => void switching.open(account, pathWithoutAccount())}
+            onClick={() => {
+              // Still on the screen while it leaves.
+              if (open) void switching.open(account, pathWithoutAccount());
+            }}
           >
             {pending ? "Trocando…" : "Abrir a conta"}
           </Button>

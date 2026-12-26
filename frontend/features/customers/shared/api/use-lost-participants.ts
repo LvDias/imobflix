@@ -20,6 +20,8 @@ export function rememberOwnParticipants(dealId: string) {
 export const changedHereSince = (dealId: string, at: number) => (changedHere.get(dealId) ?? 0) > at;
 
 export const isAnonymized = ({ name }: { name: string }) => name === anonymized;
+// The number of who can still be written to and called from the deal.
+export const reachablePhone = (party: Party) => (party.left_on || isAnonymized(party) ? undefined : (party.whatsapp ?? undefined));
 const isThere = (party: Party) => !isAnonymized(party) && !party.left_on;
 
 function hasLost(before: Party[], now: Party[]) {

@@ -11,7 +11,7 @@ import { Delayed } from "./delayed";
 import { ErrorState } from "./error-state";
 import { legalPages } from "./legal-pages";
 import { PageHeader } from "./page-header";
-import { SupportContact } from "./support-contact";
+import { SupportAddress } from "./support-contact";
 import { useTermsInForce } from "./use-terms-in-force";
 
 // The API says which version is in force. With a single one there is nothing to ask.
@@ -115,7 +115,7 @@ export function LegalFooter({
         </Link>
       </p>
       <p>
-        Dúvidas? <SupportContact />
+        Dúvidas? <SupportAddress />
       </p>
     </div>
   );

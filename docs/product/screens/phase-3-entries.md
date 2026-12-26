@@ -32,14 +32,15 @@ Record money in seconds on the phone, and find any entry later.
 
 ### Totals of the filter
 
-Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. Text: "Cancelados aparecem na lista, mas não somam."
+Between filters and list, a `<dl>` with the counted total of each group **for the whole filter, not for the page** (criterion 21): "Receitas", "Gastos", "Investimentos", "Resgates", "Aportes", "Retiradas". Groups with zero are left out. 360 px: up to two per row. With a cancelled one on the page: "Cancelados aparecem na lista, mas não somam."
 
 ### List
 
 Newest date first.
 
-- **360 px**, two lines per row: description and signed amount; then "12/12 · Marketing · Cartão Azul" and the status badge. Long descriptions wrap to two lines, then ellipsis; the amount never wraps.
+- **360 px**, two lines per row: description and signed amount; then "12/12 · Marketing · Cartão Azul" and the status badge or, when it can be settled here, "Aguardando" first in that text and "Marcar como efetivado" in place of the badge, so that it takes no line of its own. Long descriptions wrap to two lines, then ellipsis; the amount never wraps.
 - **≥ md:** columns "Data", "Descrição", "Categoria" (group icon, category, subcategory in muted), "Conta ou cartão", "Situação", "Valor", actions.
+- **Efetivado has no badge**, on any width: it is the usual one, and only screen readers hear it. Aguardando and Cancelado do.
 - Marks after the description, as muted text: "Transferência", "Gasto pessoal", "Fatura paga", "Comissão", "Cobrança", "Importado".
 - Row action on Aguardando entries of a bank account or without one: "Marcar como efetivado". Small sheet with "Data" (the entry's date, or today when that one is in the future) and "Se o dinheiro caiu em outro dia, corrija a data. O mês do lançamento muda junto." Button "Marcar como efetivado", toast "Lançamento efetivado." Card entries do not have it: they become Efetivado when the invoice is paid.
 
@@ -54,13 +55,18 @@ Title "Novo lançamento" / "Editar lançamento". Quick entry on the phone needs 
 | `description` | "Descrição" | |
 | `category` | "Categoria" | select; no preselection: "Escolha uma categoria." |
 
-Under them, one button (`aria-expanded`) that says what is already filled: "Hoje · Banco Exemplo · Efetivado" with "Mudar". It opens the rest in place; when editing and from md, it starts open. An error in a hidden field opens it.
+No steps here: a simple expense keeps its few taps. Under them, two closed groups, each one a button (`aria-expanded`) that says what is already filled and opens in place. An error in a hidden field opens its group, with the focus on it.
+
+- "Hoje · Banco Exemplo · Efetivado" with "Mudar": account, date and status. From md and when editing, these fields are always in sight, without the button.
+- "Mais detalhes" † with, for example, "Marketing digital · Boleto · 3 parcelas · Mensal · com observação": the rest. Only what is not the default shows, besides the method. It starts closed also from md and when editing.
 
 | Field | Label | Behavior |
 |---|---|---|
+| **"Hoje · …"** | | |
 | `source` | "Conta ou cartão" | select with "Contas bancárias", "Cartões" and "Sem conta". Cards only for Gasto. Starts on the last account used in this book in this browser, if it still exists; otherwise "Sem conta" |
 | `date` | "Data" | today. For a card: "O gasto conta no mês da compra, mesmo que a fatura vença depois." |
-| `status` | radio group "Situação" | below |
+| `status` | radio group "Situação", with "Efetivado: o dinheiro já entrou ou saiu. Aguardando: ainda não." † under it, unless the card or an undone commission has its own help | below |
+| **"Mais detalhes"** | | |
 | `subcategory` | "Subcategoria (opcional)" | those of the category plus those valid for all |
 | `method` | "Forma" | select: Pix, Boleto, Transferência, Cartão de débito, Dinheiro, Outro; starts on Pix. Choosing a card makes it "Cartão de crédito", as text, because the two always go together (criterion 18) |
 | `installments` | checkbox "Parcelar" + "Número de parcelas" | 2 to 120; only when creating |
@@ -80,9 +86,10 @@ Under them, one button (`aria-expanded`) that says what is already filled: "Hoje
 
 - An installment, whose description ends in "(2/12)", shows "A alteração vale só para esta parcela." The number stays in the description, so it needs no separate mark in the list.
 - An entry created by a transfer, a personal-money expense, a charge payment or a loan installment shows where it came from: "Criado por {origem}. Para mudar valor, data ou situação, abra {origem}." with the link. Amount, date, status, account and description are text, not fields. Category (of the same group), subcategory and note can still change. It has no "Excluir": undoing happens at the origin (criterion 24).
-- **Card entry:** "Fatura de janeiro de 2027", with "Mover para a fatura anterior" and "Mover para a próxima fatura" (criterion 36). Help: "Use se o banco colocou a compra em outra fatura. O mês do gasto não muda." Applies at once, toast "Movido para a fatura de fevereiro de 2027."
+- **Card entry:** in the form, one closed line: "Fatura de janeiro de 2027", "Fecha em 05/01/2027 · Vence em 12/01/2027 · Mover de fatura" † (without the last part when it cannot move). In the sheet opened from the invoice, where there is nothing else to do, it is open. Inside, "Mover para a fatura anterior" and "Mover para a próxima fatura" (criterion 36). Help: "Use se o banco colocou a compra em outra fatura. O mês do gasto não muda." Applies at once, toast "Movido para a fatura de fevereiro de 2027."
 - An entry in a paid invoice: amount, date, card and status are blocked: "Esta fatura está paga. Desfaça o pagamento para alterar."
-- **"Excluir"** (destructive, after a border). `ConfirmDialog` "Excluir este lançamento?", "Ele sai de todos os totais. Se ele só não aconteceu, você pode mudar a situação para Cancelado e manter o histórico.", "Excluir lançamento". For an installment, the dialog has a radio group (criterion 24): "Só esta" (start value) / "Esta e as próximas". Help on the second: "Exclui só as que estão aguardando. As efetivadas, as ligadas a uma transferência e as de fatura paga continuam." Toast: "Lançamento excluído." or "{N} parcelas excluídas."
+- **Another book:** nothing moves an entry. Above "Excluir", for who has more than one book: "Para mudar de livro, lance de novo no outro livro e depois mude a situação deste para Cancelado." † Never by removing it: the next statement with those days would offer its line as "Nova", and the money could end in both books. A cancelled one is out of the sums, can be undone, and its line stays "Já importada". Not of one already cancelled, nor of one made by a charge, a loan or a transfer, or in a paid invoice, whose sheet has no "Situação", nor of a commission, which would leave the confirmed ones and not come back to "A revisar".
+- **"Excluir"** (destructive, after a border). `ConfirmDialog` "Excluir este lançamento?", "Ele sai de todos os totais, e não dá para desfazer. Se ele só não aconteceu, mude a situação para Cancelado e mantenha o histórico." † (of a commission, also "A comissão não volta para A revisar." †), "Excluir lançamento". For an installment, the dialog has a radio group (criterion 24): "Só esta" (start value) / "Esta e as próximas". Help on the second: "Exclui só as que estão aguardando. As efetivadas, as ligadas a uma transferência e as de fatura paga continuam." Toast: "Lançamento excluído." or "{N} parcelas excluídas."
 
 ## Transfer between books (sheet)
 
@@ -117,6 +124,7 @@ Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um ap
 - **Empty month:** icon `ReceiptText`, "Nenhum lançamento em dezembro de 2026", "Registre o que entrou e o que saiu ou importe o extrato do banco, em OFX ou CSV.", buttons "Novo lançamento" and "Importar extrato", both `outline`. With a filter, no import.
 - **Nothing with these filters:** "Nenhum lançamento com esses filtros", button "Limpar filtros".
 - **Nothing with a search:** it looks only at the period, so the page says which one: "Nada em dezembro de 2026" †, or "Nada em dezembro de 2026 com esses filtros" † when there are others, and "A busca olha só o período escolhido." † The button "Buscar em todo o ano de 2026" † keeps the search and the other filters, and puts the focus on the heading of the list. January offers the year before too, and a whole year with nothing offers the one before it. "Limpar filtros" stays.
+- **A search that finds something in a month** says below the list, after the pages, "Esta busca olhou só dezembro de 2026." †, with the same buttons for the whole year. Not in a whole year, nor without a search.
 - **No category in the book:** in the sheet, "Este livro ainda não tem categorias de {grupo}." with a link to Ajustes.
 - **Error:** "Não foi possível carregar os lançamentos."
 

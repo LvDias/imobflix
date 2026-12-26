@@ -232,4 +232,5 @@ it.each([
     expect(screen.queryAllByText("Se você usa a Ajuda com IA, as conversas não vão neste arquivo.")).toHaveLength(times),
   );
   expect(screen.queryByText("Leia lá")).not.toBeInTheDocument();
+  expect(paragraph(/cliente, aceite a versão nova dos Termos e use Exportar dados na ficha dele\.$/) !== null).toBe(outdated);
 });

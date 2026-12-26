@@ -43,6 +43,15 @@ describe("lines", () => {
     expect(rowsOf([line(1, { situation: "similar" })], chosen, catalog)[0].ticked).toBe(false);
   });
 
+  test("the answer that settles is forgotten when the entry was settled meanwhile, and never becomes new money", () => {
+    const waits = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 1_000, kind: "other" as const, status: "pending" as const, can_settle: true };
+    const before = line(1, { situation: "similar", similar: waits });
+    const chosen = withCategory(withTicks(noChoices, rowsOf([before], noChoices, catalog), true, true), rowsOf([before], noChoices, catalog), "venda");
+    expect(rowsOf([before], chosen, catalog)[0]).toMatchObject({ ticked: true, settles: true, category: "" });
+    const after = line(1, { situation: "similar", similar: { ...waits, status: "settled", can_settle: false } });
+    expect(rowsOf([after], chosen, catalog)[0]).toMatchObject({ ticked: false, settles: false, asks: false });
+  });
+
   test("a category that left the book or is of the other direction does not count", () => {
     const rows = rowsOf([line(1), line(2, { direction: "out" })], noChoices, catalog);
     const chosen = withCategory(noChoices, rows, "venda");
@@ -57,7 +66,7 @@ describe("lines", () => {
   });
 
   test("names, reasons and changes", () => {
-    const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 1_000, kind: "other" as const };
+    const similar = { id: "e", date: "2026-12-09", description: "Aluguel", amount: 1_000, kind: "other" as const, status: "settled" as const, can_settle: false };
     expect(nameOf(line(1, { direction: "out" }))).toBe("Linha 1, 10/12/2026, menos R$ 10,00, Nova");
     expect(nameOf(line(1, { date: null, amount: null, situation: "error" }))).toBe("Linha 1, Data não lida, Valor não lido, Com erro");
     expect(detailOf(line(1, { situation: "similar", similar }))).toBe("Parecida com Aluguel, 09/12/2026, R$\u00a010,00.");
@@ -69,7 +78,19 @@ describe("lines", () => {
         "Parece Aluguel, já registrada em 09/12/2026. Se for, não importe esta linha.",
       );
     }
+    const waits = { ...similar, status: "pending" as const };
+    expect(detailOf(line(1, { situation: "similar", similar: waits }))).toBe(
+      "Parecida com Aluguel, 09/12/2026, R$\u00a010,00, que ainda está em Aguardando. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos, toque em Marcar como efetivado. Em transferência, abra o lançamento e mude a situação por lá.",
+    );
+    expect(detailOf(line(1, { situation: "similar", similar: { ...waits, kind: "awaited_commission", can_settle: true } }))).toBe(
+      "Pode ser a comissão que você espera: Aluguel, prevista para 09/12/2026.",
+    );
+    const mayBe = line(1, { situation: "similar", similar: { ...waits, can_settle: true } });
+    expect(detailOf(mayBe)).toBe("Pode ser um lançamento que ainda está em Aguardando: Aluguel, previsto para 09/12/2026.");
+    expect(nameOf(mayBe)).toMatch(/, Confira$/);
     expect(changedNumbers([line(1), line(2)], [line(1), line(2, { situation: "similar" })])).toEqual([2]);
+    // Settled in another tab: the same entry, and no longer to settle here.
+    expect(changedNumbers([mayBe], [line(1, { situation: "similar", similar })])).toEqual([1]);
   });
 });
 
@@ -118,7 +139,7 @@ test("an empty or large file is refused before it is sent", () => {
   const sized = (size: number) => Object.defineProperty(new File([], "extrato.ofx"), "size", { value: size });
   const message = (file: File | null) => fileSchema.safeParse({ account: "a", file }).error?.issues[0].message;
   expect(message(null)).toBe("Escolha um arquivo.");
-  expect(message(sized(0))).toBe("O arquivo não tem lançamentos.");
+  expect(message(sized(0))).toBe("Este arquivo não tem lançamentos. Baixe o extrato de novo, com um período em que houve movimento.");
   expect(message(sized(5 * 1024 * 1024 + 1))).toBe("O arquivo passa de 5 MB. Baixe um período menor.");
   expect(message(sized(5 * 1024 * 1024))).toBeUndefined();
 });

@@ -1,16 +1,18 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { RowNote, useRows } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { isAnonymized } from "@/features/customers/shared/api/use-lost-participants";
+import { isAnonymized, reachablePhone } from "@/features/customers/shared/api/use-lost-participants";
 import { partyRoleLabels } from "@/features/customers/shared/components/history-text";
 import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
@@ -56,6 +58,8 @@ export function PartiesSection({
   const landingRef = useRef<HTMLElement>(null);
   const focusRow = (contactId: string) => shownElement(`#${rowId(contactId)}`);
   const mainChange = useMainChange(parties);
+  const rows = useRows();
+  const missing = deal.missing?.contacts ?? [];
 
   useEffect(() => {
     const landing = landingRef.current;
@@ -64,7 +68,15 @@ export function PartiesSection({
   }, [headingRef, parties]);
 
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={parties.length === 1 ? "1 pessoa" : `${parties.length} pessoas`}
+    >
+      {/* Never whose: no name, role or document on the closed row. */}
+      <RowNote text={missing.some(({ fields }) => fields.some((field) => field !== "restricted")) && "Falta dado"} />
+      <RowNote text={missing.some(({ fields }) => isRestricted(fields)) && "Dado restrito"} />
+      <RowNote text={parties.some(({ left_on }) => left_on) && "Entregue ao corretor"} />
       <ul className="divide-y">
         {parties.map((party) => (
           <PartyRow
@@ -107,6 +119,8 @@ export function PartiesSection({
             onRegistered={setRegistered}
             onAdded={(contactId) => {
               setRegistered(null);
+              // The new name may be in a closed row, and a hidden one takes no focus.
+              rows?.toggle(section.id, true);
               adding.landOn(() => focusRow(contactId));
             }}
           />
@@ -136,12 +150,18 @@ function PartyRow({
 }) {
   const { access, contact_id, is_main, left_on, name, role, whatsapp } = party;
   const rowRef = useRef<HTMLLIElement>(null);
+  const [isOpen, setOpen] = useState(false);
+  const actionsId = useId();
   // Of the row: the dialog may still be closing when the list has already used its own.
   const afterRef = useRef<HTMLElement>(null);
   const { update } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const missing = deal.missing?.contacts.find((contact) => contact.contact_id === contact_id)?.fields ?? [];
   const known = missing.filter((field) => field !== "restricted");
+  const phone = reachablePhone(party);
+  // The top of the page already has the number of the main customer, with its two buttons.
+  const isAtTop = is_main && Boolean(phone);
+  const isOnly = deal.parties.length === 1;
 
   async function remove() {
     const row = rowRef.current;
@@ -177,7 +197,7 @@ function PartyRow({
         </p>
         <p className="flex flex-wrap gap-x-3 text-muted-foreground">
           <span>{partyRoleLabels[role]}</span>
-          {whatsapp && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
+          {whatsapp && !isAtTop && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
         </p>
         {left_on && (
           <p>
@@ -187,11 +207,25 @@ function PartyRow({
         {isRestricted(missing) && <RestrictedData party={party} />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
-      {whatsapp && !left_on && !isAnonymized(party) && <ReachLinks name={name} phone={whatsapp} />}
+      {phone && !isAtTop && <ReachLinks name={name} phone={phone} />}
+      {!deal.closed_on && !isOnly && (
+        <Button
+          variant="outline"
+          className="h-11 md:h-9"
+          aria-label={`Mais ações de ${name}`}
+          aria-expanded={isOpen}
+          aria-controls={actionsId}
+          onClick={() => setOpen(!isOpen)}
+        >
+          Mais ações
+          <ChevronDown className={isOpen ? "rotate-180" : undefined} aria-hidden />
+        </Button>
+      )}
+      {/* Only hidden: the focus comes back to the button that opened the sheet or the question. */}
       {!deal.closed_on && (
-        <div className="flex flex-wrap gap-2">
+        <div id={actionsId} hidden={!isOpen && !isOnly} className="flex flex-wrap gap-2">
           <EditButton label="Alterar papel" of={`de ${name}`} onClick={(event) => onChangeRole(event.currentTarget)} />
-          {deal.parties.length > 1 && (
+          {!isOnly && (
             <ConfirmDialog
               trigger={<EditButton label="Remover do negócio" of={`: ${name}`} />}
               title={`Remover ${name} deste negócio?`}

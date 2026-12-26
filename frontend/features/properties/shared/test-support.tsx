@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createQueryClient } from "@/components/shared/providers";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
@@ -160,4 +161,11 @@ export function renderSignedIn(
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   return { ...render(ui, { wrapper }), client };
+}
+
+/** A block of the record starts as a closed row. */
+export async function openRow(region: HTMLElement) {
+  const [toggle] = within(region).queryAllByRole("button", { expanded: false });
+  if (toggle?.hasAttribute("aria-labelledby")) await userEvent.click(toggle);
+  return region;
 }

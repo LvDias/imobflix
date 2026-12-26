@@ -66,6 +66,34 @@ const button = (name: string) => screen.findByRole("button", { name });
 const confirm = async (name: string) =>
   userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name }));
 
+it("says that the name was lost when someone else removed the stage", async () => {
+  renderSignedIn(<><FunnelPage /><Toaster /></>, everything);
+  await userEvent.click(await button("Renomear Visita"));
+  await userEvent.type(await screen.findByLabelText("Nome da etapa"), " marcada");
+  server.use(
+    http.put("*/api/stages/order", () => {
+      stages = stages.filter(({ id }) => id !== "visita");
+      return refuse(409, "conflict", "x");
+    }),
+  );
+  await userEvent.click(await button("Descer Em contato"));
+  expect(await screen.findByText("Esta etapa já foi removida. O que você digitou não foi salvo.")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Nome da etapa")).not.toBeInTheDocument();
+});
+
+it("says that the name was lost, in a notice that stays, when the stage changed elsewhere", async () => {
+  const warning = vi.spyOn(toast, "warning");
+  server.use(http.patch("*/api/stages/:id", () => refuse(409, "conflict", "x")));
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.click(await button("Renomear Visita"));
+  await userEvent.type(await screen.findByLabelText("Nome da etapa"), " marcada{Enter}");
+  await waitFor(() => expect(screen.queryByLabelText("Nome da etapa")).not.toBeInTheDocument());
+  expect(warning).toHaveBeenCalledExactlyOnceWith(
+    "Estes dados foram alterados em outro lugar. A lista já mostra a versão atual. O que você digitou não foi salvo.",
+    expect.objectContaining({ duration: Infinity }),
+  );
+});
+
 it("locks the fixed stages and the ends of the others", async () => {
   renderSignedIn(<FunnelPage />, everything);
   expect(await button("Subir Em contato")).toHaveAttribute("aria-disabled", "true");
@@ -335,6 +363,35 @@ it("says that a label failed after being discarded", async () => {
   await expectFailureAfterDiscarding(screen.getByRole("dialog"), { title: "Editar etiqueta", release });
 });
 
+it.each([
+  ["Editar etiqueta", "takes the doubt of an edited label away when it is saved again", false],
+  ["Nova etiqueta", "keeps the doubt of a new label when another one is created", true],
+])("%s: %s", async (title, _, stays) => {
+  const { release, fail } = heldRequest();
+  const isNew = title === "Nova etiqueta";
+  const open = async () => {
+    await userEvent.click(await button(isNew ? title : "Editar VIP"));
+    const dialog = within(await screen.findByRole("dialog", { name: title }));
+    if (isNew) await userEvent.type(dialog.getByLabelText("Nome"), "Permuta");
+    else await userEvent.click(dialog.getByRole("radio", { name: "Rosa" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  };
+  server.use(http.patch("*/api/labels/:id", fail), http.post("*/api/labels", fail));
+  renderSignedIn(<><FunnelPage /><Toaster /></>, everything);
+  await open();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(await button("Descartar"));
+  release();
+  const doubt = `O envio de “${title}” pode ter sido salvo. Confira antes de repetir.`;
+  expect(await screen.findByText(doubt)).toBeInTheDocument();
+  const saved = () => HttpResponse.json({ data: labels[0] }, { status: isNew ? 201 : 200 });
+  server.use(http.patch("*/api/labels/:id", saved), http.post("*/api/labels", saved));
+  await open();
+  expect(await screen.findByText("Etiqueta salva.")).toBeInTheDocument();
+  if (stays) expect(screen.getByText(doubt)).toBeInTheDocument();
+  else await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+});
+
 it("says how many use a label before removing it", async () => {
   renderSignedIn(<FunnelPage />, everything);
   await userEvent.click(await button("Remover VIP"));
@@ -362,6 +419,53 @@ it("says that a label was already removed by someone else", async () => {
   await confirm("Remover etiqueta");
   await waitFor(() => expect(error).toHaveBeenCalledWith("Esta etiqueta já foi removida."));
   expect(section("Etiquetas").queryByText("VIP")).toBeNull();
+});
+
+const lost = (what: string, list: string) =>
+  `Não deu para confirmar se ${what}. Verifique sua conexão e confira a lista de ${list} antes de repetir.`;
+
+it.each([
+  ["stage", "Remover Visita", "Remover etapa", "Etapa removida.", lost("a etapa “Visita” foi removida", "etapas")],
+  ["label", "Remover VIP", "Remover etiqueta", "Etiqueta removida.", lost("a etiqueta “VIP” foi removida", "etiquetas")],
+])("reads the list when the removal of a %s has no answer", async (_, opener, action, done, doubt) => {
+  let works = false;
+  server.use(
+    http.delete("*/api/stages/:id", () => {
+      if (works) stages = stages.filter(({ id }) => id !== "visita");
+      return HttpResponse.error();
+    }),
+    http.delete("*/api/labels/:id", () => {
+      if (works) labels = labels.slice(1);
+      return HttpResponse.error();
+    }),
+  );
+  renderSignedIn(<><FunnelPage /><Toaster /></>, everything);
+  await userEvent.click(await button(opener));
+  await confirm(action);
+  expect(await screen.findByText(doubt)).toBeInTheDocument();
+  works = true;
+  await userEvent.click(await button(opener));
+  await confirm(action);
+  expect(await screen.findByText(done)).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: opener })).not.toBeInTheDocument();
+});
+
+it("says that a stage may have been moved, renamed or added when there is no answer", async () => {
+  server.use(
+    http.put("*/api/stages/order", () => HttpResponse.error()),
+    http.patch("*/api/stages/:id", () => HttpResponse.error()),
+    http.post("*/api/stages", () => HttpResponse.error()),
+  );
+  renderSignedIn(<><FunnelPage /><Toaster /></>, everything);
+  await userEvent.click(await button("Subir Visita"));
+  expect(await screen.findByText(lost("a etapa “Visita” mudou de lugar", "etapas"))).toBeInTheDocument();
+  await userEvent.click(await button("Renomear Visita"));
+  await userEvent.type(screen.getByRole("textbox", { name: "Nome da etapa" }), " nova{Enter}");
+  expect(await screen.findByText(lost("a etapa “Visita” foi renomeada", "etapas"))).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Nome da etapa" })).toHaveValue("Visita nova");
+  await userEvent.type(screen.getByRole("textbox", { name: "Nova etapa" }), "Vistoria{Enter}");
+  expect(await screen.findByText(lost("a etapa foi adicionada", "etapas"))).toBeInTheDocument();
 });
 
 it("goes to the labels when the address asks", async () => {

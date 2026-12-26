@@ -159,6 +159,31 @@ async fn the_e_mail_of_the_departure_has_another_id_with_another_text_or_address
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_request_told_to_another_address_has_another_id(pool: PgPool) {
+    let asked = Asked::begin(pool, 1).await;
+    let mailer = asked.mailer();
+    let email = customers::RequestEmail {
+        id: Uuid::now_v7(),
+        user_id: asked.people[1].user_id,
+        departure_id: Uuid::now_v7(),
+        agency_name: None,
+        answer_until: None,
+        contested_before: false,
+    };
+    for _ in 0..2 {
+        mailer.tell_of_request(&email).await.unwrap();
+    }
+    asked
+        .run("UPDATE auth.users SET email = 'outra@example.com' WHERE email = 'bia@example.com'")
+        .await;
+    mailer.tell_of_request(&email).await.unwrap();
+    let sent = asked.emails.sent().split_off(asked.emails.sent().len() - 3);
+    assert_eq!(sent[0].id, sent[1].id, "the provider sends it only once");
+    assert_eq!(sent[2].to, "outra@example.com");
+    assert_ne!(sent[2].id, sent[1].id);
+}
+
+#[sqlx::test(migrations = false)]
 async fn the_e_mail_to_the_operation_shows_at_most_20_properties(pool: PgPool) {
     let asked = Asked::begin(pool, 1).await;
     let day = clock::business_date(clock::now());
@@ -217,6 +242,11 @@ async fn the_e_mail_of_the_term_has_another_id_with_another_text(pool: PgPool) {
     let sent = asked.emails.sent();
     let ids: Vec<Uuid> = sent.iter().rev().take(4).map(|email| email.id).collect();
     assert_eq!(ids[2], ids[3], "the same text is sent only once");
+    let subject = &sent[sent.len() - 1].subject;
+    assert!(
+        subject.starts_with("Sua saída: receba tudo até "),
+        "{subject}"
+    );
     assert!(ids[0] != ids[1] && ids[0] != ids[2] && ids[1] != ids[2]);
 }
 

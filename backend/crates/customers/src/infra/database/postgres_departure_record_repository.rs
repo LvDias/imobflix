@@ -31,6 +31,36 @@ const NEWEST_COMMISSION: &str = "LEFT JOIN LATERAL (SELECT * FROM customers.depa
      WHERE n.workspace_id = s.workspace_id AND n.departure_id = s.departure_id AND n.deal_id = s.deal_id \
      ORDER BY n.recorded_at DESC, n.id DESC LIMIT 1) m ON true";
 
+/// With the joins of `of_settlement`: the agency has something to do in the deal. A hold that still runs without a commission is not one.
+const WAITS_FOR_AGENCY: &str = "((c.contested_at IS NOT NULL AND c.answer IS NULL AND (k.status = 'held' \
+     OR num_nonnulls(c.amount_cents, c.percentage) > 0)) OR (k.status IS DISTINCT FROM 'held' \
+     AND s.takes_commission AND (m.id IS NULL OR m.answer = 'disagreed')))";
+
+fn of_settlement() -> String {
+    format!(
+        "LEFT JOIN customers.departure_deals k ON k.workspace_id = s.workspace_id \
+         AND k.departure_id = s.departure_id AND k.deal_id = s.deal_id \
+         LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
+         AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id {NEWEST_COMMISSION}"
+    )
+}
+
+/// The sum of `deals_to_answer` of every departure of the account.
+pub(super) async fn count_deals_to_answer(
+    pool: &PgPool,
+    workspace_id: Uuid,
+) -> Result<i64, UseCaseError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM customers.departures e JOIN customers.departure_settlements s \
+         ON s.workspace_id = e.workspace_id AND s.departure_id = e.id {} \
+         WHERE e.workspace_id = $1 AND {WAITS_FOR_AGENCY}",
+        of_settlement()
+    )))
+    .bind(workspace_id)
+    .fetch_one(pool)
+    .await?)
+}
+
 pub struct PostgresDepartureRecordRepository {
     pool: PgPool,
     properties: Arc<dyn OwnedProperties>,
@@ -55,6 +85,7 @@ struct SummaryRow {
     commissions_to_answer: i64,
     contests_to_answer: i64,
     without_commission: i64,
+    deals_to_answer: i64,
     open_requests: i64,
     requests_until: Option<Date>,
 }
@@ -73,6 +104,7 @@ impl From<SummaryRow> for DepartureSummary {
             commissions_to_answer: row.commissions_to_answer,
             contests_to_answer: row.contests_to_answer,
             without_commission: row.without_commission,
+            deals_to_answer: row.deals_to_answer,
             open_requests: row.open_requests,
             requests_until: row.requests_until,
         }
@@ -92,6 +124,7 @@ struct DealRow {
     has_left: bool,
     is_removed: bool,
     has_assignee: bool,
+    waits_for_agency: bool,
     status: Option<String>,
     held_by_proposal: Option<bool>,
     held_by_documentation: Option<bool>,
@@ -228,6 +261,7 @@ impl DealRow {
             has_left: self.has_left,
             can_open: !self.has_left && !self.is_removed,
             has_assignee: self.has_assignee,
+            waits_for_agency: self.waits_for_agency,
             property_title: self.recorded_title,
             customer_name: self.customer_name,
         };
@@ -265,19 +299,16 @@ fn summary_of(condition: &str) -> String {
          count(*) FILTER (WHERE m.id IS NOT NULL AND m.answer IS NULL) AS commissions_to_answer, \
          count(*) FILTER (WHERE c.contested_at IS NOT NULL AND c.answer IS NULL \
          AND (s.contestable_as IS NOT NULL OR k.status = 'held')) AS contests_to_answer, \
-         count(*) FILTER (WHERE s.takes_commission AND m.id IS NULL) AS without_commission \
-         FROM customers.departure_settlements s \
-         LEFT JOIN customers.departure_deals k ON k.workspace_id = s.workspace_id \
-         AND k.departure_id = s.departure_id AND k.deal_id = s.deal_id \
-         LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
-         AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id \
-         {NEWEST_COMMISSION} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted \
+         count(*) FILTER (WHERE s.takes_commission AND m.id IS NULL) AS without_commission, \
+         count(*) FILTER (WHERE {WAITS_FOR_AGENCY}) AS deals_to_answer \
+         FROM customers.departure_settlements s {} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted \
          CROSS JOIN LATERAL (SELECT count(*) AS open_requests, \
          min({}) FILTER (WHERE r.kind = 'erasure' AND p.arrived_at IS NULL) AS requests_until \
          FROM customers.departure_requests r LEFT JOIN customers.departure_packages p \
          ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
          WHERE r.departure_id = e.id AND r.answer IS NULL AND r.customer_name IS NOT NULL \
          AND NOT r.waits_for_hold) asked WHERE {condition}",
+        of_settlement(),
         last_day("r", "(now() AT TIME ZONE 'America/Sao_Paulo')")
     )
 }
@@ -398,8 +429,13 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         page: PageRequest,
     ) -> Result<(Vec<DepartureSummary>, u64), UseCaseError> {
         let (is_theirs, id) = is_of(side);
+        // Or one that waits could be on a page that nobody opens.
+        let waits_first = match side {
+            DepartureSide::Agency(_) => "counted.deals_to_answer = 0,",
+            DepartureSide::Person(_) => "",
+        };
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{} ORDER BY e.left_at DESC, e.id DESC LIMIT $2 OFFSET $3",
+            "{} ORDER BY {waits_first} e.left_at DESC, e.id DESC LIMIT $2 OFFSET $3",
             summary_of(is_theirs)
         )))
         .bind(id)
@@ -435,6 +471,11 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         let Some(row) = row else {
             return Ok(None);
         };
+        // Before the limit, or one that waits could be out of the page that answers it.
+        let waits_first = match side {
+            DepartureSide::Agency(_) => format!("{WAITS_FOR_AGENCY} IS NOT TRUE,"),
+            DepartureSide::Person(_) => String::new(),
+        };
         let deals: Vec<DealRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT s.deal_id, s.was_seen, s.property_title AS recorded_title, \
              d.property_title AS current_title, main.name AS customer_name, \
@@ -446,6 +487,7 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
              d.deleted_at IS NOT NULL AS is_removed, \
              EXISTS (SELECT FROM customers.deal_assignees a WHERE a.workspace_id = s.workspace_id \
              AND a.deal_id = s.deal_id) AS has_assignee, \
+             {WAITS_FOR_AGENCY} IS TRUE AS waits_for_agency, \
              k.status, k.held_by_proposal, k.held_by_documentation, k.held_until, k.ended_at, \
              s.takes_commission, s.contestable_as, s.contestable_on, \
              m.id AS commission_id, m.amount_cents AS commission_cents, \
@@ -468,11 +510,13 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
              LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
              AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id \
              WHERE s.workspace_id = $1 AND s.departure_id = $2 \
-             ORDER BY k.status IS DISTINCT FROM 'held', k.held_until, s.property_title, s.deal_id LIMIT $3"
+             ORDER BY {waits_first} k.status IS DISTINCT FROM 'held', k.held_until, s.property_title, s.deal_id LIMIT $3"
         )))
         .bind(row.workspace_id)
         .bind(departure_id)
         .bind(MAX_DEALS)
+        // A kept plan expects few deals, and in a departure with thousands it compares each one with all the others.
+        .persistent(false)
         .fetch_all(&self.pool)
         .await?;
         let deals = deals

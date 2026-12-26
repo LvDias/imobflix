@@ -14,6 +14,7 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { lastingNotice, openRecordNotice } from "@/components/shared/lasting-notice";
+import { useRowNote, useRows } from "@/components/shared/record-rows";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -74,6 +75,13 @@ export function OwnershipRequestPart({
   }, []);
   const broker = brokerOf(origin);
   const request = origin.open_request;
+  const rows = useRows();
+  useRowNote(request && "Pedido em aberto", true);
+  // A hidden alert takes no focus: the row opens together with it.
+  function fail(next: Error | string | undefined) {
+    setFailure(next);
+    if (next && headingRef.current) rows?.toggle(headingRef.current.id, true);
+  }
   if (asked && request?.id !== asked) {
     setAsked(undefined);
     setFailure(requestOver);
@@ -106,7 +114,7 @@ export function OwnershipRequestPart({
           broker={broker}
           headingRef={headingRef}
           here={here}
-          onFailure={setFailure}
+          onFailure={fail}
           onQuestion={(open) => {
             setAsked(open ? request.id : undefined);
             if (open) setFailure(undefined);
@@ -244,7 +252,7 @@ function RequestNotice({
   return (
     <Alert role="note">
       <ArrowLeftRight aria-hidden />
-      <AlertDescription className="w-full min-w-0 justify-items-stretch gap-3 text-foreground">
+      <AlertDescription className="w-full max-w-none min-w-0 justify-items-stretch gap-3 text-foreground">
         <h3 id={noticeId} tabIndex={-1} className="font-semibold wrap-anywhere">
           Pedido para passar o cliente para {request.to === "agency" ? "a imobiliária" : name}
         </h3>
@@ -268,12 +276,13 @@ function RequestNotice({
               brokerId={broker}
               pending={Boolean(pending)}
               accepting={pending === "accept"}
-              readAgain={writes.readAgain}
+              readVersion={writes.readVersion}
               onQuestion={onQuestion}
               onAccept={(version, losesRecord) =>
                 void end("accept", () => writes.accept(request.id, version), { losesRecord })
               }
               onChanged={() => onFailure(changedWhileReading)}
+              onUnread={onFailure}
               headingRef={headingRef}
             />
           )}

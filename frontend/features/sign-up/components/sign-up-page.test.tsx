@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { legalVersions, marketingConsentVersion, versionText } from "@/lib/legal";
 import { replaceDocument } from "@/lib/session";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { saveSignUpDraft } from "./sign-up-draft";
 import { SignUpPage } from "./sign-up-page";
@@ -32,7 +33,10 @@ const access = (open: boolean, invitation: number) => [
 ];
 
 const current = legalVersions[0];
-afterEach(() => void legalVersions.splice(0, Infinity, current));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  legalVersions.splice(0, Infinity, current);
+});
 
 beforeEach(() => {
   push.mockReset();
@@ -177,8 +181,8 @@ describe("SignUpPage", () => {
       "Você atingiu o limite de hoje. Tente de novo amanhã.",
     ],
     ["403", () => fail(403, "forbidden"), "Você não tem permissão para fazer isso."],
-    ["500", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
-    ["no network", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["500", () => fail(500), "Não deu para confirmar se o cadastro foi enviado. Toque de novo em Continuar; se chegar mais de um código, use os últimos."],
+    ["no network", () => HttpResponse.error(), "Não deu para confirmar se o cadastro foi enviado. Verifique sua conexão e toque de novo em Continuar; se chegar mais de um código, use os últimos."],
   ])("shows %s in the form alert, focused, and keeps the values", async (_, response, message) => {
     server.use(http.post(urls.signUps, response));
     await openForm();
@@ -386,6 +390,30 @@ describe("SignUpPage", () => {
     expect(calls).toBe(1);
   });
 
+  it("leaves whoever already left the page where they are, and offers to continue on the way back", async () => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const asked = vi.fn();
+    server.use(
+      http.post(urls.signUps, async () => {
+        asked();
+        await held;
+        server.use(http.get(urls.current, () => ok(signUp())));
+        return ok(signUp(), 201);
+      }),
+    );
+    renderPage(<PageLeftBehind><SignUpPage /></PageLeftBehind>);
+    await screen.findByLabelText("Nome completo");
+    await fill();
+    await submit();
+    await waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    await hidePage(true);
+    finish();
+    await hidePage(false);
+    expect(await screen.findByRole("link", { name: "Continuar de onde parei" })).toHaveAttribute("href", "/cadastro/verificacao");
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it("offers to continue a sign-up in progress and keeps the form usable", async () => {
     server.use(http.get(urls.current, () => ok(signUp())));
     await openForm();
@@ -404,10 +432,15 @@ describe("SignUpPage", () => {
   const closedTitle = "O cadastro está fechado no momento";
 
   it("says that sign-up is closed and offers to sign in", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPPORT_EMAIL", "suporte@exemplo.com");
     server.use(...access(false, 404));
     renderPage(<SignUpPage />);
     expect(await screen.findByRole("heading", { level: 1, name: closedTitle })).toBeInTheDocument();
-    expect(screen.getByText("Se você recebeu um convite, abra o link do e-mail neste navegador.")).toBeInTheDocument();
+    expect(screen.getByText(/^O Imobflix é um sistema para corretores/)).toHaveTextContent(
+      "Por enquanto, só se cadastra quem recebe um convite de quem já usa.",
+    );
+    expect(screen.getByText("Recebeu um convite? Abra o link do e-mail neste navegador.")).toBeInTheDocument();
+    expect(screen.getByText(/^Dúvidas\?/)).toHaveTextContent("Escreva para suporte@exemplo.com.");
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByText("Você tem um cadastro em andamento.")).not.toBeInTheDocument();

@@ -10,6 +10,7 @@ import { businessDate } from "@/components/shared/business-date";
 import { Toaster } from "@/components/ui/sonner";
 import { FollowUpItem } from "./follow-up-item";
 import { FollowUpProvider, NewFollowUpButton, type FollowUp, type FollowUpSource } from "./follow-ups";
+import { ApiError } from "@/lib/api/client";
 import { ana, bia, member, refusal, renderSignedIn, serveMembers } from "./test-support";
 
 const late: FollowUp = {
@@ -56,9 +57,9 @@ function Example({
       await change.complete?.(id, result);
       drop(id);
     },
-    remove: async (id) => {
-      await change.remove?.(id);
-      drop(id);
+    remove: async (followUp) => {
+      await change.remove?.(followUp);
+      drop(followUp.id);
     },
   };
   return (
@@ -78,6 +79,10 @@ function Example({
 }
 
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+const pressRemove = async (action: string) => {
+  await press(`Editar: ${action}`);
+  await userEvent.click(await screen.findByRole("button", { name: "Remover follow-up" }));
+};
 const item = (action: string) => screen.getByText(action).closest("li");
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
@@ -124,7 +129,7 @@ describe("follow-ups", () => {
     expect(write).toHaveAttribute("href", "https://wa.me/5562999990000");
     const call = row.getByRole("link", { name: "Ligar: Bia Inventada" });
     expect(call).toHaveAttribute("href", `tel:${whatsapp}`);
-    const actions = ["Concluir", "WhatsApp", "Ligar", "Editar", "Remover"];
+    const actions = ["Concluir", "WhatsApp", "Ligar"];
     expect([...write.parentElement!.children].map(({ textContent }) => textContent)).toEqual(actions);
     expect(screen.getAllByRole("link", { name: /WhatsApp|Ligar/ })).toEqual([write, call]);
     unmount();
@@ -192,6 +197,30 @@ describe("follow-ups", () => {
   });
 
   it.each([
+    ["after a try without an answer", true],
+    ["not when somebody was faster", false],
+  ])("still opens the next one when the API says that it was already completed: %s", async (_, isLost) => {
+    const complete = vi.fn<FollowUpSource["complete"]>(() => Promise.reject(refusal(409)));
+    if (isLost) complete.mockRejectedValueOnce(new Error("rede"));
+    const create = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ complete, create }} items={[late]} />);
+    await press(`Concluir: ${late.action}`);
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Criar o próximo follow-up" }));
+    await press("Concluir");
+    if (isLost) {
+      await screen.findByRole("alert");
+      await press("Concluir");
+    }
+    const notice = "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista.";
+    expect((await screen.findAllByText(notice))[0]).toBeInTheDocument();
+    if (isLost) {
+      const sheet = await screen.findByRole("dialog", { name: "Novo follow-up" });
+      expect(within(sheet).getByLabelText("O que fazer?")).toHaveValue(late.action);
+    } else await closed();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["with a deal", late, undefined, 1],
     ["without a deal", next, undefined, 0],
     ["in the page of the deal", late, { deal: late.deal }, 0],
@@ -205,6 +234,16 @@ describe("follow-ups", () => {
     const way = screen.queryAllByRole("link", { name: "Abrir negócio" });
     expect(way).toHaveLength(links);
     for (const link of way) expect(link).toHaveAttribute("href", "/negocios/negocio");
+  });
+
+  it.each([
+    ["with the properties", true, undefined, "Em uma visita, escreva qual é o imóvel."],
+    ["of a deal, which already has its property", true, { contact: bia, deal: { id: "negocio", property_title: "Apartamento Exemplo" } }, ""],
+    ["with the properties turned off", false, undefined, ""],
+  ])("asks for the property of a visit: %s", async (_, enabled, fixed, text) => {
+    renderSignedIn(<Example fixed={fixed} />, ["customer:read", "property:read"], "individual", enabled);
+    await press("Novo follow-up");
+    expect(await screen.findByLabelText("O que fazer?")).toHaveAccessibleDescription(text);
   });
 
   it("creates one for a customer found by search", async () => {
@@ -449,7 +488,7 @@ describe("follow-ups", () => {
     await userEvent.type(screen.getByLabelText("O que fazer?"), " baixa");
     await press("Salvar");
     await closed();
-    expect(update).toHaveBeenCalledWith("enviar", expect.objectContaining({ action: "Enviar a planta baixa", assignee_id: null }));
+    expect(update).toHaveBeenCalledWith("enviar", expect.objectContaining({ action: "Enviar a planta baixa", assignee_id: null }), expect.objectContaining({ assignee_id: null }));
   });
 
   it("asks for the person in charge in the next one, and takes the focus there", async () => {
@@ -485,29 +524,121 @@ describe("follow-ups", () => {
     await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
     await press("Salvar");
     await closed();
-    expect(update).toHaveBeenCalledWith("enviar", {
-      action: "Enviar a planta baixa",
+    const seen = {
+      action: next.action,
       due_on: next.due_on,
       due_time: "14:00",
       assignee_id: "membro-ana",
       contact_id: "bia",
       deal_id: null,
-    });
+    };
+    expect(update).toHaveBeenCalledWith("enviar", { ...seen, action: "Enviar a planta baixa" }, seen);
     await waitFor(() => expect(screen.getByRole("button", { name: `Editar: ${next.action}` })).toHaveFocus());
+  });
+
+  // 01:00 of the 23rd in London is still the 22nd in São Paulo.
+  it.each([
+    ["the person themself, for tomorrow", ana, "2026-12-23", "Follow-up salvo. Ele aparece no Início em 23/12/2026."],
+    ["somebody else", late.assignee, "2026-12-23", "Follow-up salvo para 23/12/2026."],
+    ["nobody", null, "2026-12-23", "Follow-up salvo para 23/12/2026."],
+    ["the person themself, for today", ana, "2026-12-22", "Follow-up salvo."],
+  ])("says the day when it is not shown today, without a name: %s", async (_, assignee, due_on, said) => {
+    vi.setSystemTime(new Date("2026-12-23T01:00:00Z"));
+    renderSignedIn(<Example items={[{ ...next, due_on, assignee }]} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Editar/ }));
+    const sheet = within(await screen.findByRole("dialog", { name: "Editar follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), " baixa");
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it("keeps the follow-up, and says why, when the removal fails", async () => {
+    renderSignedIn(<Example change={{ remove: () => Promise.reject(refusal(503)) }} />);
+    await pressRemove(late.action);
+    await press("Cancelar");
+    expect(await screen.findByRole("dialog", { name: "Editar follow-up" })).toBeInTheDocument();
+    await press("Remover follow-up");
+    await press("Remover");
+    await closed();
+    expect(screen.queryByText("Follow-up removido.")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        `Não deu para confirmar se o follow-up “${late.action}” foi removido. Confira os follow-ups do cliente antes de repetir.`,
+      ),
+    ).toBeInTheDocument();
+    expect(item(late.action)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: `Editar: ${late.action}` })).toHaveFocus());
   });
 
   it("removes after asking and moves the focus on", async () => {
     renderSignedIn(<Example />);
-    await press(`Remover: ${late.action}`);
+    await pressRemove(late.action);
     const dialog = await screen.findByRole("alertdialog", { name: "Remover este follow-up?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
     await waitFor(() => expect(item(next.action)).toHaveFocus());
     expect(screen.queryByText(late.action)).not.toBeInTheDocument();
   });
 
+  async function removeOne(followUp: FollowUp, create: FollowUpSource["create"]) {
+    renderSignedIn(<Example items={[followUp]} change={{ create }} />);
+    await pressRemove(followUp.action);
+    const dialog = await screen.findByRole("alertdialog", { name: "Remover este follow-up?" });
+    expect(dialog).toHaveAccessibleDescription(
+      `“${followUp.action}”. Data: Amanhã às 14:00. ${
+        followUp.assignee ? "Depois de remover, você tem alguns segundos para desfazer." : "Não dá para desfazer."
+      }`,
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
+    await screen.findByText("Follow-up removido.");
+  }
+  const removed = {
+    action: next.action,
+    due_on: next.due_on,
+    due_time: "14:00",
+    assignee_id: ana.id,
+    contact_id: "bia",
+    deal_id: null,
+  };
+
+  it("undoes a removal with an equal open follow-up, and trying again after no answer repeats the code", async () => {
+    const create = vi.fn(async () => {});
+    create.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await removeOne(next, create);
+    const heading = screen.getByRole("heading", { name: "Follow-ups" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    await press("Desfazer");
+    expect(heading).toHaveFocus();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o follow-up voltou. Verifique sua conexão e toque em Tentar de novo: ele não vai repetir.",
+      ),
+    ).toBeInTheDocument();
+    await press("Tentar de novo");
+    expect(await screen.findByText("O follow-up voltou para a lista.")).toBeInTheDocument();
+    const code = (create.mock.calls as unknown[][])[0]?.[1];
+    expect(code).toEqual(expect.any(String));
+    expect(create.mock.calls).toEqual([
+      [removed, code],
+      [removed, code],
+    ]);
+  });
+
+  it("says why a removed follow-up did not come back", async () => {
+    await removeOne(next, () => Promise.reject(refusal(422, "assignee_id", "Escolha um responsável que faz parte da conta.")));
+    await press("Desfazer");
+    expect(
+      await screen.findByText("O follow-up não voltou. Escolha um responsável que faz parte da conta."),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no undoing without a person in charge, whom the API asks for", async () => {
+    await removeOne({ ...next, assignee: null }, async () => {});
+    expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+  });
+
   it.each([
     [404, "Este follow-up já foi concluído ou removido."],
-    [409, "Outra pessoa alterou ou concluiu este follow-up. Confira e tente de novo."],
+    [409, "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista."],
   ])("reloads the list when someone was faster (%s)", async (status, message) => {
     let listUpdated = () => {};
     const reload = vi.fn(() => new Promise<void>((resolve) => (listUpdated = resolve)));
@@ -523,10 +654,70 @@ describe("follow-ups", () => {
   });
 
   it.each([
+    ["Concluir", "Como foi? (opcional)", "Concluir", 409, "Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista."],
+    ["Editar", "O que fazer?", "Salvar", 404, "Este follow-up já foi concluído ou removido."],
+  ])("keeps what was typed when %s comes after the other device", async (action, field, send, status, message) => {
+    const reload = vi.fn(async () => {});
+    const refuse = () => Promise.reject(refusal(status));
+    renderSignedIn(<Example change={{ reload, complete: refuse, update: refuse }} />);
+    await press(`${action}: ${late.action}`);
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.type(sheet.getByLabelText(field), " Quer varanda");
+    await userEvent.click(sheet.getByRole("button", { name: send }));
+    const alert = await sheet.findByRole("alert");
+    expect(alert).toHaveTextContent(`${message}O que você digitou não foi salvo. Se precisar do texto, copie antes de fechar.`);
+    expect(alert.parentElement).toHaveFocus();
+    expect((sheet.getByLabelText(field) as HTMLInputElement).value).toMatch(/ ?Quer varanda$/);
+    expect(reload).toHaveBeenCalledOnce();
+    // Closing asks first: it is the only copy.
+    await userEvent.click(sheet.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
+  });
+
+  const changedElsewhere = "Este follow-up mudou em outro lugar. Feche, confira e edite de novo.";
+  const refuseChanged = () =>
+    Promise.reject(
+      new ApiError(new Response(null, { status: 409 }), { error: { code: "refused", field: null, message: changedElsewhere } }),
+    );
+
+  it.each([
+    ["with a change", " Quer varanda", `${changedElsewhere}O que você digitou não foi salvo. Se precisar do texto, copie antes de fechar.`],
+    ["without one", "", changedElsewhere],
+  ])("does not save over what changed on the other device, and sends what was seen both times: %s", async (_, typed, said) => {
+    const reload = vi.fn(async () => {});
+    const update = vi.fn<FollowUpSource["update"]>(refuseChanged);
+    renderSignedIn(<Example change={{ reload, update }} />);
+    await press(`Editar: ${next.action}`);
+    const sheet = within(await screen.findByRole("dialog"));
+    if (typed) await userEvent.type(sheet.getByLabelText("O que fazer?"), typed);
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(sheet.getByRole("alert")).toHaveTextContent(said));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(sheet.getByLabelText("O que fazer?")).toHaveValue(next.action + typed);
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update.mock.calls[1]?.[2]).toEqual(update.mock.calls[0]?.[2]);
+    expect(update.mock.calls[0]?.[2]).toMatchObject({ action: next.action, due_time: "14:00" });
+  });
+
+  it("does not hand over what changed on the other device", async () => {
+    const reload = vi.fn(async () => {});
+    renderSignedIn(<Example change={{ reload, update: refuseChanged }} handOver />);
+    await press(new RegExp(`^Passar.*: ${late.action}`));
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.click(await sheet.findByRole("radio", { name: /Ana Exemplo/ }));
+    await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+    expect(await sheet.findByRole("alert")).toHaveTextContent(changedElsewhere);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it.each([
     ["Concluir", "Concluir follow-up", "Concluir", false],
     ["Editar", "Editar follow-up", "Salvar", true],
     ["Passar", "Passar follow-up", "Salvar", true],
   ])("says that %s failed after being discarded", async (action, title, send, asks) => {
+    const unconfirmed =
+      action === "Concluir" ? "Não deu para confirmar se o follow-up foi concluído. Confira na lista antes de repetir." : undefined;
     const { held, release } = heldRequest();
     const fail = () => held.then(() => Promise.reject(new Error("rede")));
     renderSignedIn(<Example change={{ complete: fail, update: fail }} handOver />);
@@ -534,7 +725,7 @@ describe("follow-ups", () => {
     const sheet = await screen.findByRole("dialog");
     if (action === "Editar") await userEvent.type(within(sheet).getByLabelText("O que fazer?"), " baixa");
     if (action === "Passar") await userEvent.click(await within(sheet).findByRole("radio", { name: /Ana Exemplo/ }));
-    await expectFailureAfterDiscarding(sheet, { send, asks, title, release });
+    await expectFailureAfterDiscarding(sheet, { send, asks, title, release, unconfirmed });
   });
 
   it.each([
@@ -591,7 +782,9 @@ describe("follow-ups", () => {
     await press(`Concluir: ${late.action}`);
     await screen.findByRole("dialog");
     await press("Concluir");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o follow-up foi concluído. Verifique sua conexão e toque de novo em Concluir, sem mudar nada: não vai repetir.",
+    );
     expect(screen.getByText(late.action, { selector: "li p" })).toBeInTheDocument();
   });
 });

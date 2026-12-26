@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { newAccountsFor } from "@/components/shared/account-kind";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { retryAdvice } from "@/components/shared/failure-text";
@@ -11,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { AccountChoice } from "./account-choice";
 import { AccountLink } from "./account-link";
+import { SuspendedAccount } from "./suspended-account";
 import { replaceDocument, signInPath, useAccountEntry, useCurrentUser } from "@/lib/session";
 
 // The only pages for who signed in and has no active account: they ask the API for the person alone.
@@ -45,6 +47,15 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
         {children}
         {user.workspace && <AccountLink accounts={accounts} activeId={user.workspace.id} />}
       </>
+    );
+  }
+  if (user?.suspended && !signedOut) {
+    return (
+      <SuspendedAccount
+        account={user.suspended}
+        accounts={accounts}
+        createsIndividual={newAccountsFor(user).includes("individual")}
+      />
     );
   }
   if (user && choosing && !signedOut) return <AccountChoice personId={user.id} accounts={accounts} />;

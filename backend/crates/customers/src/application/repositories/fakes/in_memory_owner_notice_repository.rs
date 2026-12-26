@@ -5,7 +5,9 @@ use shared_kernel::{PageRequest, UseCaseError};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::{NoticeReader, OwnerNoticeRepository};
+use crate::application::repositories::traits::{
+    NoticeReader, OwnerNoticeRepository, WaitingInDepartures,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::OwnerNotice;
 
@@ -27,6 +29,17 @@ impl OwnerNoticeRepository for InMemoryOwnerNoticeRepository {
         _page: PageRequest,
     ) -> Result<(Vec<OwnerNotice>, u64), UseCaseError> {
         Ok((Vec::new(), 0))
+    }
+
+    async fn count_in_departures(
+        &self,
+        _workspace_id: Uuid,
+    ) -> Result<WaitingInDepartures, UseCaseError> {
+        Ok(WaitingInDepartures {
+            customer_requests: 2,
+            erasures_to_confirm: 1,
+            deals_to_answer: 3,
+        })
     }
 
     async fn mark_seen(&self, _scope: Scope, ids: &[Uuid]) -> Result<(), UseCaseError> {

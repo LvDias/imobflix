@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use auth::{ManagerGuard, Role, WorkspaceKind};
-use customers::{AccountManagers, Member, MemberDirectory, needs_answer_of};
+use customers::{AccountManagers, LiveAccount, Member, MemberDirectory, needs_answer_of};
 use shared_kernel::{Actor, UseCaseError};
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
@@ -22,6 +22,35 @@ impl AuthMemberDirectory {
 impl MemberDirectory for AuthMemberDirectory {
     async fn list(&self, workspace_id: Uuid) -> Result<Vec<Member>, UseCaseError> {
         list(&mut *self.pool.acquire().await?, workspace_id).await
+    }
+
+    async fn is_suspended(&self, workspace_id: Uuid) -> Result<bool, UseCaseError> {
+        let is_suspended: Option<bool> = sqlx::query_scalar(
+            "SELECT suspended_at IS NOT NULL FROM auth.workspaces WHERE id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(is_suspended.unwrap_or_default())
+    }
+
+    async fn live_accounts_of(&self, user_id: Uuid) -> Result<Vec<LiveAccount>, UseCaseError> {
+        let mut conn = self.pool.acquire().await?;
+        let accounts: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+            "SELECT m.workspace_id, m.id, w.name FROM auth.members m \
+             JOIN auth.workspaces w ON w.id = m.workspace_id WHERE m.user_id = $1 \
+             AND m.deleted_at IS NULL AND w.deleted_at IS NULL AND w.suspended_at IS NULL \
+             ORDER BY lower(w.name), w.id",
+        )
+        .bind(user_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut live = Vec::with_capacity(accounts.len());
+        for (workspace_id, member_id, name) in accounts {
+            let actor = auth::current_actor(&mut conn, workspace_id, member_id).await?;
+            live.extend(actor.map(|actor| LiveAccount { actor, name }));
+        }
+        Ok(live)
     }
 
     async fn public_name(&self, workspace_id: Uuid) -> Result<Option<String>, UseCaseError> {

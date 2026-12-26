@@ -2,7 +2,11 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
-import { asAgency, expect, owner, test } from "./test";
+import { expectColumnsFit } from "./large-text";
+import { asAgency, expect, owner, successStatus, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 
@@ -132,7 +136,7 @@ async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
     if (path === "labels") return route.fulfill({ json: { data: [vip] } });
     if (path === "contact-documents") {
       if (method === "POST") uploads.push(url.search);
-      return route.fulfill({ json: { data: method === "POST" ? file : [file] } });
+      return route.fulfill({ status: successStatus(request), json: { data: method === "POST" ? file : [file] } });
     }
     if (path === "follow-ups" || path === "contacts") return list([]);
     if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });
@@ -152,6 +156,16 @@ async function open(page: Page, width: number, colorScheme: "light" | "dark" = "
 
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
+for (const width of [1280, 1440]) {
+  test(`the wider side column leaves the values and the history whole at ${width}px`, async ({ page }) => {
+    await serve(page);
+    await open(page, width);
+    await expect(region(page, "Arquivos").getByText("1,5 MB")).toBeVisible();
+    await expect(region(page, "Comentários e histórico").getByText("Etapa: Novo → Documentação")).toBeVisible();
+    await expectColumnsFit(page);
+  });
+}
+
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     test(`the open card has no axe violations at ${width}px ${colorScheme}`, async ({ page }) => {
@@ -159,7 +173,7 @@ for (const width of [360, 1280]) {
       await open(page, width, colorScheme);
       await expect(region(page, "Arquivos").getByText("1,5 MB")).toBeVisible();
       await expect(region(page, "Comentários e histórico").getByText("Etapa: Novo → Documentação")).toBeVisible();
-      await page.getByRole("button", { name: "Ver dados da campanha" }).click();
+      await page.getByRole("button", { name: "Dados da campanha" }).click();
       if (width === 360) await page.getByRole("button", { name: "Opções de Matrícula" }).click();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Editar Matrícula" }).click();
@@ -171,6 +185,7 @@ for (const width of [360, 1280]) {
       test.slow();
       await serve(page);
       await open(page, width, colorScheme);
+      await page.getByRole("button", { name: `Mais ações de ${longName}` }).click();
       for (const name of [
         "Editar etiquetas do negócio",
         "Editar Responsáveis e data",
@@ -240,6 +255,8 @@ test("a comment, an item and a section are saved by keyboard on the phone", asyn
 test("a file goes to the participant that was chosen", async ({ page }) => {
   const { uploads } = await serve(page);
   await open(page, 1280);
+  await page.getByRole("button", { name: "Enviar arquivo" }).press("Enter");
+  await expect(page.getByLabel("De quem é?")).toBeFocused();
   await page.getByLabel("De quem é?").selectOption("Caio Teste");
   await page.getByLabel("Tipo do documento").selectOption("Contrato");
   const chooser = page.waitForEvent("filechooser");
@@ -365,7 +382,9 @@ for (const width of [360, 1280]) {
       await expect(sheet).toHaveCount(0);
       await expect(title).toBeFocused();
       await expect(title).toBeInViewport();
+      await page.getByRole("button", { name: /^Mais ações de / }).last().press("Enter");
       await expect(page.getByRole("button", { name: /^Remover do negócio/ }).last()).toBeVisible();
+      await expectAccessible(page, width);
     });
 
     test(`in an agency, giving the deal says that the record does not go at ${width} px, ${colorScheme}`, async ({ page }) => {

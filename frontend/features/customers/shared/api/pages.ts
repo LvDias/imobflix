@@ -1,1 +1,1 @@
-export { pages, joinPages, type Page } from "@/lib/api/pages";
+export { pages, joinPages, readWhole, wholePage, type Page } from "@/lib/api/pages";

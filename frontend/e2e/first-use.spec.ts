@@ -1,6 +1,10 @@
 import type { Page } from "@playwright/test";
+import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, financeBooks, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 const missing = ["document", "creci", "photo", "address"];
 
@@ -31,7 +35,110 @@ test.beforeEach(({ page }) =>
   ),
 );
 
+type Schemas = components["schemas"];
+
+const uuid = (tail: string) => `0193e0a0-0000-7000-8000-0000000000${tail}`;
+const at = "2026-12-01T15:00:00Z";
+const bia: Schemas["ContactDto"] = {
+  id: uuid("b1"),
+  version: 1,
+  contact_type: "person",
+  name: "Bia Inventada",
+  whatsapp: "+5562999990000",
+  profiles: ["buyer"],
+  labels: [],
+  first_contact_on: "2026-12-01",
+  legal_basis: "pre_contract",
+};
+const stages: Schemas["StageDto"][] = [
+  { id: uuid("f1"), kind: "new", name: "Novo" },
+  { id: uuid("f2"), kind: "closed", name: "Fechado" },
+  { id: uuid("f3"), kind: "lost", name: "Perdido" },
+];
+const ofBoth = {
+  id: uuid("d1"),
+  version: 1,
+  stage_id: uuid("f1"),
+  labels: [],
+  assignees: [{ id: owner.id, name: owner.name }],
+  is_late: false,
+  possible_duplicate: false,
+  updated_at: at,
+};
+const card: Schemas["DealCardDto"] = {
+  ...ofBoth,
+  customer: { contact_id: bia.id, name: bia.name },
+  checklist: { done: 0, total: 0 },
+  has_removed_floor_plan: false,
+};
+const deal: Schemas["DealDto"] = {
+  ...ofBoth,
+  created_at: at,
+  erasure_request_ids: [],
+  is_link_unavailable: false,
+  leads: [],
+  parties: [{ contact_id: bia.id, name: bia.name, role: "buyer", is_main: true, whatsapp: bia.whatsapp }],
+};
+
+// Nobody is registered until the deal is saved.
+async function serveFirstDeal(page: Page) {
+  const sent: unknown[] = [];
+  await page.route(/\/api\/(contacts|deals|stages)(\/|\?|$)/, (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace("/api/", "");
+    const isSaved = sent.length > 0;
+    const list = (data: unknown[]) => route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, counts: { open: data.length, closed: 0 } } });
+    if (path === "deals" && request.method() === "POST") {
+      sent.push(request.postDataJSON());
+      return route.fulfill({ status: 201, json: { data: { id: deal.id, version: 1, stage_id: deal.stage_id } } });
+    }
+    if (path === "stages") return route.fulfill({ json: { data: stages } });
+    if (path === "deals/board") {
+      return route.fulfill({
+        json: { data: stages.map((stage, index) => ({ stage, total: isSaved && index === 0 ? 1 : 0, deals: isSaved && index === 0 ? [card] : [] })) },
+      });
+    }
+    if (path === `deals/${deal.id}`) return route.fulfill({ json: { data: deal } });
+    if (path === "contacts") return list(isSaved ? [bia] : []);
+    if (path === "deals") return list(isSaved ? [card] : []);
+    return list([]);
+  });
+  return sent;
+}
+
 for (const width of [360, 1280]) {
+  test(`the first deal opens by itself, going back leads to the board, and the second one looks for the person, at ${width}`, async ({ page }) => {
+    const sent = await serveFirstDeal(page);
+    await open(page, "/", width);
+    await page.getByRole("link", { name: "Cadastrar cliente e negócio" }).click();
+    const sheet = page.getByRole("dialog", { name: "Novo negócio" });
+    await sheet.getByLabel("Nome").fill(bia.name);
+    await sheet.getByLabel("WhatsApp").fill("62999990000");
+    await sheet.getByRole("button", { name: "Salvar" }).click();
+
+    await expect(page).toHaveURL(`/negocios/${deal.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: bia.name })).toBeVisible();
+    await expect(page.getByText("Negócio criado.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Abrir negócio" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Novo follow-up" }).filter({ visible: true }).first().click();
+    const followUp = page.getByRole("dialog", { name: "Novo follow-up" });
+    await expect(followUp.getByText(bia.name)).toBeVisible();
+    await expect(followUp.getByRole("searchbox")).toHaveCount(0);
+    await followUp.getByRole("button", { name: "Cancelar" }).click();
+    await expect(followUp).toHaveCount(0);
+
+    await page.goBack();
+    await expect(page).toHaveURL("/negocios");
+    await expect(page.getByRole("region", { name: "Novo", exact: true }).getByRole("link", { name: bia.name })).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Novo negócio" }).filter({ visible: true }).first().click();
+    await expect(sheet.getByLabel("Nome", { exact: true })).toHaveCount(0);
+    await sheet.getByRole("searchbox").fill("Bia");
+    await expect(sheet.getByRole("button", { name: /^Bia Inventada/ })).toBeVisible();
+    expect(sent).toHaveLength(1);
+  });
+
   for (const colorScheme of ["light", "dark"] as const) {
     const at = `${width}-${colorScheme}`;
 
@@ -51,6 +158,27 @@ for (const width of [360, 1280]) {
       await shot(page, `novo-negocio-${at}`);
     });
 
+    test(`with the properties turned on, a new account finds them below the first customer, at ${at}`, async ({ page }) => {
+      const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
+      const user = { ...owner, properties_enabled: true, can_register_properties: true, workspace: { ...owner.workspace, permissions } };
+      await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
+      await page.route(/\/api\/properties(\/[a-z-]*notices)?\?/, (route) =>
+        route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 } } }),
+      );
+      await open(page, "/", width, colorScheme);
+      const start = page.getByRole("region", { name: "Comece pelo primeiro cliente" });
+      await expect(start.getByRole("link")).toHaveText([
+        "Cadastrar cliente e negócio",
+        "Cadastrar imóvel",
+        "Criar livro",
+        "Complete seu perfil quando puder",
+      ]);
+      await expect(page.getByRole("region", { name: "Próximos passos" })).toHaveCount(0);
+      await expectAccessible(page, width);
+      await start.getByRole("link", { name: "Cadastrar imóvel" }).click();
+      await expect(page.getByRole("dialog", { name: "Cadastrar imóvel" })).toBeVisible();
+    });
+
     test(`after the first customer it goes on with what is missing, at ${at}`, async ({ page }) => {
       const permissions = [...(owner.workspace?.permissions ?? []), "property:read", "property:write"];
       const user = { ...owner, properties_enabled: true, can_register_properties: true, developments_enabled: true, workspace: { ...owner.workspace, permissions } };
@@ -58,7 +186,11 @@ for (const width of [360, 1280]) {
       await page.route("**/api/contacts?*", (route) =>
         route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
       );
-      let properties = 0;
+      let [properties, deals, entries] = [0, 0, 0];
+      const listOf = (total: number) => ({ json: { data: [], meta: { page: 1, per_page: 1, total } } });
+      // The other reading of the deals is of the stopped ones.
+      await page.route("**/api/deals?per_page=1", (route) => route.fulfill(listOf(deals)));
+      await page.route("**/api/finance/books/*/entries?per_page=1", (route) => route.fulfill(listOf(entries)));
       await page.route(/\/api\/(properties|developments)(\/[a-z-]*notices)?\?/, (route) => {
         const { pathname, searchParams } = new URL(route.request().url());
         const total = pathname === "/api/properties" && !searchParams.has("arrival") ? properties : 0;
@@ -66,15 +198,21 @@ for (const width of [360, 1280]) {
       });
       await open(page, "/", width, colorScheme);
       const steps = page.getByRole("region", { name: "Próximos passos" });
-      await expect(steps.getByRole("link")).toHaveText(["Cadastrar imóvel", "Cadastrar empreendimento", "Criar livro"]);
+      await expect(steps.getByRole("link")).toHaveText(["Novo negócio", "Cadastrar imóvel", "Cadastrar empreendimento", "Criar livro"]);
       await expect(page.getByRole("region", { name: "Comece pelo primeiro cliente" })).toHaveCount(0);
       await expect(page.getByRole("main").getByRole("region").last()).toHaveAccessibleName("Próximos passos");
       await expectAccessible(page, width);
       await shot(page, `proximos-passos-${at}`);
 
-      // With the property and the book there, nothing is left to say.
-      properties = 1;
+      // The book is there, and empty.
+      [properties, deals] = [1, 1];
       await serveCharges(page, 0);
+      await page.reload();
+      await expect(steps.getByRole("link")).toHaveText(["Novo lançamento"]);
+      await expectAccessible(page, width);
+
+      // With an entry in it, nothing is left to say.
+      entries = 1;
       await page.reload();
       await expect(page.getByText("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.")).toBeVisible();
       await expect(steps).toHaveCount(0);
@@ -97,8 +235,7 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.")).toBeVisible();
       await expect(steps).toHaveCount(0);
       release();
-      await expect(page.getByText("Nenhum negócio parado.")).toBeVisible();
-      await expect(steps.getByRole("link")).toHaveText(["Criar livro"]);
+      await expect(steps.getByRole("link")).toHaveText(["Novo negócio", "Criar livro"]);
     });
 
     test(`registering is always offered in the search, at ${at}`, async ({ page }) => {

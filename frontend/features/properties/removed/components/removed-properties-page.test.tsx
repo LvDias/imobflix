@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -5,6 +6,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { RemovedProperty } from "../../shared/api/use-removed";
 import { flat, list, refuse, renderSignedIn } from "../../shared/test-support";
@@ -76,6 +78,34 @@ it("restores without asking, goes to the next row and then to the title", async 
   expect(restored).toEqual(["imovel-1", "imovel-2"]);
 });
 
+it.each([
+  ["it may have been restored", () => HttpResponse.error() as Response, "Não deu para confirmar se o imóvel foi restaurado. Verifique sua conexão e confira em Imóveis antes de repetir."],
+  ["it was restored", () => HttpResponse.json({ data: flat }) as Response, "Imóvel restaurado."],
+])("says that %s without waiting for the network to come back", async (_, reply, said) => {
+  server.use(http.post("*/api/properties/:id/restoration", reply));
+  const { client } = open();
+  const button = await screen.findByRole("button", { name: "Restaurar IM-0001" });
+  loseNetworkIn(client, "*/api/properties/removed");
+  await userEvent.click(button);
+  expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(onlineManager.isOnline()).toBe(false);
+});
+
+it("does not say that it was restored after a lost answer, even when it left the list", async () => {
+  server.use(
+    http.post("*/api/properties/:id/restoration", () => {
+      removed = removed.slice(1);
+      return refuse(500);
+    }),
+  );
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Restaurar IM-0001" }));
+  expect(await screen.findByText("Não deu para confirmar se o imóvel foi restaurado. Confira em Imóveis antes de repetir.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Casa 1")).not.toBeInTheDocument());
+  expect(screen.queryByText("Imóvel restaurado.")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+});
+
 it("lands on the next row", async () => {
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Restaurar IM-0001" }));
@@ -115,7 +145,7 @@ it("shows the current list when somebody else restored it first", async () => {
   );
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Restaurar IM-0001" }));
-  expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+  expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
   expect(screen.queryByText("Casa 1")).not.toBeInTheDocument();
 });
 

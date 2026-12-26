@@ -1,0 +1,1051 @@
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { downloadCsv } from "@/lib/formula/csv";
+import { currentUserKey } from "@/lib/session";
+import { server } from "@/test/server";
+import type { Asked, Numbers } from "../api/use-dashboard";
+import type { Panel } from "../api/use-saved-panel";
+import type { Card } from "../catalog";
+import { DashboardPage } from "./dashboard-page";
+import { DashboardsWatch } from "./dashboards-watch";
+
+vi.mock("@/lib/formula/csv", async (load) => ({ ...(await load<typeof import("@/lib/formula/csv")>()), downloadCsv: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
+const month = { from: "2026-12-01", to: "2026-12-31" };
+const year = { from: "2026-01-01", to: "2026-12-31" };
+const ok = { state: "ok", from: null, to: null, group_label: null, rows: null, is_whole: true, covers_everything: true, undated: null, counted: null, credit_card: null } as const;
+const column = (label: string, total: number | null, previous_total: number | null = null) => ({ label, total, previous_total });
+const money = (id: string, label: string, total: number | null, previous_total: number | null = null): Numbers => ({
+  ...ok, id, unit: "cents", ...month, columns: [column(label, total, previous_total)],
+});
+const monthNames = ["Janeiro", "Fevereiro", "Março"];
+const monthly = (values: number[][]) => values.map((each, index) => ({ key: `2026-0${index + 1}`, label: `${monthNames[index]} de 2026`, values: each }));
+const part = (label: string, value: number) => ({ key: label, label, values: [value] });
+
+let answers: Numbers[];
+let permissions: string[];
+let role: string;
+let books: { id: string; name: string }[];
+let asked: Asked[][];
+let panels: Panel[];
+let saved: { method: string; body: { version?: number; name: string; cards: Card[] } }[];
+// The answer of a saving, when it is not the panel.
+let refusal: (() => Response | Promise<Response>) | undefined;
+let removal: () => Response;
+// Holds the reading of the panels.
+let reread: Promise<void> | undefined;
+let status: number;
+let answered: Promise<void> | undefined;
+type CreditCard = NonNullable<Numbers["credit_card"]>;
+// By book. Undefined: the list fails.
+let creditCards: Record<string, { id: string; name: string; invoice: { due_on: string } }[] | undefined>;
+const invoice: CreditCard["invoice"] = { closing_on: "2027-01-05", due_on: "2027-01-12", status: "open", total: 134_000, pending: 134_000, pending_count: 3, settled: 0 };
+const ofCredit = (id: string, change: Partial<CreditCard> = {}, value = 134_000): Numbers => ({
+  ...ok, id, unit: "cents", columns: [column("Fatura", value)], credit_card: { name: "Cartão Azul", limit: 800_000, available: 480_000, invoice, ...change },
+});
+
+beforeEach(() => {
+  // Without a mouse.
+  vi.spyOn(window, "matchMedia").mockImplementation(() => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList);
+  permissions = ["finance:access", "customer:read"];
+  books = [{ id: "empresa", name: "Empresa Exemplo" }];
+  asked = [];
+  panels = [];
+  saved = [];
+  refusal = undefined;
+  reread = undefined;
+  removal = () => new HttpResponse(null, { status: 204 });
+  role = "owner";
+  status = 200;
+  answered = undefined;
+  creditCards = { empresa: [], pessoal: [] };
+  answers = [
+    money("income", "Receitas", 1_000_000, 320_000),
+    money("expense", "Gastos", 575_000),
+    money("result", "Resultado", 425_000),
+    { ...ok, id: "months", unit: "cents", ...year, group_label: "Mês", columns: [column("Receitas", 500), column("Gastos", 200)], rows: monthly([[100_00, 0], [400_00, 200_00], [0, 0]]) },
+    { ...ok, id: "categories", unit: "cents", ...month, group_label: "Categoria", columns: [column("Gastos", 1_000)], rows: [part("Equipe", 250), part("Marketing", 600), part("A", 50), part("B", 40), part("C", 30), part("D", 20), part("E", 10)] },
+    { ...ok, id: "stages", unit: "count", group_label: "Etapa", columns: [column("Quantidade", 9)], rows: [part("Novo", 6), part("Visita", 3)] },
+    { ...ok, id: "closed", unit: "count", ...year, group_label: "Mês", columns: [column("Quantidade", 0)], rows: monthly([[0], [0], [0]]) },
+  ];
+});
+
+const panelOf = (cards: Card[], version = 1): Panel => ({ id: "painel", name: "Painel", cards, version, created_at: "2026-12-25T12:00:00Z", updated_at: "2026-12-25T12:00:00Z" });
+async function save(method: string, request: Request) {
+  const body = (await request.json()) as (typeof saved)[number]["body"];
+  saved.push({ method, body });
+  if (refusal) return refusal();
+  panels = [panelOf(body.cards, (body.version ?? 0) + 1)];
+  return HttpResponse.json({ data: panels[0] }, { status: method === "POST" ? 201 : 200 });
+}
+
+function open(address = "") {
+  server.use(
+    http.get("*/api/me", () => HttpResponse.json({ data: { id: "ana", name: "Ana Exemplo", workspace: { id: "conta", role, permissions } } })),
+    http.get("*/api/finance/books", () => HttpResponse.json({ data: books })),
+    http.get("*/api/finance/books/:book/cards", ({ params }) => {
+      const data = creditCards[String(params.book)];
+      return data ? HttpResponse.json({ data }) : HttpResponse.json({ error: { code: "internal", message: "Falhou" } }, { status: 500 });
+    }),
+    http.get("*/api/dashboards", async () => {
+      await reread;
+      return HttpResponse.json({ data: panels });
+    }),
+    http.post("*/api/dashboards", ({ request }) => save("POST", request)),
+    http.put("*/api/dashboards/painel", ({ request }) => save("PUT", request)),
+    http.delete("*/api/dashboards/painel", () => {
+      panels = [];
+      return removal();
+    }),
+    http.post("*/api/dashboard-numbers", async ({ request }) => {
+      const { cards } = (await request.json()) as { cards: Asked[] };
+      asked.push(cards);
+      await answered;
+      if (status !== 200) return HttpResponse.json({ error: { code: "refused", message: "Não" } }, { status });
+      return HttpResponse.json({ data: answers.filter(({ id }) => cards.some((card) => card.id === id)) });
+    }),
+  );
+  const client = createQueryClient();
+  render(
+    <NuqsTestingAdapter hasMemory searchParams={address}>
+      <QueryClientProvider client={client}>
+        <DashboardsWatch />
+        <DashboardPage />
+      </QueryClientProvider>
+    </NuqsTestingAdapter>,
+  );
+  return client;
+}
+
+const card = (name: string) => screen.findByRole("region", { name });
+const replace = (id: string, change: Partial<Numbers>) => {
+  answers = answers.map((each) => (each.id === id ? { ...each, ...change } : each));
+};
+
+afterEach(() => onlineManager.setOnline(true));
+
+describe("the ready panel", () => {
+  it("shows the eight cards from one reading, with their numbers written", async () => {
+    open();
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("dezembro de 2026 · efetivadoR$ 10.000,00Em novembro: R$ 3.200,00"));
+    expect(await card("Gastos")).toHaveTextContent(/R\$ 5\.750,00$/);
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent(/42,5%$/);
+    expect(screen.getAllByRole("region").map((each) => within(each).getByRole("heading").textContent)).toHaveLength(8);
+    expect(asked).toHaveLength(1);
+    expect(asked[0][0]).toMatchObject({ measures: ["income"], filter: { book_id: "empresa" } });
+
+    const categories = within(await card("Gastos por categoria")).getAllByRole("listitem").map((item) => item.textContent);
+    expect(categories.slice(0, 2)).toEqual(["MarketingR$ 6,00 (60,0%)", "EquipeR$ 2,50 (25,0%)"]);
+    expect(categories.at(-1)).toBe("DemaisR$ 0,30 (3,0%)");
+    expect(within(await card("Negócios abertos por etapa")).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Novo6", "Visita3"]);
+    expect(await card("Negócios fechados por mês")).toHaveTextContent("Nenhum negócio fechado em 2026.");
+  });
+
+  describe("without any number yet", () => {
+    const blank = "Ainda não há números para mostrar.";
+    beforeEach(() => {
+      permissions = ["finance:access", "customer:read", "customer:write"];
+      answers = answers.map((each) => ({
+        ...each,
+        columns: each.columns.map(({ label }) => column(label, 0, each.id === "income" ? 0 : null)),
+        rows: each.rows && (each.id === "categories" ? [] : each.rows.map((row) => ({ ...row, values: row.values.map(() => 0) }))),
+      }));
+    });
+
+    it("says what fills it and where to begin, in place of the cards", async () => {
+      open();
+      expect(await screen.findByText(blank)).toBeInTheDocument();
+      expect(screen.getByText("O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Novo negócio" })).toHaveAttribute("href", "/negocios?novo=1");
+      expect(screen.getByRole("link", { name: "Novo lançamento" })).toHaveAttribute("href", "/financeiro/lancamentos?livro=empresa&novo=1");
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
+
+      replace("stages", { columns: [column("Quantidade", 1)], rows: [part("Novo", 1)] });
+      await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+      expect(await card("Receitas")).toHaveTextContent("R$ 0,00");
+      expect(screen.queryByText(blank)).not.toBeInTheDocument();
+    });
+
+    it("says that it is only of this book when there is another one", async () => {
+      books.push({ id: "pessoal", name: "Pessoal" });
+      open();
+      expect(await screen.findByText("Ainda não há números para mostrar neste livro.")).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Livro" })).toBeInTheDocument();
+    });
+
+    it("leads to Financeiro without a book, and offers nothing that the person may not do", async () => {
+      books = [];
+      permissions = ["finance:access", "customer:read"];
+      open();
+      expect(await screen.findByText(blank)).toBeInTheDocument();
+      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Abrir Financeiro"]);
+      expect(screen.queryByText(/quando você tiver um livro/)).not.toBeInTheDocument();
+    });
+
+    it("says nothing of money to who does not open Financeiro", async () => {
+      permissions = ["customer:read", "customer:write"];
+      open();
+      expect(await screen.findByText("O painel se preenche sozinho com os seus negócios.")).toBeInTheDocument();
+      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Novo negócio"]);
+    });
+
+    it.each<[string, () => void]>([
+      ["the month before had one", () => replace("income", { columns: [column("Receitas", 0, 320_000)] })],
+      ["one card failed", () => replace("closed", { state: "failed", columns: [], rows: null })],
+      ["one has no access", () => replace("income", { state: "no_access", columns: [] })],
+      ["one has no value yet", () => replace("income", { columns: [column("Receitas", null)] })],
+      ["the person arranged the panel", () => (panels = [panelOf([{ id: "income", kind: "numbers", title: "Receitas", width: 3, height: 4, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } }])])],
+    ])("keeps the cards when %s", async (_, change) => {
+      change();
+      open();
+      expect(await card("Receitas")).toBeInTheDocument();
+      await waitFor(() => expect(document.querySelector("[aria-busy=true]")).toBeNull());
+      expect(screen.queryByText(blank)).not.toBeInTheDocument();
+    });
+  });
+
+  it("on a phone gives one number only the height of its text, but never in a panel that the person arranged", async () => {
+    const steps = async (name: string) => (await card(name)).style.getPropertyValue("--phone-steps");
+    open();
+    expect(await steps("Receitas")).toBe("2");
+    expect(await steps("Quanto sobra de cada receita")).toBe("2");
+    expect(await steps("Gastos por categoria")).toBe("8");
+    await userEvent.click(screen.getByRole("button", { name: "Editar painel" }));
+    expect(await steps("Receitas")).toBe("4");
+    await userEvent.click(screen.getByRole("button", { name: "Tirar Negócios fechados por mês" }));
+    await userEvent.click(screen.getByRole("button", { name: "Pronto" }));
+    await screen.findByRole("button", { name: "Editar painel" });
+    expect(await steps("Receitas")).toBe("4");
+  });
+
+  it("gives the numbers of a chart in a table", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }));
+    const table = screen.getByRole("table", { name: "Receitas e gastos por mês" });
+    expect(within(table).getByRole("row", { name: /Fevereiro/ })).toHaveTextContent("Fevereiro de 2026R$ 400,00R$ 200,00");
+  });
+
+  it("tells a card without access from one that failed, and neither gives a number to a formula", async () => {
+    replace("income", { state: "no_access", columns: [] });
+    open();
+    const denied = "Você não tem mais acesso a estes dados.";
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent(denied));
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent(denied);
+    expect(await card("Gastos")).toHaveTextContent("R$ 5.750,00");
+
+    replace("income", { state: "failed" });
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("Não foi possível ler estes dados."));
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent('"Receitas" não carregou.');
+  });
+
+  it("never reads a month without a value as zero", async () => {
+    replace("income", { columns: [column("Receitas", null)] });
+    open();
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("Ainda sem valor"));
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent('"Receitas" ainda não tem valor.');
+  });
+
+  it("keeps no older number when the whole reading is refused", async () => {
+    open();
+    await screen.findByText("R$ 10.000,00");
+    status = 429;
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Espere um minuto e tente de novo.");
+    expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument();
+    status = 200;
+    await userEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByText("R$ 10.000,00")).toBeInTheDocument();
+  });
+
+  it("lets go of the numbers and reads them again when only the role changes", async () => {
+    const client = open();
+    await screen.findByText("R$ 10.000,00");
+    role = "broker";
+    let answer = () => {};
+    answered = new Promise((resolve) => (answer = resolve));
+    replace("income", { columns: [column("Receitas", 700_000)] });
+    await act(() => client.refetchQueries({ queryKey: currentUserKey }));
+    // Before the new answer comes.
+    await waitFor(() => expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText("R$ 7.000,00")).toBeInTheDocument();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("without network, says that it failed and takes the numbers away", async () => {
+    open();
+    await screen.findByText("R$ 10.000,00");
+    onlineManager.setOnline(false);
+    server.use(http.post("*/api/dashboard-numbers", () => HttpResponse.error()));
+    await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(await screen.findByRole("alert", undefined, { timeout: 5_000 })).toHaveTextContent("Não foi possível ler os números do painel.");
+    expect(screen.queryByText("R$ 10.000,00")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [["customer:read"], ["Negócios abertos por etapa", "Negócios fechados por mês"]],
+    [["finance:access"], ["Receitas", "Gastos", "Resultado", "Quanto sobra de cada receita", "Receitas e gastos por mês", "Gastos por categoria"]],
+  ])("with %s it has only the cards of what the person opens", async (allowed, titles) => {
+    permissions = allowed;
+    open();
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual(titles);
+    expect(asked[0].some(({ source }) => source === "finance_results")).toBe(allowed.includes("finance:access"));
+  });
+
+  it("asks nothing for who opens neither area", async () => {
+    permissions = ["property:read"];
+    open();
+    expect(await screen.findByText("Nada para mostrar no painel.")).toBeInTheDocument();
+    expect(asked).toEqual([]);
+  });
+
+  it("without a book says where the numbers of Financeiro come from", async () => {
+    books = [];
+    open();
+    expect(await screen.findByRole("link", { name: "Abrir Financeiro" })).toHaveAttribute("href", "/financeiro");
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2);
+  });
+
+  it("reads the chosen book, and the first one when the address names a book that is not there", async () => {
+    books.push({ id: "pessoal", name: "Pessoal" });
+    open("?livro=alheio");
+    const picker = await screen.findByRole("combobox", { name: "Livro" });
+    expect(picker).toHaveValue("empresa");
+    await userEvent.selectOptions(picker, "Pessoal");
+    await waitFor(() => expect(asked.at(-1)?.[0].filter?.book_id).toBe("pessoal"));
+  });
+});
+
+const titles = () => screen.getAllByRole("region").map((each) => within(each).getByRole("heading").textContent);
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+async function edit() {
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+  expect(screen.getByRole("heading", { name: "Editar painel" })).toHaveFocus();
+}
+
+describe("the editing", () => {
+  it("saves what was moved, adjusted and put, and only then reads it", async () => {
+    await edit();
+    // The formula is written and not calculated, so that a heavy one can always be changed.
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+    await press("Mover Gastos para antes");
+    expect(titles().slice(0, 2)).toEqual(["Gastos", "Receitas"]);
+    expect(screen.getByRole("button", { name: "Mover Gastos para antes" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Mover Gastos para antes" })).toHaveAttribute("aria-disabled", "true");
+
+    await press("Ajustar Resultado");
+    const sheet = within(screen.getByRole("dialog", { name: "Ajustar cartão" }));
+    await userEvent.clear(sheet.getByLabelText("Título"));
+    await userEvent.type(sheet.getByLabelText("Título"), "  Meu   resultado ");
+    await userEvent.click(sheet.getByRole("radio", { name: "Colunas por mês" }));
+    await userEvent.selectOptions(sheet.getByLabelText("Período"), "Últimos 12 meses");
+    await userEvent.click(sheet.getByRole("button", { name: "Aplicar" }));
+    expect(await card("Meu resultado")).toHaveTextContent("O número aparece quando você tocar em Pronto.");
+    expect(await card("Quanto sobra de cada receita")).toHaveTextContent("[Meu resultado]/[Receitas]");
+
+    await press("Pôr cartão");
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getByRole("button", { name: "Pôr: Perdidos por motivo" }));
+    await waitFor(async () => expect(await card("Perdidos por motivo")).toHaveFocus());
+    expect(asked).toHaveLength(1);
+
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved).toHaveLength(1);
+    const { method, body } = saved[0];
+    expect(method).toBe("POST");
+    expect(body.cards.map(({ id }) => id)).toEqual(["expense", "income", "result", "margin", "months", "categories", "stages", "closed", "c9"]);
+    expect(body.cards[2]).toEqual({
+      id: "result", kind: "numbers", title: "Meu resultado", width: 6, height: 8, chart: "bar", source: "finance_results",
+      measures: ["result"], group_by: "month", period: "last_12_months", filter: { book_id: "empresa" },
+    });
+    expect(body.cards[8]).toEqual({ id: "c9", kind: "numbers", title: "Perdidos por motivo", width: 6, height: 8, chart: "bar", source: "lost_deals", measures: ["count"], group_by: "reason" });
+    await waitFor(() => expect(asked).toHaveLength(2));
+  });
+
+  it("brings a new card with the mouse: Escape gives it up, and nothing is sent before it is put", async () => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes("hover") }) as unknown as MediaQueryList);
+    await edit();
+    const take = async () => {
+      await press("Pôr cartão");
+      await press("Pôr: Perdidos por motivo");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    };
+    await take();
+    expect(titles()).toHaveLength(9);
+    await userEvent.keyboard("{Escape}");
+    expect(titles()).toHaveLength(8);
+    expect(screen.getByRole("heading", { name: "Editar painel" })).toHaveFocus();
+    await take();
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved[0].body.cards.map(({ title }) => title)).toContain("Perdidos por motivo");
+  });
+
+  it.each([
+    ["the mouse", true, /^Pôr: Clientes novos$/, "Clientes novos"],
+    ["a finger", false, /^Pôr: Clientes novos$/, "Clientes novos"],
+    ["a formula", false, "Pôr no painel", "Minha conta"],
+  ])("brings one card, and not two, to who presses twice while the sheet closes: %s", async (_, matches, button, name) => {
+    vi.mocked(window.matchMedia).mockImplementation(() => Object.assign(new EventTarget(), { matches }) as unknown as MediaQueryList);
+    // The sheet stays on the page while it leaves, as in the browser.
+    const leaving = document.head.appendChild(document.createElement("style"));
+    leaving.textContent = '[role=dialog][data-state="closed"] { animation-name: leave; }';
+    try {
+      await edit();
+      await press("Pôr cartão");
+      if (name === "Minha conta") {
+        await press(/^Criar com fórmula/);
+        await userEvent.type(screen.getByRole("combobox", { name: "Fórmula" }), "1");
+      }
+      const put = screen.getByRole("button", { name: button });
+      await userEvent.click(put);
+      expect(put).toBeInTheDocument();
+      await userEvent.click(put);
+      expect(document.querySelectorAll("[data-place]")).toHaveLength(0);
+      expect([...document.querySelectorAll("[data-card] h2")].filter((title) => title.textContent === name)).toHaveLength(1);
+    } finally {
+      leaving.remove();
+    }
+  });
+
+  it("is dragged from its row in the list, and not from the button, which has its click", async () => {
+    vi.mocked(window.matchMedia).mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes("hover") }) as unknown as MediaQueryList);
+    await edit();
+    await press("Pôr cartão");
+    const slip = (from: Element) => {
+      fireEvent.pointerDown(from, { button: 0, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(from, { buttons: 1, clientX: 30, clientY: 10 });
+    };
+    slip(screen.getByRole("button", { name: "Pôr: Perdidos por motivo" }));
+    expect(screen.getByRole("dialog", { name: "Pôr cartão" })).toBeInTheDocument();
+    slip(screen.getByText("Perdidos por motivo"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(titles()).toHaveLength(9);
+    expect(titles()).toContain("Perdidos por motivo");
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("keeps the height that the finger gave, also when no frame runs between the last move and the end", async () => {
+    await edit();
+    const edge = (await card("Receitas")).querySelector('[data-edge="s"]') as Element;
+    const finger = { pointerId: 5, pointerType: "touch", isPrimary: true, button: 0, clientX: 100 };
+    fireEvent.pointerDown(edge, { ...finger, clientY: 400 });
+    fireEvent.pointerMove(window, { ...finger, clientY: 460 });
+    await waitFor(() => expect(document.querySelector("[data-place]")).toBeInTheDocument());
+    fireEvent.pointerMove(window, { ...finger, clientY: 600 });
+    fireEvent.pointerUp(window, { ...finger, clientY: 600 });
+    expect((await card("Receitas")).style.getPropertyValue("--steps")).toBe("5");
+    expect(screen.getByText(/^Receitas: posição 1 de 8, largura 3 de 12, altura/)).toBeInTheDocument();
+  });
+
+  it("takes out with a card the formulas that calculate with it, after asking", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    expect(await card("Resultado")).toHaveFocus();
+    await press("Tirar Receitas");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("“Quanto sobra de cada receita” faz a conta com este cartão e sai junto.");
+    await press("Tirar todos");
+    expect(titles()).toEqual(["Resultado", "Receitas e gastos por mês", "Gastos por categoria", "Negócios abertos por etapa", "Negócios fechados por mês"]);
+  });
+
+  it("gives back the panel as it was, after asking, and asks nothing when nothing changed", async () => {
+    await edit();
+    await press("Cancelar");
+    await press("Editar painel");
+    await press("Tirar Gastos");
+    await press("Cancelar");
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Descartar" }));
+    expect(titles()).toHaveLength(8);
+    expect(saved).toEqual([]);
+  });
+
+  it("does not write over a panel that changed in another place", async () => {
+    panels = [panelOf([{ id: "income", kind: "numbers", title: "Receitas", width: 1, height: 1, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } }], 3)];
+    refusal = () => HttpResponse.json({ error: { code: "conflict", message: "Mudou" } }, { status: 409 });
+    await edit();
+    await press("Tirar Receitas");
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo: este painel mudou em outro lugar.");
+    expect(saved[0].body.version).toBe(3);
+    panels = [panelOf([{ ...panels[0].cards[0], title: "Do outro aparelho" }], 4)];
+    await press("Recarregar");
+    expect(await card("Do outro aparelho")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Editar painel" })).not.toBeInTheDocument();
+  });
+
+  it("makes the panel again when it was erased in another place, and never a second one", async () => {
+    const mine: Card = { id: "income", kind: "numbers", title: "Receitas", width: 1, height: 1, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } };
+    const other = { ...panelOf([{ ...mine, title: "Do outro aparelho" }]), id: "outro" };
+    panels = [panelOf([mine, { ...mine, id: "expense", title: "Gastos", measures: ["expense"] }], 3)];
+    await edit();
+    await press("Tirar Gastos");
+    const gone = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
+    // Erased, and another one was made there: this one does not go beside it.
+    panels = [other];
+    refusal = gone;
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo: este painel mudou em outro lugar.");
+    expect(saved.map(({ method }) => method)).toEqual(["PUT"]);
+    // Only erased.
+    panels = [];
+    refusal = () => {
+      refusal = undefined;
+      return gone();
+    };
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved.map(({ method }) => method)).toEqual(["PUT", "PUT", "POST"]);
+    expect(saved[2].body.cards).toEqual([mine]);
+    expect(titles()).toEqual(["Receitas"]);
+  });
+
+  it.each([false, true])("made again, leaves nothing of the erased one behind it, with the answer lost: %s", async (isLost) => {
+    panels = [{ ...panelOf([]), id: "apagado" }];
+    server.use(http.put("*/api/dashboards/apagado", () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 })));
+    await edit();
+    await press("Pôr cartão");
+    await press("Pôr: Clientes novos");
+    panels = [];
+    if (isLost) {
+      refusal = () => {
+        refusal = undefined;
+        panels = [panelOf(saved[0].body.cards)];
+        return HttpResponse.error();
+      };
+      await press("Pronto");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi salvo.");
+    }
+    await press("Pronto");
+    await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+    expect(saved.map(({ method }) => method)).toEqual(["POST"]);
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
+  it("sent again after a lost answer, makes no second panel", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi salvo.");
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved).toHaveLength(1);
+    expect(titles()).toHaveLength(7);
+  });
+
+  it("does not make a second panel when another device made the first one meanwhile", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    panels = [panelOf([])];
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo");
+    expect(saved).toEqual([]);
+  });
+
+  it("offers only the cards of what the person opens, and says of which book each one is", async () => {
+    permissions = ["finance:access"];
+    books.push({ id: "pessoal", name: "Pessoal" });
+    await edit();
+    expect(await card("Receitas")).toHaveTextContent("Empresa Exemplo");
+    await press("Pôr cartão");
+    expect(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getAllByRole("region").map((area) => area.getAttribute("aria-label"))).toEqual(["Financeiro", "Cartão de crédito"]);
+  });
+
+  it("shows a card of a newer version only to be taken out", async () => {
+    panels = [panelOf([{ id: "x", kind: "unknown", width: 1, height: 1 }])];
+    await edit();
+    expect(await card("Cartão de uma versão mais nova")).toHaveTextContent("Tire-o para salvar o painel.");
+    expect(screen.queryByRole("button", { name: /^Ajustar/ })).not.toBeInTheDocument();
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ["Receitas e gastos por mês", ["Colunas", "Linhas", "Área", "Tabela"]],
+    ["Gastos por categoria", ["Barras", "Rosca", "Tabela"]],
+    ["Receitas", ["Número", "Colunas por mês", "Linhas por mês", "Área por mês", "Tabela por mês"]],
+  ])("%s may be shown as %s", async (title, names) => {
+    await edit();
+    await press(`Ajustar ${title}`);
+    expect(screen.getAllByRole("radio").map((option) => option.getAttribute("value"))).toHaveLength(names.length);
+    for (const name of names) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
+  });
+
+  it("draws a card already read in another way at once, and a table has nothing else to open", async () => {
+    await edit();
+    await press("Ajustar Gastos por categoria");
+    await userEvent.click(screen.getByRole("radio", { name: "Tabela" }));
+    await press("Aplicar");
+    const table = await screen.findByRole("table", { name: "Gastos por categoria" });
+    expect(within(table).getByRole("columnheader", { name: "Categoria" })).toBeInTheDocument();
+    expect(within(table).getByRole("row", { name: /Marketing/ })).toHaveTextContent("MarketingR$ 6,00");
+    expect(within(await card("Gastos por categoria")).queryByRole("button", { name: /^Ver em/ })).not.toBeInTheDocument();
+  });
+
+  it("goes back to the ready panel, after asking, also when the answer of the first try is lost", async () => {
+    panels = [panelOf([])];
+    await edit();
+    removal = () => HttpResponse.error();
+    await press("Voltar ao painel pronto");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("são apagados, e não dá para desfazer");
+    await press("Apagar o meu e voltar");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel pronto voltou.");
+    removal = () => HttpResponse.json({ error: { code: "not_found", message: "Não existe" } }, { status: 404 });
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
+  it("goes back to the ready panel in one try", async () => {
+    panels = [panelOf([])];
+    await edit();
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
+  it("has no way back while the ready panel is the one being changed", async () => {
+    await edit();
+    expect(screen.queryByRole("button", { name: "Voltar ao painel pronto" })).not.toBeInTheDocument();
+  });
+
+  it("stands still while it is saved, so that no change is lost without a word", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    let release = () => {};
+    refusal = () => new Promise((resolve) => (release = () => resolve(HttpResponse.json({ data: (panels = [panelOf(saved[0].body.cards)])[0] }, { status: 201 }))));
+    await press("Pronto");
+    const waiting = await screen.findByRole("button", { name: "Salvando…" });
+    await waitFor(() => expect(saved).toHaveLength(1));
+    for (const name of ["Pôr cartão", "Cancelar", "Mover Receitas para depois", "Ajustar Receitas"])
+      expect(screen.getByRole("button", { name }).closest("[inert]")).not.toBeNull();
+    expect(waiting.closest("[inert]")).toBeNull();
+    await press("Mover Receitas para depois");
+    expect(titles()[0]).toBe("Receitas");
+    release();
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+  });
+
+  it("changed again after a lost answer, goes over what it had sent itself", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    await screen.findByRole("alert");
+    refusal = undefined;
+    await press("Tirar Resultado");
+    await press("Tirar todos");
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved.map(({ method, body }) => [method, body.version])).toEqual([["POST", undefined], ["PUT", 1]]);
+  });
+
+  it("does not forget a lost answer when the person puts everything back", async () => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Clientes novos", width: 3, height: 4, chart: "number", source: "customers", measures: ["count"] }])];
+    const [before] = panels;
+    await edit();
+    await press("Ajustar Clientes novos");
+    await userEvent.selectOptions(screen.getByLabelText("Largura no computador"), "Linha inteira");
+    await press("Aplicar");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards, 2)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    await screen.findByRole("alert");
+    refusal = undefined;
+    await press("Ajustar Clientes novos");
+    await userEvent.selectOptions(screen.getByLabelText("Largura no computador"), "Um quarto da linha");
+    await press("Aplicar");
+    await press("Pronto");
+    await screen.findByRole("button", { name: "Editar painel" });
+    expect(saved.at(-1)?.body).toMatchObject({ version: 2, cards: [{ id: "a", width: before.cards[0].width }] });
+  });
+
+  it("reads the panel again when the person gives up after a lost answer", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => {
+      panels = [panelOf(saved[0].body.cards)];
+      return HttpResponse.error();
+    };
+    await press("Pronto");
+    await screen.findByRole("alert");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(titles()).toHaveLength(7));
+    expect(screen.getByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+  });
+
+  it("does not close a new editing when the reading of the one given up arrives late", async () => {
+    await edit();
+    await press("Tirar Gastos");
+    refusal = () => HttpResponse.error();
+    await press("Pronto");
+    await screen.findByRole("alert");
+    let release = () => {};
+    reread = new Promise((resolve) => (release = resolve));
+    await press("Cancelar");
+    await press("Descartar");
+    await press("Editar painel");
+    await press("Tirar Resultado");
+    await press("Tirar todos");
+    const before = titles();
+    panels = [panelOf([])];
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByRole("heading", { name: "Editar painel" })).toBeInTheDocument();
+    expect(titles()).toEqual(before);
+  });
+
+  it("offers no period to a card that it would not change", async () => {
+    panels = [panelOf([{ id: "late", kind: "numbers", title: "Aluguéis em atraso", width: 1, height: 1, chart: "number", source: "rental_month", measures: ["late"], period: "this_month" }])];
+    await edit();
+    await press("Ajustar Aluguéis em atraso");
+    expect(screen.getByLabelText("Largura no computador")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Período")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Barras", "bar"],
+    ["Rosca", "donut"],
+    ["Tabela", "table"],
+  ] as const)("a part without a value is not zero, as %s", async (_, chart) => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Por etapa", width: 2, height: 2, chart, source: "open_deals", measures: ["count"], group_by: "stage" }])];
+    answers = [{ ...ok, id: "a", unit: "cents", group_label: "Etapa", columns: [column("Valor", 5000)], rows: [part("Visita", 5000), { ...part("Proposta", 0), values: [null] }] }];
+    open();
+    await waitFor(async () => expect(await card("Por etapa")).toHaveTextContent(/PropostaAinda sem valor/));
+    expect(await card("Por etapa")).not.toHaveTextContent("R$ 0,00");
+  });
+
+  it.each([
+    ["account", ""],
+    ["agency", "Todos os imóveis da imobiliária."],
+    ["captured", "Só os imóveis em que você é o captador."],
+  ] as const)("says which properties are counted: %s", async (counted, text) => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Imóveis por situação", width: 2, height: 2, chart: "bar", source: "properties", measures: ["count"], group_by: "status" }])];
+    answers = [{ ...ok, id: "a", unit: "count", group_label: "Situação", columns: [column("Imóveis", 2)], rows: [part("Disponível", 2)], counted }];
+    open();
+    await waitFor(async () => expect(await card("Imóveis por situação")).toHaveTextContent(/Disponível2/));
+    if (text) expect(await card("Imóveis por situação")).toHaveTextContent(text);
+    else expect(await card("Imóveis por situação")).not.toHaveTextContent(/imobiliária|captador/);
+    await press("Baixar em planilha: Imóveis por situação");
+    const file = vi.mocked(downloadCsv).mock.lastCall![1];
+    if (text) expect(file).toContain(`"${text}"`);
+    else expect(file).not.toMatch(/imobiliária|captador/);
+  });
+
+  describe("the formula", () => {
+    const field = () => screen.getByRole("combobox", { name: "Fórmula" });
+    const shown = () => within(screen.getByRole("region", { name: "Como vai ficar" })).getByRole("status");
+    async function create() {
+      await edit();
+      await card("Receitas");
+      await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("R$"));
+      await press("Pôr cartão");
+      await press(/^Criar com fórmula/);
+      await waitFor(() => expect(field()).toHaveFocus());
+    }
+
+    it("is written with the names offered, shows its result and enters the panel", async () => {
+      await create();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await userEvent.keyboard("rec");
+      expect(screen.getByRole("option", { name: /^Receitas cart/, selected: true })).toBeInTheDocument();
+      expect(field()).toHaveAttribute("aria-activedescendant", screen.getAllByRole("option")[0].id);
+      await userEvent.keyboard("{Enter}-ga{Enter}");
+      expect(field()).toHaveValue("=[Receitas]-[Gastos]");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      await waitFor(() => expect(shown()).toHaveTextContent(/R\$ [\d.,]+/));
+      expect(screen.getByRole("radio", { name: "Dinheiro (R$)" })).toBeChecked();
+      await press("Pôr no painel");
+      await waitFor(async () => expect(await card("Minha conta")).toHaveFocus());
+      expect(await card("Minha conta")).toHaveTextContent("=[Receitas]-[Gastos]");
+      await press("Pronto");
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0].body.cards.at(-1)).toEqual({ id: "c9", kind: "formula", title: "Minha conta", width: 3, height: 4, text: "={income}-{expense}", format: "money" });
+    });
+
+    it("says what is wrong below the field, and does not enter the panel until it is right", async () => {
+      await create();
+      await press("Pôr no painel");
+      expect(field()).toHaveAccessibleDescription(/^Escreva uma fórmula/);
+      expect(field()).toHaveFocus();
+      await userEvent.keyboard("PROCV(1)");
+      await waitFor(() => expect(field()).toHaveAccessibleDescription(/Não conhecemos a função PROCV/));
+      expect(shown()).toHaveTextContent("O resultado aparece quando a fórmula estiver certa.");
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Quanto sobra de cada receita.*SE/ }));
+      expect(field()).toHaveValue("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+      await waitFor(() => expect(shown()).toHaveTextContent(/%$/));
+      expect(field()).toHaveAttribute("aria-invalid", "false");
+    });
+
+    it("closes only the suggestions with the first Escape", async () => {
+      await create();
+      await userEvent.keyboard("rec{Escape}");
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Criar com fórmula" })).toBeInTheDocument();
+      expect(field()).toHaveValue("=rec");
+    });
+
+    it("opens with only the field, the result, the title and the button, and says what is closed", async () => {
+      await create();
+      const closed = [...document.querySelectorAll("details")];
+      expect(closed.map(({ open }) => open)).toEqual([false, false, false, false]);
+      expect(closed.map((each) => each.querySelector("summary")?.textContent)).toEqual([
+        "Exemplos prontos",
+        "Usar um cartão",
+        "Funções",
+        expect.stringMatching(/^Formato e tamanhoNúmero · /),
+      ]);
+      await userEvent.click(screen.getByText("Exemplos prontos"));
+      await press(/^Quanto sobra de cada receita ?=/);
+      expect(closed[3]).toHaveTextContent("Porcentagem (%)");
+      expect(screen.getByLabelText("Título")).toBeVisible();
+      expect(screen.getByLabelText("Título")).toHaveValue("Quanto sobra de cada receita");
+    });
+
+    it("gives back the formula that an example replaced, and keeps the title that the person wrote", async () => {
+      await create();
+      const title = screen.getByLabelText("Título");
+      await userEvent.click(screen.getByText("Exemplos prontos"));
+      const examples = within(screen.getByRole("dialog"));
+      const example = (name: RegExp) => userEvent.click(examples.getByRole("button", { name }));
+      // Nothing written yet: nothing to give back, and the title follows the example.
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=[[Receitas]*2");
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(field()).toHaveValue("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+      expect(examples.getByText("O exemplo entrou no lugar da sua fórmula.")).toBeInTheDocument();
+      await press("Desfazer");
+      expect(field()).toHaveValue("=[Receitas]*2");
+      expect(field()).toHaveFocus();
+      expect(title).toHaveValue("Quanto sobra de cada receita");
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+      await userEvent.clear(title);
+      await userEvent.type(title, "Meu dobro");
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(title).toHaveValue("Meu dobro");
+      // Who goes on writing keeps the example.
+      await userEvent.type(field(), "*2");
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+    });
+
+    it("is changed by the names of now, and refuses to depend on itself", async () => {
+      await edit();
+      await press("Ajustar Quanto sobra de cada receita");
+      expect(field()).toHaveValue("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=[[Quanto sobra de cada receita]+1");
+      await waitFor(() => expect(field()).toHaveAccessibleDescription(/depende dela mesma/));
+    });
+
+    it("cites the card that was chosen among others with its own title", async () => {
+      const formula = (id: string, text: string): Card => ({ id, kind: "formula", title: "Minha conta", width: 3, height: 4, text, format: "number" });
+      panels = [panelOf([formula("f1", "=1"), formula("f2", "=20"), formula("f3", "=300")])];
+      await edit();
+      await userEvent.click(screen.getAllByRole("button", { name: "Ajustar Minha conta" })[0]);
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=min");
+      expect(within(screen.getByRole("listbox", { name: "Sugestões" })).getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+        expect.stringMatching(/^Minha conta \(2\)/),
+        expect.stringMatching(/^Minha conta \(3\)/),
+        expect.stringMatching(/^MÍNIMO/),
+      ]);
+      await userEvent.keyboard("{Escape}");
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=");
+      await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Minha conta \(3\)/, hidden: true }));
+      await waitFor(() => expect(shown()).toHaveTextContent("300"));
+      await press("Aplicar");
+      await press("Pronto");
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0].body.cards[0].text).toBe("={f3}");
+    });
+
+    it("waits for the saving when it uses a card that was not read", async () => {
+      await edit();
+      await press("Pôr cartão");
+      await press("Pôr: Clientes novos");
+      await press("Ajustar Quanto sobra de cada receita");
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=[[Clientes novos]*2");
+      await waitFor(() => expect(shown()).toHaveTextContent("O resultado aparece quando você tocar em Pronto."));
+    });
+  });
+
+  it("gives each card as a spreadsheet, from what is on the screen, and none to a card without numbers", async () => {
+    answers = [
+      money("income", "Receitas", 100000),
+      { ...ok, id: "expense", state: "no_access", unit: null, columns: [] },
+      { ...ok, id: "result", state: "failed", unit: null, columns: [] },
+      { ...ok, ...month, id: "categories", unit: "cents", group_label: "Categoria", columns: [column("Gastos", 600)], rows: [part("Marketing", 600), { ...part("Equipe", 0), values: [null] }] },
+    ];
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Baixar em planilha: Gastos por categoria" }));
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-gastos-por-categoria.csv", '\ufeff"Categoria";"Gastos"\r\n"Marketing";6,00\r\n"Equipe";\r\n\r\n"Período: dezembro de 2026."\r\n"Só o efetivado."\r\n']);
+    await press("Baixar em planilha: Receitas");
+    expect(vi.mocked(downloadCsv).mock.lastCall).toEqual(["imobflix-receitas.csv", '\ufeff"Cartão";"Valor"\r\n"Receitas";1000,00\r\n\r\n"Período: dezembro de 2026."\r\n"Só o efetivado."\r\n']);
+    // Without access, failed, and the formula that calculates with them.
+    expect(screen.getAllByRole("button", { name: /^Baixar/ })).toHaveLength(2);
+    await press("Editar painel");
+    expect(screen.queryByRole("button", { name: /^Baixar/ })).not.toBeInTheDocument();
+  });
+
+  it("says in the file, and never in its name, of which book the card is", async () => {
+    books = [{ id: "empresa", name: '=Livro "novo"' }, { id: "pessoal", name: "Pessoal" }];
+    answers = [money("income", "Receitas", 100000)];
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Baixar em planilha: Receitas" }));
+    const [name, file] = vi.mocked(downloadCsv).mock.lastCall!;
+    expect(name).toBe("imobflix-receitas.csv");
+    expect(file.split("\r\n").slice(-4)).toEqual(['"Período: dezembro de 2026."', '"Só o efetivado."', '"Livro: =Livro ""novo"""', ""]);
+  });
+});
+
+describe("the credit card", () => {
+  const blue = { id: "azul", name: "Cartão Azul", invoice: { due_on: "2027-01-12" } };
+  const green = { id: "verde", name: "Cartão Verde", invoice: { due_on: "2027-01-08" } };
+  const saidOf = (id: string, title: string, card_id = "azul", measure: "to_pay" | "available" = "to_pay"): Card => ({
+    id, kind: "numbers", title, width: 6, height: 7, chart: "number", source: "credit_card", measures: [measure], filter: { book_id: "empresa", card_id },
+  });
+  const creditCard = async (change: Partial<CreditCard> = {}) => {
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [ofCredit("c1", change)];
+    open();
+    await screen.findByText("Cartão Azul");
+    return card("Fatura do cartão");
+  };
+
+  it("is in the ready panel, the one that is due first, in one reading", async () => {
+    creditCards.empresa = [blue, green];
+    answers.push(ofCredit("invoice", { name: "Cartão Verde" }));
+    open();
+    const box = await card("Fatura do cartão");
+    await waitFor(() => expect(box).toHaveTextContent("Cartão Verde"));
+    expect(titles().indexOf("Fatura do cartão")).toBe(4);
+    expect(box).toHaveTextContent(/fatura de janeiro de 2027AbertaR\$ 1\.340,00Fecha em 05\/01\/2027 · Vence em 12\/01\/2027Disponível R\$ 4\.800,00 de R\$ 8\.000,00/);
+    expect(within(box).getByRole("link", { name: "Ver faturas de Cartão Verde" })).toHaveAttribute("href", "/financeiro/cartoes?livro=empresa&cartao=verde&fatura=2027-01-05");
+    expect(asked).toHaveLength(1);
+    // The server refuses a period, and a credit card without its book or itself.
+    expect(asked[0].find(({ id }) => id === "invoice")).toEqual({ id: "invoice", source: "credit_card", measures: ["to_pay"], filter: { book_id: "empresa", card_id: "verde" } });
+  });
+
+  it("does not keep the ready panel closed when the list of them fails", async () => {
+    creditCards.empresa = undefined;
+    open();
+    await waitFor(async () => expect(await card("Receitas")).toHaveTextContent("R$ 10.000,00"));
+    expect(screen.queryByRole("region", { name: "Fatura do cartão" })).not.toBeInTheDocument();
+  });
+
+  it("says what was already paid, and a limit that was exceeded", async () => {
+    const box = await creditCard({ available: -35_000, invoice: { ...invoice, status: "late", total: 134_000, pending: 9_000, settled: 125_000 } });
+    expect(box).toHaveTextContent("AtrasadaR$ 90,00 a pagar de R$ 1.340,00. O restante já foi pago.");
+    expect(box).toHaveTextContent("Limite ultrapassadoDisponível −menos R$ 350,00 de R$ 8.000,00");
+  });
+
+  it("has no state when the invoice closed with nothing in it", async () => {
+    const box = await creditCard({ invoice: { ...invoice, status: null, total: 0, pending: 0, pending_count: 0 } });
+    expect(box).toHaveTextContent("fatura de janeiro de 2027R$ 0,00");
+  });
+
+  it("without access has one sentence, with no name, number or link", async () => {
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [{ ...ok, id: "c1", state: "no_access", unit: null, columns: [] }];
+    open();
+    const box = await card("Fatura do cartão");
+    await waitFor(() => expect(box).toHaveTextContent(/^Fatura do cartãoEste cartão de crédito foi excluído ou você não tem mais acesso a ele\.$/));
+    expect(within(box).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("says in the file which invoice and which book it is of, and nothing of them in its name", async () => {
+    await creditCard();
+    await press("Baixar em planilha: Fatura do cartão");
+    const [name, file] = vi.mocked(downloadCsv).mock.lastCall!;
+    expect(name).toBe("imobflix-fatura-do-cartao.csv");
+    expect(file.split("\r\n").slice(1)).toEqual([
+      '"Fatura do cartão";1340,00', "", '"Cartão de crédito: Cartão Azul"',
+      '"Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027."', '"Livro: Empresa Exemplo"', "",
+    ]);
+  });
+
+  it("is put with a touch, one row for each, and the formula tells two of them apart", async () => {
+    creditCards.empresa = [blue, green];
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [ofCredit("c1")];
+    await edit();
+    await press("Pôr cartão");
+    const sheet = within(screen.getByRole("dialog", { name: "Pôr cartão" }));
+    expect(await sheet.findByText(/Já está no painel/)).toHaveTextContent(/^Quanto falta pagar/);
+    await userEvent.click(sheet.getByRole("button", { name: "Pôr: Fatura do cartão: Cartão Verde" }));
+    await waitFor(() => expect(screen.getAllByRole("region", { name: "Fatura do cartão" })).toHaveLength(2));
+    expect(screen.getAllByRole("region", { name: "Fatura do cartão" })[1]).toHaveTextContent("Cartão VerdeO número aparece quando você tocar em Pronto.");
+    await press("Pôr cartão");
+    await press(/^Criar com fórmula/);
+    expect(screen.getByRole("button", { name: "Fatura do cartão · Cartão Azul" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Fatura do cartão (2) · Cartão Verde" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await press("Pronto");
+    await waitFor(() => expect(saved).toHaveLength(1));
+    // The name of the credit card is never saved.
+    expect(saved[0].body.cards[1]).toEqual({ ...saidOf("c2", "Fatura do cartão", "verde") });
+    expect(JSON.stringify(saved)).not.toContain("Cartão Verde");
+  });
+
+  it("asks for another one when the book changes, and saves a change of only the credit card", async () => {
+    books.push({ id: "pessoal", name: "Pessoal" });
+    creditCards = { empresa: [blue, green], pessoal: [{ ...blue, id: "roxo", name: "Cartão Roxo" }] };
+    panels = [panelOf([saidOf("c1", "Fatura do cartão")])];
+    answers = [ofCredit("c1")];
+    await edit();
+    await press("Ajustar Fatura do cartão");
+    const sheet = within(screen.getByRole("dialog", { name: "Ajustar cartão" }));
+    expect(sheet.queryByLabelText("Período")).not.toBeInTheDocument();
+    await userEvent.selectOptions(sheet.getByLabelText("Livro"), "Pessoal");
+    await sheet.findByRole("option", { name: "Cartão Roxo" });
+    await userEvent.click(sheet.getByRole("button", { name: "Aplicar" }));
+    expect(sheet.getByText("Escolha um cartão de crédito.")).toBeInTheDocument();
+    await userEvent.selectOptions(sheet.getByLabelText("Livro"), "Empresa Exemplo");
+    await sheet.findByRole("option", { name: "Cartão Verde" });
+    await userEvent.selectOptions(sheet.getByLabelText("Qual cartão de crédito"), "Cartão Verde");
+    await userEvent.click(sheet.getByRole("button", { name: "Aplicar" }));
+    await press("Pronto");
+    await waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0].body.cards[0].filter).toEqual({ book_id: "empresa", card_id: "verde" });
+  });
+
+  it("without any leads to where one is registered, and a failed list may be asked again", async () => {
+    creditCards.empresa = undefined;
+    await edit();
+    await press("Pôr cartão");
+    const area = within(within(screen.getByRole("dialog", { name: "Pôr cartão" })).getByRole("region", { name: "Cartão de crédito" }));
+    expect(await area.findByText("Não foi possível carregar os cartões.")).toBeInTheDocument();
+    creditCards.empresa = [];
+    await userEvent.click(area.getByRole("button", { name: "Tentar novamente" }));
+    expect(await area.findByText("Nenhum cartão neste livro.")).toBeInTheDocument();
+    expect(area.getByRole("link", { name: "Cadastrar cartão" })).toHaveAttribute("href", "/financeiro/ajustes?livro=empresa&secao=cartoes");
+  });
+});

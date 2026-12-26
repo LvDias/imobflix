@@ -9,6 +9,7 @@ import { server } from "@/test/server";
 import type { Contact } from "../api/use-contacts";
 import { ContactPage } from "./contact-page";
 import { bia, refuse, serveRecord } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 const { goBack } = vi.hoisted(() => ({ goBack: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), back: goBack }) }));
@@ -57,7 +58,7 @@ beforeEach(() => {
 
 const Merge: PrivacyActionsType = ({ mergeWith }) => <p>{mergeWith && `Unindo com ${mergeWith.name}`}</p>;
 const open = (permissions = everything, kind: "agency" | "individual" = "individual") =>
-  renderSignedIn(<ContactPage id={bia.id} PrivacyActions={Merge} />, permissions, kind);
+  (openRowsWhenShown(), renderSignedIn(<ContactPage id={bia.id} PrivacyActions={Merge} />, permissions, kind));
 const card = async () => within(await screen.findByRole("region", { name: title }));
 
 it("gives the text to tell the customer, signed by the owner of the account, and sends nothing by itself", async () => {

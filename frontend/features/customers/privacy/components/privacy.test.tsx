@@ -12,6 +12,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
@@ -237,6 +238,18 @@ describe("merging", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Unir cadastros" }));
   };
 
+  it("does not join while the question leaves after Cancelar", async () => {
+    holdLeavingSheets();
+    open();
+    await toResult();
+    await press("Unir cadastros");
+    const question = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(question.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(question.getByRole("button", { name: "Unir cadastros" }));
+    expect(screen.queryByText("Unindo…")).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {
     const members = vi.fn();
     server.use(http.get("*/api/members", () => void members()));
@@ -414,6 +427,72 @@ describe("merging", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     await confirm();
     await waitFor(() => expect(sent).toEqual([[bia.id, { version: 3, other_id: beatriz.id, other_version: 8 }]]));
+  });
+
+  it("says that both are still there when the answer is lost, and compares them again", async () => {
+    server.use(
+      http.post(
+        "*/api/contacts/:id/merge",
+        () => {
+          people[beatriz.id] = { ...beatriz, version: 8, profession: "Engenheira" };
+          return refuse(500);
+        },
+        { once: true },
+      ),
+    );
+    open(beatriz);
+    await screen.findByText("Arquiteta");
+    await confirm();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se os cadastros foram unidos. No momento, os dois ainda existem. Confira o resultado antes de repetir.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Engenheira")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await confirm();
+    await waitFor(() => expect(sent).toEqual([[bia.id, { version: 3, other_id: beatriz.id, other_version: 8 }]]));
+  });
+
+  it("points to the list when the answer is lost and nothing can be read", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/merge", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(500)));
+        return HttpResponse.error();
+      }),
+    );
+    open(beatriz);
+    await screen.findByText("Arquiteta");
+    await confirm();
+    const text = /^Não deu para confirmar se os cadastros foram unidos\. .*confira em Clientes antes de repetir\.$/i;
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the discarded one", [beatriz.id]],
+    ["the one that stays", [bia.id]],
+    ["both", [bia.id, beatriz.id]],
+  ])("leaves, and the other tabs forget it, when the answer is lost and %s is gone", async (_, gone) => {
+    const otherTab = new BroadcastChannel("customer-erasure");
+    onTestFinished(() => otherTab.close());
+    const heard: string[] = [];
+    otherTab.onmessage = ({ data }) => heard.push(data.id);
+    server.use(
+      http.post("*/api/contacts/:id/merge", () => {
+        people = Object.fromEntries(Object.entries(people).filter(([id]) => !gone.includes(id)));
+        return HttpResponse.error();
+      }),
+    );
+    open(beatriz);
+    await screen.findByText("Arquiteta");
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledWith("/clientes", {
+        warning: "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro.",
+      }),
+    );
+    await waitFor(() => expect(heard.sort()).toEqual([...gone].sort()));
   });
 
   it("asks the API, with the versions shown, whether the documents are the same", async () => {

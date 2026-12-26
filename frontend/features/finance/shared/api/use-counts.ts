@@ -23,6 +23,18 @@ export function useChargeCount(scope: string | undefined) {
   });
 }
 
+// Of every year, the cancelled ones too. Once there is an entry, it is not asked again until something of the finance is saved.
+export function useIsBookEmpty(bookId: string) {
+  return useQuery({
+    queryKey: [...financeKey(bookId), "is-empty"],
+    queryFn: async () => {
+      const params = { path: { book_id: bookId }, query: { per_page: 1 } };
+      return (await answeredBody(api.GET("/api/finance/books/{book_id}/entries", { params }))).meta.total === 0;
+    },
+    staleTime: ({ state }) => (state.data === false ? Infinity : 0),
+  });
+}
+
 export function useCommissionCounts(enabled: boolean) {
   return useQuery({
     enabled,

@@ -143,6 +143,8 @@ for (const width of [320, 360, 1280]) {
       await data.getByRole("button", { name: "Cancelar" }).click();
       await page.getByRole("button", { name: "Descartar" }).click();
       await expect(data).toBeHidden();
+      await page.getByRole("button", { name: "Mais ações Loja" }).click();
+      await expectAccessible(page, width);
       await page.getByRole("button", { name: "Editar Loja" }).click();
       await expect(page.getByRole("dialog", { name: "Editar planta" }).getByLabel("Salas")).toBeVisible();
       await expectAccessible(page, width);
@@ -168,6 +170,7 @@ for (const width of [320, 360, 1280]) {
       await page.keyboard.press("Escape");
       await expect(all).toBeHidden();
 
+      await plans.getByRole("button", { name: `Mais ações ${longPlan}` }).click();
       await plans.getByRole("button", { name: "Imagens (5)" }).click();
       const images = page.getByRole("dialog", { name: `Imagens da planta ${longPlan}` });
       await expect(images.getByRole("listitem", { name: "Imagem 5 de 5" })).toBeVisible();
@@ -212,11 +215,33 @@ test("a floor plan is added and removed with the keyboard alone", async ({ page 
   await page.keyboard.press("Enter");
   await expect(sheet).toBeHidden();
   await expect(page.getByRole("heading", { level: 3, name: "Studio" })).toBeFocused();
+  await page.getByRole("button", { name: "Mais ações Studio" }).press("Enter");
   await page.getByRole("button", { name: "Remover Studio" }).press("Enter");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).press("Enter");
   await expect(page.getByText("Nenhuma planta ainda.")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Plantas e preços" })).toBeFocused();
 });
+
+for (const height of [800, 500]) {
+  test(`what changed in the prices stays in sight from the first field to the last, at 360x${height}`, async ({ page }) => {
+    await serve(page);
+    await page.setViewportSize({ width: 360, height });
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    await page.getByRole("region", { name: "Plantas e preços" }).getByRole("button", { name: "Nova tabela" }).click();
+    const sheet = page.getByRole("dialog", { name: "Nova tabela" });
+    const prices = sheet.getByRole("textbox", { name: /^Preço/ });
+    const footer = sheet.locator("[data-slot=form-sheet-footer]");
+    await prices.first().fill("610000");
+    const count = sheet.getByText("Mudou 1 preço. 1 planta sem preço.");
+    for (const field of [sheet.getByLabel("Vale a partir de"), prices.first(), sheet.getByLabel("Parcela por mês (opcional)").last()]) {
+      await field.focus();
+      await expect(count).toBeInViewport({ ratio: 1 });
+      const [text, under, focused] = [await count.boundingBox(), await footer.boundingBox(), await field.boundingBox()];
+      expect(text!.y + text!.height).toBeLessThanOrEqual(under!.y + 1);
+      expect(focused!.y + focused!.height).toBeLessThanOrEqual(text!.y + 1);
+    }
+  });
+}
 
 test("the new price list fits beside the page at 768 px", async ({ page }) => {
   await serve(page);
@@ -234,16 +259,18 @@ test("the new price list fits beside the page at 768 px", async ({ page }) => {
   expect(below!.y).toBeGreaterThan(above!.y + above!.height);
 });
 
-for (const { name, open, field, text } of [
+for (const { name, more, open, field, text } of [
   { name: "Nova tabela", open: /^Nova tabela/, field: /^Preço/, text: "610.000,00" },
-  { name: "Editar planta", open: "Editar Loja", field: "Nome da planta", text: "Loja da esquina" },
+  { name: "Editar planta", more: "Mais ações Loja", open: "Editar Loja", field: "Nome da planta", text: "Loja da esquina" },
 ]) {
   test(`${name}: what was typed is there after more minutes than the cache keeps`, async ({ page }) => {
     await page.clock.install();
     await serve(page);
     await page.goto("/imoveis/empreendimentos");
     await page.getByRole("link", { name: longName }).click();
-    await page.getByRole("region", { name: "Plantas e preços" }).getByRole("button", { name: open }).click();
+    const plans = page.getByRole("region", { name: "Plantas e preços" });
+    if (more) await plans.getByRole("button", { name: more }).click();
+    await plans.getByRole("button", { name: open }).click();
     const box = page.getByRole("dialog", { name }).getByRole("textbox", { name: field }).first();
     // The cursor stays in the field: leaving it is part of what must not erase the text.
     await box.fill(text);
@@ -280,6 +307,9 @@ test("nothing of the developments is lost with the text of the browser at 200%, 
   await expectNothingLost(page, list.getByRole("button", { name: "Salvar tabela" }));
   await list.getByRole("button", { name: "Cancelar" }).click();
   await expect(list).toBeHidden();
+  await plans.getByRole("button", { name: "Mais ações Loja" }).click();
+  await plans.getByRole("button", { name: `Mais ações ${longPlan}` }).click();
+  await expectNothingLost(page);
   await plans.getByRole("button", { name: "Remover Loja" }).click();
   const question = page.getByRole("alertdialog", { name: "Remover a planta Loja?" });
   await expect(question).toBeVisible();
@@ -417,7 +447,6 @@ for (const size of middleSizes) {
     await page.goto(`/imoveis/empreendimentos/${record.id}`);
     await expect(page.getByText("Empreendimento cadastrado")).toBeVisible();
     await expectInPlace(page);
-    // The notice of the expired list offers it too.
     await page.getByRole("region", { name: "Plantas e preços" }).getByRole("button", { name: "Nova tabela" }).click();
     const newList = page.getByRole("dialog", { name: "Nova tabela" });
     await expect(newList.getByLabel("Preço").first()).toBeVisible();

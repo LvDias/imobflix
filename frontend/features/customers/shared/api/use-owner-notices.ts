@@ -26,11 +26,12 @@ export function useOwnerNotices(page: number) {
   });
 }
 
+// Only for the numbers: how many are new, and how many wait in Quem saiu.
 export function useUnseenNotices() {
   return useQuery({
     queryKey: unseenKey,
     enabled: useReadsInAgency(),
-    queryFn: ({ signal }) => read({ unseen: true, per_page: 5 }, signal),
+    queryFn: ({ signal }) => read({ unseen: true, per_page: 1 }, signal),
   });
 }
 

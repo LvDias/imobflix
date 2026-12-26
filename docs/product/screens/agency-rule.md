@@ -27,6 +27,7 @@ A compact `Card`, `h2`, **first on the page**, above "Pessoas na conta": with 20
 | Same, **both changed** | "O texto da regra mudou. Você aceitou **{prazo aceito}**, e o prazo atual é de **{prazo novo}**." and "Enquanto você não aceitar a nova regra, vale o que você aceitou." | the same |
 | `accepted` null and not Titular (should not happen) | "Você ainda não aceitou a regra desta imobiliária." | "Ler e aceitar" |
 
+- **Nothing to do about it (the Titular with a deadline, the others up to date): one closed line**, "Prazo de {prazo}" † beside the title: what is read once a year must not push the people down every day. Opening it shows the content above. Without a deadline, for who has to know it, or with something to accept, it is open and cannot be closed. What was waiting stays open once it is done, until the page is left.
 - Plain text, no warning color, no badge: nothing is blocked, and refusing is a valid choice. The primary button of the page stays "Convidar pessoa".
 - **360 px:** text, then the buttons full width, stacked. **≥ md:** buttons side by side under the text.
 
@@ -39,7 +40,7 @@ A compact `Card`, `h2`, **first on the page**, above "Pessoas na conta": with 20
 
 ### States
 
-Skeleton of the card while loading. Error: shared state in the card, "Não foi possível carregar a regra.", with retry; the lists of people do not depend on it.
+Skeleton of one line while loading. Error: shared state in the card, "Não foi possível carregar a regra.", with retry; the lists of people do not depend on it.
 
 ## 2. Sheet of the deadline (Titular)
 

@@ -7,10 +7,10 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAfterRedraw } from "@/components/shared/focus-next";
 import { Button } from "@/components/ui/button";
-import { formatDay } from "@/features/customers/shared/components/dates";
 import {
   developmentPath,
   noPlan,
+  priceOfToday,
   unavailablePlan,
   unitInDescription,
   valueNotFilled,
@@ -102,19 +102,9 @@ export function DevelopmentLink({
   );
 }
 
-function PriceOfToday({ deal: { closed_on, linked_development, loss_reason, value_cents } }: { deal: Deal }) {
-  const price = linked_development?.current_price;
-  if (!price || closed_on || loss_reason) return null;
-  const { ends_on, price_cents, state } = price;
-  if (state === "expired") {
-    return (
-      <p className="tabular-nums">
-        Na última tabela: {reais(price_cents)}
-        {ends_on && `, vencida em ${formatDay(ends_on)}`}.
-      </p>
-    );
-  }
-  return price_cents !== value_cents && <p className="tabular-nums">Na tabela atual: {reais(price_cents)}.</p>;
+function PriceOfToday({ deal }: { deal: Deal }) {
+  const text = !deal.closed_on && !deal.loss_reason && priceOfToday(deal);
+  return text && <p className="tabular-nums">{text}</p>;
 }
 
 function Unlink({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
@@ -125,7 +115,9 @@ function Unlink({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<
     try {
       await update(deal.version, { development_id: null, floor_plan_id: null });
     } catch (error) {
-      await report(error);
+      const current = await report(error);
+      // Read again without it, the button is gone.
+      if (current && !current.linked_development) headingRef.current?.focus();
       return;
     }
     toast.success("Empreendimento desligado.");
@@ -179,6 +171,7 @@ function LinkForm({
     <DealForm
       {...props}
       form={form}
+      recordId={deal.id}
       fieldNames={() => ({ development_id: "development", floor_plan_id: "choice" })}
       done="Empreendimento ligado ao negócio."
       saveLabel={start ? "Salvar" : "Ligar empreendimento"}

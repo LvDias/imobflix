@@ -18,15 +18,18 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { isOpenStage } from "@/features/customers/shared/components/stage-rules";
+import { useCurrentUser } from "@/lib/session";
 import { dealsPerPage, useDealList, type DealCard as Deal } from "../api/use-deals";
 import { DealCard, MoveButton } from "./deal-card";
-import { Highlights, NextAction, Outcome } from "./deal-details";
+import { areAllOf, Highlights, NextAction, Outcome } from "./deal-details";
 import { SortChoice } from "./deal-filters";
 import { listHeadingId } from "./focus-deal";
 import { NothingFound, resultText } from "./nothing-found";
 import type { DealAddress } from "./use-deal-address";
 
 const pinned = "sticky right-0 bg-card before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border";
+// With it, the table scrolls to the side in a laptop. "Ordenar por" says the order, and "Parado" who was forgotten.
+const onlyWide = "max-2xl:hidden";
 const missing = <span className="text-muted-foreground">Não informado</span>;
 
 export function DealList({
@@ -43,7 +46,9 @@ export function DealList({
   const { address, setAddress, filters, filtered, clearAll, options } = deals;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const page = address.pagina;
+  const me = useCurrentUser().data?.id;
   const query = useDealList(filters, { stage_id: address.etapa ?? undefined, sort: address.ordem, page });
+  const hidesAssignees = areAllOf(me, query.data?.data ?? []);
   const total = query.data?.meta.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / dealsPerPage));
   const stages = new Map(options.stages?.map((stage) => [stage.id, stage]));
@@ -115,6 +120,7 @@ export function DealList({
             deals={query.data.data}
             stages={stages}
             caption={`Negócios, página ${page} de ${totalPages}`}
+            hidesAssignees={hidesAssignees}
             onMove={onMove}
           />
           <ul className="space-y-3 md:hidden">
@@ -125,7 +131,14 @@ export function DealList({
                   key={deal.id}
                   deal={deal}
                   ended={stage !== undefined && !isOpenStage(stage)}
-                  badge={stage && <Badge variant="secondary">{stage.name}</Badge>}
+                  hidesAssignees={hidesAssignees}
+                  badge={
+                    stage && (
+                      <Badge variant="secondary" className="max-w-full shrink">
+                        <span className="truncate large-text:whitespace-normal">{stage.name}</span>
+                      </Badge>
+                    )
+                  }
                   onMove={onMove}
                 />
               );
@@ -144,11 +157,13 @@ function DealTable({
   deals,
   stages,
   caption,
+  hidesAssignees,
   onMove,
 }: {
   deals: Deal[];
   stages: Map<string, Stage>;
   caption: string;
+  hidesAssignees: boolean;
   onMove: (deal: Deal) => void;
 }) {
   return (
@@ -163,8 +178,8 @@ function DealTable({
             <TableHead className="text-right">Valor</TableHead>
             <TableHead>Próxima ação</TableHead>
             <TableHead>Prazo</TableHead>
-            <TableHead>Responsáveis</TableHead>
-            <TableHead>Última mudança</TableHead>
+            {!hidesAssignees && <TableHead>Responsáveis</TableHead>}
+            <TableHead className={onlyWide}>Última mudança</TableHead>
             <TableHead className={pinned}>
               <span className="sr-only">Ações</span>
             </TableHead>
@@ -177,7 +192,7 @@ function DealTable({
             const changed = localDateTime(updated_at);
             return (
               <TableRow key={id} data-deal={id}>
-                <TableCell className="min-w-48 whitespace-normal">
+                <TableCell className="min-w-44 whitespace-normal">
                   <Link href={`/negocios/${id}`} className="line-clamp-2 text-primary underline wrap-anywhere">
                     {customer.name}
                   </Link>
@@ -190,18 +205,20 @@ function DealTable({
                 <TableCell className="text-right">
                   {typeof value_cents === "number" ? <Money cents={value_cents} /> : missing}
                 </TableCell>
-                <TableCell className="min-w-44 whitespace-normal">
+                <TableCell className="min-w-40 whitespace-normal">
                   {!stage || isOpenStage(stage) ? <NextAction action={deal.next_action} /> : <Outcome deal={deal} />}
                 </TableCell>
                 <TableCell className="tabular-nums">
                   {due_on ? <time dateTime={due_on}>{formatDay(due_on)}</time> : missing}
                 </TableCell>
-                <TableCell className="min-w-32 whitespace-normal wrap-anywhere">
-                  {assignees.map(({ name }) => name).join(", ") || (
-                    <span className="text-muted-foreground">Sem responsável</span>
-                  )}
-                </TableCell>
-                <TableCell className="tabular-nums">
+                {!hidesAssignees && (
+                  <TableCell className="min-w-32 whitespace-normal wrap-anywhere">
+                    {assignees.map(({ name }) => name).join(", ") || (
+                      <span className="text-muted-foreground">Sem responsável</span>
+                    )}
+                  </TableCell>
+                )}
+                <TableCell className={cn("tabular-nums", onlyWide)}>
                   <time dateTime={updated_at}>
                     {formatDay(changed.date)} {changed.time}
                   </time>

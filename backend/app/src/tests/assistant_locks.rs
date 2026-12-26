@@ -134,7 +134,7 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'properties') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'dashboards', 'properties') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -378,6 +378,11 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "closing-answer",
             json!({ "closing_ids": [id], "keeps_data": true }),
         ),
+        (
+            "dashboards",
+            json!({ "name": "Painel", "cards": [], "version": 1 }),
+        ),
+        ("dashboard-numbers", json!({ "cards": [] })),
         ("commission", json!({ "commission": { "amount_cents": 1 } })),
         ("contest-answer", json!({ "answer": "refused" })),
         (
@@ -428,6 +433,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
     let choice = json!({ "enabled": true, "text_version": 1 });
     let acceptance = json!({ "text_version": 1 });
     let personal_books = json!({ "enabled": true });
+    let dashboard = json!({ "name": "Painel", "cards": [] });
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -445,6 +451,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "/api/assistant" => Some(&choice),
             "/api/assistant/acceptances" => Some(&acceptance),
             "/api/assistant/personal-books" => Some(&personal_books),
+            "/api/dashboards" => Some(&dashboard),
             _ => bodies.iter().find(of_path).map(|(_, body)| body),
         };
         let body = body.map_or(json!({ "version": 1 }), Value::clone);
@@ -1058,6 +1065,27 @@ async fn the_chat_follows_the_session_the_account_and_the_role(pool: PgPool) {
     let refused = actor(ana.workspace_id).await.unwrap_err();
     assert!(matches!(refused, UseCaseError::WorkspaceChanged));
     assert!(actor(bia.workspace_id).await.is_ok());
+
+    for (sql, is_open) in [
+        (
+            "UPDATE auth.workspaces SET suspended_at = now() WHERE id = $1",
+            false,
+        ),
+        (
+            "UPDATE auth.workspaces SET suspended_at = NULL WHERE id = $1",
+            true,
+        ),
+    ] {
+        let changed = sqlx::query(sql).bind(bia.workspace_id);
+        changed.execute(&pool).await.unwrap();
+        let answer = actor(bia.workspace_id).await;
+        assert_eq!(answer.is_ok(), is_open);
+        if let Err(refused) = answer {
+            assert!(matches!(refused, UseCaseError::AccountSuspended));
+        }
+        let another = actor(ana.workspace_id).await.unwrap_err();
+        assert!(matches!(another, UseCaseError::WorkspaceChanged));
+    }
 
     sqlx::query(
         "UPDATE auth.members SET role = 'finance' WHERE user_id = $1 AND workspace_id = $2",

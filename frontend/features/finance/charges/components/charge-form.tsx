@@ -1,7 +1,8 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { CircleAlert } from "lucide-react";
 import { Controller, useForm, useFormState, useWatch, type UseFormReturn } from "react-hook-form";
 import type { z } from "zod";
 import { businessDate, isValidDate } from "@/components/shared/business-date";
@@ -10,11 +11,13 @@ import { FormField } from "@/components/shared/form-field";
 import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { RadioField } from "@/components/shared/radio-field";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCatalog, type Catalog } from "../../shared/api/use-catalog";
 import { FinanceBlock } from "../../shared/components/finance-block";
+import { Folded, type FoldedHandle } from "../../shared/components/folded";
 import { RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { optionsOf, SelectField } from "../../shared/components/select-field";
@@ -25,17 +28,23 @@ import { billingDaySchema } from "../../shared/schemas/fields";
 import { registerCharge, updateCharge, useCharges, type Charge, type ChargeFields, type ChargeList } from "../api/charges";
 import { countLate, firstDueAfter, firstDueFrom, noticeFor } from "../schedule";
 import { chargeSchema, paymentMethods } from "../schemas/charge";
+import { frequencies, paidUntilText } from "./charge-facts";
 import { SavedCharge } from "./saved-charge";
 
 type Props = {
   bookId: string;
   charge?: Charge;
+  // Whoever came from a payment that is already in the statement.
+  startsAtPaidUntil?: boolean;
   headingRef: HeadingRef;
   onPay: () => void;
   onClose: () => void;
 };
 type Input = z.input<typeof chargeSchema>;
 type Form = UseFormReturn<Input, unknown, ChargeFields>;
+
+const mainFields = ["name", "amount", "frequency", "month", "due_day", "notice_day", "category"] as const;
+const detailFields = ["subcategory", "payment_method", "card", "responsible", "paid_until", "notify"] as const;
 
 const months = Array.from({ length: 12 }, (_, index) => ({
   value: String(index + 1),
@@ -66,6 +75,7 @@ const noticeHelp = "A partir deste dia, ela aparece no Início.";
 function Fields({
   bookId,
   charge,
+  startsAtPaidUntil = false,
   headingRef,
   onPay,
   onClose,
@@ -96,6 +106,13 @@ function Fields({
     },
   });
   const { isDirty } = useFormState({ control: form.control });
+  const detailsRef = useRef<FoldedHandle>(null);
+  const outdatedId = useId();
+  const [isOutdated, setOutdated] = useState(false);
+  const { setFocus } = form;
+  useEffect(() => {
+    if (startsAtPaidUntil) setFocus("paid_until");
+  }, [startsAtPaidUntil, setFocus]);
   const [frequency, category, method, dueDay, noticeDay] = useWatch({
     control: form.control,
     name: ["frequency", "category", "payment_method", "due_day", "notice_day"],
@@ -111,16 +128,17 @@ function Fields({
   const removed = (records: { id: string }[], chosen: { id: string; name: string } | null | undefined) =>
     chosen && !stillIn(records, chosen) ? `“${chosen.name}” não está mais nos ajustes. Escolha outra opção.` : undefined;
 
-  return (
-    <RecordForm
-      form={form}
-      onSave={(fields) =>
-        charge ? updateCharge(charge, fields) : registerCharge(bookId, { ...fields, action_id: actionId(fields) })
-      }
-      done="Cobrança salva."
-      headingRef={headingRef}
-      onClose={onClose}
-    >
+  const withoutResponsible =
+    charge && !charge.responsible ? "Quem era responsável não abre mais este livro. Escolha outra pessoa." : undefined;
+  const gone = [
+    removed(categories, charge?.category),
+    removed(catalog.subcategories, charge?.subcategory),
+    removed(catalog.cards, charge?.card),
+    withoutResponsible,
+  ].filter((text) => text !== undefined);
+
+  const main = (
+    <>
       <TextField
         form={form}
         name="name"
@@ -179,6 +197,10 @@ function Fields({
           if (!fitting(id).some((subcategory) => subcategory.id === chosen)) form.setValue("subcategory", "");
         }}
       />
+    </>
+  );
+  const details = (
+    <>
       {subcategories.length > 0 && (
         <SelectField
           form={form}
@@ -207,7 +229,7 @@ function Fields({
         form={form}
         name="responsible"
         label="Responsável"
-        help={charge && !charge.responsible ? "Quem era responsável não abre mais este livro. Escolha outra pessoa." : undefined}
+        help={withoutResponsible}
         options={responsibles.map(({ id, name, is_current_user }) => ({
           value: id,
           label: is_current_user ? `${name} (você)` : name,
@@ -226,13 +248,82 @@ function Fields({
         )}
       />
       <NotifyField form={form} />
-      <NextDates form={form} charge={charge} />
-      {charge && isDirty && (
-        <p className="border-t pt-6 text-sm text-muted-foreground">
-          Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar.
-        </p>
+    </>
+  );
+
+  return (
+    <RecordForm
+      form={form}
+      recordId={charge?.id}
+      onSave={(fields) =>
+        charge ? updateCharge(charge, fields) : registerCharge(bookId, { ...fields, action_id: actionId(fields) })
+      }
+      done="Cobrança salva."
+      blockedBy={isOutdated ? outdatedId : undefined}
+      headingRef={headingRef}
+      onClose={onClose}
+    >
+      {charge ? (
+        <SavedCharge
+          charge={charge}
+          unsaved={isDirty}
+          outdatedId={outdatedId}
+          onOutdated={() => setOutdated(true)}
+          onPay={onPay}
+          onClose={onClose}
+        >
+          <Folded
+            form={form}
+            names={[...mainFields, ...detailFields]}
+            startsOpen={startsAtPaidUntil}
+            label={(open) => (
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className="block font-semibold">Dados da cobrança</span>{" "}
+                {!open && (
+                  <span className="block text-muted-foreground">
+                    {isDirty ? "Mudanças não salvas" : `${paidUntilText(charge)} · ${frequencies[charge.frequency]}`}
+                  </span>
+                )}
+                {!open &&
+                  gone.map((text) => (
+                    <span key={text} className="mt-1 flex items-start gap-1.5">
+                      <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+                      <span className="min-w-0 flex-1">{text}</span>
+                    </span>
+                  ))}
+              </span>
+            )}
+          >
+            {main}
+            {details}
+            <NextDates form={form} charge={charge} />
+          </Folded>
+        </SavedCharge>
+      ) : (
+        <>
+          {main}
+          <Folded
+            ref={detailsRef}
+            form={form}
+            names={detailFields}
+            label={() => (
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className="block font-semibold">Mais detalhes</span>{" "}
+                <FilledDetails form={form} catalog={catalog} responsibles={responsibles} />
+              </span>
+            )}
+          >
+            {details}
+          </Folded>
+          <NextDates
+            form={form}
+            onPaidUntil={() => {
+              detailsRef.current?.open();
+              form.setFocus("paid_until");
+            }}
+          />
+        </>
       )}
-      {charge && !isDirty && <SavedCharge charge={charge} onPay={onPay} onClose={onClose} />}
     </RecordForm>
   );
 }
@@ -267,14 +358,56 @@ function NotifyField({ form }: { form: Form }) {
   );
 }
 
-function NextDates({ form, charge }: { form: Form; charge?: Charge }) {
+function FilledDetails({
+  form,
+  catalog,
+  responsibles,
+}: {
+  form: Form;
+  catalog: Catalog;
+  responsibles: ChargeList["responsibles"];
+}) {
+  const [subcategory, method, card, responsible, paidUntil, notify] = useWatch({ control: form.control, name: detailFields });
+  const nameIn = (records: { id: string; name: string }[], chosen: string | undefined) =>
+    records.find(({ id }) => id === chosen)?.name;
+  return (
+    <span className="block text-muted-foreground">
+      {[
+        nameIn(catalog.subcategories, subcategory),
+        paymentMethods.find(({ value }) => value === method)?.label,
+        method === "credit_card" && nameIn(catalog.cards, card),
+        nameIn(responsibles, responsible) ?? "Sem responsável",
+        notify ? "Avisar por e-mail" : "Sem aviso",
+        isValidDate(paidUntil ?? "") && `Pago até ${shownDate(paidUntil ?? "")}`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </span>
+  );
+}
+
+function NextDates({ form, charge, onPaidUntil }: { form: Form; charge?: Charge; onPaidUntil?: () => void }) {
+  const { isDirty } = useFormState({ control: form.control });
   const [frequency, month, dueDay, noticeDay, paidUntil, notify] = useWatch({
     control: form.control,
     name: ["frequency", "month", "due_day", "notice_day", "paid_until", "notify"],
   });
+  const dates = textOfDates();
   return (
-    <div aria-live="polite" className="text-sm empty:hidden">
-      {textOfDates()}
+    <div className="space-y-1 text-sm">
+      <div aria-live="polite" className="empty:hidden">
+        {dates}
+      </div>
+      {dates && !paidUntil && onPaidUntil && (
+        <Button
+          type="button"
+          variant="link"
+          className="h-auto min-h-11 justify-start px-0 text-left whitespace-normal underline"
+          onClick={onPaidUntil}
+        >
+          Já pagou este vencimento? Informe em “Pago até”.
+        </Button>
+      )}
     </div>
   );
 
@@ -293,13 +426,28 @@ function NextDates({ form, charge }: { form: Form; charge?: Charge }) {
     const nextDue = paidUntil
       ? firstDueAfter(schedule, paidUntil)
       : ((countsFromRegistration && charge.next_due_date) || firstDueFrom(schedule, today));
+    // The day changed, and the month already paid with the one before is due again. Not between monthly and yearly.
+    const paidMonth = paidUntil.slice(0, 7);
+    const isPaidMonthDue =
+      charge &&
+      paidUntil &&
+      charge.due_day !== due &&
+      (charge.month ?? null) === schedule.month &&
+      nextDue.startsWith(paidMonth) &&
+      firstDueFrom({ ...schedule, due_day: charge.due_day }, `${paidMonth}-01`) <= paidUntil;
     const late = !charge && paidUntil ? countLate(schedule, paidUntil, today) : 0;
     return (
       <>
         <p>
-          Próximo vencimento: {shownDate(nextDue)}.
+          {/* The top of the sheet still says what is saved. */}
+          {charge && isDirty ? "Ao salvar, próximo" : "Próximo"} vencimento: {shownDate(nextDue)}.
           {notify && ` Aviso a partir de ${shownDate(noticeFor(schedule, nextDue))}.`}
         </p>
+        {isPaidMonthDue && (
+          <p>
+            {capitalize(monthName(Number(paidMonth.slice(5))))} já foi pago com o dia {charge.due_day}. Para não pagar duas vezes, mude “Pago até” para {shownDate(nextDue)}.
+          </p>
+        )}
         {late > 0 && <p>Com esta data, a cobrança já começa com {late} em atraso.</p>}
       </>
     );

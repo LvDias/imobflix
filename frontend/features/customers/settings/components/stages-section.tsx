@@ -6,6 +6,8 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { useStages, type Stage } from "@/features/customers/shared/api/use-stages";
 import { rowAfter, useLandingAfterRow, useRemovalLanding } from "@/components/shared/focus-next";
 import { EditItemForm, NewItemForm } from "@/features/customers/shared/components/item-forms";
@@ -21,10 +23,14 @@ import { ChangeCaptorStage } from "./captor-stage";
 import { changedElsewhere } from "./changed-elsewhere";
 import { usePermissions } from "./page-frame";
 
-function reportFailure(error: unknown) {
+const removed = "Esta etapa já foi removida.";
+
+// `key` is of one action on one stage, because another one that works answers nothing about it.
+function reportFailure(error: unknown, key: string, what: string) {
   if (!(error instanceof Error)) return;
+  if (saidDoubt(error, key, what, "confira a lista de etapas antes de repetir", { hasName: true })) return;
   const status = error instanceof ApiError ? error.status : undefined;
-  if (status === 404) toast.error("Esta etapa já foi removida.");
+  if (status === 404) toast.error(removed);
   else if (status === 409) toast.error(changedElsewhere);
   else toast.error(failureText(error));
 }
@@ -40,11 +46,15 @@ export function StagesSection() {
   const captorStageOf = ({ simple_stage }: Stage) => (hasProperties && simple_stage) || undefined;
 
   async function moveStage({ id, name }: Stage, by: 1 | -1) {
+    const key = `move-${id}`;
     try {
       const place = await move(id, by);
-      if (place) setMessage(`${name}, posição ${place.position} de ${place.total}.`);
+      // One in the queue behind a failure is not sent, and answers nothing.
+      if (!place) return;
+      dropDoubt(key);
+      setMessage(`${name}, posição ${place.position} de ${place.total}.`);
     } catch (error) {
-      reportFailure(error);
+      reportFailure(error, key, `a etapa “${name}” mudou de lugar`);
     }
   }
 
@@ -73,9 +83,9 @@ export function StagesSection() {
                   isLast={index < stages.length - 1 && isFixed(stages[index + 1])}
                   headingRef={headingRef}
                   onMove={(by) => void moveStage(stage, by)}
-                  onRename={(name) => rename({ id: stage.id, name })}
+                  onRename={(name) => answered(`rename-${stage.id}`, rename({ id: stage.id, name }))}
                   onCaptorStage={(simple_stage) => setSimple({ id: stage.id, simple_stage })}
-                  onRemove={() => remove(stage.id)}
+                  onRemove={() => answered(`remove-${stage.id}`, remove(stage.id))}
                 />
               ))}
             </ol>
@@ -87,9 +97,9 @@ export function StagesSection() {
                 label="Nova etapa"
                 noun="etapa"
                 schema={stageSchema}
-                onFailure={reportFailure}
+                onFailure={(error) => reportFailure(error, "add-stage", "a etapa foi adicionada")}
                 onAdd={async (name) => {
-                  const seen = captorStageOf(await add(name));
+                  const seen = captorStageOf(await answered("add-stage", add(name)));
                   setMessage(
                     `${name}, posição ${stages.length - 1} de ${stages.length + 1}.${seen ? ` Para o captador: ${simpleStages[seen].label}.` : ""}`,
                   );
@@ -155,7 +165,7 @@ function StageRow({
     } catch (error) {
       if (error instanceof ApiError && error.status === 409 && error.detail?.code === "refused") {
         setRefusal(error.detail.message);
-      } else reportFailure(error);
+      } else reportFailure(error, `remove-${id}`, `a etapa “${name}” foi removida`);
     }
   }
 
@@ -166,8 +176,10 @@ function StageRow({
           label="Nome da etapa"
           schema={stageSchema}
           text={name}
+          removed={removed}
+          changed={changedElsewhere}
           onSave={onRename}
-          onFailure={reportFailure}
+          onFailure={(error) => reportFailure(error, `rename-${id}`, `a etapa “${name}” foi renomeada`)}
           onClose={() => setEditing(false)}
         />
       </li>
@@ -209,11 +221,12 @@ function StageRow({
           />
           {captorStage && (
             <ChangeCaptorStage
+              stageId={stage.id}
               name={name}
               current={captorStage}
               headingRef={headingRef}
               onSave={onCaptorStage}
-              onGone={reportFailure}
+              onGone={() => toast.error(removed)}
             />
           )}
         </ItemOptions>

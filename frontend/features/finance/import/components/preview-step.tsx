@@ -22,6 +22,7 @@ import type { HeadingRef } from "../../shared/components/record-sheet";
 import { RowsSkeleton } from "../../shared/components/rows";
 import { importQuery, type StatementImport } from "../api/imports";
 import {
+  counted,
   askedFilter,
   fitsFilter,
   formatCount,
@@ -95,7 +96,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
   };
   const awaited = countOf(askedFilter);
   const similar = countOf("repetidas");
-  const filters = situationFilters.filter(({ value }) => value !== askedFilter || awaited > 0);
+  const filters = situationFilters.filter(({ value }) => value === "todas" || countOf(value) > 0);
   const known = filters.find(({ value }) => value === flow.filter);
   const special = picked && picked.filter === flow.filter ? picked : undefined;
   const filter = special?.filter ?? known?.value ?? "todas";
@@ -154,7 +155,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               <p className="leading-5!">
                 {held === 0 && "As Novas começam marcadas. Entre elas"}
                 {held > 0 && (othersAreTicked ? "As outras Novas começam marcadas. Entre elas" : "Entre as Novas")} pode haver
-                um valor que você já lançou, o pagamento da fatura do cartão ou um movimento entre as suas contas.
+                um valor que você já lançou, o pagamento da fatura do cartão, um movimento entre as suas contas ou um
+                resgate com o rendimento junto.
               </p>
               {hasCommissions && (
                 <p className="mt-1 leading-5!">
@@ -171,8 +173,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               {awaited > 0 && (
                 <p className="mt-1 leading-5!">
                   {awaited === 1
-                    ? "Uma linha pode ser a comissão que você espera e começa de fora. Escolha o que fazer na própria linha, marcada com Confira."
-                    : `${formatCount(awaited)} linhas podem ser as comissões que você espera e começam de fora. Escolha o que fazer em cada linha marcada com Confira.`}{" "}
+                    ? "Uma linha pode já estar no livro como Aguardando e começa de fora."
+                    : `${formatCount(awaited)} linhas podem já estar no livro como Aguardando e começam de fora.`}{" "}
                   <Button
                     type="button"
                     variant="link"
@@ -194,27 +196,32 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                 </p>
               )}
             </AlertDescription>
-            <details className="group col-start-2 text-muted-foreground">
+            <details className="group col-start-2 max-w-xl text-muted-foreground">
               <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-9 [&::-webkit-details-marker]:hidden">
-                Ver o que deixar de fora
+                O que deixar de fora
                 <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
               </summary>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
-                  Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já
-                  está lá. Se a linha está marcada com Confira, responda nela.
-                  {/* Marcar como efetivado asks only for the date. */}
-                  <p className="leading-5!">
-                    {hasCommissions ? "Se não é comissão e o valor caiu diferente" : "Se o valor caiu diferente (imposto, divisão)"}, abra
-                    o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, deixe a
-                    linha de fora e marque cada uma.
-                  </p>
+                  Já está em Lançamentos como Aguardando, com o mesmo valor? Deixe de fora e, lá, toque em Marcar como
+                  efetivado. Se a linha está marcada com Confira, responda nela.
+                </li>
+                {/* Marcar como efetivado asks only for the date. */}
+                <li>
+                  {hasCommissions
+                    ? "Já está como Aguardando, com outro valor, e não é comissão?"
+                    : "Já está como Aguardando e caiu com outro valor (imposto, divisão)?"}{" "}
+                  Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.
                 </li>
                 <li>
-                  Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe
-                  a linha como Gasto.
+                  Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma. Se a soma não bate,
+                  corrija os valores antes.
                 </li>
-                <li>Movimentos entre contas do mesmo livro.</li>
+                <li>
+                  É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se
+                  não estão, importe a linha como Gasto.
+                </li>
+                <li>É um movimento entre contas do mesmo livro? Deixe de fora.</li>
                 {hasRentalMonths && (
                   <li>
                     Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do
@@ -251,12 +258,6 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
             ...(picked ? [{ value: picked.filter, label: `${picked.label} ${formatCount(picked.numbers.size)}` }] : []),
           ]}
         />
-        {rows.filter((row) => row.selectable).length > 1 && (
-          <p className="text-sm">
-            Escolha a categoria das linhas diferentes. Para as outras, toque em Definir categoria: ela preenche de uma vez
-            as selecionadas que estão sem.
-          </p>
-        )}
         {canImport && (
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             {selectable.length > 0 && (
@@ -291,6 +292,18 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
           <h3 ref={listRef} tabIndex={-1} className="sr-only">
             Linhas do arquivo
           </h3>
+          {canImport && filtered.length > 0 && (
+            <a
+              href={`#${id}-import`}
+              className="sr-only rounded-md bg-background px-3 py-2 text-sm focus:not-sr-only"
+              onClick={(event) => {
+                event.preventDefault();
+                document.getElementById(`${id}-import`)?.focus();
+              }}
+            >
+              Pular para Importar ({counted(summary.ticked.length, "linha marcada", "linhas marcadas")})
+            </a>
+          )}
           {filtered.length === 0 ? (
             <EmptyState icon={SearchX} title="Nenhuma linha neste filtro" description="Escolha outra opção em Mostrar." />
           ) : (
@@ -317,6 +330,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
       </fieldset>
       {canImport && (
         <ConfirmBar
+          buttonId={`${id}-import`}
           summary={summary}
           asked={asked}
           failure={flow.failure}
@@ -337,7 +351,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
           onShowTwice={() => {
             flow.pick({
               filter: "mesma-comissao",
-              label: "Mesma comissão",
+              label: summary.areCommissions ? "Mesma comissão" : "Mesmo lançamento",
               numbers: new Set(summary.twice.map(({ line }) => line.number)),
             });
             focusList();

@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError, clock};
+use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use uuid::Uuid;
 
-use super::{InvitationToken, send_invitation, workspace_of};
+use super::{InvitationToken, record, send_invitation, workspace_of};
 use crate::application::gateways::EmailGateway;
 use crate::application::ports::Secrets;
 use crate::application::rate_limiter::RateLimiter;
@@ -12,11 +12,12 @@ use crate::application::repositories::traits::{
 };
 use crate::application::usecases::require_manager;
 use crate::enterprise::entities::{INVITATION_LIFETIME, Invitation, InvitationData};
-use crate::enterprise::value_objects::{Email, RateLimit, Role};
+use crate::enterprise::value_objects::{Email, RateLimit, Role, WorkspaceKind};
 
 pub struct RegisterInvitationRequest {
     pub email: String,
-    pub role: String,
+    /// None invites the person to create an account of their own.
+    pub role: Option<String>,
 }
 
 #[derive(Debug)]
@@ -35,6 +36,7 @@ pub struct RegisterInvitationUseCase {
     pub emails_per_workspace: RateLimit,
     pub emails_per_user: RateLimit,
     pub web_url: String,
+    pub support_email: Option<Email>,
 }
 
 impl RegisterInvitationUseCase {
@@ -45,9 +47,20 @@ impl RegisterInvitationUseCase {
     ) -> Result<RegisterInvitationResponse, UseCaseError> {
         let manager = require_manager(actor, self.membership_repository.as_ref()).await?;
         let email = Email::parse(&request.email)?;
-        let role = Role::parse(&request.role)?;
-        manager.member.ensure_can_assign(role)?;
-        manager.workspace_kind.ensure_accepts_role(role)?;
+        let role = request.role.as_deref().map(Role::parse).transpose()?;
+        match role {
+            Some(role) => {
+                manager.member.ensure_can_assign(role)?;
+                manager.workspace_kind.ensure_accepts_role(role)?;
+            }
+            None if manager.workspace_kind == WorkspaceKind::Agency => {
+                return Err(UseCaseError::validation(
+                    "kind",
+                    "Só uma conta individual convida alguém para criar a própria conta.",
+                ));
+            }
+            None => {}
+        }
         let workspace_id = actor.workspace_id();
         let workspace = workspace_of(self.workspace_repository.as_ref(), workspace_id).await?;
         if self
@@ -76,20 +89,8 @@ impl RegisterInvitationUseCase {
                 expires_at: now + INVITATION_LIFETIME,
             },
         );
-        let audit = |action| {
-            AuditEntry::new(
-                actor,
-                action,
-                "invitation",
-                id,
-                AuditChanges::new()
-                    .masked("email", invitation.email().address())
-                    .value("role", role.as_str()),
-            )
-            .into_event(workspace_id)
-        };
-        let created = audit(AuditAction::Created)?;
-        let deleted = audit(AuditAction::Deleted)?;
+        let created = record(actor, AuditAction::Created, &invitation)?;
+        let deleted = record(actor, AuditAction::Deleted, &invitation)?;
 
         let reservation = self
             .rate_limiter
@@ -115,6 +116,7 @@ impl RegisterInvitationUseCase {
         let sent = send_invitation(
             self.email_gateway.as_ref(),
             &self.web_url,
+            self.support_email.as_ref(),
             &workspace,
             &invitation,
             &token,
@@ -143,7 +145,7 @@ mod tests {
     fn request(email: &str, role: &str) -> RegisterInvitationRequest {
         RegisterInvitationRequest {
             email: email.into(),
-            role: role.into(),
+            role: Some(role.into()),
         }
     }
 
@@ -207,6 +209,63 @@ mod tests {
         let events = format!("{:?}", fixture.store.state().events);
         assert!(!events.contains(token.as_str()) && !events.contains("Nova"));
         assert!(!format!("{invitation:?}").contains(token.as_str()));
+    }
+
+    #[tokio::test]
+    async fn an_invitation_to_create_an_account_names_neither_a_role_nor_the_account() {
+        let fixture = InvitationFixture::new();
+        let request = |email: &str| RegisterInvitationRequest {
+            email: email.into(),
+            role: None,
+        };
+        let [owner, admin, broker, finance, assistant] = &fixture.members;
+        for (manager, email) in [(owner, "nova@example.com"), (admin, "outra@example.com")] {
+            let actor = manager.actor(Channel::Web);
+            let sent = fixture.register().handle(&actor, request(email)).await;
+            let invitation = sent.unwrap().data;
+            assert_eq!(invitation.role(), None);
+            let resend = ResendInvitationRequest {
+                id: invitation.id(),
+            };
+            fixture.resend().handle(&actor, resend).await.unwrap();
+        }
+
+        let sent = fixture.email_gateway.sent();
+        assert!(sent.iter().all(|one| !one.takes_replies));
+        assert_eq!(sent.len(), 4);
+        for message in sent {
+            assert!(message.text.contains("/convite#token="));
+            assert!(message.text.contains("não diz quem convidou"));
+            assert!(message.text.contains("use o mais recente"));
+            assert!(
+                message
+                    .text
+                    .ends_with("\n\nDúvidas? Escreva para suporte@example.com.\n")
+            );
+            for hidden in ["Conta Inventada", "papel", "Corretor"] {
+                assert!(!message.text.contains(hidden), "{hidden}");
+            }
+        }
+        let audit = fixture.store.state().events[0].payload.to_string();
+        assert!(audit.contains("own_account") && !audit.contains("role"));
+
+        let agency = fixture.add_workspace_of(owner.user_id(), "11222333000181");
+        for (member, status, field) in [
+            (&agency, 422, Some("kind")),
+            (broker, 403, None),
+            (finance, 403, None),
+            (assistant, 403, None),
+        ] {
+            let actor = member.actor(Channel::Web);
+            let refused = fixture
+                .register()
+                .handle(&actor, request("x@example.com"))
+                .await;
+            let error = refused.unwrap_err();
+            assert_eq!(error.status().as_u16(), status);
+            assert_eq!(error.body().error.field.as_deref(), field);
+        }
+        assert_eq!(fixture.email_gateway.sent().len(), 4);
     }
 
     #[tokio::test]

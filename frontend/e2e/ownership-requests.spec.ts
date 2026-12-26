@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 
@@ -330,8 +333,8 @@ for (const width of [320, 360, 1280]) {
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto("/");
       const block = page.getByRole("region", { name: "Avisos novos (2)" });
-      await expect(block.getByText("Imóvel alterado: dados, preço, fotos, locação")).toBeVisible();
-      await expect(block.getByText("Imóvel que não está mais disponível para você")).toBeVisible();
+      await expect(block.getByRole("link", { name: "Ver avisos" })).toBeVisible();
+      await expect(block.getByRole("listitem")).toHaveCount(0);
       await expectAccessible(page, width);
       await page.goto("/clientes");
       await page.getByRole("link", { name: "Avisos, 2 novos" }).click();

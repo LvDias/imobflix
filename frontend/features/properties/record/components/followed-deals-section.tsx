@@ -3,8 +3,10 @@
 import { useRef } from "react";
 import { LoadMore } from "@/components/shared/load-more";
 import { RecordBlock } from "@/components/shared/record-block";
+import { nothingYet } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
 import { useFollowedDeals } from "../../shared/api/use-followed-deals";
+import { counted } from "../../shared/format";
 import { FollowedDealText } from "../../shared/components/followed-deal";
 
 export function FollowedDealsSection({ propertyId, ...section }: { id: string; title: string; propertyId: string }) {
@@ -12,7 +14,11 @@ export function FollowedDealsSection({ propertyId, ...section }: { id: string; t
   const listRef = useRef<HTMLUListElement>(null);
   const query = useFollowedDeals(propertyId);
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={query.data && (query.data.length > 0 ? `${counted(query.data.length, "negócio", "negócios")}${query.hasNextPage ? " ou mais" : ""}` : nothingYet)}
+    >
       <p className="text-sm text-muted-foreground">
         Você acompanha a etapa dos negócios que outras pessoas têm com este imóvel.
       </p>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { maybeDone, sendAgain } from "@/components/shared/failure-text";
 import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import type { Stage } from "../api/use-stages";
@@ -59,7 +60,7 @@ function MoveForm({ current, stages, onMove, onMoved }: MoveFormProps & { onMove
   const [place, setPlace] = useState<MoveChoice["place"]>("first");
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure("Não deu para confirmar se o negócio foi movido. Confira a etapa antes de repetir.");
   const placeOf = useSheetPlace();
   const stage = stages.find(({ id }) => id === stageId) ?? current;
 
@@ -84,7 +85,12 @@ function MoveForm({ current, stages, onMove, onMoved }: MoveFormProps & { onMove
         if (!pending) void submit();
       }}
     >
-      {failure && <SaveFailure error={failure} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          unconfirmed={maybeDone(failure, "o negócio foi movido", sendAgain("Mover", "ele não será movido duas vezes"))}
+        />
+      )}
       <RadioField
         legend="Etapa"
         options={stages.map(({ id, name }) => ({

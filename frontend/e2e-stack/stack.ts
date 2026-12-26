@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 
 const port = Number(process.env.WEB_PORT ?? 3400);
@@ -27,6 +28,14 @@ export const forgetInvoicesOf = (entryIds: string[]) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `DELETE FROM finance.invoice_moves WHERE entry_id IN (${entryIds.map((id) => `'${id}'`).join(", ")})`);
 
+/**
+ * An API that is killed keeps the photo it had just taken for five minutes, also one of the test beside this one. Twice
+ * prepared does no harm: only the first one is recorded.
+ */
+const releasePhotos = () =>
+  docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
+    "UPDATE properties.photos SET next_attempt_at = now() WHERE status = 'preparing' AND next_attempt_at > now()");
+
 /** Starts `api-listed` again with the chat open only to these accounts: a server reads the variable only when it starts. */
 export function openChatTo(...workspaceIds: string[]) {
   const files = ["compose.dev.yml", "compose.e2e.yml", "compose.e2e-agency.yml"].flatMap((file) => ["-f", `../deploy/${file}`]);
@@ -35,6 +44,7 @@ export function openChatTo(...workspaceIds: string[]) {
     ["compose", "-p", project, "--env-file", "../.env.example", ...files, "up", "-d", "--no-deps", "--no-build", "--wait", "api-listed"],
     { env: { ...process.env, CHAT_WORKSPACES: workspaceIds.join(",") }, stdio: ["ignore", "pipe", "pipe"] },
   );
+  releasePhotos();
 }
 
 /** What was accepted in this account becomes of another text, as when a new one is published. */
@@ -77,30 +87,53 @@ export const endContestTerm = (requestId: string) =>
      question_since = question_since - interval '16 days' WHERE id = '${requestId}'`,
   );
 
+/** Runs the script of `suspend-account.md` as the guide does. */
+export const changeSuspension = (step: "suspend" | "lift", workspaceId: string) =>
+  execFileSync(
+    "docker",
+    ["exec", "-i", `${project}-postgres-1`, "psql", "-q", "-v", "ON_ERROR_STOP=1", "-v", `step=${step}`, "-v", `account=${workspaceId}`,
+      "-U", "imobflix", "-d", "imobflix"],
+    { input: readFileSync("../docs/ops/suspend-account.sql"), stdio: ["pipe", "ignore", "pipe"] },
+  );
+
 /** An account whose owner is gone, which cannot happen: storing a lead of its site form there is an error of the server. */
 export const removeOwner = (workspaceId: string) =>
   docker("exec", `${project}-postgres-1`, "psql", "-U", "imobflix", "-v", "ON_ERROR_STOP=1", "-qc",
     `UPDATE auth.members SET deleted_at = now() WHERE workspace_id = '${workspaceId}' AND role = 'owner'`);
 
-/**
- * Runs one more API while the work lasts: each one applies the erasures due as it starts, and then only every hour. It
- * does so for every account, also the ones of the test beside this one. Its warnings are shown when the work fails.
- */
-export async function withErasuresApplied(work: () => Promise<void>) {
+/** Runs one more API while the work lasts, like that of the web but for `args`. Its warnings are shown when the work fails. */
+async function withOneMoreApi(args: string[], work: (id: string) => Promise<void>) {
   const [{ Config }] = JSON.parse(docker("inspect", `${project}-api-1`));
   const environment = (Config.Env as string[]).flatMap((entry) => ["-e", entry]);
-  const id = docker("run", "-d", "--network", `${project}_default`, ...environment, Config.Image).trim();
+  const id = docker("run", "-d", "--network", `${project}_default`, ...environment, ...args, Config.Image).trim();
   try {
-    await work();
+    await work(id);
   } catch (error) {
     const lines = logsOf(id).trimEnd().split("\n");
     const problems = lines.filter((line) => /\b(WARN|ERROR)\b|panicked/.test(line));
-    console.log(["The API started for the routines said:", ...problems.slice(-40), "and at the end:", ...lines.slice(-5)].join("\n"));
+    console.log(["The API started for this test said:", ...problems.slice(-40), "and at the end:", ...lines.slice(-5)].join("\n"));
     throw error;
   } finally {
     docker("rm", "-fv", id);
+    releasePhotos();
   }
 }
+
+/**
+ * Each API applies the erasures due as it starts, and then only every hour. It does so for every account, also the ones
+ * of the test beside this one.
+ */
+export const withErasuresApplied = (work: () => Promise<void>) => withOneMoreApi([], work);
+
+/** An API with these versions of the terms, over the same database: whoever signed up on that of the web accepted none. */
+export const withTerms = (versions: string, work: (apiUrl: string) => Promise<void>) =>
+  withOneMoreApi(["-e", `TERMS_VERSIONS=${versions}`, "-p", "127.0.0.1::8080"], async (id) => {
+    // The host of the site, and only another port: the browser sends the cookies of the session there.
+    const apiUrl = `http://${new URL(webUrl).hostname}:${docker("port", id, "8080/tcp").trim().split(":").pop()}/api`;
+    const answers = () => fetch(`${apiUrl}/health`).then(({ status }) => status, () => 0);
+    await expect.poll(answers, { timeout: 30_000 }).toBe(200);
+    await work(apiUrl);
+  });
 
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
 export const routinesUntil = (holds: () => Promise<boolean>) =>

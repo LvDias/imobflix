@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { heicRefused, isHeic } from "@/components/shared/heic";
 import { ApiError } from "@/lib/api/client";
 import { capitalized, type PhotoAlbum } from "./photo-album";
@@ -12,6 +13,10 @@ export type Upload = PhotoKeys & {
   problem?: string;
   // Sending the same file again would give the same answer.
   isFinal?: boolean;
+  // The answer was lost: it may have arrived. So it stays until an answer that looked for it.
+  isUnsure?: boolean;
+  // With no room there is no button to try again.
+  problemWhenFull?: string;
 };
 
 const maxBytes = 20 * 1024 * 1024;
@@ -38,6 +43,24 @@ const stopsTheOthers = (error: unknown) =>
 const isRefused = (error: unknown) =>
   error instanceof ApiError && (error.status === 422 || error.detail?.code === "refused");
 
+// The other refusals come before the API looks for a photo sent with the same keys: they say nothing of an earlier try.
+const looked = (error: unknown) =>
+  isRefused(error) || (error instanceof ApiError && !!error.detail?.code.startsWith("photo_"));
+
+function failed(upload: Upload, error: unknown, { many, one }: PhotoAlbum): Partial<Upload> {
+  const isLost = error instanceof Error && isUnconfirmed(error);
+  const isUnsure = isLost || (!!upload.isUnsure && !looked(error));
+  const part = { state: "failed" as const, isFinal: isRefused(error), isUnsure, problemWhenFull: undefined };
+  if (!isUnsure) return { ...part, problem: photoFailure(error) };
+  const what = `a ${one} foi enviada`;
+  if (!isLost) return { ...part, problem: `Não deu para confirmar se ${what}. ${photoFailure(error)}` };
+  return {
+    ...part,
+    problem: maybeDone(error, what, "toque em Tentar novamente: ela não será enviada duas vezes"),
+    problemWhenFull: maybeDone(error, what, `confira as ${many} antes de repetir`),
+  };
+}
+
 // One at a time, in the order chosen. Trying again repeats the keys, so a lost answer never gives two photos.
 export function usePhotoUploads(album: PhotoAlbum) {
   const { reload, send } = usePhotoWrites(album);
@@ -59,7 +82,11 @@ export function usePhotoUploads(album: PhotoAlbum) {
       queue.current = [];
       running.current.abort();
       setUploads((all) =>
-        all.map((upload) => (upload.state === "failed" ? upload : { ...upload, state: "failed", problem: leftThePage })),
+        all.map((upload) =>
+          upload.state === "failed"
+            ? upload
+            : { ...upload, state: "failed", problem: leftThePage, problemWhenFull: undefined, isUnsure: upload.isUnsure || upload.state === "sending" },
+        ),
       );
     };
   }, []);
@@ -84,10 +111,10 @@ export function usePhotoUploads(album: PhotoAlbum) {
         drop(action_id);
       } catch (error) {
         if (controller.signal.aborted) continue;
-        const failed = { state: "failed" as const, problem: photoFailure(error), isFinal: isRefused(error) };
-        change(action_id, failed);
+        change(action_id, failed(upload, error, album));
+        if (error instanceof Error && isUnconfirmed(error)) void reload();
         if (stopsTheOthers(error)) {
-          for (const { action_id } of queue.current.splice(0)) change(action_id, failed);
+          for (const next of queue.current.splice(0)) change(next.action_id, failed(next, error, album));
         }
       } finally {
         running.current = null;

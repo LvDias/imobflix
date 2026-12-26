@@ -25,9 +25,11 @@ use crate::test_support::{
 };
 
 mod agency_rule;
+mod own_account_invitations;
 mod sent_invitations;
 mod several_accounts;
 mod sign_up_switch;
+mod suspended_accounts;
 mod terms;
 mod workspace_kind;
 
@@ -189,6 +191,11 @@ impl Api {
             json!({ "email": email, "role": role }),
         )
         .await
+    }
+
+    async fn invite_to_create(&self, user: Uuid, email: &str) -> Reply {
+        let body = json!({ "email": email, "kind": "own_account" });
+        self.post("/invitations", user, body).await
     }
 
     async fn open_last_invitation(&self, user: Option<Uuid>) -> (String, Reply) {
@@ -479,7 +486,7 @@ async fn an_opened_invitation_survives_sign_up_and_is_accepted_only_on_request(p
     let (token, opened) = api.open_last_invitation(None).await;
     assert_eq!(
         opened.body["data"],
-        json!({ "id": invited.body["data"]["id"], "workspace_name": "Conta Inventada", "workspace_kind": "individual", "role": "finance", "viewer": "signed_out" })
+        json!({ "id": invited.body["data"]["id"], "kind": "member", "workspace_name": "Conta Inventada", "workspace_kind": "individual", "role": "finance", "viewer": "signed_out" })
     );
     let cookie = opened.cookie.unwrap();
     assert!(cookie.starts_with("__Host-invitation="));

@@ -8,6 +8,7 @@ import {
   get,
   heading,
   newPerson,
+  region,
   signUpOwner,
   test,
 } from "./test";
@@ -41,6 +42,9 @@ test("an invited person signs up, joins, changes role and leaves", async ({ page
     expect(await get(brunoContext, "/me")).toMatchObject({ workspace: null });
     await button(brunoPage, "Aceitar convite").click();
     await expect(brunoPage.getByText(`Agora você participa da conta ${owner.account}.`)).toBeVisible();
+    // Início, and not the six steps of the profile, which can wait.
+    await expect(brunoPage).toHaveURL("/");
+    await expect(region(brunoPage, "Comece pelo primeiro cliente").getByRole("link", { name: "Complete seu perfil quando puder" })).toBeVisible();
   });
 
   await test.step("a broker sees the members, without e-mails, and manages nobody", async () => {

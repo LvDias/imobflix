@@ -85,7 +85,18 @@ beforeEach(() => {
   );
 });
 
-const region = (name: string) => screen.findByRole("region", { name });
+const lineOf = (section: HTMLElement) => within(section).getAllByRole("button")[0];
+// The section, with its closed line open.
+async function opened(name: string) {
+  const section = await screen.findByRole("region", { name });
+  if (lineOf(section).getAttribute("aria-expanded") === "false") await userEvent.click(lineOf(section));
+  return section;
+}
+const closedLines = () =>
+  screen.getAllByRole("button", { expanded: false }).map((line) => {
+    const named = line.getAttribute("aria-labelledby")?.split(" ") ?? [];
+    return named.map((id) => document.getElementById(id)?.textContent).join(" ").replaceAll("\u00a0", " ");
+  });
 
 describe("the texts", () => {
   it.each([
@@ -115,15 +126,125 @@ describe("leaving", () => {
     expect(screen.getByText("1 negócio, com 1 cliente seu")).toBeInTheDocument();
     expect(screen.getByText("Prazo da retenção: até o fim do dia 23/03/2027")).toBeInTheDocument();
     expect(screen.getByText("5 clientes que você atende e 3 negócios que você vê")).toBeInTheDocument();
-    const deals = await region("Negócios retidos");
+    const deals = await opened("Negócios retidos");
     expect(deals).toHaveTextContent("Você registrou uma proposta em 10/12/2026.");
     expect(within(deals).getByRole("list", { name: /^Outros negócios de Bia Inventada/ })).toHaveTextContent(
       "Negócio sem imóvel definido",
     );
-    expect(await region("Vão com você")).toHaveTextContent(/fechado em 05\/11\/2026 fica na imobiliária/);
-    expect(await region("Ficam na imobiliária")).toHaveTextContent("2 negócios que você vê");
+    expect(await opened("Clientes que vão com você")).toHaveTextContent(/fechado em 05\/11\/2026 fica na imobiliária/);
+    expect(await opened("Clientes que ficam")).toHaveTextContent("2 negócios que você vê");
     expect(document.body).not.toHaveTextContent(/Pode haver outros|Mostrando/);
     expect(asked).toContain("");
+  });
+
+  it("closes the lists, reads none of them, and keeps in sight what has to be known before the button", async () => {
+    const contested = { id: "perdido", property_title: "Loja", is_seen: true, contact: null, reason: "lost" as const, happened_on: "2026-12-20" };
+    preview = {
+      ...base,
+      properties,
+      removed_customers: 1,
+      documents_kept_until: "2027-03-23",
+      contestable_deals: [contested],
+      contestable_total: 12,
+    };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await screen.findByRole("region", { name: "Negócios retidos" });
+    expect(closedLines()).toEqual([
+      "Negócios retidos 1 negócio. Veja quais são e por que ficam.",
+      "Clientes que vão com você 12 clientes. Veja o que vai e o que fica de cada um.",
+      "Clientes que ficam 5 clientes que você atende.",
+      "Imóveis que vão com você 130 imóveis. Há imóveis com locação em vigor, que por enquanto não chegam à sua conta.",
+      "Imóveis que esperam 1 imóvel. Vai com você quando a retenção acabar.",
+      "Imóveis que ficam 2 imóveis. Você deixa de ser o captador.",
+      "Negócios que você pode contestar 12 negócios. Você contesta depois de sair, na página da sua saída.",
+    ]);
+    expect(asked).toEqual([""]);
+    const button = screen.getByRole("button", { name: "Sair da imobiliária" });
+    for (const text of [
+      "1 imóvel removido não vai. Para levar, restaure antes de sair.",
+      "As anotações internas dos imóveis ficam na imobiliária.",
+      /^1 cliente que você tinha removido fica na imobiliária/,
+      "Negócios fechados ficam na imobiliária. Dos clientes que vão para você, você guarda só o imóvel e a data.",
+      /Crie até o fim do dia 23\/03\/2027/,
+    ]) {
+      const line = screen.getByText(text);
+      expect(line).toBeVisible();
+      expect(line.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    expect(document.body).not.toHaveTextContent(/Bia Inventada|Casa Alugada/);
+  });
+
+  it("asks for the individual account in the last step only of who has none", async () => {
+    preview = { ...base, documents_kept_until: "2027-03-23" };
+    const { client } = renderSignedIn(<LeavePage />, broker, "agency");
+    const date = /Você não tem conta individual: crie uma até o fim do dia 23\/03\/2027, ou os documentos e arquivos podem ser apagados\./;
+    await userEvent.click(await screen.findByRole("button", { name: "Sair da imobiliária" }));
+    expect(within(await screen.findByRole("dialog")).getByText(date)).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    client.setQueryData(currentUserKey, (user: { workspaces: object[] } | undefined) => ({
+      ...user,
+      workspaces: [user?.workspaces[0], { id: "outra", name: "Conta da Bia", kind: "individual", role: "owner" }],
+    }));
+    await screen.findByText(/Os seus clientes vão para Conta da Bia/);
+    await userEvent.click(screen.getByRole("button", { name: "Sair da imobiliária" }));
+    expect(within(await screen.findByRole("dialog")).queryByText(date)).not.toBeInTheDocument();
+  });
+
+  it("says in the last step, without a date, that the customers wait for an individual account", async () => {
+    const waits = /Você não tem conta individual: os seus clientes esperam até você criar uma\./;
+    const first = renderSignedIn(<LeavePage />, broker, "agency");
+    await userEvent.click(await screen.findByRole("button", { name: "Sair da imobiliária" }));
+    expect(within(await screen.findByRole("dialog")).getByText(waits)).toBeVisible();
+    first.unmount();
+    // Nobody waits.
+    const none = { customers: 0, deals: 0 };
+    preview = { ...base, goes: none, held: none, held_deals: [], held_customers: [], held_until: null };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await userEvent.click(await screen.findByRole("button", { name: "Sair da imobiliária" }));
+    expect(within(await screen.findByRole("dialog")).queryByText(waits)).not.toBeInTheDocument();
+  });
+
+  it("offers no list of customers that stay when only closed deals stay", async () => {
+    preview = { ...base, stays: { customers: 0, deals: 2 } };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await screen.findByRole("region", { name: "Clientes que vão com você" });
+    expect(screen.queryByRole("region", { name: "Clientes que ficam" })).not.toBeInTheDocument();
+    expect(screen.getByText("Nenhum cliente que você atende e 2 negócios que você vê")).toBeVisible();
+  });
+
+  it.each([
+    ["every customer held", { held: { customers: 1, deals: 1 } }, true],
+    ["only deals that stay", { stays: { customers: 0, deals: 2 } }, true],
+    ["nothing", {}, false],
+  ])("tells the rule of the closed deals: %s", async (_, amounts, told) => {
+    const none = { customers: 0, deals: 0 };
+    preview = { ...base, goes: none, held: none, stays: none, held_deals: [], held_customers: [], ...amounts };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await screen.findByRole("button", { name: "Sair da imobiliária" });
+    expect(screen.queryAllByText(/^Negócios fechados ficam na imobiliária/)).toHaveLength(told ? 1 : 0);
+  });
+
+  it.each([
+    ["one rented, all listed", [rented, lot], 2, "2 imóveis. 1 com locação em vigor, que por enquanto não chega à sua conta."],
+    ["two rented, all listed", [rented, { ...rented, id: "b" }], 2, "2 imóveis. 2 com locação em vigor, que por enquanto não chegam à sua conta."],
+    ["none rented, all listed", [lot], 1, "1 imóvel."],
+    ["all of the first ones rented", [rented], 130, "130 imóveis. Há imóveis com locação em vigor, que por enquanto não chegam à sua conta."],
+    ["none rented among the first ones", [lot], 130, "130 imóveis. Nenhum com locação em vigor."],
+  ])("never hides a rental in force behind the closed line: %s", async (_, data, total, summary) => {
+    preview = { ...base, properties: { ...noProperties, goes: { data, total } } };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await screen.findByRole("region", { name: "Imóveis que vão com você" });
+    expect(closedLines()).toContain(`Imóveis que vão com você ${summary}`);
+  });
+
+  it("says that a list failed where it was opened, with the number of the preview in its line", async () => {
+    server.use(http.get("*/api/departure-preview/customers", () => refuse(400)));
+    renderSignedIn(<LeavePage />, broker, "agency");
+    const section = await opened("Clientes que vão com você");
+    expect(await within(section).findByText("Não foi possível carregar estes clientes.")).toBeVisible();
+    await userEvent.click(lineOf(section));
+    expect(closedLines()).toContain("Clientes que vão com você 12 clientes. Veja o que vai e o que fica de cada um.");
   });
 
   it("only takes an individual account of the person for the way of the customers", async () => {
@@ -171,7 +292,7 @@ describe("leaving", () => {
 
   it("searches each list by itself, never with a CPF", async () => {
     renderSignedIn(<LeavePage />, broker, "agency");
-    const going = within(await region("Vão com você"));
+    const going = within(await opened("Clientes que vão com você"));
     await userEvent.type(going.getByRole("searchbox"), "bia");
     await waitFor(() => expect(asked).toContain("goes bia"));
     await userEvent.clear(going.getByRole("searchbox"));
@@ -193,7 +314,7 @@ describe("leaving", () => {
       }),
     );
     renderSignedIn(<LeavePage />, broker, "agency");
-    const going = within(await region("Vão com você"));
+    const going = within(await opened("Clientes que vão com você"));
     const search = going.getByRole("searchbox");
     await userEvent.type(search, "zz");
     expect(await going.findByText("Nenhum cliente com este nome.")).toBeInTheDocument();
@@ -214,7 +335,7 @@ describe("leaving", () => {
       }),
     );
     renderSignedIn(<LeavePage />, broker, "agency");
-    const going = within(await region("Vão com você"));
+    const going = within(await opened("Clientes que vão com você"));
     await userEvent.click(await going.findByRole("button", { name: /próxima/i }));
     await waitFor(() => expect(going.queryByRole("button", { name: /próxima/i })).not.toBeInTheDocument());
     expect(going.getByRole("heading", { name: "Bia Inventada" })).toBeInTheDocument();
@@ -227,6 +348,7 @@ describe("leaving", () => {
   ])("tells %s", async (_, agency_copy_days, times) => {
     parts = { ...parts, agency_copy_days };
     renderSignedIn(<LeavePage />, broker, "agency");
+    await opened("Clientes que vão com você");
     await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
     const staying = within(await screen.findByRole("region", { name: "Fica na imobiliária" }));
     const term =
@@ -238,6 +360,7 @@ describe("leaving", () => {
   it("says that the term is longer for who is in a property or a rental, with Imóveis on", async () => {
     parts = { ...parts, agency_copy_days: 30 };
     renderSignedIn(<LeavePage />, broker, "agency", true);
+    await opened("Clientes que vão com você");
     await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
     expect(await screen.findByText(/é apagado depois de 30 dias/)).toHaveTextContent(
       /Os dados de quem está ligado a um imóvel ou a uma locação ficam guardados por mais tempo\.$/,
@@ -258,6 +381,7 @@ describe("leaving", () => {
       has_mixed_deal: true,
     };
     renderSignedIn(<LeavePage />, broker, "agency");
+    await opened("Clientes que vão com você");
     const button = await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" });
     await userEvent.click(button);
     const sheet = within(await screen.findByRole("dialog", { name: "O que vai e o que fica" }));
@@ -291,12 +415,12 @@ describe("leaving", () => {
     renderSignedIn(<LeavePage />, broker, "agency");
     expect(await screen.findByText("1 cliente e nenhum negócio que você vê")).toBeInTheDocument();
     for (const name of ["Negócios retidos", "Negócios que você pode contestar"]) {
-      const deals = await region(name);
+      const deals = await opened(name);
       expect(deals).toHaveTextContent("Negócio que você não acompanha mais");
       expect(deals).toHaveTextContent("Cliente que você não atende mais");
       expect(deals).not.toHaveTextContent("sem imóvel definido");
     }
-    expect(await region("Negócios retidos")).toHaveTextContent("Mostrando 1 de 101.");
+    expect(await opened("Negócios retidos")).toHaveTextContent("Mostrando 1 de 101.");
   });
 
   // The API sends nothing about what the person could not open: the sheet has the same words whatever the counts are.
@@ -304,6 +428,7 @@ describe("leaving", () => {
     const sheetText = async (stays: DeparturePreview["stays"]) => {
       preview = { ...base, stays };
       const view = renderSignedIn(<LeavePage />, broker, "agency");
+      await opened("Clientes que vão com você");
       await userEvent.click(await screen.findByRole("button", { name: /^Ver o que vai/ }));
       const sheet = await screen.findByRole("dialog", { name: "O que vai e o que fica" });
       await within(sheet).findByText("Pode haver outros dados que você não via. Eles também ficam na imobiliária.");
@@ -317,14 +442,14 @@ describe("leaving", () => {
   it("lists the properties that go, wait and stay, and what of them is left behind", async () => {
     preview = { ...base, properties };
     renderSignedIn(<LeavePage />, broker, "agency");
-    const going = await region("Imóveis que vão com você");
+    const going = await opened("Imóveis que vão com você");
     expect(within(going).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
       "Casa AlugadaIM-0007, GoiâniaIM-0007 tem uma locação em vigor. Por enquanto, ele não chega à sua conta. A imobiliária deixa de ver a locação.",
       "Lote ExemploIM-0002, Goiânia",
     ]);
     expect(going).toHaveTextContent("Mostrando 2 de 130.");
-    expect(await region("Imóveis que esperam")).toHaveTextContent(/Vão com você quando a retenção acabar.*IM-0003/);
-    const staying = await region("Imóveis que ficam");
+    expect(await opened("Imóveis que esperam")).toHaveTextContent(/Vão com você quando a retenção acabar.*IM-0003/);
+    const staying = await opened("Imóveis que ficam");
     expect(staying).toHaveTextContent(/com arquivos e autorização\. Você deixa de ser o captador\./);
     // It stays with the property: nothing to warn about.
     expect(staying).not.toHaveTextContent("locação");
@@ -339,7 +464,7 @@ describe("leaving", () => {
 
   it("says nothing of properties to who looks after none", async () => {
     renderSignedIn(<LeavePage />, broker, "agency");
-    await region("Vão com você");
+    await opened("Clientes que vão com você");
     expect(document.body).not.toHaveTextContent(/imóve(l|is) (que|removid)|\d imóve|anotações internas/);
   });
 
@@ -376,7 +501,7 @@ describe("removing", () => {
     expect(screen.getByText(/^1 cliente que Caio Teste tinha removido continua/)).toBeInTheDocument();
     expect(screen.getByText(/ainda não foram revisados. 1 parece repetido/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Revisar quem trouxe" })).toHaveAttribute("href", "/clientes/revisar?pessoa=membro-caio");
-    const deals = await region("Negócios retidos");
+    const deals = await opened("Negócios retidos");
     expect(deals).toHaveTextContent("Caio Teste registrou uma proposta em 10/12/2026.");
     expect(deals).toHaveTextContent("O negócio continua aqui mesmo depois do prazo.");
     expect(within(deals).getByRole("link", { name: "Bia Inventada" })).toHaveAttribute("href", "/clientes/bia");
@@ -386,13 +511,28 @@ describe("removing", () => {
   it("speaks of the properties of the person, and of the ones left without a captor", async () => {
     preview = { ...base, member: caio, properties: { ...properties, removed: 2 } };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
-    expect(await region("Imóveis que saem da imobiliária")).toHaveTextContent("Lote Exemplo");
-    expect(await region("Imóveis que saem da imobiliária")).toHaveTextContent("Por enquanto, ele não chega à conta do corretor.");
-    expect(await region("Imóveis que esperam")).toHaveTextContent("Saem da imobiliária quando a retenção acabar.");
-    expect(await region("Imóveis que ficam")).toHaveTextContent("com o filtro “Sem captador”");
+    expect(await opened("Imóveis que saem da imobiliária")).toHaveTextContent("Lote Exemplo");
+    expect(await opened("Imóveis que saem da imobiliária")).toHaveTextContent("Por enquanto, ele não chega à conta do corretor.");
+    expect(await opened("Imóveis que esperam")).toHaveTextContent("Saem da imobiliária quando a retenção acabar.");
+    expect(await opened("Imóveis que ficam")).toHaveTextContent("com o filtro “Sem captador”");
     expect(screen.getByText("2 imóveis sem captador")).toBeInTheDocument();
     expect(screen.getByText("2 imóveis que Caio Teste removeu não saem. Só Caio Teste pode restaurar, e só antes da saída.")).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Imóveis que vão com você|você é captador/);
+  });
+
+  it("closes the lists, and says in their lines what the agency stops seeing and what is left without a captor", async () => {
+    preview = { ...base, member: caio, properties };
+    renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
+    await screen.findByRole("region", { name: "Negócios retidos" });
+    expect(closedLines()).toEqual([
+      "Negócios retidos 1 negócio. Veja quais são e por que ficam.",
+      "Imóveis que saem da imobiliária 130 imóveis. Há imóveis com locação em vigor, que a imobiliária deixa de ver.",
+      "Imóveis que esperam 1 imóvel. Sai da imobiliária quando a retenção acabar.",
+      "Imóveis que ficam 2 imóveis. Ficam sem captador.",
+    ]);
+    const happens = screen.getByRole("region", { name: "O que acontece" });
+    expect(happens).toHaveTextContent("1 imóvel que Caio Teste removeu não sai. Só Caio Teste pode restaurar, e só antes da saída.");
+    expect(happens).toHaveTextContent("As anotações internas dos imóveis ficam na imobiliária.");
   });
 
   it("shows the other deals of a held customer, which leave now", async () => {
@@ -404,7 +544,7 @@ describe("removing", () => {
       held_customers_total: 130,
     };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
-    const deals = await region("Negócios retidos");
+    const deals = await opened("Negócios retidos");
     const list = within(deals).getByRole("list", {
       name: "Outros negócios de Bia Inventada, que também saem da imobiliária agora:",
     });
@@ -420,13 +560,13 @@ describe("removing", () => {
   it("says nothing of other deals when there are none", async () => {
     preview = { ...base, member: caio, held_customers: [], held_customers_total: 0 };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
-    expect(await region("Negócios retidos")).not.toHaveTextContent(/Outros negócios|Mostrando/);
+    expect(await opened("Negócios retidos")).not.toHaveTextContent(/Outros negócios|Mostrando/);
   });
 
   it("says that a deal has no customer, in words for the agency", async () => {
     preview = { ...base, member: caio, held_deals: [{ ...held, contact: null, customer_is_mine: false }] };
     renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
-    const deals = await region("Negócios retidos");
+    const deals = await opened("Negócios retidos");
     expect(deals).toHaveTextContent("Cliente que saiu da imobiliária ou sem cliente informado.");
     expect(deals).toHaveTextContent("O negócio continua aqui mesmo depois do prazo.");
     expect(deals).not.toHaveTextContent(/você não atende mais|Cliente da imobiliária/);
@@ -435,7 +575,7 @@ describe("removing", () => {
   it("drops the preview when the person left meanwhile", async () => {
     preview = { ...base, member: caio };
     const { client } = renderSignedIn(<RemovePage memberId={caio.id} />, admin, "agency");
-    await region("Negócios retidos");
+    await opened("Negócios retidos");
     server.use(http.get("*/api/departure-preview", () => refuse(404)));
     void client.invalidateQueries();
     expect(await screen.findByText("Esta pessoa já não faz parte da conta.")).toBeInTheDocument();

@@ -137,6 +137,8 @@ for (const width of [360, 1280]) {
       await expect(page.getByText(/^Não conseguimos enviar pelo WhatsApp/)).toBeVisible();
       await expectAccessible(page, width);
 
+      await expect(button(page, "Desativar")).toHaveAccessibleDescription("Antes, confirme o código do celular ou cancele.");
+      await button(page, "Cancelar").click();
       await button(page, "Desativar").click();
       await button(page, "Usar um código de recuperação").click();
       await expectAccessible(page, width);
@@ -285,6 +287,36 @@ test("ending all sessions leads to the sign-in page with the notice", async ({ p
   await expect(page).toHaveURL("/entrar?aviso=sessoes-encerradas");
   await expect(page.getByText("Todas as sessões foram encerradas.")).toBeVisible();
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the doubt about all the sessions stays at 360px ${colorScheme}, off the bottom bar and with its button in reach`, async ({
+    page,
+    context,
+  }) => {
+    await mockSecurity(context);
+    await context.route("**/api/sessions", (route) => route.abort());
+    await openPage(page, 360, colorScheme);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await button(page, "Encerrar todas as sessões").click();
+    await button(page, "Encerrar todas").click();
+    const notice = page.locator("[data-sonner-toast]");
+    await expect(notice).toContainText(
+      "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas: se ainda houver outras, encerre de novo.",
+    );
+    // Longer than a notice that leaves by itself.
+    await page.waitForTimeout(6_000);
+    const close = notice.getByRole("button", { name: "Fechar" });
+    for (const part of [notice, close]) await expect(part).toBeInViewport({ ratio: 0.999 });
+    expect(await notice.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const bar = page.getByRole("navigation", { name: "Principal" }).filter({ visible: true });
+    const box = (await notice.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual((await bar.boundingBox())!.y);
+    await expectAccessible(page, 360);
+    await close.click();
+    await expect(notice).toHaveCount(0);
+    await expect(button(page, "Encerrar todas as sessões")).toBeEnabled();
+  });
+}
 
 test("buttons are 44px tall and full width at 360px", async ({ page, context }) => {
   await mockSecurity(context);

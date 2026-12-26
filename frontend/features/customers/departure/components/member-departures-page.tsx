@@ -38,7 +38,6 @@ export function MemberDeparturesPage() {
       {forbidden && <ErrorState {...pageForbidden} />}
       {!forbidden && <ErasuresToConfirm />}
       {!forbidden && <BrokerRequests />}
-      {!forbidden && !query.isPending && data?.meta.total !== 0 && <DepartedCustomerSearch />}
       {!forbidden && (
         <section aria-labelledby="quem-saiu" className="space-y-4">
           <h2 id="quem-saiu" ref={headingRef} tabIndex={-1} className="sr-only">
@@ -65,10 +64,11 @@ export function MemberDeparturesPage() {
           {data && data.data.length > 0 && (
             <Card className="gap-0 py-0">
               <ul className="divide-y">
-                {data.data.map(({ id, member_name, left_on, held_deals, without_commission, contests_to_answer }) => (
+                {data.data.map(({ id, member_name, left_on, held_deals, deals_to_answer, without_commission, contests_to_answer }) => (
                   <li key={id} className="space-y-1 p-4 text-sm wrap-anywhere">
                     <h3 className="text-base font-semibold">{member_name ?? "Corretor"}</h3>
                     <p>Saiu em {formatDay(left_on)}</p>
+                    {deals_to_answer > 0 && <p className="font-semibold">Esperam por você: {deals_to_answer}</p>}
                     {held_deals > 0 && (
                       <p>
                         {held_deals} {held_deals === 1 ? "negócio retido" : "negócios retidos"}
@@ -101,6 +101,7 @@ export function MemberDeparturesPage() {
           )}
         </section>
       )}
+      {!forbidden && !query.isPending && data?.meta.total !== 0 && <DepartedCustomerSearch />}
     </div>
   );
 }

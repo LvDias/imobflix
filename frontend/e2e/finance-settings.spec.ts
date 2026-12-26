@@ -96,7 +96,7 @@ for (const width of [360, 1280]) {
       await page.getByRole("button", { name: "Descartar" }).click();
       await openSheet(page, "Criar livro");
       await page.getByRole("radio", { name: "Empresa (PJ)" }).check();
-      await page.getByRole("button", { name: "Ver as 2 categorias" }).click();
+      await page.getByRole("button", { name: "Categorias (2)" }).click();
       await expect(page.getByRole("checkbox", { name: "Marketing" })).toBeChecked();
       await check(page);
     });

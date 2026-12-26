@@ -1,23 +1,27 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { onlineManager, type QueryClient } from "@tanstack/react-query";
+import { focusManager, onlineManager, type QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { pageHasToGo } from "@/components/shared/hold-browser";
+import { changeNotSaved } from "@/components/shared/messages";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { EndingSheet as RealEndingSheet } from "@/features/customers/closing/components/ending-sheet";
 import type { components } from "@/lib/api/schema";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { EndingRequest } from "./deal-actions";
+import { useReadingOnReturn } from "@/components/shared/use-reading-on-return";
 import { DealPage } from "./deal-page";
 import { askBefore } from "./missing";
 import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 type Schemas = components["schemas"];
 type Contacts = Schemas["MissingToCloseDto"]["contacts"];
@@ -38,7 +42,7 @@ const open = (
   search = "",
   kind?: "individual" | "agency",
 ) =>
-  renderSignedIn(
+  (openRowsWhenShown("Ver tudo"), renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <PageLeftBehind>
         <main>
@@ -49,9 +53,12 @@ const open = (
     </NuqsTestingAdapter>,
     permissions,
     kind,
-  );
+  ));
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+// The closed row has the same name as the button inside it, which is the one that asks.
+const removeButtons = () => screen.queryAllByRole("button", { name: "Remover negócio" });
+const askRemoval = () => press("Remover negócio");
 const save = async (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
 const answerDeal = () =>
   HttpResponse.json({ data: { id: deal.id, version: deal.version, stage_id: deal.stage_id } });
@@ -112,14 +119,14 @@ describe("a possible duplicate", () => {
       </p>
     );
   const show = (permissions = owner, kind?: "individual" | "agency") =>
-    renderSignedIn(
+    (openRowsWhenShown("Ver tudo"), renderSignedIn(
       <NuqsTestingAdapter>
         <DealPage id={openDeal.id} MergeSheet={MergeSheet} />
         <Toaster />
       </NuqsTestingAdapter>,
       permissions,
       kind,
-    );
+    ));
   const match = (id: string, name: string, reasons: string[]) => ({ id, name, whatsapp: "+5562999990000", reasons });
 
   beforeEach(() => {
@@ -188,6 +195,7 @@ describe("a possible duplicate", () => {
     show(owner, "agency");
     const parties = await section("Participantes");
     const { name } = deal.parties.find(({ is_main }) => !is_main)!;
+    await userEvent.click(within(parties).getByRole("button", { name: `Mais ações de ${name}` }));
     await userEvent.click(within(parties).getByRole("button", { name: `Remover do negócio : ${name}` }));
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(text);
   });
@@ -199,12 +207,20 @@ describe("a possible duplicate", () => {
     ["has somebody whose data was erased", null, { name: "Pessoa removida" }, 0],
     ["has somebody without a number to read", null, { whatsapp: null }, 0],
   ])("offers to write and to call only who can be reached, when the deal %s", async (_, closed_on, change, links) => {
-    deal = { ...deal, closed_on, parties: deal.parties.map((party) => (party.is_main ? { ...party, ...change } : party)) };
+    const reached: { whatsapp: string | null; name?: string } = { whatsapp: "+5562999990000", ...change };
+    deal = { ...deal, closed_on, parties: deal.parties.map((party) => ({ ...party, ...reached })) };
     show(owner);
-    const [row] = within(await section("Participantes")).getAllByRole("listitem");
-    const reach = within(row).queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / });
-    expect(reach).toHaveLength(links);
-    for (const link of reach) expect(link).toHaveAccessibleName(expect.stringContaining(bia.name));
+    const [main, other] = within(await section("Participantes")).getAllByRole("listitem");
+    const top = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    // The number of the main customer is at the top of the page, and only there.
+    for (const [place, name] of [[top, reached.name ?? bia.name], [other, reached.name ?? caio.name]] as const) {
+      const reach = within(place).queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / });
+      expect(reach).toHaveLength(links);
+      for (const link of reach) expect(link).toHaveAccessibleName(expect.stringContaining(name));
+    }
+    expect(within(main).queryByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / })).not.toBeInTheDocument();
+    expect(within(top).queryAllByText(/^\(\d\d\) /)).toHaveLength(links / 2);
+    if (links > 0) expect(within(main).queryByText(/^\(\d\d\) /)).not.toBeInTheDocument();
   });
 
   it("tells the others whom to ask, and takes the mark away", async () => {
@@ -274,13 +290,52 @@ describe("the open card", () => {
     expect(interest.getByText("Quero visitar no sábado.")).toBeInTheDocument();
     expect(interest.getByText("Anúncio")).toBeInTheDocument();
     expect(interest.getByText("rede-social")).not.toBeVisible();
-    await userEvent.click(interest.getByRole("button", { name: "Ver dados da campanha" }));
+    await userEvent.click(interest.getByRole("button", { name: "Dados da campanha" }));
     expect(interest.getByText("rede-social")).toBeVisible();
     expect(interest.queryByText("Parcela desejada")).not.toBeInTheDocument();
     const [main, seller] = within(await section("Participantes")).getAllByRole("listitem");
     expect(main).toHaveTextContent("Principal");
     expect(main).toHaveTextContent("Falta: CPF, RG, endereço");
     expect(seller).toHaveTextContent("Vendedor");
+  });
+
+  it("names in one line what the property of the deal does not have yet", async () => {
+    deal = { ...deal, development: null, floor_plan: null, property_use: null, property_type: null, fee: null };
+    open();
+    const area = await section("Imóvel e valores");
+    expect(within(area).getAllByRole("term").map(({ textContent }) => textContent)).toEqual(["Título do imóvel", "Valor"]);
+    expect(area).toHaveTextContent("Não informado: empreendimento, planta, uso, tipo, honorários.");
+  });
+
+  it("does not name the fee to who cannot see it", async () => {
+    deal = { ...deal, property_title: null, development: null, floor_plan: null, property_use: null, property_type: null, value_cents: null, fee: null };
+    open(assistant);
+    const area = await section("Imóvel e valores");
+    expect(area).toHaveTextContent("Nada informado.");
+    expect(area).not.toHaveTextContent(/honorários/i);
+  });
+
+  it("opens the sending of a file only when asked, when there is one already, and then it stays", async () => {
+    const file = { kind: "contract", content_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/contact-documents", () =>
+        HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: null }] }),
+      ),
+    );
+    open();
+    const files = within(await section("Arquivos"));
+    const send = await files.findByRole("button", { name: "Enviar arquivo" });
+    expect(files.queryByLabelText("Tipo do documento")).not.toBeInTheDocument();
+    await userEvent.click(send);
+    expect(files.getByLabelText("De quem é?")).toHaveFocus();
+    expect(files.getByRole("button", { name: "Escolher arquivo" })).toBeInTheDocument();
+    expect(send).not.toBeInTheDocument();
+  });
+
+  it("asks for the first file with nothing to open", async () => {
+    open();
+    expect(await within(await section("Arquivos")).findByLabelText("Tipo do documento")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar arquivo" })).not.toBeInTheDocument();
   });
 
   it("in an agency, asks to erase a file that only the sender may remove", async () => {
@@ -378,7 +433,7 @@ describe("a deal held because its broker left", () => {
     deal = { ...openDeal, hold };
     server.use(http.delete("*/api/deals/:id", () => refuse(409, "refused", null, why)));
     open();
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     expect(await screen.findByText(why)).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
@@ -613,6 +668,69 @@ describe("releasing a held deal", () => {
     );
   });
 
+  const unsure = "Não deu para confirmar se o negócio foi liberado. Verifique sua conexão e confira em Negócios antes de repetir.";
+  const released = "Este negócio não está mais retido. Os dados que saíram não aparecem mais aqui.";
+  const lost = () => HttpResponse.error();
+
+  it.each([
+    ["a customer", { customer_leaves: true, property_leaves: false }, lost],
+    ["a property", { customer_leaves: false, property_leaves: true }, lost],
+    ["a customer, and the second try is refused", { customer_leaves: true, property_leaves: false }, () => refuse(409, "conflict")],
+  ])("without an answer, takes away what left when the deal stays: %s", async (_, leaves, answer) => {
+    deal = { ...openDeal, hold: { ...hold, ...leaves, deal_leaves: false } };
+    answers.push(() => {
+      deal = { ...openDeal, version: 5 };
+      return answer();
+    });
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/negocios/${openDeal.id}`, { warning: released }),
+    );
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the deal stays", `/negocios/${openDeal.id}`, released, () => HttpResponse.json({ data: { ...openDeal, version: 5 } })],
+    ["the deal is gone", "/negocios", "Não encontramos este negócio. Ele pode já ter saído da imobiliária.", () => refuse(404, "not_found")],
+  ])("takes it away at the first reading that works, when the one after the lost answer fails too: %s", async (_, path, warning, read) => {
+    answers.push(lost);
+    const { client } = open();
+    const pressed = await button();
+    server.use(http.get("*/api/deals/:id", lost));
+    await userEvent.click(pressed);
+    await confirm();
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+    server.use(http.get("*/api/deals/:id", read));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(path, { warning });
+  });
+
+  it("stays, with the doubt, when the deal is read again and is still held", async () => {
+    answers.push(lost);
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+    expect(await button()).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("goes back to the board when only the deal left, without an answer", async () => {
+    deal = { ...openDeal, hold: { ...hold, customer_leaves: false } };
+    answers.push(() => {
+      server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+      return HttpResponse.error();
+    });
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/negocios"));
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
   it("is only for who manages the account", async () => {
     open(assistant);
     expect(await screen.findByText(/^Retido até o fim/)).toBeInTheDocument();
@@ -808,6 +926,25 @@ describe("saving a part", () => {
     await waitFor(() => expect(changes).toEqual([{ version: 4, due_on: businessDate() }]));
   });
 
+  it("shows what was saved after all once the sheet whose answer was lost goes away", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...deal, property_title: "Casa salva", version: deal.version + 1 };
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Editar Imóvel e valores");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Título do imóvel (opcional)"), " 2");
+    await save(dialog);
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
+    expect(screen.queryAllByText("Casa salva")).toHaveLength(0);
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    expect((await screen.findAllByText("Casa salva")).length).toBeGreaterThan(0);
+  });
+
   it("says that it failed after being discarded", async () => {
     const { release, fail } = heldRequest();
     server.use(http.patch("*/api/deals/:id", fail));
@@ -824,6 +961,9 @@ describe("saving a part", () => {
     await press("Editar Imóvel e valores");
     const dialog = await screen.findByRole("dialog");
     const title = () => within(dialog).getByLabelText("Título do imóvel (opcional)");
+    expect(title()).toHaveAccessibleDescription(
+      "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro.",
+    );
     await userEvent.type(title(), " 2");
     await save(dialog);
     const reload = await within(dialog).findByRole("button", { name: "Recarregar" });
@@ -850,9 +990,10 @@ describe("saving a part", () => {
     expect(await screen.findByText("Este negócio está fechado.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByText("84 dias")).toBeInTheDocument();
-    for (const name of [/^Editar Imóvel/, "Adicionar participante", /^Alterar papel/, "Remover negócio", "Mover para"]) {
+    for (const name of [/^Editar Imóvel/, "Adicionar participante", /^Alterar papel/, "Mover para"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
+    expect(removeButtons()).toEqual([]);
     expect(screen.getByText("Para remover, reabra o negócio antes.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Editar Responsáveis e data" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Imóvel e valores" })).toHaveFocus());
@@ -897,6 +1038,39 @@ describe("saving a part", () => {
     await act(() => client.invalidateQueries({ queryKey: ["customers", "deal"] }));
     expect(await screen.findByRole("button", { name: "Adicionar descrição" })).toBeInTheDocument();
     expect(document.body).toHaveFocus();
+  });
+
+  it("keeps the description typed here when the other device changed it, and shows the other one", async () => {
+    const changes: unknown[] = [];
+    let isRefused = true;
+    server.use(
+      http.patch("*/api/deals/:id", async ({ request }) => {
+        changes.push(await request.json());
+        if (isRefused) return refuse(409, "Mudou", null, "conflict");
+        return answerDeal();
+      }),
+    );
+    open();
+    await press("Adicionar descrição");
+    const field = await screen.findByRole("textbox", { name: "Descrição" });
+    await userEvent.type(field, "Texto do computador");
+    await press("Salvar");
+    const reload = await screen.findByRole("button", { name: "Recarregar" });
+    expect(reload).toHaveAccessibleDescription("O que você digitou continua aqui.");
+    deal = { ...deal, version: 9, description: "Texto do celular" };
+    await userEvent.click(reload);
+    expect(await screen.findByText("Texto do celular")).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue("Texto do computador");
+    expect(field).toHaveAccessibleDescription(/^Este texto mudou em outro lugar\./);
+    // Still not saved: leaving asks.
+    await press("Cancelar");
+    expect(await screen.findByText("Descartar o que você digitou?")).toBeInTheDocument();
+    await press("Continuar editando");
+    isRefused = false;
+    await press("Salvar");
+    await waitFor(() => expect(changes).toHaveLength(2));
+    expect(changes[1]).toEqual({ version: 9, description: "Texto do computador" });
   });
 
   it("holds a link while the description was not saved", async () => {
@@ -1135,6 +1309,7 @@ describe("parties", () => {
       }),
     );
     open();
+    await press(`Mais ações de ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
@@ -1153,6 +1328,7 @@ describe("parties", () => {
     }));
     deal = { ...openDeal, parties: [...buyers, openDeal.parties[1]!] };
     open();
+    await press(`Mais ações de ${caio.name}`);
     await press(`Alterar papel de ${caio.name}`);
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Comprador" }));
@@ -1170,6 +1346,7 @@ describe("parties", () => {
       }),
     );
     open();
+    await press(`Mais ações de ${caio.name}`);
     await press(`Remover do negócio : ${caio.name}`);
     expect(await screen.findByText(`Remover ${caio.name} deste negócio?`)).toBeInTheDocument();
     await press("Remover");
@@ -1193,7 +1370,7 @@ describe("parties", () => {
           return answer();
         }),
       );
-      const { client } = renderSignedIn(
+      const { client } = (openRowsWhenShown("Ver tudo"), renderSignedIn(
         <NuqsTestingAdapter hasMemory>
           <main tabIndex={-1}>
             <DealPage id={openDeal.id} />
@@ -1201,7 +1378,8 @@ describe("parties", () => {
           <Toaster />
         </NuqsTestingAdapter>,
         owner,
-      );
+      ));
+      await press(`Mais ações de ${caio.name}`);
       await press(`Remover do negócio : ${caio.name}`);
       await press("Remover");
       await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -1240,11 +1418,23 @@ describe("parties", () => {
     ])("forgets the removal that failed with %i when the person is still there", async (status, code) => {
       const { client, release } = await removeCaio(() => refuse(status, code));
       release();
-      await screen.findByText(status === 409 ? /foi alterado por outra pessoa/ : /^Não foi possível/);
+      await screen.findByText(status === 409 ? /mudou em outro lugar/ : /^Não deu para confirmar/);
       screen.getByRole("main").focus();
       await readAgainWith(client, openDeal.parties.slice(0, 1));
       await isGone();
       expect(screen.getByRole("main")).toHaveFocus();
+    });
+
+    it("does not promise the current version when the network went away before it was read", async () => {
+      onTestFinished(() => onlineManager.setOnline(true));
+      const { release } = await removeCaio(() => {
+        onlineManager.setOnline(false);
+        return refuse(409, "conflict");
+      });
+      release();
+      expect(
+        await screen.findByText("Este negócio mudou em outro lugar. Recarregue a página para ver a versão atual."),
+      ).toBeInTheDocument();
     });
 
     it("goes to the title when the next one is gone too", async () => {
@@ -1304,7 +1494,7 @@ describe("checklist", () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, done: false }]);
     await waitFor(() => expect(box).not.toBeChecked());
-    expect(screen.queryByText(/alterado por outra pessoa/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/mudou em outro lugar/)).not.toBeInTheDocument();
   });
 
   it("goes back when the tick fails", async () => {
@@ -1328,6 +1518,132 @@ describe("checklist", () => {
     expect(sent).toEqual([{ text: "Laudo" }]);
   });
 
+  it.each([
+    ["was saved", true],
+    ["was not saved", false],
+  ])("asks to check the list when the answer of a new item was lost and it %s", async (_what, isSaved) => {
+    server.use(
+      http.post("*/api/deals/:id/checklist", async ({ request }) => {
+        const { text } = (await request.json()) as Schemas["RegisterChecklistItemBody"];
+        if (isSaved) items = [...items, { ...items[0]!, id: "novo", text }];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText("Novo item");
+    await userEvent.type(field, "Laudo{Enter}");
+    const unsure = "Não deu para confirmar se o item foi adicionado. Verifique sua conexão e confira o checklist do negócio antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox", { name: "Laudo" })).toHaveLength(isSaved ? 1 : 0);
+    expect(field).toHaveValue("Laudo");
+  });
+
+  it("asks to check the list when the answer of the undoing was lost", async () => {
+    server.use(http.post("*/api/deals/:id/checklist", () => refuse(500)));
+    open();
+    await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Remover Vistoria" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText("Não deu para confirmar se o item “Vistoria” voltou. Confira o checklist do negócio.")).toBeInTheDocument();
+  });
+
+  const doubtOfChange = "Não deu para confirmar se a mudança em “Certidão” foi feita. Confira o checklist do negócio antes de repetir.";
+
+  it.each(["tick", "move", "rename", "remove"])("never says that it failed when the answer was lost to %s, until the same is answered", async (action) => {
+    const failing = vi.spyOn(toast, "error");
+    let isLost = true;
+    const lose = () => (isLost ? refuse(500) : undefined);
+    server.use(http.patch("*/api/deals/:id/checklist/:item", lose), http.delete("*/api/deals/:id/checklist/:item", lose));
+    open();
+    const doIt = async (item: string) => {
+      if (action === "tick") return userEvent.click(await screen.findByRole("checkbox", { name: item }));
+      if (action === "move") return press(`Subir ${item}`);
+      if (action === "remove") return press(`Remover ${item}`);
+      if (!screen.queryByLabelText("Texto do item")) await press(`Editar ${item}`);
+      await userEvent.type(await screen.findByLabelText("Texto do item"), "!{Enter}");
+    };
+    await doIt("Certidão");
+    expect(await screen.findByText(doubtOfChange)).toBeInTheDocument();
+    expect(failing).toHaveBeenCalledExactlyOnceWith(doubtOfChange, expect.objectContaining({ duration: Infinity }));
+    isLost = false;
+    await userEvent.type(screen.getByLabelText("Novo item"), "Laudo{Enter}");
+    expect(await screen.findByRole("checkbox", { name: "Laudo" })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByText(doubtOfChange)).toBeInTheDocument();
+    await doIt("Certidão");
+    await waitFor(() => expect(screen.queryByText(doubtOfChange)).not.toBeInTheDocument());
+  });
+
+  it.each(["move", "remove"])("still says that it may have been done when the next try to %s is refused because the item changed", async (action) => {
+    let answers = 0;
+    const answer = () => (++answers === 1 ? refuse(500) : refuse(409, "conflict"));
+    server.use(http.patch("*/api/deals/:id/checklist/:item", answer), http.delete("*/api/deals/:id/checklist/:item", answer));
+    open();
+    for (const times of [1, 2]) {
+      await press(action === "move" ? "Subir Certidão" : "Remover Certidão");
+      await waitFor(() => expect(answers).toBe(times));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(await screen.findByText(doubtOfChange)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/mudou em outro lugar/)).not.toBeInTheDocument();
+  });
+
+  it.each(["tick", "rename"])("says nothing of a lost answer to %s when the list read again has the change", async (action) => {
+    server.use(
+      http.patch("*/api/deals/:id/checklist/:item", async ({ request, params }) => {
+        const { version, ...change } = (await request.json()) as Schemas["UpdateChecklistItemBody"];
+        items = items.map((item) => (item.id === params.item ? { ...item, ...change, version: version + 1 } as typeof item : item));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    if (action === "tick") {
+      await userEvent.click(await screen.findByRole("checkbox", { name: "Certidão" }));
+      await waitFor(() => expect(items.find(({ text }) => text === "Certidão")).toMatchObject({ done: true }));
+    } else {
+      await press("Editar Certidão");
+      await userEvent.type(await screen.findByLabelText("Texto do item"), " final{Enter}");
+      await waitFor(() => expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument());
+    }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    if (action === "tick") expect(screen.getByRole("checkbox", { name: "Certidão" })).toBeChecked();
+    else expect(screen.getByRole("checkbox", { name: "Certidão final" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+  });
+
+  it("offers to undo a removal without an answer when the list says that the item is gone", async () => {
+    server.use(
+      http.delete("*/api/deals/:id/checklist/:item", () => {
+        items = items.filter(({ text }) => text !== "Certidão");
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Remover Certidão");
+    expect(await screen.findByText("Item removido.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+    await waitFor(async () => expect(await row("Vistoria")).toHaveFocus());
+    await press("Desfazer");
+    expect(await screen.findByRole("checkbox", { name: "Certidão" })).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({ text: "Certidão", done: false, position: 2 });
+  });
+
+  it("keeps the doubt of a new item after another change, until one is added", async () => {
+    let isLost = true;
+    server.use(http.post("*/api/deals/:id/checklist", () => (isLost ? refuse(500) : undefined)));
+    open();
+    const field = await screen.findByLabelText("Novo item");
+    await userEvent.type(field, "Laudo{Enter}");
+    const doubt = "Não deu para confirmar se o item foi adicionado. Confira o checklist do negócio antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    isLost = false;
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByText(doubt)).toBeInTheDocument();
+    await userEvent.type(field, "{Enter}");
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
   it("moves, renames, removes and undoes in the same place", async () => {
     open();
     await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Subir Vistoria" }));
@@ -1341,7 +1657,9 @@ describe("checklist", () => {
     await userEvent.click(within(await row("Vistoria final")).getByRole("button", { name: "Remover Vistoria final" }));
     await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Vistoria final" })).not.toBeInTheDocument());
     await waitFor(async () => expect(await row("Certidão")).toHaveFocus());
-    await press("Desfazer");
+    (await screen.findByRole("button", { name: "Desfazer" })).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(await row("Certidão")).toHaveFocus();
     expect(await screen.findByRole("checkbox", { name: "Vistoria final" })).toBeInTheDocument();
     expect(sent.at(-1)).toEqual({ text: "Vistoria final", done: false, position: 2 });
     expect(items.map(({ text }) => text)).toEqual(["Matrícula", "Vistoria final", "Certidão"]);
@@ -1385,7 +1703,7 @@ describe("checklist", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await userEvent.clear(field);
     await userEvent.type(field, "Certidão da Ana{Enter}");
-    expect(await screen.findByText(/alterado por outra pessoa/)).toBeInTheDocument();
+    expect(await screen.findByText(/mudou em outro lugar/)).toBeInTheDocument();
     expect(sent.at(-1)).toEqual({ text: "Certidão da Ana", version: 1 });
     expect(await screen.findByRole("checkbox", { name: "Certidão da Bia" })).toBeInTheDocument();
   });
@@ -1398,6 +1716,8 @@ describe("checklist", () => {
     expect(await screen.findByRole("checkbox", { name: "Certidão nova" })).toBeChecked();
     expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, text: "Certidão nova" }]);
   });
+
+  const lost = "Este item já foi removido. O que você digitou não foi salvo.";
 
   it.each(["tick", "move", "rename", "remove"])("goes on when someone else had already removed the item to %s", async (action) => {
     const gone = () => {
@@ -1413,8 +1733,50 @@ describe("checklist", () => {
       await press("Editar Certidão");
       await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
     }
-    expect(await screen.findByText("Este item já foi removido.")).toBeInTheDocument();
+    expect(await screen.findByText(action === "rename" ? lost : "Este item já foi removido.")).toBeInTheDocument();
     await waitFor(async () => expect(await row("Vistoria")).toHaveFocus());
+  });
+
+  it.each(["list reloads", "text is saved"])("says that the text was lost when the item is found removed as the %s", async (when) => {
+    open();
+    await press("Editar Certidão");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " nova");
+    items = items.filter(({ text }) => text !== "Certidão");
+    if (when === "text is saved") {
+      server.use(http.patch("*/api/deals/:id/checklist/:item", () => refuse(404, "not_found")));
+      await userEvent.keyboard("{Enter}");
+    } else await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getAllByText(/^Este item já foi removido/)).toHaveLength(1);
+  });
+
+  it("says that the text was lost, in a notice that stays, when the item changed elsewhere", async () => {
+    const warning = vi.spyOn(toast, "warning");
+    server.use(http.patch("*/api/deals/:id/checklist/:item", () => refuse(409, "conflict")));
+    open();
+    await press("Editar Certidão");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
+    const text = "Este item mudou em outro lugar. A lista já mostra a versão atual. O que você digitou não foi salvo.";
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(warning).toHaveBeenCalledExactlyOnceWith(text, expect.objectContaining({ duration: Infinity }));
+    expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument();
+  });
+
+  it("says nothing of a removed item when nothing was typed, nor when the page is left", async () => {
+    const { unmount } = open();
+    await press("Editar Certidão");
+    await screen.findByLabelText("Texto do item");
+    items = items.filter(({ text }) => text !== "Certidão");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    await waitFor(() => expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument());
+    expect(screen.queryByText(/não foi salvo/)).not.toBeInTheDocument();
+    const warning = vi.spyOn(toast, "warning");
+    await press("Editar Vistoria");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " final");
+    unmount();
+    expect(warning).not.toHaveBeenCalled();
   });
 
   it("goes to the title when the item someone else removed was the last", async () => {
@@ -1484,6 +1846,37 @@ describe("comments and history", () => {
     expect(codes[2]).not.toBe(codes[0]);
   });
 
+  it("says of the next comment that it was not saved, once the one without an answer was", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let tries = 0;
+    server.use(
+      http.post("*/api/activities", async () => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        if (tries === 2) return HttpResponse.json({ data: {} }, { status: 201 });
+        await held;
+        return refuse(409, "conflict");
+      }),
+    );
+    const { client } = open();
+    const field = await screen.findByLabelText("Escreva um comentário");
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    await screen.findByRole("alert");
+    await press("Comentar");
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Outra visita.");
+    await press("Comentar");
+    await waitFor(() => expect(tries).toBe(3));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    await waitFor(() => expect(field).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+    expect(screen.queryByText(/pode ter sido salvo/)).not.toBeInTheDocument();
+  });
+
   it("says that the timeline is not up to date when a comment is lost and reading again fails too", async () => {
     let lost = false;
     server.use(
@@ -1523,6 +1916,29 @@ describe("comments and history", () => {
     expect(next.getByText("Tentar novamente")).toBeInTheDocument();
   });
 
+  it("offers the next follow-up of this deal after a conversation", async () => {
+    const followUps: unknown[] = [];
+    server.use(
+      http.post("*/api/activities", () => HttpResponse.json({ data: {} }, { status: 201 })),
+      http.post("*/api/follow-ups", async ({ request }) => {
+        followUps.push(await request.json());
+        return HttpResponse.json({ data: {} }, { status: 201 });
+      }),
+    );
+    open();
+    await section("Comentários e histórico");
+    await press("Registrar contato");
+    await press("Salvar");
+    await press("Marcar follow-up");
+    const sheet = within(await screen.findByRole("dialog", { name: "Novo follow-up" }));
+    await userEvent.type(sheet.getByLabelText("O que fazer?"), "Enviar a proposta");
+    await press("Amanhã");
+    await sheet.findByText(/\(você\)$/);
+    await press("Salvar");
+    await waitFor(() => expect(followUps).toMatchObject([{ deal_id: deal.id, action: "Enviar a proposta" }]));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Registrar contato" })).toHaveFocus());
+  });
+
   it("edits an entry with the version that was read", async () => {
     const changes: unknown[] = [];
     const entry = {
@@ -1547,6 +1963,34 @@ describe("comments and history", () => {
     await press("Salvar");
     expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
     expect(changes).toMatchObject([{ version: 3, text: "Gosta de varanda!" }]);
+  });
+
+  it.each([
+    ["removed when it is not in the whole timeline", true],
+    ["maybe removed when it is on a later page", false],
+  ])("takes a record whose removal had no answer as %s", async (_, works) => {
+    const entry = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true };
+    const note = { ...entry, id: "nota", text: "Gosta de varanda" };
+    let isLost = false;
+    server.use(
+      http.get("*/api/deals/:id/timeline", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        if (!isLost) return list([note]);
+        const data = page === 1 ? [{ ...entry, id: "outra", text: "Outra" }] : works ? [] : [note];
+        return HttpResponse.json({ data, meta: { page, per_page: 100, total: 101 } });
+      }),
+      http.delete("*/api/activities/nota", () => {
+        isLost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    const said = works
+      ? "Registro removido."
+      : "Não deu para confirmar se o registro de 01/12/2026 foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
   });
 
   it("keeps the sheet opened after a save that was left behind", async () => {
@@ -1580,19 +2024,30 @@ describe("comments and history", () => {
     expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("Segundo");
   });
 
-  it("filters by type and offers to clear the filter", async () => {
+  it.each([
+    ["a list on the phone", false],
+    ["radios from md", true],
+  ])("filters by type and offers to clear the filter, with %s", async (_, matches) => {
+    const width = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation(() => Object.assign(new EventTarget(), { matches }) as MediaQueryList);
+    onTestFinished(() => width.mockRestore());
     const asked: (string | null)[] = [];
     server.use(
       http.get("*/api/deals/:id/timeline", ({ request }) => {
-        asked.push(new URL(request.url).searchParams.get("type"));
+        const { searchParams } = new URL(request.url);
+        // Not the reading of the last contacts.
+        if (!searchParams.has("per_page")) asked.push(searchParams.get("type"));
         return list([]);
       }),
     );
     open(owner, undefined, "?historico=mudancas");
-    expect(await screen.findByRole("radio", { name: "Mudanças" })).toBeChecked();
+    if (matches) expect(await screen.findByRole("radio", { name: "Mudanças" })).toBeChecked();
+    else expect(await screen.findByRole("combobox", { name: "Mostrar" })).toHaveDisplayValue("Mudanças");
     await press("Limpar filtros");
     expect(await screen.findByText("Nada registrado ainda")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Comentários e contatos" }));
+    if (matches) await userEvent.click(screen.getByRole("radio", { name: "Comentários e contatos" }));
+    else await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mostrar" }), "Comentários e contatos");
     await waitFor(() => expect(asked).toEqual(["history", null, "record"]));
   });
 });
@@ -1665,18 +2120,157 @@ describe("moving, ending and removing", () => {
     expect(screen.queryByRole("button", { name: "Reabrir" })).not.toBeInTheDocument();
   });
 
+  it("shows the deal as it is when the sheet closes after an answer that was lost, and not under what was typed", async () => {
+    deal = { ...openDeal, missing: { deal: [], contacts: [] } };
+    let reads = 0;
+    let lostAt = 0;
+    server.use(
+      http.get("*/api/deals/:id", () => {
+        reads += 1;
+        // The reading right after the lost answer is lost too.
+        return reads === lostAt ? HttpResponse.error() : HttpResponse.json({ data: deal });
+      }),
+      http.post("*/api/deals/:id/close", () => {
+        deal = { ...deal, version: 5, stage_id: "fechado", closed_on: "2026-12-22", missing: null };
+        lostAt = reads + 1;
+        return HttpResponse.error();
+      }),
+    );
+    open(owner, RealEndingSheet);
+    await press("Fechar negócio");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(await within(dialog).findByLabelText("Título do imóvel"), " novo");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Fechar negócio" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se o negócio foi fechado/)).toBeInTheDocument();
+    expect(reads).toBe(lostAt);
+    expect(within(dialog).getByLabelText("Título do imóvel")).toHaveValue("Apartamento Exemplo novo");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await press("Descartar");
+    expect(await screen.findByText(/^Negócio fechado em/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fechar negócio" })).not.toBeInTheDocument();
+  });
+
   it("removes the deal and goes back to the board", async () => {
     let finish = () => {};
     const held = new Promise<void>((resolve) => (finish = resolve));
     server.use(http.delete("*/api/deals/:id", () => held.then(answerDeal)));
     open();
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     await press("Removendo…");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     finish();
     expect(await screen.findByText("Negócio removido.")).toBeInTheDocument();
     expect(replace).toHaveBeenCalledWith("/negocios");
+  });
+
+  it.each([
+    ["is gone", true],
+    ["is still there", false],
+  ])("reads the deal again when the answer of the removal is lost: it %s", async (_, isRemoved) => {
+    server.use(
+      http.delete("*/api/deals/:id", () => {
+        if (isRemoved) server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await askRemoval();
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    const gone = "Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.";
+    const doubt = "Não deu para confirmar se o negócio foi removido. Verifique sua conexão e confira o negócio antes de repetir.";
+    expect(await screen.findByText(isRemoved ? gone : doubt)).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledTimes(isRemoved ? 1 : 0);
+  });
+
+  it("keeps the doubt on screen for whoever left the page, until another try is answered", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    server.use(http.delete("*/api/deals/:id", () => held.then(() => HttpResponse.error()), { once: true }));
+    open();
+    await askRemoval();
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    await hidePage(true);
+    fail();
+    const doubt = /^Não deu para confirmar se o negócio foi removido\./;
+    const notice = (await screen.findByText(doubt)).closest<HTMLElement>("[data-sonner-toast]")!;
+    expect(within(notice).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+    await hidePage(false);
+    server.use(http.delete("*/api/deals/:id", () => answerDeal()));
+    await askRemoval();
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    expect(await screen.findByText("Negócio removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("shows that a participant left, although the answer was lost", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
+        return refuse(503, "internal");
+      }),
+    );
+    open();
+    await press(`Mais ações de ${caio.name}`);
+    await press(`Remover do negócio : ${caio.name}`);
+    await press("Remover");
+    expect(
+      await screen.findByText("Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Mais ações de ${caio.name}` })).not.toBeInTheDocument();
+  });
+
+  it("takes the doubt away when another try works", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", () => refuse(503, "internal"), { once: true }),
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
+        return HttpResponse.json({ data: deal });
+      }),
+    );
+    open();
+    await press(`Mais ações de ${caio.name}`);
+    const remove = async () => {
+      await press(`Remover do negócio : ${caio.name}`);
+      await press("Remover");
+    };
+    await remove();
+    const doubt = "Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir.";
+    await screen.findByText(doubt);
+    await remove();
+    expect(await screen.findByText("Participante removido do negócio.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["was removed", 204, "Negócio removido."],
+    ["is not found", 404, "Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista."],
+  ])("leaves whoever already left the page where they are when it %s", async (_, status, said) => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const answer = () => (status === 204 ? answerDeal() : refuse(404, "not_found"));
+    server.use(http.delete("*/api/deals/:id", () => held.then(answer)));
+    open();
+    await askRemoval();
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    await hidePage(true);
+    if (status === 404) server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    finish();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
+    const { client } = open();
+    await askRemoval();
+    const question = within(await screen.findByRole("alertdialog"));
+    const gone = () => refuse(404, "not_found");
+    server.use(http.delete("*/api/deals/:id", gone), http.get("*/api/deals/:id", gone));
+    await userEvent.click(question.getByRole("button", { name: "Remover negócio" }));
+    expect(await screen.findByText("Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Negócio removido.")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/negocios");
+    expect(client.getQueryData(["customers", "deal", openDeal.id])).toBeUndefined();
   });
 });
 
@@ -1756,6 +2350,7 @@ describe("a record the API does not give any more", () => {
   ])("does not leave the name of the participant in the notice, when $then", async ({ chosen, more }) => {
     server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
     const { client } = open();
+    await press(`Mais ações de ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
@@ -1896,7 +2491,7 @@ describe("a record the API does not give any more", () => {
     await hidePage(false);
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
-    expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
+    expect(screen.queryAllByText(/ pode ter sido salvo\. /)).toHaveLength(failures);
   });
 });
 
@@ -1907,3 +2502,160 @@ it("shows that it is loading while the first reading waits for the network", asy
   expect(await screen.findByText("Carregando…")).toBeInTheDocument();
   expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
 });
+
+describe("closed rows", () => {
+  const show = (permissions = owner, EndingSheet?: React.ComponentType<EndingRequest>) =>
+    renderSignedIn(
+      <NuqsTestingAdapter hasMemory>
+        <PageLeftBehind>
+          <main>
+            <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+          </main>
+        </PageLeftBehind>
+        <Toaster />
+      </NuqsTestingAdapter>,
+      permissions,
+    );
+  const row = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`), expanded: false });
+  const typeAndClose = async (text: string) => {
+    await userEvent.click(await row("Descrição"));
+    await press("Adicionar descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), text);
+    const toggle = screen.getByRole("button", { name: /^Descrição/ });
+    await userEvent.click(toggle);
+    return toggle;
+  };
+
+  it("say what there is, never the fee, a name or the text", async () => {
+    deal = { ...deal, value_cents: 45000000, fee: { percentage: "5.0000", amount_cents: 2250000, typed: "percentage" as const }, description: "Segredo" };
+    show();
+
+    expect(await row("Imóvel e valores")).toHaveAccessibleName(/450\.000,00$/);
+    expect(await row("Descrição")).toHaveAccessibleName("Descrição Com texto");
+    expect(await row("Participantes")).not.toHaveAccessibleName(/Bia|Caio/);
+    for (const one of screen.getAllByRole("button", { expanded: false })) expect(one).not.toHaveAccessibleName(/22\.500|honorário|5%/i);
+  });
+
+  it("have no row of files without the permission to the documents", async () => {
+    show(assistant);
+    await row("Participantes");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+
+    expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
+  });
+
+  it("say nothing of the linked property to who does not see properties", async () => {
+    deal = { ...deal, is_link_unavailable: true };
+    show();
+
+    expect(await row("Imóvel e valores")).not.toHaveAccessibleName(/disponível/);
+  });
+
+  it("read nothing again on the way back to the window while a typed description is in a closed row", async () => {
+    const read = vi.spyOn(focusManager, "onFocus");
+    onTestFinished(() => read.mockRestore());
+    function Reading() {
+      useReadingOnReturn();
+      return null;
+    }
+    renderSignedIn(
+      <NuqsTestingAdapter hasMemory>
+        <main>
+          <Reading />
+          <DealPage id={openDeal.id} />
+        </main>
+      </NuqsTestingAdapter>,
+      owner,
+    );
+    await userEvent.click(await row("Descrição"));
+    await press("Adicionar descrição");
+    fireEvent.focus(window);
+    // With nothing typed it does read.
+    expect(read).toHaveBeenCalledOnce();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), "Andar alto");
+    await userEvent.click(screen.getByRole("button", { name: /^Descrição/ }));
+    vi.setSystemTime(Date.now() + 120_000);
+
+    fireEvent.focus(window);
+
+    expect(read).toHaveBeenCalledOnce();
+    expect(screen.getByDisplayValue("Andar alto")).not.toBeVisible();
+  });
+
+  it("open the description to go back to it, after the question about what was typed", async () => {
+    // A deal that leaves with its broker: losing it asks first.
+    deal = { ...openDeal, hold: { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] } };
+    show([...owner, "deal:close"], () => <p>Folha aberta</p>);
+    const toggle = await typeAndClose("Andar alto");
+    expect(toggle).toHaveAccessibleName(/Texto não salvo/);
+
+    await press("Mover para");
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.click(sheet.getByRole("radio", { name: "Perdido" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    await press("Continuar editando");
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Descrição" })).toHaveFocus());
+  });
+
+  it("open the description when saving it is refused after the row was closed", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.patch("*/api/deals/:id", async () => {
+        await held;
+        return refuse(500);
+      }),
+    );
+    show();
+    await userEvent.click(await row("Descrição"));
+    await press("Adicionar descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), "Andar alto");
+    await press("Salvar");
+    const toggle = screen.getByRole("button", { name: /^Descrição/ });
+    await userEvent.click(toggle);
+    answer();
+
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "true"));
+  });
+
+  it("lose the typed description of an erased participant also in a closed row, and say so", async () => {
+    deal = { ...deal, description: "Fala da Bia" };
+    const { client } = show();
+    await userEvent.click(await row("Descrição"));
+    await press("Editar Descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), " e mais");
+    await userEvent.click(screen.getByRole("button", { name: /^Descrição/ }));
+
+    await hidePage(true);
+    deal = { ...deal, description: null, parties: deal.parties.map((party) => ({ ...party, name: "Pessoa removida" })) };
+    // The clock of the tests is stopped: the new reading has to be later than the leaving.
+    vi.setSystemTime(Date.now() + 1000);
+    await act(() => client.invalidateQueries());
+    await hidePage(false);
+
+    expect(await screen.findByText(/^Um participante deste negócio mudou\./)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByDisplayValue("Fala da Bia e mais")).not.toBeInTheDocument());
+  });
+
+  it("keep in sight only what was done and when, until the whole history is asked for", async () => {
+    server.use(
+      http.get("*/api/deals/:id/timeline", () =>
+        list([{ id: "a1", type: "record", kind: "call", occurred_at: "2026-12-20T15:00:00Z", text: "Falou do preço", version: 1, can_edit: true, amount_cents: null }]),
+      ),
+    );
+    show();
+
+    const history = within(await screen.findByRole("region", { name: "Comentários e histórico" }));
+    expect(await history.findByText("Ligação")).toBeVisible();
+    expect(history.queryByText("Falou do preço")).not.toBeInTheDocument();
+
+    await userEvent.click(history.getByRole("button", { name: "Ver tudo" }));
+
+    expect(await history.findByText("Falou do preço")).toBeVisible();
+    expect(history.getByRole("button", { name: "Ver só os últimos" })).toHaveFocus();
+  });
+});
+

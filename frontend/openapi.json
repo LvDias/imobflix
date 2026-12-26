@@ -27,7 +27,7 @@
         },
         "responses": {
           "200": {
-            "description": "The account is now the active one in every tab of this session; other sessions keep theirs",
+            "description": "The account is now the active one in every tab of this session; other sessions keep theirs. While a version of the terms has to be accepted, the answer has only the id",
             "content": {
               "application/json": {
                 "schema": {
@@ -931,7 +931,7 @@
             }
           },
           "404": {
-            "description": "The conversation does not exist or is of somebody else, or the server has no chat for this account",
+            "description": "The conversation does not exist or is of somebody else, the action_id is of an erased question or of somebody else, or the server has no chat for this account",
             "content": {
               "application/json": {
                 "schema": {
@@ -941,7 +941,7 @@
             }
           },
           "409": {
-            "description": "The chat is not on, the person did not accept the current text, the conversation cannot be continued, or conversation_too_long",
+            "description": "The chat is not on, the person did not accept the current text, the conversation cannot be continued, conversation_too_long, answer_in_progress when a question with this action_id has no answer stored yet, or the action_id is of another question of this person",
             "content": {
               "application/json": {
                 "schema": {
@@ -4299,6 +4299,386 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboard-numbers": {
+      "post": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "readDashboardNumbers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadDashboardNumbersBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Nothing is stored. Each card is answered by itself, with the calculation and the access of the screen that its numbers come from, checked now. A book, category or credit card of another account, an invented or a removed one, a role that does not open it and a part that is off are all `no_access`. What does not arrive in 8 seconds is `failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardNumbersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, as `cards[2].period`: nothing is read. Up to 24 cards and 5 books",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 60 readings in one minute",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboards": {
+      "get": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "listDashboards",
+        "responses": {
+          "200": {
+            "description": "The ones that this person arranged in this account, the oldest first, never paginated: up to 10. Only the arrangement, never a number. The ready-made one of the page is not stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "registerDashboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`dashboard_limit`: the person already has 10 in this account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid field, as `cards[2].text`. A formula cites only cards of the same dashboard and never depends on itself. Up to 24 cards of numbers, which read up to 5 books, and 30 of formulas. A book, category or stage that the person does not open is stored, and its reading says so",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dashboards/{id}": {
+      "get": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "getDashboard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A card that this version does not read comes as `unknown`, only with its place",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or is of another person or account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "updateDashboard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved whole, with the next version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or is of another person or account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It changed since the page read it: nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "As when creating. An `unknown` card is refused: it has to be taken out first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "dashboards"
+        ],
+        "operationId": "removeDashboard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Erased for good"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It does not exist, or is of another person or account",
             "content": {
               "application/json": {
                 "schema": {
@@ -13500,7 +13880,7 @@
         },
         "responses": {
           "201": {
-            "description": "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle",
+            "description": "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now",
             "content": {
               "application/json": {
                 "schema": {
@@ -13540,7 +13920,7 @@
             }
           },
           "409": {
-            "description": "refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, reload",
+            "description": "refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, or this same payment was recorded and then undone, reload",
             "content": {
               "application/json": {
                 "schema": {
@@ -15929,7 +16309,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every chosen line is now a settled entry, new or an awaited commission, and the preview is gone. Repeating it changes nothing and gives the same answer",
+            "description": "Every chosen line is now a settled entry, new or one that was Aguardando, and the preview is gone. Repeating it changes nothing and gives the same answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -15969,7 +16349,7 @@
             }
           },
           "409": {
-            "description": "Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not the commission suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation",
+            "description": "Nothing was saved: read the preview again. refused: lines changed their situation, or settles_entry_id is not an entry that can be settled and is suggested now for its line, whatever the reason. commission_changed: an installment of settles_with_other_amount is not as the person saw it; choose it again. conflict: the book changed during the confirmation",
             "content": {
               "application/json": {
                 "schema": {
@@ -15979,7 +16359,7 @@
             }
           },
           "422": {
-            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an installment, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too",
+            "description": "Nothing was saved. account: it was removed after the preview. lines: none was chosen. lines[i].category: missing, of another book or of the other direction, or sent with an entry to settle, i being the position in the request. lines[i].number and lines[i].situation: a line that cannot be chosen. lines[i].settles_with_other_amount: money that went out, sent with settles_entry_id, or an installment that another line has too",
             "content": {
               "application/json": {
                 "schema": {
@@ -17932,7 +18312,7 @@
             }
           },
           "409": {
-            "description": "Already completed",
+            "description": "conflict: already completed; refused, with the message to show: it is no longer as in seen",
             "content": {
               "application/json": {
                 "schema": {
@@ -18271,6 +18651,7 @@
         ],
         "operationId": "createInvitation",
         "requestBody": {
+          "description": "Without kind, it is member, which needs role. With own_account, role is ignored",
           "content": {
             "application/json": {
               "schema": {
@@ -18312,7 +18693,7 @@
             }
           },
           "422": {
-            "description": "Invalid email or role, already a member or already invited",
+            "description": "Invalid email or role, already a member or already invited, or an agency that invites to create an account (kind)",
             "content": {
               "application/json": {
                 "schema": {
@@ -19243,7 +19624,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -19367,6 +19748,68 @@
           },
           "502": {
             "description": "The photo or the card could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/requests-to-answer": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listRequestsToAnswer",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What customers asked for and only this person can answer, in every account of theirs that is not suspended and in every agency they left, the nearest last day first. It answers also before the terms are accepted, and so do contestErasure, answerCustomerRequest and switchWorkspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestToAnswerListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
             "content": {
               "application/json": {
                 "schema": {
@@ -19715,7 +20158,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Who left this agency, newest first",
+            "description": "Who left this agency: the ones with deals_to_answer first, and then the newest",
             "content": {
               "application/json": {
                 "schema": {
@@ -20693,7 +21136,7 @@
             }
           },
           "404": {
-            "description": "None opened, or it can no longer be used",
+            "description": "None opened, it can no longer be used, or it is only to create an account",
             "content": {
               "application/json": {
                 "schema": {
@@ -29672,7 +30115,7 @@
             }
           },
           "404": {
-            "description": "Unknown key or a form that is off",
+            "description": "Unknown key, a form that is off or a suspended account",
             "content": {
               "application/json": {
                 "schema": {
@@ -31148,7 +31591,7 @@
             }
           },
           "403": {
-            "description": "Agencies cannot be created yet (agency_unavailable)",
+            "description": "Agencies cannot be created yet (agency_unavailable), or the caller owns an account that is suspended (account_suspended)",
             "content": {
               "application/json": {
                 "schema": {
@@ -31487,6 +31930,34 @@
           }
         }
       },
+      "ActiveWorkspaceDto": {
+        "type": "object",
+        "description": "While a version of the terms has to be accepted, only the id.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "permissions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ActiveWorkspaceResponseBody": {
         "type": "object",
         "required": [
@@ -31494,7 +31965,7 @@
         ],
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/CurrentUserWorkspaceDto"
+            "$ref": "#/components/schemas/ActiveWorkspaceDto"
           }
         }
       },
@@ -32346,6 +32817,14 @@
           "question"
         ],
         "properties": {
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Made by the page for each question and repeated until `started` or an error arrives, so that a lost answer is not\nasked twice"
+          },
           "conversation_id": {
             "type": [
               "string",
@@ -34387,7 +34866,7 @@
       },
       "ChosenLineBody": {
         "type": "object",
-        "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the awaited_commission shown in similar: the installment is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the installment has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id",
+        "description": "situation is the one on the screen: if it is no longer the same, nothing is saved. category is of Receita, Resgate or Aporte for money in, and of Gasto, Investimento or Retirada for money out. settles_entry_id is the id of the entry shown in similar with can_settle: it is settled with the date and the account of the statement, no entry is created, and category has to be empty, because the entry has its own. settles_with_other_amount is for a line that came with another amount: an installment that the person chose in GET entries with awaited_in, also without category, and never together with settles_entry_id",
         "required": [
           "number",
           "situation"
@@ -35030,7 +35509,7 @@
       },
       "ConfirmedStatementDto": {
         "type": "object",
-        "description": "entries is how many were created, settled_entries how many installments of a commission were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed",
+        "description": "entries is how many were created, settled_entries how many that were Aguardando were settled, and newest_on the date of the newest of them all. other_amounts has the settled ones whose amount changed",
         "required": [
           "entries",
           "settled_entries",
@@ -36558,6 +37037,9 @@
           "email": {
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/InvitationKindDto"
+          },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
           }
@@ -37112,6 +37594,652 @@
           "contested"
         ]
       },
+      "DashboardAskDto": {
+        "type": "object",
+        "description": "A card of numbers without what only the page draws.",
+        "required": [
+          "id",
+          "source",
+          "measures"
+        ],
+        "properties": {
+          "filter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardFilterDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGroupingDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Chosen by the page and given back with the answer.",
+            "example": "income",
+            "maxLength": 36
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMeasureDto"
+            },
+            "description": "One, or two of money in groups, as income and expense by month.",
+            "maxItems": 2,
+            "minItems": 1
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.",
+            "example": "this_month"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DashboardSourceDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DashboardCardDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "chart": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardChartDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardFilterDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "format": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardFormatDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "group_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardGroupingDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "In steps of the grid.",
+            "maximum": 12,
+            "minimum": 3
+          },
+          "id": {
+            "type": "string",
+            "description": "Chosen by the page, with letters, digits, `-` and `_`, and unique in the dashboard. A formula cites it as `{id}`.",
+            "example": "income",
+            "maxLength": 36
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DashboardCardKindDto"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardMeasureDto"
+            },
+            "description": "One, or two of money in groups, as income and expense by month."
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`this_month`, `last_month`, `this_year`, `last_12_months` or a month, as 2026-05.",
+            "example": "this_month"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardSourceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The formula. Up to 1,000 characters, with each cited card counted as one."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 60
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "In columns of a grid of 12. The cards fill it in the order of the list.",
+            "maximum": 12,
+            "minimum": 3
+          }
+        },
+        "additionalProperties": false
+      },
+      "DashboardCardKindDto": {
+        "type": "string",
+        "enum": [
+          "numbers",
+          "formula",
+          "unknown"
+        ]
+      },
+      "DashboardChartDto": {
+        "type": "string",
+        "enum": [
+          "number",
+          "bar",
+          "line",
+          "area",
+          "donut",
+          "table"
+        ]
+      },
+      "DashboardColumnDto": {
+        "type": "object",
+        "required": [
+          "label",
+          "total",
+          "previous_total"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "One word, which a formula writes as `[Título].Receitas`.",
+            "example": "Receitas"
+          },
+          "previous_total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the month before. Null when the period is not one month."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of everything, also of what does not fit in `rows`. Null: there is no value yet, which is not zero."
+          }
+        }
+      },
+      "DashboardCountedDto": {
+        "type": "string",
+        "enum": [
+          "account",
+          "agency",
+          "captured"
+        ]
+      },
+      "DashboardCreditCardDto": {
+        "type": "object",
+        "description": "The credit card as its screen shows it, in cents. `available` is negative when the limit is exceeded. `invoice` is\nthe oldest one with something pending or, with nothing pending, the open one.",
+        "required": [
+          "name",
+          "limit",
+          "available",
+          "invoice"
+        ],
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invoice": {
+            "$ref": "#/components/schemas/DashboardInvoiceDto"
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DashboardDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "cards",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardCardDto"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DashboardFilterDto": {
+        "type": "object",
+        "properties": {
+          "book_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "card_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A credit card of the book. Only in `credit_card`, which always has it."
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "stage_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "with_pending": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Counts also what is not settled yet."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DashboardFormatDto": {
+        "type": "string",
+        "enum": [
+          "money",
+          "number",
+          "percent"
+        ]
+      },
+      "DashboardGroupingDto": {
+        "type": "string",
+        "enum": [
+          "month",
+          "category",
+          "stage",
+          "reason",
+          "origin",
+          "status",
+          "purpose",
+          "property_category"
+        ]
+      },
+      "DashboardInvoiceDto": {
+        "type": "object",
+        "description": "In cents, as `InvoiceSummaryDto`: total = pending + settled.",
+        "required": [
+          "closing_on",
+          "due_on",
+          "status",
+          "total",
+          "pending",
+          "pending_count",
+          "settled"
+        ],
+        "properties": {
+          "closing_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending_count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "settled": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardInvoiceStatusDto",
+                "description": "Null when the invoice closed with nothing in it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DashboardInvoiceStatusDto": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed",
+          "late",
+          "paid"
+        ]
+      },
+      "DashboardMeasureDto": {
+        "type": "string",
+        "enum": [
+          "income",
+          "expense",
+          "result",
+          "balance",
+          "count",
+          "value",
+          "to_receive",
+          "late",
+          "to_transfer",
+          "fee",
+          "to_pay",
+          "available"
+        ]
+      },
+      "DashboardNumbersDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "unit",
+          "from",
+          "to",
+          "group_label",
+          "columns",
+          "rows",
+          "is_whole",
+          "covers_everything",
+          "undated",
+          "counted",
+          "credit_card"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardColumnDto"
+            },
+            "description": "One for each measure, in order. The first is the number of the card."
+          },
+          "counted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardCountedDto",
+                "description": "Which properties are in the numbers, for the card to say it. Null in every other card."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "covers_everything": {
+            "type": "boolean",
+            "description": "False: a part of what the card sums was not reached."
+          },
+          "credit_card": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardCreditCardDto",
+                "description": "With both measures of `credit_card`. Null in every other card."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The days that the period meant now, both included. Null without a period, and in the sums of the rentals that are of every month: only what is to be received is of one month."
+          },
+          "group_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One word. Null without `group_by`.",
+            "example": "Categoria"
+          },
+          "id": {
+            "type": "string"
+          },
+          "is_whole": {
+            "type": "boolean",
+            "description": "False: there were more than 1,000 rows, and only the first came."
+          },
+          "rows": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DashboardRowDto"
+            },
+            "description": "Null without `group_by`. By month, every month of the period comes, with zero where there was nothing."
+          },
+          "state": {
+            "$ref": "#/components/schemas/DashboardNumbersStateDto",
+            "description": "`no_access` never says why. `failed`: ask again. In both, nothing else comes."
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "undated": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lost deals without the day of the loss, which the period leaves out. Null in every other card.",
+            "minimum": 0
+          },
+          "unit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DashboardUnitDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "DashboardNumbersResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardNumbersDto"
+            },
+            "description": "One for each card, in the order of the request."
+          }
+        }
+      },
+      "DashboardNumbersStateDto": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "no_access",
+          "failed"
+        ]
+      },
+      "DashboardResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DashboardDto"
+          }
+        }
+      },
+      "DashboardRowDto": {
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "values"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "A month as 2026-12, an id or a code."
+          },
+          "label": {
+            "type": "string",
+            "description": "The month comes whole, as \"Dezembro de 2026\"."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "In the order of `columns`. Null: there are deals and none has a value yet, which is not zero."
+          }
+        }
+      },
+      "DashboardSourceDto": {
+        "type": "string",
+        "enum": [
+          "finance_results",
+          "open_deals",
+          "closed_deals",
+          "lost_deals",
+          "customers",
+          "properties",
+          "rental_month",
+          "credit_card"
+        ]
+      },
+      "DashboardUnitDto": {
+        "type": "string",
+        "enum": [
+          "cents",
+          "count"
+        ]
+      },
+      "DashboardsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardDto"
+            }
+          }
+        }
+      },
       "DataBlockDto": {
         "type": "string",
         "enum": [
@@ -37183,6 +38311,17 @@
               "null"
             ],
             "format": "date"
+          },
+          "contact_role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PartyRoleDto",
+                "description": "Only in listDeals with contact_id: the role of that customer in this deal."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "customer": {
             "$ref": "#/components/schemas/CardCustomerDto"
@@ -37590,7 +38729,8 @@
         "type": "object",
         "required": [
           "can_open",
-          "has_assignee"
+          "has_assignee",
+          "waits_for_agency"
         ],
         "properties": {
           "can_open": {
@@ -37599,6 +38739,10 @@
           },
           "has_assignee": {
             "type": "boolean"
+          },
+          "waits_for_agency": {
+            "type": "boolean",
+            "description": "Whether it is one of deals_to_answer."
           }
         }
       },
@@ -41775,6 +42919,16 @@
               "null"
             ],
             "example": "14:30"
+          },
+          "seen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeenFollowUpBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -42287,10 +43441,11 @@
       },
       "InvitationDto": {
         "type": "object",
+        "description": "role comes only with the kind member",
         "required": [
           "id",
           "email",
-          "role",
+          "kind",
           "expires_at",
           "is_expired"
         ],
@@ -42309,10 +43464,28 @@
           "is_expired": {
             "type": "boolean"
           },
+          "kind": {
+            "$ref": "#/components/schemas/InvitationKindDto"
+          },
           "role": {
-            "$ref": "#/components/schemas/RoleDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoleDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
+      },
+      "InvitationKindDto": {
+        "type": "string",
+        "description": "member: to join this account, with a role. own_account: only to create an account of their own",
+        "enum": [
+          "member",
+          "own_account"
+        ]
       },
       "InvitationListResponse": {
         "type": "object",
@@ -43635,12 +44808,18 @@
           "was_removed",
           "held_deals",
           "contests_to_answer",
-          "without_commission"
+          "without_commission",
+          "deals_to_answer"
         ],
         "properties": {
           "contests_to_answer": {
             "type": "integer",
             "format": "int64"
+          },
+          "deals_to_answer": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Deals with a contest without an answer (of a hold that still runs, or that asks for a commission), or without a hold that runs and with no commission recorded, or one the broker disagreed with. Each deal once."
           },
           "ended_by_name": {
             "type": [
@@ -43717,7 +44896,7 @@
             "items": {
               "$ref": "#/components/schemas/SettledDealDto"
             },
-            "description": "The held ones first. At most 500."
+            "description": "The ones that wait for the agency first, then the held ones. At most 500."
           },
           "properties": {
             "type": "array",
@@ -44499,12 +45678,10 @@
       },
       "OpenedInvitationDto": {
         "type": "object",
-        "description": "rule comes only in an agency that has a deadline: what the caller has to accept before joining",
+        "description": "With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining",
         "required": [
           "id",
-          "workspace_name",
-          "workspace_kind",
-          "role",
+          "kind",
           "viewer"
         ],
         "properties": {
@@ -44512,8 +45689,18 @@
             "type": "string",
             "format": "uuid"
           },
+          "kind": {
+            "$ref": "#/components/schemas/InvitationKindDto"
+          },
           "role": {
-            "$ref": "#/components/schemas/RoleDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoleDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "rule": {
             "oneOf": [
@@ -44529,10 +45716,20 @@
             "$ref": "#/components/schemas/InvitationViewerDto"
           },
           "workspace_kind": {
-            "$ref": "#/components/schemas/WorkspaceKindDto"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceKindDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "workspace_name": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -44680,12 +45877,16 @@
           "id",
           "name",
           "kind",
-          "role"
+          "role",
+          "is_suspended"
         ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_suspended": {
+            "type": "boolean"
           },
           "kind": {
             "$ref": "#/components/schemas/WorkspaceKindDto"
@@ -44840,6 +46041,17 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          },
+          "waiting_in_departures": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitingInDeparturesDto",
+                "description": "null: the reader may not answer them. Only owner and admin of an agency do, on the web channel."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -45057,13 +46269,20 @@
       },
       "PayChargeBody": {
         "type": "object",
-        "description": "due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense",
+        "description": "due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense. version is the one the person was looking at: another one is 409 conflict. action_id is the same while the same payment is sent again, and the first answer counts: a new one for another date or amount. Without them only due_date is compared",
         "required": [
           "due_date",
           "date",
           "amount"
         ],
         "properties": {
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "amount": {
             "type": "integer",
             "format": "int64",
@@ -45077,6 +46296,13 @@
           "due_date": {
             "type": "string",
             "format": "date"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -50296,6 +51522,23 @@
           }
         }
       },
+      "ReadDashboardNumbersBody": {
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardAskDto"
+            },
+            "description": "Of a stored dashboard, of the ready-made one or of one being arranged. Up to 24.",
+            "maxItems": 24
+          }
+        },
+        "additionalProperties": false
+      },
       "ReadOnlyReasonDto": {
         "type": "string",
         "enum": [
@@ -51181,6 +52424,27 @@
             ]
           }
         }
+      },
+      "RegisterDashboardBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardCardDto"
+            },
+            "description": "In the order in which they fill the grid, on every screen."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "additionalProperties": false
       },
       "RegisterDevelopmentBody": {
         "type": "object",
@@ -52252,6 +53516,61 @@
           }
         }
       },
+      "RequestAfterLeavingDto": {
+        "type": "object",
+        "required": [
+          "departure_id",
+          "has_arrived",
+          "is_held",
+          "was_removed",
+          "contested_before",
+          "has_own_erasure_request",
+          "has_properties"
+        ],
+        "properties": {
+          "agency_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contested_before": {
+            "type": "boolean",
+            "description": "What was contested before leaving does not count here: it is asked again."
+          },
+          "departure_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "has_arrived": {
+            "type": "boolean",
+            "description": "The customer is in the individual account of this person, and any erasing is done there, after accepting the terms. About the whole customer, done is refused until the record there is anonymized. About one item, done is only recorded."
+          },
+          "has_own_erasure_request": {
+            "type": "boolean",
+            "description": "This person recorded that the customer asked to be erased, whatever the agency answered."
+          },
+          "has_properties": {
+            "type": "boolean",
+            "description": "Some property is of this departure, whoever is in it: erasing a customer may erase one too."
+          },
+          "is_held": {
+            "type": "boolean",
+            "description": "The customer is still held in the agency: the agency reads this answer, and done also erases there."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to correct."
+          },
+          "was_removed": {
+            "type": "boolean",
+            "description": "This person had removed the customer before leaving: the answer counts as for a held one."
+          }
+        }
+      },
       "RequestErasureBody": {
         "type": "object",
         "description": "Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave",
@@ -52365,6 +53684,135 @@
           "refused",
           "cancelled"
         ]
+      },
+      "RequestToAnswerDto": {
+        "type": "object",
+        "description": "One of contest and departure is null, and the other says which route answers it.",
+        "required": [
+          "id",
+          "kind",
+          "recorded_on",
+          "is_attached"
+        ],
+        "properties": {
+          "answer_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day to contest: on the next one the data is erased. Null without a term."
+          },
+          "block": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DataBlockDto",
+                "description": "Only this data. Without block and document_kind, the whole customer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestToContestDto",
+                "description": "Answered in contestErasure, with this account active."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "In a departure, the first name and the last initial. Null when this person does not see the customer now."
+          },
+          "departure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestAfterLeavingDto",
+                "description": "Answered in answerCustomerRequest."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DocumentKindDto",
+                "description": "Only one file, of this kind."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_attached": {
+            "type": "boolean",
+            "description": "The agency has the written request. Send it back with the answer."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CustomerRequestKindDto"
+          },
+          "recorded_on": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "RequestToAnswerListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestToAnswerDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "RequestToContestDto": {
+        "type": "object",
+        "required": [
+          "workspace_id"
+        ],
+        "properties": {
+          "account_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when this person does not see the customer now."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "ResendBlockDto": {
         "type": "string",
@@ -52975,6 +54423,49 @@
           }
         }
       },
+      "SeenFollowUpBody": {
+        "type": "object",
+        "description": "The follow-up as the answer had it when the person started to edit, with the ids of assignee, contact and deal, null when they were. 409 refused, with the message to show, when it is no longer so, unless it already is what this request asks. Without it, the last save wins",
+        "required": [
+          "action",
+          "due_on",
+          "contact_id"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deal_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "due_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "14:30"
+          }
+        }
+      },
       "SeenInstallmentBody": {
         "type": "object",
         "description": "expected_amount is the one the person saw, in cents: if it is no longer the same, nothing is saved. The installment takes the amount, the date and the account of the line",
@@ -53538,18 +55029,24 @@
       },
       "SimilarEntryDto": {
         "type": "object",
-        "description": "awaited_commission is not received yet: when the line is it, confirm the line with its id in settles_entry_id. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
+        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
         "required": [
           "id",
           "date",
           "description",
           "amount",
-          "kind"
+          "kind",
+          "status",
+          "can_settle"
         ],
         "properties": {
           "amount": {
             "type": "integer",
             "format": "int64"
+          },
+          "can_settle": {
+            "type": "boolean",
+            "description": "Pending and with no record of its own: false for what is of a transfer, an invoice, a charge or a loan."
           },
           "date": {
             "type": "string",
@@ -53564,6 +55061,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/SimilarKindDto"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto",
+            "description": "settled: the money moved on date. pending: it did not move yet, date is only the planned day. Never cancelled. An invoice is always settled."
           }
         }
       },
@@ -55641,6 +57142,33 @@
           }
         }
       },
+      "UpdateDashboardBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardCardDto"
+            },
+            "description": "All of them: one that is not here is removed."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The one that the page read."
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateDealBody": {
         "type": "object",
         "description": "Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out",
@@ -56669,6 +58197,35 @@
           "rental_version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "WaitingInDeparturesDto": {
+        "type": "object",
+        "description": "What still waits for the agency in the departures of the whole account. Seeing the notices does not change it, and neither do unseen and the page.",
+        "required": [
+          "customer_requests",
+          "erasures_to_confirm",
+          "deals_to_answer"
+        ],
+        "properties": {
+          "customer_requests": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones of listBrokerRequests.",
+            "minimum": 0
+          },
+          "deals_to_answer": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The sum of deals_to_answer of every row of listMemberDepartures.",
+            "minimum": 0
+          },
+          "erasures_to_confirm": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones in data of listErasuresToConfirm.",
+            "minimum": 0
           }
         }
       },

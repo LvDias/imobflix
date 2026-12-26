@@ -63,7 +63,7 @@ export function MyDeparturesPage() {
                   {requests_until && (
                     <p className="font-semibold">
                       Há pedido de cliente para responder até o fim do dia {formatDay(requests_until)}. Sem resposta, os
-                      dados são apagados.
+                      dados são apagados quando nada mais obrigar a guardá-los.
                     </p>
                   )}
                   <Link

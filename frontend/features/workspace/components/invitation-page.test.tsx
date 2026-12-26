@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { currentUserKey, replaceDocument } from "@/lib/session";
+import { ContinueSignUp } from "@/features/sign-up/components/continue-sign-up";
 import { server } from "@/test/server";
 import type { OpenedInvitation } from "../api/use-opened-invitation";
 import { InvitationPage } from "./invitation-page";
@@ -22,8 +23,10 @@ vi.mock("@/lib/session", async (original) => ({
 const url = "*/api/opened-invitation";
 const invitation = (changes: Partial<OpenedInvitation> = {}) =>
   HttpResponse.json({
-    data: { id: "convite-a", workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
+    data: { id: "convite-a", kind: "member", workspace_name: "Corretora Exemplo", workspace_kind: "individual", role: "assistant", viewer: "recipient", ...changes },
   });
+const ownAccount = (viewer: OpenedInvitation["viewer"] = "recipient") =>
+  HttpResponse.json({ data: { id: "convite-b", kind: "own_account", viewer } });
 const accept = (respond: () => Response) => http.post(`${url}/accept`, respond);
 const title = "Convite para Corretora Exemplo";
 
@@ -33,7 +36,105 @@ beforeEach(() => {
 });
 afterEach(() => vi.mocked(replaceDocument).mockReset());
 
+describe("an invitation only to create an account", () => {
+  const own = { id: "conta-a", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
+  const team = { ...own, id: "conta-b", name: "Conta B", role: "broker" } as const;
+  let forgotten: number;
+
+  beforeEach(() => {
+    forgotten = 0;
+    server.use(
+      http.get(url, () => ownAccount()),
+      http.delete(url, () => {
+        forgotten += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+  });
+
+  it("offers the sign-up first, and never to accept", async () => {
+    server.use(signedOut(), http.get(url, () => ownAccount("signed_out")));
+    renderPage(<InvitationPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Convite para criar a sua conta" })).toBeInTheDocument();
+    expect(screen.getByText(/^A conta é só sua: quem convidou não vê o que você cadastra/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Fazer cadastro", "Entrar"]);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["has no account", [], "Criar minha conta", ["Criar minha conta"], "/criar-conta?convite=conta"],
+    ["only takes part in one", [team], "Criar conta individual", ["Criar conta individual", "Agora não"], "/criar-conta?tipo=individual"],
+    ["gives it up", [team], "Agora não", ["Criar conta individual", "Agora não"], "/"],
+    ["already has their own", [own], "Ir para o Início", ["Ir para o Início"], "/"],
+  ])("is forgotten before leaving, by who %s", async (_, workspaces, chosen, buttons, path) => {
+    server.use(signedIn(workspaces[0] ? { id: workspaces[0].id, role: workspaces[0].role, permissions: [] } : null, workspaces));
+    renderPage(<InvitationPage />);
+    const button = await screen.findByRole("button", { name: chosen });
+    expect(screen.getAllByRole("button").map((each) => each.textContent)).toEqual(buttons);
+    expect(forgotten).toBe(0);
+    await userEvent.click(button);
+    await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith(path));
+    expect(forgotten).toBe(1);
+  });
+
+  it("stays with the reason when it could not be forgotten", async () => {
+    server.use(http.delete(url, () => fail(429)));
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Criar minha conta" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Aceitar convite", "Nada foi aceito"],
+    ["Agora não", "Nada foi recusado"],
+  ])("opened in another tab, %s answers nothing and says so of the first", async (name, text) => {
+    server.use(http.get(url, () => invitation()), accept(() => fail(409, null, "Outro", "invitation_changed")));
+    renderPage(<InvitationPage />);
+    const button = await screen.findByRole("button", { name });
+    server.use(http.get(url, () => ownAccount()));
+    await userEvent.click(button);
+    expect(await screen.findByRole("heading", { level: 1, name: text })).toBeInTheDocument();
+    expect(screen.getByText(/o da conta Corretora Exemplo, abra o link dele de novo\.$/)).toBeInTheDocument();
+    expect(forgotten).toBe(0);
+  });
+});
+
 describe("InvitationPage", () => {
+  it.each([
+    ["to join an account", () => invitation({ viewer: "signed_out" })],
+    ["only to create an account", () => ownAccount("signed_out")],
+  ])("%s, offers who is signed out to go on with the sign-up already started", async (_, answer) => {
+    server.use(
+      signedOut(),
+      http.get(url, answer),
+      http.get("*/api/sign-ups/current", () => HttpResponse.json({ data: { completed: false } })),
+    );
+    renderPage(<InvitationPage continueSignUp={<ContinueSignUp />} />);
+    const link = await screen.findByRole("link", { name: "Continuar de onde parei" });
+    expect(link).toHaveAttribute("href", "/cadastro/verificacao");
+    expect(screen.getByRole("link", { name: "Fazer cadastro" })).toBeInTheDocument();
+  });
+
+  it("speaks of no sign-up when there is none, nor to who is signed in", async () => {
+    let asked = 0;
+    server.use(
+      http.get("*/api/sign-ups/current", () => {
+        asked += 1;
+        return fail(401);
+      }),
+    );
+    const { unmount } = renderPage(<InvitationPage continueSignUp={<ContinueSignUp />} />);
+    await screen.findByRole("button", { name: "Aceitar convite" });
+    expect(asked).toBe(0);
+    unmount();
+    server.use(signedOut(), http.get(url, () => ownAccount("signed_out")));
+    renderPage(<InvitationPage continueSignUp={<ContinueSignUp />} />);
+    await screen.findByRole("link", { name: "Fazer cadastro" });
+    await waitFor(() => expect(asked).toBe(1));
+    expect(screen.queryByText("Você tem um cadastro em andamento.")).not.toBeInTheDocument();
+  });
+
   it("sends the token of the link once it knows the person, and takes it out of the address", async () => {
     const calls: string[] = [];
     server.use(
@@ -112,10 +213,7 @@ describe("InvitationPage", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar?voltar=%2Fconvite"));
   });
 
-  it.each([
-    ["assistant", "/"],
-    ["broker", "/configuracoes/perfil?etapa=identificacao"],
-  ] as const)("accepts as %s only on click and goes to %s", async (role, path) => {
+  it.each(["assistant", "broker"] as const)("accepts as %s only on click and goes to Início", async (role) => {
     const accepted = vi.fn();
     server.use(
       http.get(url, () => invitation({ role })),
@@ -129,7 +227,7 @@ describe("InvitationPage", () => {
     expect(accepted).not.toHaveBeenCalled();
     await userEvent.click(button);
     await waitFor(() =>
-      expect(replaceDocument).toHaveBeenCalledWith(path, "Agora você participa da conta Corretora Exemplo."),
+      expect(replaceDocument).toHaveBeenCalledWith("/", "Agora você participa da conta Corretora Exemplo."),
     );
     expect(accepted.mock.calls).toEqual([['{"invitation_id":"convite-a"}']]);
   });
@@ -159,6 +257,18 @@ describe("InvitationPage", () => {
     expect(dismissed).toHaveBeenCalledTimes(forgotten);
   });
 
+  it("never says that accepting failed when the answer was lost", async () => {
+    server.use(accept(() => fail(500)));
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o convite foi aceito. Toque de novo em Aceitar convite: se já foi, avisamos aqui.",
+    );
+    server.use(accept(() => fail(409)));
+    await userEvent.click(screen.getByRole("button", { name: "Aceitar convite" }));
+    expect(await screen.findByText(/^Você já participa desta conta\./)).toBeInTheDocument();
+  });
+
   it("says that the person is already in this account only when accepting", async () => {
     server.use(signedIn({ id: "outra", role: "owner", permissions: [] }), accept(() => fail(409)));
     renderPage(<InvitationPage />);
@@ -179,7 +289,7 @@ describe("InvitationPage", () => {
     ["with one open", "outra", ["Abrir a conta", "Ficar na conta atual"]],
     ["with none open", null, ["Abrir a conta"]],
   ])("keeps the current account of who has another, %s", async (_, active, buttons) => {
-    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner" } as const;
+    const other = { id: "outra", name: "Conta A", kind: "individual", role: "owner", is_suspended: false } as const;
     server.use(
       signedIn(active ? { id: active, role: "owner", permissions: [] } : null, [other]),
       accept(() => HttpResponse.json({ data: { id: "conta", name: "Corretora Exemplo", role: "assistant" } })),
@@ -232,6 +342,22 @@ describe("InvitationPage", () => {
     });
     expect(client.getQueryData(currentUserKey)).toMatchObject({ workspaces: [account] });
     expect(screen.getByRole("button", { name: "Aceitando…" })).toBeInTheDocument();
+  });
+
+  it("leads who is signed in from an invitation that no longer works to Início, which creates the account", async () => {
+    server.use(http.get(url, () => fail(404)));
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Ir para o Início" }));
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith("/");
+  });
+
+  it("leads who is signed out from an invitation that no longer works to the sign-in", async () => {
+    server.use(signedOut(), http.get(url, () => fail(404)));
+    renderPage(<InvitationPage />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Este convite não vale mais" })).toBeInTheDocument();
+    expect(screen.getByText("Já fez seu cadastro? Entre com seu e-mail e senha.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("uses one text for every invitation that no longer works, also when it dies while open", async () => {
