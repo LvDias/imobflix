@@ -105,17 +105,15 @@ impl SpendRepository for PostgresSpendRepository {
 
     async fn charged_for(
         &self,
-        workspace_id: Uuid,
         user_id: Uuid,
         answer_id: Uuid,
         since: Date,
     ) -> Result<Vec<Option<i64>>, UseCaseError> {
         let charged = sqlx::query_scalar(
             "SELECT charged_micros FROM assistant.model_calls WHERE business_day >= $1 \
-             AND workspace_id = $2 AND user_id = $3 AND answer_id = $4",
+             AND user_id = $2 AND answer_id = $3",
         )
         .bind(since)
-        .bind(workspace_id)
         .bind(user_id)
         .bind(answer_id)
         .fetch_all(&self.pool)

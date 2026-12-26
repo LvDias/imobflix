@@ -930,7 +930,21 @@ async fn erasing_the_conversation_does_not_let_the_same_id_be_asked_again() {
         assert_eq!((scene.sent(), scene.spend.charged().len()), (1, 1));
     }
 
-    // What cost nothing may be asked again.
+    // Nor in another account of the same person: the day adds them all.
+    let elsewhere = with_model(vec![says("Pronto")], |model| model.usage = Some(USAGE));
+    let key = Some(Uuid::now_v7());
+    elsewhere.send(key, None, "Quem é?").await.0.unwrap();
+    let mut asked = elsewhere.spend.calls.lock().unwrap().clone();
+    let scene = scene(Tools::default(), &[], vec![says("Não pode sair")]);
+    asked[0].0.user_id = scene.session.actor.user_id();
+    *scene.spend.calls.lock().unwrap() = asked;
+    let again = scene.send(key, None, "Quem é?").await.0;
+    assert!(matches!(again, Err(UseCaseError::NotFound(_))));
+    assert_eq!((scene.sent(), scene.spend.charged().len()), (0, 1));
+}
+
+#[tokio::test]
+async fn a_question_that_cost_nothing_may_be_asked_again_after_it_is_erased() {
     let scene = scene(Tools::default(), &[], vec![says("Pronto")]);
     let key = Some(Uuid::now_v7());
     *scene.session.left.lock().unwrap() = 1;

@@ -80,14 +80,13 @@ impl SpendRepository for InMemorySpendRepository {
 
     async fn charged_for(
         &self,
-        workspace_id: Uuid,
         user_id: Uuid,
         answer_id: Uuid,
         since: Date,
     ) -> Result<Vec<Option<i64>>, UseCaseError> {
         let calls = self.calls.lock().unwrap();
         let calls = calls.iter().filter(|(call, _)| {
-            (call.workspace_id, call.user_id, call.answer_id) == (workspace_id, user_id, answer_id)
+            (call.user_id, call.answer_id) == (user_id, answer_id)
                 && clock::business_date(call.started_at) >= since
         });
         Ok(calls.map(|(_, charged)| *charged).collect())
