@@ -48,10 +48,10 @@ Each row has a "Gerenciar" button that opens a `Sheet` titled with the person's 
 - Radio group "Papel" + "Salvar". Text: "A mudança vale imediatamente." Toast: "Papel alterado."
 - Checkbox "Pode ver o financeiro", **only for the Titular**, only for Administrador and Corretor, unticked by default. Saved with the same button.
 - "Remover da conta" (destructive), after a border. `ConfirmDialog`: "Remover {nome}?", "A pessoa perde o acesso imediatamente. O que ela registrou continua na conta.", buttons "Cancelar" and "Remover membro". Toast: "{nome} não faz mais parte da conta."
-- "Cancelar convite": `ConfirmDialog` "Cancelar o convite?", "O link enviado para {e-mail} deixará de funcionar.", buttons "Voltar" and "Cancelar convite". Without a clear answer: "Não deu para confirmar se o convite foi cancelado. Confira em Convites pendentes: se ele ainda estiver lá, cancele de novo." †, in a notice that stays until "Fechar" or until the same action on that invitation has an answer.
+- "Cancelar convite": `ConfirmDialog` "Cancelar o convite?", "O link enviado para {e-mail} deixará de funcionar.", buttons "Voltar" and "Cancelar convite". Without a clear answer: "Não deu para confirmar se o convite foi cancelado. Confira em Convites pendentes: se ele ainda estiver lá, cancele de novo. Se saiu, veja em Pessoas na conta se a pessoa entrou." †, because an accepted invitation also leaves the list (the last sentence is not said of an invitation to create an own account, which never opens this one), in a notice that stays until "Fechar" or until the same action on that invitation has an answer.
 - "Reenviar": toast "Convite reenviado. O link anterior não vale mais." The e-mail did not go (`external_service_error`): "O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite." Without a clear answer: "Não deu para confirmar se o convite foi reenviado. Confira em Convites pendentes se a validade mudou e, antes de repetir, pergunte se o e-mail chegou." †, in the same kind of notice. A new date says that the link is another one, not that the e-mail went, and the day shown is the same when it was sent and resent on the same day.
 - **Changing a role or removing a person, with the answer lost:** "Não deu para confirmar se a mudança foi feita. Confira em Membros antes de repetir." †, and the list is read again.
-- **Limits:** "Reenviar" and "Cancelar convite" say nothing when the page is left before the answer.
+- "Reenviar" and "Cancelar convite" say their answer also to whoever already left the page.
 
 ### Layout
 
