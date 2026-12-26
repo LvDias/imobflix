@@ -4,8 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { maybeDone } from "@/components/shared/failure-text";
 import { isFocusAround } from "@/components/shared/focus-next";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
@@ -14,6 +15,8 @@ import { useMemberDepartureWrites, type SettledDeal } from "../api/use-record";
 import { commissionSchema, noCommission, toCommissionBody } from "../schemas/settlement";
 import { CommissionFields } from "./commission-fields";
 import { commissionState } from "./record-texts";
+
+const recorded = "a comissão foi registrada";
 
 type Props = { departureId: string; deal: SettledDeal; who: string; onDone: () => void };
 
@@ -32,7 +35,7 @@ export function CommissionSheet({ sheet, ...props }: Props & { sheet: SheetContr
 function CommissionForm({ departureId, deal, who, onDone, onGotOne }: Props & { onGotOne: () => void }) {
   const { recordCommission, reload, rereadCommission } = useMemberDepartureWrites(departureId);
   const id = useId();
-  const isLate = useLateFailure();
+  const isLate = useLateFailure(`Não deu para confirmar se ${recorded}. Confira o negócio antes de repetir.`);
   // The one on the screen: only it is replaced. Another one is shown first, and then takes its place.
   const [shown, setShown] = useState(deal.commission);
   const [failure, setFailure] = useState<Error>();
@@ -64,6 +67,8 @@ function CommissionForm({ departureId, deal, who, onDone, onGotOne }: Props & { 
         if (error.status === 409) await readNew();
         else void reload();
       }
+      // It may be the one on the deal now: read before another try, which would take its place.
+      if (error instanceof Error && isUnconfirmed(error)) await readNew();
       if (!isLate(error) && error instanceof Error) setFailure(error);
       return;
     }
@@ -78,7 +83,11 @@ function CommissionForm({ departureId, deal, who, onDone, onGotOne }: Props & { 
     <FormProvider {...form}>
       <form id={id} noValidate className="space-y-6" onSubmit={submit}>
         {failure && (
-          <SaveFailure key={news.turn} error={failure}>
+          <SaveFailure
+            key={news.turn}
+            error={failure}
+            unconfirmed={maybeDone(failure, recorded, "confira o negócio antes de repetir")}
+          >
             {news.is === "changed" && shown && (
               <p>
                 Agora ela é {commissionState({ commission: shown }, who)}.
@@ -87,7 +96,7 @@ function CommissionForm({ departureId, deal, who, onDone, onGotOne }: Props & { 
             )}
             {isUnread && (
               <>
-                <p>Não foi possível carregar a comissão nova.</p>
+                <p>Não foi possível carregar a comissão atual.</p>
                 <Button
                   type="button"
                   variant="outline"

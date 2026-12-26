@@ -258,6 +258,23 @@ describe("the departures of the person", () => {
     expect(sent).toEqual([]);
   });
 
+  it("shows the answer to a commission that was recorded and then lost", async () => {
+    deals = [{ ...held, commission }];
+    openMine();
+    await press("Aceitar: comissão de Bia I.");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Aceitar");
+    const unsure = "Não deu para confirmar se a resposta foi enviada. Verifique sua conexão e confira se ela aparece aqui antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeVisible();
+    expect(screen.getByText("Você aceitou em 23/12/2026.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceitar: comissão de Bia I." })).not.toBeInTheDocument();
+    expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
   it("keeps the contest of another deal open when an answer is late", async () => {
     deals = [held, lost];
     const release = holdPost("contest");
@@ -491,6 +508,32 @@ describe("who left, for the agency", () => {
     ]);
   });
 
+  it.each([
+    ["recorded", true],
+    ["not recorded", false],
+  ])("says that a commission may have been recorded when the answer is lost, and which one is there (%s)", async (_, isRecorded) => {
+    const mine = { ...commission, id: "minha", value: { amount_cents: 10_000, percentage: null } };
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    refuse = () => {
+      if (isRecorded) deals = [{ ...held, commission: mine }];
+      return HttpResponse.error() as Response;
+    };
+    await press("Salvar");
+    const unsure = "Não deu para confirmar se a comissão foi registrada. Verifique sua conexão e confira o negócio antes de repetir.";
+    expect(await sheet.findByText(unsure)).toBeInTheDocument();
+    expect(sheet.getByText(`${isRecorded ? "R$ 100,00" : "R$ 9.100,00"} · esperando resposta`)).toBeInTheDocument();
+    expect(sheet.queryAllByText("Agora ela é R$ 100,00 · esperando resposta. Se você salvar, a sua entra no lugar.")).toHaveLength(isRecorded ? 1 : 0);
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
+    refuse = undefined;
+    await press("Salvar");
+    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ replaces_id: isRecorded ? "minha" : "comissao" }));
+  });
+
   it("does not promise to replace a commission that was accepted, and follows the first one in the title", async () => {
     openTheirs();
     await press("Registrar comissão: Bia I.");
@@ -515,7 +558,7 @@ describe("who left, for the agency", () => {
     refuse = () => refused("Outra pessoa mudou esta comissão. Confira antes de salvar.");
     server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 500 }), { once: true }));
     await press("Salvar");
-    expect(await sheet.findByText("Não foi possível carregar a comissão nova.")).toBeInTheDocument();
+    expect(await sheet.findByText("Não foi possível carregar a comissão atual.")).toBeInTheDocument();
     expect(sheet.queryByText("Comissão registrada")).not.toBeInTheDocument();
     deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
