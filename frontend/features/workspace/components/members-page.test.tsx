@@ -463,11 +463,41 @@ describe("pending invitations", () => {
     await userEvent.click(within(await invited()).getByRole("button", { name: "Cancelar convite para davi@exemplo.com" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar convite" }));
     const doubt =
-      "Não deu para confirmar se o convite foi cancelado. Verifique sua conexão e confira em Convites pendentes: se ele ainda estiver lá, cancele de novo.";
+      "Não deu para confirmar se o convite foi cancelado. Verifique sua conexão e confira em Convites pendentes: se ele ainda estiver lá, cancele de novo. Se saiu, veja em Pessoas na conta se a pessoa entrou.";
     expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(failing).toHaveBeenCalledExactlyOnceWith(doubt, expect.objectContaining({ duration: Infinity }));
     await waitFor(() => expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Pessoas na conta" })).toHaveFocus());
+  });
+
+  it.each([
+    ["resending", "Reenviar convite para davi@exemplo.com", /^Não deu para confirmar se o convite foi reenviado\./],
+    ["cancelling", "Cancelar convite para davi@exemplo.com", /^Não deu para confirmar se o convite foi cancelado\./],
+  ])("says that nobody knows about the %s also to whoever already left the page", async (action, name, doubt) => {
+    invitations = [pending];
+    const { release, fail: failed } = heldRequest();
+    server.use(http.post("*/api/invitations/i-davi/resend", failed), http.delete("*/api/invitations/i-davi", failed));
+    renderPage(
+      <PageLeftBehind>
+        <MembersPage />
+      </PageLeftBehind>,
+    );
+    await userEvent.click(within(await invited()).getByRole("button", { name }));
+    if (action === "cancelling") {
+      await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar convite" }));
+    }
+    await hidePage(true);
+    release();
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+  });
+
+  it("does not speak of who joined after a cancelling without an answer of an invitation to create an own account", async () => {
+    invitations = [{ ...pending, kind: "own_account", role: undefined }];
+    server.use(http.delete("*/api/invitations/i-davi", () => fail(500)));
+    renderPage(<MembersPage />);
+    await userEvent.click(within(await invited()).getByRole("button", { name: "Cancelar convite para davi@exemplo.com" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar convite" }));
+    expect(await screen.findByText(/se ele ainda estiver lá, cancele de novo\.$/)).toBeInTheDocument();
   });
 
   it("cancels after confirming and moves focus to the members heading when the list is gone", async () => {
