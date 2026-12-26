@@ -251,6 +251,11 @@ class Storage(http.server.BaseHTTPRequestHandler):
                 status = 404
             if status == "busy":
                 status, answers[name] = 503, 200
+            if status == "cut once":
+                status, answers[name] = "cut", 200
+            if status == "the network falls":
+                status = "cut"
+                answers.update(dict.fromkeys(FILES, "cut"))
             if status == "cut":
                 status, body = 200, body[:-1]
         self.send_response(status)
@@ -337,9 +342,25 @@ answers.clear()
 answers["a/foto.webp"] = "busy"
 assert (streamed(), checked) == (FILES, [""])
 answers.clear()
+# So is one that the network cut, and nothing of its first half is in the copy.
+answers.update({"a/ação + 100%.pdf": "cut once", "many/0003": "cut once"})
+assert (streamed(), checked) == (FILES, [""])
+answers.clear()
+# Cut again at the end: no piece of it is in the copy, so the way back cannot take a piece for the file.
+answers["a/ação + 100%.pdf"] = "cut"
+assert streamed() == {name: file for name, file in FILES.items() if name != "a/ação + 100%.pdf"}
+assert checked == ["a/ação + 100%.pdf\n"], checked
+answers.clear()
+# Every file damaged: the storage still answers the list, and the database is worth keeping.
+answers.update(dict.fromkeys(FILES.keys() - {"a/empty"}, "cut"))
+kept_empty = FILES.pop("a/empty")
+assert (streamed(), checked) == ({}, ["".join(f"{name}\n" for name in sorted(FILES))])
+FILES["a/empty"] = kept_empty
+answers.clear()
 
-# Two that the database still mentions, one with the content lost: the copy, the e-mail, and the log only with ids.
-answers.update({"a/ação + 100%.pdf": 404, "many/0024": 503})
+# Three that the database still mentions, one with the content lost and one damaged in the middle, which would undo every
+# copy of every day if it were taken for a failure: the copy, the e-mail, and the log only with ids.
+answers.update({"a/ação + 100%.pdf": 404, "many/0003": "cut", "many/0024": 503})
 kept_wait, backup.WAIT, sent = backup.WAIT, 0, []
 real = backup.restic, backup.email, backup.time
 backup.restic, backup.email = restic_of_a_stream, lambda subject, text: sent.append(subject)
@@ -352,11 +373,11 @@ except SystemExit:
 finally:
     sys.stdout, said = screen, sys.stdout.getvalue()
 (backup.restic, backup.email, backup.time), backup.WAIT = real, kept_wait
-assert f"ERRO: cópia incompleta, faltam 2 de {len(FILES)} arquivos" in said, said
+assert f"ERRO: cópia incompleta, faltam 3 de {len(FILES)} arquivos" in said, said
 assert sent == ["Cópia incompleta: faltam arquivos"] and "backup finished" not in said, (sent, said)
-assert all(f"falta: {who(name)}" in said for name in ("a/ação + 100%.pdf", "many/0024")), said
+assert all(f"falta: {who(name)}" in said for name in ("a/ação + 100%.pdf", "many/0003", "many/0024")), said
 assert not [name for name in FILES if name in said], said
-assert checked == ["a/ação + 100%.pdf\nmany/0024\n"], checked
+assert checked == ["a/ação + 100%.pdf\nmany/0003\nmany/0024\n"], checked
 answers.clear()
 erased.clear()
 
@@ -389,7 +410,7 @@ for case, cited, missing in [
     assert (copied, checked) == (FILES, missing), (case, checked)
     assert ("conferência: " in said, "não deu para conferir" in said) == (bool(missing), not missing), (case, said)
 
-for case, answer, code in [("the storage fails", 500, 0), ("no permission", 403, 0), ("a file is cut", "cut", 0), ("the database fails", 200, 1)]:
+for case, answer, code in [("the storage fails", 500, 0), ("no permission", 403, 0), ("the network falls", "the network falls", 0), ("the database fails", 200, 1)]:
     answers["a/foto.webp"] = answer
     try:
         streamed(code)

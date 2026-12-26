@@ -6,6 +6,7 @@ import collections
 import datetime
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import os
@@ -41,6 +42,10 @@ MISSING = "check/missing.txt"
 
 class Failed(Exception):
     """Its text goes to the log."""
+
+
+class Cut(Exception):
+    """The answer began, and stopped before its end."""
 
 
 def say(text):
@@ -118,9 +123,31 @@ def names_of_files(get=get):
             raise Failed("the list of files stopped halfway")
 
 
+def whole(name):
+    """The content and the type. In memory, because what already entered a tar cannot be taken back: the site takes files of up to 20 MB."""
+    with get(f"/imobflix-private/{name}") as answer:
+        int(answer.headers["Content-Length"])  # Without a size, nobody could tell that it was cut.
+        try:
+            return answer.read(), answer.headers["Content-Type"]
+        except (http.client.HTTPException, OSError):
+            raise Cut from None
+
+
+def expect_to_deliver(known):
+    """Right after a file is cut again: a file that already came whole has to come once more. If not, what fell is the
+    network or the storage, and no file is lost."""
+    try:
+        if known:
+            whole(known)
+        else:
+            collections.deque(names_of_files(), maxlen=0)
+    except Exception:
+        raise Failed("o armazenamento dos arquivos parou de entregar no meio da cópia") from None
+
+
 def asked_twice(busy):
     """Every file, and at the end the ones put in `busy`, once more: RustFS answers 503 for a file whose content it lost, and
-    also when it has too much to do."""
+    also when it has too much to do. An answer that is cut may be a damaged file, or the network."""
     for name in names_of_files():
         yield name, False
     if busy:
@@ -175,12 +202,20 @@ def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobf
         if running.returncode:
             raise Failed("o banco não foi copiado. Se o papel imobflix_backup não existe ou a senha é outra: "
                          'docs/ops/deploy.md, "The database roles"')
-        copied, gone, busy = set(), 0, []
+        copied, gone, busy, known, largest = set(), 0, [], None, -1
         for name, is_last in asked_twice(busy):
             try:
-                with get(f"/imobflix-private/{name}") as answer:
-                    add(tar, f"files/{name}", int(answer.headers["Content-Length"]), answer, answer.headers["Content-Type"])
+                content, kind = whole(name)
+                add(tar, f"files/{name}", len(content), io.BytesIO(content), kind)
                 copied.add(name)
+                if len(content) > largest:
+                    known, largest = name, len(content)
+            except Cut:
+                if is_last:
+                    expect_to_deliver(known)
+                    gone += 1
+                else:
+                    busy.append(name)
             except urllib.error.HTTPError as error:
                 if error.code == 503 and not is_last:
                     busy.append(name)
@@ -318,7 +353,7 @@ def tell_what_is_missing(result, now, copies):
 
 
 def copy_it(*arguments):
-    """One file that is cut undoes the whole copy, so it is tried again before the day is lost."""
+    """What fails halfway undoes the whole copy, so it is tried again before the day is lost."""
     for left in reversed(range(TRIES)):
         try:
             return with_lock("backup", *arguments)
