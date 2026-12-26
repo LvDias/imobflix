@@ -40,7 +40,7 @@ test("a development goes from the registration to a price list, removed and rest
     await expect(heading(page, name)).toBeVisible();
     await expect(page).toHaveURL(/\/imoveis\/empreendimentos\/[0-9a-f-]{36}$/);
     await expect(page.getByText("Construtora Exemplo · ").filter({ visible: true }).first()).toBeVisible();
-    await expect(button(page, "Faltam 7 dados")).toBeVisible();
+    await expect(button(page, "Faltam 6 dados")).toBeVisible();
   });
   const record = page.url();
   const id = new URL(record).pathname.split("/").at(-1)!;
@@ -73,7 +73,7 @@ test("a development goes from the registration to a price list, removed and rest
     await expect(button(page, "Corrigir tabela")).toBeFocused();
     await expect(plans).toContainText("R$ 500.000,00");
     await expect(plans).toContainText("Entrada R$ 50.000,00 · Parcela R$ 2.500,00 por mês");
-    await expect(button(page, "Faltam 6 dados")).toBeVisible();
+    await expect(button(page, "Faltam 5 dados")).toBeVisible();
   });
 
   await test.step("corrects it, and the list tells what changed", async () => {

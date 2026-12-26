@@ -72,13 +72,14 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 
 **Header:** "← Empreendimentos"; name; "Construtora Exemplo · Setor Bueno, Goiânia"; "Em obras · Entrega em 12/2028"; the lowest price; "Criar negócio" (without a floor plan).
 
-**Notices of the header,** `Alert`, only for who can edit, except the first, which everybody reads:
+**Notices of the header,** `Alert`, only for who can edit:
 
-- "Tabela vencida em 31/01/2027. Confirme com a construtora." + "Nova tabela".
 - "Falta o registro de incorporação. Confirme com a construtora antes de oferecer." + "Preencher" **[confirmar]**
 - "A entrega prevista já passou. Confirme com a construtora." + "Mudar entrega"
 
-**"Falta preencher":** plantas, tabela de preços, registro de incorporação, obra, entrega, CEP e número, imagens, descrição. "Nada disso impede usar o empreendimento."
+The expired price list is said once, in "Plantas e preços", beside the buttons that solve it. Up here only the lowest price has the mark "Tabela vencida".
+
+**"Falta preencher":** plantas, tabela de preços, obra, entrega, CEP e número, imagens, descrição. The registration is not there: its notice, above, already asks for it. "Nada disso impede usar o empreendimento."
 
 | Section | Fields and texts |
 |---|---|
@@ -97,7 +98,7 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 |---|---|
 | With an end | "Tabela de 01/01/2027 a 31/01/2027" |
 | Without an end | "Tabela de 01/01/2027, sem data para acabar" |
-| Expired | "Tabela vencida em 31/01/2027. Confirme com a construtora." |
+| Expired | "Tabela vencida em 31/01/2027. Confirme com a construtora.", an `Alert` that everybody reads, never folded |
 | Another waiting | under it, "Nova tabela a partir de 01/02/2027." + "Ver" |
 | Only one waiting | "A primeira tabela vale a partir de 01/02/2027." + "Ver". The plans say "Preço não informado" |
 | None | "Nenhuma tabela de preços." |

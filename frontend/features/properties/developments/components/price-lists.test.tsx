@@ -121,18 +121,20 @@ describe("the line of the price list", () => {
     expect(screen.queryAllByText(/não uma simulação/)).toHaveLength(hasList ? 1 : 0);
   });
 
-  it("says in the header, to everybody, that it expired", async () => {
+  it("says once, to everybody, that it expired, beside what is done about it", async () => {
     open({ price_list: { ...january, state: "expired" } }, ["property:read"]);
-    expect(await screen.findAllByText("Tabela vencida em 31/01/2027. Confirme com a construtora.")).toHaveLength(2);
+    const notice = await screen.findByText("Tabela vencida em 31/01/2027. Confirme com a construtora.");
+    expect(await section()).toContainElement(notice);
+    expect(notice.closest('[role="note"]')).toBeVisible();
+    // The mark of the price in the header stays: that price is of this list.
     expect(screen.getByText("Tabela vencida")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Nova tabela" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Todas as tabelas (1)" })).toBeInTheDocument();
   });
 
-  it("does not offer a new one from the notice while there is no floor plan", async () => {
+  it("does not offer a new one while there is no floor plan", async () => {
     open({ price_list: { ...january, state: "expired" }, floor_plans: [] });
-    await section();
-    expect(await screen.findAllByText(/^Tabela vencida em/)).toHaveLength(2);
+    expect(await within(await section()).findByText(/^Tabela vencida em/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Nova tabela" })).not.toBeInTheDocument();
   });
 });

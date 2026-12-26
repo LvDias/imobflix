@@ -73,6 +73,11 @@ describe("record", () => {
     expect(await screen.findByText("Dados alterados. Localização alterada")).toBeInTheDocument();
     expect(screen.getByText("Tabela de 01/01/2027 adicionada")).toBeInTheDocument();
 
+    // Said once, in its own notice.
+    await userEvent.click(screen.getByRole("button", { name: "Faltam 3 dados" }));
+    const missing = within(screen.getByRole("region", { name: "Falta preencher" })).getAllByRole("listitem");
+    expect(missing.map((each) => each.textContent)).toEqual(["Plantas", "Entrega", "CEP e número"]);
+
     await userEvent.click(screen.getByRole("button", { name: "Mudar entrega" }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Dados do empreendimento" });
     await waitFor(() => expect(within(dialog).getByLabelText("Entrega prevista")).toHaveFocus());

@@ -24,7 +24,7 @@ import { usePropertyPermissions } from "../../shared/api/use-properties";
 import { formatPlace } from "../../shared/format";
 import { developmentAlbum } from "../api/albums";
 import { developmentKey, useDevelopment, type Development } from "../api/use-developments";
-import { expiredText, lowestPriceText, worksText } from "../format";
+import { lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
 import type { DevelopmentDealSlots } from "./deal-slots";
 import { expiredList } from "../expired-list";
@@ -50,9 +50,8 @@ const sections = {
 type SectionName = keyof typeof sections;
 type MissingField = Development["missing"][number];
 
-// "Plantas" opens a sheet of its own.
+// "Plantas" opens a sheet of its own, and the registration has a notice of its own above.
 const missingFields: Partial<Record<MissingField, { label: string; section: SectionName; field: string }>> = {
-  registration: { label: "Registro de incorporação", section: "data", field: "registration_number" },
   works: { label: "Obra", section: "data", field: "works" },
   delivery: { label: "Entrega", section: "data", field: "delivery" },
   address: { label: "CEP e número", section: "location", field: "zip_code" },
@@ -169,13 +168,8 @@ function Sections({ development, deals }: { development: Development; deals: Dev
 
   return (
     <>
-      {development.price_list?.state === "expired" && development.price_list.ends_on && (
-        <HeaderNotice action="Nova tabela" onAction={canPrice ? (opener) => listEditor.show(opener) : undefined}>
-          {expiredText(development.price_list.ends_on)}
-        </HeaderNotice>
-      )}
       {canWrite && fields.includes("registration") && (
-        <HeaderNotice action="Preencher" onAction={(opener) => fill("registration", opener)}>
+        <HeaderNotice action="Preencher" onAction={(opener) => editorOf(sections.data.id).show(opener, "registration_number")}>
           Falta o registro de incorporação. Confirme com a construtora antes de oferecer.
         </HeaderNotice>
       )}
@@ -205,7 +199,7 @@ function HeaderNotice({
   children,
 }: {
   action: string;
-  onAction: ((opener: HTMLElement) => void) | undefined;
+  onAction: (opener: HTMLElement) => void;
   children: React.ReactNode;
 }) {
   return (
@@ -213,15 +207,9 @@ function HeaderNotice({
       <CircleAlert aria-hidden />
       <AlertDescription className="text-foreground">
         <p>{children}</p>
-        {onAction && (
-          <Button
-            variant="outline"
-            className="mt-2 h-11 w-fit md:h-9"
-            onClick={(event) => onAction(event.currentTarget)}
-          >
-            {action}
-          </Button>
-        )}
+        <Button variant="outline" className="mt-2 h-11 w-fit md:h-9" onClick={(event) => onAction(event.currentTarget)}>
+          {action}
+        </Button>
       </AlertDescription>
     </Alert>
   );
