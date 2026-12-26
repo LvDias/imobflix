@@ -739,6 +739,7 @@ for (const { path, route, opener, field, before, kept, record } of [
 ]) {
   test(`large text loses nothing when another device saved first: ${opener}`, async ({ page }) => {
     await open(page, `${path}${record.id}`);
+    await openAll(page);
     await page.route(`**/api/${route}/${record.id}`, (request) =>
       request.request().method() === "GET"
         ? request.fulfill({ json: { data: record } })
