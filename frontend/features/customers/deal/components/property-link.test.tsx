@@ -335,6 +335,13 @@ describe("a linked property", () => {
       deal = { ...deal, linked_property: null, is_link_unavailable: true };
     });
 
+    it("warns on the closed row", async () => {
+      open();
+      await screen.findByText(unavailable);
+      await userEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+      expect(screen.getByRole("button", { name: /^Imóvel e valores/ })).toHaveAccessibleName(/não está mais disponível para você/);
+    });
+
     it("says only that, and takes the link away", async () => {
       server.use(
         http.patch("*/api/deals/:id", async ({ request }) => {

@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { onlineManager, type QueryClient } from "@tanstack/react-query";
+import { focusManager, onlineManager, type QueryClient } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { EndingRequest } from "./deal-actions";
+import { useReadingOnReturn } from "@/components/shared/use-reading-on-return";
 import { DealPage } from "./deal-page";
 import { askBefore } from "./missing";
 import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./test-support";
@@ -2544,11 +2545,42 @@ describe("closed rows", () => {
     expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
   });
 
-  it("warn that the linked property is not available any more", async () => {
+  it("say nothing of the linked property to who does not see properties", async () => {
     deal = { ...deal, is_link_unavailable: true };
     show();
 
-    expect(await row("Imóvel e valores")).toHaveAccessibleName(/não está mais disponível para você/);
+    expect(await row("Imóvel e valores")).not.toHaveAccessibleName(/disponível/);
+  });
+
+  it("read nothing again on the way back to the window while a typed description is in a closed row", async () => {
+    const read = vi.spyOn(focusManager, "onFocus");
+    onTestFinished(() => read.mockRestore());
+    function Reading() {
+      useReadingOnReturn();
+      return null;
+    }
+    renderSignedIn(
+      <NuqsTestingAdapter hasMemory>
+        <main>
+          <Reading />
+          <DealPage id={openDeal.id} />
+        </main>
+      </NuqsTestingAdapter>,
+      owner,
+    );
+    await userEvent.click(await row("Descrição"));
+    await press("Adicionar descrição");
+    fireEvent.focus(window);
+    // With nothing typed it does read.
+    expect(read).toHaveBeenCalledOnce();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), "Andar alto");
+    await userEvent.click(screen.getByRole("button", { name: /^Descrição/ }));
+    vi.setSystemTime(Date.now() + 120_000);
+
+    fireEvent.focus(window);
+
+    expect(read).toHaveBeenCalledOnce();
+    expect(screen.getByDisplayValue("Andar alto")).not.toBeVisible();
   });
 
   it("open the description to go back to it, after the question about what was typed", async () => {

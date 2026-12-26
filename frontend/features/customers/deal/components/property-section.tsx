@@ -81,9 +81,9 @@ export function PropertySection({
       summary={typeof value_cents === "number" ? reais(value_cents) : "Sem valor"}
       action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
     >
-      <RowNote text={deal.is_link_unavailable && "Imóvel não está mais disponível para você"} />
       {slots && canRead && (
         <div className="flex flex-wrap gap-2 empty:hidden">
+          <RowNote text={deal.is_link_unavailable && "Imóvel não está mais disponível para você"} />
           <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />
           {developmentSlots && canReadDevelopments && (
             <DevelopmentLink deal={deal} slots={developmentSlots} headingRef={headingRef} />
