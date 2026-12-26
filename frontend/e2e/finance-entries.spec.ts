@@ -295,6 +295,21 @@ for (const isLarge of [false, true]) {
   });
 }
 
+test("on a computer, the notice of a save goes to the corner, away from the pointer that saved", async ({ page }) => {
+  await visit(page, "?livro=empresa&novo=1", 1280);
+  const form = sheet(page, "Novo lançamento");
+  await form.getByLabel("Valor em reais").fill("1234,50");
+  await form.getByLabel("Descrição").fill("Anúncio");
+  await form.getByLabel("Categoria").selectOption("Marketing");
+  await button(page, "Salvar").click();
+  await expect(form).toBeHidden();
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Lançamento salvo." });
+  await expect(notice).toBeVisible();
+  await settled(page);
+  const box = (await notice.boundingBox())!;
+  expect(page.viewportSize()!.height - box.y - box.height).toBeCloseTo(24, 0);
+});
+
 test("the fixed button covers neither the last row nor the focus", async ({ page }) => {
   await visit(page, december, 360);
   const add = button(page, "Novo lançamento");
