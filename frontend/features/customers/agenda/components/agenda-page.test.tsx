@@ -195,6 +195,7 @@ describe("AgendaPage", () => {
       );
       open();
       await group(`${title} (45)`);
+      if (when === "next") await press("Mostrar mais 15");
     });
 
     const removeFirst = async () => {
@@ -266,19 +267,22 @@ describe("AgendaPage", () => {
       await group(`${title} (44)`);
       answerAll();
       await new Promise((resolve) => setTimeout(resolve, 100));
-      await shows(20)();
+      await shows(when === "next" ? 5 : 20)();
       expect(person).toHaveFocus();
-      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: when === "next" ? "Mostrar mais 15" : more })).toBeInTheDocument();
     });
   });
 
-  it("brings next in pages of 20 with the focus on the first new one", async () => {
+  it("shows five of next, then the rest of the 20, then pages, with the focus on the first new one", async () => {
     rows = [followUp("velho", -2), ...Array.from({ length: 25 }, (_, index) => followUp(`novo-${index}`, 3))];
     serveFollowUps(() => rows);
     open();
     const next = await group("Próximos (25)");
-    expect(within(next).getAllByRole("listitem")).toHaveLength(20);
+    expect(within(next).getAllByRole("listitem")).toHaveLength(5);
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
+    await press("Mostrar mais 15");
+    await waitFor(() => expect(within(next).getAllByRole("listitem")[5]).toHaveFocus());
+    expect(within(next).getAllByRole("listitem")).toHaveLength(20);
     await press("Carregar mais");
     await waitFor(() => expect(within(next).getAllByRole("listitem")[20]).toHaveFocus());
     expect(within(next).getAllByRole("listitem")).toHaveLength(25);

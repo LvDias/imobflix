@@ -2,7 +2,7 @@
 
 import { CalendarCheck, SearchX } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,7 @@ export function FollowUpsView({
             items={loaded.next.rows}
             total={loaded.next.total}
             query={next}
+            first={5}
             viewRef={viewRef}
             handOver={unassigned}
           />
@@ -146,6 +147,7 @@ function Group({
   empty,
   staysWhenEmpty = false,
   query,
+  first,
   more = "Carregar mais",
   viewRef,
   handOver,
@@ -156,6 +158,8 @@ function Group({
   empty?: string;
   staysWhenEmpty?: boolean;
   query?: React.ComponentProps<typeof LoadMore>["query"];
+  // How many show before the person asks for the rest.
+  first?: number;
   more?: string;
   viewRef: React.RefObject<HTMLElement | null>;
   handOver: boolean;
@@ -163,6 +167,8 @@ function Group({
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const [isWhole, setIsWhole] = useState(false);
+  const rest = first === undefined || isWhole ? 0 : Math.max(items.length - first, 0);
   if (items.length === 0 && !empty) return null;
   return (
     <section aria-labelledby={id} className="space-y-3">
@@ -172,7 +178,7 @@ function Group({
       {items.length === 0 && <p className="text-sm text-muted-foreground">{empty}</p>}
       {items.length > 0 && (
         <ul ref={listRef} className={listClass}>
-          {items.map((followUp) => (
+          {items.slice(0, items.length - rest).map((followUp) => (
             <FollowUpItem
               key={followUp.id}
               followUp={followUp}
@@ -184,10 +190,21 @@ function Group({
         </ul>
       )}
       {query && (
-        <LoadMore query={query} listRef={listRef}>
-          {more}
+        <LoadMore query={rest > 0 ? alreadyRead(() => setIsWhole(true)) : query} listRef={listRef}>
+          {rest > 0 ? `Mostrar mais ${rest}` : more}
         </LoadMore>
       )}
     </section>
   );
 }
+
+// The rest of what was read, shown as one more page: the focus goes to the first new one.
+const alreadyRead = (show: () => void) => ({
+  hasNextPage: true,
+  isFetchingNextPage: false,
+  isFetchNextPageError: false,
+  fetchNextPage: async () => {
+    show();
+    return { isError: false };
+  },
+});

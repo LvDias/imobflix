@@ -42,7 +42,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 - `h1` "Agenda", action "Novo follow-up". Two links switch the view: "Follow-ups" and "Aniversários" (`?ver=aniversarios`).
 - "De quem" (`responsavel`): "Meus" (default), each member, "Todos", and, for owner and admin, "Sem responsável" with the number when there is any.
 
-**Follow-ups:** three groups with `h2` and number: "Atrasados", "Hoje", "Próximos". Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Today comes whole. "Atrasados" and "Próximos" have 20 and a button ("Carregar mais atrasados", "Carregar mais"), and their numbers are the whole count, from the server.
+**Follow-ups:** three groups with `h2` and number: "Atrasados", "Hoje", "Próximos". Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Today comes whole. "Atrasados" and "Próximos" have 20 and a button ("Carregar mais atrasados", "Carregar mais"). Of "Próximos", only the first five show, until "Mostrar mais 15" †, which reads nothing new. Their numbers are the whole count, from the server.
 
 **Sem responsável:** text "Estes follow-ups eram de quem saiu da conta.". In an agency, where a merge or a change of the person in charge also leaves them there, "Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio.", and a help text says who can receive it (`phase-4-customer-ownership.md`). Each item has "Passar para…" (`MemberPicker`, one). Toast "Follow-up passado para {nome}.".
 

@@ -420,6 +420,10 @@ test("switching the view keeps the focus and the person, and more items take the
   await page.getByRole("link", { name: "Follow-ups" }).press("Enter");
   await expect(page).toHaveURL("/agenda?responsavel=todos");
   await expect(page.getByRole("combobox", { name: "De quem" })).toHaveValue("todos");
+  const next = region(page, "Próximos (23)");
+  await expect(next.getByRole("listitem")).toHaveCount(5);
+  await page.getByRole("button", { name: "Mostrar mais 15" }).press("Enter");
+  await expect(next.getByRole("listitem").nth(5)).toBeFocused();
   await page.getByRole("button", { name: "Carregar mais" }).press("Enter");
   await expect(page.getByRole("listitem").filter({ hasText: "Conversa 20" })).toBeFocused();
 });
@@ -455,6 +459,7 @@ test("a failure to bring more keeps the focus of who uses the keyboard, until th
     fails ? route.fulfill({ status: 404, json: {} }) : route.fallback(),
   );
   await open(page, "/agenda", 360);
+  await page.getByRole("button", { name: "Mostrar mais 15" }).press("Enter");
   const more = page.getByRole("button", { name: "Carregar mais" });
   await more.focus();
   await page.keyboard.press("Enter");
