@@ -229,6 +229,8 @@ class Storage(http.server.BaseHTTPRequestHandler):
             if status == "erased":
                 erased.add(name)
                 status = 404
+            if status == "busy":
+                status, answers[name] = 503, 200
             if status == "cut":
                 status, body = 200, body[:-1]
         self.send_response(status)
@@ -310,8 +312,14 @@ def restic_of_a_stream(command, *_, **__):
     return types.SimpleNamespace(returncode=0, stdout="snapshot 1a2b3c4d saved", stderr=said)
 
 
-# One erased and two that the database still mentions: the copy, the e-mail, and the log only with ids.
-answers.update({"a/ação + 100%.pdf": 404, "many/0024": 404})
+# Busy once, it is copied at the end.
+answers.clear()
+answers["a/foto.webp"] = "busy"
+assert (streamed(), checked) == (FILES, [""])
+answers.clear()
+
+# Two that the database still mentions, one with the content lost: the copy, the e-mail, and the log only with ids.
+answers.update({"a/ação + 100%.pdf": 404, "many/0024": 503})
 kept_wait, backup.WAIT, sent = backup.WAIT, 0, []
 real = backup.restic, backup.email, backup.time
 backup.restic, backup.email = restic_of_a_stream, lambda subject, text: sent.append(subject)
