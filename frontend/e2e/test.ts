@@ -43,6 +43,7 @@ export const financeBooks: components["schemas"]["BookDto"][] = [
 
 export const test = base.extend({
   context: async ({ context }, provide) => {
+    // Changes the `press` of Playwright: Enter and Space wait for a question or a sheet that has just opened.
     waitsForWhatOpens(context);
     await context.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
     await context.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));

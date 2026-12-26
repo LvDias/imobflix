@@ -240,36 +240,35 @@ test("a double click does not pay with the sheet that comes in under it at 1280p
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await putAtHeight(pay, y);
-  const place = await centerOf(pay);
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
-  // The movement of the sheet, one moment at a time: the second press comes when Salvar is under the pointer.
-  const wasUnder = page.evaluate(
-    ({ x, y }) =>
-      new Promise<boolean>((done) => {
-        const press = () => {
-          const sheet = document.querySelector<HTMLElement>("[role=dialog]");
-          const save = sheet?.querySelector<HTMLButtonElement>("[type=submit]");
-          const movement = sheet?.getAnimations()[0];
-          if (!save || !movement) return void requestAnimationFrame(press);
-          movement.pause();
-          for (let time = 100; time < 500; time += 10) {
-            movement.currentTime = time;
-            const { left, right, top, bottom } = save.getBoundingClientRect();
-            if (x <= left || x >= right || y <= top || y >= bottom) continue;
-            save.click();
-            movement.play();
-            return done(true);
-          }
+  // The movement of the sheet, one moment at a time: the second press comes when Salvar is where the first one was.
+  const second = await pay.evaluateHandle((pay) => ({
+    wasUnder: new Promise<boolean>((done) => {
+      const place = pay.getBoundingClientRect();
+      const [x, y] = [place.left + place.width / 2, place.top + place.height / 2];
+      const press = () => {
+        const sheet = document.querySelector<HTMLElement>("[role=dialog]");
+        const save = sheet?.querySelector<HTMLButtonElement>("[type=submit]");
+        const movement = sheet?.getAnimations()[0];
+        if (!save || !movement) return void requestAnimationFrame(press);
+        movement.pause();
+        for (let time = 100; time < 500; time += 10) {
+          movement.currentTime = time;
+          const { left, right, top, bottom } = save.getBoundingClientRect();
+          if (x <= left || x >= right || y <= top || y >= bottom) continue;
+          save.click();
           movement.play();
-          done(false);
-        };
-        press();
-      }),
-    place,
-  );
-  await page.mouse.click(place.x, place.y);
-  expect(await wasUnder).toBe(true);
+          return done(true);
+        }
+        movement.play();
+        done(false);
+      };
+      pay.addEventListener("click", press, { once: true });
+    }),
+  }));
+  await pay.click();
+  expect(await second.evaluate(({ wasUnder }) => wasUnder)).toBe(true);
   await page.waitForTimeout(300);
   expect(paid).toEqual([]);
   await save.click();

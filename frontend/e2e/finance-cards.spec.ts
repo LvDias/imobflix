@@ -203,12 +203,13 @@ test("two touches where the question opens do not undo the payment at 360px", as
   const confirm = question.getByRole("button", { name: "Desfazer pagamento" });
   const cancel = question.getByRole("button", { name: "Cancelar" });
   await undo.click();
-  const place = await centerOf(confirm);
+  const { y } = await centerOf(confirm);
   await cancel.click();
   await expect(question).toHaveCount(0);
-  await putAtHeight(undo, place.y);
+  await putAtHeight(undo, y);
 
-  await page.mouse.dblclick(place.x, place.y);
+  expect(Math.abs((await centerOf(undo)).y - y)).toBeLessThan(10);
+  await undo.dblclick();
   await expect(question).toBeVisible();
   await page.waitForTimeout(300);
   expect(undone).toEqual([]);
