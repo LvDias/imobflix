@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { RowNote, useRows } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,8 @@ export function PartiesSection({
   const landingRef = useRef<HTMLElement>(null);
   const focusRow = (contactId: string) => shownElement(`#${rowId(contactId)}`);
   const mainChange = useMainChange(parties);
+  const rows = useRows();
+  const missing = deal.missing?.contacts ?? [];
 
   useEffect(() => {
     const landing = landingRef.current;
@@ -65,7 +68,15 @@ export function PartiesSection({
   }, [headingRef, parties]);
 
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={parties.length === 1 ? "1 pessoa" : `${parties.length} pessoas`}
+    >
+      {/* Never whose: no name, role or document on the closed row. */}
+      <RowNote text={missing.some(({ fields }) => fields.some((field) => field !== "restricted")) && "Falta dado"} />
+      <RowNote text={missing.some(({ fields }) => isRestricted(fields)) && "Dado restrito"} />
+      <RowNote text={parties.some(({ left_on }) => left_on) && "Entregue ao corretor"} />
       <ul className="divide-y">
         {parties.map((party) => (
           <PartyRow
@@ -108,6 +119,8 @@ export function PartiesSection({
             onRegistered={setRegistered}
             onAdded={(contactId) => {
               setRegistered(null);
+              // The new name may be in a closed row, and a hidden one takes no focus.
+              rows?.toggle(section.id, true);
               adding.landOn(() => focusRow(contactId));
             }}
           />

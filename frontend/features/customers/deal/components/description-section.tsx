@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { focusNext, useKeptFocus } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
+import { useRowNote, useRows } from "@/components/shared/record-rows";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { Button } from "@/components/ui/button";
@@ -26,12 +27,15 @@ export type AskFirst = React.RefObject<((next: () => void) => void) | null>;
 export function DescriptionSection({
   deal,
   askFirst,
+  formRef,
   ...section
 }: {
   id: string;
   title: string;
   deal: Deal;
   askFirst: AskFirst;
+  // Of this page, for who has to find the field also in a closed row.
+  formRef: React.RefObject<HTMLFormElement | null>;
 }) {
   // The two buttons that open the form take the place of each other when the text arrives.
   const { buttonRef: editRef, shown } = useKeptFocus();
@@ -53,12 +57,16 @@ export function DescriptionSection({
   return (
     <RecordSection
       {...section}
+      // Never the text: it is free and may speak of the customer.
+      summary={deal.description ? "Com texto" : "Sem descrição"}
       action={!editing && deal.description && <EditButton ref={editRef} of={section.title} onClick={open} />}
     >
       {start && (
         <DescriptionForm
           deal={start}
+          rowId={section.id}
           title={section.title}
+          formRef={formRef}
           askFirst={askFirst}
           onClose={() => setStart(undefined)}
           onReload={async () => {
@@ -85,18 +93,22 @@ export function DescriptionSection({
 
 function DescriptionForm({
   deal,
+  rowId,
   title,
+  formRef,
   askFirst,
   onClose,
   onReload,
 }: {
   deal: Deal;
+  rowId: string;
   title: string;
+  formRef: React.RefObject<HTMLFormElement | null>;
   askFirst: AskFirst;
   onClose: () => void;
   onReload: () => Promise<Deal | undefined>;
 }) {
-  const formRef = useRef<HTMLFormElement>(null);
+  const rows = useRows();
   const textRef = {
     get current() {
       return formRef.current?.querySelector("textarea") ?? null;
@@ -119,6 +131,13 @@ function DescriptionForm({
   const { errors, isDirty, isSubmitting } = form.formState;
 
   useLeaveGuard(isDirty, setExit);
+  useRowNote(isDirty && "Texto não salvo", true);
+  // The question is about this field, and "Continuar editando" goes back to it: a hidden one takes no focus.
+  const isQuestion = asking || exit !== undefined || next !== undefined;
+  const show = useEffectEvent(() => rows?.toggle(rowId, true));
+  useLayoutEffect(() => {
+    if (isQuestion) show();
+  }, [isQuestion]);
   useImperativeHandle<AskFirst["current"], AskFirst["current"]>(
     askFirst,
     () => {
@@ -135,6 +154,8 @@ function DescriptionForm({
     try {
       await update(deal.version, { description: description || null });
     } catch (error) {
+      // The failure shows in the form: the row opens first, so the field or the alert can take the focus.
+      flushSync(() => rows?.toggle(rowId, true));
       rereadAfter(error);
       if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
@@ -194,7 +215,7 @@ function DescriptionForm({
         </Button>
       </div>
       <LeaveDialog
-        open={asking || exit !== undefined || next !== undefined}
+        open={isQuestion}
         onStay={() => {
           setAsking(false);
           setExit(undefined);

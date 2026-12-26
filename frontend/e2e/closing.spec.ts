@@ -4,6 +4,9 @@ import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expect, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 

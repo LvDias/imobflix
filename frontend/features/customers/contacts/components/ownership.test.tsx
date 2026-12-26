@@ -14,7 +14,8 @@ import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
 import { ReviewsPage } from "./reviews-page";
-import { bia, list, refuse, serveRecord, summary, openRowsWhenShown } from "./test-support";
+import { bia, list, refuse, serveRecord, summary } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), usePathname: () => "/clientes" }));
 

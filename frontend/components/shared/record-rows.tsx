@@ -101,6 +101,12 @@ export function useRowNote(text: string | false | null | undefined, isWarning: N
   }, [isWarning, key, say, text]);
 }
 
+// The note of a row, for whoever draws the section and so is outside its content.
+export function RowNote({ text }: { text: string | false | null | undefined }) {
+  useRowNote(text, true);
+  return null;
+}
+
 export function RecordRow({
   id,
   title,
@@ -175,7 +181,7 @@ export function RecordRow({
         </button>
       </div>
       <NoteContext value={say}>
-        <div id={`${ownId}-content`} hidden={!isOpen} className="space-y-4 px-4 pt-2 pb-4">
+        <div id={`${ownId}-content`} data-row-content hidden={!isOpen} className="space-y-4 px-4 pt-2 pb-4">
           {children}
         </div>
       </NoteContext>

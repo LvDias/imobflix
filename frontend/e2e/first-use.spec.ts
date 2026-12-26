@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, financeBooks, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 const missing = ["document", "creci", "photo", "address"];
 

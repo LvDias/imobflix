@@ -26,6 +26,28 @@ export function useTimeline(dealId: string, type: "record" | "history" | undefin
   });
 }
 
+const latestShown = 3;
+
+// The last contacts registered by hand. Under the key of the timeline: whatever reads it again reads these too.
+export function useLatestContacts(dealId: string) {
+  return useInfiniteQuery({
+    ...keptForReturn,
+    queryKey: ["customers", "timeline", "deal", dealId, "latest"],
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error, response } = await api.GET("/api/deals/{id}/timeline", {
+        params: { path: { id: dealId }, query: { page: pageParam, per_page: latestShown, type: "record" } },
+        signal,
+      });
+      if (!data) throw new ApiError(response, error);
+      return data;
+    },
+    ...pages,
+    // Never more than these: the rest is in the whole history.
+    getNextPageParam: () => undefined,
+    select: joinPages,
+  });
+}
+
 export function useTimelineWrites(dealId: string) {
   const queryClient = useQueryClient();
 

@@ -509,6 +509,7 @@ test("large text loses nothing in Dívidas with the extra payment open", async (
 for (const [path, section] of [[pages["a ficha do negócio"], "Participantes"]]) {
   test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {
     await open(page, path);
+    await openAll(page);
     const area = page.getByRole("region", { name: section, exact: true });
     for (const [name, address] of [[/^Escrever no WhatsApp: /, "https://wa.me/5562999990000"], [/^Ligar: /, "tel:+5562999990000"]] as const) {
       const link = area.getByRole("link", { name }).first();
@@ -746,7 +747,7 @@ for (const { path, route, opener, field, before, kept, record } of [
 ]) {
   test(`large text loses nothing when another device saved first: ${opener}`, async ({ page }) => {
     await open(page, `${path}${record.id}`);
-    if (route === "contacts") await openAll(page);
+    await openAll(page);
     await page.route(`**/api/${route}/${record.id}`, (request) =>
       request.request().method() === "GET"
         ? request.fulfill({ json: { data: record } })
@@ -1815,6 +1816,20 @@ test.describe("the record of a customer at 320 px with large text", () => {
     }
     const deal = main.getByRole("link", { name: "Novo negócio", exact: true }).first();
     expect((await write.boundingBox())!.y).toBeLessThan((await deal.boundingBox())!.y);
+    await expectNothingLost(page);
+    await expectAccessible(page, 320);
+    await openAll(page);
+    await expectNothingLost(page);
+    await expectAccessible(page, 320);
+  });
+});
+
+test.describe("the record of a deal at 320 px with large text", () => {
+  test("starts with the number and the link to write, and loses nothing closed or open", async ({ page }) => {
+    await open(page, pages["a ficha do negócio"]);
+    const write = page.getByRole("main").getByRole("link", { name: `Escrever no WhatsApp: ${longName} (abre em nova aba)`, exact: true });
+    const rows = page.getByRole("button", { name: "Abrir tudo", exact: true });
+    expect((await write.boundingBox())!.y).toBeLessThan((await rows.boundingBox())!.y);
     await expectNothingLost(page);
     await expectAccessible(page, 320);
     await openAll(page);

@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { nothingYet } from "@/components/shared/record-rows";
 import { dropDoubt, giveFocusBack, saidDoubt } from "@/components/shared/lasting-notice";
 import { answered } from "@/components/shared/lost-write";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -110,18 +111,17 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
     <RecordSection
       {...section}
       headingRef={headingRef}
-      action={
-        items && items.length > 0 ? (
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {done} de {items.length}
-          </p>
-        ) : undefined
-      }
+      summary={items && (items.length === 0 ? nothingYet : `${done} de ${items.length}`)}
     >
       <RecordBlock query={query} headingRef={headingRef}>
         {(items) => (
           <>
             {items.length === 0 && <p className="text-sm text-muted-foreground">Nenhum item ainda.</p>}
+            {items.length > 0 && (
+              <p className="text-sm text-muted-foreground tabular-nums">
+                {done} de {items.length}
+              </p>
+            )}
             {items.length > 0 && (
               <ul className="divide-y">
                 {items.map((item, index) => (

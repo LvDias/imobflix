@@ -11,6 +11,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { DealPage } from "./deal-page";
 import { bia, caio, openDeal, refuse, serveDeal } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 type Schemas = components["schemas"];
 
@@ -50,7 +51,7 @@ let owners: { contact_id: string | null; name: string }[];
 
 const permissions = ["customer:read", "customer:write", "deal:close", "property:read", "property:write"];
 const open = (enabled = true) =>
-  renderSignedIn(
+  (openRowsWhenShown("Ver tudo"), renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <DealPage id={openDeal.id} property={slots} />
       <Toaster />
@@ -58,7 +59,7 @@ const open = (enabled = true) =>
     permissions,
     "individual",
     enabled,
-  );
+  ));
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const section = (name: string) => screen.findByRole("region", { name });
 
@@ -332,6 +333,13 @@ describe("a linked property", () => {
     const mayFollow = "Enquanto o link existir, quem capta o imóvel pode acompanhar a etapa deste negócio.";
     beforeEach(() => {
       deal = { ...deal, linked_property: null, is_link_unavailable: true };
+    });
+
+    it("warns on the closed row", async () => {
+      open();
+      await screen.findByText(unavailable);
+      await userEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+      expect(screen.getByRole("button", { name: /^Imóvel e valores/ })).toHaveAccessibleName(/não está mais disponível para você/);
     });
 
     it("says only that, and takes the link away", async () => {

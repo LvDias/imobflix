@@ -31,6 +31,8 @@ function freeze(original: Element, copy: Element) {
   copy.removeAttribute("href");
   // A closed part of a form, with what was typed in it. Its button does nothing in the copy.
   if (original.hasAttribute("data-kept-hidden")) copy.removeAttribute("hidden");
+  // Of the closed rows of a record, only the one with text typed in it opens.
+  if (original.hasAttribute("data-row-content") && original.querySelector("[data-typed], [data-sending]")) copy.removeAttribute("hidden");
   // Hidden and out of reach of the mouse only by the question that was open over it.
   if (original.hasAttribute("data-aria-hidden")) copy.removeAttribute("aria-hidden");
   // The sheet was leaving, and in the copy it stays: what was typed in it can still be copied.

@@ -4,6 +4,9 @@ import { developmentSummary, inventado, twoBedrooms } from "../features/properti
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 

@@ -22,15 +22,15 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 205, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #205`, and PR 206 goes in alone:
+**From the version of PR 207, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #207`, and PR 208 goes in alone:
 
-- **Only screens change,** and only the order and what is in sight. In Agenda, "Hoje" comes before "Atrasados", and a button at the top says how many are late and takes there. What counts as late is the same.
-- **In Financeiro, in Dívidas,** the list of the card debts comes before the simulator. The field of the extra payment is inside "E se você pagar mais por mês?", closed until it is opened. The simulation is the same, and still saves nothing.
-- **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, in the former order until it is reloaded.
+- **Only the screen of a deal changes.** What is missing to close, the next action and the last three contacts come first and stay open. The rest is in closed rows, as in the screen of a customer: each says what it has, and "Abrir tudo" opens them all.
+- **What is in another place:** the whole history is behind "Ver tudo", and "Remover negócio" is inside the row "Remoção do negócio". Nothing was taken out.
+- **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former screen until it is reloaded.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 205 as the Git ref and press **Deploy**. What was written stays.
+- **Going back needs no copy:** choose the commit of PR 207 as the Git ref and press **Deploy**. What was written stays.
 
 **From the version of PR 188, only if Luan decided to put the ones after it in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only the last PR of the group is merged: it brings the others inside it, from PR 190 on. This list serves whichever is the last, from PR 194 on, while nothing after PR 188 changes `deploy/`, a migration, a variable, a permission, or the API beyond what is said here. Whoever merges checks it in git; if something did change, this list does not serve.
 

@@ -4,9 +4,9 @@ import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expect, owner, test } from "./test";
-import { openContactRows } from "./record-rows";
+import { openRecordRows } from "./record-rows";
 
-test.beforeEach(({ context }) => openContactRows(context));
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 

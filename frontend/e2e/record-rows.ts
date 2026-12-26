@@ -7,14 +7,16 @@ export async function openAll(page: Page) {
   await expect(button).toHaveText("Fechar tudo");
 }
 
-// For the scenes of a customer's record that are about something else: opens its rows as soon as each page shows them.
-export async function openContactRows(context: BrowserContext) {
+// For the scenes of the record of a customer or of a deal that are about something else: opens its rows as soon as each page shows them.
+export async function openRecordRows(context: BrowserContext) {
   await context.addInitScript(() => {
     const opened = new WeakSet<Element>();
     new MutationObserver(() => {
-      if (!/^\/clientes\/[^/]+$/.test(window.location.pathname)) return;
+      if (!/^\/(clientes|negocios)\/[^/]+$/.test(window.location.pathname)) return;
+      // The history of a deal starts with the last contacts only: these scenes read the whole of it.
+      const wanted = window.location.pathname.startsWith("/negocios/") ? ["Abrir tudo", "Ver tudo"] : ["Abrir tudo"];
       for (const button of document.querySelectorAll("button")) {
-        if (opened.has(button) || button.textContent !== "Abrir tudo" || !button.checkVisibility()) continue;
+        if (opened.has(button) || !wanted.includes(button.textContent ?? "") || !button.checkVisibility()) continue;
         opened.add(button);
         button.click();
       }

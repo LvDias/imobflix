@@ -60,7 +60,12 @@ export function NewItemForm({
     onAdded();
   });
   return (
-    <form noValidate className="flex items-start gap-2 border-t pt-4 large-text:flex-wrap" onSubmit={onSubmit}>
+    <form
+      noValidate
+      data-typed={dirty || undefined}
+      className="flex items-start gap-2 border-t pt-4 large-text:flex-wrap"
+      onSubmit={onSubmit}
+    >
       <div className="min-w-0 flex-1 large-text:basis-full">
         <FormField label={item.label} error={form.formState.errors.text?.message}>
           {(control) => <Input {...control} {...form.register("text")} autoComplete="off" readOnly={pending} />}
@@ -124,6 +129,7 @@ export function EditItemForm({
     <form
       ref={formRef}
       noValidate
+      data-typed={dirty || undefined}
       className="space-y-3"
       onSubmit={onSubmit}
       onKeyDown={(event) => {
