@@ -479,6 +479,21 @@ describe("without the documents any more", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Em vigor")).toBeInTheDocument();
   });
+
+  it.each<[string, string | RegExp, () => unknown]>([
+    ["registering", "Registrar autorização", () => day("Início", "2026-10-10")],
+    ["correcting", /^Corrigir/, () => day("Início", "2026-10-10")],
+    ["sending the file", /^Enviar arquivo/, () =>
+      userEvent.upload(screen.getByLabelText(/^Arquivo/, { selector: "input" }), new File(["%PDF-1.7"], "assinada.pdf", { type: "application/pdf" }))],
+  ])("says so in the other sheets too: %s", async (_name, button, fill) => {
+    const { client } = open();
+    await press(button);
+    await screen.findByRole("dialog");
+    await fill();
+    await lose(client);
+    expect(await screen.findByText(`${noAccess} O que você digitou não foi salvo.`)).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
 
 describe("back to the page after the reading left the cache", () => {

@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { peopleKey } from "./use-people";
 
 type Schemas = components["schemas"];
 export type AgencyRule = Schemas["AgencyRuleDto"];
@@ -10,12 +12,14 @@ export type AcceptedRule = Schemas["AcceptedRuleDto"];
 
 export const acceptedRulesPerPage = 20;
 
-const ruleKey = ["agency-rule"];
+// Of the people, so that it leaves with them when the access changes.
+const ruleKey = [...peopleKey, "agency-rule"];
 const acceptedKey = ["accepted-rules"];
 
 export function useAgencyRule() {
   return useQuery({
     queryKey: ruleKey,
+    ...keptForReturn,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/agency-rule");
       if (!data) throw new ApiError(response, error);

@@ -27,11 +27,11 @@ it("keeps for 1 hour what a sheet hangs from", () => {
   expect(timeOf(useBooks)).toBe(hour);
   expect(timeOf(useFinanceMembers)).toBe(hour);
   expect(timeOf(() => useCharges("empresa"))).toBe(hour);
+  expect(timeOf(() => useTransfer("transferencia"))).toBe(hour);
   expect(timeOf(() => useSimilarIncome("empresa", "comissao"))).toBe(hour);
 });
 
-it("does not keep a transfer, the commissions nor a statement for that long", () => {
-  expect(timeOf(() => useTransfer("transferencia"))).toBe(0);
+it("does not keep the commissions nor a statement for that long", () => {
   expect(timeOf(() => useCommissions("to_review", 1))).toBeLessThan(hour);
   expect(importQuery("empresa", "extrato").gcTime ?? 0).toBeLessThan(hour);
 });
