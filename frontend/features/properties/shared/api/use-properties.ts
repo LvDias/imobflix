@@ -3,6 +3,7 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/lib/api/answer";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
@@ -172,8 +173,7 @@ export function usePropertyWrites() {
     },
     async reload(id: string) {
       const queryKey = propertyKey(id);
-      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
-      return queryClient.getQueryData<Property>(queryKey);
+      return readAgain<Property>(queryClient, queryKey);
     },
   };
 }

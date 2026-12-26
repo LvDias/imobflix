@@ -4,6 +4,7 @@ import { keptForReturn } from "@/components/shared/kept-for-return";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
 import { confirmsLeaving, takesData } from "@/features/customers/shared/components/hold";
 import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -73,8 +74,7 @@ export function useDealWrites(id: string) {
     },
     async reload() {
       void queryClient.invalidateQueries({ queryKey: ["customers", "timeline"] });
-      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
-      return queryClient.getQueryData<Deal>(queryKey);
+      return readAgain<Deal>(queryClient, queryKey);
     },
   };
 }

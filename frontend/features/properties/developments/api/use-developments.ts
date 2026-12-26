@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@t
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components, operations } from "@/lib/api/schema";
@@ -131,8 +132,7 @@ export function useDevelopmentWrites() {
 
   async function reload(id: string) {
     const queryKey = developmentKey(id);
-    await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
-    return queryClient.getQueryData<Development>(queryKey);
+    return readAgain<Development>(queryClient, queryKey);
   }
 
   // The ranges, the lowest price and what is missing come with the record. What was saved stays saved if it does not come.
