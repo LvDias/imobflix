@@ -394,7 +394,7 @@ Our services and both databases run with a read-only disk, no Linux capability a
   1. Before the merge, write a new word in `BACKUP_NOW` and press **Deploy**.
   2. Wait for `backup finished`, with that word, in the log.
   3. Only then merge the PR, and press **Deploy** again. Publish soon after the copy: what is saved in between is not in it.
-- **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made.
+- **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made. If the log says `o armazenamento ainda lista N arquivos que não entrega`, the storage of the site lost the content of those files: the copies of before may still have them, and none is cleaned up while no copy ends. Ask for help.
 - **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying. **With the backup on, do all of this before going back to an older version only by the Git ref. If a copy comes back too, do not:** it empties what opens the copies, so start with "With a copy of the backup service", in `backup.md`. With neither, the container stays running, no longer finds the database, and sends "O backup falhou" every day, without any copy.
 - **It needs a database created with `POSTGRES_BACKUP_PASSWORD`.** In an older one it ends with `ERRO` and says why.
 - **Nothing is written in the clear:** the database and the files go in one stream to restic. A copy that stops halfway does not exist.

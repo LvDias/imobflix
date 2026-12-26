@@ -138,7 +138,7 @@ assert sent[-1][1].endswith("22/12/2026, 23/12/2026, 24/12/2026, 25/12/2026, 26/
 
 FILES = {"a/foto.webp": (b"photo", "image/webp"), "a/ação + 100%.pdf": (b"x" * 70_000, "application/pdf"), "a/empty": (b"", "text/plain"),
          **{f"many/{number:04}": (b"%d" % number, "image/jpeg") for number in range(25)}}
-answers = {}
+answers, erased = {}, set()
 
 
 class Storage(http.server.BaseHTTPRequestHandler):
@@ -146,16 +146,20 @@ class Storage(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path)
         name = urllib.parse.unquote(path.path).removeprefix("/imobflix-private").removeprefix("/")
         if not name:
-            start = int(dict(urllib.parse.parse_qsl(path.query)).get("continuation-token", "0"))
-            names = sorted(FILES)[start:start + 10]
-            more = start + 10 < len(FILES)
+            # From the last name on, and not by position: what is erased in between moves no page.
+            after = dict(urllib.parse.parse_qsl(path.query)).get("continuation-token", "")
+            left = sorted(name for name in FILES.keys() - erased if name > after)
+            names, more = left[:10], len(left) > 10
             body = ("<ListBucketResult xmlns='http://s3.amazonaws.com/doc/2006-03-01/'>"
                     + "".join(f"<Contents><Key>{one}</Key></Contents>" for one in names) + f"<IsTruncated>{str(more).lower()}</IsTruncated>"
-                    + (f"<NextContinuationToken>{start + 10}</NextContinuationToken>" if more else "") + "</ListBucketResult>").encode()
+                    + (f"<NextContinuationToken>{names[-1]}</NextContinuationToken>" if more else "") + "</ListBucketResult>").encode()
             status, length, kind = 200, len(body), "application/xml"
         else:
             body, kind = FILES[name]
             status, length = answers.get(name, 200), len(body)
+            if status == "erased":
+                erased.add(name)
+                status = 404
             if status == "cut":
                 status, body = 200, body[:-1]
         self.send_response(status)
@@ -196,9 +200,50 @@ def streamed(code=0):
 
 
 assert streamed() == FILES
-answers["a/foto.webp"] = 404
-assert streamed() == {name: file for name, file in FILES.items() if name != "a/foto.webp"}
-for case, answer, code in [("the storage fails", 500, 0), ("no permission", 403, 0), ("a file is cut", "cut", 0), ("the database fails", 200, 1)]:
+# Erased while it copies, the last page included: the list of the end no longer has them.
+gone = {"a/foto.webp", "many/0024"}
+answers.update(dict.fromkeys(gone, "erased"))
+sys.stderr, screen = io.StringIO(), sys.stderr
+try:
+    copied = streamed()
+finally:
+    sys.stderr, said = screen, sys.stderr.getvalue()
+assert copied == {name: file for name, file in FILES.items() if name not in gone}
+assert said == f"arquivos copiados: {len(FILES) - 2}; apagados durante a cópia: 2\n", said
+erased.clear()
+
+
+def stop_when_it_waits_for_the_next_day(seconds):
+    if seconds:
+        raise SystemExit
+
+
+def restic_of_a_stream(command, *_, **__):
+    if command == "backup":
+        streamed()
+    return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
+
+
+# One erased and two that are still in the list: no copy, the e-mail, and only how many in the log.
+answers.update({"a/ação + 100%.pdf": 404, "many/0024": 404})
+kept_wait, backup.WAIT, sent = backup.WAIT, 0, []
+real = backup.restic, backup.email, backup.time
+backup.restic, backup.email = restic_of_a_stream, lambda subject, text: sent.append(subject)
+backup.time = types.SimpleNamespace(sleep=stop_when_it_waits_for_the_next_day)
+sys.stdout, screen = io.StringIO(), sys.stdout
+try:
+    backup.main()
+except SystemExit:
+    pass
+finally:
+    sys.stdout, said = screen, sys.stdout.getvalue()
+(backup.restic, backup.email, backup.time), backup.WAIT = real, kept_wait
+assert "ERRO: a cópia de segurança não foi feita. o armazenamento ainda lista 2 arquivos que não entrega" in said, said
+assert sent == ["O backup falhou"] and "backup finished" not in said, (sent, said)
+assert not [name for name in FILES if name in said], said
+answers.clear()
+erased.clear()
+for case, answer, code in [("the storage fails", 500, 0), ("it is listed and not there", 404, 0), ("no permission", 403, 0), ("a file is cut", "cut", 0), ("the database fails", 200, 1)]:
     answers["a/foto.webp"] = answer
     try:
         streamed(code)

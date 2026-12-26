@@ -128,7 +128,7 @@ def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobf
         if running.returncode:
             raise Failed("o banco não foi copiado. Se o papel imobflix_backup não existe ou a senha é outra: "
                          'docs/ops/deploy.md, "The database roles"')
-        copied = gone = 0
+        copied, gone = 0, set()
         for name in names_of_files():
             try:
                 with get(f"/imobflix-private/{name}") as answer:
@@ -137,8 +137,11 @@ def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobf
             except urllib.error.HTTPError as error:
                 if error.code != 404:
                     raise Failed(f"o armazenamento dos arquivos respondeu {error.code}") from None
-                gone += 1
-    print(f"arquivos copiados: {copied}; apagados durante a cópia: {gone}", file=sys.stderr)
+                gone.add(name)
+        # Somebody erased it in between, unless the storage still lists it: then the content was lost.
+        if gone and (lost := gone.intersection(names_of_files())):
+            raise Failed(f"o armazenamento ainda lista {len(lost)} arquivos que não entrega")
+    print(f"arquivos copiados: {copied}; apagados durante a cópia: {len(gone)}", file=sys.stderr)
 
 
 # The copies

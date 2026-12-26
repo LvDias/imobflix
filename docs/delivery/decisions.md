@@ -1216,6 +1216,6 @@ Decided by the Maestro; the product owner may review it:
 - **A service, and not a script of the server:** `imobflix-backup` is turned on by variables in the panel, because installing the script asks for root on the server. The script stays until the service passes its rehearsal.
 - **No access to Docker.** It reads the database with a role that only reads, and the files through the API of the storage, with a key that only reads. It shares a network with those two and nothing else.
 - **One stream, no disk:** the database first, then the files, straight into restic. When any part fails, no copy exists. Before, the open copy stayed on the disk for some minutes and the storage was paused.
-- **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those.
+- **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those. One that the storage still lists at the end and does not give is not erased, it is lost: no copy is made, and the e-mail says that the backup failed.
 - **It never stops the site:** it is in a profile of the Compose, so that a Deploy with it off downloads and builds nothing of it. No variable of it is required, and one that is missing goes to the log and to the e-mail.
 - **`BACKUP_NOW` asks for a copy** before a change of version. The word goes in the copy itself, so that a restart does not repeat it.
