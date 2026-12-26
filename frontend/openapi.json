@@ -38721,7 +38721,8 @@
         "type": "object",
         "required": [
           "can_open",
-          "has_assignee"
+          "has_assignee",
+          "waits_for_agency"
         ],
         "properties": {
           "can_open": {
@@ -38730,6 +38731,10 @@
           },
           "has_assignee": {
             "type": "boolean"
+          },
+          "waits_for_agency": {
+            "type": "boolean",
+            "description": "Whether it is one of deals_to_answer."
           }
         }
       },
@@ -44795,12 +44800,18 @@
           "was_removed",
           "held_deals",
           "contests_to_answer",
-          "without_commission"
+          "without_commission",
+          "deals_to_answer"
         ],
         "properties": {
           "contests_to_answer": {
             "type": "integer",
             "format": "int64"
+          },
+          "deals_to_answer": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Deals with a contest without an answer (of a hold that still runs, or that asks for a commission), or without a hold that runs and with no commission recorded, or one the broker disagreed with. Each deal once."
           },
           "ended_by_name": {
             "type": [
@@ -44877,7 +44888,7 @@
             "items": {
               "$ref": "#/components/schemas/SettledDealDto"
             },
-            "description": "The held ones first. At most 500."
+            "description": "The ones that wait for the agency first, then the held ones. At most 500."
           },
           "properties": {
             "type": "array",
@@ -58169,16 +58180,23 @@
       },
       "WaitingInDeparturesDto": {
         "type": "object",
-        "description": "What still waits for an answer about customers of who left, of the whole account. Seeing the notices does not change it, and neither do unseen and the page.",
+        "description": "What still waits for the agency in the departures of the whole account. Seeing the notices does not change it, and neither do unseen and the page.",
         "required": [
           "customer_requests",
-          "erasures_to_confirm"
+          "erasures_to_confirm",
+          "deals_to_answer"
         ],
         "properties": {
           "customer_requests": {
             "type": "integer",
             "format": "int64",
             "description": "The ones of listBrokerRequests.",
+            "minimum": 0
+          },
+          "deals_to_answer": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The sum of deals_to_answer of every row of listMemberDepartures.",
             "minimum": 0
           },
           "erasures_to_confirm": {

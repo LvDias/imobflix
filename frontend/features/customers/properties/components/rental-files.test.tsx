@@ -122,6 +122,62 @@ describe("the files of a rental", () => {
     expect(screen.queryByRole("button", { name: "Escolher arquivo" })).not.toBeInTheDocument();
   });
 
+  it("says in both closed lines that a file is on its way, and then that it was not sent", async () => {
+    let refuse = () => {};
+    const waiting = new Promise<void>((resolve) => (refuse = resolve));
+    server.use(
+      http.post(path, async () => {
+        await waiting;
+        canChange = false;
+        return HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Esta locação não recebe mais arquivos." } },
+          { status: 409 },
+        );
+      }),
+    );
+    renderSignedIn(
+      <RecordRows>
+        <RecordSection id="locacao" title="Locação">
+          <RentalFiles propertyId="imovel" rentalId="locacao" />
+        </RecordSection>
+      </RecordRows>,
+      ["customer:document", "property:read", "property:write"],
+      "individual",
+      true,
+    );
+    await press("Locação");
+    await press(/^Arquivos/);
+    await send("Vistoria", "vistoria.pdf");
+    await press("Arquivos");
+    expect(
+      await screen.findByRole("button", { name: "Arquivos Enviando 1 arquivo · 1 arquivo, com o contrato assinado" }),
+    ).toBeInTheDocument();
+    await press("Locação");
+    expect(await screen.findByRole("button", { name: "Locação Enviando 1 arquivo" })).toBeInTheDocument();
+    refuse();
+    // The refusal takes the sending away, and the row still says it.
+    await userEvent.click(await screen.findByRole("button", { name: "Locação 1 arquivo não foi enviado" }));
+    await press("Arquivos 1 arquivo não foi enviado · 1 arquivo, com o contrato assinado");
+    expect(await screen.findByText("Esta locação não recebe mais arquivos.")).toBeInTheDocument();
+  });
+
+  it("says in the closed line that a file was refused before it left the device, until another one is sent", async () => {
+    server.use(http.post(path, () => HttpResponse.json({ data: contract }, { status: 201 })));
+    open();
+    await press(/^Arquivos/);
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Vistoria");
+    await userEvent.setup({ applyAccept: false }).upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new File(["HEIC"], "IMG_1.HEIC"),
+    );
+    await press("Arquivos");
+    await press("Arquivos 1 arquivo não foi enviado · 1 arquivo, com o contrato assinado");
+    await send("Vistoria", "vistoria.pdf");
+    expect(await screen.findByText("Arquivo enviado.")).toBeInTheDocument();
+    await press("Arquivos");
+    expect(screen.getByRole("button", { name: "Arquivos 1 arquivo, com o contrato assinado" })).toBeInTheDocument();
+  });
+
   // A click in Safari leaves the focus on what is around the button.
   it.each([
     ["leaves the focus with who went on to another field before the refusal", () => screen.getByLabelText("Outro campo"), false],

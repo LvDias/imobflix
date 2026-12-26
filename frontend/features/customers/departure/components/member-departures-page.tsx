@@ -64,10 +64,11 @@ export function MemberDeparturesPage() {
           {data && data.data.length > 0 && (
             <Card className="gap-0 py-0">
               <ul className="divide-y">
-                {data.data.map(({ id, member_name, left_on, held_deals, without_commission, contests_to_answer }) => (
+                {data.data.map(({ id, member_name, left_on, held_deals, deals_to_answer, without_commission, contests_to_answer }) => (
                   <li key={id} className="space-y-1 p-4 text-sm wrap-anywhere">
                     <h3 className="text-base font-semibold">{member_name ?? "Corretor"}</h3>
                     <p>Saiu em {formatDay(left_on)}</p>
+                    {deals_to_answer > 0 && <p className="font-semibold">Esperam por você: {deals_to_answer}</p>}
                     {held_deals > 0 && (
                       <p>
                         {held_deals} {held_deals === 1 ? "negócio retido" : "negócios retidos"}

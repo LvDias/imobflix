@@ -384,7 +384,8 @@ async fn what_waits_is_counted_until_it_is_answered(pool: PgPool) {
     let (_, found) = asked.looks_for(bia, CPFS[0]).await;
     let contact = found["data"][0]["contact_id"].as_str().unwrap();
     assert_eq!(asked.passes_on(bia, contact, erasure()).await, SENT);
-    let one = json!({ "customer_requests": 1, "erasures_to_confirm": 0 });
+    // The deal of Bia left without a commission, and nobody records one here.
+    let one = json!({ "customer_requests": 1, "erasures_to_confirm": 0, "deals_to_answer": 1 });
     let (status, unseen) = get_as(&asked.router, &asked.of_ana, UNSEEN).await;
     assert_eq!(status, StatusCode::OK, "{unseen}");
     assert_eq!(unseen["waiting_in_departures"], one);
@@ -409,7 +410,7 @@ async fn what_waits_is_counted_until_it_is_answered(pool: PgPool) {
     let no = json!({ "answer": "refused", "reason": "Contrato em vigor" });
     assert_eq!(asked.decides(no).await, SENT);
     let (_, answered) = get_as(&asked.router, &asked.of_ana, UNSEEN).await;
-    let none = json!({ "customer_requests": 0, "erasures_to_confirm": 0 });
+    let none = json!({ "customer_requests": 0, "erasures_to_confirm": 0, "deals_to_answer": 1 });
     assert_eq!(answered["waiting_in_departures"], none);
 }
 
@@ -443,7 +444,9 @@ async fn another_agency_neither_reads_nor_answers_what_who_left_recorded(pool: P
         assert_eq!(status, StatusCode::OK, "{listed}");
         assert_eq!(listed["data"].as_array().unwrap().len(), waiting);
         let (_, notices) = get_as(&asked.router, session, "/api/owner-notices").await;
-        let counted = json!({ "customer_requests": waiting, "erasures_to_confirm": waiting });
+        let counted = json!({
+            "customer_requests": waiting, "erasures_to_confirm": waiting, "deals_to_answer": waiting,
+        });
         assert_eq!(notices["waiting_in_departures"], counted);
     }
     let id = asked.passed_on().await[0]["id"].clone();

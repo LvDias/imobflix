@@ -1585,6 +1585,7 @@ const theirs: Schemas["MemberDepartureDto"] = {
   ended_by_name: ana.name,
   without_commission: 1,
   contests_to_answer: 1,
+  deals_to_answer: 1,
 };
 const heldDeal: Schemas["SettledDealDto"] = {
   deal_id: id(40),
@@ -1594,7 +1595,7 @@ const heldDeal: Schemas["SettledDealDto"] = {
   has_left: false,
   takes_commission: true,
   hold: { state: "in_progress", until: "2099-03-20", ended_on: null, reasons: ["proposal"] },
-  in_agency: { can_open: true, has_assignee: false },
+  in_agency: { can_open: true, has_assignee: false, waits_for_agency: false },
   commission: { id: id(151), value: { amount_cents: most }, recorded_on: "2026-12-21", answer: null, answered_on: null },
   contest: null,
   contestable: null,

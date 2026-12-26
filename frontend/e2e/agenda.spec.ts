@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
@@ -9,6 +8,9 @@ import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
 
+// The page stands still at noon of this day (serve), so that no scene has one day in the answers and another on the screen.
+const day = (daysFromToday = 0) => new Date(Date.UTC(2026, 11, 22 + daysFromToday)).toISOString().slice(0, 10);
+
 const ana = { id: "0193e0a0-0000-7000-8000-00000000000a", name: "Ana Exemplo" };
 const caio = { id: "0193e0a0-0000-7000-8000-00000000000c", name: "Caio Exemplo de Nome Bastante Comprido" };
 const stage = { id: "0193e0a0-0000-7000-8000-0000000000f1", kind: "open", name: "Visita" };
@@ -16,7 +18,7 @@ const stage = { id: "0193e0a0-0000-7000-8000-0000000000f1", kind: "open", name: 
 const followUp = (id: string, action: string, days: number, more = {}): Schemas["FollowUpDto"] => ({
   id,
   action,
-  due_on: businessDate(days),
+  due_on: day(days),
   due_time: null,
   contact: { id: "bia", name: "Bia Inventada", whatsapp: "+5562999990000" },
   deal: { id: "negocio", property_title: "Apartamento Exemplo no Residencial Inventado" },
@@ -29,7 +31,7 @@ const birthdays: Schemas["BirthdayDto"][] = [0, 1, 9].map((days) => ({
   name: `Cliente Inventado ${days}`,
   whatsapp: "+5562999990000",
   birth_date: "1984-02-29",
-  birthday_on: businessDate(days),
+  birthday_on: day(days),
   turns: 42,
 }));
 
@@ -50,6 +52,7 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
 type Failure = "no answer" | "refused";
 
 async function serve(page: Page, { contacts = 1, late = 0, reach = true, failures = [] as Failure[] } = {}) {
+  await page.clock.setFixedTime(new Date(`${day()}T15:00:00Z`));
   const created: Record<string, unknown>[] = [];
   let followUps = [
     followUp("ligar", "Ligar para confirmar a visita de sábado", -1),
@@ -103,8 +106,8 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true, failure
       const rows = followUps
         .filter(({ due_on }) => {
           if (!when) return true;
-          if (when === "until_today") return due_on <= businessDate();
-          return when === (due_on < businessDate() ? "late" : due_on > businessDate() ? "next" : "today");
+          if (when === "until_today") return due_on <= day();
+          return when === (due_on < day() ? "late" : due_on > day() ? "next" : "today");
         })
         .filter((row) => !assignee || row.assignee?.id === wanted);
       return route.fulfill({ json: list(url, rows) });
@@ -204,7 +207,7 @@ test.describe("a follow-up removed by mistake, by keyboard at 360px", () => {
     expect(created[1]).toEqual(created[0]);
     expect(created[0]).toMatchObject({
       action,
-      due_on: businessDate(-1),
+      due_on: day(-1),
       due_time: null,
       assignee_id: ana.id,
       contact_id: "bia",

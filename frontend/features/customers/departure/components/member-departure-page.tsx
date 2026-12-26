@@ -35,14 +35,9 @@ import { useFocusWhenAnswered } from "./use-focus-when-answered";
 
 const nameOf = (deal: SettledDeal) => deal.customer_name ?? dealName(deal.property_title);
 const isHeld = ({ hold }: SettledDeal) => hold?.state === "in_progress";
+// Said by the server, so that Início and Quem saiu count the same ones.
+const waitsForAgency = ({ in_agency }: SettledDeal) => Boolean(in_agency?.waits_for_agency);
 const lacksAssignee = ({ in_agency }: SettledDeal) => Boolean(in_agency && !in_agency.has_assignee);
-
-// The agency has something to answer. A held deal without a commission is not here: it is open below, with its button.
-function waitsForAgency(deal: SettledDeal) {
-  const { commission, contest, takes_commission } = deal;
-  if (contest && !contest.answer && (isHeld(deal) || contest.asked)) return true;
-  return !isHeld(deal) && takes_commission && (!commission || commission.answer === "disagreed");
-}
 
 function closedText(deals: SettledDeal[]) {
   const alone = deals.filter(lacksAssignee).length;
