@@ -1,5 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { focusManager } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -181,6 +182,67 @@ describe("two-step verification", () => {
     await type("Senha atual", "senha");
     await click("Continuar");
     expect(await screen.findByText(/os códigos de recuperação não chegaram a esta página/)).toBeInTheDocument();
+  });
+
+  // Back from the authenticator app.
+  const comeBack = async () => {
+    const read = vi.fn();
+    server.use(
+      http.get("*/api/two-factor", () => {
+        read();
+        return ok(state.twoFactor);
+      }),
+    );
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    focusManager.setFocused(undefined);
+  };
+
+  it("keeps what is typed to turn off, after a doubt that was already answered", async () => {
+    server.use(http.post("*/api/two-factor/confirm", () => fail(500)));
+    await toKey();
+    isDown();
+    await click("Continuar");
+    await type("Código do aplicativo", "123456");
+    await click("Ativar verificação");
+    await screen.findByText(unsureOn);
+    await click("Cancelar");
+    state.twoFactor = { enabled: true, recovery_codes_left: 10 };
+    isUp();
+    await click("Conferir de novo");
+    await click("Desativar");
+    await type("Senha atual", "senha");
+    await comeBack();
+    expect(screen.getByLabelText("Senha atual")).toHaveValue("senha");
+    expect(await button("Desativar verificação")).toBeInTheDocument();
+  });
+
+  it("opens the form to turn on after a doubt about turning off that was already answered", async () => {
+    state.twoFactor = { enabled: true, recovery_codes_left: 9 };
+    server.use(http.post("*/api/two-factor/disable", () => fail(500)));
+    renderPage();
+    await turnOff();
+    await screen.findByText(/No momento, ela aparece ativada/);
+    await click("Cancelar");
+    state.twoFactor = { enabled: false, recovery_codes_left: 0 };
+    await comeBack();
+    await click("Ativar");
+    await type("Senha atual", "senha");
+    await comeBack();
+    expect(screen.getByLabelText("Senha atual")).toHaveValue("senha");
+    expect(await button("Continuar")).toBeInTheDocument();
+  });
+
+  it("closes the form when a reading shows that it was done meanwhile", async () => {
+    server.use(http.post("*/api/two-factor/confirm", () => fail(500)));
+    await toCode();
+    await screen.findByText(/^Não deu para confirmar\. No momento/);
+    state.twoFactor = { enabled: true, recovery_codes_left: 10 };
+    await comeBack();
+    expect(await screen.findByText(/os códigos de recuperação não chegaram a esta página/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Código do aplicativo")).not.toBeInTheDocument();
   });
 
   it("shows the codes of another try after a doubt", async () => {

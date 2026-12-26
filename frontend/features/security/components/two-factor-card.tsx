@@ -65,8 +65,13 @@ export function TwoFactorCard({
 
   // The page is also read when the person comes back to it, from the authenticator app for instance: then the form that is
   // open would be the one of the other state.
-  const isDoneMeanwhile =
-    open && !codes && lost !== undefined && lost.readAt !== dataUpdatedAt && status?.enabled === (lost.asked === "on");
+  // Only when it changed under the form: one opened after the doubt was answered is for something else, and has what was typed.
+  const isOn = status?.enabled;
+  const [openedOn, setOpenedOn] = useState<boolean>();
+  if (!open && openedOn !== undefined) setOpenedOn(undefined);
+  if (open && openedOn === undefined && isOn !== undefined) setOpenedOn(isOn);
+  const hasChanged = open && openedOn !== undefined && isOn !== openedOn;
+  const isDoneMeanwhile = hasChanged && !codes && lost !== undefined && isOn === (lost.asked === "on");
   const endOpen = useEffectEvent(() => {
     if (lost) finish(lost.asked === "on");
   });

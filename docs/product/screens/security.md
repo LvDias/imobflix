@@ -62,7 +62,7 @@ Leaving in steps 1 to 3 keeps it off, and the next attempt starts with a new key
 | Read as off | "Não deu para confirmar. No momento, a verificação aparece desativada. Toque de novo em Ativar verificação." † After a conflict: step 1, "Esta ativação não vale mais. Comece de novo." | The success |
 | Not read | "Não deu para confirmar se a verificação foi ativada. Não apague o Imobflix do aplicativo autenticador: ele pode ser necessário para entrar. Confira aqui em Segurança." † | "Não deu para confirmar se a verificação foi desativada. Até conferir, considere que só a senha protege sua conta." † |
 
-While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and the card shows the doubt in place of "Ativada" or "Desativada" until a reading works. After a doubt, finding it on also shows the notice about the codes. The codes cannot be shown again: the server keeps only their hashes.
+While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and the card shows the doubt in place of "Ativada" or "Desativada" until a reading works. After a doubt, finding it on also shows the notice about the codes. A reading closes the open form only when it changed under it, to what was asked. The codes cannot be shown again: the server keeps only their hashes.
 
 ## Novidades e ofertas
 
