@@ -54,7 +54,8 @@ Each row has a "Gerenciar" button that opens a `Sheet` titled with the person's 
 
 ### Layout
 
-- **360 px:** cards. Name and badge on the first line, e-mail below (`break-all`), button full width.
+- **Order:** the rule (agency), "Pessoas na conta", "Convites pendentes", then "Quem saiu" and "Sair da imobiliária".
+- **360 px:** cards. Name and badge on the first line; below, the e-mail (`break-all`) with "Gerenciar" beside it, under it with large text. An invitation has its two buttons side by side, one under the other when they do not fit. Every button is 44 px tall.
 - **≥ md:** a `Table` per list: "Nome", "E-mail", "Papel", and actions.
 - Shared pagination on each list, 20 per page.
 
