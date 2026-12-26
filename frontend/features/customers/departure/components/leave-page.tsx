@@ -162,7 +162,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
               </li>
             )}
             {leavesClosedDeals && (
-              <li>Negócios fechados ficam na imobiliária. Você guarda só o imóvel e a data.</li>
+              <li>Negócios fechados ficam na imobiliária. Dos clientes que vão para você, você guarda só o imóvel e a data.</li>
             )}
           </ul>
         </Section>

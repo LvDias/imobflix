@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { freezePage } from "@/components/shared/freeze-page";
 import { createQueryClient } from "@/components/shared/providers";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
@@ -44,6 +45,16 @@ const useRecoveryCode = () => userEvent.click(screen.getByRole("button", { name:
 afterEach(() => vi.mocked(replaceDocument).mockReset());
 
 describe("SecondStepPage", () => {
+  it("leaves no typed code in a still copy of the page", async () => {
+    renderPage();
+    const copied = () => freezePage().copies.flatMap((node) => [...node.querySelectorAll("input")]);
+    await userEvent.type(appCode(), "123456");
+    expect(copied().map(({ value }) => value)).toEqual([""]);
+    await useRecoveryCode();
+    await userEvent.type(recoveryCode(), "abcd-efgh");
+    expect(copied().map(({ value }) => value)).toEqual([""]);
+  });
+
   it("signs in with the app code and goes to the wanted page without a notice", async () => {
     const bodies = mockSecondStep(signedIn);
     renderPage("/clientes");

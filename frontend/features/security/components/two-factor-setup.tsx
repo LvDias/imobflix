@@ -15,15 +15,18 @@ import { useStartTwoFactor, type TwoFactorSetup as Setup, type useConfirmTwoFact
 import { CopyButton } from "@/components/shared/copy-button";
 import { codeSchema, currentPasswordSchema, refusedField } from "./fields";
 import { buttonClass, InlineForm } from "./inline-form";
-import { focusOnPage, isUnderDialog } from "./use-form-focus";
+import type { Forms } from "./security-page";
+import { focusOnPage, isUnderDialog, useWaitsFor } from "./use-form-focus";
 
 export function TwoFactorSetup({
+  forms,
   confirm,
   isOnNow,
   onAlreadyOn,
   onCodesMissed,
   onCancel,
 }: {
+  forms: Forms;
   confirm: ReturnType<typeof useConfirmTwoFactor>;
   isOnNow: () => Promise<boolean>;
   onAlreadyOn: () => void;
@@ -33,6 +36,7 @@ export function TwoFactorSetup({
   const [setup, setSetup] = useState<Setup | null>(null);
   const [added, setAdded] = useState(false);
   const [expired, setExpired] = useState(false);
+  useWaitsFor(forms, setup !== null && "Antes, termine de ativar as duas etapas ou cancele.");
 
   if (!setup) {
     return (

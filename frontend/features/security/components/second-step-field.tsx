@@ -35,6 +35,7 @@ export function SecondStepField({
               {...field}
               {...input}
               type="text"
+              data-not-kept
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
