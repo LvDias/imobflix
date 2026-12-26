@@ -401,7 +401,7 @@ test("says what to leave out", async () => {
     ),
   ).toBeVisible();
   expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
-  await userEvent.click(within(note).getByText("Ver o que deixar de fora"));
+  await userEvent.click(within(note).getByText("O que deixar de fora"));
   expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
   const items = within(note).getAllByRole("listitem");
   expect(items).toHaveLength(3);
@@ -456,7 +456,7 @@ test("says that the rents of others are not of the person, only with the control
     "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão.",
   );
   expect(folded).not.toBeVisible();
-  await userEvent.click(screen.getByText("Ver o que deixar de fora"));
+  await userEvent.click(screen.getByText("O que deixar de fora"));
   expect(folded).toBeVisible();
 });
 

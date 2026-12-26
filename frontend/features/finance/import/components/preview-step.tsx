@@ -198,7 +198,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
             </AlertDescription>
             <details className="group col-start-2 max-w-xl text-muted-foreground">
               <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-9 [&::-webkit-details-marker]:hidden">
-                Ver o que deixar de fora
+                O que deixar de fora
                 <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
               </summary>
               <ul className="list-disc space-y-1 pl-4">
