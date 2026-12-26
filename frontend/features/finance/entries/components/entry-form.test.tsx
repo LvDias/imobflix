@@ -1,6 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { server } from "@/test/server";
 import { freezePage } from "@/components/shared/freeze-page";
 import { saveUnconfirmed } from "../../shared/messages";
 import {
@@ -426,6 +428,32 @@ describe("editing", () => {
     await type("Descrição", "Lançamento a");
     await press("Mover para a próxima fatura");
     expect(await screen.findByText("Movido para a fatura de fevereiro de 2027.")).toBeInTheDocument();
+  });
+});
+
+describe("moving an entry to another invoice", () => {
+  it("opens its line again to say the refusal, when it was closed meanwhile", async () => {
+    scene.entries = [entryOf("a", { status: "pending", payment_method: "credit_card", card: { id: card, name: "Cartão Azul" } })];
+    openEntries();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.put("*/api/finance/books/:book/entries/a/invoice", async () => {
+        await held;
+        return HttpResponse.json(
+          { error: { code: "refused", field: null, message: "Este cartão foi excluído." } },
+          { status: 409 },
+        );
+      }),
+    );
+    await press("Lançamento a");
+    const line = await screen.findByRole("button", { name: /^Fatura de janeiro de 2027/ });
+    await userEvent.click(line);
+    await press("Mover para a próxima fatura");
+    await userEvent.click(line);
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    release();
+    expect(await screen.findByText("Este cartão foi excluído.")).toBeVisible();
+    expect(line).toHaveAttribute("aria-expanded", "true");
   });
 });
 

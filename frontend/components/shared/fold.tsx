@@ -17,7 +17,7 @@ export function Fold({
   title: string;
   // Only for who hears it, when there is more than one with the same title.
   about?: string;
-  // What is inside, said while it is closed. Never the name of a person.
+  // What is inside, said while it is closed. Never the name of a customer, an owner or a tenant.
   summary: string;
   isOpen: boolean;
   onToggle: () => void;

@@ -60,6 +60,13 @@ export function InvoiceOfEntry({
     },
   });
 
+  // The line may have been closed while it was moving, and the refusal is inside.
+  const [seen, setSeen] = useState<Error | null>(null);
+  if (move.error && move.error !== seen) {
+    setSeen(move.error);
+    setOpen(true);
+  }
+
   if (query.isPending) {
     return (
       <BlockSkeleton>

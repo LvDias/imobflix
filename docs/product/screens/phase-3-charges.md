@@ -44,7 +44,7 @@ A charge whose person in charge lost access to the book shows `CircleAlert` "Sem
 
 Live line above the button: "Próximo vencimento: 10/01/2027. Aviso a partir de 05/01/2027." In a charge being created with overdue cycles: "Com esta data, a cobrança já começa com 2 em atraso." In a saved one with changes, "Ao salvar, próximo vencimento: …" †, because the top of the sheet still says what is saved.
 
-**New:** the fields up to "Categoria" are in sight. "Subcategoria", "Forma", the card, "Responsável", "Pago até" and "Avisar" wait in "Mais detalhes", whose line says what is filled: "Pix · Ana Exemplo · Avisar por e-mail" † ("Sem aviso", and "Pago até 10/10/2026" when filled). The live line stays outside it. Below it, while "Pago até" is empty, the link-like button "Já pagou este vencimento? Informe em “Pago até”." † opens the group with the focus on the field.
+**New:** the fields up to "Categoria" are in sight. "Subcategoria", "Forma", the card, "Responsável", "Pago até" and "Avisar" wait in "Mais detalhes", whose line says what is filled: "Pix · Ana Exemplo · Avisar por e-mail" † ("Sem aviso", and "Pago até 10/10/2026" when filled). A closed line never has the name of a customer, an owner or a tenant; the responsible is somebody of the team, and may be there. The live line stays outside it. Below it, while "Pago até" is empty, the link-like button "Já pagou este vencimento? Informe em “Pago até”." † opens the group with the focus on the field.
 
 **Saved:** every field waits in "Dados da cobrança" †, whose closed line says "Pago até 10/10/2026 · Mensal", or "Mudanças não salvas" †, and also which category, card or responsible is not there any more. In both, an error in a field opens its group and takes the focus to it.
 

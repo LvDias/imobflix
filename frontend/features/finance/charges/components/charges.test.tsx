@@ -543,6 +543,27 @@ describe("a payment", () => {
     await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
   });
 
+  it("does not give its place to the charge while it is being sent, and gives it after a failure", async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, async () => {
+        await held;
+        return refuse(500, "internal");
+      }),
+    );
+    const sheet = await openPayment();
+    const change = within(sheet).getByRole("button", { name: "Mudar “Pago até”" });
+    await press("Registrar pagamento");
+    await waitFor(() => expect(change).toHaveAttribute("aria-disabled", "true"));
+    await userEvent.click(change);
+    expect(screen.getByRole("dialog", { name: "Registrar pagamento de Aluguel" })).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(change).toHaveAttribute("aria-disabled", "false"));
+    expect(await within(sheet).findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(change);
+    expect(await screen.findByRole("dialog", { name: "Aluguel" })).toBeInTheDocument();
+  });
+
   it("is sent once while the answer does not come", async () => {
     server.use(
       http.post(`${inBook}/charges/Aluguel/payments`, async (info) => {

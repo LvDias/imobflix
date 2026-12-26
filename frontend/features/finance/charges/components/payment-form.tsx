@@ -34,6 +34,8 @@ export function PaymentForm({
   onClose: () => void;
 }) {
   const [refused, setRefused] = useState(false);
+  // Until it fails: another sheet in the place of this one would hide what came of the payment.
+  const [sending, setSending] = useState(false);
   const form = useForm({
     resolver: zodResolver(paymentSchema),
     defaultValues: { amount: formatMoney(charge.amount), date: businessDate() },
@@ -49,9 +51,11 @@ export function PaymentForm({
       form={form}
       onSave={async (values) => {
         setRefused(false);
+        setSending(true);
         try {
           return await payCharge(charge, { ...values, due_date: dueDate });
         } catch (error) {
+          setSending(false);
           setRefused(error instanceof Error && isConflict(error));
           throw error;
         }
@@ -88,7 +92,15 @@ export function PaymentForm({
               Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago
               até” para {shownDate(dueDate)}.
             </p>
-            <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onPaidUntil}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 md:h-9"
+              aria-disabled={sending}
+              onClick={() => {
+                if (!sending) onPaidUntil();
+              }}
+            >
               Mudar “Pago até”
             </Button>
           </>
