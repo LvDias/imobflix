@@ -493,6 +493,32 @@ describe("Início", () => {
     await waitFor(() => expect(screen.queryAllByRole("region", { name: "Próximos passos" })).toHaveLength(cards));
   });
 
+  it.each([
+    ["is offered while there is none", ["customer:write"], 0, 1],
+    ["is not once there is one, closed or not", ["customer:write"], 1, 0],
+    ["is not for who cannot create it", [], 0, 0],
+  ])("the first deal %s", async (_, more, total, links) => {
+    const asked = vi.fn();
+    server.use(
+      http.get("*/api/deals", ({ request }) => {
+        asked(new URL(request.url).search);
+        return pageOf(request, Array.from({ length: total }, () => stoppedDeal("a", 1)));
+      }),
+    );
+    const { client } = renderSignedIn(
+      <NextSteps>
+        <Link href="/imoveis?novo=1">Cadastrar imóvel</Link>
+      </NextSteps>,
+      [permission, ...more],
+    );
+    const steps = await screen.findByRole("region", { name: "Próximos passos" });
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    const deal = within(steps).queryAllByRole("link", { name: "Novo negócio" });
+    expect(deal).toHaveLength(links);
+    if (links) expect(deal[0]).toHaveAttribute("href", "/negocios?novo=1");
+    expect(asked.mock.calls).toEqual(more.length ? [["?per_page=1"]] : []);
+  });
+
   it("invites who has no follow-up to the first one, and then says that all is done", async () => {
     let rows: ReturnType<typeof followUp>[] = [];
     serveFollowUps(() => rows);

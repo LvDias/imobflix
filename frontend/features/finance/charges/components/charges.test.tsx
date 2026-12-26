@@ -928,6 +928,28 @@ describe("Cobranças a vencer", () => {
     );
   });
 
+  it.each([
+    ["leads to the first entry while the only book is empty", 1, 0, 1, 1],
+    ["ends with the first entry", 1, 1, 1, 0],
+    ["does not ask about the entries of two books", 2, 0, 0, 0],
+  ])("%s", async (_, books, total, readings, links) => {
+    notices.books = [{ book, count: 0 }, { book: { id: "pessoal", name: "Pessoal" }, count: 0 }].slice(0, books);
+    const asked = vi.fn();
+    open(<FirstStepsBook />, "");
+    server.use(
+      http.get("*/api/finance/books/:id/entries", ({ request }) => {
+        asked(new URL(request.url).search);
+        return HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total } });
+      }),
+    );
+    if (links) await screen.findByRole("link", { name: "Novo lançamento" });
+    else await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(asked.mock.calls).toEqual(Array.from({ length: readings }, () => ["?per_page=1"]));
+    const link = screen.queryAllByRole("link");
+    expect(link).toHaveLength(links);
+    if (links) expect(link[0]).toHaveAttribute("href", "/financeiro/lancamentos?livro=empresa&novo=1");
+  });
+
   it("is not there for who has no book", async () => {
     notices = { data: [], meta: { page: 1, per_page: 5, total: 0 }, books: [] };
     openHome();

@@ -183,7 +183,11 @@ for (const width of [360, 1280]) {
       await page.route("**/api/contacts?*", (route) =>
         route.fulfill({ json: { data: [], meta: { page: 1, per_page: 1, total: 1 } } }),
       );
-      let properties = 0;
+      let [properties, deals, entries] = [0, 0, 0];
+      const listOf = (total: number) => ({ json: { data: [], meta: { page: 1, per_page: 1, total } } });
+      // The other reading of the deals is of the stopped ones.
+      await page.route("**/api/deals?per_page=1", (route) => route.fulfill(listOf(deals)));
+      await page.route("**/api/finance/books/*/entries?per_page=1", (route) => route.fulfill(listOf(entries)));
       await page.route(/\/api\/(properties|developments)(\/[a-z-]*notices)?\?/, (route) => {
         const { pathname, searchParams } = new URL(route.request().url());
         const total = pathname === "/api/properties" && !searchParams.has("arrival") ? properties : 0;
@@ -191,15 +195,21 @@ for (const width of [360, 1280]) {
       });
       await open(page, "/", width, colorScheme);
       const steps = page.getByRole("region", { name: "Próximos passos" });
-      await expect(steps.getByRole("link")).toHaveText(["Cadastrar imóvel", "Cadastrar empreendimento", "Criar livro"]);
+      await expect(steps.getByRole("link")).toHaveText(["Novo negócio", "Cadastrar imóvel", "Cadastrar empreendimento", "Criar livro"]);
       await expect(page.getByRole("region", { name: "Comece pelo primeiro cliente" })).toHaveCount(0);
       await expect(page.getByRole("main").getByRole("region").last()).toHaveAccessibleName("Próximos passos");
       await expectAccessible(page, width);
       await shot(page, `proximos-passos-${at}`);
 
-      // With the property and the book there, nothing is left to say.
-      properties = 1;
+      // The book is there, and empty.
+      [properties, deals] = [1, 1];
       await serveCharges(page, 0);
+      await page.reload();
+      await expect(steps.getByRole("link")).toHaveText(["Novo lançamento"]);
+      await expectAccessible(page, width);
+
+      // With an entry in it, nothing is left to say.
+      entries = 1;
       await page.reload();
       await expect(page.getByText("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.")).toBeVisible();
       await expect(steps).toHaveCount(0);
@@ -222,7 +232,7 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Nenhum follow-up marcado. Anote a próxima conversa e ela aparece aqui no dia.")).toBeVisible();
       await expect(steps).toHaveCount(0);
       release();
-      await expect(steps.getByRole("link")).toHaveText(["Criar livro"]);
+      await expect(steps.getByRole("link")).toHaveText(["Novo negócio", "Criar livro"]);
     });
 
     test(`registering is always offered in the search, at ${at}`, async ({ page }) => {
