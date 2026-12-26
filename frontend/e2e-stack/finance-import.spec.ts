@@ -251,7 +251,7 @@ test("an import whose answer got lost is confirmed again and enters once", async
     await route.abort();
   }, { times: 1 });
   await button(page, "Importar 2 lançamentos").click();
-  await expect(page.getByText("Não deu para confirmar se o extrato foi importado. Verifique sua conexão e tente de novo: nada entra duas vezes.")).toBeVisible();
+  await expect(page.getByText("Não deu para confirmar se o extrato foi importado. Verifique sua conexão e toque de novo em Importar, sem enviar o arquivo outra vez: nada entra duas vezes.")).toBeVisible();
   expect(await descriptions(context, company)).toEqual([ad[3], sale[3]]);
   await button(page, "Importar 2 lançamentos").click();
   await expect(page.getByText("2 lançamentos importados em Conta Exemplo.")).toBeVisible();

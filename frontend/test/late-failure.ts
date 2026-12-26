@@ -36,7 +36,7 @@ export async function expectFailureAfterDiscarding(
   release();
   await waitFor(() =>
     unconfirmed
-      ? expect(notice).toHaveBeenCalledExactlyOnceWith(unconfirmed)
+      ? expect(notice).toHaveBeenCalledExactlyOnceWith(unconfirmed, expect.objectContaining({ duration: Infinity }))
       : expect(notice).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Não foi possível concluir\. /), {
           description: `O envio de “${title}” falhou depois que você fechou.`,
         }),

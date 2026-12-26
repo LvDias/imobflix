@@ -118,7 +118,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     // Without an answer the lists are read too: whoever goes to check must see what was saved.
     const unsure = failure instanceof Error && isUnconfirmed(failure);
     const sayUnsure = () => {
-      if (sent) toast.error(mayBeSaved);
+      if (sent) toast.error(mayBeSaved, lastingNotice);
       else if (unsure) toast.error(removalLost(failure), lastingNotice);
     };
     const late = place === "shown" ? undefined : { description: describe(place) };

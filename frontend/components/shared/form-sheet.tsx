@@ -28,6 +28,7 @@ import { ApiError } from "@/lib/api/client";
 import { useJustOpened } from "@/lib/use-just-opened";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { failureText, isStale, isTermsOutdated } from "./failure-text";
+import { lastingNotice } from "./lasting-notice";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
@@ -219,7 +220,7 @@ export function useUnconfirmedText() {
 // Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left
 // behind the form is still there, so it keeps the failure too, for whoever comes back.
 // After a lost answer nobody knows whether it failed: `unconfirmed` says what to check, and is false for an answer that says by
-// itself that nothing was done. `outside` is for a form that is not in a sheet.
+// itself that nothing was done; its notice stays, because who closed the form is not looking. `outside` is for a form that is not in a sheet.
 export function useLateFailure(
   unconfirmed?: string,
   outside?: { name: string; formRef?: React.RefObject<HTMLFormElement | null> },
@@ -241,7 +242,7 @@ export function useLateFailure(
       else refused(error, said);
     }
     if (place === "shown") return false;
-    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);
+    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow, lastingNotice);
     else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
     return place !== "hidden";
   };
