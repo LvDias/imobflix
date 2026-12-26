@@ -866,3 +866,91 @@ async fn a_question_sent_twice_is_asked_once_and_only_its_person_gets_the_answer
     assert_eq!(stored().await, (0, 0, before.2, before.3));
     app.close().await;
 }
+
+/// Receives the question and stays writing, without a word.
+#[derive(Default)]
+struct Silent {
+    asked: Mutex<usize>,
+}
+
+#[async_trait]
+impl Model for Silent {
+    async fn reply(
+        &self,
+        _: &[Turn],
+        _: bool,
+        on_told: &mut OnTold<'_>,
+    ) -> Result<ModelReply, ModelError> {
+        on_told(Told::Usage(Usage {
+            input: 7,
+            ..Default::default()
+        }));
+        *self.asked.lock().unwrap() += 1;
+        std::future::pending().await
+    }
+
+    fn most(&self, _: &[Turn], _: bool) -> Result<i64, UseCaseError> {
+        Ok(10)
+    }
+
+    fn price(&self, usage: Usage) -> i64 {
+        usage.input
+    }
+
+    fn name(&self) -> &'static str {
+        "invented-model"
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_question_lost_before_any_line_is_not_asked_nor_charged_again(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let model = Arc::new(Silent::default());
+    let web = web_of(
+        &app,
+        Chat {
+            model: model.clone(),
+            ..assistant_on().unwrap()
+        },
+    );
+    let ana = Person::ana(&pool).await.sign_in(&web).await;
+    turn_on(&web, &ana).await;
+    let question = json!({ "action_id": Uuid::now_v7(), "question": "Pergunta inventada" });
+    // Conversations, messages, calls to the model, questions of the day and what is spent.
+    let stored = async || -> (i64, i64, i64, i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM assistant.conversations), \
+             (SELECT count(*) FROM assistant.messages), count(*), count(DISTINCT answer_id), \
+             coalesce(sum(coalesce(charged_micros, reserved_micros)), 0)::bigint \
+             FROM assistant.model_calls",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    let response = send_by_the_route(&web, &ana, &question).await;
+    assert_eq!(response.status(), 200);
+    while *model.asked.lock().unwrap() == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert_eq!(stored().await, (1, 1, 1, 1, 10));
+    drop(response);
+    // What was reserved becomes what was used: the last thing that a stopped answer writes.
+    for _ in 0..100 {
+        if stored().await.4 == 7 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(stored().await, (1, 1, 1, 1, 7));
+
+    let response = send_by_the_route(&web, &ana, &question).await;
+    assert_eq!(response.status(), 409);
+    let body = to_bytes(response.into_body(), 100_000).await.unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["error"]["code"], "answer_in_progress");
+    assert_eq!(*model.asked.lock().unwrap(), 1);
+    assert_eq!(stored().await, (1, 1, 1, 1, 7));
+    app.close().await;
+}
