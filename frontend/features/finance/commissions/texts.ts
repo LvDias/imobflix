@@ -46,11 +46,15 @@ export function leftToSettleText({ amount, date, parts }: Confirmation, income: 
 export const similarIncomeAsked =
   "A comissão não foi confirmada: o livro já tem uma receita parecida. Revise a comissão para conferir.";
 
-export function confirmationText({ status, amount, book }: Commission, asked: Confirmation) {
+export function confirmationText({ status, amount, book, entries }: Commission, asked: Confirmation) {
   if (status === "reopened") return "O negócio foi reaberto, e os lançamentos desta comissão passaram para Cancelado.";
   if (status === "issue") return "Comissão confirmada, mas o negócio foi reaberto depois. Veja em Pendências.";
   if (amount && book && (amount !== asked.amount || book.id !== asked.book)) {
     return `Esta comissão já estava confirmada, com R$\u00a0${formatMoney(amount)} no livro ${book.name}. Vale o que já estava gravado.`;
+  }
+  // Without `parts` it is a single payment.
+  if (book && entries.settled_count + entries.pending_count !== (asked.parts?.length ?? 1)) {
+    return `Esta comissão já estava confirmada, com outra divisão em parcelas, no livro ${book.name}. Vale o que já estava gravado: confira em Lançamentos.`;
   }
   return confirmed;
 }

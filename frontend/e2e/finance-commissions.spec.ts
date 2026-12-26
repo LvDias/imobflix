@@ -31,6 +31,7 @@ const commission = (number: number, more: Partial<Commission> = {}): Commission 
 });
 const inBook = { amount: most, book: { id: "empresa", name: longBook } };
 
+const inTwoParts = { settled_count: 0, pending_count: 2, received: 0, pending: most };
 const lists: Record<string, Commission[]> = {
   to_review: [commission(1, { has_other_issue: true }), commission(2, { deal: { id: id(102), can_open: true } })],
   issues: [
@@ -173,7 +174,7 @@ test("confirms in parts with the keyboard and gives the focus back to the list",
   await page.route("**/api/finance/commissions/*/confirmation", (route) => {
     bodies.push(route.request().postDataJSON());
     confirmed = true;
-    return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed" }) } });
+    return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed", entries: inTwoParts }) } });
   });
   await openReview(page, "2");
   await sheetOf(page).getByLabel("Receber em").press("Enter");
@@ -217,7 +218,7 @@ for (const width of [320, 360, 1280]) {
     const bodies: Schemas["ConfirmCommissionBody"][] = [];
     await page.route("**/api/finance/commissions/*/confirmation", (route) => {
       bodies.push(route.request().postDataJSON());
-      if (bodies.length > 1) return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed" }) } });
+      if (bodies.length > 1) return route.fulfill({ json: { data: commission(1, { ...inBook, status: "confirmed", entries: inTwoParts }) } });
       const { amount, date, description, status } = income;
       const similar_income = { id: income.id, amount, date, description, status, count: 2 };
       return route.fulfill({

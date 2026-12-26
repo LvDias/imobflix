@@ -60,8 +60,16 @@ const refuse = (status: number, code: string, message = "Recusado", field: strin
   HttpResponse.json({ error: { code, message, field } }, { status });
 const saved = (more: Partial<Commission> = {}) =>
   HttpResponse.json({
-    data: commission("a", { status: "confirmed", amount: 800_000, book: { id: "empresa", name: "Empresa Exemplo" }, ...more }),
+    data: commission("a", {
+      status: "confirmed",
+      amount: 800_000,
+      book: { id: "empresa", name: "Empresa Exemplo" },
+      entries: { settled_count: 0, pending_count: 1, received: 0, pending: 800_000 },
+      ...more,
+    }),
   });
+
+const inTwoParts = { entries: { settled_count: 0, pending_count: 2, received: 0, pending: 790_000 } };
 
 function showAt(width: number) {
   vi.spyOn(window, "matchMedia").mockImplementation(
@@ -608,6 +616,19 @@ describe("the review", () => {
     expect(notice.closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
   });
 
+  it("says that another division was saved first, on another device", async () => {
+    open();
+    await review();
+    fill("Receber em", "3");
+    await confirm();
+    const notice = await screen.findByText(/^Esta comissão já estava confirmada/);
+    expect(notice).toHaveTextContent(
+      "com outra divisão em parcelas, no livro Empresa Exemplo. Vale o que já estava gravado: confira em Lançamentos.",
+    );
+    expect(notice.closest("[data-sonner-toast]")).toHaveAttribute("data-type", "warning");
+    expect(screen.getByRole("button", { name: "Ver lançamentos" })).toBeInTheDocument();
+  });
+
   it("keeps the focus on a part clicked right after the amount was typed", async () => {
     open();
     await review();
@@ -637,7 +658,7 @@ describe("the review", () => {
     await confirm();
     await press("Confirmar assim");
     expect(await screen.findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
-    answer = () => saved();
+    answer = () => saved(inTwoParts);
     await confirm();
     expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     expect(sent).toHaveLength(2);
@@ -680,7 +701,7 @@ describe("the review", () => {
       expect(amounts()).toEqual(["4.000,00", "3.900,00"]);
       expect(sent[0].body).not.toHaveProperty("similar_income_id");
 
-      answer = () => saved();
+      answer = () => saved(inTwoParts);
       await press("É outro dinheiro");
       expect(await screen.findByText(/^Comissão confirmada\./)).toBeInTheDocument();
       expect(sent).toHaveLength(2);
