@@ -8,6 +8,7 @@ import type { z } from "zod";
 import { FormField } from "@/components/shared/form-field";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
+import { nothingYet } from "@/components/shared/record-rows";
 import { Money } from "@/components/shared/money-text";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
@@ -46,7 +47,11 @@ export function LeadsSection({ deal, ...section }: { id: string; title: string; 
   const [editing, setEditing] = useState<Lead>();
   const leads = deal.leads.toSorted((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at));
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={leads.length === 0 ? nothingYet : `${leads.length} ${leads.length === 1 ? "recebido" : "recebidos"}`}
+    >
       {leads.length === 0 && <p className="text-sm text-muted-foreground">Nenhum interesse registrado.</p>}
       {leads.length > 0 && (
         <ul className="divide-y">

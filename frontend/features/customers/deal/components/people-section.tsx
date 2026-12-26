@@ -6,6 +6,7 @@ import { useRef } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
+import { RowNote } from "@/components/shared/record-rows";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { useIsInAgency } from "@/features/customers/shared/api/use-ownership";
 import { formatDay } from "@/features/customers/shared/components/dates";
@@ -30,8 +31,11 @@ export function PeopleSection({ deal, ...section }: Section) {
     <RecordSection
       {...section}
       headingRef={headingRef}
+      // Never the names.
+      summary={due_on ? `Prazo ${formatDay(due_on)}` : "Sem prazo"}
       action={<EditButton of={section.title} onClick={(event) => edit.show(event.currentTarget)} />}
     >
+      <RowNote text={late && "Atrasado"} />
       <Values>
         <Value label="Responsáveis">
           {assignees.map(({ name }) => name).join(", ") || <span className="text-muted-foreground">Sem responsável</span>}

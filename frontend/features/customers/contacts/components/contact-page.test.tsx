@@ -17,7 +17,8 @@ import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
-import { bia, launch, list, refuse, serveRecord, summary, vip, openRowsWhenShown } from "./test-support";
+import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));

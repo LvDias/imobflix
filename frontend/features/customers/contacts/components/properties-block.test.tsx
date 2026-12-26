@@ -8,7 +8,8 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import type { ContactProperty } from "../api/use-record";
 import { ContactPage } from "./contact-page";
-import { bia, list, refuse, serveRecord, openRowsWhenShown } from "./test-support";
+import { bia, list, refuse, serveRecord } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 

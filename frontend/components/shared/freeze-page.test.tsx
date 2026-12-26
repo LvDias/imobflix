@@ -47,3 +47,21 @@ it("lets the text of a sheet that was leaving be copied", () => {
   expect(text).toHaveValue("Ligar amanhã");
   expect(text.closest("[inert]")).toBeNull();
 });
+
+it("opens, in the copy, only the closed row that has typed text", () => {
+  render(
+    <>
+      <div data-row-content hidden id="typed">
+        <form data-typed>
+          <textarea defaultValue="rascunho" />
+        </form>
+      </div>
+      <div data-row-content hidden id="other">
+        saved
+      </div>
+    </>,
+  );
+  const copies = freezePage().copies.flatMap((node) => [node, ...node.querySelectorAll("*")]);
+  expect(copies.find((node) => node.id === "typed")).not.toHaveAttribute("hidden");
+  expect(copies.find((node) => node.id === "other")).toHaveAttribute("hidden");
+});

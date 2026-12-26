@@ -3,9 +3,9 @@ import { expectAccessible } from "./axe";
 import type { components } from "../lib/api/schema";
 import { newProfile } from "../features/profile/components/test-support";
 import { expect, owner, test } from "./test";
-import { openContactRows } from "./record-rows";
+import { openRecordRows } from "./record-rows";
 
-test.beforeEach(({ context }) => openContactRows(context));
+test.beforeEach(({ context }) => openRecordRows(context));
 
 const id = (end: string) => `0193e0a0-0000-7000-8000-0000000000${end}`;
 const long = "Imobiliária Exemplo de Nome Muito Comprido Para Caber na Lista de Contas do Teste";

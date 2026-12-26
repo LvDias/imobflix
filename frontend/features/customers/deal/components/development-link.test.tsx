@@ -11,6 +11,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { DealPage } from "./deal-page";
 import { openDeal, refuse, serveDeal } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 type Schemas = components["schemas"];
 
@@ -56,7 +57,7 @@ const slots: DevelopmentSlots = {
 };
 
 const open = (developments = true) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <DealPage id={openDeal.id} property={properties} development={slots} />
       <Toaster />
@@ -65,7 +66,7 @@ const open = (developments = true) =>
     "individual",
     true,
     developments,
-  );
+  ));
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const section = () => screen.findByRole("region", { name: "Imóvel e valores" });
 

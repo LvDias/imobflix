@@ -7,7 +7,8 @@ import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/featu
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
-import { bia, list, refuse, serveRecord, openRowsWhenShown } from "./test-support";
+import { bia, list, refuse, serveRecord } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 

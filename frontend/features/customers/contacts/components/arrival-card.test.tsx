@@ -8,7 +8,8 @@ import { member, renderSignedIn, serveMembers } from "@/features/customers/share
 import { server } from "@/test/server";
 import type { Contact } from "../api/use-contacts";
 import { ContactPage } from "./contact-page";
-import { bia, refuse, serveRecord, openRowsWhenShown } from "./test-support";
+import { bia, refuse, serveRecord } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 const { goBack } = vi.hoisted(() => ({ goBack: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), back: goBack }) }));

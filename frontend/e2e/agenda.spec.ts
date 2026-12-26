@@ -5,6 +5,9 @@ import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
 import { expectNothingLost, largeText, settled } from "./large-text";
 import { expect, owner, test } from "./test";
+import { openRecordRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openRecordRows(context));
 
 type Schemas = components["schemas"];
 

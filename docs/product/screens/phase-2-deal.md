@@ -9,8 +9,11 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 ## Layout
 
 - **360 px:** one column, in the order below. Below the header, "Ir para" (`native-select`) jumps to a section.
-- **≥ lg:** two columns: main (`1fr`) with what is missing, description, checklist, comments and timeline; side (320 px, 400 px from 1280 px on) with next action, people, data, parties, interest and files.
-- DOM order is the same at every width: header, missing, side blocks, main blocks. Focus follows it.
+- **≥ lg:** two columns: main (`1fr`) and side (320 px, 400 px from 1280 px on).
+- "Falta para fechar", "Próxima ação" and "Comentários e histórico" are open blocks. The rest are closed rows with "Abrir tudo"/"Fechar tudo".
+- DOM order is the same at every width, and focus follows it.
+
+**Closed rows.** Each says what it has, never a name of a customer, the fee or the text: "Imóvel e valores" the value or "Sem valor"; "Participantes" how many people; "Checklist" "2 de 5"; "Arquivos" the count; "Responsáveis e data" the due date; "Dados do interesse" how many were received; "Descrição" "Com texto" or "Sem descrição". Warnings on the closed row: "Imóvel não está mais disponível para você", "Falta dado", "Dado restrito", "Entregue ao corretor", "Atrasado", "Texto não salvo" † and the file on its way or refused. A failed save of the description, the question about discarding it, a participant added from "Falta para fechar" and `#participantes` open their row. A still copy of the screen opens only the row with typed text. Without `customer:document` there is no row of files. The warnings at the top (closed, held, repeated, refresh failure) stay outside the rows.
 
 ## Header
 

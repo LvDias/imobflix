@@ -20,6 +20,7 @@ import type { EndingRequest } from "./deal-actions";
 import { DealPage } from "./deal-page";
 import { askBefore } from "./missing";
 import { bia, caio, lead, list, openDeal, refuse, serveDeal, stages } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 type Schemas = components["schemas"];
 type Contacts = Schemas["MissingToCloseDto"]["contacts"];
@@ -40,7 +41,7 @@ const open = (
   search = "",
   kind?: "individual" | "agency",
 ) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <PageLeftBehind>
         <main>
@@ -51,9 +52,12 @@ const open = (
     </NuqsTestingAdapter>,
     permissions,
     kind,
-  );
+  ));
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
+// The closed row has the same name as the button inside it, which is the one that asks.
+const removeButtons = () => screen.queryAllByRole("button", { name: "Remover negócio" }).filter((one) => one.getAttribute("aria-haspopup") === "dialog");
+const askRemoval = async () => userEvent.click(await waitFor(() => removeButtons()[0] ?? Promise.reject(new Error("no button"))));
 const save = async (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
 const answerDeal = () =>
   HttpResponse.json({ data: { id: deal.id, version: deal.version, stage_id: deal.stage_id } });
@@ -114,14 +118,14 @@ describe("a possible duplicate", () => {
       </p>
     );
   const show = (permissions = owner, kind?: "individual" | "agency") =>
-    renderSignedIn(
+    (openRowsWhenShown(), renderSignedIn(
       <NuqsTestingAdapter>
         <DealPage id={openDeal.id} MergeSheet={MergeSheet} />
         <Toaster />
       </NuqsTestingAdapter>,
       permissions,
       kind,
-    );
+    ));
   const match = (id: string, name: string, reasons: string[]) => ({ id, name, whatsapp: "+5562999990000", reasons });
 
   beforeEach(() => {
@@ -428,7 +432,7 @@ describe("a deal held because its broker left", () => {
     deal = { ...openDeal, hold };
     server.use(http.delete("*/api/deals/:id", () => refuse(409, "refused", null, why)));
     open();
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     expect(await screen.findByText(why)).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
@@ -985,9 +989,10 @@ describe("saving a part", () => {
     expect(await screen.findByText("Este negócio está fechado.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByText("84 dias")).toBeInTheDocument();
-    for (const name of [/^Editar Imóvel/, "Adicionar participante", /^Alterar papel/, "Remover negócio", "Mover para"]) {
+    for (const name of [/^Editar Imóvel/, "Adicionar participante", /^Alterar papel/, "Mover para"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
+    expect(removeButtons()).toEqual([]);
     expect(screen.getByText("Para remover, reabra o negócio antes.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Editar Responsáveis e data" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "Imóvel e valores" })).toHaveFocus());
@@ -1364,7 +1369,7 @@ describe("parties", () => {
           return answer();
         }),
       );
-      const { client } = renderSignedIn(
+      const { client } = (openRowsWhenShown(), renderSignedIn(
         <NuqsTestingAdapter hasMemory>
           <main tabIndex={-1}>
             <DealPage id={openDeal.id} />
@@ -1372,7 +1377,7 @@ describe("parties", () => {
           <Toaster />
         </NuqsTestingAdapter>,
         owner,
-      );
+      ));
       await press(`Mais ações de ${caio.name}`);
       await press(`Remover do negócio : ${caio.name}`);
       await press("Remover");
@@ -2147,7 +2152,7 @@ describe("moving, ending and removing", () => {
     const held = new Promise<void>((resolve) => (finish = resolve));
     server.use(http.delete("*/api/deals/:id", () => held.then(answerDeal)));
     open();
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     await press("Removendo…");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -2167,7 +2172,7 @@ describe("moving, ending and removing", () => {
       }),
     );
     open();
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     const gone = "Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.";
     const doubt = "Não deu para confirmar se o negócio foi removido. Verifique sua conexão e confira o negócio antes de repetir.";
@@ -2180,7 +2185,7 @@ describe("moving, ending and removing", () => {
     const held = new Promise<void>((resolve) => (fail = resolve));
     server.use(http.delete("*/api/deals/:id", () => held.then(() => HttpResponse.error()), { once: true }));
     open();
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     await hidePage(true);
     fail();
@@ -2189,7 +2194,7 @@ describe("moving, ending and removing", () => {
     expect(within(notice).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
     await hidePage(false);
     server.use(http.delete("*/api/deals/:id", () => answerDeal()));
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     expect(await screen.findByText("Negócio removido.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
@@ -2243,7 +2248,7 @@ describe("moving, ending and removing", () => {
     const answer = () => (status === 204 ? answerDeal() : refuse(404, "not_found"));
     server.use(http.delete("*/api/deals/:id", () => held.then(answer)));
     open();
-    await press("Remover negócio");
+    await askRemoval();
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
     await hidePage(true);
     if (status === 404) server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
@@ -2254,7 +2259,7 @@ describe("moving, ending and removing", () => {
 
   it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
     const { client } = open();
-    await press("Remover negócio");
+    await askRemoval();
     const question = within(await screen.findByRole("alertdialog"));
     const gone = () => refuse(404, "not_found");
     server.use(http.delete("*/api/deals/:id", gone), http.get("*/api/deals/:id", gone));
@@ -2494,3 +2499,111 @@ it("shows that it is loading while the first reading waits for the network", asy
   expect(await screen.findByText("Carregando…")).toBeInTheDocument();
   expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
 });
+
+describe("closed rows", () => {
+  const show = (permissions = owner, EndingSheet?: React.ComponentType<EndingRequest>) =>
+    renderSignedIn(
+      <NuqsTestingAdapter hasMemory>
+        <PageLeftBehind>
+          <main>
+            <DealPage id={openDeal.id} EndingSheet={EndingSheet} />
+          </main>
+        </PageLeftBehind>
+        <Toaster />
+      </NuqsTestingAdapter>,
+      permissions,
+    );
+  const row = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`), expanded: false });
+  const typeAndClose = async (text: string) => {
+    await userEvent.click(await row("Descrição"));
+    await press("Adicionar descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), text);
+    const toggle = screen.getByRole("button", { name: /^Descrição/ });
+    await userEvent.click(toggle);
+    return toggle;
+  };
+
+  it("say what there is, never the fee, a name or the text", async () => {
+    deal = { ...deal, value_cents: 45000000, fee: { percentage: "5.0000", amount_cents: 2250000, typed: "percentage" as const }, description: "Segredo" };
+    show();
+
+    expect(await row("Imóvel e valores")).toHaveAccessibleName(/450\.000,00$/);
+    expect(await row("Descrição")).toHaveAccessibleName("Descrição Com texto");
+    expect(await row("Participantes")).not.toHaveAccessibleName(/Bia|Caio/);
+    for (const one of screen.getAllByRole("button", { expanded: false })) expect(one).not.toHaveAccessibleName(/22\.500|honorário|5%/i);
+  });
+
+  it("have no row of files without the permission to the documents", async () => {
+    show(assistant);
+    await row("Participantes");
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+
+    expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
+  });
+
+  it("warn that the linked property is not available any more", async () => {
+    deal = { ...deal, is_link_unavailable: true };
+    show();
+
+    expect(await row("Imóvel e valores")).toHaveAccessibleName(/não está mais disponível para você/);
+  });
+
+  it("open the description to go back to it, after the question about what was typed", async () => {
+    // A deal that leaves with its broker: losing it asks first.
+    deal = { ...openDeal, hold: { until: "2027-01-10", broker_name: "Davi Teste", customer_leaves: true, deal_leaves: true, leaves_outside_deal: false, property_leaves: false, leaving_contact_ids: [bia.contact_id] } };
+    show([...owner, "deal:close"], () => <p>Folha aberta</p>);
+    const toggle = await typeAndClose("Andar alto");
+    expect(toggle).toHaveAccessibleName(/Texto não salvo/);
+
+    await press("Mover para");
+    const sheet = within(await screen.findByRole("dialog"));
+    await userEvent.click(sheet.getByRole("radio", { name: "Perdido" }));
+    await userEvent.click(sheet.getByRole("button", { name: "Mover" }));
+    await press("Continuar editando");
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Descrição" })).toHaveFocus());
+  });
+
+  it("open the description when saving it is refused after the row was closed", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.patch("*/api/deals/:id", async () => {
+        await held;
+        return refuse(500);
+      }),
+    );
+    show();
+    await userEvent.click(await row("Descrição"));
+    await press("Adicionar descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), "Andar alto");
+    await press("Salvar");
+    const toggle = screen.getByRole("button", { name: /^Descrição/ });
+    await userEvent.click(toggle);
+    answer();
+
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "true"));
+  });
+
+  it("lose the typed description of an erased participant also in a closed row, and say so", async () => {
+    deal = { ...deal, description: "Fala da Bia" };
+    const { client } = show();
+    await userEvent.click(await row("Descrição"));
+    await press("Editar Descrição");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Descrição" }), " e mais");
+    await userEvent.click(screen.getByRole("button", { name: /^Descrição/ }));
+
+    await hidePage(true);
+    deal = { ...deal, description: null, parties: deal.parties.map((party) => ({ ...party, name: "Pessoa removida" })) };
+    // The clock of the tests is stopped: the new reading has to be later than the leaving.
+    vi.setSystemTime(Date.now() + 1000);
+    await act(() => client.invalidateQueries());
+    await hidePage(false);
+
+    expect(await screen.findByText(/^Um participante deste negócio mudou\./)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByDisplayValue("Fala da Bia e mais")).not.toBeInTheDocument());
+  });
+});
+

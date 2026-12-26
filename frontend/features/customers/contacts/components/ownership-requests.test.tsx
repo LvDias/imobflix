@@ -16,7 +16,8 @@ import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
 import { RequestsPage } from "./requests-page";
-import { bia, list, refuse, serveRecord, openRowsWhenShown } from "./test-support";
+import { bia, list, refuse, serveRecord } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 const { push, replaceDocument } = vi.hoisted(() => ({ push: vi.fn(), replaceDocument: vi.fn() }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));

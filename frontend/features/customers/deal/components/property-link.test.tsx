@@ -11,6 +11,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { DealPage } from "./deal-page";
 import { bia, caio, openDeal, refuse, serveDeal } from "./test-support";
+import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 type Schemas = components["schemas"];
 
@@ -50,7 +51,7 @@ let owners: { contact_id: string | null; name: string }[];
 
 const permissions = ["customer:read", "customer:write", "deal:close", "property:read", "property:write"];
 const open = (enabled = true) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <DealPage id={openDeal.id} property={slots} />
       <Toaster />
@@ -58,7 +59,7 @@ const open = (enabled = true) =>
     permissions,
     "individual",
     enabled,
-  );
+  ));
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const section = (name: string) => screen.findByRole("region", { name });
 

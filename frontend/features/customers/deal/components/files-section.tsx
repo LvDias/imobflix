@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
+import { nothingYet } from "@/components/shared/record-rows";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -43,8 +44,9 @@ function Files({ deal, headingRef, edit, onTyped, ...section }: Section & Contra
   const { query, uploadTo, reload, remove } = useFiles({ deal_id: deal.id });
   const owner = deal.parties.find(({ contact_id }) => contact_id === chosen)?.contact_id;
   const nameOf = (file: CustomerFile) => deal.parties.find(({ contact_id }) => contact_id === file.contact_id)?.name;
+  const count = query.data?.length;
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection {...section} headingRef={headingRef} summary={count === 0 ? nothingYet : count?.toString()}>
       <Contract deal={deal} edit={edit} onTyped={onTyped} />
       <RecordBlock query={query} headingRef={headingRef}>
         {(files) => (

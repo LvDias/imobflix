@@ -7,12 +7,12 @@ export async function openAll(page: Page) {
   await expect(button).toHaveText("Fechar tudo");
 }
 
-// For the scenes of a customer's record that are about something else: opens its rows as soon as each page shows them.
-export async function openContactRows(context: BrowserContext) {
+// For the scenes of the record of a customer or of a deal that are about something else: opens its rows as soon as each page shows them.
+export async function openRecordRows(context: BrowserContext) {
   await context.addInitScript(() => {
     const opened = new WeakSet<Element>();
     new MutationObserver(() => {
-      if (!/^\/clientes\/[^/]+$/.test(window.location.pathname)) return;
+      if (!/^\/(clientes|negocios)\/[^/]+$/.test(window.location.pathname)) return;
       for (const button of document.querySelectorAll("button")) {
         if (opened.has(button) || button.textContent !== "Abrir tudo" || !button.checkVisibility()) continue;
         opened.add(button);

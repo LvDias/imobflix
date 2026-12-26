@@ -7,9 +7,11 @@ import { FilledValues } from "@/components/shared/filled-values";
 import { FormField } from "@/components/shared/form-field";
 import { Money } from "@/components/shared/money-text";
 import { parseMoney } from "@/components/shared/money";
+import { RowNote } from "@/components/shared/record-rows";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { formatDay } from "@/features/customers/shared/components/dates";
+import { reais } from "@/features/customers/shared/components/history-text";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
 import { savedPercentage, toFeeBody, toFeeValues } from "@/features/customers/shared/schemas/fee";
@@ -75,8 +77,11 @@ export function PropertySection({
     <RecordSection
       {...section}
       headingRef={headingRef}
+      // Only the value: the fee is never on a closed row, the phone may be next to the customer.
+      summary={typeof value_cents === "number" ? reais(value_cents) : "Sem valor"}
       action={!closed_on && <EditButton of={section.title} onClick={(event) => onEdit(event.currentTarget)} />}
     >
+      <RowNote text={deal.is_link_unavailable && "Imóvel não está mais disponível para você"} />
       {slots && canRead && (
         <div className="flex flex-wrap gap-2 empty:hidden">
           <PropertyLink deal={deal} slots={slots} headingRef={headingRef} />

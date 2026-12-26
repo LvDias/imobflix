@@ -1,6 +1,4 @@
-import { fireEvent } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { onTestFinished } from "vitest";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 
@@ -80,16 +78,4 @@ export function serveRecord(contact: () => Schemas["ContactDto"] = () => bia) {
     http.get("*/api/stages", () => HttpResponse.json({ data: [] })),
     http.get("*/api/contact-documents", () => HttpResponse.json({ data: [] })),
   );
-}
-
-// The data of the record starts in closed rows: opens them all as soon as they are on the page.
-export function openRowsWhenShown() {
-  const observer = new MutationObserver(() => {
-    const button = [...document.querySelectorAll("button")].find((one) => one.textContent === "Abrir tudo");
-    if (!button) return;
-    observer.disconnect();
-    fireEvent.click(button);
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  onTestFinished(() => observer.disconnect());
 }
