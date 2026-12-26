@@ -1,47 +1,56 @@
 "use client";
 
 import { Info } from "lucide-react";
-import Link from "next/link";
-import { formatDay } from "@/components/shared/dates";
+import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import { businessDate, formatDay } from "@/components/shared/business-date";
 import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Button } from "@/components/ui/button";
-import { useProfile, type Profile } from "@/features/profile/api/use-profile";
-import { isInactive, profilePath } from "@/features/profile/components/steps";
+import { useSignature } from "@/features/profile/components/use-signature";
 import type { Development, FloorPlan } from "@/features/properties/developments/api/use-developments";
+import { hasPricesInForce } from "@/features/properties/developments/prices-in-force";
 import { textToSend } from "@/features/properties/developments/text-to-send";
-import { useCurrentUser } from "@/lib/session";
 
 const label = "Enviar no WhatsApp";
 const look = { variant: "outline", className: "h-11 md:h-9" } as const;
 
-function creciOf({ public: { creci } }: Profile) {
-  const { number, state, status, type } = creci;
-  return number && state && type !== "intern" && !isInactive(status) ? `CRECI-${state} ${number}` : undefined;
+// The page may stay open while the day changes: whoever touches a button makes all of them look at the day again.
+const readers = new Set<() => void>();
+function subscribe(read: () => void) {
+  readers.add(read);
+  document.addEventListener("visibilitychange", read);
+  return () => {
+    readers.delete(read);
+    document.removeEventListener("visibilitychange", read);
+  };
+}
+const today = () => businessDate();
+// At once: the browser opens the address that the link has when the touch ends.
+const readDay = () => flushSync(() => readers.forEach((read) => read()));
+
+function priceNotice(development: Development, day: string) {
+  const { next_price_list: next, price_list: list } = development;
+  if (!list || hasPricesInForce(development, day)) return undefined;
+  if (next && next.starts_on <= day) {
+    return `O texto vai sem o preço, porque uma tabela nova começou em ${formatDay(next.starts_on)}. Atualize a página para usar os preços dela.`;
+  }
+  return (
+    list.ends_on &&
+    `O texto vai sem o preço, porque a tabela venceu em ${formatDay(list.ends_on)}. Confirme com a construtora antes de enviar.`
+  );
 }
 
-function useSending({ id, price_list: list, registration_number }: Development) {
-  const { data: user } = useCurrentUser();
-  const profile = useProfile();
-  if (!user || profile.isPending) return undefined;
-  const creci = profile.data && creciOf(profile.data);
-  const name = profile.data?.public.professional_name || user.name;
+function useSending(development: Development) {
+  const signed = useSignature();
+  const day = useSyncExternalStore(subscribe, today, today);
+  if (!signed) return undefined;
   const notices = [
-    !registration_number &&
+    !development.registration_number &&
       "O texto vai sem o registro de incorporação, que falta no cadastro. Confirme com a construtora antes de enviar.",
-    list?.state === "expired" &&
-      list.ends_on &&
-      `O texto vai sem o preço, porque a tabela venceu em ${formatDay(list.ends_on)}. Confirme com a construtora antes de enviar.`,
-    !profile.data && "Não foi possível ler o seu CRECI. O texto vai sem ele.",
-    profile.data && !creci && (
-      <>
-        O texto vai sem o seu CRECI, porque não há um ativo no seu perfil.{" "}
-        <Link href={`${profilePath}?etapa=creci`} className="underline underline-offset-4">
-          Conferir CRECI
-        </Link>
-      </>
-    ),
+    priceNotice(development, day),
+    ...signed.notices,
   ].filter(Boolean);
-  return { signature: [name, creci].filter(Boolean).join(", "), notices, noticesId: `avisos-do-envio-${id}` };
+  return { signature: signed.signature, day, notices, noticesId: `avisos-do-envio-${development.id}` };
 }
 
 export function SendFloorPlan({ development, plan }: { development: Development; plan: FloorPlan }) {
@@ -57,8 +66,11 @@ export function SendFloorPlan({ development, plan }: { development: Development;
     <WhatsappLink
       label={label}
       name={plan.name}
-      text={textToSend(development, plan, sending.signature)}
+      text={textToSend(development, plan, sending.signature, sending.day)}
       aria-describedby={sending.notices.length > 0 ? sending.noticesId : undefined}
+      onClick={readDay}
+      onAuxClick={readDay}
+      onContextMenu={readDay}
       {...look}
     />
   );

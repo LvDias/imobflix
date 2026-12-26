@@ -265,6 +265,31 @@ for (const width of [320, 360, 1280]) {
   });
 }
 
+for (const touch of ["click", "Enter", "middle"] as const) {
+  test(`the list ends with the page open: ${touch} opens WhatsApp without the expired price`, async ({ page, context }) => {
+    await page.clock.setFixedTime(new Date("2027-01-31T15:00:00Z"));
+    await serve(page);
+    const price_list = { ...record.price_list!, starts_on: "2027-01-01", ends_on: "2027-01-31", state: "in_force" as const };
+    await page.route(`**/api/developments/${record.id}`, (route) => route.fulfill({ json: { data: { ...record, price_list, next_price_list: null } } }));
+    await context.route("https://wa.me/**", (route) => route.fulfill({ contentType: "text/html", body: "" }));
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    const send = page.getByRole("link", { name: `Enviar no WhatsApp: ${longPlan} (abre em nova aba)` });
+    await expect(send).toHaveAttribute("href", /R%24/);
+
+    await page.clock.setFixedTime(new Date("2027-02-01T03:00:00Z"));
+    await expect(send).toHaveAttribute("href", /R%24/);
+    const opened = context.waitForEvent("page");
+    if (touch === "Enter") await send.press("Enter");
+    else await send.click({ button: touch === "middle" ? "middle" : "left" });
+    const sent = await opened;
+    await sent.waitForURL(/wa\.me/);
+    const text = new URL(sent.url()).searchParams.get("text")!;
+    expect(text).toContain(longName);
+    expect(text).not.toContain("R$");
+    await expect(send).toHaveAccessibleDescription(/a tabela venceu em 31\/01\/2027/);
+  });
+}
+
 test("the new price list fits beside the page at 768 px", async ({ page }) => {
   await serve(page);
   await page.setViewportSize({ width: 768, height: 800 });

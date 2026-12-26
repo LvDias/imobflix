@@ -4,6 +4,7 @@ import { inventado, twoBedrooms } from "./test-support";
 import { textToSend } from "./text-to-send";
 
 const signature = "Ana Exemplo, CRECI-GO 00000";
+const day = "2031-01-31";
 
 const inForce: PriceList = {
   id: "ID DA TABELA",
@@ -74,7 +75,7 @@ const development: Required<Development> = {
 };
 
 it("has only what is on the list, with every field of the development and of the floor plan filled", () => {
-  expect(textToSend(development, plan, signature)).toBe(
+  expect(textToSend(development, plan, signature, day)).toBe(
     [
       "Apartamento de 2 quartos, Residencial Inventado, Setor Bueno, Goiânia.",
       "1 suíte, 2 vagas.",
@@ -91,7 +92,26 @@ it.each<[string, Partial<Development>, Partial<FloorPlan>]>([
   ["the list expired", { price_list: { ...inForce, state: "expired" } }, {}],
   ["the list in force does not have it", { price_list: inForce }, { price: null }],
 ])("says nothing of price when %s", (_, ofDevelopment, ofPlan) => {
-  expect(textToSend({ ...development, ...ofDevelopment }, { ...plan, ...ofPlan }, signature)).not.toMatch(/preço|R\$/i);
+  expect(textToSend({ ...development, ...ofDevelopment }, { ...plan, ...ofPlan }, signature, day)).not.toMatch(/preço|R\$/i);
+});
+
+it.each<[string, string, Partial<Development>]>([
+  ["the list ended after it was read", "2031-02-01", { next_price_list: null }],
+  ["the next list started after it was read", "2031-02-01", { price_list: { ...inForce, ends_on: null } }],
+])("says nothing of price when %s, and says it until the day before", (_, after, change) => {
+  expect(textToSend({ ...development, ...change }, plan, signature, day)).toContain("R$ 596.000,00.");
+  expect(textToSend({ ...development, ...change }, plan, signature, after)).not.toMatch(/preço|R\$/i);
+});
+
+it("goes on saying the price of a list without a last day", () => {
+  const endless = { ...development, price_list: { ...inForce, ends_on: null }, next_price_list: null };
+  expect(textToSend(endless, plan, signature, "2040-01-01")).toContain("R$ 596.000,00.");
+});
+
+it.each(["R-1 da matrícula 100.", "R-1 da matrícula 100. ", "R-1 da matrícula 100"])("ends the registration %j with one period", (registration_number) => {
+  expect(textToSend({ ...development, registration_number }, plan, signature, day)).toContain(
+    "\nRegistro do empreendimento: R-1 da matrícula 100.\nAna Exemplo",
+  );
 });
 
 it("leaves out what is empty, and gives the area and the rooms of the category", () => {
@@ -107,6 +127,6 @@ it("leaves out what is empty, and gives the area and the rooms of the category",
     price: null,
   };
   const place = "Residencial Inventado, Setor Bueno, Goiânia.";
-  expect(textToSend(empty, lot, signature)).toBe(`Terreno, ${place}\nÁrea do terreno: 360 m².\nAna Exemplo, CRECI-GO 00000.`);
-  expect(textToSend(empty, { ...lot, category: "office", total_area: null, rooms: 3 }, signature)).toContain(`${place}\n3 salas.\n`);
+  expect(textToSend(empty, lot, signature, day)).toBe(`Terreno, ${place}\nÁrea do terreno: 360 m².\nAna Exemplo, CRECI-GO 00000.`);
+  expect(textToSend(empty, { ...lot, category: "office", total_area: null, rooms: 3 }, signature, day)).toContain(`${place}\n3 salas.\n`);
 });
