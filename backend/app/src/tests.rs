@@ -342,6 +342,7 @@ fn auth_config() -> AuthConfig {
         agency_creation_enabled: false,
         departures_enabled: false,
         sign_up_open: true,
+        own_account_inviters: Vec::new(),
         properties_enabled: true,
         developments_enabled: true,
         rental_months_enabled: true,

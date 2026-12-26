@@ -86,7 +86,7 @@ async fn the_password_alone_opens_only_the_second_step(pool: PgPool) {
         reply.body,
         json!({ "data": { "status": "second_step_required" } })
     );
-    assert_eq!(reply.set_cookies.len(), 1);
+    assert_eq!(reply.set_cookies.len(), 2);
     assert!(reply.set_cookies[0].starts_with("__Host-second_step="));
     assert!(
         reply.set_cookies[0].ends_with("; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax")

@@ -28,6 +28,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     auth.refresh_tokens,
     auth.two_factors,
     auth.password_recoveries,
+    auth.recovery_links,
     auth.contact_changes,
     auth.previous_emails,
     auth.notices

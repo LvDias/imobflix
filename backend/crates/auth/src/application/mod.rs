@@ -2,6 +2,7 @@ pub mod copy_slots;
 pub mod current_password;
 pub mod gateways;
 pub mod identity;
+pub mod known_browser;
 pub mod limits;
 pub mod pending_flow;
 pub mod phone_code_budget;

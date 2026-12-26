@@ -204,6 +204,29 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         ..config()
     };
     let off = line(without_properties, DepartureSwitches::default(), false).await;
+    let inviters = async |count: usize, sign_up_open| {
+        let auth = AuthConfig {
+            sign_up_open,
+            own_account_inviters: (0..count).map(|_| Uuid::now_v7()).collect(),
+            ..config()
+        };
+        let ids = auth.own_account_inviters.clone();
+        let logs = line(auth, DepartureSwitches::default(), false).await;
+        assert!(ids.iter().all(|id| !logs.contains(&id.to_string())));
+        logs
+    };
+    let everybody = r#"own_account_inviters="all individual accounts""#;
+    for (count, sign_up_open, said) in [
+        (0, false, everybody),
+        (1, false, r#"own_account_inviters="1""#),
+        (2, false, r#"own_account_inviters="2""#),
+        (1, true, everybody),
+    ] {
+        let logs = inviters(count, sign_up_open).await;
+        assert!(logs.contains(said), "{said}: {logs}");
+        let not_set = "OWN_ACCOUNT_INVITERS is not set: every individual account may invite";
+        assert_eq!(logs.contains(not_set), count == 0, "{logs}");
+    }
     let packages = DepartureSwitches {
         packages: true,
         ..DepartureSwitches::default()

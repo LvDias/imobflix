@@ -12,6 +12,7 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
+use crate::application::known_browser::{KNOWN_BROWSER_COOKIE, KNOWN_BROWSER_LIFETIME};
 use crate::application::pending_flow;
 use crate::application::ports::Secrets;
 use crate::application::usecases::session::end::{EndSessionRequest, EndSessionUseCase};
@@ -76,6 +77,7 @@ struct SessionState {
     developments_enabled: bool,
     rental_months_enabled: bool,
     agency_properties_enabled: bool,
+    only_own_account_inviters: Option<Vec<Uuid>>,
 }
 
 pub fn router(context: &AuthContext) -> Router {
@@ -90,6 +92,7 @@ pub fn router(context: &AuthContext) -> Router {
             context.rate_limiter.clone(),
             context.config.limits.clone(),
             context.session_starter(),
+            context.secrets.clone(),
         )),
         refresh: Arc::new(RefreshSessionUseCase::new(
             sessions.clone(),
@@ -116,6 +119,7 @@ pub fn router(context: &AuthContext) -> Router {
         developments_enabled: context.developments_enabled(),
         rental_months_enabled: context.rental_months_enabled(),
         agency_properties_enabled: context.agency_properties_enabled(),
+        only_own_account_inviters: context.config.only_own_account_inviters(),
     };
     Router::new()
         .route("/sign-in", post(sign_in))
@@ -236,6 +240,8 @@ struct CurrentUserDto {
     developments_enabled: bool,
     rental_months_enabled: bool,
     can_register_properties: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    own_account_invitations_closed: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     workspaces: Vec<OwnWorkspaceDto>,
@@ -267,6 +273,7 @@ impl CurrentUserDto {
             developments_enabled,
             rental_months_enabled,
             can_register_properties,
+            own_account_invitations_closed: false,
             workspace: response.active.map(Into::into),
             workspaces: response
                 .memberships
@@ -362,10 +369,11 @@ async fn sign_in(
             password: body.password,
             ip_subject: client_ip.limit_subject(),
             user_agent: user_agent.to_string(),
+            known_browser: read_cookie(&headers, KNOWN_BROWSER_COOKIE).map(str::to_string),
         })
         .await?;
     let now = clock::now();
-    let (cookies, status) = match response.data {
+    let (mut cookies, status) = match response.data {
         SignInOutcome::SignedIn(started) => (
             session_cookies(
                 &state.keys,
@@ -394,6 +402,12 @@ async fn sign_in(
             )
         }
     };
+    let known = set_cookie(
+        KNOWN_BROWSER_COOKIE,
+        &response.known_browser,
+        KNOWN_BROWSER_LIFETIME,
+    )?;
+    cookies.0.push((header::SET_COOKIE, known));
     let body = SignInResponseBody {
         data: SignInDto { status },
     };
@@ -473,7 +487,7 @@ async fn sign_out(
     tag = "session",
     operation_id = "getCurrentUser",
     responses(
-        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
+        (status = 200, description = "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms", body = CurrentUserResponseBody),
         (status = 401, description = "Not logged in", body = ErrorBody),
     )
 )]
@@ -495,12 +509,18 @@ async fn get_current_user(
             actor.require("property:write").is_ok()
                 && (is_individual || actor.require("customer:document").is_ok())
         });
+    let own_account_invitations_closed = is_individual
+        && actor.as_ref().is_some_and(|Extension(actor)| {
+            let only = state.only_own_account_inviters.as_ref();
+            only.is_some_and(|accounts| !accounts.contains(&actor.workspace_id()))
+        });
     let request = GetCurrentUserRequest {
         active_workspace_id: actor.map(|Extension(actor)| actor.workspace_id()),
     };
     let response = state.get_current_user.handle(&user, request).await?;
-    Ok(Json(CurrentUserResponseBody {
-        data: CurrentUserDto::new(
+    let data = CurrentUserDto {
+        own_account_invitations_closed,
+        ..CurrentUserDto::new(
             response,
             state.agency_creation_enabled,
             state.departures_enabled,
@@ -508,8 +528,9 @@ async fn get_current_user(
             state.developments_enabled && is_individual,
             state.rental_months_enabled && is_individual,
             can_register_properties,
-        ),
-    }))
+        )
+    };
+    Ok(Json(CurrentUserResponseBody { data }))
 }
 
 #[derive(Deserialize, ToSchema)]

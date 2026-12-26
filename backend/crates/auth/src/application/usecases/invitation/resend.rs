@@ -3,7 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, UseCaseError, clock};
 use uuid::Uuid;
 
-use super::{InvitationToken, send_invitation, workspace_of};
+use super::{InvitationToken, ensure_invites_to_own_account, send_invitation, workspace_of};
 use crate::application::gateways::EmailGateway;
 use crate::application::ports::Secrets;
 use crate::application::rate_limiter::RateLimiter;
@@ -34,6 +34,7 @@ pub struct ResendInvitationUseCase {
     pub emails_per_user: RateLimit,
     pub web_url: String,
     pub support_email: Option<Email>,
+    pub only_own_account_inviters: Option<Vec<Uuid>>,
 }
 
 impl ResendInvitationUseCase {
@@ -49,8 +50,12 @@ impl ResendInvitationUseCase {
             .find_pending(workspace_id, request.id)
             .await?
             .ok_or(UseCaseError::NotFound("invitation"))?;
-        if let Some(role) = before.role() {
-            manager.member.ensure_can_assign(role)?;
+        match before.role() {
+            Some(role) => manager.member.ensure_can_assign(role)?,
+            None => ensure_invites_to_own_account(
+                self.only_own_account_inviters.as_deref(),
+                workspace_id,
+            )?,
         }
         let workspace = workspace_of(self.workspace_repository.as_ref(), workspace_id).await?;
 

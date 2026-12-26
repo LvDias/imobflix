@@ -47,7 +47,7 @@ describe("RequestPage", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Confira seu e-mail" })).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Se ana@exemplo.com tiver um cadastro, o link chega em alguns minutos. Ele vale por 30 minutos e funciona uma vez.",
+        "Se ana@exemplo.com tiver um cadastro, o link chega em alguns minutos. Ele vale por 90 minutos e funciona uma vez.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
@@ -104,5 +104,16 @@ describe("RequestPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Enviar de novo" }));
     expect(within(await screen.findByRole("alert")).getByText(text)).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("on a 429 also sends the person to the last link that arrived, whatever the e-mail", async () => {
+    const hint = "Se já chegou um link no seu e-mail ou no spam, abra o mais recente: ele pode ainda valer.";
+    mockRequests(() => fail(429), noContent, () => fail(429));
+    renderPage();
+    await request();
+    expect(within(await screen.findByRole("alert")).getByText(hint)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Enviar link" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Enviar de novo" }));
+    expect(within(await screen.findByRole("alert")).getByText(hint)).toBeInTheDocument();
   });
 });

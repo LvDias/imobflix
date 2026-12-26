@@ -138,6 +138,79 @@ async fn it_is_listed_sent_again_and_cancelled_without_a_role(pool: PgPool) {
     assert_eq!(api.count("SELECT count(*) FROM auth.users").await, 1);
 }
 
+async fn api_where_invites(pool: &PgPool, sign_up_open: bool, accounts: &[Uuid]) -> Api {
+    let mut context = context(pool.clone());
+    context.config.sign_up_open = sign_up_open;
+    context.config.own_account_inviters = accounts.to_vec();
+    Api::with(context).await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn with_the_sign_up_closed_only_the_listed_accounts_invite_to_create_an_account(
+    pool: PgPool,
+) {
+    let (ana, listed) = owner_of(&pool, CPF_A).await;
+    let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+    let other = insert_workspace(&pool, CPF_B).await;
+    insert_member(&pool, other, bia, Role::Owner).await;
+    let is_closed = async |api: &Api, user| {
+        let me = api.get("/me", user).await.body;
+        me["data"].get("own_account_invitations_closed").cloned()
+    };
+
+    let unlisted = api(&pool, false).await;
+    let open = api_where_invites(&pool, true, &[listed]).await;
+    for (api, email) in [(&unlisted, "um@example.com"), (&open, "dois@example.com")] {
+        assert_eq!(is_closed(api, bia).await, None);
+        let invited = api.invite_to_create(bia, email).await;
+        assert_eq!(invited.status, StatusCode::CREATED);
+    }
+
+    let closed = api_where_invites(&pool, false, &[listed]).await;
+    assert_eq!(is_closed(&closed, ana).await, None);
+    assert_eq!(is_closed(&closed, bia).await, Some(json!(true)));
+    let invited = closed.invite_to_create(ana, "nova@example.com").await;
+    assert_eq!(invited.status, StatusCode::CREATED);
+    let refused = closed.invite_to_create(bia, "nova@example.com").await;
+    assert_eq!(refused.error(), (422, "validation_error", Some("kind")));
+    let to_the_team = closed.invite(bia, "equipe@example.com", "broker").await;
+    assert_eq!(to_the_team.status, StatusCode::CREATED);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_account_out_of_the_list_cancels_but_does_not_send_again_what_it_sent_before(
+    pool: PgPool,
+) {
+    let (ana, _) = owner_of(&pool, CPF_A).await;
+    let before = api(&pool, false).await;
+    let own = before.invite_to_create(ana, "nova@example.com").await.body;
+    let link = before.open_last_invitation(None).await.1.cookies;
+    let member = before
+        .invite(ana, "equipe@example.com", "broker")
+        .await
+        .body;
+    let closed = api_where_invites(&pool, false, &[Uuid::now_v7()]).await;
+    let path = |invitation: &Value| {
+        let id = invitation["data"]["id"].as_str().unwrap();
+        format!("/invitations/{id}")
+    };
+
+    let resend = format!("{}/resend", path(&own));
+    let refused = closed.post(&resend, ana, Value::Null).await;
+    assert_eq!(refused.error(), (422, "validation_error", Some("kind")));
+    assert!(closed.email_gateway.sent().is_empty());
+    let resend = format!("{}/resend", path(&member));
+    let resent = closed.post(&resend, ana, Value::Null).await;
+    assert_eq!(resent.status, StatusCode::OK);
+
+    let created = sign_up(&closed, &link, "nova@example.com").await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    let cancelled = closed
+        .call(Method::DELETE, &path(&own), Some(ana), None, Value::Null)
+        .await;
+    assert_eq!(cancelled.status, StatusCode::OK);
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn a_member_still_needs_a_role_and_an_agency_only_invites_members(pool: PgPool) {
     let api = api(&pool, false).await;

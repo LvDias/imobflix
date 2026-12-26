@@ -3,7 +3,8 @@ use std::sync::Arc;
 use shared_kernel::{SignedInUser, UseCaseError, clock};
 
 use crate::application::current_password::CurrentPasswordCheck;
-use crate::application::ports::PasswordHasher;
+use crate::application::known_browser;
+use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::repositories::traits::{NewPassword, PasswordRepository, UserRepository};
 use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent, PersonEventKind};
 use crate::enterprise::value_objects::Password;
@@ -14,11 +15,16 @@ pub struct ChangePasswordRequest {
     pub ip_subject: String,
 }
 
+pub struct ChangePasswordResponse {
+    pub known_browser: String,
+}
+
 pub struct ChangePasswordUseCase {
     pub user_repository: Arc<dyn UserRepository>,
     pub password_repository: Arc<dyn PasswordRepository>,
     pub password_hasher: Arc<dyn PasswordHasher>,
     pub current_password: CurrentPasswordCheck,
+    pub secrets: Arc<dyn Secrets>,
 }
 
 impl ChangePasswordUseCase {
@@ -26,7 +32,7 @@ impl ChangePasswordUseCase {
         &self,
         signed_in: &SignedInUser,
         request: ChangePasswordRequest,
-    ) -> Result<(), UseCaseError> {
+    ) -> Result<ChangePasswordResponse, UseCaseError> {
         let password = Password::new(request.password)?;
         let user = self
             .user_repository
@@ -38,6 +44,8 @@ impl ChangePasswordUseCase {
             .await?;
         let password_hash = self.password_hasher.hash(&password).await?;
         let now = clock::now();
+        let known_browser =
+            known_browser::issue(self.secrets.as_ref(), user.email(), &password_hash, now)?;
         let event = PersonEvent::by(signed_in, PersonEventKind::PasswordChanged, now);
         let changed = self
             .password_repository
@@ -56,7 +64,7 @@ impl ChangePasswordUseCase {
         if !changed {
             return Err(CurrentPasswordCheck::wrong());
         }
-        Ok(())
+        Ok(ChangePasswordResponse { known_browser })
     }
 }
 
@@ -105,6 +113,7 @@ mod tests {
                 )),
                 AuthLimits::default(),
             ),
+            secrets: secrets(),
         };
         (use_case, passwords, signed_in)
     }

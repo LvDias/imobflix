@@ -405,6 +405,11 @@ docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL
 BEGIN;
 UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;
 DELETE FROM auth.password_recoveries;
+DO $$ BEGIN
+    IF to_regclass('auth.recovery_links') IS NOT NULL THEN
+        DELETE FROM auth.recovery_links;
+    END IF;
+END $$;
 DELETE FROM auth.contact_changes;
 DELETE FROM auth.verification_codes;
 DELETE FROM auth.notices;

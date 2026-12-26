@@ -132,11 +132,13 @@ describe("SignInPage", () => {
   it.each([
     [{ "Retry-After": "61" }, "Muitas tentativas. Tente de novo em 2 minutos."],
     [{}, "Muitas tentativas. Aguarde um pouco e tente de novo."],
-  ])("on 429 with %o says how long to wait and keeps the values", async (headers, text) => {
+  ])("on 429 with %o says how long to wait, points to the recovery and keeps the values", async (headers, text) => {
     server.use(signIn(() => fail(429, null, "Erro", headers)));
     renderPage();
     await fillAndSubmit();
-    expect(within(await screen.findByRole("alert")).getByText(text)).toBeInTheDocument();
+    const alert = within(await screen.findByRole("alert"));
+    expect(alert.getByText(text)).toBeInTheDocument();
+    expect(alert.getByRole("link", { name: "Esqueci minha senha" })).toHaveAttribute("href", "/recuperar-senha");
     expect(password()).toHaveValue("senhalonga1!");
     expect(screen.getByRole("button", { name: "Entrar" })).toHaveAttribute("aria-disabled", "false");
   });

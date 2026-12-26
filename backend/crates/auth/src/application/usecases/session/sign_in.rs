@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use shared_kernel::{UseCaseError, clock};
 
+use crate::application::known_browser;
 use crate::application::limits::AuthLimits;
-use crate::application::ports::PasswordHasher;
+use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::rate_limiter::RateLimiter;
 use crate::application::repositories::traits::{TwoFactorRepository, UserRepository};
 use crate::application::session_starter::{SessionStarter, StartedSession};
@@ -15,10 +16,12 @@ pub struct SignInRequest {
     pub password: String,
     pub ip_subject: String,
     pub user_agent: String,
+    pub known_browser: Option<String>,
 }
 
 pub struct SignInResponse {
     pub data: SignInOutcome,
+    pub known_browser: String,
 }
 
 pub enum SignInOutcome {
@@ -34,6 +37,7 @@ pub struct SignInUseCase {
     rate_limiter: Arc<RateLimiter>,
     limits: AuthLimits,
     session_starter: SessionStarter,
+    secrets: Arc<dyn Secrets>,
 }
 
 impl SignInUseCase {
@@ -44,6 +48,7 @@ impl SignInUseCase {
         rate_limiter: Arc<RateLimiter>,
         limits: AuthLimits,
         session_starter: SessionStarter,
+        secrets: Arc<dyn Secrets>,
     ) -> Self {
         Self {
             user_repository,
@@ -52,6 +57,7 @@ impl SignInUseCase {
             rate_limiter,
             limits,
             session_starter,
+            secrets,
         }
     }
 
@@ -59,18 +65,25 @@ impl SignInUseCase {
         let email = Email::parse(&request.email)?;
         let now = clock::now();
         let email_and_ip = format!("{}|{}", email.normalized(), request.ip_subject);
+        let user = self.user_repository.find_by_verified_email(&email).await?;
+        let per_email = known_browser::limit_subject(
+            self.secrets.as_ref(),
+            &email,
+            user.as_ref().map(|user| user.password_hash()),
+            request.known_browser.as_deref(),
+            now,
+        );
         let reservation = self
             .rate_limiter
             .reserve(
                 &[
                     (self.limits.failed_sign_ins_per_email_and_ip, &email_and_ip),
-                    (self.limits.failed_sign_ins_per_email, email.normalized()),
+                    (self.limits.failed_sign_ins_per_email, &per_email),
                     (self.limits.failed_sign_ins_per_ip, &request.ip_subject),
                 ],
                 now,
             )
             .await?;
-        let user = self.user_repository.find_by_verified_email(&email).await?;
         let password_matches = self
             .password_hasher
             .verify(
@@ -82,10 +95,13 @@ impl SignInUseCase {
             .filter(|_| password_matches)
             .ok_or(UseCaseError::Unauthorized)?;
         self.rate_limiter.release(reservation).await?;
+        let known_browser =
+            known_browser::issue(self.secrets.as_ref(), &email, user.password_hash(), now)?;
 
         if !user.is_phone_verified() {
             return Ok(SignInResponse {
                 data: SignInOutcome::VerificationRequired { user },
+                known_browser,
             });
         }
         let two_factor = self
@@ -95,12 +111,14 @@ impl SignInUseCase {
         if two_factor.is_some_and(|two_factor| two_factor.is_enabled()) {
             return Ok(SignInResponse {
                 data: SignInOutcome::SecondStepRequired { user },
+                known_browser,
             });
         }
         let device = Device::from_user_agent(&request.user_agent);
         let started = self.session_starter.start(&user, device, now).await?;
         Ok(SignInResponse {
             data: SignInOutcome::SignedIn(started),
+            known_browser,
         })
     }
 }
@@ -171,6 +189,7 @@ mod tests {
             )),
             AuthLimits::default(),
             SessionStarter::new(sessions.clone(), secrets()),
+            secrets(),
         );
         (use_case, hasher, sessions)
     }
@@ -181,6 +200,7 @@ mod tests {
             password: password.into(),
             ip_subject: "192.0.2.1".into(),
             user_agent: String::new(),
+            known_browser: None,
         }
     }
 

@@ -292,6 +292,11 @@ CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.us
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;
+DO $$ BEGIN
+    IF to_regclass('auth.recovery_links') IS NOT NULL THEN
+        DELETE FROM auth.recovery_links;
+    END IF;
+END $$;
 DELETE FROM auth.contact_changes;
 DELETE FROM auth.verification_codes;
 UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;
