@@ -423,6 +423,8 @@ For the e-mail "Cópia incompleta: faltam arquivos", with the site on the air. T
    ```
 
    `não está na cópia` names what this copy does not have. **It is not lost yet:** a file sent after that copy may be in one of the days in between. Repeat the two commands of this item, with the same `wanted.txt`, for each copy between that one and the newest, also `incomplete` or without a mark. Without any `complete` copy, do it for all of them. Putting the same file back twice changes nothing. Stop when every file of the list came back in one of them.
+
+   **If the day ends before this item is over, or somebody was erased meanwhile, make the list again from item 1 before the next `put`.**
 5. **Only a file that every copy named with `não está na cópia` is lost.** With the ids of the log, tell the account which customer or property it is: they send it again and remove the old one.
 6. Write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. While a lost file was not removed by the account, it is still `ERRO: cópia incompleta`, with only those. Then delete the folder and the image, it is personal data:
 
