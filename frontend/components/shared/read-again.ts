@@ -1,7 +1,7 @@
 import { onlineManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { isUnconfirmed } from "./form-sheet";
 
-// Only after a write: the cache may still have what was there before.
+// Only after a write: the cache may still have what was there before. What is read to decide something uses `readBefore`.
 // Waits for a reading, but not for the network when that goes away meanwhile, also between two tries. The reading goes on
 // when it is back.
 export async function whileOnline(reading: Promise<unknown>) {
@@ -17,6 +17,11 @@ export async function whileOnline(reading: Promise<unknown>) {
   } finally {
     stop();
   }
+}
+
+// Before a person decides: ends only with what was read now, and waits for the network. Fails when the reading does.
+export async function readBefore<Data>(queryClient: QueryClient, queryKey: QueryKey) {
+  return queryClient.getQueryCache().find<Data>({ queryKey })?.fetch(undefined, { cancelRefetch: true });
 }
 
 // After a write. Without an answer the person is told at once, and nobody waits for a reading that may need a network that is

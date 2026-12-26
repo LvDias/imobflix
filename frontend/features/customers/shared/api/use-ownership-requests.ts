@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { readBefore } from "@/components/shared/read-again";
 import { refusalOf } from "@/components/shared/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -59,11 +60,9 @@ export function useRequestWrites(contactId: string) {
   }
 
   return {
-    // The version it is in after the reading.
-    async readAgain() {
-      await readAgain(contactId);
-      return queryClient.getQueryData<Contact>(queryKey)?.version;
-    },
+    readAgain: () => readAgain(contactId),
+    // For the question of accepting, which says what happens to the record as it is now.
+    readVersion: async () => (await readBefore<Contact>(queryClient, queryKey))?.version,
     // After reading again: the page may still have to draw that the record is gone.
     isGone: () => refusalOf(queryClient.getQueryState(queryKey)?.error) !== undefined,
     forget() {

@@ -101,6 +101,8 @@ One shared function writes these for the asking sheet and for the accept dialog.
 | Refuse | "Recusar o pedido?" | "Quem trouxe o cliente continua como está. Outro pedido pode ser feito depois." | "Cancelar", "Recusar pedido" |
 | Cancel | "Cancelar o pedido?" | "Quem trouxe o cliente continua como está." | "Voltar", "Cancelar pedido" |
 
+Accepting reads the customer first: "Aceitar pedido" stays off until then, also while there is no network. When the customer cannot be read, the question closes and the alert says why.
+
 None uses the destructive color: no customer is erased. Losing access is said in words.
 
 - Accepting sends the `version` of the customer the dialog was about, never one read on the click. Opening the accept dialog reads the record again. If who is in charge changed, the text changes before the button is available; if it changes with the dialog open, it closes and the section says "O cliente mudou. Leia de novo antes de aceitar.", with focus.
