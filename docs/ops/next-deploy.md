@@ -2,7 +2,7 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 191, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 192, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
 
@@ -22,15 +22,14 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 191, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #191`, and PR 192 goes in alone:
+**From the version of PR 192, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #192`, and PR 194 goes in alone:
 
-- **The screens:** they keep what was typed when the page reads again, ask before throwing it away, and put first what waits for an answer.
-- **The API, only in the e-mails:** when the address changes between two tries, the next one goes to the new address as a new e-mail. And an e-mail whose key Resend already knows with another text counts as sent, and is not tried again; the known limit is in `decisions.md`. No amount, permission or saved data changes.
-- **An e-mail may arrive twice, once:** a notice about a customer, a notice of the term of who left or an announcement of the terms that Resend accepted just before the Deploy, when its answer was lost.
+- **The screens:** the cash flow, the loans and the check of a statement show less at once. In an agency, the first page also says how many requests wait in "Quem saiu", with every notice already seen.
+- **The API, only to read:** the list of notices also has that number, and only for who may answer. Nothing else changes, but one line of the log about Resend, which says better what it proves (`gateways.md`). No amount, permission or saved data changes, and no e-mail goes out again because of the Deploy.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 191 as the Git ref and press **Deploy**. What was written stays. The same e-mail may arrive twice here too.
+- **Going back needs no copy:** choose the commit of PR 192 as the Git ref and press **Deploy**. What was written stays.
 
 | Subject | What to do |
 |---|---|
