@@ -467,7 +467,7 @@ describe("accounts and cards", () => {
     );
     await press("Conta Exemplo");
     await save();
-    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhuma conta bancária")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Importar extrato" })).not.toBeInTheDocument();
   });

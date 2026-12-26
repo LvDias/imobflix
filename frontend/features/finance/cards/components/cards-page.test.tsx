@@ -513,7 +513,7 @@ describe("undoing a payment", () => {
       }),
     );
     await confirm();
-    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
     await waitFor(async () => expect(await title("janeiro de 2026")).toHaveFocus());
   });
 

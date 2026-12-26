@@ -194,7 +194,7 @@ it("goes to the heading after the last one, also when somebody else had removed 
   await userEvent.click(await button("Remover Loja"));
   const question = await screen.findByRole("alertdialog", { name: "Remover a planta Loja?" });
   await userEvent.click(within(question).getByRole("button", { name: "Remover" }));
-  expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+  expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Plantas e preços" })).toHaveFocus());
 });
 

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { toast, type ExternalToast } from "sonner";
 import { failureText, isStale, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
 import { isUnconfirmed, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
+import { notFoundText } from "@/components/shared/messages";
 import { ApiError } from "@/lib/api/client";
 import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 import { takesData } from "@/features/customers/shared/components/hold";
@@ -18,7 +19,7 @@ export const lateFailureText = (error: Error, staleText: string) =>
 
 function lastWord(error: unknown, forbidden: string | undefined) {
   if (!(error instanceof ApiError)) return;
-  if (error.status === 404) return "Este negócio foi removido.";
+  if (error.status === 404) return notFoundText("este negócio");
   if (error.status === 403) return isTermsOutdated(error) ? undefined : forbidden;
   if (error.status === 409 && error.detail?.code === "refused") return error.detail.message;
 }

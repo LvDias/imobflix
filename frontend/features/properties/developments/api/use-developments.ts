@@ -165,15 +165,19 @@ export function useDevelopmentWrites() {
       }
     },
     async remove({ id, version }: Development) {
-      const { error, response } = await api.DELETE("/api/developments/{id}", {
-        params: { path: { id }, query: { version } },
-      });
-      if (!response.ok) throw new ApiError(response, error);
-      void queryClient.invalidateQueries({ queryKey: developmentKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: developmentsKey,
-        predicate: ({ queryKey }) => !queryKey.includes(id),
-      });
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        const { error, response } = await api.DELETE("/api/developments/{id}", {
+          params: { path: { id }, query: { version } },
+        });
+        if (!response.ok) throw new ApiError(response, error);
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: developmentKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: developmentsKey,
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
+      }
     },
     async restore(id: string) {
       try {

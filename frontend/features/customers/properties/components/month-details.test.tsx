@@ -235,6 +235,17 @@ it("dismisses a month and lands on its row", async () => {
   await waitFor(() => expect(screen.getByRole("button", { expanded: true })).toHaveFocus());
 });
 
+it.each([
+  ["no answer", new TypeError("Failed to fetch"), "Verifique sua conexão e confira nesta página antes de repetir."],
+  ["a failure of the server", new ApiError(new Response(null, { status: 500 }), undefined), "Confira nesta página antes de repetir."],
+])("does not call it a failure when nobody knows whether it was saved: %s", async (_, error, next) => {
+  writes.undoDismissal.mockRejectedValueOnce(error);
+  open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
+  await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));
+  expect(await screen.findByText(`Não deu para confirmar se a mudança foi feita. ${next}`)).toBeInTheDocument();
+  expect(screen.queryByText("O mês voltou a valer.")).not.toBeInTheDocument();
+});
+
 it("undoes a dismissal and lands on the row of the month", async () => {
   open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
   await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));

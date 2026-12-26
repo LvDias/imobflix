@@ -997,7 +997,7 @@ describe("a held deal", () => {
         warning: "Não encontramos este negócio. Ele pode já ter saído da imobiliária.",
       }),
     );
-    expect(screen.queryByText("Este negócio foi removido.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.")).not.toBeInTheDocument();
   });
 
   it("keeps the way to the commissions in the notice of the new page", async () => {

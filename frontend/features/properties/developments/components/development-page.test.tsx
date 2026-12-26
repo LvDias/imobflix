@@ -301,3 +301,35 @@ it("removes after saying what stays, without counting the deals", async () => {
   expect(version).toBe("3");
   expect(replace).toHaveBeenCalledWith("/imoveis/empreendimentos");
 });
+
+it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
+  const { client } = open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  const question = await screen.findByRole("alertdialog", { name: `Remover ${inventado.name}?` });
+  const gone = () => refuse(404, "Não encontrado", null, "not_found");
+  server.use(http.delete(at, gone), http.get(at, gone));
+  await press(question, "Remover empreendimento");
+  expect(await screen.findByText("Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+  expect(screen.queryByText("Empreendimento removido.")).not.toBeInTheDocument();
+  expect(replace).toHaveBeenCalledWith("/imoveis/empreendimentos");
+  expect(client.getQueryData(developmentKey(inventado.id))).toBeUndefined();
+});
+
+it.each([
+  ["is gone", true],
+  ["is still there", false],
+])("reads it again when the answer of the removal is lost: it %s", async (_, isGone) => {
+  server.use(
+    http.delete(at, () => {
+      if (isGone) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+  const doubt = "Não deu para confirmar se o empreendimento foi removido. Verifique sua conexão e confira o empreendimento antes de repetir.";
+  const gone = "Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista.";
+  expect(await screen.findByText(isGone ? gone : doubt)).toBeInTheDocument();
+  expect(replace).toHaveBeenCalledTimes(isGone ? 1 : 0);
+});

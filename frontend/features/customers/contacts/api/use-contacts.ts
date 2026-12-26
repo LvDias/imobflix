@@ -111,12 +111,16 @@ export function useContactWrites() {
       }
     },
     async remove(id: string) {
-      await answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } }));
-      void queryClient.invalidateQueries({ queryKey: contactKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: ["customers"],
-        predicate: ({ queryKey }) => !queryKey.includes(id),
-      });
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        await answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } }));
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: contactKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: ["customers"],
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
+      }
     },
     forget: (id: string) =>
       queryClient.removeQueries({

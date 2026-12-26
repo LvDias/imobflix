@@ -115,7 +115,7 @@ it("shows the current list when somebody else restored it first", async () => {
   );
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Restaurar IM-0001" }));
-  expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+  expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
   expect(screen.queryByText("Casa 1")).not.toBeInTheDocument();
 });
 

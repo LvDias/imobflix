@@ -345,7 +345,7 @@ describe("DealsPage", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     refusal = { status: 404, code: "not_found", message: "x" };
     await send();
-    expect(await screen.findByText("Este negócio foi removido.")).toBeInTheDocument();
+    expect(await screen.findByText("Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
