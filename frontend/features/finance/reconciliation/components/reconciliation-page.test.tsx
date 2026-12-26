@@ -438,7 +438,7 @@ describe("pairing", () => {
 
   it.each([
     [{ status: 409, code: "conflict", message: "x" }, /estes dados mudaram em outro lugar/],
-    [{ status: 404, code: "not_found", message: "x" }, "Este registro não existe mais."],
+    [{ status: 404, code: "not_found", message: "x" }, "Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista."],
   ])("explains a pair that changed between the readings (%o)", async (answer, text) => {
     paired = [pairOf(row("c"), personalEntry("p1", "2026-12-20"))];
     open("?livro=empresa&ver=pareados");
