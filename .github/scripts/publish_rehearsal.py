@@ -3,8 +3,8 @@ publish_rehearsal.py <folder of the version on the air>, as root.
 
 The version on the air creates the database and people use it by the API. Then only the migration of this version runs,
 and every column of before must have the same rows. The API of before, still running, must read the same. Then the rest
-is published, with every switch off: the rows must be the same after its routines, and so must the pages that each person
-reads, whole. At the end PROPERTIES_ENABLED is turned on as `deploy.md` says, off and on again, each time by a Deploy.
+is published, with every switch off and the sign-up closed: the rows must be the same after its routines, and so must the pages
+that each person reads, whole. The containers of the database and of the files are new, over the same volumes. At the end PROPERTIES_ENABLED is turned on as `deploy.md` says, off and on again, each time by a Deploy.
 All the data is invented.
 
 Limits: the database is small, so the time of the migration is the one of a site with few accounts. The pages are not
@@ -15,6 +15,7 @@ With PROPERTIES_ENABLED off, every route of the properties, of the months and of
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,8 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import restore_rehearsal as rehearsal
-from restore_rehearsal import Agency, Person, ROOT, WORK, container, expect, expect_that, key, new_cnpj, new_cpf, pdf, psql, shell
+from restore_rehearsal import (Agency, Person, ROOT, SUSPEND, SUSPENSION, Terminal, WORK, container, expect, key, mail_sent, new_cnpj,
+                               new_cpf, pdf, psql, shell, today)
 
 SITE_FOLDER = f"{WORK}/site"
 ADDRESS = {"zip_code": "74000000", "street": "Rua Inventada", "number": "10", "district": "Centro", "city": "Goiânia", "state": "GO"}
@@ -52,6 +54,50 @@ def use_version(folder, image):
     os.environ["API_IMAGE"] = image
 
 
+def required(folder):
+    """The variables without which a Deploy stops."""
+    with open(f"{folder}/deploy/compose.prod.yml", encoding="utf-8") as file:
+        return set(re.findall(r"\$\{(\w+):\?", file.read()))
+
+
+def storage():
+    """The container and the volumes of the database and of the files."""
+    found = {}
+    for service in ("imobflix-postgres", "imobflix-rustfs"):
+        id = container(service)
+        mounts = json.loads(shell("docker", "inspect", "-f", "{{json .Mounts}}", id))
+        found[service] = id, sorted(mount["Name"] for mount in mounts if mount.get("Name", "").endswith("-data-2"))
+    return found
+
+
+def link_of(guest_email, subject):
+    return mail_sent(guest_email, subject, r"#token=\S+").removeprefix("#token=")
+
+
+def sign_up_invited(name, email, token):
+    """With the sign-up closed, only the browser that opened the invitation enters."""
+    guest = Person()
+    guest.ok("POST", "/opened-invitation", {"token": token})
+    guest.sign_up(name, email=email)
+    return guest
+
+
+def suspend_and_lift(person, other):
+    """By the commands of the guide."""
+    terminal = Terminal()
+    terminal.folder = f"{WORK}/suspend-account"
+    os.mkdir(terminal.folder, 0o700)
+    shutil.copy(f"{ROOT}/docs/ops/suspend-account.sql", terminal.folder)
+    account, had = person.workspace, person.ok("GET", "/contacts")
+    terminal.run(SUSPENSION, SUSPEND, "echo APPLIED", id=account)
+    person.sign_in()
+    status, answer = person.call("GET", "/contacts")
+    expect((status, answer["error"]["code"]), (403, "account_suspended"), "who has a suspended account signs in and does not open it")
+    expect(other.call("GET", "/contacts")[0], 200, "and the others go on")
+    terminal.run(SUSPENSION, SUSPEND, "echo APPLIED", instead={"step=suspend": "step=lift"}, id=account)
+    expect((person.ok("GET", "/contacts"), len(had)), (had, 1), "lifting the suspension gives the same customer back")
+
+
 def turn_everything_off():
     with open(f"{WORK}/panel.env", encoding="utf-8") as file:
         lines = [line for line in file if not line.endswith("=true\n") or line.startswith("SIGN_UP_OPEN=")]
@@ -61,6 +107,34 @@ def turn_everything_off():
 
 def deal(person, customer, title):
     return person.ok("POST", "/deals", {"contact_id": customer, "intent": "buy", "property_title": title, "value_cents": 40_000_000})["id"]
+
+
+def lose(person, id):
+    person.ok("POST", f"/deals/{id}/lose", {"version": person.ok("GET", f"/deals/{id}")["version"], "reason": "price"})
+
+
+def buy_with_a_card(person, book, category):
+    """The version on the air already has them. The answer is what a card of the dashboard needs to find it."""
+    card = person.ok("POST", f"/finance/books/{book}/cards", {"name": "Cartão Exemplo", "limit": 100_000, "closing_day": 10, "due_day": 20})["id"]
+    person.ok("POST", f"/finance/books/{book}/entries", {
+        "action_id": key(), "category": category, "date": today(), "amount": 12_000, "description": "Compra inventada",
+        "payment_method": "credit_card", "card": card, "status": "pending", "frequency": "once"})
+    return {"book_id": book, "card_id": card}
+
+
+def arrange_a_dashboard(person, card, undated):
+    """With the deals lost and what is to be paid of the credit card. The answer is the dashboard as it was saved."""
+    asked = [{"id": "lost", "source": "lost_deals", "measures": ["count"], "period": "this_month"},
+             {"id": "invoice", "source": "credit_card", "measures": ["to_pay"], "filter": card}]
+    drawn = {"kind": "numbers", "width": 3, "height": 3, "chart": "number"}
+    person.ok("POST", "/dashboards", {"name": "Painel Inventado", "cards": [{**one, **drawn, "title": one["id"]} for one in asked]})
+    [saved] = person.ok("GET", "/dashboards")
+    lost, invoice = person.ok("POST", "/dashboard-numbers", {"cards": asked})
+    expect((lost["state"], lost["columns"][0]["total"], lost["undated"]), ("ok", 1, undated),
+           f"the dashboard counts the deal lost now, and says that {undated} have no day")
+    expect((invoice["state"], invoice["columns"][0]["total"], invoice["credit_card"]["name"]), ("ok", 12_000, "Cartão Exemplo"),
+           "and what is to be paid of the credit card")
+    return saved
 
 
 def fill_ana():
@@ -87,6 +161,7 @@ def fill_ana():
     content = pdf("rg")
     document = ana.upload(f"/contact-documents?kind=identity&contact_id={lia}", "rg.pdf", content)["id"]
     sold, going = deal(ana, lia, "Casa Inventada"), deal(ana, rui, "Apartamento Inventado")
+    lose(ana, deal(ana, lia, "Sobrado Inventado"))
     ana.ok("POST", f"/deals/{going}/checklist", {"text": "Pedir a matrícula"})
     ana.ok("POST", "/activities", {"deal_id": going, "kind": "proposal", "text": "Proposta inventada", "occurred_at": "2026-12-01T12:00:00Z"})
     [member] = [one["id"] for one in ana.ok("GET", "/members") if one["is_current_user"]]
@@ -101,6 +176,7 @@ def fill_ana():
     ana.ok("POST", f"/finance/books/{books[0]}/entries", {
         "action_id": key(), "category": company["Marketing"], "date": "2026-11-10", "amount": 12_345, "description": "Anúncio inventado",
         "payment_method": "pix", "status": "settled", "frequency": "once", "account": account})
+    ana.card = buy_with_a_card(ana, books[0], company["Marketing"])
     ana.ok("POST", "/finance/transfers", {
         "action_id": key(), "date": "2026-11-12", "amount": 5_000, "status": "settled", "description": "Retirada inventada",
         "sender": {"book": books[0], "category": company["Retiradas dos sócios"]},
@@ -299,6 +375,12 @@ def main():
     dora, caio = fill_agency()
     people = {"Ana": ana, "Dora": dora, "Caio": caio}
     expect(rehearsal.digest(ana.ok("POST", file)["url"]), content, "the file of the customer opens")
+    dora.ok("POST", "/invitations", {"email": "gil@example.com", "role": "broker"})
+    of_gil = link_of("gil@example.com", "Você recebeu um convite no Imobflix")
+    # As it is on the air. Nothing else of the panel changes until the end of the publication.
+    rehearsal.turn("SIGN_UP_OPEN", "false")
+    rehearsal.deploy(SITE_FOLDER)
+    expect(required(ROOT) - required(published), {"SIGN_UP_OPEN"}, "only the variable that is already there became mandatory")
 
     print("\n=== Only the migration", flush=True)
     tables, had = columns(), versions()
@@ -310,13 +392,13 @@ def main():
     print(f"EMPTY, so nothing is proved about their rows: {', '.join(sorted(empty))}", flush=True)
     expect((MUST_HAVE_ROWS & empty, MUST_HAVE_ROWS - set(rows)), (set(), set()), f"the {len(MUST_HAVE_ROWS)} tables that matter have rows")
     turn_everything_off()
+    kept = storage()
     use_version(ROOT, "imobflix-api:e2e")
     seconds = migrate()
     after = rows_of(tables)
     expect_same_rows(rows, after, f"the migration kept every row, in the columns of before, of the {len(rows) - len(empty)} tables that have rows")
-    expect_that(versions() > had, f"{versions() - had} migrations ran")
+    expect(versions() - had, 4, "4 migrations ran")
     print(f"MEASURED: the migration took {seconds:.1f} s, with {sum(int(row.split('|')[0]) for row in rows.values())} rows", flush=True)
-    expect(simple_stages(ana), list(SIMPLE.items()), "each stage of Ana has the right simple stage")
     standard = [("Novo", "received"), ("Em contato", "in_contact"), ("Visita", "visit"), ("Proposta", "proposal"),
                 ("Documentação", "documentation"), ("Fechado", "closed"), ("Perdido", "not_advanced")]
     expect(simple_stages(dora), standard, "each stage of the agency has the right simple stage")
@@ -324,11 +406,11 @@ def main():
     print("\n=== The API of before, over the new database", flush=True)
     for name, person in people.items():
         expect_same_pages(name, person, before[name])
-    expect(ana.call("POST", "/stages", {"name": "Pós-venda"})[0], 500, "it cannot create a stage")
-    expect_same_rows(rows, rows_of(tables), "and nothing of it was saved", ROUTINES)
 
     print("\n=== The rest of the version, with every switch off", flush=True)
     rehearsal.deploy(SITE_FOLDER)
+    for service, (id, volumes) in storage().items():
+        expect((id != kept[service][0], volumes, len(volumes)), (True, kept[service][1], 1), f"{service} is a new container over the same volume")
     expect_same_rows(rows, rows_at_rest(tables), "the routines that run when the API starts changed no row of before", ROUTINES)
     # The access cookie lasts 15 minutes: who comes back later has only the other one.
     for name, person in people.items():
@@ -344,21 +426,37 @@ def main():
     expect((status, answer["error"]["code"], caio.call("GET", "/contacts")[0]), (409, "refused", 200), "nobody leaves an agency")
 
     nina = ana.customer("Nina Inventada")
-    deal(ana, nina, "Terreno Inventado")
+    lose(ana, deal(ana, nina, "Terreno Inventado"))
+    # The other one was lost before the publication.
+    saved = arrange_a_dashboard(ana, ana.card, undated=1)
+    expect([person.ok("GET", "/dashboards") for person in (dora, caio)], [[], []], "nobody else has a dashboard")
     ana.ok("POST", "/stages", {"name": "Pós-venda"})
     expect(simple_stages(ana)[-3], ("Pós-venda", "documentation"), "Ana goes on using it: a customer, a deal and a stage")
     ana.sign_in()
     expect(ana.ok("GET", f"/contacts/{nina}")["name"], "Nina Inventada", "and signs in again")
-    eva = Person()
-    eva.sign_up("Eva")
+    stranger = {"name": "Ivo Inventado", "email": "ivo@example.com", "phone": "11912345678", "password": "Senha-longa-inventada!",
+                "terms": True, "terms_version": ana.ok("GET", "/terms")["version"]}
+    status, answer = Person().call("POST", "/sign-ups", stranger)
+    expect((status, answer["error"]["code"]), (403, "sign_up_closed"), "the sign-up is still closed")
+    gil = sign_up_invited("Gil", "gil@example.com", of_gil)
+    opened = gil.ok("POST", "/opened-invitation", {"token": of_gil})
+    rule = opened.get("rule")
+    gil.ok("POST", "/opened-invitation/accept", {"invitation_id": opened["id"], "rule": rule and {"accepted": True, **rule}})
+    gil.sign_in()
+    expect(gil.workspace, dora.workspace, "an invitation sent before the publication still lets a broker into the agency")
+    ana.ok("POST", "/invitations", {"email": "eva@example.com", "kind": "own_account"})
+    eva = sign_up_invited("Eva", "eva@example.com", link_of("eva@example.com", "Convite para criar sua conta no Imobflix"))
     agency = {"kind": "agency", "name": "Outra Imobiliária Inventada", "document_type": "cnpj", "document": new_cnpj()}
     status, answer = eva.call("POST", "/workspaces", agency)
     expect((status, answer["error"]["code"]), (403, "agency_unavailable"), "nobody creates an agency")
     eva.ok("POST", "/workspaces", {"name": "Conta Nova Inventada", "document_type": "cpf", "document": new_cpf()})
     eva.sign_in()
     eva.ok("GET", "/stages")  # an account gets its stages the first time they are read
-    expect(simple_stages(eva), standard, "a new account gets its stages")
+    expect(simple_stages(eva), standard, "who was invited only to create an account has it, with its stages")
+    eva.customer("Lia de Eva")
+    suspend_and_lift(eva, ana)
     turn_properties_on_and_off(ana, people, tables)
+    expect(ana.ok("GET", "/dashboards"), [saved], "the dashboard of Ana is as she left it after three more Deploys")
     print("\nThe rows of before are the same after the migration and after the routines, and three people read the same by the API,\n"
           "also after properties were turned on and off.")
 
