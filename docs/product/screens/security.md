@@ -54,6 +54,16 @@ Leaving in steps 1 to 3 keeps it off, and the next attempt starts with a new key
 
 **Turning off:** "Senha atual" and "Código do aplicativo", with "Usar um código de recuperação". Text: "Sua conta ficará protegida só pela senha." Destructive button "Desativar verificação". Wrong password or code: "Senha ou código incorretos." Success: toast "Verificação em duas etapas desativada."
 
+**Lost answer, or a conflict:** only a reading made now, for up to 10 s, says how it is. A failed one never counts as off or on.
+
+| | Turning on | Turning off |
+|---|---|---|
+| Read as on | "A verificação está ativada, mas os códigos de recuperação não chegaram a esta página. Não apague o Imobflix do aplicativo autenticador. Se você não guardou os códigos, desative e ative de novo para gerar outros. Antes, espere o aplicativo mostrar o próximo código." † | "Não deu para confirmar se a verificação foi desativada. No momento, ela aparece ativada. Tente de novo." † |
+| Read as off | "Não deu para confirmar. No momento, a verificação aparece desativada. Toque de novo em Ativar verificação." † After a conflict: step 1, "Esta ativação não vale mais. Comece de novo." | The success |
+| Not read | "Não deu para confirmar se a verificação foi ativada. Não apague o Imobflix do aplicativo autenticador: ele pode ser necessário para entrar. Confira aqui em Segurança." † | "Não deu para confirmar se a verificação foi desativada. Até conferir, considere que só a senha protege sua conta." † |
+
+While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and the card shows the doubt in place of "Ativada" or "Desativada" until a reading works. After a doubt, finding it on also shows the notice about the codes. The codes cannot be shown again: the server keeps only their hashes.
+
 ## Novidades e ofertas
 
 Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketingConsentText` in `lib/legal.ts`, the same text as in sign-up), saved on click. Help: "É opcional e você pode mudar quando quiser.", with "Autorizado em {date}." before it while given. Success: toast "Autorização registrada." / "Autorização retirada.". A failure returns to the saved choice and shows the form alert; an outdated text (422) shows the API message.
