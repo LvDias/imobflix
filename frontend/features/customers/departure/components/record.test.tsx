@@ -1,4 +1,5 @@
 import { Activity } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -532,6 +533,31 @@ describe("who left, for the agency", () => {
     refuse = undefined;
     await press("Salvar");
     await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ replaces_id: isRecorded ? "minha" : "comissao" }));
+  });
+
+  it("does not show the commission of before as the current one when the network goes away with the answer", async () => {
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, id: "minha", value: { amount_cents: 10_000, percentage: null } } }];
+      onlineManager.setOnline(false);
+      return HttpResponse.error() as Response;
+    };
+    try {
+      await press("Salvar");
+      expect(await sheet.findByText("Não foi possível carregar a comissão atual.")).toBeInTheDocument();
+      expect(sheet.getByText(/^Não deu para confirmar se a comissão foi registrada\./)).toBeInTheDocument();
+      expect(sheet.queryByText("Comissão registrada")).not.toBeInTheDocument();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await press("Tentar novamente");
+    expect(await sheet.findByText("R$ 100,00 · esperando resposta")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
   });
 
   it("does not promise to replace a commission that was accepted, and follows the first one in the title", async () => {

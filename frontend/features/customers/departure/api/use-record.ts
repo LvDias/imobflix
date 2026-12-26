@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { erasuresToConfirmKey } from "@/features/customers/shared/api/use-erasures";
@@ -159,8 +160,7 @@ export function useMemberDepartureWrites(id: string) {
       const queryKey = [...recordKey, "members", "one", id];
       readNotices();
       void queryClient.invalidateQueries({ queryKey: [...recordKey, "members", "list"] });
-      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
-      const read = queryClient.getQueryData<{ deals: SettledDeal[] }>(queryKey);
+      const read = await readAgain<{ deals: SettledDeal[] }>(queryClient, queryKey);
       return read?.deals.find(({ deal_id }) => deal_id === dealId)?.commission;
     },
     recordCommission: (dealId: string, body: Schemas["RecordCommissionBody"]) =>
