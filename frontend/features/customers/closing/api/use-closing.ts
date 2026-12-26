@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
+import { readSoon } from "@/components/shared/as-asked";
 import { isStale } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
@@ -85,7 +86,7 @@ export function useClosingWrites(dealId: string) {
       if (!isLost && !(wasLost.current && isStale(error))) throw error;
       wasLost.current ||= isLost;
       // Out of the cache: the open form decides by itself when it takes another version.
-      const now = await readDeal(dealId).catch((unread: unknown) => {
+      const now = await readSoon((signal) => readDeal(dealId, signal)).catch((unread: unknown) => {
         // Data was to leave with the ending: a deal that is gone is said as when the API answers that to the ending.
         throw takesData && unread instanceof ApiError && unread.status === 404 ? unread : error;
       });

@@ -16,7 +16,7 @@ export function isAsSent(sent: object, now: object) {
 
 // The form still says "Salvando…": with a bad network, a doubt soon is worth more than a certainty minutes later. Also over
 // the renewal of the session, which the signal does not stop.
-async function readSoon<Saved>(read: (signal: AbortSignal) => Promise<Saved>) {
+export async function readSoon<Saved>(read: (signal: AbortSignal) => Promise<Saved>) {
   const limit = AbortSignal.timeout(10_000);
   const late = new Promise<never>((_, reject) => limit.addEventListener("abort", () => reject(limit.reason)));
   return Promise.race([read(limit), late]);
