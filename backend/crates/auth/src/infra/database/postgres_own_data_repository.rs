@@ -374,7 +374,7 @@ mod tests {
         stays: &'static str,
     }
 
-    const DECIDED: [Decided; 21] = [
+    const DECIDED: [Decided; 22] = [
         // Written by whoever answers the request to leave, for a person who no longer signs in.
         Decided {
             table: "account_closures",
@@ -430,6 +430,11 @@ mod tests {
             table: "recovery_codes",
             goes: "",
             stays: "code_hash created_at id two_factor_id used_at",
+        },
+        Decided {
+            table: "recovery_links",
+            goes: "",
+            stays: "created_at email_normalized expires_at token_hash user_id",
         },
         Decided {
             table: "refresh_tokens",

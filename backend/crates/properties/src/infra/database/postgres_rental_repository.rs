@@ -21,12 +21,12 @@ use crate::application::repositories::traits::{
 use crate::application::scope::{SeenBy, Writer};
 use crate::application::usecases::rental::list_of;
 use crate::enterprise::entities::{
-    Adjustment, Ending, Management, NOT_THE_OWNER, Rental, RentalFee, RentalRecord, RentalTerms,
-    property_code,
+    Adjustment, Ending, Management, MonthControl, NOT_THE_OWNER, Rental, RentalFee, RentalRecord,
+    RentalTerms, property_code,
 };
 use crate::enterprise::value_objects::{
-    HistoryKind, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalGuarantee,
-    RentalKind, RentalRole,
+    ChargePayer, HistoryKind, RentReceiver, RentalEventKind, RentalFeeBase, RentalField,
+    RentalGuarantee, RentalKind, RentalRole,
 };
 
 const IN_FORCE: &str = "Este imóvel já tem uma locação em vigor. Encerre antes de registrar outra.";
@@ -602,6 +602,48 @@ async fn save_adjustment(
     Ok(())
 }
 
+pub(super) async fn save_charges(
+    conn: &mut PgConnection,
+    record: &RentalRecord,
+    control: &MonthControl,
+    member_id: Uuid,
+) -> Result<(), UseCaseError> {
+    let now = clock::now();
+    sqlx::query(
+        "UPDATE properties.rental_controls SET condominium_fee = $3, property_tax = $4, \
+         updated_at = $5 WHERE workspace_id = $1 AND rental_id = $2",
+    )
+    .bind(record.workspace_id)
+    .bind(record.id)
+    .bind(control.condominium_fee.map(ChargePayer::as_str))
+    .bind(control.property_tax.map(ChargePayer::as_str))
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    for (position, one) in (0i32..).zip(&control.earlier) {
+        sqlx::query(
+            "INSERT INTO properties.rental_earlier_amounts (workspace_id, rental_id, position, \
+             item, from_month, amount_cents, payer, member_id, created_at, fee_percentage, fee_base) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) \
+             ON CONFLICT (workspace_id, rental_id, position) DO NOTHING",
+        )
+        .bind(record.workspace_id)
+        .bind(record.id)
+        .bind(position)
+        .bind(one.item.as_str())
+        .bind(one.from.first_day())
+        .bind(one.before.amount_cents)
+        .bind(one.before.payer.map(ChargePayer::as_str))
+        .bind(member_id)
+        .bind(now)
+        .bind(one.before.fee_percentage)
+        .bind(one.before.fee_base.map(RentalFeeBase::as_str))
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
 async fn record_event(
     conn: &mut PgConnection,
     update: &RentalUpdate<'_>,
@@ -861,6 +903,9 @@ impl RentalRepository for PostgresRentalRepository {
         insert_parties(&mut tx, update.rental).await?;
         if let Some(change) = &adjustment {
             save_adjustment(&mut tx, &update, change).await?;
+        }
+        if let Some(control) = &update.control {
+            save_charges(&mut tx, record, control, update.member_id).await?;
         }
         record_event(&mut tx, &update, adjustment.as_ref()).await?;
         tx.commit().await?;

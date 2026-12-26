@@ -46,11 +46,20 @@ pub struct AuthConfig {
     pub agency_creation_enabled: bool,
     pub departures_enabled: bool,
     pub sign_up_open: bool,
+    pub own_account_inviters: Vec<Uuid>,
     pub properties_enabled: bool,
     pub developments_enabled: bool,
     pub rental_months_enabled: bool,
     pub agency_properties_enabled: bool,
     pub person_event_retention: Option<Duration>,
+}
+
+impl AuthConfig {
+    /// The accounts that may invite somebody to create an account of their own. None: every individual one.
+    pub fn only_own_account_inviters(&self) -> Option<Vec<Uuid>> {
+        (!self.sign_up_open && !self.own_account_inviters.is_empty())
+            .then(|| self.own_account_inviters.clone())
+    }
 }
 
 pub struct MemberSummary {

@@ -292,6 +292,11 @@ CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.us
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;
+DO $$ BEGIN
+    IF to_regclass('auth.recovery_links') IS NOT NULL THEN
+        DELETE FROM auth.recovery_links;
+    END IF;
+END $$;
 DELETE FROM auth.contact_changes;
 DELETE FROM auth.verification_codes;
 UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;
@@ -749,6 +754,9 @@ BEGIN
                                      'rental_months', 'rental_month_records', 'rental_month_events'] LOOP
             CALL pg_temp.keep_backup('properties.' || child, 'w.rental_id IN (SELECT id FROM rentals_again)');
         END LOOP;
+        IF to_regclass('was_properties.rental_earlier_amounts') IS NOT NULL AND to_regclass('properties.rental_earlier_amounts') IS NOT NULL THEN
+            CALL pg_temp.keep_backup('properties.rental_earlier_amounts', 'w.rental_id IN (SELECT id FROM rentals_again)');
+        END IF;
     END IF;
 END $$;
 DO $$ DECLARE
@@ -900,6 +908,7 @@ BEGIN
                                 WHERE u.kept_id = w.contact_id AND t.rental_id = w.rental_id AND t.role = w.role);
             -- What was paid, received and transferred, as it is now. Who was erased does not come back to a transfer.
             CALL pg_temp.replace_rows('properties.rental_controls', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            CALL pg_temp.replace_rows('properties.rental_earlier_amounts', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
             CALL pg_temp.replace_rows('properties.rental_months', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
             CALL pg_temp.replace_rows('properties.rental_month_records', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
             CALL pg_temp.replace_rows('properties.rental_month_events', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');

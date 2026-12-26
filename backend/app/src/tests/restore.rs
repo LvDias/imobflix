@@ -122,7 +122,20 @@ async fn going_back_loses_no_acceptance_of_the_terms_and_tells_nobody_twice(pool
     )
     .await;
 
+    run(
+        &restored,
+        "INSERT INTO auth.recovery_links (token_hash, user_id, email_normalized, created_at, expires_at) \
+         VALUES ('h', id('u', 1), 'p1@example.com', now(), now() + interval '1 day')",
+    )
+    .await;
+
     run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let links: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.recovery_links")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(links, 0);
 
     let rows = async |database: &PgPool| -> Vec<String> {
         sqlx::query_scalar(

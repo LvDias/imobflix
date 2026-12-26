@@ -24,10 +24,18 @@ const schema = z.object({
 });
 
 // "O pedido", and not "o link": nothing here says whether the e-mail has an account.
-const requestFailure = (error: Error) =>
-  isUnconfirmed(error)
-    ? maybeDone(error, "o pedido foi enviado", "veja se o e-mail chegou antes de pedir de novo")
-    : failureText(error);
+function requestFailure(error: Error) {
+  if (isUnconfirmed(error)) {
+    return maybeDone(error, "o pedido foi enviado", "veja se o e-mail chegou antes de pedir de novo");
+  }
+  if (!(error instanceof ApiError) || error.status !== 429) return failureText(error);
+  return (
+    <>
+      <p>{failureText(error)}</p>
+      <p>Se já chegou um link no seu e-mail ou no spam, abra o mais recente: ele pode ainda valer.</p>
+    </>
+  );
+}
 
 const subscribeNever = () => () => {};
 
@@ -105,7 +113,7 @@ function RequestSent({ email, onChangeEmail }: { email: string; onChangeEmail: (
     <div className="space-y-6">
       <PageHeader title="Confira seu e-mail" />
       <p className="text-sm wrap-anywhere">
-        Se {email} tiver um cadastro, o link chega em alguns minutos. Ele vale por 30 minutos e funciona uma vez.
+        Se {email} tiver um cadastro, o link chega em alguns minutos. Ele vale por 90 minutos e funciona uma vez.
       </p>
       {error && <FormAlert>{requestFailure(error)}</FormAlert>}
       <div className="space-y-2">

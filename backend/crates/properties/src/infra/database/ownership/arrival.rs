@@ -606,7 +606,7 @@ async fn insert_rentals(conn: &mut PgConnection, given: &Given) -> Result<Vec<Uu
     ];
     let new_id = "(SELECT ids.new_id FROM ids WHERE ids.old_id = r.id)";
     // By order of who points to whom.
-    type Lists<'a> = [(&'a str, &'a str, &'a [(&'a str, &'a str)]); 6];
+    type Lists<'a> = [(&'a str, &'a str, &'a [(&'a str, &'a str)]); 7];
     let lists: Lists<'_> = [
         ("rental_adjustments", "adjustments", &[("id", new_id)]),
         (
@@ -617,6 +617,11 @@ async fn insert_rentals(conn: &mut PgConnection, given: &Given) -> Result<Vec<Uu
                 ("created_at", "given.now"),
                 ("updated_at", "given.now"),
             ],
+        ),
+        (
+            "rental_earlier_amounts",
+            "earlier_amounts",
+            &[("has_arrived", "true")],
         ),
         (
             "rental_events",

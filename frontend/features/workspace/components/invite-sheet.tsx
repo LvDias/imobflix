@@ -15,6 +15,7 @@ import { mayBeSaved } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import { isEmailNotSent, useInvite } from "../api/use-people";
 import { ActionFailure } from "./action-failure";
 import { assignableRoles, roleOptions } from "./roles";
@@ -25,6 +26,9 @@ const ownAccount = {
   label: "Criar a própria conta",
   description: "Não entra nesta conta e não vê nada dela. Você também não vê a conta que a pessoa criar.",
 } as const;
+
+const ownAccountClosed =
+  "“Criar a própria conta” não aparece porque o cadastro está fechado e só algumas contas podem fazer esse convite.";
 
 const schema = z.object({
   email: z
@@ -60,6 +64,7 @@ export function InviteSheet(props: InviteProps) {
 
 function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => void }) {
   const { mutateAsync, isPending, isSuccess, error } = useInvite();
+  const isClosed = Boolean(useCurrentUser().data?.own_account_invitations_closed);
   const { control, formState, handleSubmit, register, setError } = useForm({
     resolver: zodResolver(schema),
     defaultValues: { email: "" },
@@ -119,7 +124,8 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
             {...props}
             value={value}
             legend="Papel"
-            options={kind === "agency" ? roleOptions(kind, isOwner) : [...roleOptions(kind, isOwner), ownAccount]}
+            help={kind === "individual" && isClosed ? ownAccountClosed : undefined}
+            options={kind === "agency" || isClosed ? roleOptions(kind, isOwner) : [...roleOptions(kind, isOwner), ownAccount]}
             error={errors.role?.message}
             onValueChange={onChange}
           />

@@ -51,11 +51,7 @@ impl StoredPasswords {
 #[async_trait]
 impl PasswordRepository for InMemoryPasswordRepository {
     async fn save_recovery(&self, recovery: &PasswordRecovery) -> Result<(), UseCaseError> {
-        let mut stored = self.stored();
-        stored
-            .recoveries
-            .retain(|other| other.user_id() != recovery.user_id());
-        stored.recoveries.push(recovery.clone());
+        self.stored().recoveries.push(recovery.clone());
         Ok(())
     }
 

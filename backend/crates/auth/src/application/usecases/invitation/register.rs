@@ -3,7 +3,9 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
 use uuid::Uuid;
 
-use super::{InvitationToken, record, send_invitation, workspace_of};
+use super::{
+    InvitationToken, ensure_invites_to_own_account, record, send_invitation, workspace_of,
+};
 use crate::application::gateways::EmailGateway;
 use crate::application::ports::Secrets;
 use crate::application::rate_limiter::RateLimiter;
@@ -37,6 +39,7 @@ pub struct RegisterInvitationUseCase {
     pub emails_per_user: RateLimit,
     pub web_url: String,
     pub support_email: Option<Email>,
+    pub only_own_account_inviters: Option<Vec<Uuid>>,
 }
 
 impl RegisterInvitationUseCase {
@@ -59,7 +62,10 @@ impl RegisterInvitationUseCase {
                     "Só uma conta individual convida alguém para criar a própria conta.",
                 ));
             }
-            None => {}
+            None => ensure_invites_to_own_account(
+                self.only_own_account_inviters.as_deref(),
+                actor.workspace_id(),
+            )?,
         }
         let workspace_id = actor.workspace_id();
         let workspace = workspace_of(self.workspace_repository.as_ref(), workspace_id).await?;

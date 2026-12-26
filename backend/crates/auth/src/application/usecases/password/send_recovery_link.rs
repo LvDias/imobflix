@@ -49,7 +49,7 @@ impl SendRecoveryLinkUseCase {
                 text: format!(
                     "Recebemos um pedido para criar uma nova senha no Imobflix.\n\n\
                      Para criar a senha, abra o link:\n{web_url}/redefinir-senha#token={token}\n\n\
-                     Ele vale por {} minutos e funciona uma vez. Se você pediu mais de um, use o mais recente.\n\n\
+                     Ele vale por {} minutos e funciona uma vez. Se chegou mais de um, use qualquer um deles: depois disso, os outros deixam de valer.\n\n\
                      Se não foi você, ignore este e-mail. Sua senha continua a mesma. \
                      O Imobflix nunca pede sua senha ou código por e-mail.\n\n\
                      Não encaminhe este e-mail: quem abrir o link pode trocar a sua senha.\n{}",
@@ -111,7 +111,7 @@ mod tests {
         assert_ne!(recovery.token_hash(), token);
         assert_eq!(
             (recovery.expires_at() - recovery.created_at()).whole_minutes(),
-            30
+            90
         );
     }
 }

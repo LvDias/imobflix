@@ -13,7 +13,9 @@ pub struct PasswordRecovery {
 }
 
 impl PasswordRecovery {
-    pub const LIFETIME: Duration = Duration::minutes(30);
+    /// Longer than the hour of the limit by e-mail, so that a link that already arrived still works while the next one
+    /// is on its way.
+    pub const LIFETIME: Duration = Duration::minutes(90);
 
     pub fn new(user: &User, token_hash: String, now: OffsetDateTime) -> Self {
         Self {

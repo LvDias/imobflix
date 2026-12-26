@@ -28,6 +28,19 @@ async fn workspace_of(
         .ok_or(UseCaseError::NotFound("workspace"))
 }
 
+fn ensure_invites_to_own_account(
+    only: Option<&[Uuid]>,
+    workspace_id: Uuid,
+) -> Result<(), UseCaseError> {
+    if only.is_none_or(|accounts| accounts.contains(&workspace_id)) {
+        return Ok(());
+    }
+    Err(UseCaseError::validation(
+        "kind",
+        "Com o cadastro fechado, esta conta não convida alguém para criar a própria conta.",
+    ))
+}
+
 pub fn cancellation(actor: &Actor, invitation: &Invitation) -> Result<OutboxEvent, UseCaseError> {
     record(actor, AuditAction::Deleted, invitation)
 }

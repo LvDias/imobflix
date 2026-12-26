@@ -19,6 +19,12 @@ fn month_in(months: i32) -> RentalMonth {
     RentalMonth::of(plus_months(RentalMonth::of(today).first_day(), months))
 }
 
+fn managed() -> Value {
+    json!({ "starts_on": month_in(-2).first_day().to_string(), "due_day": 1,
+        "management": { "rent_receiver": "broker", "fee_cents": null,
+            "fee_percentage": "10.00", "fee_base": "rent", "transfer_day": 5 } })
+}
+
 struct Months {
     scene: Scene,
     id: Uuid,
@@ -30,9 +36,7 @@ impl Months {
     /// A rental that started two months ago, due on day 1.
     async fn new(pool: &PgPool, changes: Value) -> Self {
         let scene = Scene::new(pool).await;
-        let mut terms = json!({ "starts_on": month_in(-2).first_day().to_string(), "due_day": 1,
-            "management": { "rent_receiver": "broker", "fee_cents": null,
-                "fee_percentage": "10.00", "fee_base": "rent", "transfer_day": 5 } });
+        let mut terms = managed();
         let changes = changes.as_object().unwrap().clone();
         terms.as_object_mut().unwrap().extend(changes);
         let saved = scene.registered(terms).await;
@@ -55,6 +59,21 @@ impl Months {
             "first_month": month_in(first).to_string() });
         let uri = format!("{}/month-control", self.uri);
         self.scene.call("PUT", &uri, body).await
+    }
+
+    /// The contract of `new` with these charges, each with who pays it.
+    async fn correct(
+        &self,
+        version: i64,
+        charges: [(Option<i64>, Option<&str>); 2],
+    ) -> (u16, Value) {
+        let [(condominium, condominium_payer), (tax, tax_payer)] = charges;
+        let mut terms = self.scene.terms(managed());
+        terms["condominium_fee_cents"] = json!(condominium);
+        terms["property_tax_cents"] = json!(tax);
+        let body = json!({ "version": version, "terms": terms,
+            "condominium_fee_payer": condominium_payer, "property_tax_payer": tax_payer });
+        self.scene.call("PUT", &self.uri, body).await
     }
 
     async fn run(&self, sql: &'static str) {
@@ -286,6 +305,20 @@ async fn nothing_is_turned_on_for_another_account_or_after_an_erasure(pool: PgPo
         let refused = api.json(&stranger, method, &uri, body.clone()).await;
         assert_eq!(refused.0, 404, "{method} {path}");
     }
+    let mut terms = months.scene.terms(managed());
+    terms["condominium_fee_cents"] = json!(48_000);
+    let corrected = json!({ "version": 1, "terms": terms, "condominium_fee_payer": "with_rent" });
+    let [correction, control] = ["correction-previews", "month-control-previews"]
+        .map(|path| format!("{}/{path}", months.uri));
+    for (method, uri, body) in [
+        ("PUT", &months.uri, &corrected),
+        ("POST", &correction, &corrected),
+        ("POST", &control, &body),
+    ] {
+        let refused = api.json(&stranger, method, uri, body.clone()).await;
+        assert_eq!(refused.0, 404, "{method} {uri}");
+    }
+    assert_eq!(months.count(EARLIER).await, 0);
     months
         .run(
             "UPDATE properties.rentals SET anonymized_parties = 1 \
@@ -295,6 +328,512 @@ async fn nothing_is_turned_on_for_another_account_or_after_an_erasure(pool: PgPo
     let refused = months.set(1, 0, "current").await;
     assert_eq!(why(&refused), (409, Some("refused"), Some("person_erased")));
     assert_eq!(months.get("month-control").await["can_change"], false);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_charge_that_enters_the_contract_asks_who_pays_it(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let [past, open, kept] = [-1, 0, 1].map(month_in);
+    months.store(kept).await;
+    let total = async |month: RentalMonth| months.get(&format!("months/{month}")).await;
+    let (none, condominium) = ((None, None), Some(48_000));
+
+    let refused = months.correct(2, [(condominium, None), none]).await;
+    assert_eq!(why(&refused), (422, Some("condominium_fee_payer"), None));
+    let tax = (Some(10_000), None);
+    let refused = months
+        .correct(2, [(condominium, Some("with_rent")), tax])
+        .await;
+    assert_eq!(why(&refused), (422, Some("property_tax_payer"), None));
+    assert_eq!(months.get("month-control").await["rental_version"], 2);
+    assert_eq!(total(open).await["total_cents"], 250_000);
+
+    let chosen = [
+        (condominium, Some("with_rent")),
+        (Some(10_000), Some("tenant")),
+    ];
+    let saved = months.correct(2, chosen).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
+    let control = months.get("month-control").await;
+    assert_eq!(control["condominium_fee"], "with_rent");
+    assert_eq!(control["property_tax"], "tenant");
+    assert_eq!(control["first_month"], month_in(-2).to_string());
+    assert_eq!(control["charged_month"], "current");
+    assert_eq!(total(open).await["total_cents"], 298_000);
+    assert_eq!(total(past).await["total_cents"], 250_000);
+    let stored = total(kept).await;
+    assert_eq!(stored["total_cents"], 250_000);
+    assert_eq!(stored["by_contract"]["total_cents"], 298_000);
+
+    // Another amount of the same charge keeps the choice, which only changes in the control.
+    let again = [(Some(50_000), Some("tenant")), (Some(10_000), None)];
+    let refused = months.correct(3, again).await;
+    assert_eq!(why(&refused), (422, Some("condominium_fee_payer"), None));
+    let again = [(Some(50_000), None), (Some(10_000), None)];
+    assert_eq!(months.correct(3, again).await.0, 200);
+    assert_eq!(total(open).await["total_cents"], 300_000);
+    assert_eq!(total(past).await["total_cents"], 250_000);
+
+    // One that left and comes back is asked again.
+    assert_eq!(months.correct(4, [none, none]).await.0, 200);
+    assert_eq!(total(open).await["total_cents"], 250_000);
+    let refused = months.correct(5, [(condominium, None), none]).await;
+    assert_eq!(why(&refused), (422, Some("condominium_fee_payer"), None));
+
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM kernel.outbox WHERE payload::text LIKE '%\"condominium_fee_payer\"%'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_charge_without_a_choice_stays_out_until_the_control_is_adjusted(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    months
+        .run(
+            "UPDATE properties.rentals SET condominium_fee_cents = 48000 \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .await;
+    let [past, month] = [-1, 0].map(|months| format!("months/{}", month_in(months)));
+    let corrected = [(Some(50_000), None), (None, None)];
+    assert_eq!(months.correct(2, corrected).await.0, 200);
+    let control = months.get("month-control").await;
+    assert_eq!(control["has_condominium_fee"], true);
+    assert_eq!(control["condominium_fee"], Value::Null);
+    assert_eq!(months.get(&month).await["total_cents"], 250_000);
+
+    let body = json!({ "rental_version": 3, "charged_month": "current",
+        "first_month": month_in(-2).to_string(), "condominium_fee": "with_rent" });
+    let uri = format!("{}/month-control", months.uri);
+    let adjusted = months.scene.call("PUT", &uri, body).await;
+    assert_eq!(adjusted.0, 200, "{}", adjusted.1);
+    assert_eq!(months.get(&month).await["total_cents"], 300_000);
+    assert_eq!(months.get(&past).await["total_cents"], 250_000);
+
+    // Saved again without another choice, it still counts from the same month.
+    let again = json!({ "rental_version": 4, "charged_month": "current",
+        "first_month": month_in(-1).to_string(), "condominium_fee": "with_rent" });
+    assert_eq!(months.scene.call("PUT", &uri, again).await.0, 200);
+    assert_eq!(months.get(&past).await["total_cents"], 250_000);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_new_charge_changes_the_fee_only_from_the_current_month_on(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let mut terms = months.scene.terms(managed());
+    terms["management"]["fee_base"] = json!("rent_and_charges");
+    terms["condominium_fee_cents"] = json!(48_000);
+    let body = json!({ "version": 2, "terms": terms, "condominium_fee_payer": "tenant" });
+    let saved = months.scene.call("PUT", &months.uri, body).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
+
+    for (month, fee) in [(-1, 25_000), (0, 29_800), (1, 29_800)] {
+        let month = months.get(&format!("months/{}", month_in(month))).await;
+        assert_eq!(month["total_cents"], 250_000);
+        assert_eq!(month["amounts"]["fee_cents"], fee);
+        assert_eq!(month["contract_fee_cents"], fee);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn each_month_uses_the_correction_that_held_in_it(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let correct = async |version: i64, from: i32, charges: Value| {
+        let mut terms = months.scene.terms(managed());
+        terms["management"]["fee_base"] = json!("rent_and_charges");
+        terms["condominium_fee_cents"] = charges[0].clone();
+        terms["property_tax_cents"] = charges[2].clone();
+        let body = json!({ "version": version, "terms": terms, "condominium_fee_payer": charges[1],
+            "property_tax_payer": charges[3], "amounts_from": month_in(from).to_string() });
+        let saved = months.scene.call("PUT", &months.uri, body).await;
+        assert_eq!(saved.0, 200, "{}", saved.1);
+    };
+    let shown = async || {
+        let mut shown = Vec::new();
+        for month in [-2, -1, 0, 1] {
+            let month = months.get(&format!("months/{}", month_in(month))).await;
+            shown.push((
+                month["total_cents"].as_i64().unwrap(),
+                month["amounts"]["fee_cents"].as_i64().unwrap(),
+            ));
+        }
+        shown
+    };
+
+    correct(2, -1, json!([48_000, "tenant", null, null])).await;
+    let rent = (250_000, 25_000);
+    let direct = (250_000, 29_800);
+    assert_eq!(shown().await, [rent, direct, direct, direct]);
+
+    correct(3, 0, json!([48_000, null, 10_000, "with_rent"])).await;
+    let both = (260_000, 30_800);
+    assert_eq!(shown().await, [rent, direct, both, both]);
+
+    let body = json!({ "rental_version": 4, "charged_month": "current", "property_tax": "with_rent",
+        "first_month": month_in(-2).to_string(), "condominium_fee": "with_rent" });
+    let uri = format!("{}/month-control", months.uri);
+    assert_eq!(months.scene.call("PUT", &uri, body).await.0, 200);
+    let all = (308_000, 30_800);
+    assert_eq!(shown().await, [rent, direct, all, all]);
+
+    // Each row has its account, who corrected it and when, and none enters with another account.
+    let owned: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM properties.rental_earlier_amounts e \
+         JOIN properties.rental_controls c USING (workspace_id, rental_id) \
+         WHERE workspace_id = $1 AND e.member_id = c.turned_on_by_member_id \
+         AND e.created_at > now() - interval '1 hour'",
+    )
+    .bind(months.scene.owner.workspace_id())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((owned, months.count(EARLIER).await), (6, 6));
+    let moved = sqlx::query("UPDATE properties.rental_earlier_amounts SET workspace_id = $1")
+        .bind(Uuid::now_v7())
+        .execute(&pool)
+        .await;
+    let moved = moved.unwrap_err();
+    assert!(
+        moved
+            .as_database_error()
+            .unwrap()
+            .is_foreign_key_violation()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_correction_counts_from_the_chosen_month_and_says_before_what_it_changes(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let [first, stored, now, next] = [-2, -1, 0, 1].map(|one| month_in(one).to_string());
+    months.store(month_in(-1)).await;
+    let choices = months.get("month-control").await["months_to_change_from"].clone();
+    assert_eq!(choices, json!([first, now, next]));
+
+    let body = |from: &str| {
+        let mut terms = months.scene.terms(managed());
+        terms["rent_cents"] = json!(300_000);
+        json!({ "version": 2, "terms": terms, "amounts_from": from })
+    };
+    for from in [
+        &month_in(-3).to_string(),
+        &stored,
+        &month_in(2).to_string(),
+        "2027",
+    ] {
+        let refused = months.scene.call("PUT", &months.uri, body(from)).await;
+        assert_eq!(why(&refused), (422, Some("amounts_from"), None), "{from}");
+    }
+
+    let previews = format!("{}/correction-previews", months.uri);
+    let moves = async |body: Value| {
+        let shown = months.scene.call("POST", &previews, body).await;
+        assert_eq!(shown.0, 200, "{}", shown.1);
+        shown.1["data"]["months"].clone()
+    };
+    let moved = |months: &[&String]| {
+        let moved = months.iter().map(|month| {
+            json!({ "month": month, "old_total_cents": 250_000, "new_total_cents": 300_000,
+                "old_fee_cents": 25_000, "new_fee_cents": 30_000 })
+        });
+        Value::Array(moved.collect())
+    };
+    assert_eq!(moves(body(&next)).await, moved(&[&next]));
+    let mut without_a_choice = body(&now);
+    without_a_choice
+        .as_object_mut()
+        .unwrap()
+        .remove("amounts_from");
+    assert_eq!(moves(without_a_choice).await, moved(&[&now, &next]));
+    assert_eq!(moves(body(&first)).await, moved(&[&first, &now, &next]));
+    assert_eq!(months.count(EARLIER).await, 0);
+    assert_eq!(months.get("month-control").await["rental_version"], 2);
+
+    let saved = months.scene.call("PUT", &months.uri, body(&first)).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
+    for (month, total) in [(&first, 300_000), (&stored, 250_000), (&now, 300_000)] {
+        let month = months.get(&format!("months/{month}")).await;
+        assert_eq!(month["total_cents"], total);
+    }
+    let old = months.scene.call("POST", &previews, body(&now)).await;
+    assert_eq!(old.0, 409);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_mistake_and_its_undoing_leave_the_past_months_as_they_were(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let whole = async |totals: [i64; 3]| {
+        for (month, total) in [-2, -1, 0].into_iter().zip(totals) {
+            let read = months.get(&format!("months/{}", month_in(month))).await;
+            assert_eq!(read["total_cents"], total, "{month}");
+            assert_eq!(read["amounts"]["fee_cents"], total / 10);
+        }
+    };
+    let terms = |condominium: Option<i64>| {
+        let mut terms = months.scene.terms(managed());
+        let base = if condominium.is_some() {
+            "rent_and_charges"
+        } else {
+            "rent"
+        };
+        terms["management"]["fee_base"] = json!(base);
+        terms["condominium_fee_cents"] = json!(condominium);
+        terms
+    };
+    let correct = async |version: i64,
+                         condominium: Option<i64>,
+                         payer: Option<&str>,
+                         from: Option<String>| {
+        let body = json!({ "version": version, "terms": terms(condominium),
+            "condominium_fee_payer": payer, "amounts_from": from });
+        let saved = months.scene.call("PUT", &months.uri, body).await;
+        assert_eq!(saved.0, 200, "{}", saved.1);
+    };
+    let first = Some(month_in(-2).to_string());
+    correct(2, Some(48_000), Some("with_rent"), first).await;
+    whole([298_000; 3]).await;
+
+    // Taken out and put back.
+    let out = json!({ "version": 3, "terms": terms(None) });
+    let uri = format!("{}/correction-previews", months.uri);
+    let preview = months.scene.call("POST", &uri, out).await.1;
+    let moved: Vec<_> = preview["data"]["months"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["month"].clone())
+        .collect();
+    assert_eq!(
+        moved,
+        [
+            json!(month_in(0).to_string()),
+            json!(month_in(1).to_string())
+        ]
+    );
+    correct(3, None, None, None).await;
+    whole([298_000, 298_000, 250_000]).await;
+    correct(4, Some(48_000), Some("with_rent"), None).await;
+    whole([298_000; 3]).await;
+
+    // Another answer to who pays, and the first one again.
+    let uri = format!("{}/month-control", months.uri);
+    for (version, payer, now) in [(5, "tenant", 250_000), (6, "with_rent", 298_000)] {
+        let body = json!({ "rental_version": version, "charged_month": "current",
+            "first_month": month_in(-2).to_string(), "condominium_fee": payer });
+        assert_eq!(months.scene.call("PUT", &uri, body).await.0, 200);
+        for (month, total) in [(-2, 298_000), (-1, 298_000), (0, now)] {
+            let read = months.get(&format!("months/{}", month_in(month))).await;
+            assert_eq!(read["total_cents"], total, "{payer} {month}");
+            // The base of the fee has it, whoever pays.
+            assert_eq!(read["amounts"]["fee_cents"], 29_800);
+        }
+    }
+}
+
+enum Change {
+    Amount(i64),
+    Payer(&'static str),
+}
+
+/// A condominium of 480, in the base of the fee, and two changes: the first counts from the current month, and the
+/// second from the first one. Answers the total and the fee of the months, as saved, after comparing them with the preview.
+async fn two_changes(pool: &PgPool, payer: Option<&str>, changes: [Change; 2]) -> [[i64; 2]; 3] {
+    let mut start = managed();
+    start["management"]["fee_base"] = json!("rent_and_charges");
+    start["condominium_fee_cents"] = json!(48_000);
+    let months = Months::new(pool, start.clone()).await;
+    let control = |version: i64, payer: &str| {
+        json!({ "rental_version": version, "charged_month": "current", "condominium_fee": payer,
+            "first_month": month_in(-2).to_string() })
+    };
+    let put = async |path: &str, body: &Value| {
+        let uri = format!("{}{path}", months.uri);
+        let saved = months.scene.call("PUT", &uri, body.clone()).await;
+        assert_eq!(saved.0, 200, "{}", saved.1);
+    };
+    put("/month-control", &control(1, payer.unwrap_or("tenant"))).await;
+    // A contract from before the question.
+    if payer.is_none() {
+        months
+            .run(
+                "UPDATE properties.rental_controls SET condominium_fee = NULL \
+                 WHERE workspace_id = $1 AND rental_id = $2",
+            )
+            .await;
+    }
+    let shown = async || {
+        let mut shown = [[0; 2]; 3];
+        for (month, shown) in [-2, -1, 0].into_iter().zip(&mut shown) {
+            let month = months.get(&format!("months/{}", month_in(month))).await;
+            let cents = [&month["total_cents"], &month["amounts"]["fee_cents"]];
+            *shown = cents.map(|cents| cents.as_i64().unwrap());
+        }
+        shown
+    };
+    for ((version, from), change) in [(2, 0), (3, -2)].into_iter().zip(changes) {
+        let from = month_in(from).to_string();
+        let (path, preview, body) = match change {
+            Change::Amount(cents) => {
+                start["condominium_fee_cents"] = json!(cents);
+                let terms = months.scene.terms(start.clone());
+                let body = json!({ "version": version, "terms": terms, "amounts_from": from });
+                ("", "/correction-previews", body)
+            }
+            Change::Payer(payer) => {
+                let mut body = control(version, payer);
+                body["payers_from"] = json!(from);
+                ("/month-control", "/month-control-previews", body)
+            }
+        };
+        let uri = format!("{}{preview}", months.uri);
+        let moves = months.scene.call("POST", &uri, body.clone()).await.1;
+        let mut expected = shown().await;
+        for (month, expected) in [-2, -1, 0].into_iter().zip(&mut expected) {
+            let moves = moves["data"]["months"].as_array().unwrap();
+            let month = json!(month_in(month).to_string());
+            if let Some(moved) = moves.iter().find(|one| one["month"] == month) {
+                let cents = |name: &str| moved[name].as_i64().unwrap();
+                assert_eq!(
+                    [cents("old_total_cents"), cents("old_fee_cents")],
+                    *expected
+                );
+                *expected = [cents("new_total_cents"), cents("new_fee_cents")];
+            }
+        }
+        put(path, &body).await;
+        assert_eq!(shown().await, expected);
+    }
+    shown().await
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_pays_from_an_older_month_leaves_the_amount_of_the_past(pool: PgPool) {
+    let changes = [Change::Amount(60_000), Change::Payer("with_rent")];
+    let past = [298_000, 29_800];
+    assert_eq!(
+        two_changes(&pool, Some("tenant"), changes).await,
+        [past, past, [310_000, 31_000]]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn an_amount_from_an_older_month_leaves_who_paid_in_the_past(pool: PgPool) {
+    let changes = [Change::Payer("with_rent"), Change::Amount(50_000)];
+    // It is in the base of the fee, whoever pays.
+    let past = [250_000, 30_000];
+    assert_eq!(
+        two_changes(&pool, Some("tenant"), changes).await,
+        [past, past, [300_000, 30_000]]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_choice_that_was_missing_leaves_the_amount_of_the_past(pool: PgPool) {
+    let changes = [Change::Amount(60_000), Change::Payer("with_rent")];
+    let past = [298_000, 29_800];
+    assert_eq!(
+        two_changes(&pool, None, changes).await,
+        [past, past, [310_000, 31_000]]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_pays_changes_from_the_chosen_month_and_says_before_what_it_changes(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let charge = [(Some(48_000), Some("with_rent")), (None, None)];
+    assert_eq!(months.correct(2, charge).await.0, 200);
+    let [past, now, next] = [-1, 0, 1].map(|one| month_in(one).to_string());
+    let body = |payer: &str, from: &str| {
+        json!({ "rental_version": 3, "charged_month": "current", "condominium_fee": payer,
+            "first_month": month_in(-2).to_string(), "payers_from": from })
+    };
+    let previews = format!("{}/month-control-previews", months.uri);
+    let moves = async |body: Value| {
+        let shown = months.scene.call("POST", &previews, body).await;
+        assert_eq!(shown.0, 200, "{}", shown.1);
+        shown.1["data"]["months"].clone()
+    };
+    let moved = json!([{ "month": next, "old_total_cents": 298_000, "new_total_cents": 250_000,
+        "old_fee_cents": 25_000, "new_fee_cents": 25_000 }]);
+    assert_eq!(moves(body("tenant", &next)).await, moved);
+    assert_eq!(moves(body("with_rent", &now)).await, json!([]));
+
+    let uri = format!("{}/month-control", months.uri);
+    let refused = body("tenant", &month_in(-3).to_string());
+    let refused = months.scene.call("PUT", &uri, refused).await;
+    assert_eq!(why(&refused), (422, Some("payers_from"), None));
+    let saved = months.scene.call("PUT", &uri, body("tenant", &next)).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
+    for (month, total) in [(&past, 250_000), (&now, 298_000), (&next, 250_000)] {
+        let month = months.get(&format!("months/{month}")).await;
+        assert_eq!(month["total_cents"], total);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn corrections_at_the_same_time_add_a_new_charge_only_once(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let charges = [(Some(48_000), Some("with_rent")), (None, None)];
+    let one = || months.correct(2, charges);
+    let answers = tokio::join!(one(), one(), one(), one(), one(), one(), one(), one());
+    let answers: [(u16, Value); 8] = answers.into();
+    let saved = answers.iter().filter(|(status, _)| *status == 200).count();
+    let refused = answers.iter().filter(|(status, _)| *status == 409).count();
+
+    assert_eq!((saved, refused), (1, 7), "{answers:?}");
+    let month = months.get(&format!("months/{}", month_in(0))).await;
+    assert_eq!(month["total_cents"], 298_000);
+    // The same page sent again.
+    assert_eq!(one().await.0, 409);
+    assert_eq!(months.get("month-control").await["rental_version"], 3);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_charge_asks_nothing_in_a_rental_that_is_no_longer_managed(pool: PgPool) {
+    let months = Months::on(&pool).await;
+    let correct = async |version: i64, is_managed: bool, payer: Option<&str>| {
+        let mut terms = months.scene.terms(managed());
+        if !is_managed {
+            terms["management"] = Value::Null;
+        }
+        terms["condominium_fee_cents"] = json!(48_000);
+        let body = json!({ "version": version, "terms": terms, "condominium_fee_payer": payer });
+        months.scene.call("PUT", &months.uri, body).await
+    };
+
+    let refused = correct(2, false, Some("with_rent")).await;
+    assert_eq!(why(&refused), (422, Some("condominium_fee_payer"), None));
+    let saved = correct(2, false, None).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
+
+    // Managed again, the months say that the choice is missing.
+    let saved = correct(3, true, None).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
+    let control = months.get("month-control").await;
+    assert_eq!(control["has_condominium_fee"], true);
+    assert_eq!(control["condominium_fee"], Value::Null);
+    let month = months.get(&format!("months/{}", month_in(0))).await;
+    assert_eq!(month["total_cents"], 250_000);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_charge_asks_nothing_while_the_months_are_off(pool: PgPool) {
+    let months = Months::new(&pool, json!({})).await;
+    let none = (None, None);
+    let refused = months
+        .correct(1, [(Some(48_000), Some("tenant")), none])
+        .await;
+    assert_eq!(why(&refused), (422, Some("condominium_fee_payer"), None));
+    let terms = months.scene.terms(managed());
+    let chosen = json!({ "version": 1, "terms": terms, "amounts_from": month_in(0).to_string() });
+    let refused = months.scene.call("PUT", &months.uri, chosen).await;
+    assert_eq!(why(&refused), (422, Some("amounts_from"), None));
+    let saved = months.correct(1, [(Some(48_000), None), none]).await;
+    assert_eq!(saved.0, 200, "{}", saved.1);
+    assert_eq!(months.get("month-control").await["is_on"], false);
 }
 
 #[sqlx::test(migrations = false)]
@@ -348,6 +887,7 @@ impl Months {
 }
 
 const RECORDS: &str = "SELECT count(*) FROM properties.rental_month_records";
+const EARLIER: &str = "SELECT count(*) FROM properties.rental_earlier_amounts";
 
 #[sqlx::test(migrations = false)]
 async fn a_month_goes_from_open_to_paid_in_excess_and_back(pool: PgPool) {
@@ -655,6 +1195,12 @@ async fn a_transfer_has_a_landlord_of_now_who_never_changes(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_rental_with_a_payment_is_not_removed_and_one_without_takes_its_months(pool: PgPool) {
     let months = Months::on(&pool).await;
+    let charge = [(Some(48_000), Some("tenant")), (None, None)];
+    assert_eq!(months.correct(2, charge).await.0, 200);
+    months
+        .run("UPDATE properties.rentals SET version = 2 WHERE workspace_id = $1 AND id = $2")
+        .await;
+    assert_eq!(months.count(EARLIER).await, 2);
     let month = month_in(-1);
     let paid = json!({ "kind": "receipt", "amount_cents": 250_000 });
     assert_eq!(months.add(month, 0, paid).await.0, 200);
@@ -680,6 +1226,7 @@ async fn a_rental_with_a_payment_is_not_removed_and_one_without_takes_its_months
          + (SELECT count(*) FROM properties.rental_month_records) \
          + (SELECT count(*) FROM properties.rental_month_events) \
          + (SELECT count(*) FROM properties.rental_controls) \
+         + (SELECT count(*) FROM properties.rental_earlier_amounts) \
          + (SELECT count(*) FROM properties.rentals)";
     assert_eq!(months.count(left).await, 0);
 }

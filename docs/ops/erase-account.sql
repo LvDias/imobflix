@@ -31,7 +31,7 @@ DO $$ DECLARE
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
         'properties.documents', 'properties.history', 'properties.owners', 'properties.photos',
         'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices',
-        'properties.rental_controls', 'properties.rental_events', 'properties.rental_files',
+        'properties.rental_controls', 'properties.rental_earlier_amounts', 'properties.rental_events', 'properties.rental_files',
         'properties.rental_month_events', 'properties.rental_month_records', 'properties.rental_parties',
         'properties.side_requests', 'properties.authorizations', 'properties.departure_packages',
         'properties.floor_plans', 'properties.price_lists', 'properties.rental_adjustments',
@@ -62,7 +62,7 @@ DO $$ DECLARE
     ];
     of_person CONSTANT text[] := ARRAY[
         'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.notices',
-        'auth.password_recoveries', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
+        'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
         'auth.terms_notices', 'auth.two_factors', 'auth.verification_codes', 'auth.previous_emails', 'auth.sessions'
     ];
 BEGIN

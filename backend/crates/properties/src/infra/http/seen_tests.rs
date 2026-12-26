@@ -71,7 +71,7 @@ fn writes() -> Vec<String> {
     let mut routes = routes_of(|path| path.starts_with("/properties/{id}"));
     routes.retain(|route| {
         let (method, path) = route.split_once(' ').unwrap();
-        let is_read = ["/reveals", "/penalty-previews"]
+        let is_read = ["/reveals", "-previews"]
             .iter()
             .any(|end| path.ends_with(end));
         let reads = method == "GET" || is_read;
@@ -388,7 +388,8 @@ impl Hidden {
                 let body = body.to_string().into_bytes();
                 sent(&format!("?action_id={key}"), JSON, body)
             }
-            ("PUT", "/rentals/{rental_id}") => {
+            ("PUT", "/rentals/{rental_id}")
+            | ("POST", "/rentals/{rental_id}/correction-previews") => {
                 with(json!({ "version": 1, "terms": scene.terms(json!({})) }))
             }
             ("POST", "/rentals/{rental_id}/adjustments") => with(
@@ -405,8 +406,11 @@ impl Hidden {
                 with(json!({ "ended_on": in_days(0), "agreed_penalty_cents": 1000 }))
             }
             ("POST", "/rentals/{rental_id}/files") => sent("?kind=contract", JSON, PDF.into()),
-            ("PUT", "/rentals/{rental_id}/month-control") => with(json!({ "rental_version": 1,
-                "first_month": self.id("month"), "charged_month": "current" })),
+            ("PUT", "/rentals/{rental_id}/month-control")
+            | ("POST", "/rentals/{rental_id}/month-control-previews") => {
+                with(json!({ "rental_version": 1,
+                "first_month": self.id("month"), "charged_month": "current" }))
+            }
             ("POST", "/rentals/{rental_id}/months/{month}/records") => month(
                 json!({ "record": { "kind": "receipt", "on": in_days(0), "amount_cents": 1 } }),
             ),
@@ -707,8 +711,12 @@ async fn every_route_of_a_hidden_property_answers_as_if_it_did_not_exist(pool: P
         let before = hidden.trace().await;
         let mut refused = writes();
         refused.retain(|route| route != RESTORATION && !route.contains(SIDE));
-        // It only calculates, for who may end the rental.
-        refused.push("POST /properties/{id}/rentals/{rental_id}/penalty-previews".into());
+        // They only calculate, for who may change the rental.
+        for calculated in ["penalty-previews", "correction-previews"] {
+            refused.push(format!(
+                "POST /properties/{{id}}/rentals/{{rental_id}}/{calculated}"
+            ));
+        }
         refused.extend([FOLLOWED.into(), REVIEWED.into()]);
         for route in &routes {
             let is_overview = route == "GET /properties/{id}/overview";
@@ -1532,9 +1540,7 @@ async fn a_property_that_waits_to_leave_is_read_by_who_manages_and_written_by_no
     let who_left = hidden.person(&BROKER, captor);
     let colleague = hidden.person(&BROKER, Uuid::now_v7());
     let is_read = |route: &str| {
-        route.starts_with("GET ")
-            || route.ends_with("/reveals")
-            || route.ends_with("/penalty-previews")
+        route.starts_with("GET ") || route.ends_with("/reveals") || route.ends_with("-previews")
     };
     let (reads, writes): (Vec<_>, Vec<_>) = routes_of(|path| path.starts_with("/properties/{id}"))
         .into_iter()

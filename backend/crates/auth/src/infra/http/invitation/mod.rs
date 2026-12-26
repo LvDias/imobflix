@@ -105,6 +105,7 @@ pub fn router(context: &AuthContext) -> Router {
             emails_per_user,
             web_url: context.config.web_url.clone(),
             support_email: context.config.support_email.clone(),
+            only_own_account_inviters: context.config.only_own_account_inviters(),
         }),
         resend: Arc::new(ResendInvitationUseCase {
             invitation_repository: invitations.clone(),
@@ -117,6 +118,7 @@ pub fn router(context: &AuthContext) -> Router {
             emails_per_user,
             web_url: context.config.web_url.clone(),
             support_email: context.config.support_email.clone(),
+            only_own_account_inviters: context.config.only_own_account_inviters(),
         }),
         remove: Arc::new(RemoveInvitationUseCase::new(invitations.clone())),
         accept: Arc::new(AcceptInvitationUseCase {
@@ -414,6 +416,7 @@ async fn create_invitation(
         (status = 403, description = "No permission, or a finance invitation resent by someone other than the owner", body = ErrorBody),
         (status = 404, description = "Not pending in this workspace", body = ErrorBody),
         (status = 409, description = "Changed by someone else meanwhile", body = ErrorBody),
+        (status = 422, description = "With the sign-up closed, this account does not invite somebody to create an account of their own (field kind); the previous link still works", body = ErrorBody),
         (status = 429, description = "Too many invitation e-mails today; the previous link still works", body = ErrorBody),
         (status = 502, description = "The e-mail was refused; the previous link no longer works, resend again", body = ErrorBody),
     )

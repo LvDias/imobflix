@@ -242,6 +242,22 @@ for (const width of [360, 1280]) {
   }
 }
 
+for (const width of [320, 360, 1280]) {
+  test(`with the sign-up closed the invitation says why an own account is not offered, at ${width}px`, async ({ page }) => {
+    await mockPeople(page);
+    const user = { ...owner, own_account_invitations_closed: true };
+    await page.route("**/api/me", (route) => route.fulfill({ json: { data: user } }));
+    await view(page, width);
+    await page.goto("/configuracoes/membros");
+    await page.getByRole("button", { name: "Convidar pessoa" }).click();
+    const invite = page.getByRole("dialog", { name: "Convidar pessoa" });
+    await expect(invite.getByText(/^“Criar a própria conta” não aparece porque o cadastro está fechado/)).toBeVisible();
+    await expect(invite.getByRole("radio")).toHaveCount(4);
+    await expectAccessible(page, width);
+    await shoot(page, `convidar-fechado-${width}`);
+  });
+}
+
 test("creating the workspace leads to the profile with one notice, by keyboard alone", async ({ page }) => {
   await mockEntry(page, { user: { ...owner, workspace: null, workspaces: [] } });
   await view(page, 360);

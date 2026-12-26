@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -10,6 +11,7 @@ use shared_kernel::{ErrorBody, SignedInUser, UseCaseError};
 use tracing::Instrument;
 use utoipa::{OpenApi, ToSchema};
 
+use crate::application::known_browser::{KNOWN_BROWSER_COOKIE, KNOWN_BROWSER_LIFETIME};
 use crate::application::usecases::password::change::{
     ChangePasswordRequest, ChangePasswordUseCase,
 };
@@ -23,6 +25,7 @@ use crate::application::usecases::password::send_recovery_link::{
 use crate::context::AuthContext;
 use crate::infra::database::{PostgresPasswordRepository, PostgresUserRepository};
 use crate::infra::http::client_ip::ClientIp;
+use crate::infra::http::cookies::set_cookie;
 use crate::infra::http::finish_even_if_disconnected;
 
 #[cfg(test)]
@@ -49,6 +52,7 @@ pub fn router(context: &AuthContext) -> Router {
             password_repository: passwords.clone(),
             password_hasher: context.password_hasher.clone(),
             current_password: context.current_password_check(),
+            secrets: context.secrets.clone(),
         }),
         request_recovery: Arc::new(RequestPasswordRecoveryUseCase {
             rate_limiter: context.rate_limiter.clone(),
@@ -118,9 +122,9 @@ async fn change_password(
     user: SignedInUser,
     client_ip: ClientIp,
     body: Result<Json<ChangePasswordBody>, JsonRejection>,
-) -> Result<StatusCode, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     let Json(body) = body?;
-    finish_even_if_disconnected(async move {
+    let response = finish_even_if_disconnected(async move {
         state
             .change
             .handle(
@@ -134,7 +138,7 @@ async fn change_password(
             .await
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    password_replaced(&response.known_browser)
 }
 
 #[utoipa::path(
@@ -197,9 +201,9 @@ async fn request_password_recovery(
 async fn reset_password(
     State(state): State<PasswordState>,
     body: Result<Json<ResetPasswordBody>, JsonRejection>,
-) -> Result<StatusCode, UseCaseError> {
+) -> Result<Response, UseCaseError> {
     let Json(body) = body?;
-    finish_even_if_disconnected(async move {
+    let response = finish_even_if_disconnected(async move {
         state
             .reset
             .handle(ResetPasswordRequest {
@@ -209,5 +213,11 @@ async fn reset_password(
             .await
     })
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    password_replaced(&response.known_browser)
+}
+
+/// The cookies given with the previous password are over: this browser gets a new one.
+fn password_replaced(known_browser: &str) -> Result<Response, UseCaseError> {
+    let known = set_cookie(KNOWN_BROWSER_COOKIE, known_browser, KNOWN_BROWSER_LIFETIME)?;
+    Ok((StatusCode::NO_CONTENT, [(header::SET_COOKIE, known)]).into_response())
 }

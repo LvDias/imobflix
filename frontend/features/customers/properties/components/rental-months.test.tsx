@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
+import { businessDate } from "@/components/shared/business-date";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useSearchParams } from "next/navigation";
@@ -74,6 +75,7 @@ const rental: Rental = {
   can_remove: true,
   created_at: "2026-01-01T12:00:00Z",
 };
+const thisMonth = businessDate().slice(0, 7);
 const on: MonthControl = {
   rental_version: 3,
   is_on: true,
@@ -86,6 +88,7 @@ const on: MonthControl = {
   latest_month: "2028-02",
   charged_month: "previous",
   is_charged_month_fixed: false,
+  months_to_change_from: ["2026-01", thisMonth],
   has_condominium_fee: false,
   condominium_fee: null,
   has_property_tax: false,
@@ -134,6 +137,17 @@ let detail: Detail;
 let reads: string[];
 let sent: { path: string; body: unknown }[];
 let answerToWrite: () => Response;
+let previews: Record<string, unknown>[];
+let answerToPreview: () => Response;
+const moved = (month: string, changes = {}) => ({
+  month,
+  old_total_cents: 250_000,
+  new_total_cents: 298_000,
+  old_fee_cents: 25_000,
+  new_fee_cents: 25_000,
+  ...changes,
+});
+const movesOf = (...months: ReturnType<typeof moved>[]) => HttpResponse.json({ data: { months } });
 
 beforeEach(() => {
   control = on;
@@ -142,6 +156,8 @@ beforeEach(() => {
   reads = [];
   sent = [];
   answerToWrite = () => HttpResponse.json({ data: detail });
+  previews = [];
+  answerToPreview = () => movesOf();
   vi.mocked(useSearchParams).mockReturnValue(new URLSearchParams() as ReturnType<typeof useSearchParams>);
   const page = (data: unknown[]) => HttpResponse.json({ data, meta: { page: 1, per_page: 20, total: data.length } });
   const write = async ({ request }: { request: Request }) => {
@@ -157,6 +173,12 @@ beforeEach(() => {
     http.get(`${rentals}/locacao/files`, () => HttpResponse.json({ data: [], can_send: true, can_remove: true })),
     http.get(`${rentals}/locacao/month-control`, () => HttpResponse.json({ data: control })),
     http.put(`${rentals}/locacao/month-control`, write),
+    ...["month-control", "correction"].map((what) =>
+      http.post(`${rentals}/locacao/${what}-previews`, async ({ request }) => {
+        previews.push((await request.json()) as Record<string, unknown>);
+        return answerToPreview();
+      }),
+    ),
     http.get(months, ({ request }) => {
       const [number, size] = ["page", "per_page"].map((name) => Number(new URL(request.url).searchParams.get(name)));
       const data = list.slice((number - 1) * size, number * size).map(monthOf);
@@ -238,11 +260,45 @@ it("turns the control on and lands on the title of the months", async () => {
         charged_month: "previous",
         condominium_fee: null,
         property_tax: null,
+        payers_from: null,
       },
     },
   ]);
   await waitFor(async () => expect(await heading()).toHaveFocus());
   expect(await screen.findByRole("button", { name: "Ajustar controle" })).toBeInTheDocument();
+});
+
+it("says that a charge of the contract is out of the months until somebody chooses who pays it", async () => {
+  control = { ...on, has_condominium_fee: true, has_property_tax: true, property_tax: "tenant" };
+  answerToWrite = () => {
+    control = { ...control, condominium_fee: "with_rent" };
+    return HttpResponse.json({ data: control });
+  };
+  open();
+  const notice = /^O condomínio está fora do valor dos meses, porque falta escolher quem paga\./;
+  expect(await screen.findByText(notice)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Escolher quem paga" }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Ajustar controle" }));
+  const question = within(sheet.getByRole("radiogroup", { name: "Quem paga o condomínio?" }));
+  expect(question.queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+  await userEvent.click(question.getByRole("radio", { name: /^Vem com o aluguel/ }));
+  await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Controle ajustado.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(notice)).not.toBeInTheDocument());
+  await waitFor(async () => expect(await heading()).toHaveFocus());
+});
+
+type Offer = { permissions?: string[]; now?: Partial<MonthControl>; isSaid: boolean };
+it.each<[string, Offer]>([
+  ["who only reads", { permissions: everything.filter((permission) => permission !== "property:write"), isSaid: true }],
+  ["a rental with somebody anonymized", { now: { has_removed_party: true, can_change: false }, isSaid: false }],
+  ["a rental that is not managed any more", { now: { is_managed: false, can_change: false }, isSaid: false }],
+])("offers the choice of who pays to nobody else: %s", async (_, { permissions = everything, now = {}, isSaid }) => {
+  control = { ...on, has_condominium_fee: true, has_property_tax: true, ...now };
+  open(permissions);
+  await waitFor(() => expect(rows()).toHaveLength(3));
+  expect(screen.queryAllByText(/^O condomínio e o IPTU estão fora do valor dos meses/)).toHaveLength(isSaid ? 1 : 0);
+  expect(screen.queryByRole("button", { name: "Escolher quem paga" })).not.toBeInTheDocument();
 });
 
 it("only says that it is off to who cannot change it", async () => {
@@ -325,6 +381,8 @@ it("shows what somebody else recorded meanwhile and sends the new version, with 
   answerToWrite = () => {
     detail = { ...detail, version: 1, missing_cents: 100_000 };
     answerToWrite = () => HttpResponse.json({ data: detail });
+  previews = [];
+  answerToPreview = () => movesOf();
     const error = { code: "conflict", field: null, message: "Este mês mudou.", reason: "month_changed" };
     return HttpResponse.json({ error }, { status: 409 });
   };
@@ -396,6 +454,173 @@ it("says in the correction that the months with a record stay, once something of
   await userEvent.clear(day);
   await userEvent.type(day, "10");
   expect(sheet.queryByText(text)).not.toBeInTheDocument();
+});
+
+async function openCharges(change: Partial<typeof rental> = {}) {
+  const tenants = [{ contact_id: "caio", name: "Caio Exemplo", is_removed: false }];
+  server.use(
+    http.get(rentals, () =>
+      HttpResponse.json({ data: [{ ...rental, tenants, ...change }], meta: { page: 1, per_page: 20, total: 1 }, can_register: false }),
+    ),
+  );
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: /^Mais ações ?da locação/ }));
+  await userEvent.click(screen.getByRole("button", { name: /^Corrigir/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Corrigir locação" }));
+  await userEvent.click(sheet.getByRole("button", { name: /^Condomínio e IPTU/ }));
+  return sheet;
+}
+const correction = (answers: (() => Response)[]) =>
+  server.use(
+    http.put(`${rentals}/locacao`, async ({ request }) => {
+      sent.push({ path: "", body: await request.json() });
+      return answers.shift()?.() ?? HttpResponse.json({ data: rental });
+    }),
+  );
+const saveCorrection = () => userEvent.click(screen.getByRole("button", { name: "Salvar correção" }));
+
+it("asks in the correction who pays each new charge, with nothing chosen, and sends it", async () => {
+  correction([]);
+  const sheet = await openCharges();
+  const question = () => sheet.queryByRole("radiogroup", { name: "Quem paga o condomínio?" });
+  expect(question()).not.toBeInTheDocument();
+  await userEvent.type(sheet.getByLabelText("Condomínio por mês"), "480");
+  expect(question()).toBeInTheDocument();
+  expect(within(question()!).queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+  expect(sheet.queryByRole("radiogroup", { name: "Quem paga o IPTU?" })).not.toBeInTheDocument();
+  expect(sheet.getByText("Os meses que já têm registro não mudam.")).toBeInTheDocument();
+  await saveCorrection();
+  expect(await sheet.findByText("Escolha quem paga o condomínio.")).toBeInTheDocument();
+  expect(sent).toEqual([]);
+  await userEvent.click(sheet.getByRole("radio", { name: /^Vem com o aluguel/ }));
+  await saveCorrection();
+  expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
+  expect(sent).toMatchObject([
+    { body: { terms: { condominium_fee_cents: 48_000 }, condominium_fee_payer: "with_rent", property_tax_payer: null } },
+  ]);
+});
+
+it("shows the new fee before saving, also when the tenant pays the charge", async () => {
+  correction([]);
+  const terms = { ...rental.management!.terms, fee_base: "rent_and_charges" as const };
+  const sheet = await openCharges({ management: { ...rental.management!, terms } });
+  const text = /^A sua taxa é calculada sobre aluguel, condomínio e IPTU\./;
+  expect(sheet.queryByText(text)).not.toBeInTheDocument();
+  await userEvent.type(sheet.getByLabelText("Condomínio por mês"), "480");
+  await userEvent.click(sheet.getByRole("radio", { name: /^O inquilino paga direto/ }));
+  expect(sheet.getByText(text).textContent).toContain("passa de R$ 250,00 por mês para R$ 298,00 por mês, mesmo quando o inquilino paga direto.");
+  await userEvent.clear(sheet.getByLabelText("Condomínio por mês"));
+  expect(sheet.queryByText(text)).not.toBeInTheDocument();
+});
+
+it("says nothing of the fee when it is only on the rent", async () => {
+  const sheet = await openCharges();
+  await userEvent.type(sheet.getByLabelText("Condomínio por mês"), "480");
+  expect(sheet.queryByText(/^A sua taxa/)).not.toBeInTheDocument();
+});
+
+it("does not ask who pays in a rental that is not managed any more", async () => {
+  correction([]);
+  const sheet = await openCharges({ management: null });
+  await userEvent.type(sheet.getByLabelText("Condomínio por mês"), "480");
+  expect(sheet.queryByRole("radiogroup", { name: "Quem paga o condomínio?" })).not.toBeInTheDocument();
+  await saveCorrection();
+  expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
+  expect(sent).toMatchObject([{ body: { condominium_fee_payer: null, terms: { management: null } } }]);
+});
+
+it("forgets the answer when the same correction stops managing the rental", async () => {
+  correction([]);
+  const sheet = await openCharges();
+  await userEvent.type(sheet.getByLabelText("Condomínio por mês"), "480");
+  await userEvent.click(sheet.getByRole("radio", { name: /^Vem com o aluguel/ }));
+  await userEvent.click(sheet.getByRole("button", { name: /^Administração/ }));
+  await userEvent.click(within(sheet.getByRole("radiogroup", { name: "Você administra este aluguel?" })).getByRole("radio", { name: "Não" }));
+  await saveCorrection();
+  expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
+  expect(sent).toMatchObject([{ body: { condominium_fee_payer: null, terms: { management: null } } }]);
+});
+
+it("does not ask who pays while the control is off, unless the API does", async () => {
+  control = { ...on, is_on: false };
+  const error = { code: "validation_error", field: "property_tax_payer", message: "Escolha quem paga o IPTU." };
+  correction([() => HttpResponse.json({ error }, { status: 422 })]);
+  const sheet = await openCharges();
+  await userEvent.type(sheet.getByLabelText("IPTU por mês"), "100");
+  expect(sheet.queryByRole("radiogroup", { name: "Quem paga o IPTU?" })).not.toBeInTheDocument();
+  await saveCorrection();
+  expect(await sheet.findByText("Escolha quem paga o IPTU.")).toBeInTheDocument();
+  await userEvent.click(sheet.getByRole("radio", { name: /^O inquilino paga direto/ }));
+  await saveCorrection();
+  expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
+  expect(sent).toMatchObject([
+    { body: { condominium_fee_payer: null, property_tax_payer: null } },
+    { body: { condominium_fee_payer: null, property_tax_payer: "tenant" } },
+  ]);
+});
+
+it("asks from which month a corrected amount counts, and shows the months that change before saving", async () => {
+  correction([]);
+  answerToPreview = () =>
+    movesOf(...["2026-01", "2026-02", "2026-03"].map((month) => moved(month, { new_fee_cents: 29_800 })), moved("2026-05"));
+  const sheet = await openCharges();
+  const month = () => sheet.queryByLabelText("O valor novo conta a partir de qual mês?");
+  expect(month()).not.toBeInTheDocument();
+  await userEvent.type(sheet.getByLabelText("Condomínio por mês"), "480");
+  expect(month()).toHaveValue(thisMonth);
+  expect(within(month()!).getAllByRole("option").map(({ textContent }) => textContent)).toEqual([
+    expect.stringMatching(/ \(mês atual\)$/),
+    "Janeiro de 2026",
+  ]);
+  expect(previews).toEqual([]);
+  await userEvent.selectOptions(month()!, "2026-01");
+  await userEvent.click(sheet.getByRole("radio", { name: /^Vem com o aluguel/ }));
+  // Without having seen them, saving only shows them.
+  await saveCorrection();
+  const list = within((await sheet.findByText("Ao salvar, estes meses mudam:")).parentElement!);
+  expect(list.getAllByRole("listitem").map((item) => [...item.children].map(({ textContent }) => textContent))).toEqual([
+    ["De janeiro de 2026 a março de 2026 (3 meses)", "Valor do mês: de R$ 2.500,00 para R$ 2.980,00", "Sua taxa: de R$ 250,00 para R$ 298,00"],
+    ["Maio de 2026", "Valor do mês: de R$ 2.500,00 para R$ 2.980,00"],
+  ]);
+  expect(sent).toEqual([]);
+  await saveCorrection();
+  expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
+  expect(sent).toMatchObject([{ body: { condominium_fee_payer: "with_rent", amounts_from: "2026-01" } }]);
+  expect(previews.at(-1)).toEqual(sent[0].body);
+});
+
+it("saves nothing while the months that change could not be calculated", async () => {
+  correction([]);
+  answerToPreview = () => new HttpResponse(null, { status: 500 });
+  const sheet = await openCharges();
+  await userEvent.type(sheet.getByLabelText("Condomínio por mês"), "480");
+  await userEvent.click(sheet.getByRole("radio", { name: /^Vem com o aluguel/ }));
+  await saveCorrection();
+  expect(await sheet.findByText("Não foi possível calcular os meses que mudam. Nada foi salvo.", {}, { timeout: 5000 })).toBeInTheDocument();
+  expect(sent).toEqual([]);
+  answerToPreview = () => movesOf();
+  await userEvent.click(sheet.getByRole("button", { name: "Calcular de novo" }));
+  expect(await sheet.findByText("Nenhum mês muda ao salvar.")).toBeInTheDocument();
+  await saveCorrection();
+  expect(await screen.findByText("Locação corrigida.")).toBeInTheDocument();
+});
+
+it("asks from which month another answer to who pays counts", async () => {
+  control = { ...on, has_condominium_fee: true, condominium_fee: "with_rent" };
+  answerToWrite = () => HttpResponse.json({ data: control });
+  answerToPreview = () => movesOf(moved(thisMonth, { old_total_cents: 298_000, new_total_cents: 250_000 }));
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Ajustar controle" }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Ajustar controle" }));
+  const month = () => sheet.queryByLabelText("Quem paga muda a partir de qual mês?");
+  expect(month()).not.toBeInTheDocument();
+  await userEvent.click(sheet.getByRole("radio", { name: /^O inquilino paga direto/ }));
+  expect(month()).toHaveValue(thisMonth);
+  expect(await sheet.findByText("Valor do mês: de R$ 2.980,00 para R$ 2.500,00")).toBeInTheDocument();
+  await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Controle ajustado.")).toBeInTheDocument();
+  expect(sent).toMatchObject([{ path: "month-control", body: { condominium_fee: "tenant", payers_from: thisMonth } }]);
+  expect(previews).toEqual([sent[0].body]);
 });
 
 it("says where the last months are after the rental ended", async () => {

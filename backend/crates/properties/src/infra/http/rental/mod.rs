@@ -1,4 +1,4 @@
-mod dto;
+pub(super) mod dto;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -24,13 +24,14 @@ use super::authorization::dto::date;
 use super::owner::owner_repository;
 use super::property::dto::PropertyPageQuery;
 use super::property::{desk, page, property_id};
+use crate::application::repositories::traits::RentalMonthRepository;
 use crate::application::usecases::property::{MANAGE, READ, WRITE, require_documents};
 use crate::application::usecases::rental::RentalDesk;
 use crate::application::usecases::rental::adjust::{AdjustRentalRequest, AdjustRentalUseCase};
 use crate::application::usecases::rental::change_end::{
     ChangeRentalEndRequest, ChangeRentalEndUseCase,
 };
-use crate::application::usecases::rental::correct::{CorrectRentalRequest, CorrectRentalUseCase};
+use crate::application::usecases::rental::correct::CorrectRentalUseCase;
 use crate::application::usecases::rental::dismiss_renewal::{
     DismissRentalRenewalRequest, DismissRentalRenewalUseCase,
 };
@@ -62,7 +63,7 @@ use crate::application::usecases::rental::undo_ending::{
     UndoRentalEndingRequest, UndoRentalEndingUseCase,
 };
 use crate::context::PropertiesContext;
-use crate::infra::database::PostgresRentalRepository;
+use crate::infra::database::{PostgresRentalMonthRepository, PostgresRentalRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -115,13 +116,20 @@ pub fn rental_desk(context: &PropertiesContext) -> RentalDesk {
     }
 }
 
+pub fn month_repository(context: &PropertiesContext) -> Arc<dyn RentalMonthRepository> {
+    Arc::new(PostgresRentalMonthRepository::new(context.pool.clone()))
+}
+
 pub fn router(context: &PropertiesContext) -> Router {
     let desk = rental_desk(context);
     let state = RentalRoutes {
         list: Arc::new(ListRentalsUseCase::new(desk.clone())),
         register: Arc::new(RegisterRentalUseCase::new(desk.clone())),
         get_situation: Arc::new(GetRentalSituationUseCase::new(desk.clone())),
-        correct: Arc::new(CorrectRentalUseCase::new(desk.clone())),
+        correct: Arc::new(CorrectRentalUseCase::new(
+            desk.clone(),
+            month_repository(context),
+        )),
         remove: Arc::new(RemoveRentalUseCase::new(
             desk.clone(),
             context.storage.clone(),
@@ -305,7 +313,7 @@ async fn get_property_rental_situation(
         (status = 403, description = "Without property:write or customer:document, not the web channel, or a property of the agency of which the person only sees the overview", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
         (status = 409, description = "conflict: the rental changed after the page was read. refused: somebody of the rental was anonymized, and then it does not change any more, not even without them, or the property was removed or lost the data of its owner", body = ErrorBody),
-        (status = 422, description = "The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property, and who the person does not see cannot be taken out", body = ErrorBody),
+        (status = 422, description = "The fields of the registration, ended_on, confirms_new_ended_on, condominium_fee_payer, property_tax_payer or amounts_from. Who is already in the rental may stay after leaving the property, and who the person does not see cannot be taken out", body = ErrorBody),
     )
 )]
 async fn correct_property_rental(
@@ -317,18 +325,7 @@ async fn correct_property_rental(
     may_change(&actor)?;
     let (property_id, id) = rental_ids(ids)?;
     let Json(body) = body?;
-    let ended_on = body
-        .ended_on
-        .map(|day| date("ended_on", &day))
-        .transpose()?;
-    let request = CorrectRentalRequest {
-        property_id,
-        id,
-        version: body.version,
-        terms: body.terms.terms()?,
-        ended_on,
-        confirms_new_ended_on: body.confirms_new_ended_on,
-    };
+    let request = body.into_request((property_id, id))?;
     let corrected = state.correct.handle(&actor, request).await?;
     Ok(Json(corrected.data.into()))
 }

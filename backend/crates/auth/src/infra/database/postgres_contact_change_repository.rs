@@ -151,6 +151,10 @@ impl ContactChangeRepository for PostgresContactChangeRepository {
             .bind(now)
             .execute(&mut *savepoint)
             .await?;
+            sqlx::query("DELETE FROM auth.recovery_links WHERE user_id = $1")
+                .bind(change.user_id())
+                .execute(&mut *savepoint)
+                .await?;
         }
         let updated = update.execute(&mut *savepoint).await;
         match updated {
@@ -257,6 +261,13 @@ mod tests {
         let repository = PostgresContactChangeRepository::new(pool.clone());
         let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
         let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        sqlx::query(
+            "INSERT INTO auth.recovery_links (token_hash, user_id, email_normalized, created_at, expires_at) \
+             SELECT email, id, email_normalized, now(), now() + interval '1 hour' FROM auth.users",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
         let ana = signed_in(&pool, ana).await;
         let (change, code) = change(&ana, email("Nova.Ana@gmail.com"));
 
@@ -298,6 +309,11 @@ mod tests {
         assert_eq!(normalized, "novaana@gmail.com");
         assert_eq!(notices(&pool).await, 1);
         assert_eq!(person_events(&pool, ana.user_id).await.len(), 1);
+        let links: Vec<String> = sqlx::query_scalar("SELECT token_hash FROM auth.recovery_links")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(links, ["bia@example.com"]);
     }
 
     #[sqlx::test(migrations = "./migrations")]

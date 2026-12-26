@@ -77,10 +77,10 @@ Sources: `docs/delivery/decisions.md` ("Phase 1 GO"), which wins over the brief;
 | Codes per phone number or e-mail | 5 per day |
 | Codes per IP | 30 per day |
 | Sign-ups per IP | 10 per day |
-| Failed sign-ins | 5 per e-mail and IP in 15 min; 20 per e-mail in 1 h; 30 per IP in 15 min |
+| Failed sign-ins | 5 per e-mail and IP in 15 min; 20 per e-mail in 1 h, counted apart for each browser where the current password was already used; 30 per IP in 15 min |
 | Wrong TOTP or recovery codes | 5 per account in 15 min |
 | Recovery e-mails | 3 per e-mail in 1 h |
-| Wrong current password, signed in | counts as a failed sign-in |
+| Wrong current password, signed in | counts as a failed sign-in; the 20 per e-mail are counted apart from the ones of who is signed out |
 | Refused documents when creating a workspace * | 5 per person per day |
 | Invitation e-mails, resends included * | 20 per workspace per day and, from T4 on, 40 per person per day across all accounts |
 
@@ -108,7 +108,7 @@ Sources: `docs/delivery/decisions.md` ("Phase 1 GO"), which wins over the brief;
 ### Password, e-mail and phone changes
 
 30. Changing the password requires the current one and ends all other sessions.
-31. Password recovery goes only by e-mail, never by phone, with a single-use link valid for 30 minutes; only the hash of its token is stored. Opening the link does not use it up. The request returns the same answer for known and unknown e-mails, and an expired, used or invalid link returns one single error.
+31. Password recovery goes only by e-mail, never by phone, with a single-use link valid for 90 minutes; only the hash of its token is stored. Opening the link does not use it up. The request returns the same answer for known and unknown e-mails, and an expired, used or invalid link returns one single error.
 32. Resetting the password ends all sessions and does not sign the user in. With 2FA on, the next sign-in still asks for the code.
 33. Changing the e-mail or phone requires the password and a code sent to the new one. The old one stays valid until then, and a notice goes to the old e-mail (for a phone change, to the current e-mail).
 

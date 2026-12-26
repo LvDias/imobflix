@@ -200,3 +200,28 @@ test("without a pending password step, or once it ends, the second step goes bac
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/entrar?aviso=entre-de-novo&voltar=%2Fclientes");
 });
+
+for (const [width, colorScheme] of [[320, "dark"], [1280, "light"]] as const) {
+  test(`a sign-in told to wait leads to the recovery, which leads to the last link, at ${width}px`, async ({ page, context }) => {
+    await mockAccess(context);
+    for (const path of ["sign-in", "password-recoveries"]) {
+      await context.route(`**/api/${path}`, (route) => refuse(route, 429, "rate_limited"));
+    }
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.goto("/entrar");
+    await page.getByRole("textbox", { name: "E-mail" }).fill("ana@exemplo.com");
+    await page.getByLabel("Senha", { exact: true }).fill(password);
+    await page.keyboard.press("Enter");
+    const alert = page.getByRole("alert").filter({ hasText: "Muitas tentativas." });
+    await expect(alert).toBeVisible();
+    await expectAccessible(page, width);
+    await alert.getByRole("link", { name: "Esqueci minha senha" }).click();
+
+    await expect(heading(page, "Recuperar senha")).toBeVisible();
+    await page.getByRole("textbox", { name: "E-mail" }).fill("ana@exemplo.com");
+    await page.keyboard.press("Enter");
+    await expect(alert).toContainText("abra o mais recente");
+    await expectAccessible(page, width);
+  });
+}

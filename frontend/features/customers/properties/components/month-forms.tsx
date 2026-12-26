@@ -20,10 +20,13 @@ import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api/client";
 import { currentUserKey, type useCurrentUser } from "@/lib/session";
+import type { MonthControl } from "../api/month-answers";
+import { useMonthMoves } from "../api/use-rental-months";
 import type { ControlChoices, ControlStart, MonthAmounts, MonthDetail, RecordKind } from "../schemas/month";
 import {
   amountsSchema,
   controlSchema,
+  hasOtherPayers,
   recordSchema,
   takesOnlyLateCharges,
   toAmounts,
@@ -35,7 +38,8 @@ import {
   type RecordValues,
 } from "../schemas/month-forms";
 import { ConfirmTick } from "./confirm-tick";
-import { contractTexts, monthText, owed, reais, reasonTexts } from "./month-texts";
+import { FromMonth, MonthMoves, sawMoves } from "./month-moves";
+import { contractTexts, currentMonth, monthText, owed, payerOptions, payerQuestions, reais, reasonTexts } from "./month-texts";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 
 const unconfirmed = "Não deu para confirmar se foi salvo. Confira os registros do mês antes de repetir.";
@@ -535,9 +539,18 @@ const chargeTexts = {
 export function RentalControlForm({
   start,
   save,
+  propertyId,
+  recordId,
+  about,
   ...props
 }: PropertyFormProps<ControlStart> &
-  Pick<MonthFormProps, "fieldNames" | "recordId"> & { save: (choices: ControlChoices) => Promise<unknown> }) {
+  Pick<MonthFormProps, "fieldNames"> & {
+    propertyId: string;
+    // Of the rental.
+    recordId: string;
+    about: Pick<MonthControl, "rental_version">;
+    save: (choices: ControlChoices) => Promise<unknown>;
+  }) {
   const [year = "", month = ""] = start.firstMonth.split("-");
   const form = useForm<ControlValues>({
     resolver: zodResolver(controlSchema(start)),
@@ -547,24 +560,23 @@ export function RentalControlForm({
       charges: start.charges ?? "",
       condominium: start.condominium ?? "",
       propertyTax: start.propertyTax ?? "",
+      payersFrom: currentMonth(businessDate()),
     },
   });
   const { control, formState, register } = form;
   const { errors } = formState;
-  const charges = useWatch({ control, name: "charges" });
+  const values = useWatch({ control }) as ControlValues;
+  const { charges } = values;
+  const isAsked = hasOtherPayers(start, values);
+  const asked = isAsked && controlSchema(start).safeParse(values).success;
+  const moves = useMonthMoves(propertyId, recordId, asked ? { control: about, choices: toControl(start, values) } : undefined);
+  const movesRef = useRef<HTMLDivElement>(null);
   const firstYear = Number(start.startsIn.slice(0, 4));
   const lastYear = Math.max(Number(start.endsIn.slice(0, 4)), Number(year));
-  const payers = [
-    { value: "tenant", label: "O inquilino paga direto", description: "Fica fora do valor do mês." },
-    {
-      value: "withRent",
-      label: "Vem com o aluguel",
-      description: `Soma ao que o inquilino paga ${start.way === "account" ? "para você" : "ao proprietário"}.`,
-    },
-  ];
+  const payers = payerOptions(start.way === "account" ? "broker" : "landlord");
   const questions = [
-    { name: "condominium", legend: "Quem paga o condomínio?", isShown: start.hasCondominium },
-    { name: "propertyTax", legend: "Quem paga o IPTU?", isShown: start.hasPropertyTax },
+    { name: "condominium", legend: payerQuestions.condominium, isShown: start.hasCondominium },
+    { name: "propertyTax", legend: payerQuestions.propertyTax, isShown: start.hasPropertyTax },
   ] as const;
   return (
     <PropertyForm
@@ -573,7 +585,8 @@ export function RentalControlForm({
       notice={start.isOn ? "Controle ajustado." : "Controle mês a mês ligado."}
       submitLabel={start.isOn ? "Salvar" : "Começar controle"}
       unconfirmed={() => "Não deu para confirmar se o controle foi salvo. Confira na locação antes de tentar de novo."}
-      before={before}
+      recordId={recordId}
+      before={() => sawMoves(movesRef, moves, asked)}
       save={(values) => save(toControl(start, values))}
     >
       <p className="text-sm">
@@ -660,6 +673,15 @@ export function RentalControlForm({
             />
           ),
       )}
+      {isAsked && (
+        <FromMonth
+          label="Quem paga muda a partir de qual mês?"
+          months={start.monthsToChangeFrom}
+          error={errors.payersFrom?.message}
+          {...register("payersFrom")}
+        />
+      )}
+      <MonthMoves ref={movesRef} moves={moves} isAsked={asked} />
       {!start.isOn && (
         <p className="text-sm">
           {start.way === "account"

@@ -10,6 +10,7 @@ use axum::http::Uri;
 use customers::DepartureSwitches;
 use shared_kernel::S3Config;
 use time::Duration;
+use uuid::Uuid;
 
 use crate::gateways::{Gateways, gateways};
 use crate::photo_space::ServerDisk;
@@ -99,6 +100,9 @@ impl Config {
                 agency_creation_enabled,
                 departures_enabled,
                 sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
+                own_account_inviters: own_account_inviters(
+                    &env::var("OWN_ACCOUNT_INVITERS").unwrap_or_default(),
+                )?,
                 properties_enabled: switch("PROPERTIES_ENABLED")?,
                 developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
@@ -343,6 +347,16 @@ fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
         Some("false") => Ok(false),
         Some(_) => Err("SIGN_UP_OPEN must be true or false".to_string()),
     }
+}
+
+fn own_account_inviters(value: &str) -> Result<Vec<Uuid>, String> {
+    if value.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = value.split(',').map(|id| Uuid::parse_str(id.trim()));
+    ids.collect::<Result<_, _>>().map_err(|_| {
+        "OWN_ACCOUNT_INVITERS must be empty or account ids separated by commas".to_string()
+    })
 }
 
 fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
@@ -593,6 +607,29 @@ mod tests {
         assert_eq!(sign_up_open(Some("false")), Ok(false));
         for value in ["", " ", "0", "FALSE", "off", " false"] {
             assert!(sign_up_open(Some(value)).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn who_invites_to_create_an_account_is_an_optional_list_of_account_ids() {
+        for everybody in ["", " "] {
+            assert_eq!(own_account_inviters(everybody), Ok(Vec::new()));
+        }
+        let [one, two] = [1, 2].map(Uuid::from_u128);
+        assert_eq!(own_account_inviters(&one.to_string()), Ok(vec![one]));
+        let list = format!(" {one}, {two} ");
+        assert_eq!(own_account_inviters(&list), Ok(vec![one, two]));
+        for wrong in [",", "*", "ana@example.com", "019b", &format!("{one},")] {
+            assert_eq!(
+                own_account_inviters(wrong).unwrap_err(),
+                "OWN_ACCOUNT_INVITERS must be empty or account ids separated by commas",
+                "{wrong}"
+            );
+        }
+        let compose = include_str!("../../../deploy/compose.prod.yml");
+        let dev = include_str!("../../../deploy/compose.dev.yml");
+        for compose in [compose, dev] {
+            assert!(compose.contains("OWN_ACCOUNT_INVITERS: ${OWN_ACCOUNT_INVITERS:-}"));
         }
     }
 

@@ -84,6 +84,7 @@ impl RegisterRentalUseCase {
                     entering: &entering,
                     added_landlords: &record.terms.landlord_ids,
                     property: property_move(actor, property, after)?,
+                    control: None,
                     event: Some(RentalEvent {
                         kind: RentalEventKind::Registered,
                         fields: Vec::new(),
