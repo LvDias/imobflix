@@ -8,6 +8,7 @@ import { documentLabels, type DocumentType } from "@/components/shared/document-
 import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { isUnconfirmed, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -254,7 +255,8 @@ function BuyerForm({
       if (place === "shown") refused();
       if (place !== "shown" && error instanceof Error) {
         const unsure = maybeDone(error, "os dados foram salvos", "confira no negócio antes de repetir");
-        toast.error(isUnconfirmed(error) ? unsure : lateFailureText(error, staleVersion));
+        if (isUnconfirmed(error)) toast.error(unsure, lastingNotice);
+        else toast.error(lateFailureText(error, staleVersion));
       }
       if (place === "closed") return;
       await findOwner(error);
