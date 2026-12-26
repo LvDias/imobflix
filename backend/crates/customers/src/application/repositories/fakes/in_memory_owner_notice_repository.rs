@@ -38,6 +38,7 @@ impl OwnerNoticeRepository for InMemoryOwnerNoticeRepository {
         Ok(WaitingInDepartures {
             customer_requests: 2,
             erasures_to_confirm: 1,
+            deals_to_answer: 3,
         })
     }
 

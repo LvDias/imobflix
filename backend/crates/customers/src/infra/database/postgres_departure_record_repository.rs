@@ -31,6 +31,37 @@ const NEWEST_COMMISSION: &str = "LEFT JOIN LATERAL (SELECT * FROM customers.depa
      WHERE n.workspace_id = s.workspace_id AND n.departure_id = s.departure_id AND n.deal_id = s.deal_id \
      ORDER BY n.recorded_at DESC, n.id DESC LIMIT 1) m ON true";
 
+/// With the joins of `of_settlement`: the agency has something to do in the deal. The page of who left puts these
+/// first (`waitsForAgency`). A hold that still runs without a commission is not one.
+const WAITS_FOR_AGENCY: &str = "((c.contested_at IS NOT NULL AND c.answer IS NULL AND (k.status = 'held' \
+     OR num_nonnulls(c.amount_cents, c.percentage) > 0)) OR (k.status IS DISTINCT FROM 'held' \
+     AND s.takes_commission AND (m.id IS NULL OR m.answer = 'disagreed')))";
+
+fn of_settlement() -> String {
+    format!(
+        "LEFT JOIN customers.departure_deals k ON k.workspace_id = s.workspace_id \
+         AND k.departure_id = s.departure_id AND k.deal_id = s.deal_id \
+         LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
+         AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id {NEWEST_COMMISSION}"
+    )
+}
+
+/// The sum of `deals_to_answer` of every departure of the account.
+pub(super) async fn count_deals_to_answer(
+    pool: &PgPool,
+    workspace_id: Uuid,
+) -> Result<i64, UseCaseError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM customers.departures e JOIN customers.departure_settlements s \
+         ON s.workspace_id = e.workspace_id AND s.departure_id = e.id {} \
+         WHERE e.workspace_id = $1 AND {WAITS_FOR_AGENCY}",
+        of_settlement()
+    )))
+    .bind(workspace_id)
+    .fetch_one(pool)
+    .await?)
+}
+
 pub struct PostgresDepartureRecordRepository {
     pool: PgPool,
     properties: Arc<dyn OwnedProperties>,
@@ -55,6 +86,7 @@ struct SummaryRow {
     commissions_to_answer: i64,
     contests_to_answer: i64,
     without_commission: i64,
+    deals_to_answer: i64,
     open_requests: i64,
     requests_until: Option<Date>,
 }
@@ -73,6 +105,7 @@ impl From<SummaryRow> for DepartureSummary {
             commissions_to_answer: row.commissions_to_answer,
             contests_to_answer: row.contests_to_answer,
             without_commission: row.without_commission,
+            deals_to_answer: row.deals_to_answer,
             open_requests: row.open_requests,
             requests_until: row.requests_until,
         }
@@ -265,19 +298,16 @@ fn summary_of(condition: &str) -> String {
          count(*) FILTER (WHERE m.id IS NOT NULL AND m.answer IS NULL) AS commissions_to_answer, \
          count(*) FILTER (WHERE c.contested_at IS NOT NULL AND c.answer IS NULL \
          AND (s.contestable_as IS NOT NULL OR k.status = 'held')) AS contests_to_answer, \
-         count(*) FILTER (WHERE s.takes_commission AND m.id IS NULL) AS without_commission \
-         FROM customers.departure_settlements s \
-         LEFT JOIN customers.departure_deals k ON k.workspace_id = s.workspace_id \
-         AND k.departure_id = s.departure_id AND k.deal_id = s.deal_id \
-         LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
-         AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id \
-         {NEWEST_COMMISSION} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted \
+         count(*) FILTER (WHERE s.takes_commission AND m.id IS NULL) AS without_commission, \
+         count(*) FILTER (WHERE {WAITS_FOR_AGENCY}) AS deals_to_answer \
+         FROM customers.departure_settlements s {} WHERE s.workspace_id = e.workspace_id AND s.departure_id = e.id) counted \
          CROSS JOIN LATERAL (SELECT count(*) AS open_requests, \
          min({}) FILTER (WHERE r.kind = 'erasure' AND p.arrived_at IS NULL) AS requests_until \
          FROM customers.departure_requests r LEFT JOIN customers.departure_packages p \
          ON p.departure_id = r.departure_id AND p.contact_id = r.contact_id \
          WHERE r.departure_id = e.id AND r.answer IS NULL AND r.customer_name IS NOT NULL \
          AND NOT r.waits_for_hold) asked WHERE {condition}",
+        of_settlement(),
         last_day("r", "(now() AT TIME ZONE 'America/Sao_Paulo')")
     )
 }

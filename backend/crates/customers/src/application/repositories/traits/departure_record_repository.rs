@@ -30,6 +30,8 @@ pub struct DepartureSummary {
     pub commissions_to_answer: i64,
     pub contests_to_answer: i64,
     pub without_commission: i64,
+    /// What the agency still has to do: a contest to answer, or a commission to record once no hold runs. Each deal once.
+    pub deals_to_answer: i64,
     /// Requests of customers on the page, without an answer of the person. Never shown to the agency.
     pub open_requests: i64,
     /// The first day on which silence erases one of them.
