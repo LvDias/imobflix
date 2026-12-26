@@ -170,7 +170,7 @@ for (const width of [360, 1280]) {
       await open(page, width, colorScheme);
       await expect(region(page, "Arquivos").getByText("1,5 MB")).toBeVisible();
       await expect(region(page, "Comentários e histórico").getByText("Etapa: Novo → Documentação")).toBeVisible();
-      await page.getByRole("button", { name: "Ver dados da campanha" }).click();
+      await page.getByRole("button", { name: "Dados da campanha" }).click();
       if (width === 360) await page.getByRole("button", { name: "Opções de Matrícula" }).click();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Editar Matrícula" }).click();

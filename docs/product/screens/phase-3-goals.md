@@ -14,7 +14,7 @@ Compare each category's spending with its monthly limit, and see how many months
 - **List**, in the order Estourou, Atenção, Dentro da meta, then by the highest percentage. Each: category, "Restam R$ 160,00" or "R$ 120,00 acima da meta" in evidence, the badge only of Estourou and Atenção, `Meter` and "R$ 840,00 de R$ 1.000,00". Screen readers also hear "84,0%", which the bar draws. What was settled is in Lançamentos. The status comes from the total, which includes Aguardando; the help under the summary says so: "O que está aguardando já conta."
 - Exactly 100% is Atenção with "Restam R$ 0,00".
 - The category links to its entries of the month. "Editar" opens the sheet.
-- **"Sem meta":** categories with spending in the month and no goal, closed behind "Ver gastos sem meta ({N})", each with "Definir meta".
+- **"Sem meta":** categories with spending in the month and no goal, closed behind "Gastos sem meta ({N})" †, each with "Definir meta".
 
 **Sheet "Definir meta":** "Categoria" (expense categories without a goal; fixed text when editing) and "Limite por mês". Help: "Vale a partir de dezembro de 2026, até você mudar. Os meses anteriores não mudam." (the month open on the page). Editing has "Remover meta": `ConfirmDialog` "Remover a meta?", "A categoria deixa de ser acompanhada a partir de dezembro de 2026. Os gastos continuam registrados.", "Remover meta".
 

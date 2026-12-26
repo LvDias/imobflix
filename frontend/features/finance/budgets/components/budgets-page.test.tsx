@@ -188,7 +188,7 @@ describe("goals of the month", () => {
     };
     open();
     expect(await screen.findByText("Nenhuma meta definida")).toBeInTheDocument();
-    await userEvent.click(screen.getByText("Ver gastos sem meta (2)"));
+    await userEvent.click(screen.getByText("Gastos sem meta (2)"));
     expect(screen.queryByRole("button", { name: "Definir meta para Antiga" })).not.toBeInTheDocument();
     await press("Definir meta para Lazer");
     const sheet = await screen.findByRole("dialog", { name: "Definir meta" });

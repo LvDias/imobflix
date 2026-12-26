@@ -283,7 +283,7 @@ describe("the open card", () => {
     expect(interest.getByText("Quero visitar no sábado.")).toBeInTheDocument();
     expect(interest.getByText("Anúncio")).toBeInTheDocument();
     expect(interest.getByText("rede-social")).not.toBeVisible();
-    await userEvent.click(interest.getByRole("button", { name: "Ver dados da campanha" }));
+    await userEvent.click(interest.getByRole("button", { name: "Dados da campanha" }));
     expect(interest.getByText("rede-social")).toBeVisible();
     expect(interest.queryByText("Parcela desejada")).not.toBeInTheDocument();
     const [main, seller] = within(await section("Participantes")).getAllByRole("listitem");

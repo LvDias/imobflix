@@ -158,7 +158,7 @@ function WithoutBudget({
   return (
     <details className="group">
       <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-        Ver gastos sem meta ({categories.length})
+        Gastos sem meta ({categories.length})
         <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
       </summary>
       <ul className="mt-2 divide-y rounded-xl border bg-card">
