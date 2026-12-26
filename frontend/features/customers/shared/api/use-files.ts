@@ -9,6 +9,7 @@ import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
 import { uploadFailure, type UploadDocument } from "../components/document-upload";
 import { answer } from "./answer";
+import { requirePlace } from "./require-place";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 
 export type CustomerFile = components["schemas"]["ContactDocumentDto"];
@@ -64,7 +65,11 @@ export function useFiles(place: Place) {
     reload,
     remove: (id: string) =>
       thenReread(
-        removedOrGone(answer(api.DELETE("/api/contact-documents/{id}", { params: { path: { id } } })), id, read),
+        removedOrGone(answer(api.DELETE("/api/contact-documents/{id}", { params: { path: { id } } })), id, async (signal) => {
+          const files = await read(signal);
+          await requirePlace(place, signal);
+          return files;
+        }),
         reload,
       ),
   };

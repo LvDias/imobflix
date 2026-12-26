@@ -5,6 +5,7 @@ import type { FollowUp, FollowUpSource } from "../components/follow-ups";
 import { searchContacts } from "./contacts";
 import { followUpsKey } from "./follow-ups-key";
 import { readWhole, wholePage } from "./pages";
+import { requirePlace } from "./require-place";
 
 const dealsPerPage = 100;
 
@@ -20,9 +21,9 @@ async function openDeals(contactId: string, signal: AbortSignal) {
 }
 
 // All that are open in the same place, whoever is in charge. Of a customer that is only seen in the deal, those of the deal.
-const openBeside = ({ contact, deal }: FollowUp, signal: AbortSignal) => {
+const openBeside = async ({ contact, deal }: FollowUp, signal: AbortSignal) => {
   const place = contact.access === "deal" && deal ? { deal_id: deal.id } : { contact_id: contact.id };
-  return readWhole(async (page) => {
+  const open = await readWhole(async (page) => {
     const { data, error, response } = await api.GET("/api/follow-ups", {
       params: { query: { ...place, page, per_page: wholePage } },
       signal,
@@ -30,6 +31,8 @@ const openBeside = ({ contact, deal }: FollowUp, signal: AbortSignal) => {
     if (!data) throw new ApiError(response, error);
     return data;
   });
+  await requirePlace(place, signal);
+  return open;
 };
 
 export function useFollowUpSource(): FollowUpSource {

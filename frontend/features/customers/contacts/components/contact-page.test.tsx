@@ -577,6 +577,22 @@ describe("files", () => {
     await waitFor(() => expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument());
   });
 
+  it("does not say that a file was removed when the list is empty because the customer is not seen any more", async () => {
+    server.use(
+      http.delete("*/api/contact-documents/:id", () => {
+        files = [];
+        server.use(http.get("*/api/contacts/:id", () => refuse(404)));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await section("Arquivos");
+    await press("Remover primeiro.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo foi removido\./)).toBeInTheDocument();
+    expect(screen.queryByText("Arquivo removido.")).not.toBeInTheDocument();
+  });
+
   it("finds out that the customer is gone when a file is refused, and says that it was not sent", async () => {
     files = [];
     server.use(
