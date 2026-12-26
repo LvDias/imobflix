@@ -81,7 +81,7 @@ function NoticeRow({
       dropDoubt(id);
       if (element) onDismissed(element, next);
     } catch (error) {
-      if (saidDoubt(error, id, "o aviso foi dispensado", "confira em Início antes de repetir")) return;
+      if (saidDoubt(error, id, "o aviso foi dispensado", "confira no Início antes de repetir")) return;
       if (!(error instanceof Error)) return;
       toast.error(error instanceof ApiError && error.status === 409 ? changeNotSaved : failureText(error));
     } finally {

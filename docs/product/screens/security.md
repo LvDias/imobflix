@@ -54,15 +54,15 @@ Leaving in steps 1 to 3 keeps it off, and the next attempt starts with a new key
 
 **Turning off:** "Senha atual" and "Código do aplicativo", with "Usar um código de recuperação". Text: "Sua conta ficará protegida só pela senha." Destructive button "Desativar verificação". Wrong password or code: "Senha ou código incorretos." Success: toast "Verificação em duas etapas desativada."
 
-**Lost answer, or a conflict:** only a reading made now, for up to 10 s, says how it is. A failed one never counts as off or on.
+**Lost answer, or a conflict:** only a reading made now, for up to 10 s, says how it is. A failed one never counts as off or on. Each text opens with what to do.
 
 | | Turning on | Turning off |
 |---|---|---|
-| Read as on | "A verificação está ativada, mas os códigos de recuperação não chegaram a esta página. Não apague o Imobflix do aplicativo autenticador. Se você não guardou os códigos, desative e ative de novo para gerar outros. Antes, espere o aplicativo mostrar o próximo código." † | "Não deu para confirmar se a verificação foi desativada. No momento, ela aparece ativada. Tente de novo." † |
-| Read as off | "Não deu para confirmar. No momento, a verificação aparece desativada. Toque de novo em Ativar verificação." † After a conflict: step 1, "Esta ativação não vale mais. Comece de novo." | The success |
-| Not read | "Não deu para confirmar se a verificação foi ativada. Não apague o Imobflix do aplicativo autenticador: ele pode ser necessário para entrar. Confira aqui em Segurança." † | "Não deu para confirmar se a verificação foi desativada. Até conferir, considere que só a senha protege sua conta." † |
+| Read as on | "Não apague o Imobflix do aplicativo autenticador: você precisa dele para entrar. A verificação está ativada, mas os códigos de recuperação não apareceram aqui. Se você não os guardou, espere o aplicativo mostrar um código novo, desative a verificação e ative de novo: outros códigos vão aparecer." † | "Tente de novo. Se usou o aplicativo, digite o código que ele mostra agora. A verificação ainda aparece ativada." † |
+| Read as off | "Toque de novo em Ativar verificação, com o código que o aplicativo mostra agora. A verificação ainda aparece desativada." † After a conflict: step 1, "Esta ativação não vale mais. Comece de novo." | The success |
+| Not read | "Não apague o Imobflix do aplicativo autenticador: ele pode ser necessário para entrar. Não deu para confirmar se a verificação foi ativada. Toque em Conferir de novo." † | "Não apague ainda o Imobflix do aplicativo autenticador: não deu para confirmar se a verificação foi desativada. Toque em Conferir de novo. Até lá, só a senha pode estar protegendo sua conta." † |
 
-While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and the card shows the doubt in place of "Ativada" or "Desativada" until a reading works. After a doubt, finding it on also shows the notice about the codes. The codes cannot be shown again: the server keeps only their hashes.
+While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and the card shows the doubt in place of "Ativada" or "Desativada" until a reading works. After a doubt, finding it on also shows the notice about the codes. A reading closes the open form only when it changed under it, to what was asked. The codes cannot be shown again: the server keeps only their hashes.
 
 ## Novidades e ofertas
 

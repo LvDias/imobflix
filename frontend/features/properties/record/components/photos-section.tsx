@@ -203,14 +203,14 @@ function PhotoCard({
   const actionsId = useId();
 
   // `what`: "a foto foi removida".
-  async function act(what: string, action: () => Promise<unknown>, done?: string) {
+  async function act(what: string, action: () => Promise<unknown>, done?: string, next = `confira as ${album.many} antes de repetir`) {
     setBusy(true);
     try {
       await action();
       dropDoubt(id);
       if (done) toast.success(done);
     } catch (error) {
-      if (saidDoubt(error, id, what, `confira as ${album.many} antes de repetir`)) return;
+      if (saidDoubt(error, id, what, next)) return;
       if (!(error instanceof ApiError && error.status === 404)) toast.error(photoFailure(error));
     } finally {
       setBusy(false);
@@ -262,7 +262,10 @@ function PhotoCard({
           aria-label={`Tentar novamente ${name}`}
           aria-disabled={busy}
           onClick={() => {
-            if (!busy) void act(`o preparo da ${album.one} recomeçou`, () => prepareAgain(id));
+            if (busy) return;
+            // The button leaves when the photo is being prepared, or is ready.
+            const next = "se Tentar novamente ainda aparecer, toque nele";
+            void act(`a ${album.one} está sendo preparada`, () => prepareAgain(id), undefined, next);
           }}
         >
           Tentar novamente
