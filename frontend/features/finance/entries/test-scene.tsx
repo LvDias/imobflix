@@ -187,7 +187,7 @@ export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
   );
   const { rerender } = render(at("visible"));
   // Next hides the page left behind, and shows the same one on the way back.
-  return { leave: () => rerender(at("hidden")), comeBack: () => rerender(at("visible")) };
+  return { client, leave: () => rerender(at("hidden")), comeBack: () => rerender(at("visible")) };
 }
 
 export const atWidth = (wide: boolean) =>

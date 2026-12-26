@@ -33,7 +33,7 @@ import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
 import { TermsChanged } from "./terms-watch";
-import { mayBeSaved, sheetWasRefused } from "./text-loss";
+import { mayBeSaved, onSheetsLost, sheetWasRefused } from "./text-loss";
 
 // Next keeps the pages left behind in the document, with their sheets: this tells of which page a sheet is.
 export const SheetPage = createContext<string | undefined>(undefined);
@@ -351,6 +351,11 @@ export function FormSheet({
     seen.current = closed;
   });
   useEffect(() => close(), [closed]);
+  const page = useContext(SheetPage);
+  const closeLost = useEffectEvent((lost: string) => {
+    if (lost === page && open) onOpenChange(false);
+  });
+  useEffect(() => onSheetsLost((lost) => closeLost(lost)), []);
   const setAsks = useCallback((asks: boolean) => {
     dirty.current = asks;
     // Hiding the page undoes the effects of the form too, after the ones here: that takes no question away.

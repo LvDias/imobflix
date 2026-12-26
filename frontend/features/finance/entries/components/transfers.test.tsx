@@ -1,8 +1,11 @@
+import { QueryObserver } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { heldRequest } from "@/test/late-failure";
 import type { components } from "@/lib/api/schema";
+import { dropFinanceLeftBehind, readFinanceAgain } from "../../shared/api/forget-finance";
+import { booksKey } from "../../shared/api/use-books";
 import {
   account,
   atWidth,
@@ -500,5 +503,60 @@ describe("expense paid with personal money", () => {
       receiver: { category: contributions, note: null },
       expense: { category: people, note: "Nota 12" },
     });
+  });
+});
+
+describe.each([
+  ["Editar transferência", () => openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() })],
+  [
+    "Novo lançamento",
+    async () => {
+      const page = openEntries();
+      await press("Novo lançamento");
+      return page;
+    },
+  ],
+])("a change of role with text in %s", (name, open) => {
+  // What FinanceWatch does.
+  const changeRole = (client: Awaited<ReturnType<typeof open>>["client"]) =>
+    act(() => {
+      dropFinanceLeftBehind(client);
+      readFinanceAgain(client);
+    });
+  const lost = "O que você digitou não foi salvo.";
+  const wait = (time: number) => act(() => new Promise((resolve) => setTimeout(resolve, time)));
+  const amount = () => screen.findByLabelText("Valor em reais");
+  const typeAmount = async () => {
+    await amount();
+    await type("Valor em reais", "700");
+    await userEvent.tab();
+  };
+
+  it("closes the sheet and says that the text is gone, once, on the way back from another page of Financeiro", async () => {
+    const { client, leave, comeBack } = await open();
+    await typeAmount();
+    leave();
+    // The other page shows the books, which stay.
+    const books = new QueryObserver(client, { queryKey: booksKey, queryFn: () => Promise.resolve(scene.books) });
+    onTestFinished(books.subscribe(() => {}));
+    await wait(50);
+    changeRole(client);
+    await wait(50);
+    comeBack();
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await wait(300);
+    expect(screen.getAllByText(lost)).toHaveLength(1);
+    expect(screen.queryByText(/700/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the sheet that is on the screen, with what was typed", async () => {
+    const { client } = await open();
+    await typeAmount();
+    changeRole(client);
+    await wait(400);
+    expect(screen.getByRole("dialog", { name })).toBeInTheDocument();
+    expect(await amount()).toHaveValue("700,00");
+    expect(screen.queryByText(lost)).not.toBeInTheDocument();
   });
 });

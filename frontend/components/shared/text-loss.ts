@@ -47,6 +47,18 @@ export function onTextLossSaid(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
+const lostPages = new Set<(page: string) => void>();
+
+// The sheets of a page that came back without what was typed close: their forms were made again, with what is saved.
+export function closeLostSheets(page: string) {
+  for (const listener of lostPages) listener(page);
+}
+
+export function onSheetsLost(listener: (page: string) => void) {
+  lostPages.add(listener);
+  return () => void lostPages.delete(listener);
+}
+
 export const textLost = "O que você digitou não foi salvo.";
 
 export const mayBeSaved = (name: string, check = "Confira antes de repetir.") =>
