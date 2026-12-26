@@ -15405,7 +15405,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description refused, with the message to show: a request to erase is open, one to erase the whole customer ended without the document, another record has the same CPF or CNPJ, or who brought the customer left the agency. conflict: it changed meanwhile, try again */
+            /** @description refused, with the message to show: a request to erase is open, one to erase the whole customer ended without the document, the same of a customer who arrived from an agency (there it is open until who left answers it), another record has the same CPF or CNPJ, or who brought the customer left the agency. conflict: it changed meanwhile, try again */
             409: {
                 headers: {
                     [name: string]: unknown;

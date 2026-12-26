@@ -13,6 +13,7 @@ mod property_originals;
 mod property_originals_restored;
 mod rental_holds;
 mod rentals;
+mod restored_customers;
 mod routines;
 
 use std::time::Duration;

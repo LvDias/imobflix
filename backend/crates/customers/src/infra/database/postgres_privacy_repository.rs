@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
 use super::departure_package::request::kept_by_rental;
+use super::departure_requests::asked_before_arriving;
 use super::erasure::{
     Cause, Closings, ONLY_PERSON, Reach, came_from, deals_of, erase, last_closing, lock_deals,
     refuse_open_erasure, rented,
@@ -46,6 +47,12 @@ const BROKER_LEFT: &str = "Quem trouxe este cliente saiu da imobiliária. Não d
 
 /// [to confirm with the lawyer] Who restores sees that request in the list of requests, so it tells nothing new.
 const ASKED_TO_ERASE: &str = "Houve um pedido para apagar todos os dados deste cliente, encerrado sem o documento da pessoa. Não dá para restaurar.";
+
+/// The page of the departure shows this request to who left.
+const WAITS_FOR_WHO_LEFT: &str = "Há um pedido para apagar dados deste cliente, feito na imobiliária de onde ele veio, sem resposta. Quem trouxe o cliente responde na página da saída.";
+
+/// [to confirm with the lawyer] Not how it ended: the page of the departure does not say it either.
+const ASKED_IN_THE_AGENCY: &str = "Houve um pedido para apagar os dados deste cliente na imobiliária de onde ele veio. Não dá para restaurar.";
 
 /// It does not say whose record it is.
 const DOCUMENT_ELSEWHERE: &str = "Outro cadastro já tem o CPF ou CNPJ deste cliente.";
@@ -732,6 +739,13 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?;
         if was_asked_to_erase {
             return Err(UseCaseError::Refused(ASKED_TO_ERASE.into()));
+        }
+        let asked = asked_before_arriving(&mut tx, workspace_id, id).await?;
+        if asked.is_open {
+            return Err(UseCaseError::Refused(WAITS_FOR_WHO_LEFT.into()));
+        }
+        if asked.has_fallen {
+            return Err(UseCaseError::Refused(ASKED_IN_THE_AGENCY.into()));
         }
         sqlx::query(
             "UPDATE customers.contacts SET deleted_at = NULL, updated_at = $3, version = version + 1 \

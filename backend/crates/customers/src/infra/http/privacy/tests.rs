@@ -792,6 +792,49 @@ async fn an_open_erasure_also_a_retained_one_and_a_repeated_document_keep_it_rem
     assert_eq!(status, 204, "the same reach as on registering: {answer}");
 }
 
+/// The memberships it holds are the ones of who had the customer before.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_customer_given_to_another_broker_while_the_restoration_waits_is_read_again(
+    pool: PgPool,
+) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER).in_agency(Uuid::now_v7());
+    let bia = broker(workspace_id);
+    let [from, to] = [&bia, &broker(workspace_id)].map(|one| one.agency_member_id().unwrap());
+    let ana = insert_full(&pool, workspace_id).await;
+    bring(&pool, &ana, from).await;
+    remove(&app, &bia, &ana).await;
+
+    let mut giving = pool.begin().await.unwrap();
+    sqlx::query(
+        "UPDATE customers.contacts SET owner_member_id = $2, version = version + 1 WHERE id = $1",
+    )
+    .bind(ana.id())
+    .bind(to)
+    .execute(&mut *giving)
+    .await
+    .unwrap();
+    let restoring = tokio::spawn({
+        let (app, manager, ana) = (app.clone(), manager.clone(), ana.clone());
+        async move { restore(&app, &manager, &ana).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(!restoring.is_finished());
+    giving.commit().await.unwrap();
+
+    let (status, answer) = restoring.await.unwrap();
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    let told = "SELECT member_id FROM customers.owner_notices";
+    let told = || sqlx::query_scalar::<_, Uuid>(told).fetch_all(&pool);
+    assert!(told().await.unwrap().is_empty());
+    assert_eq!(restore(&app, &manager, &ana).await.0, 204);
+    assert_eq!(told().await.unwrap(), [to]);
+}
+
 /// Each one holds the customer, or the document, while the restoration waits, and is the first to end.
 #[sqlx::test(migrations = "./migrations")]
 async fn a_restoration_waits_for_what_came_first_and_answers_by_it(pool: PgPool) {

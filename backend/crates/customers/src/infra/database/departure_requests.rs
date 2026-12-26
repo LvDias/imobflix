@@ -111,6 +111,41 @@ pub async fn list_waiting_to_be_erased(
         .collect())
 }
 
+/// What the agency was asked about somebody who arrived in this account, also under a record that was merged into theirs.
+pub struct AskedBeforeArriving {
+    /// Who left did not answer yet.
+    pub is_open: bool,
+    /// About the whole customer, and it ended without the document of the person.
+    pub has_fallen: bool,
+}
+
+pub async fn asked_before_arriving(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<AskedBeforeArriving, UseCaseError> {
+    let (is_open, has_fallen): (bool, bool) = sqlx::query_as(
+        "WITH origins AS (SELECT p.workspace_id, p.departure_id, p.contact_id FROM customers.arrivals a \
+         JOIN customers.contacts c ON c.workspace_id = a.workspace_id AND c.id = a.contact_id \
+         JOIN customers.departure_packages p ON p.id = a.package_id \
+         WHERE a.workspace_id = $1 AND (c.id = $2 OR c.merged_into_id = $2)) \
+         SELECT EXISTS (SELECT FROM origins o JOIN customers.departure_requests r \
+         ON r.departure_id = o.departure_id AND r.contact_id = o.contact_id \
+         WHERE r.kind = 'erasure' AND r.answer IS NULL), \
+         EXISTS (SELECT FROM origins o JOIN customers.erasure_requests e \
+         ON e.workspace_id = o.workspace_id AND e.contact_id = o.contact_id \
+         WHERE e.target = 'contact' AND e.status = 'fallen')",
+    )
+    .bind(workspace_id)
+    .bind(contact_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(AskedBeforeArriving {
+        is_open,
+        has_fallen,
+    })
+}
+
 pub fn name_context(request_id: Uuid) -> String {
     format!("customers.departure_request:{request_id}")
 }

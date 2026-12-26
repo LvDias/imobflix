@@ -357,7 +357,7 @@ async fn preview_restoration(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not removed, also when it was already restored, anonymized, merged or not in this workspace", body = ErrorBody),
-        (status = 409, description = "refused, with the message to show: a request to erase is open, one to erase the whole customer ended without the document, another record has the same CPF or CNPJ, or who brought the customer left the agency. conflict: it changed meanwhile, try again", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: a request to erase is open, one to erase the whole customer ended without the document, the same of a customer who arrived from an agency (there it is open until who left answers it), another record has the same CPF or CNPJ, or who brought the customer left the agency. conflict: it changed meanwhile, try again", body = ErrorBody),
     )
 )]
 async fn restore_contact(
