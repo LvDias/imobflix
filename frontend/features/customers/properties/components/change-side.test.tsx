@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -9,6 +10,7 @@ import { renderSignedIn } from "@/features/customers/shared/components/test-supp
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { Property } from "../api/use-property";
 import type { SideRequest } from "../api/use-side-requests";
@@ -206,6 +208,18 @@ describe("changing whose the property is", () => {
     expect(screen.getByText(/É de um imóvel que você abriu antes\. Veja qual em “Abrir ficha”\.$/)).toBeInTheDocument();
     await userEvent.click(screen.getByText("Abrir ficha"));
     expect(push).toHaveBeenCalledWith("/imoveis/imovel");
+  });
+
+  it("says that the answer was lost without waiting for the network to come back", async () => {
+    request = { ...pedido, can_answer: true };
+    const { client } = show();
+    const dialog = await ask("Recusar");
+    loseNetworkIn(client, "*/api/properties/side-requests");
+    answer = () => HttpResponse.error();
+    await press(dialog, "Recusar pedido");
+    expect(await screen.findByText(/^Não deu para confirmar se o pedido foi recusado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Recusar" })).toHaveAttribute("aria-disabled", "false");
   });
 
   it("says that the answer was lost also when the property is not given any more", async () => {
