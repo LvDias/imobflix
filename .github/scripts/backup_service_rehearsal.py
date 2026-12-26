@@ -222,6 +222,12 @@ def expect_same_database(word):
 def during():
     start()
     ana = account()
+    ana.ok("POST", "/dashboards", {"name": "Meu painel", "cards": [
+        {"id": "lost", "kind": "numbers", "title": "Perdidos", "width": 4, "height": 3, "chart": "number",
+         "source": "lost_deals", "measures": ["count"], "period": "this_month"},
+        {"id": "goal", "kind": "formula", "title": "Meta", "width": 3, "height": 3, "text": "={lost}*2", "format": "number"}]})
+    [arranged] = ana.ok("GET", "/dashboards")
+    expect([card["id"] for card in arranged["cards"]], ["lost", "goal"], "Ana has a dashboard with a number and a formula")
     invented = fill_the_storage(small=1_200, large=150)
     sent, removed, answers, health, stop = {}, set(), [], [], threading.Event()
 
@@ -309,6 +315,8 @@ def during():
     listed = s3(container("imobflix-rustfs"), production_key(), "list-objects-v2", "--bucket", "imobflix-private")["Contents"]
     expect(set(open_the_copy("still")), {one["Key"] for one in listed}, "with nobody using it, the copy has the files of the storage, no more and no less")
     expect_same_database("still")
+    of_the_copy = psql("SELECT json_build_object('name', name, 'cards', cards) FROM dashboards.dashboards", "still")
+    expect(json.loads(of_the_copy), {name: arranged[name] for name in ("name", "cards")}, "the dashboard of the copy has the same name, cards and formula")
     expect_no_secret()
 
 

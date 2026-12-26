@@ -4,6 +4,7 @@ name: CI
 on:
   push:
     branches: ["local/prove-the-queue"]
+    paths: ["backend/**"]
 
 permissions:
   contents: read
