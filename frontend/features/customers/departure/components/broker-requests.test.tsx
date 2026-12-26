@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
+import { DeparturesBlock } from "@/features/customers/agenda/components/home-blocks";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
@@ -408,4 +409,18 @@ describe("what who left recorded for a customer", () => {
     expect(await screen.findByText("Pedido recusado.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
   });
+});
+
+it("takes the line of the first page away with the last answer", async () => {
+  rows = [{ ...waiting, is_copy_erased: true }];
+  server.use(
+    http.get("*/api/owner-notices", () =>
+      HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures: { customer_requests: rows.length, erasures_to_confirm: 0 } }),
+    ),
+  );
+  renderSignedIn(<><DeparturesBlock /><MemberDeparturesPage /></>, ["customer:read", "customer:manage"], "agency");
+  expect(await screen.findByRole("region", { name: "Esperam por você em Quem saiu (1)" })).toBeInTheDocument();
+  await press("Recusar: pedido de Bia I.");
+  await userEvent.click((await sheet("Recusar o pedido de Bia I.?")).getByRole("button", { name: "Recusar pedido" }));
+  await waitFor(() => expect(screen.queryByRole("region", { name: /^Esperam por você/ })).not.toBeInTheDocument());
 });
