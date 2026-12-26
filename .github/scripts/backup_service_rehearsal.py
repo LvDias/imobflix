@@ -660,7 +660,8 @@ def lost():
         expect_failure(said, f"cópia incompleta, faltam {len(whose)} de {cited} arquivos")
         expect_one_email("Cópia incompleta: faltam arquivos")
         expect((len(copies()), sorted(newest()["tags"])), (had + 1, ["incomplete", f"now-{word}"]), "the copy is kept, and says that it misses files")
-        expect(sorted(re.findall(r"^falta: documento de cliente; conta [0-9a-f-]{36}; cliente ([0-9a-f-]{36})$", log(), re.M)),
+        # restic writes `subprocess …:` before what the stream says.
+        expect(sorted(re.findall(r"falta: documento de cliente; conta [0-9a-f-]{36}; cliente ([0-9a-f-]{36})$", log(), re.M)),
                sorted(sent[who].customer for who in whose), "the log says whose they are, by the ids")
         expect([one.path for one in sent.values() if one.path in log() or one.id in log()], [], "and not the name of any file")
 
