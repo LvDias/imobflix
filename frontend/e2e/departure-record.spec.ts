@@ -82,6 +82,8 @@ const items: Schemas["ErasureItemsDto"] = {
 async function serve(page: Page) {
   await asAgency(page);
   const list = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
+  // Without them, the warning about the names arrives late and moves the list under the click.
+  await page.route("**/api/members?*", (route) => route.fulfill({ json: list([]) }));
   await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
   await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost], properties } }));
   await page.route(`**/api/departures/${id}/requests`, (route) => route.fulfill({ json: { data: requests } }));
@@ -112,11 +114,16 @@ async function serve(page: Page) {
   );
   await page.route("**/api/member-departures/*/customers/*/requests", (route) => route.fulfill({ status: 204 }));
   await page.route("**/api/member-departures?*", (route) => route.fulfill({ json: list([theirs]) }));
+  let refusal: Pick<Schemas["ContestDto"], "answer" | "answered_on"> = { answer: null, answered_on: null };
+  await page.route("**/api/member-departures/*/deals/*/contest-answer", (route) => {
+    refusal = { answer: "refused", answered_on: "2026-12-26" };
+    return route.fulfill({ status: 204 });
+  });
   await page.route(`**/api/member-departures/${id}`, (route) =>
     route.fulfill({
       json: {
         data: theirs,
-        deals: [{ ...held, contest }, { ...lost, contest: { ...contest, reason: null, asked: { percentage: "2.5000" } } }],
+        deals: [{ ...held, contest }, { ...lost, contest: { ...contest, reason: null, asked: { percentage: "2.5000" }, ...refusal } }],
         properties,
       },
     }),
@@ -299,9 +306,10 @@ for (const width of [320, 360, 1280]) {
 
       test("the agency records what a customer who left asked for", async ({ page }) => {
         await page.goto("/configuracoes/membros/saidas");
+        await page.getByRole("button", { name: /^Procurar cliente que saiu/ }).click();
         await page.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill("62999990000");
         await page.getByLabel("Nome de quem está pedindo").fill("Bia Inventada");
-        await page.getByRole("button", { name: "Procurar" }).click();
+        await page.getByRole("button", { name: "Procurar", exact: true }).click();
         await expect(page.getByText(/^Os dados foram para .* em 20\/12\/2026\.$/)).toBeVisible();
         expect(page.url()).not.toContain("62999");
         await expectAccessible(page, width);
@@ -321,7 +329,14 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByText("Contestação para responder")).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("link", { name: /^Ver saída de/ }).click();
-        await expect(page.getByRole("region", { name: "Contestações" })).toContainText("O texto não foi guardado");
+        const waits = page.getByRole("region", { name: "Esperam por você" });
+        await expect(waits).toContainText("O texto não foi guardado");
+        await expectAccessible(page, width);
+        // Answered, the last one goes to a closed group: it opens, and the focus follows.
+        await waits.getByRole("button", { name: /^Recusar/ }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Recusar" }).click();
+        const over = page.getByRole("region", { name: /^(Outros negócios da imobiliária|Negócios que saíram com o corretor)$/ });
+        await expect(over.getByRole("heading", { level: 3 })).toBeFocused();
         await expectAccessible(page, width);
         await page.getByRole("button", { name: /^Alterar comissão/ }).click();
         await expect(page.getByRole("dialog", { name: "Alterar comissão" })).toBeVisible();

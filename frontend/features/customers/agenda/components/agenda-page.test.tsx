@@ -32,6 +32,12 @@ function open(
 }
 
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+const remove = async (action: string) => {
+  await press(`Editar: ${action}`);
+  await userEvent.click(await screen.findByRole("button", { name: "Remover follow-up" }));
+  await press("Remover");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+};
 const group = (name: string) => screen.findByRole("region", { name });
 const many = (count: number, name: string, days: number) =>
   Array.from({ length: count }, (_, index) => followUp(`${name}-${index}`, days));
@@ -189,11 +195,11 @@ describe("AgendaPage", () => {
       );
       open();
       await group(`${title} (45)`);
+      if (when === "next") await press("Mostrar mais 15");
     });
 
     const removeFirst = async () => {
-      await press(`Remover: ${rows[0].action}`);
-      await press("Remover");
+      await remove(rows[0].action);
     };
 
     it("says that it is loading while the list is read again, only when asked for more", async () => {
@@ -261,19 +267,22 @@ describe("AgendaPage", () => {
       await group(`${title} (44)`);
       answerAll();
       await new Promise((resolve) => setTimeout(resolve, 100));
-      await shows(20)();
+      await shows(when === "next" ? 5 : 20)();
       expect(person).toHaveFocus();
-      expect(screen.getByRole("button", { name: more })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: when === "next" ? "Mostrar mais 15" : more })).toBeInTheDocument();
     });
   });
 
-  it("brings next in pages of 20 with the focus on the first new one", async () => {
+  it("shows five of next, then the rest of the 20, then pages, with the focus on the first new one", async () => {
     rows = [followUp("velho", -2), ...Array.from({ length: 25 }, (_, index) => followUp(`novo-${index}`, 3))];
     serveFollowUps(() => rows);
     open();
     const next = await group("Próximos (25)");
-    expect(within(next).getAllByRole("listitem")).toHaveLength(20);
+    expect(within(next).getAllByRole("listitem")).toHaveLength(5);
     vi.stubGlobal("requestAnimationFrame", (callback: () => void) => callback());
+    await press("Mostrar mais 15");
+    await waitFor(() => expect(within(next).getAllByRole("listitem")[5]).toHaveFocus());
+    expect(within(next).getAllByRole("listitem")).toHaveLength(20);
     await press("Carregar mais");
     await waitFor(() => expect(within(next).getAllByRole("listitem")[20]).toHaveFocus());
     expect(within(next).getAllByRole("listitem")).toHaveLength(25);
@@ -374,6 +383,55 @@ describe("AgendaPage", () => {
     );
   });
 
+  it("does not ask whose they are to who works alone, until there is somebody else or something left", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    const alone = open();
+    await group("Hoje (1)");
+    await waitFor(() => expect(alone.client.isFetching()).toBe(0));
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    alone.unmount();
+    rows = [followUp("hoje", 0), followUp("sobrou", 0, { assignee: null })];
+    open();
+    expect(await screen.findByRole("option", { name: "Sem responsável (1)" })).toBeInTheDocument();
+  });
+
+  it("asks whose they are in an agency of one, and when the people cannot be read", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    serveFollowUps(() => rows);
+    const agency = open("", manager, undefined, "agency");
+    expect(screen.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
+    agency.unmount();
+    server.use(http.get("*/api/members", () => HttpResponse.json({}, { status: 500 })));
+    open();
+    expect(await screen.findByRole("combobox", { name: "De quem" })).toHaveValue("meus");
+  });
+
+  it("asks whose they are when what was left without anybody cannot be counted", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    serveFollowUps(() => rows);
+    server.use(
+      http.get("*/api/follow-ups", ({ request }) =>
+        new URL(request.url).searchParams.get("assignee") === "nobody" ? HttpResponse.json({}, { status: 500 }) : undefined,
+      ),
+    );
+    open();
+    expect(await screen.findByRole("option", { name: "Sem responsável" })).toBeInTheDocument();
+  });
+
+  it("keeps the field that brought who works alone back to the own ones", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    open("?responsavel=todos");
+    await group("Hoje (1)");
+    const person = screen.getByRole("combobox", { name: "De quem" });
+    await userEvent.selectOptions(person, "Meus");
+    await group("Hoje (1)");
+    expect(person).toHaveFocus();
+  });
+
   it("offers what has no one in charge only to who manages", async () => {
     rows = [followUp("sobrou", 0, { assignee: null })];
     const asked = serveFollowUps(() => rows);
@@ -421,9 +479,33 @@ describe("AgendaPage", () => {
     );
     open();
     await group("Hoje (1)");
-    await press("Remover: Ação hoje");
-    await press("Remover");
+    await remove("Ação hoje");
     await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
+  });
+
+  it("removes also when the list was read again, and the row changed place, behind the sheet", async () => {
+    rows = [followUp("ontem", -1)];
+    serveFollowUps(() => rows);
+    const removed = vi.fn();
+    server.use(
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        removed(params.id);
+        drop(params.id);
+        return HttpResponse.json({ data: followUp("ontem", 3) });
+      }),
+    );
+    const { client } = open();
+    await group("Atrasados (1)");
+    await press("Editar: Ação ontem");
+    await screen.findByRole("button", { name: "Remover follow-up" });
+    rows = [followUp("ontem", 3)];
+    await client.invalidateQueries();
+    await waitFor(() => expect(screen.queryByText("Atrasado")).not.toBeInTheDocument());
+    await press("Remover follow-up");
+    await press("Remover");
+    expect(await screen.findByText("Follow-up removido.")).toBeInTheDocument();
+    expect(removed).toHaveBeenCalledWith("ontem");
+    await waitFor(() => expect(screen.getByRole("region", { name: "Follow-ups" })).toHaveFocus());
   });
 
   it("offers a new one, not to clear filters, when nobody has any", async () => {

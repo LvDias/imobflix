@@ -8,7 +8,7 @@ Let the account owner see who changed what, when and through which channel. Read
 
 - Title: "Auditoria"
 - Description: "Histórico de alterações feitas na conta, por quem e por qual canal."
-- Below, for whoever can open it: "Entradas, trocas de senha e mudanças no perfil não entram nesta lista: cada pessoa vê só as suas. Registros antigos desse tipo continuam aqui.", with the link "Ver a sua atividade" to `security-activity.md`.
+- After the list, for whoever can open it: "Entradas, trocas de senha e mudanças no perfil não entram nesta lista: cada pessoa vê só as suas. Registros antigos desse tipo continuam aqui.", with the link "Ver a sua atividade" to `security-activity.md`.
 - `<title>`: "Auditoria · {brand}"
 - Above the title, a back link "← Configurações" to `/configuracoes` (`text-sm`, 44 px target on mobile).
 
@@ -31,8 +31,7 @@ Let the account owner see who changed what, when and through which channel. Read
 **< md: cards.** `<ul>` of cards, `p-4`, `gap-3`. Each card:
 - Line 1: Ação + Entidade in `font-semibold` (e.g. "Criou · Cliente"), Canal badge on the right.
 - Line 2 (`text-sm text-muted-foreground`): Data · Autor.
-- Line 3 (`text-xs`): "ID " + short entity id.
-- Bottom: "Ver alterações" button, full width, `variant="ghost"`, 44 px. Expanded JSON below it.
+- Bottom: "Ver alterações" button, full width, `variant="ghost"`, 44 px. Below it, expanded: "ID " + short entity id (`text-xs`) and the JSON. A record without changes shows no ID here.
 
 **Pagination:** shared pattern below the list (`?pagina=N`, 20 per page, "Página N de M · T registros").
 

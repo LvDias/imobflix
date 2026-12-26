@@ -67,6 +67,9 @@ async function invite(page: Page) {
   return api;
 }
 
+// Up to date, the rule is one closed line.
+const ruleLine = (page: Page) => page.getByRole("button", { name: /^Regra da imobiliária Prazo de 90\sdias$/ });
+
 for (const width of [360, 1280]) {
   for (const colorScheme of ["light", "dark"] as const) {
     const at = `${width}-${colorScheme}`;
@@ -111,6 +114,11 @@ for (const width of [360, 1280]) {
         await shot(page, `titular-sem-prazo-${at}`);
         api.rule = { current: { text_version: 1, hold_days: 90 } };
         await page.reload();
+        await expect(ruleLine(page)).toBeVisible();
+        await expect(button(page, "Alterar prazo")).toBeHidden();
+        await expectAccessible(page, width);
+        await shot(page, `titular-fechada-${at}`);
+        await ruleLine(page).click();
         await expect(button(page, "Ler a regra")).toBeVisible();
         await expectAccessible(page, width);
         await shot(page, `titular-${at}`);
@@ -125,6 +133,7 @@ for (const width of [360, 1280]) {
       test("the rule for a broker has no axe violations", async ({ page }) => {
         const api = await serve(page, "broker", { current: { text_version: 1, hold_days: 90 }, accepted });
         await page.goto("/configuracoes/membros");
+        await ruleLine(page).click();
         await expect(page.getByText(/^Você aceitou em/)).toBeVisible();
         await expectAccessible(page, width);
         await shot(page, `corretor-em-dia-${at}`);

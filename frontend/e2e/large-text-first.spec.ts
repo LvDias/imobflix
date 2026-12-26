@@ -1520,8 +1520,18 @@ const leaving = (role: Schemas["RoleDto"], own: Partial<Schemas["DeparturePrevie
   ...ofAgency,
 ];
 
+async function openLists(page: Page) {
+  const closed = page.getByRole("main").locator("h2").getByRole("button", { expanded: false });
+  await expect(closed).not.toHaveCount(0);
+  for (const line of (await closed.all()).reverse()) await line.click();
+  await expect(closed).toHaveCount(0);
+}
+
 test("large text loses nothing while a person leaves the agency", async ({ page }) => {
   await open(page, "/configuracoes/membros/sair", leaving("admin"));
+  await expectNothingLost(page);
+  await openLists(page);
+  await expect(button(page, /^Ver o que vai e o que fica de/)).toBeVisible();
   await expectNothingLost(page);
   await button(page, /^Ver o que vai e o que fica de/).click();
   await expect(page.getByRole("dialog").getByText(/^Pode haver outros dados que você não via/)).toBeVisible();
@@ -1536,6 +1546,8 @@ test("large text loses nothing while a person leaves the agency", async ({ page 
 test("large text loses nothing while the owner removes a person", async ({ page }) => {
   const own = { member: caio, ownership_reviews: { total: 3, repeated: 1 } };
   await open(page, `/configuracoes/membros/${caio.id}/remover`, leaving("owner", own));
+  await expectNothingLost(page);
+  await openLists(page);
   await expectNothingLost(page);
   await button(page, `Remover ${caio.name}`).click();
   await expect(page.getByLabel("Senha atual")).toBeVisible();
@@ -1682,6 +1694,12 @@ const departurePages = {
 for (const [name, path] of Object.entries(departurePages)) {
   test(`large text loses nothing in ${name}`, async ({ page }) => {
     await open(page, path, ofDepartures);
+    await expectNothingLost(page);
+    // The lines of what is over or seldom needed, of the two pages of the agency.
+    const closed = page.getByRole("main").locator("h2").getByRole("button", { expanded: false });
+    if (path.startsWith("/configuracoes/membros")) await expect(closed).not.toHaveCount(0);
+    for (const line of (await closed.all()).reverse()) await line.click();
+    await expect(closed).toHaveCount(0);
     await expectNothingLost(page);
   });
 }

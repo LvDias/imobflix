@@ -38,7 +38,6 @@ export function MemberDeparturesPage() {
       {forbidden && <ErrorState {...pageForbidden} />}
       {!forbidden && <ErasuresToConfirm />}
       {!forbidden && <BrokerRequests />}
-      {!forbidden && !query.isPending && data?.meta.total !== 0 && <DepartedCustomerSearch />}
       {!forbidden && (
         <section aria-labelledby="quem-saiu" className="space-y-4">
           <h2 id="quem-saiu" ref={headingRef} tabIndex={-1} className="sr-only">
@@ -101,6 +100,7 @@ export function MemberDeparturesPage() {
           )}
         </section>
       )}
+      {!forbidden && !query.isPending && data?.meta.total !== 0 && <DepartedCustomerSearch />}
     </div>
   );
 }

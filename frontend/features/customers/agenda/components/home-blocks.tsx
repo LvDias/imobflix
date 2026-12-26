@@ -193,11 +193,16 @@ export function ArrivalsBlock() {
   );
 }
 
+// Only how many: they tell what already happened, and are above the work of the day. But for what waits in Quem saiu,
+// which no other block of this page says.
 export function NoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useUnseenNotices();
   const total = query.data?.meta.total;
   if (!query.data || !total) return null;
+  const toAnswer = query.data.data
+    .filter(({ kind, waits_in_departures }) => kind === "customer_request" || waits_in_departures)
+    .slice(0, homeItems);
   return (
     <HomeBlock
       title="Avisos novos"
@@ -207,15 +212,17 @@ export function NoticesBlock() {
       headingRef={headingRef}
       action={<BlockLink href="/clientes/avisos">Ver avisos</BlockLink>}
     >
-      <ul className="divide-y">
-        {query.data.data.map((notice) => (
-          <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
-            <p className="font-semibold">{noticeTitle(notice)}</p>
-            <p><NoticeSubject notice={notice} /></p>
-            <p className="text-muted-foreground">{noticeMoment(notice)}</p>
-          </li>
-        ))}
-      </ul>
+      {toAnswer.length > 0 && (
+        <ul className="divide-y">
+          {toAnswer.map((notice) => (
+            <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
+              <p className="font-semibold">{noticeTitle(notice)}</p>
+              <div><NoticeSubject notice={notice} /></div>
+              <p className="text-muted-foreground">{noticeMoment(notice)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
     </HomeBlock>
   );
 }

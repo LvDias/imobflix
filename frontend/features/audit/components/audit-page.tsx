@@ -54,15 +54,6 @@ export function AuditPage() {
         description="Histórico de alterações feitas na conta, por quem e por qual canal."
         before={<SettingsBackLink />}
       />
-      {!refused && (
-        <p className="text-sm">
-          Entradas, trocas de senha e mudanças no perfil não entram nesta lista: cada pessoa vê só as suas. Registros
-          antigos desse tipo continuam aqui.{" "}
-          <Link href="/configuracoes/seguranca/atividade" className="text-primary underline">
-            Ver a sua atividade
-          </Link>
-        </p>
-      )}
       <section className="space-y-4">
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">
           Registros
@@ -97,6 +88,15 @@ export function AuditPage() {
           </>
         )}
       </section>
+      {!refused && (
+        <p className="text-sm">
+          Entradas, trocas de senha e mudanças no perfil não entram nesta lista: cada pessoa vê só as suas. Registros
+          antigos desse tipo continuam aqui.{" "}
+          <Link href="/configuracoes/seguranca/atividade" className="text-primary underline">
+            Ver a sua atividade
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function clickLeavingTheField(page: Page, confirm: Locator) {
+  // Not in the half second after the sheet opens.
+  await expect(confirm).toBeEnabled();
   await confirm.scrollIntoViewIfNeeded();
   const dialog = page.getByRole("dialog");
   const places = () =>

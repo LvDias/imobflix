@@ -26,11 +26,13 @@ export function useOwnerNotices(page: number) {
   });
 }
 
+// For the number, and for the ones that ask for something.
+// shortcut: these are looked for in the 100 newest; ask the API for them by kind if somebody has more to see.
 export function useUnseenNotices() {
   return useQuery({
     queryKey: unseenKey,
     enabled: useReadsInAgency(),
-    queryFn: ({ signal }) => read({ unseen: true, per_page: 5 }, signal),
+    queryFn: ({ signal }) => read({ unseen: true, per_page: 100 }, signal),
   });
 }
 

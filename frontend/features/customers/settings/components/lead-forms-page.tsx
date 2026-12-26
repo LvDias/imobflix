@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, CircleOff, Globe, Plus, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -261,13 +261,18 @@ function LeadFormCard({
   const keyRef = useRef<HTMLButtonElement>(null);
   const dialogClosed = useRef(() => {});
   const [busy, setBusy] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const moreId = useId();
+  const [showsMore, setShowsMore] = useState(false);
   const { update, replaceKey, reload } = useLeadFormWrites();
   useLandingAfterRow(rowRef, headingRef);
 
-  useEffect(() => {
-    if (turned.current) focusNext(null, switchRef.current);
+  // "Desligar" may be inside of what is closed.
+  const land = useEffectEvent(() => {
+    if (turned.current) focusNext(null, is_active && !showsMore ? moreRef.current : switchRef.current);
     turned.current = false;
-  }, [is_active]);
+  });
+  useEffect(() => land(), [is_active]);
 
   async function run(write: () => Promise<void>) {
     if (busy) return;
@@ -355,7 +360,25 @@ function LeadFormCard({
           <Button {...button} aria-disabled={false} onClick={(event) => onEdit(event.currentTarget)}>
             Editar {hidden}
           </Button>
-          {is_active ? (
+          {!is_active && (
+            <Button {...button} ref={switchRef} onClick={() => void turn(true)}>
+              Ligar {hidden}
+            </Button>
+          )}
+          <Button
+            {...button}
+            ref={moreRef}
+            aria-disabled={false}
+            aria-expanded={showsMore}
+            aria-controls={moreId}
+            onClick={() => setShowsMore(!showsMore)}
+          >
+            Mais ações {hidden}
+          </Button>
+        </div>
+        {/* Only hidden: the focus comes back to the button that opened a question or the code. */}
+        <div id={moreId} hidden={!showsMore} className="grid grid-cols-2 gap-2 md:flex large-text:grid-cols-1">
+          {is_active && (
             <ConfirmDialog
               trigger={
                 <Button {...button} ref={switchRef}>
@@ -368,10 +391,6 @@ function LeadFormCard({
               onConfirm={() => void turn(false)}
               headingRef={headingRef}
             />
-          ) : (
-            <Button {...button} ref={switchRef} onClick={() => void turn(true)}>
-              Ligar {hidden}
-            </Button>
           )}
           <ConfirmDialog
             trigger={

@@ -6,7 +6,6 @@ import { Controller, useForm, useFormContext, useWatch, type UseFormReturn } fro
 import { DateField } from "@/components/shared/date-field";
 import { formatDay } from "@/components/shared/dates";
 import { FormField } from "@/components/shared/form-field";
-import { useEarlyStep } from "@/components/shared/form-steps";
 import { useAskBeforeClosing } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { LoadFailure } from "@/components/shared/load-failure";
@@ -18,6 +17,7 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { ApiError } from "@/lib/api/client";
+import { useEarlyStep } from "@/lib/use-early-step";
 import { RecordForm, RecordSheet, type RecordFormProps } from "../../record/components/record-form";
 import type { Editor } from "../../record/components/use-editors";
 import { mainFeatures } from "../../shared/format";

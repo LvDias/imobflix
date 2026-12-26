@@ -10,7 +10,7 @@ A notice informs; a request asks for an answer. The two never share a list or a 
 
 | Where | What |
 |---|---|
-| **Início** | Block "Avisos novos ({N})", right below "Pedidos para responder", only when N is above zero. Up to 5 lines: what happened, customer, day and time. Action "Ver avisos". While loading or failed it is not rendered. No previous value here |
+| **Início** | Block "Avisos novos ({N})", right below "Pedidos para responder", only when N is above zero. Only the title, with the number, and "Ver avisos": they tell what already happened, and what is of today is below. **But for what waits in "Quem saiu"**, which no other block says: `customer_request` and what has `waits_in_departures` stay in sight, up to 5, with the sentence, the link and when. Limit: they are looked for in the 100 newest. While loading or failed it is not rendered |
 | **Clientes** | Link-button "Avisos" (`outline`), "Avisos ({N})" with unseen ones, after "Pedidos". Accessible name "Avisos sobre os seus clientes, {N} novos" ("1 novo") |
 | **Tabs** | The pages of requests and notices get, under the `h1`, `nav` "Pedidos e avisos" with "Pedidos ({N})" and "Avisos ({N})", in the pattern of Agenda. Each is a page with its own address and `h1` |
 | **E-mail** | `/clientes/avisos?conta={id}` |

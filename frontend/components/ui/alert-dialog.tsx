@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
+import { useJustOpened } from "@/lib/use-just-opened"
 
 function AlertDialog({
   ...props
@@ -148,15 +149,28 @@ function AlertDialogAction({
   className,
   variant = "default",
   size = "default",
+  "aria-disabled": ariaDisabled,
+  onClick,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action> &
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  const justOpened = useJustOpened()
   return (
     <Button variant={variant} size={size} asChild>
       <AlertDialogPrimitive.Action
         data-slot="alert-dialog-action"
-        className={cn(className)}
+        className={cn(className, justOpened && !ariaDisabled && "aria-disabled:opacity-100")}
         {...props}
+        aria-disabled={justOpened || ariaDisabled}
+        data-just-opened={justOpened || undefined}
+        // The focus stays on "Cancelar".
+        onMouseDown={(event) => {
+          if (justOpened) event.preventDefault()
+        }}
+        onClick={(event) => {
+          if (justOpened) event.preventDefault()
+          else onClick?.(event)
+        }}
       />
     </Button>
   )

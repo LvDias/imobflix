@@ -1,10 +1,14 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, vi } from "vitest";
+import { outsideContract } from "./contract";
 import { server } from "./server";
 
 configure({ asyncUtilTimeout: 5_000 });
+
+// A question or a sheet takes the press at once. `just-opened.test.tsx` has the real wait, with `vi.unmock`.
+vi.mock("@/lib/use-just-opened", () => ({ useJustOpened: () => false }));
 
 // Kept before any test can install fake timers.
 const realSetTimeout = globalThis.setTimeout;
@@ -28,6 +32,12 @@ window.ResizeObserver ??= class {
 };
 window.matchMedia ??= () => Object.assign(new EventTarget(), { matches: false }) as unknown as MediaQueryList;
 
+let outside: string[] = [];
+server.events.on("response:mocked", ({ request, response }) => {
+  const found = outsideContract(request, response.status);
+  if (found) outside.push(found);
+});
+
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   cleanup();
@@ -35,6 +45,9 @@ afterEach(() => {
   toast.dismiss();
   server.resetHandlers();
   localStorage.clear();
+  const found = [...new Set(outside)];
+  outside = [];
+  if (found.length > 0) throw new Error(`A simulation is not like the API:\n${found.join("\n")}`);
 });
 // Focus is moved in a timer, sometimes after an answer that arrives when the last test is over.
 // Those already due run while the document still exists, and no other starts.

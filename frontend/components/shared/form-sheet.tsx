@@ -25,6 +25,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
+import { useJustOpened } from "@/lib/use-just-opened";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { failureText, isStale, isTermsOutdated } from "./failure-text";
 import { LeaveDialog } from "./leave-dialog";
@@ -416,6 +417,7 @@ export function FormSheetFooter({
   children?: React.ReactNode;
 }) {
   const page = useContext(SheetPage);
+  const justOpened = useJustOpened();
   useAskBeforeClosing(dirty);
   return (
     <>
@@ -427,7 +429,7 @@ export function FormSheetFooter({
         data-pending={(pending && !isChecking) || undefined}
         className="sticky -bottom-6 in-data-account-changed:static -mx-4 -mb-6 grid grid-cols-[repeat(2,minmax(min-content,1fr))] gap-2 border-t bg-background p-4 large-text:grid-cols-1"
       >
-        <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy} disabled={disabled}>
+        <SubmitButton form={form} destructive={destructive} pending={pending} pendingLabel={pendingLabel} describedBy={describedBy} disabled={disabled} justOpened={justOpened}>
           {children}
         </SubmitButton>
         <SheetClose asChild>

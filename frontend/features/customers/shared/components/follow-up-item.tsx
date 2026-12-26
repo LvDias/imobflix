@@ -4,7 +4,6 @@ import { Circle, CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Button } from "@/components/ui/button";
@@ -26,7 +25,7 @@ export function FollowUpItem({
   handOver?: boolean;
   // Where the customer is not on the page, to write and to call from here.
   reach?: boolean;
-  // Not where the list is only the work of the day.
+  // Inside "Editar". Not where the list is only the work of the day.
   removable?: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
@@ -38,16 +37,15 @@ export function FollowUpItem({
 
   function start(kind: "edit" | "complete" | "handOver", button: HTMLElement) {
     const next = rowRef.current && rowAfter(rowRef.current);
-    open({ kind, followUp }, () => {
+    open({ kind, followUp, onRemove: removable ? () => void confirmRemoval() : undefined }, () => {
       const target = button.isConnected ? button : next?.isConnected ? next : headingRef.current;
       target?.focus();
     });
   }
 
   async function confirmRemoval() {
-    const row = rowRef.current;
-    if (!row) return;
-    landingRef.current = rowAfter(row) ?? headingRef.current;
+    // The list may have been read again behind the sheet, and this row be gone: then the sheet gives the focus back.
+    if (rowRef.current) landingRef.current = rowAfter(rowRef.current) ?? headingRef.current;
     try {
       await remove(followUp);
     } catch (error) {
@@ -57,36 +55,49 @@ export function FollowUpItem({
 
   return (
     <li ref={rowRef} tabIndex={-1} className="space-y-3 py-3">
-      <div className="min-w-0 space-y-1 text-sm">
-        <p className="text-base font-semibold wrap-anywhere md:text-sm">{action}</p>
-        <p className="flex flex-wrap items-center gap-x-2">
-          {isLate(followUp) && (
-            <span className="inline-flex items-center gap-1 font-semibold text-destructive">
-              <CircleAlert className="size-4" aria-hidden />
-              Atrasado
-            </span>
-          )}
-          <time dateTime={due_on} className="tabular-nums">
-            {dueText(followUp)}
-          </time>
-        </p>
-        <p className="flex flex-wrap gap-x-3 gap-y-2">
-          {contact.access === "deal" ? (
-            <span className="wrap-anywhere">{contact.name}</span>
-          ) : (
-            <Link href={`/clientes/${contact.id}`} className="text-primary underline wrap-anywhere">
-              {contact.name}
-            </Link>
-          )}
-          {deal && <DealLink deal={deal} />}
-        </p>
-        {!reader.isPending && (!assignee || assignee.id !== reader.id) && (
-          <p className="text-muted-foreground wrap-anywhere">
-            {assignee ? `Responsável: ${assignee.name}` : "Sem responsável"}
+      {/* Beside the text, so that it does not ask for a second row of buttons. */}
+      <div className="flex items-start justify-between gap-3 large-text:flex-col">
+        <div className="min-w-0 flex-1 space-y-1 text-sm">
+          <p className="text-base font-semibold wrap-anywhere md:text-sm">{action}</p>
+          <p className="flex flex-wrap items-center gap-x-2">
+            {isLate(followUp) && (
+              <span className="inline-flex items-center gap-1 font-semibold text-destructive">
+                <CircleAlert className="size-4" aria-hidden />
+                Atrasado
+              </span>
+            )}
+            <time dateTime={due_on} className="tabular-nums">
+              {dueText(followUp)}
+            </time>
           </p>
-        )}
+          <p className="flex flex-wrap gap-x-3 gap-y-2">
+            {contact.access === "deal" ? (
+              <span className="wrap-anywhere">{contact.name}</span>
+            ) : (
+              <Link href={`/clientes/${contact.id}`} className="text-primary underline wrap-anywhere">
+                {contact.name}
+              </Link>
+            )}
+            {deal && <DealLink deal={deal} />}
+          </p>
+          {!reader.isPending && (!assignee || assignee.id !== reader.id) && (
+            <p className="text-muted-foreground wrap-anywhere">
+              {assignee ? `Responsável: ${assignee.name}` : "Sem responsável"}
+            </p>
+          )}
+        </div>
+        <Button
+          variant="outline"
+          type="button"
+          className="h-11 shrink-0 md:h-9"
+          aria-label={`Editar: ${action}`}
+          onClick={(event) => start("edit", event.currentTarget)}
+        >
+          Editar
+        </Button>
       </div>
-      <div className="flex flex-wrap gap-2 max-md:*:flex-1">
+      {/* The three of a follow-up in one row, from 360 px. */}
+      <div className="flex flex-wrap gap-2 max-md:*:flex-1 max-md:*:px-3">
         <Button
           variant="outline"
           type="button"
@@ -119,31 +130,6 @@ export function FollowUpItem({
           >
             Passar para…
           </Button>
-        )}
-        <Button
-          variant="outline"
-          type="button"
-          className="h-11 md:h-9"
-          aria-label={`Editar: ${action}`}
-          onClick={(event) => start("edit", event.currentTarget)}
-        >
-          Editar
-        </Button>
-        {removable && (
-          <ConfirmDialog
-            trigger={
-              <Button variant="outline" type="button" className="h-11 md:h-9" aria-label={`Remover: ${action}`}>
-                Remover
-              </Button>
-            }
-            title="Remover este follow-up?"
-            description={`“${action}”. Data: ${dueText(followUp)}. ${
-              assignee ? "Depois de remover, você tem alguns segundos para desfazer." : "Não dá para desfazer."
-            }`}
-            confirmLabel="Remover"
-            onConfirm={() => void confirmRemoval()}
-            headingRef={landingRef}
-          />
         )}
       </div>
     </li>

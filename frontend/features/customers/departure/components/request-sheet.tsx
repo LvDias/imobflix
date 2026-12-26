@@ -106,7 +106,7 @@ function EraseForm({ departureId = "", isBeforeTerms, request, hasProperties, wa
       return;
     }
     const erasedNow = isInAgency(request) ? "Pedido para apagar enviado." : "Dados apagados.";
-    toast.success(!erases ? "Resposta enviada." : ((answered && answerSent(answered)) ?? erasedNow));
+    toast.success(erases && answered ? (answerSent(answered) ?? erasedNow) : "Resposta enviada.");
     await reload();
     // An answer that is late must not close the sheet of another request.
     if (document.getElementById(id)) onDone();

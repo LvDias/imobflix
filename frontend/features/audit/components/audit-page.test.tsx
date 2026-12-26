@@ -116,6 +116,18 @@ describe("AuditPage", () => {
     expect(within(table).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("starts with the records, and keeps the ID of a card with its changes", async () => {
+    server.use(http.get(url, () => list([record])));
+    renderPage();
+    const card = within(await screen.findByRole("listitem"));
+    expect(card.queryByText(/^ID/)).not.toBeInTheDocument();
+    const toggle = card.getByRole("button", { name: /^Ver alterações/ });
+    const about = screen.getByRole("link", { name: "Ver a sua atividade" });
+    expect(toggle.compareDocumentPosition(about)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(toggle);
+    expect(card.getByText(/^ID/)).toBeInTheDocument();
+  });
+
   it("moves focus to the list heading and announces the new page", async () => {
     server.use(
       http.get(url, ({ request }) =>

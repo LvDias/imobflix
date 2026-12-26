@@ -96,7 +96,6 @@ export function NoticesPage() {
           )}
           {notices.length > 0 && (
             <div className="space-y-4">
-              <MemberNamesFailure focusTitle={focusTitle} />
               <Notices key={page} notices={notices} />
               {total > noticesPerPage && (
                 <Pagination
@@ -109,6 +108,8 @@ export function NoticesPage() {
                   }}
                 />
               )}
+              {/* Last: it may arrive late, and must not move a link that is being pressed. */}
+              {notices.some(({ actor_id }) => actor_id) && <MemberNamesFailure focusTitle={focusTitle} />}
             </div>
           )}
         </>

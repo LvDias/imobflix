@@ -42,7 +42,7 @@ Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Verm
 
 `h1` "Formulários do site". Text: "Cole um formulário no seu site. Quem preencher vira um cartão em Novo.".
 
-**List:** name, "Quero comprar" / "Quero vender", site addresses, `Badge` "Ativo" / "Desligado". Buttons "Ver código", "Editar", "Desligar" or "Ligar", "Trocar chave". 360 px: cards. Empty: icon `Globe`, "Nenhum formulário ainda", "Novo formulário".
+**List:** name, "Quero comprar" / "Quero vender", site addresses, `Badge` "Ativo" / "Desligado". Buttons "Ver código", "Editar", "Ligar" when it is off, and "Mais ações" (`aria-expanded`), which opens "Desligar" and "Trocar chave": both stop the site from sending. After "Ligar", focus goes to "Desligar", or to "Mais ações" when it is closed. 360 px: cards. Empty: icon `Globe`, "Nenhum formulário ainda", "Novo formulário".
 
 **New / edit** (`FormSheet`):
 

@@ -14,9 +14,16 @@ import { PasswordCard } from "./password-card";
 import { SessionsCard } from "./sessions-card";
 import { TwoFactorCard } from "./two-factor-card";
 
-type FormName = "email" | "phone" | "password" | "two-factor" | "own-data";
+export type FormName = "email" | "phone" | "password" | "two-factor" | "own-data";
 
-export type Forms = { open: FormName | null; locked: boolean; show: (name: FormName | null) => void };
+export type Forms = {
+  open: FormName | null;
+  locked: boolean;
+  show: (name: FormName | null) => void;
+  /** Why no other form opens now: what is open has a code or a key that would be lost. Ending a session never waits. */
+  waitsFor: string | null;
+  setWaitsFor: (reason: string | null) => void;
+};
 
 type Slots = {
   children?: React.ReactNode;
@@ -49,8 +56,9 @@ function Cards({
   onCodes: (codes: string[] | null) => void;
 }) {
   const [open, show] = useState<FormName | null>(null);
+  const [waitsFor, setWaitsFor] = useState<string | null>(null);
   const sending = useIsMutating({ mutationKey: securityFormKey }) > 0;
-  const forms = { open, show, locked: sending || codes !== null };
+  const forms = { open, show, locked: sending || codes !== null, waitsFor, setWaitsFor };
   return (
     <>
       <ContactCard forms={forms} />

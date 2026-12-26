@@ -1,6 +1,8 @@
 import { render } from "@testing-library/react";
 import { Tag } from "lucide-react";
 import { expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { SecondStepField } from "@/features/security/components/second-step-field";
 import { BlockField } from "./block-field";
 import { freezePage } from "./freeze-page";
 
@@ -21,6 +23,16 @@ it("keeps the choices of the copy as they were, out of reach of a tap", () => {
   expect([sale.disabled, rent.disabled, checkbox.disabled]).toEqual([true, true, true]);
   // A text goes on being copied.
   expect([text.value, text.disabled, text.readOnly]).toEqual(["Centro", false, true]);
+});
+
+it.each(["app", "recovery"] as const)("leaves no typed code in the copy: %s", async (kind) => {
+  const { container } = render(<SecondStepField kind={kind} input={{}} onKind={() => {}} />);
+  const typed = container.querySelector("input")!;
+  await userEvent.type(typed, "123456");
+  expect(typed).toHaveValue("123456");
+  const copy = freezePage().copies.flatMap((node) => [...node.querySelectorAll("input")])[0];
+  expect(copy).toHaveValue("");
+  expect(copy.outerHTML).not.toContain("123456");
 });
 
 it("lets the text of a sheet that was leaving be copied", () => {
