@@ -347,11 +347,12 @@ function PhotoImage({ photo, position, album }: { photo: Photo; position: number
   const { caption, status, versions } = photo;
   if (status === "preparing") return <p className="text-muted-foreground">Preparando…</p>;
   if (status === "failed") return <FieldProblem>Não foi possível preparar esta {album.one}.</FieldProblem>;
+  if (versions.length === 0) return null;
   const image = (
     // The browser asks the storage directly: the image cache of Next would keep a copy.
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={versions[0]?.url}
+      src={versions[0].url}
       srcSet={versions.map(({ url, width }) => `${url} ${width}w`).join(", ")}
       sizes="(min-width: 640px) 24rem, 50vw"
       alt={caption || album.altOf(position)}

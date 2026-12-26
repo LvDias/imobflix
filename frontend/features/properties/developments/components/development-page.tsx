@@ -64,8 +64,9 @@ export function DevelopmentPage({ id, deals }: { id: string; deals?: Development
   const refusal = useRefusal(id, query);
   const development = refusal ? undefined : query.data;
   const CreateDeal = deals?.Create;
-  useErasedRecord(developmentKey(id), Boolean(development), refusal);
+  // Before the next one, which empties the record: the notices leave only when there was something read.
   useForgetRefused(developmentKey(id), refusal);
+  useErasedRecord(developmentKey(id), Boolean(development), refusal);
   const refused = refusal && {
     title: refusal === "gone" ? "Não encontramos este empreendimento" : pageForbidden.title,
     description:

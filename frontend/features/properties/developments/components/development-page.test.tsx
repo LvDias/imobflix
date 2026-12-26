@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { Toaster } from "@/components/ui/sonner";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
@@ -113,6 +114,24 @@ describe("record", () => {
     await waitFor(() => expect(client.getQueryData([...developmentKey(inventado.id), "history"])).toBeUndefined());
     expect(client.getQueryData(developmentKey(inventado.id))).toBeUndefined();
     expect(client.getQueryData([...developmentsKey, "record", "outro"]) !== undefined).toBe(keepsOthers);
+  });
+
+  it.each([
+    [404, "not_found", "Não encontramos este empreendimento"],
+    [403, "forbidden", "Acesso não permitido"],
+  ])("takes the notices with data away after a %i, and no other", async (status, code, title) => {
+    const { client } = open();
+    await screen.findByRole("heading", { level: 2, name: "Descrição" });
+    act(() => {
+      leavesWithAccess(sayDoubt("owner", "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel."));
+      sayDoubt("plain", "Não deu para confirmar se foi salvo.");
+    });
+    expect(await screen.findByText(/Bia Inventada foi removido/)).toBeInTheDocument();
+    server.use(http.get(at, () => refuse(status, "Não", null, code)));
+    await act(() => client.refetchQueries({ queryKey: developmentKey(inventado.id), exact: true }));
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Bia Inventada foi removido/)).not.toBeInTheDocument());
+    expect(screen.getByText("Não deu para confirmar se foi salvo.")).toBeInTheDocument();
   });
 
   it.each([

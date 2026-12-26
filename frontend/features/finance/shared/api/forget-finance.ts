@@ -9,10 +9,15 @@ export const dropFinanceLeftBehind = (queryClient: QueryClient) => dropLeftBehin
 export const readFinanceAgain = (queryClient: QueryClient) =>
   void queryClient.invalidateQueries({ queryKey: ["finance"] });
 
-// The reconciliation is of two books, and has the second one further in its key. A transfer is of two and names none, so
-// any lost book takes every transfer.
+// The reconciliation is of two books, and has the second one further in its key. A transfer
+// has its books only in what was read.
 export const dropBookLeftBehind = (queryClient: QueryClient, bookId: string) =>
-  dropLeftBehind(queryClient, ["finance"], ({ queryKey }) => queryKey[1] === "transfers" || queryKey.includes(bookId));
+  dropLeftBehind(
+    queryClient,
+    ["finance"],
+    ({ queryKey, state }) =>
+      queryKey.includes(bookId) || (queryKey[1] === "transfers" && Boolean(JSON.stringify(state.data)?.includes(bookId))),
+  );
 
 // A book that the person lost leaves the memory when one of its readings is not found, and when the list comes without it.
 // A forbidden reading takes the list of the books too, and with it the page on the screen.
