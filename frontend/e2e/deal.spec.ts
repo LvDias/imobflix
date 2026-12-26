@@ -182,6 +182,7 @@ for (const width of [360, 1280]) {
       test.slow();
       await serve(page);
       await open(page, width, colorScheme);
+      await page.getByRole("button", { name: `Mudar ${longName}` }).click();
       for (const name of [
         "Editar etiquetas do negócio",
         "Editar Responsáveis e data",
@@ -251,6 +252,8 @@ test("a comment, an item and a section are saved by keyboard on the phone", asyn
 test("a file goes to the participant that was chosen", async ({ page }) => {
   const { uploads } = await serve(page);
   await open(page, 1280);
+  await page.getByRole("button", { name: "Enviar arquivo" }).press("Enter");
+  await expect(page.getByLabel("De quem é?")).toBeFocused();
   await page.getByLabel("De quem é?").selectOption("Caio Teste");
   await page.getByLabel("Tipo do documento").selectOption("Contrato");
   const chooser = page.waitForEvent("filechooser");
@@ -376,7 +379,9 @@ for (const width of [360, 1280]) {
       await expect(sheet).toHaveCount(0);
       await expect(title).toBeFocused();
       await expect(title).toBeInViewport();
+      await page.getByRole("button", { name: /^Mudar / }).last().press("Enter");
       await expect(page.getByRole("button", { name: /^Remover do negócio/ }).last()).toBeVisible();
+      await expectAccessible(page, width);
     });
 
     test(`in an agency, giving the deal says that the record does not go at ${width} px, ${colorScheme}`, async ({ page }) => {

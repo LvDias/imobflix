@@ -118,6 +118,7 @@ function WaitingExpenses() {
 const countOf = (charges: number) => `${charges} ${charges === 1 ? "cobrança" : "cobranças"}`;
 
 function Totals({ totals: { late, late_deactivated } }: { totals: ChargeList["totals"] }) {
+  if (late.charges === 0 && late_deactivated.charges === 0) return <p className="text-sm">Nada em atraso.</p>;
   return (
     <>
       <dl className="grid gap-4 rounded-xl border bg-card p-4 text-sm md:grid-cols-2">

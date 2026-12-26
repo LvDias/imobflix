@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "cn";
+import Link from "next/link";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -21,22 +22,38 @@ const withStatus = (entries: Entry[]) => {
   return entries.filter(({ status }) => status === "cancelled" || (status === "pending" && isPaidInPart));
 };
 
-export function InvoiceEntries({ isOpen, entries, ...props }: Props & { isOpen: boolean }) {
+export function InvoiceEntries({
+  isOpen,
+  newEntryHref,
+  entries,
+  ...props
+}: Props & { isOpen: boolean; newEntryHref: string }) {
   const wide = useMediaQuery("(min-width: 768px)");
+  const newEntry = (
+    <Button asChild variant="outline" className="h-11 md:h-9">
+      <Link href={newEntryHref}>Lançar no cartão</Link>
+    </Button>
+  );
   if (entries.length === 0) {
     return (
-      <p className="py-8 text-center text-sm">
-        Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão.{" "}
-        {isOpen && "Depois do fechamento, o botão Registrar pagamento aparece aqui. "}
-        Se você já importou o pagamento como Gasto, não lance as compras de novo.
-      </p>
+      <div className="space-y-3 py-8 text-center text-sm">
+        <p>
+          Nenhuma compra nesta fatura. Lance as compras em Lançar no cartão.{" "}
+          {isOpen && "Depois do fechamento, o botão Registrar pagamento aparece aqui. "}
+          Se você já importou o pagamento como Gasto, não lance as compras de novo.
+        </p>
+        {newEntry}
+      </div>
     );
   }
   return (
     <section aria-labelledby="fatura-lancamentos" className="space-y-2">
-      <h3 id="fatura-lancamentos" className="text-base font-semibold">
-        Lançamentos
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 id="fatura-lancamentos" className="text-base font-semibold">
+          Lançamentos
+        </h3>
+        {newEntry}
+      </div>
       {wide ? <EntryTable entries={entries} {...props} /> : <EntryRows entries={entries} {...props} />}
     </section>
   );

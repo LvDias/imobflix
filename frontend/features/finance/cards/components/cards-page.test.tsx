@@ -176,12 +176,12 @@ const openPayment = async () => {
 const submit = (sheet: HTMLElement) =>
   userEvent.click(within(sheet).getByRole("button", { name: "Registrar pagamento" }));
 
-it("leads to a new entry on the card of the invoice", async () => {
+it("leads to a new entry on the card of the invoice, after what there is to pay", async () => {
   open(view);
-  expect(await screen.findByRole("link", { name: "Lançar no cartão" })).toHaveAttribute(
-    "href",
-    "/financeiro/lancamentos?livro=empresa&origem=cartao-azul&novo=1",
-  );
+  const link = await screen.findByRole("link", { name: "Lançar no cartão" });
+  expect(link).toHaveAttribute("href", "/financeiro/lancamentos?livro=empresa&origem=cartao-azul&novo=1");
+  const pay = screen.getByRole("button", { name: "Registrar pagamento" });
+  expect(pay.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 describe("cards", () => {

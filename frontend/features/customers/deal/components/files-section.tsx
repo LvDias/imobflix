@@ -3,8 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ExternalLink } from "lucide-react";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { FormField } from "@/components/shared/form-field";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useFiles, type CustomerFile } from "@/features/customers/shared/api/use-files";
@@ -58,7 +60,7 @@ function Files({ deal, headingRef, edit, onTyped, ...section }: Section & Contra
                 return name && <p className="text-muted-foreground wrap-anywhere">De {name}</p>;
               }}
             />
-            <div className="border-t pt-4">
+            <UploadPlace startsOpen={files.length === 0}>
               <DocumentUpload kinds={documentKindLabels} savedCount={files.length} upload={uploadTo({ deal_id: deal.id, contact_id: owner })}>
                 <FormField label="De quem é?">
                   {(control) => (
@@ -73,11 +75,35 @@ function Files({ deal, headingRef, edit, onTyped, ...section }: Section & Contra
                   )}
                 </FormField>
               </DocumentUpload>
-            </div>
+            </UploadPlace>
           </>
         )}
       </RecordBlock>
     </RecordSection>
+  );
+}
+
+// Once open it stays: what is on its way, and its refusal, never leave the sight.
+function UploadPlace({ startsOpen, children }: { startsOpen: boolean; children: React.ReactNode }) {
+  const [isOpen, setOpen] = useState(startsOpen);
+  const placeRef = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={placeRef} className="border-t pt-4">
+      {isOpen ? (
+        children
+      ) : (
+        <Button
+          variant="outline"
+          className="h-11 md:h-9"
+          onClick={() => {
+            flushSync(() => setOpen(true));
+            placeRef.current?.querySelector("select")?.focus();
+          }}
+        >
+          Enviar arquivo
+        </Button>
+      )}
+    </div>
   );
 }
 

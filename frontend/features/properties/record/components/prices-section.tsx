@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
+import { FilledValues } from "@/components/shared/filled-values";
 import { CheckboxList } from "@/components/shared/checkbox-list";
 import { DateField } from "@/components/shared/date-field";
 import { formatDay } from "@/components/shared/dates";
@@ -17,7 +18,6 @@ import { ChoiceInput } from "../../shared/components/detail-fields";
 import { guaranteeLabels, hasRent, hasSale, keysOf } from "../../shared/options";
 import { pricesSchema, toPriceChange, toPrices, type PriceValues } from "../schemas/prices";
 import { EditableSection, type SectionProps } from "./editable-section";
-import { FilledValues } from "./filled-values";
 import { PriceHistory } from "./price-history";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 

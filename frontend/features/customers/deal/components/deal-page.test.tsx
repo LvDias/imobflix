@@ -188,6 +188,7 @@ describe("a possible duplicate", () => {
     show(owner, "agency");
     const parties = await section("Participantes");
     const { name } = deal.parties.find(({ is_main }) => !is_main)!;
+    await userEvent.click(within(parties).getByRole("button", { name: `Mudar ${name}` }));
     await userEvent.click(within(parties).getByRole("button", { name: `Remover do negócio : ${name}` }));
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(text);
   });
@@ -199,18 +200,20 @@ describe("a possible duplicate", () => {
     ["has somebody whose data was erased", null, { name: "Pessoa removida" }, 0],
     ["has somebody without a number to read", null, { whatsapp: null }, 0],
   ])("offers to write and to call only who can be reached, when the deal %s", async (_, closed_on, change, links) => {
-    deal = { ...deal, closed_on, parties: deal.parties.map((party) => (party.is_main ? { ...party, ...change } : party)) };
+    const reached: { whatsapp: string | null; name?: string } = { whatsapp: "+5562999990000", ...change };
+    deal = { ...deal, closed_on, parties: deal.parties.map((party) => ({ ...party, ...reached })) };
     show(owner);
-    const [row] = within(await section("Participantes")).getAllByRole("listitem");
-    const reach = within(row).queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / });
-    expect(reach).toHaveLength(links);
-    for (const link of reach) expect(link).toHaveAccessibleName(expect.stringContaining(bia.name));
-    // And the same at the top, before any section.
-    const top = within(screen.getByRole("heading", { level: 1 }).closest("header")!);
-    expect(top.queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / }).map((link) => link.getAttribute("href"))).toEqual(
-      reach.map((link) => link.getAttribute("href")),
-    );
-    expect(top.queryAllByText(/^\(\d\d\) /)).toHaveLength(links / 2);
+    const [main, other] = within(await section("Participantes")).getAllByRole("listitem");
+    const top = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    // The number of the main customer is at the top of the page, and only there.
+    for (const [place, name] of [[top, reached.name ?? bia.name], [other, reached.name ?? caio.name]] as const) {
+      const reach = within(place).queryAllByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / });
+      expect(reach).toHaveLength(links);
+      for (const link of reach) expect(link).toHaveAccessibleName(expect.stringContaining(name));
+    }
+    expect(within(main).queryByRole("link", { name: /^(Escrever no WhatsApp|Ligar): / })).not.toBeInTheDocument();
+    expect(within(top).queryAllByText(/^\(\d\d\) /)).toHaveLength(links / 2);
+    if (links > 0) expect(within(main).queryByText(/^\(\d\d\) /)).not.toBeInTheDocument();
   });
 
   it("tells the others whom to ask, and takes the mark away", async () => {
@@ -287,6 +290,45 @@ describe("the open card", () => {
     expect(main).toHaveTextContent("Principal");
     expect(main).toHaveTextContent("Falta: CPF, RG, endereço");
     expect(seller).toHaveTextContent("Vendedor");
+  });
+
+  it("names in one line what the property of the deal does not have yet", async () => {
+    deal = { ...deal, development: null, floor_plan: null, property_use: null, property_type: null, fee: null };
+    open();
+    const area = await section("Imóvel e valores");
+    expect(within(area).getAllByRole("term").map(({ textContent }) => textContent)).toEqual(["Título do imóvel", "Valor"]);
+    expect(area).toHaveTextContent("Não informado: empreendimento, planta, uso, tipo, honorários.");
+  });
+
+  it("does not name the fee to who cannot see it", async () => {
+    deal = { ...deal, property_title: null, development: null, floor_plan: null, property_use: null, property_type: null, value_cents: null, fee: null };
+    open(assistant);
+    const area = await section("Imóvel e valores");
+    expect(area).toHaveTextContent("Nada informado.");
+    expect(area).not.toHaveTextContent(/honorários/i);
+  });
+
+  it("opens the sending of a file only when asked, when there is one already, and then it stays", async () => {
+    const file = { kind: "contract", content_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-01T15:00:00Z" };
+    server.use(
+      http.get("*/api/contact-documents", () =>
+        HttpResponse.json({ data: [{ ...file, id: "arquivo", file_name: "contrato.pdf", contact_id: null }] }),
+      ),
+    );
+    open();
+    const files = within(await section("Arquivos"));
+    const send = await files.findByRole("button", { name: "Enviar arquivo" });
+    expect(files.queryByLabelText("Tipo do documento")).not.toBeInTheDocument();
+    await userEvent.click(send);
+    expect(files.getByLabelText("De quem é?")).toHaveFocus();
+    expect(files.getByRole("button", { name: "Escolher arquivo" })).toBeInTheDocument();
+    expect(send).not.toBeInTheDocument();
+  });
+
+  it("asks for the first file with nothing to open", async () => {
+    open();
+    expect(await within(await section("Arquivos")).findByLabelText("Tipo do documento")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enviar arquivo" })).not.toBeInTheDocument();
   });
 
   it("in an agency, asks to erase a file that only the sender may remove", async () => {
@@ -1177,6 +1219,7 @@ describe("parties", () => {
       }),
     );
     open();
+    await press(`Mudar ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
@@ -1195,6 +1238,7 @@ describe("parties", () => {
     }));
     deal = { ...openDeal, parties: [...buyers, openDeal.parties[1]!] };
     open();
+    await press(`Mudar ${caio.name}`);
     await press(`Alterar papel de ${caio.name}`);
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Comprador" }));
@@ -1212,6 +1256,7 @@ describe("parties", () => {
       }),
     );
     open();
+    await press(`Mudar ${caio.name}`);
     await press(`Remover do negócio : ${caio.name}`);
     expect(await screen.findByText(`Remover ${caio.name} deste negócio?`)).toBeInTheDocument();
     await press("Remover");
@@ -1244,6 +1289,7 @@ describe("parties", () => {
         </NuqsTestingAdapter>,
         owner,
       );
+      await press(`Mudar ${caio.name}`);
       await press(`Remover do negócio : ${caio.name}`);
       await press("Remover");
       await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -1647,7 +1693,14 @@ describe("comments and history", () => {
     expect(screen.getByLabelText("Detalhes (opcional)")).toHaveValue("Segundo");
   });
 
-  it("filters by type and offers to clear the filter", async () => {
+  it.each([
+    ["a list on the phone", false],
+    ["radios from md", true],
+  ])("filters by type and offers to clear the filter, with %s", async (_, matches) => {
+    const width = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation(() => Object.assign(new EventTarget(), { matches }) as MediaQueryList);
+    onTestFinished(() => width.mockRestore());
     const asked: (string | null)[] = [];
     server.use(
       http.get("*/api/deals/:id/timeline", ({ request }) => {
@@ -1656,10 +1709,12 @@ describe("comments and history", () => {
       }),
     );
     open(owner, undefined, "?historico=mudancas");
-    expect(await screen.findByRole("radio", { name: "Mudanças" })).toBeChecked();
+    if (matches) expect(await screen.findByRole("radio", { name: "Mudanças" })).toBeChecked();
+    else expect(await screen.findByRole("combobox", { name: "Mostrar" })).toHaveDisplayValue("Mudanças");
     await press("Limpar filtros");
     expect(await screen.findByText("Nada registrado ainda")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Comentários e contatos" }));
+    if (matches) await userEvent.click(screen.getByRole("radio", { name: "Comentários e contatos" }));
+    else await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mostrar" }), "Comentários e contatos");
     await waitFor(() => expect(asked).toEqual(["history", null, "record"]));
   });
 });
@@ -1823,6 +1878,7 @@ describe("a record the API does not give any more", () => {
   ])("does not leave the name of the participant in the notice, when $then", async ({ chosen, more }) => {
     server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
     const { client } = open();
+    await press(`Mudar ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));

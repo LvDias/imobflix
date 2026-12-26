@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
+import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatMoney } from "@/components/shared/money";
@@ -11,9 +12,10 @@ import { useFinanceAddress } from "../../shared/components/use-finance-address";
 import { useRecordAction } from "../../shared/components/use-record-action";
 import { endCharge, setChargeActive, undoPayment, type Charge } from "../api/charges";
 import { shownDate } from "../../shared/periods";
+import { lateText, paidUntilText } from "./charge-facts";
 import { LastPayments } from "./last-payments";
 
-type ChargeAction = { run: () => Promise<unknown>; done: string; onCard?: boolean };
+type ChargeAction = { name: string; run: () => Promise<unknown>; done: string; onCard?: boolean };
 
 const wideButton = "h-11 w-full";
 
@@ -22,16 +24,43 @@ function endingText({ late_total }: Charge) {
   return `Ela para de somar hoje e sai dos totais.${late} Não dá para reabrir. Os pagamentos já registrados continuam.`;
 }
 
-export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?: () => void; onClose: () => void }) {
-  const { element, act, error, last, pending, reloadAndClose } = useRecordAction<ChargeAction>(onClose);
+export function SavedCharge({
+  charge,
+  unsaved = false,
+  outdatedId,
+  onOutdated,
+  onPay,
+  onClose,
+  children,
+}: {
+  charge: Charge;
+  // The form has changes that are not saved: nothing else is done until they are.
+  unsaved?: boolean;
+  // Of the text that says that the form cannot be saved any more, and when that happens.
+  outdatedId?: string;
+  onOutdated?: () => void;
+  onPay?: () => void;
+  onClose: () => void;
+  children?: React.ReactNode;
+}) {
+  const { element, act, error, unconfirmed, last, pending, reloadAndClose, isOutdated } = useRecordAction<ChargeAction>(
+    onClose,
+    "Cobranças",
+    unsaved,
+  );
+  const held = unsaved || isOutdated;
+  const tellOutdated = useEffectEvent(() => onOutdated?.());
+  useEffect(() => {
+    if (isOutdated) tellOutdated();
+  }, [isOutdated]);
   const inInvoice = error && isConflict(error) && !isStale(error) && last?.onCard;
   const { href } = useFinanceAddress();
   const headingRef = useRef<HTMLDivElement>(null);
   const ended = charge.status === "ended";
   return (
-    <div ref={element} className="space-y-6 border-t pt-6">
+    <div ref={element} className={ended ? "space-y-6 border-t pt-6" : "space-y-6"}>
       <div ref={headingRef} tabIndex={-1} className="space-y-2 empty:hidden">
-        {error && <WriteFailure error={error} onReload={reloadAndClose} />}
+        {error && <WriteFailure error={error} unconfirmed={unconfirmed} onReload={reloadAndClose} />}
         {inInvoice && (
           <Link
             href={href("/financeiro/cartoes", { livro: charge.book_id, cartao: charge.card?.id ?? null })}
@@ -41,14 +70,23 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
           </Link>
         )}
       </div>
-      {onPay && (
-        <Button type="button" variant="outline" className={wideButton} onClick={onPay}>
-          Registrar pagamento
-        </Button>
+      {!ended && (
+        <div className="space-y-1 text-sm">
+          <p className="font-semibold">Próximo vencimento: {shownDate(charge.next_due_date ?? "")}</p>
+          {charge.late_count > 0 && (
+            <p className="flex items-center gap-1.5 font-semibold">
+              <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
+              {lateText(charge)}
+            </p>
+          )}
+          <p>{paidUntilText(charge)}</p>
+        </div>
       )}
       <LastPayments
         charge={charge}
-        undo={(payment) => (
+        foldsOlder={!ended}
+        undo={(payment) =>
+          !held && (
           <ConfirmDialog
             trigger={
               <Button type="button" variant="outline" className={wideButton} aria-disabled={pending}>
@@ -60,6 +98,7 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
             confirmLabel="Desfazer pagamento"
             onConfirm={() =>
               void act({
+                name: "Desfazer pagamento",
                 run: () => undoPayment(charge, payment.id),
                 done: "Pagamento desfeito.",
                 onCard: Boolean(charge.card) && payment.entry_status === "settled",
@@ -69,7 +108,20 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
           />
         )}
       />
-      {!ended && (
+      {held && (
+        <p id={outdatedId} className="text-sm text-muted-foreground">
+          {isOutdated
+            ? "A cobrança mudou, e o que você digitou não pode mais ser salvo aqui. Copie o que precisar, feche e confira em Cobranças."
+            : "Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar."}
+        </p>
+      )}
+      {!held && onPay && (
+        <Button type="button" variant="outline" className={wideButton} onClick={onPay}>
+          Registrar pagamento
+        </Button>
+      )}
+      {children}
+      {!ended && !held && (
         <div className="space-y-2 border-t pt-6">
           {charge.is_active ? (
             <ConfirmDialog
@@ -81,7 +133,7 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
               title="Desativar a cobrança?"
               description="Você para de receber avisos, mas o atraso continua somando, em um total separado. Se ela acabou, use Encerrar."
               confirmLabel="Desativar cobrança"
-              onConfirm={() => void act({ run: () => setChargeActive(charge, false), done: "Cobrança desativada." })}
+              onConfirm={() => void act({ name: "Desativar", run: () => setChargeActive(charge, false), done: "Cobrança desativada." })}
               headingRef={headingRef}
             />
           ) : (
@@ -90,7 +142,7 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
               variant="outline"
               className={wideButton}
               aria-disabled={pending}
-              onClick={() => void act({ run: () => setChargeActive(charge, true), done: "Cobrança reativada." })}
+              onClick={() => void act({ name: "Reativar", run: () => setChargeActive(charge, true), done: "Cobrança reativada." })}
             >
               Reativar
             </Button>
@@ -104,7 +156,7 @@ export function SavedCharge({ charge, onPay, onClose }: { charge: Charge; onPay?
             title="Encerrar a cobrança?"
             description={endingText(charge)}
             confirmLabel="Encerrar cobrança"
-            onConfirm={() => void act({ run: () => endCharge(charge), done: "Cobrança encerrada." })}
+            onConfirm={() => void act({ name: "Encerrar", run: () => endCharge(charge), done: "Cobrança encerrada." })}
             headingRef={headingRef}
           />
         </div>

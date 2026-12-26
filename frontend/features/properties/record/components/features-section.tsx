@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { FilledValues } from "@/components/shared/filled-values";
 import { nothingYet } from "@/components/shared/record-rows";
 import { usePropertyWrites, type Property, type PropertyOverview } from "../../shared/api/use-properties";
 import { DetailFields } from "../../shared/components/detail-fields";
@@ -22,7 +23,6 @@ import { hasField, privateAreaLabel, totalAreaLabel } from "../../shared/fields"
 import { automaticTitle, formatArea, mainFeatures } from "../../shared/format";
 import { keysOf, type Category } from "../../shared/options";
 import { EditableSection, type SectionProps } from "./editable-section";
-import { FilledValues } from "./filled-values";
 import { yesOrNo } from "./prices-section";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 

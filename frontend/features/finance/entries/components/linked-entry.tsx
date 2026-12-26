@@ -137,7 +137,7 @@ function LinkedForm({ book, entry, catalog, headingRef, onClose, onOpenTransfer 
       )}
       <NoteField form={form} />
       {entry.card && !entry.invoice_payment_id && (
-        <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} />
+        <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} folded />
       )}
       <ExternalReference text={entry.external_reference} />
     </RecordForm>

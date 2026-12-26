@@ -14,6 +14,7 @@ import { mayBeSaved } from "@/components/shared/text-loss";
 import { TermsChanged } from "@/components/shared/terms-watch";
 import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
 import { localDateTime, toInstant } from "@/features/customers/shared/components/dates";
@@ -22,6 +23,7 @@ import { LoadFailure } from "@/features/customers/shared/components/load-failure
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Timeline } from "@/features/customers/shared/components/timeline";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { useTimeline, useTimelineWrites } from "../api/use-timeline";
 import { commentSchema } from "../schemas/deal";
 
@@ -38,6 +40,8 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
   const query = useTimeline(dealId, type ?? undefined);
   const { register, update, remove } = useTimelineWrites(dealId);
   const entries = query.data?.rows;
+  const wide = useMediaQuery("(min-width: 768px)");
+  const show = (value: string) => void setType(value === "record" || value === "history" ? value : null);
   return (
     <RecordSection
       {...section}
@@ -57,13 +61,27 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
       }
     >
       <CommentForm onSave={register} />
-      <RadioField
-        legend="Mostrar"
-        options={options}
-        value={type ?? ""}
-        onValueChange={(value) => void setType(value === "record" || value === "history" ? value : null)}
-        className="gap-0 sm:flex sm:flex-wrap sm:gap-x-6"
-      />
+      {wide ? (
+        <RadioField
+          legend="Mostrar"
+          options={options}
+          value={type ?? ""}
+          onValueChange={show}
+          className="flex flex-wrap gap-x-6 gap-y-0"
+        />
+      ) : (
+        <FormField label="Mostrar">
+          {(control) => (
+            <NativeSelect {...control} value={type ?? ""} onChange={(event) => show(event.target.value)}>
+              {options.map(({ value, label }) => (
+                <NativeSelectOption key={value} value={value}>
+                  {label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          )}
+        </FormField>
+      )}
       {query.isRefetchError && !query.isFetchNextPageError && (
         <LoadFailure retrying={query.isFetching} onRetry={() => void query.refetch()}>
           Não foi possível atualizar.

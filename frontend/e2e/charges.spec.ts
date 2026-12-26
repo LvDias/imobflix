@@ -129,6 +129,7 @@ for (const width of [360, 1280]) {
       await button(page, "Nova cobrança").click();
       const sheet = page.getByRole("dialog", { name: "Nova cobrança" });
       await sheet.getByRole("radio", { name: "Anual" }).check();
+      await sheet.getByRole("button", { name: /^Mais detalhes/ }).click();
       await sheet.getByLabel("Forma").selectOption({ label: "Cartão de crédito" });
       await sheet.getByLabel("Dia do vencimento").fill("30");
       await sheet.getByLabel("Dia do aviso").fill("31");
@@ -139,7 +140,13 @@ for (const width of [360, 1280]) {
       await button(page, "Descartar").click();
 
       await button(page, "Aluguel").click();
-      await expect(page.getByRole("dialog", { name: "Aluguel" }).getByText("Vencimento de 10/09/2026", { exact: true })).toBeVisible();
+      const saved = page.getByRole("dialog", { name: "Aluguel" });
+      await expect(saved.getByText("Vencimento de 10/09/2026", { exact: true })).toBeVisible();
+      await expect(saved.getByText("Próximo vencimento: 10/10/2026", { exact: true })).toBeVisible();
+      await expectAccessible(page, width);
+      await saved.getByRole("button", { name: /^Pagamentos anteriores/ }).click();
+      await saved.getByRole("button", { name: /^Dados da cobrança/ }).click();
+      await expect(saved.getByLabel("Pago até (opcional)")).toBeVisible();
       await expectAccessible(page, width);
       await button(page, "Encerrar").click();
       await expect(page.getByRole("alertdialog", { name: "Encerrar a cobrança?" })).toBeVisible();
@@ -218,6 +225,47 @@ test("a payment by keyboard keeps the focus in the page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Resumo" })).toBeFocused();
 });
 
+test("by keyboard, the payment that the statement already has leads to “Pago até”", async ({ page }) => {
+  await open(page, path, 360);
+  const saved: unknown[] = [];
+  const paid: string[] = [];
+  await page.route("**/api/finance/books/empresa/charges/aluguel**", (route) => {
+    const request = route.request();
+    if (request.method() === "POST") paid.push(request.url());
+    if (request.method() !== "PUT") return route.fallback();
+    saved.push(request.postDataJSON());
+    return route.fulfill({ json: { data: charge("aluguel", "Aluguel", { ...late, next_due_date: "2026-11-10" }) } });
+  });
+  const pay = button(page, "Registrar pagamento de Aluguel");
+  await pay.press("Enter");
+  await button(page, "Mudar “Pago até”").press("Enter");
+  const sheet = page.getByRole("dialog", { name: "Aluguel" });
+  const paidUntil = sheet.getByLabel("Pago até (opcional)");
+  await expect(paidUntil).toBeFocused();
+  await expect(paidUntil).toBeInViewport();
+  await expect(paidUntil).toHaveValue("2026-12-10");
+  await expectAccessible(page, 360);
+  await paidUntil.fill("2026-10-10");
+  await expect(sheet.getByRole("button", { name: /^(Registrar pagamento|Desfazer)/ })).toHaveCount(0);
+  await paidUntil.press("Enter");
+  await expect(page.getByText("Cobrança salva.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(pay).toBeFocused();
+  expect(saved).toEqual([expect.objectContaining({ paid_until: "2026-10-10" })]);
+  expect(paid).toEqual([]);
+});
+
+test("the sheet of a saved charge, all open, loses nothing at 320 px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, path, 320);
+  await button(page, "Aluguel").click();
+  const sheet = page.getByRole("dialog", { name: "Aluguel" });
+  await expect(sheet.getByText("Vencimento de 10/09/2026", { exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: /^Dados da cobrança/ }).click();
+  await sheet.getByRole("button", { name: /^Pagamentos anteriores/ }).click();
+  await expectNothingLost(page, sheet.getByRole("button", { name: "Salvar" }));
+});
+
 test("the sheet of a charge leads to its payment and gives the focus back", async ({ page }) => {
   await open(page, path, 360);
   const name = button(page, "Anuidade do CRECI");
@@ -244,7 +292,8 @@ for (const { width, height } of [
     await sheet.getByLabel("Dia do aviso").fill("5");
     await sheet.getByLabel("Categoria").selectOption("Escritório");
     await expect(sheet.getByText(/^Próximo vencimento/)).toBeVisible();
-    await sheet.getByLabel("Pago até (opcional)").focus();
+    await sheet.getByRole("button", { name: /^Já pagou este vencimento/ }).click();
+    await expect(sheet.getByLabel("Pago até (opcional)")).toBeFocused();
     await page.keyboard.type("10");
     await clickLeavingTheField(page, sheet.getByRole("button", { name: "Salvar" }));
     await expect(sheet.getByLabel("Pago até (opcional)")).toHaveAttribute("aria-invalid", "true");
