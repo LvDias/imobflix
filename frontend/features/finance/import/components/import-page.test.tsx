@@ -389,10 +389,9 @@ test("the line says that the entry that looks the same still waits, to the scree
   expect(waits).toHaveAccessibleDescription(/^Parecida com Aluguel, .*, que ainda está em Aguardando\. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos/);
 });
 
-test("says what to leave out and how to choose the categories", async () => {
+test("says what to leave out", async () => {
   openPreview();
   await row(1);
-  expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
   const note = screen.getByRole("note");
   expect(note.textContent?.match(/duas vezes/g)).toHaveLength(1);
   expect(within(note).getByText(/^As Novas começam marcadas\./)).toBeVisible();
@@ -435,11 +434,14 @@ test("the lines to answer have a filter of their own, which the notice opens", a
   expect(screen.queryByRole("radiogroup", { name: /^O que fazer com/ })).not.toBeInTheDocument();
 });
 
-test("has no filter Confira without a line to answer, and shows every line to an address that asks for it", async () => {
+test("offers only the situations of this file, and shows every line to an address that asks for another", async () => {
+  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
   openPreview("&situacao=confira");
   await row(1);
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  for (const name of ["Todas 2", "Novas 1", "Já importadas 1"]) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
   expect(screen.queryByRole("radio", { name: /^Confira/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("radio", { name: "Todas 5" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Todas 2" })).toBeChecked();
 });
 
 test("says that the rents of others are not of the person, only with the control of the months", async () => {
@@ -905,11 +907,18 @@ test.each([
   expect(shown).toEqual(links);
 });
 
-test("a single line has no shortcut to explain", async () => {
-  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
+test.each([
+  [[line(1)], "Vale para a linha selecionada, em todas as páginas."],
+  [
+    [line(1), line(2)],
+    "Vale para as 2 linhas selecionadas, em todas as páginas. Se uma delas é diferente, escolha a categoria na própria linha.",
+  ],
+])("the sheet of the category says what it is for", async (lines, text) => {
+  scene.lines = lines;
   openPreview();
   await row(1);
-  expect(screen.queryByText(/^Escolha a categoria das linhas diferentes\./)).not.toBeInTheDocument();
+  await press("Definir categoria");
+  expect(screen.getByRole("dialog", { name: "Definir categoria" })).toHaveAccessibleDescription(text);
 });
 
 test("a category for many lines spares the ones that already have it", async () => {
