@@ -426,6 +426,15 @@ function NextDates({ form, charge, onPaidUntil }: { form: Form; charge?: Charge;
     const nextDue = paidUntil
       ? firstDueAfter(schedule, paidUntil)
       : ((countsFromRegistration && charge.next_due_date) || firstDueFrom(schedule, today));
+    // The day changed, and the month already paid with the one before is due again. Not between monthly and yearly.
+    const paidMonth = paidUntil.slice(0, 7);
+    const isPaidMonthDue =
+      charge &&
+      paidUntil &&
+      charge.due_day !== due &&
+      (charge.month ?? null) === schedule.month &&
+      nextDue.startsWith(paidMonth) &&
+      firstDueFrom({ ...schedule, due_day: charge.due_day }, `${paidMonth}-01`) <= paidUntil;
     const late = !charge && paidUntil ? countLate(schedule, paidUntil, today) : 0;
     return (
       <>
@@ -434,6 +443,11 @@ function NextDates({ form, charge, onPaidUntil }: { form: Form; charge?: Charge;
           {charge && isDirty ? "Ao salvar, próximo" : "Próximo"} vencimento: {shownDate(nextDue)}.
           {notify && ` Aviso a partir de ${shownDate(noticeFor(schedule, nextDue))}.`}
         </p>
+        {isPaidMonthDue && (
+          <p>
+            {capitalize(monthName(Number(paidMonth.slice(5))))} já foi pago com o dia {charge.due_day}. Para não pagar duas vezes, mude “Pago até” para {shownDate(nextDue)}.
+          </p>
+        )}
         {late > 0 && <p>Com esta data, a cobrança já começa com {late} em atraso.</p>}
       </>
     );
