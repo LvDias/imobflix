@@ -10,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { DepartedProperty, FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
@@ -274,6 +275,25 @@ describe("the departures of the person", () => {
     expect(screen.queryByRole("button", { name: "Aceitar: comissão de Bia I." })).not.toBeInTheDocument();
     expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
     expect(sent).toHaveLength(1);
+  });
+
+  it("says that an answer may have been sent without waiting for the network, and then shows it", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    await press("Aceitar: comissão de Bia I.");
+    const back = loseNetworkIn(client, "*/api/departures/:id");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Aceitar");
+    const alert = (await screen.findByText(/^Não deu para confirmar se a resposta foi enviada\./)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Aceitar: comissão de Bia I." })).toHaveAttribute("aria-disabled", "false");
+    back();
+    expect(await screen.findByText("Você aceitou em 23/12/2026.")).toBeInTheDocument();
+    expect(alert).toHaveFocus();
   });
 
   it("keeps the contest of another deal open when an answer is late", async () => {
@@ -692,6 +712,27 @@ describe("who left, for the agency", () => {
     expect(screen.queryByRole("button", { name: "Recusar: Davi T." })).not.toBeInTheDocument();
     expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
     expect(sent).toHaveLength(1);
+  });
+
+  it("says that an answer may have been sent without waiting for the network, and then shows it", async () => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    const { client } = openTheirs();
+    await press("Recusar: Davi T.");
+    const back = loseNetworkIn(client, "*/api/member-departures/:id");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Recusar");
+    const unsure = /^Não deu para confirmar se a resposta foi enviada\./;
+    const alert = (await screen.findByText(unsure)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Recusar: Davi T." })).toHaveAttribute("aria-disabled", "false");
+    back();
+    expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    await waitFor(() => expect(screen.getByText(unsure).closest("[tabindex='-1']")).toHaveFocus());
   });
 
   it("reads the page again when a contest was recorded and its answer was lost, with what was written still there", async () => {

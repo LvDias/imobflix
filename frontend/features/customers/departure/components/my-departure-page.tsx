@@ -290,13 +290,14 @@ function Commission({ departureId, deal, itemRef, failure, setFailure }: Commiss
     waitForAnswer(true);
     try {
       await answerCommission(deal.deal_id, { commission_id: id, answer: choice });
-      await reload();
       toast.success("Resposta enviada.");
+      await reload();
     } catch (error) {
       waitForAnswer(false);
       if (error instanceof Error) {
-        if (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status))) await reload();
+        // Said before the reading, which without network ends only when that comes back.
         setFailure(error);
+        if (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status))) void reload();
       }
     }
     setPending(false);

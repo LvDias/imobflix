@@ -341,13 +341,14 @@ function Contest({
     onSend();
     try {
       await answerContest(deal.deal_id, { answer: choice });
-      await reload();
       toast.success("Resposta enviada.");
+      await reload();
     } catch (error) {
       onRefused();
       if (error instanceof Error) {
-        if (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status))) await reload();
+        // Said before the reading, which without network ends only when that comes back.
         setFailure(error);
+        if (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status))) void reload();
       }
     }
     setPending(false);
