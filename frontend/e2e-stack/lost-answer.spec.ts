@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { openAll } from "../e2e/record-rows";
+import { createBook, dialog, place } from "./finance";
 import { webUrl } from "./stack";
 import {
   button,
@@ -26,7 +27,7 @@ const doubt = "Não deu para confirmar se foi salvo. Verifique sua conexão e co
 /** The next request like this one runs `meanwhile`, which may send it to the API, and the page gets no answer. */
 async function loseNextAnswer(
   page: Page,
-  method: "PATCH" | "PUT" | "DELETE",
+  method: "POST" | "PATCH" | "PUT" | "DELETE",
   path: string,
   meanwhile: (sendIt: () => Promise<void>) => Promise<void>,
 ) {
@@ -295,4 +296,40 @@ test("what somebody stops seeing while its removal is lost is never said to be r
     expect(await owners(caio)).toEqual([null]);
     expect(await owners(context)).toEqual([owner.id]);
   });
+});
+
+test("the payment of a charge sent again after a lost answer creates one expense", async ({ page, context }) => {
+  await signUpOwner(context, "Ana");
+  const book = await createBook(context, "Pessoal", "personal");
+  const at = `/finance/books/${book.id}/charges`;
+  const { responsibles } = await call<Schemas["ChargeListResponse"]>(context, "GET", at).then(({ body }) => body);
+  const charge = await send<Schemas["ChargeDto"]>(context, "POST", at, {
+    action_id: randomUUID(),
+    name: "Internet Inventada",
+    payment_method: "pix",
+    amount: 15_000,
+    frequency: "monthly",
+    due_day: 10,
+    notice_day: 5,
+    category: book.category("Essencial"),
+    responsible: responsibles[0]!.id,
+    notify: true,
+    paid_until: "2026-09-10",
+  });
+  await page.goto(place("/avisos", book));
+  await button(page, "Registrar pagamento de Internet Inventada").click();
+  const sheet = dialog(page, "Registrar pagamento de Internet Inventada");
+  const pay = sheet.getByRole("button", { name: "Registrar pagamento", exact: true });
+  await loseNextAnswer(page, "POST", `${at}/${charge.id}/payments`, (sendIt) => sendIt());
+  await pay.click();
+  await expect(sheet.getByRole("alert")).toContainText("Não deu para confirmar se foi salvo.");
+  await expect(sheet).toContainText("Vencimento de 10/10/2026");
+  await pay.click();
+  await expect(page.getByText(/^Pagamento registrado\./)).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  const { body } = await call<Schemas["ChargeWithPaymentsResponse"]>(context, "GET", `${at}/${charge.id}`);
+  expect(body.data.paid_until).toBe("2026-10-10");
+  expect(body.payments).toHaveLength(1);
+  const entries = await get<Schemas["EntryDto"][]>(context, `/finance/books/${book.id}/entries`);
+  expect(entries).toHaveLength(1);
 });

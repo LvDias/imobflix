@@ -416,10 +416,13 @@ describe("the charge form", () => {
 });
 
 describe("a payment", () => {
-  const openPayment = async () => {
-    openPage();
+  const openAgain = async () => {
     await press("Registrar pagamento de Aluguel");
     return screen.findByRole("dialog", { name: "Registrar pagamento de Aluguel" });
+  };
+  const openPayment = () => {
+    openPage();
+    return openAgain();
   };
 
   it("names the oldest due date and says what is still late", async () => {
@@ -440,7 +443,7 @@ describe("a payment", () => {
       {
         method: "POST",
         path: "/Aluguel/payments",
-        body: { due_date: "2026-10-10", date: "2026-12-22", amount: 16_000 },
+        body: { due_date: "2026-10-10", date: "2026-12-22", amount: 16_000, version: 3, action_id: expect.any(String) },
       },
     ]);
   });
@@ -543,6 +546,51 @@ describe("a payment", () => {
     expect(within(sheet).getByLabelText("Valor pago em reais")).toHaveValue("160,00");
     await press("Registrar pagamento");
     await waitFor(() => expect(dueDates).toEqual(["2026-10-10", "2026-10-10"]));
+  });
+
+  it("repeats the same payment after a lost answer, and another amount is another one", async () => {
+    const bodies: Schemas["PayChargeBody"][] = [];
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, async ({ request }) => {
+        bodies.push((await request.json()) as Schemas["PayChargeBody"]);
+        return HttpResponse.error();
+      }),
+    );
+    const sheet = await openPayment();
+    const pay = async (times: number) => {
+      await press("Registrar pagamento");
+      await waitFor(() => expect(bodies).toHaveLength(times));
+      await within(sheet).findByText(saveUnanswered);
+    };
+    await pay(1);
+    await pay(2);
+    expect(bodies[1]).toEqual(bodies[0]);
+    await type("Valor pago em reais", "160");
+    await pay(3);
+    expect(bodies[2].action_id).not.toBe(bodies[0].action_id);
+  });
+
+  it("sends the version of the charge on the sheet, and asks to reload when it changed on another device", async () => {
+    const versions: unknown[] = [];
+    server.use(
+      http.post(`${inBook}/charges/Aluguel/payments`, async ({ request }) => {
+        versions.push(((await request.json()) as Schemas["PayChargeBody"]).version);
+        return refuse(409, "conflict");
+      }),
+    );
+    const sheet = await openPayment();
+    charges = [charge("Aluguel", { ...late, version: 4, amount: 20_000, category: { id: "marketing", name: "Marketing" } })];
+    await press("Registrar pagamento");
+    expect(await within(sheet).findByText(/^Estes dados foram alterados em outro lugar\./)).toBeInTheDocument();
+    expect(await within(sheet).findByText("Vencimento de 10/09/2026")).toBeInTheDocument();
+    expect(sheet).toHaveTextContent("Cria um gasto de R$ 150,00 em Escritório");
+    await press("Registrar pagamento");
+    await waitFor(() => expect(versions).toEqual([3, 3]));
+    await within(sheet).findByText(/^Estes dados foram alterados em outro lugar\./);
+    await press("Recarregar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const next = await openAgain();
+    expect(next).toHaveTextContent("Cria um gasto de R$ 200,00 em Marketing");
   });
 
   it("does not give its place to the charge while it is being sent, and gives it after a failure", async () => {

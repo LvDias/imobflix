@@ -291,11 +291,11 @@ async fn end_charge(
     params(("book_id" = Uuid, Path), ("id" = Uuid, Path)),
     request_body = PayChargeBody,
     responses(
-        (status = 201, description = "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle", body = ChargeResponse),
+        (status = 201, description = "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now", body = ChargeResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No finance access", body = ErrorBody),
         (status = 404, description = "Not a charge of a book this person can open", body = ErrorBody),
-        (status = 409, description = "refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, reload", body = ErrorBody),
+        (status = 409, description = "refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, or this same payment was recorded and then undone, reload", body = ErrorBody),
         (status = 422, description = "Invalid field", body = ErrorBody),
     )
 )]
