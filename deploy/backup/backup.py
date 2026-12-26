@@ -341,7 +341,7 @@ def run(now):
     # Each start reads the database and every file: a container that dies before the mark, always, would do it forever.
     if (number := unchecked(now, copies, asked if is_asked else "")) >= TRIES:
         say(f"ERRO: {number} cópias sem marca desde as 03:30: não faço outra até as próximas 03:30")
-        return email("Cópia não conferida", f"Hoje foram guardadas {TRIES} cópias ou mais, e nenhuma pôde ser conferida. A próxima tentativa é às "
+        return email("Cópia não conferida", f"{TRIES} cópias de hoje ou mais não puderam ser conferidas. A próxima tentativa é às "
                      "03:30 de Brasília.\n\nVeja no painel o log de imobflix-backup.", f"imobflix-backup-unchecked-{last_due(now):%Y-%m-%d}")
     if number:
         say("a última cópia ficou sem marca: fazendo outra")
