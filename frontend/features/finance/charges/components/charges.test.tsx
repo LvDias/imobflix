@@ -570,6 +570,14 @@ describe("a payment", () => {
     expect(bodies[2].action_id).not.toBe(bodies[0].action_id);
   });
 
+  it.each([0, 2])("names no next due date when the charge was ended before the next try, with %i late", async (late_count) => {
+    const ended = { status: "ended", ended_on: "2026-12-22", next_due_date: null, next_notice_date: null, late_count } as const;
+    server.use(http.post(`${inBook}/charges/Aluguel/payments`, accept(ended)));
+    await openPayment();
+    await press("Registrar pagamento");
+    expect(await screen.findByText("Pagamento registrado.")).toBeInTheDocument();
+  });
+
   it("sends the version of the charge on the sheet, and asks to reload when it changed on another device", async () => {
     const versions: unknown[] = [];
     server.use(
