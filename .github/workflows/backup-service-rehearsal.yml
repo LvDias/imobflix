@@ -12,11 +12,12 @@ concurrency:
 jobs:
   rehearse:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    # `cut` may wait twice for the lock of a copy that was cut, 35 minutes each.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        scene: [during, publish, limits, cut, away]
+        scene: [during, publish, limits, cut, away, lost]
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"

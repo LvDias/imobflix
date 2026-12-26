@@ -72,6 +72,7 @@ ON = "Turn it on (once)"
 RESTORE = "Restore"
 REQUESTS = "Requests to erase and the chat"
 ONE_FILE = "Files that left the bucket"
+LOST = "Files that the storage lost"
 GIVE_BACK = "Give the property back to its broker"
 LOST_FILE = "A file of a property"
 CLOSE, COPY = "1. Close the site", "4. Copy the current database"
@@ -97,6 +98,7 @@ NOT_NEEDED = {
     (PLAIN, RESTORE): [],
     (PLAIN, REQUESTS): [],
     (PLAIN, ONE_FILE): [],
+    (PLAIN, LOST): [],
     (PLAIN, WITH_SERVICE): [],
     (PLAIN, TEST_SERVICE): [],
     (AFTER, LOST_FILE): [],
@@ -143,9 +145,10 @@ USED = {
     (PLAIN, REQUESTS): ["DO $$ BEGIN", "SELECT DISTINCT u.email", "SELECT w.name AS agency"],
     (PLAIN, ONE_FILE): ["-d imobflix_before -At > files-to-put-back.txt", "customers.contact_documents d WHERE d.id IN",
                         "test -s files-to-put-back.txt", "restore.py put files-to-put-back.txt", "FROM properties.departure_package_files f"],
-    # restore_service_rehearsal.py runs these.
+    # restore_service_rehearsal.py runs these, and the scene `lost` of backup_service_rehearsal.py the ones of LOST.
     (PLAIN, WITH_SERVICE): ["docker stop <backup container>", "restore.py copies", "restore.py get <id>", "docker start -a <rustfs key container>",
                             "restore.py put", "roles.sh"],
+    (PLAIN, LOST): ["mkdir -p /opt/imobflix-backup/lost", "get <newest id>", "get <id>", "docker rmi imobflix-restore"],
     (PLAIN, TEST_SERVICE): ["restore.py copies", "restore.py get latest", "tar xOf", "docker rm -fv restore-pg"],
     (AFTER, LOST_FILE): ["lost-property-files show", "AS outside", "lost-property-files accept", "lost-property-files undo"],
     (AFTER, GIVE_BACK): ["> brokers.sql"],
