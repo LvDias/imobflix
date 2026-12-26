@@ -43,7 +43,7 @@ export function SavedCharge({
   onClose: () => void;
   children?: React.ReactNode;
 }) {
-  const { element, act, error, unconfirmed, last, pending, reloadAndClose, isOutdated } = useRecordAction<ChargeAction>(
+  const { element, act, error, unconfirmed, last, pending, reloading, isOutdated } = useRecordAction<ChargeAction>(
     onClose,
     "Cobranças",
     unsaved,
@@ -60,7 +60,7 @@ export function SavedCharge({
   return (
     <div ref={element} className={ended ? "space-y-6 border-t pt-6" : "space-y-6"}>
       <div ref={headingRef} tabIndex={-1} className="space-y-2 empty:hidden">
-        {error && <WriteFailure error={error} unconfirmed={unconfirmed} onReload={reloadAndClose} />}
+        {error && <WriteFailure error={error} unconfirmed={unconfirmed} reloading={reloading} />}
         {inInvoice && (
           <Link
             href={href("/financeiro/cartoes", { livro: charge.book_id, cartao: charge.card?.id ?? null })}

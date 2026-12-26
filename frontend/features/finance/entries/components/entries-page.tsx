@@ -28,7 +28,7 @@ export function EntriesPage() {
   return (
     <FinancePage
       title="Lançamentos"
-      period={filters.comissao ? undefined : "month-or-year"}
+      period={filters.comissao || filters.lancamento ? undefined : "month-or-year"}
       actions={
         <div className="flex flex-wrap gap-2">
           <HeaderImportLink />
@@ -74,10 +74,10 @@ function Entries({
   const { filters, page, change, goTo } = useEntryFilters();
   const { setAddress } = useFinanceAddress();
   const searchRef = useRef<HTMLInputElement>(null);
-  const query = useEntries(book.id, toEntryQuery(filters, period, page));
+  const query = useEntries(book.id, toEntryQuery(filters, period, page), filters.lancamento);
   const filtered = countOf(filters, filterNames) > 0;
   const total = query.isPlaceholderData || query.isError ? undefined : query.data?.meta.total;
-  const searched = filters.busca !== "" && !filters.comissao;
+  const searched = filters.busca !== "" && !filters.comissao && !filters.lancamento;
   const widerSearches = widerPeriods(period).map(({ year }) => (
     <Button
       key={year}
@@ -99,9 +99,13 @@ function Entries({
   return (
     <>
       <EntryFiltersBar bookId={book.id} filters={filters} onChange={change} searchRef={searchRef} />
-      {filters.comissao && (
+      {(filters.comissao || filters.lancamento) && (
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-          <p className="text-sm">Só os lançamentos de uma comissão, de todas as datas.</p>
+          <p className="text-sm">
+            {filters.lancamento
+              ? "Só o lançamento que você abriu."
+              : "Só os lançamentos de uma comissão, de todas as datas."}
+          </p>
           <Button
             variant="outline"
             className="h-11 md:h-9"
@@ -126,6 +130,15 @@ function Entries({
         >
           {({ data, meta, totals }) => {
             const pages = Math.max(1, Math.ceil(meta.total / entriesPerPage));
+            if (meta.total === 0 && filters.lancamento) {
+              return (
+                <EmptyState
+                  icon={SearchX}
+                  title="Não encontramos este lançamento"
+                  description="Ele pode ter sido excluído."
+                />
+              );
+            }
             if (meta.total === 0) {
               const others = countOf({ ...filters, busca: "" }, filterNames) > 0;
               return filtered ? (
@@ -195,7 +208,11 @@ function Entries({
                 <EntryList
                   entries={data}
                   showFrom={showFrom}
-                  caption={`Lançamentos ${filters.comissao ? "da comissão" : `de ${periodLabel(period)}`}, página ${meta.page} de ${pages}`}
+                  caption={
+                    filters.lancamento
+                      ? "Lançamento aberto pelo link"
+                      : `Lançamentos ${filters.comissao ? "da comissão" : `de ${periodLabel(period)}`}, página ${meta.page} de ${pages}`
+                  }
                 />
                 {pages > 1 && (
                   <Pagination page={meta.page} totalPages={pages} total={meta.total} onPageChange={openPage} />

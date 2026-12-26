@@ -128,6 +128,27 @@ describe("AuditPage", () => {
     expect(card.getByText(/^ID/)).toBeInTheDocument();
   });
 
+  it("reads a finance record that says only that a text changed, and an older one that has the text", async () => {
+    const entry = { ...record, action: "updated", entity: "finance.entry" };
+    const older = { description: ["Texto antigo", "Texto novo"], amount_cents: [100, 200] };
+    const newer = { description: { changed: true }, amount_cents: [100, 200] };
+    server.use(
+      http.get(url, () =>
+        list([
+          { ...entry, changes: newer },
+          { ...entry, id: "0193e0a0-0000-7000-8000-000000000004", changes: older },
+        ]),
+      ),
+    );
+    renderPage();
+    const table = within(await screen.findByRole("table"));
+    for (const toggle of table.getAllByRole("button", { name: /^Ver alterações de Alterou Lançamento/ })) {
+      await userEvent.click(toggle);
+    }
+    const panels = table.getAllByText(/"amount_cents"/).map((panel) => JSON.parse(panel.textContent ?? ""));
+    expect(panels).toEqual([newer, older]);
+  });
+
   it("moves focus to the list heading and announces the new page", async () => {
     server.use(
       http.get(url, ({ request }) =>

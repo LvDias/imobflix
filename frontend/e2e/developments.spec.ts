@@ -290,6 +290,49 @@ for (const touch of ["click", "Enter", "middle"] as const) {
   });
 }
 
+for (const way of ["dragged", "held on a phone"] as const) {
+  test(`the day turns with the page on the screen: the link ${way} has no expired price`, async ({ browser, browserName, baseURL }) => {
+    const isPhone = way === "held on a phone";
+    test.skip(isPhone && browserName !== "chromium", "only Chromium lets a test touch and hold");
+    const context = await browser.newContext({ baseURL, ...(isPhone && { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }) });
+    const page = await context.newPage();
+    await page.clock.install({ time: new Date("2027-02-01T02:50:00Z") });
+    await serve(page);
+    const price_list = { ...record.price_list!, starts_on: "2027-01-01", ends_on: "2027-01-31", state: "in_force" as const };
+    await page.route(`**/api/developments/${record.id}`, (route) => route.fulfill({ json: { data: { ...record, price_list, next_price_list: null } } }));
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    const send = page.getByRole("link", { name: `Enviar no WhatsApp: ${longPlan} (abre em nova aba)` });
+    await expect(send).toHaveAttribute("href", /R%24/);
+    await send.scrollIntoViewIfNeeded();
+    // What the browser takes at the start of the gesture, before any code of the page hears of it.
+    await page.evaluate(() => {
+      const seen = window as unknown as { taken?: string };
+      window.addEventListener("touchstart", (event) => (seen.taken = (event.target as Element).closest("a")?.href), { capture: true, once: true });
+      window.addEventListener("dragstart", (event) => (seen.taken = event.dataTransfer?.getData("text/uri-list")), { capture: true, once: true });
+    });
+
+    await page.clock.runFor("10:01");
+    // The notice appears above the plans, so where the link is now is only known after it.
+    await expect(send).toHaveAccessibleDescription(/a tabela venceu em 31\/01\/2027/);
+    const box = (await send.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    if (isPhone) {
+      const phone = await context.newCDPSession(page);
+      await phone.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 40, y + 40, { steps: 5 });
+    }
+    const taken = () => page.evaluate(() => (window as unknown as { taken?: string }).taken);
+    await expect.poll(taken).toMatch(/^https:\/\/wa\.me\//);
+    const text = new URL((await taken())!).searchParams.get("text")!;
+    expect(text).toContain(longName);
+    expect(text).not.toContain("R$");
+    await context.close();
+  });
+}
+
 test("the new price list fits beside the page at 768 px", async ({ page }) => {
   await serve(page);
   await page.setViewportSize({ width: 768, height: 800 });

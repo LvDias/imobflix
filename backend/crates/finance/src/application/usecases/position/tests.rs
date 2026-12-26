@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use shared_kernel::Actor;
 use time::macros::date;
 use uuid::Uuid;
@@ -160,6 +160,76 @@ async fn a_change_keeps_the_external_reference_and_records_only_what_changed() {
     };
     let refused = update(&scene, &desk, &after, far).await;
     assert_eq!(field(refused).as_deref(), Some("valued_on"));
+}
+
+async fn never_records_the_texts<D: PositionData>(before: D, after: D, changes: Value) {
+    let scene = Scene::new();
+    let positions = Arc::new(InMemoryPositionRepository::default());
+    let desk = scene.desk(positions.clone());
+    let before = scene.register(&desk, before).await.unwrap();
+    let after = update(&scene, &desk, &before, after).await.unwrap();
+    let request = RemovePositionRequest {
+        book_id: after.book_id(),
+        id: after.id(),
+        version: after.version(),
+    };
+    let use_case = RemovePositionUseCase::new(desk);
+    use_case.handle(&scene.owner, request).await.unwrap();
+    let events = positions.events();
+    assert_eq!(events.len(), 3);
+    for event in [&events[0], &events[2]] {
+        let changes = &event.payload["changes"];
+        assert_eq!(changes["name"], json!({ "changed": true }));
+        assert_eq!(changes["external_reference"], json!({ "changed": true }));
+    }
+    assert_eq!(events[1].payload["changes"], changes);
+    for event in events {
+        assert!(!event.payload.to_string().contains("Pessoa"));
+    }
+}
+
+#[tokio::test]
+async fn the_audit_of_a_debt_a_loan_and_an_asset_keeps_their_values_and_not_their_texts() {
+    let [name, new_name] = ["Pessoa Inventada", "Outra Pessoa"].map(String::from);
+    let external_reference = Some("Recibo de Pessoa Inventada".to_string());
+    let debt = CardDebtData {
+        name: name.clone(),
+        external_reference: external_reference.clone(),
+        ..card_debt_data()
+    };
+    let changed = CardDebtData {
+        name: new_name.clone(),
+        balance: cents(1),
+        ..debt.clone()
+    };
+    let changes = json!({ "name": { "changed": true }, "balance_cents": [320_000, 1] });
+    never_records_the_texts(debt, changed, changes).await;
+
+    let loan = LoanData {
+        name: name.clone(),
+        external_reference: external_reference.clone(),
+        ..loan_data()
+    };
+    let changed = LoanData {
+        name: new_name.clone(),
+        installment: cents(1),
+        ..loan.clone()
+    };
+    let changes = json!({ "name": { "changed": true }, "installment_cents": [125_000, 1] });
+    never_records_the_texts(loan, changed, changes).await;
+
+    let asset = AssetData {
+        name,
+        external_reference,
+        ..asset_data(100)
+    };
+    let changed = AssetData {
+        name: new_name,
+        value: cents(1),
+        ..asset.clone()
+    };
+    let changes = json!({ "name": { "changed": true }, "value_cents": [100, 1] });
+    never_records_the_texts(asset, changed, changes).await;
 }
 
 #[tokio::test]

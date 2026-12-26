@@ -618,7 +618,7 @@ test("never puts a CPF in the address nor in a request", async ({ page }) => {
   await expect(main(page).getByRole("link", { name: /^Fazenda/ })).toBeVisible();
   const before = asked.length;
   await page.getByRole("searchbox").fill("529.982.247-25");
-  await expect(page.getByText("Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.")).toBeVisible();
+  await expect(page.getByText("Aqui não dá para buscar por CPF ou CNPJ. Pelo código, digite IM-0042. Por preço, use os Filtros.")).toBeVisible();
   await expect(page).toHaveURL(/\/imoveis$/);
   expect(asked).toHaveLength(before);
 });

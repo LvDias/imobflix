@@ -243,6 +243,7 @@ impl DealDetail {
         }
     }
 
+    /// `None` for a sale registered late: the first contact is the day of the registration, after the closing.
     pub fn days_to_close(&self) -> Option<i64> {
         let closing = self.deal.closing()?;
         let main = self.deal.main_contact_id()?;
@@ -250,6 +251,7 @@ impl DealDetail {
             .iter()
             .find(|detail| detail.party.contact_id == main && detail.has_full_access)
             .map(|detail| (closing.closed_on - detail.first_contact_on).whole_days())
+            .filter(|days| *days >= 0)
     }
 }
 

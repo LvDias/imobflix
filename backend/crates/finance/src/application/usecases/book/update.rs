@@ -212,7 +212,7 @@ mod tests {
             [
                 (
                     json!("finance.book"),
-                    json!({ "name": ["Pessoal", "Casa"] })
+                    json!({ "name": { "changed": true } })
                 ),
                 (
                     json!("finance.book_access"),

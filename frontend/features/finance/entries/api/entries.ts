@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { keptForReturn } from "@/components/shared/kept-for-return";
-import { api } from "@/lib/api/client";
+import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { answered, answeredBody } from "../../shared/api/answered";
 import type { Entry } from "../../shared/api/entry-invoice";
-import { financeKey } from "../../shared/api/use-books";
+import { booksKey, financeKey } from "../../shared/api/use-books";
 import { keepWithinBook } from "../../shared/components/finance-block";
 
 type Schemas = components["schemas"];
@@ -18,16 +18,32 @@ export type EntryFields = Omit<Schemas["UpdateEntryBody"], "version">;
 
 export const entriesPerPage = 20;
 
-export function useEntries(bookId: string, query: EntryQuery) {
+// A list of the one entry. Not found, it may be the book that is gone, so the books are read again.
+async function listOfOne(client: QueryClient, book_id: string, id: string): Promise<EntryList> {
+  const { data, error, response } = await api.GET("/api/finance/books/{book_id}/entries/{id}", {
+    params: { path: { book_id, id } },
+  });
+  if (!data && response.status !== 404) throw new ApiError(response, error);
+  if (!data) void client.invalidateQueries({ queryKey: booksKey });
+  const entries = data ? [data.data] : [];
+  const totals = { income: 0, expense: 0, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
+  for (const { amount, group, status } of entries) if (status !== "cancelled") totals[group] = amount;
+  return { data: entries, meta: { page: 1, per_page: entriesPerPage, total: entries.length }, totals };
+}
+
+/** With `entryId`, only that entry, whatever the query asks. */
+export function useEntries(bookId: string, query: EntryQuery, entryId?: string) {
   return useQuery({
-    queryKey: [...financeKey(bookId), "entries", query],
+    queryKey: [...financeKey(bookId), "entries", entryId || query],
     ...keptForReturn,
-    queryFn: () =>
-      answeredBody(
-        api.GET("/api/finance/books/{book_id}/entries", {
-          params: { path: { book_id: bookId }, query: { ...query, per_page: entriesPerPage } },
-        }),
-      ),
+    queryFn: ({ client }) =>
+      entryId
+        ? listOfOne(client, bookId, entryId)
+        : answeredBody(
+            api.GET("/api/finance/books/{book_id}/entries", {
+              params: { path: { book_id: bookId }, query: { ...query, per_page: entriesPerPage } },
+            }),
+          ),
     placeholderData: keepWithinBook(bookId),
   });
 }

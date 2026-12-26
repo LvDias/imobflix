@@ -564,13 +564,23 @@ describe("loans", () => {
     );
   });
 
+  it("leads from an installment to its entry, whatever the loan is called now", async () => {
+    loans = [loan("Carro", { name: "Financiamento do carro" })];
+    openDebts();
+    await press("Financiamento do carro");
+    expect(await screen.findByRole("link", { name: /da parcela 12$/ })).toHaveAttribute(
+      "href",
+      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12&lancamento=e12",
+    );
+  });
+
   it("undoes the last installment and only it", async () => {
     server.use(http.delete(`${inBook}/loans/:id/payments/:payment`, accept(loan("Carro"))));
     openDebts();
     await press("Carro");
     expect(await screen.findByRole("link", { name: /da parcela 11$/ })).toHaveAttribute(
       "href",
-      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=11&busca=Carro",
+      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=11&lancamento=e11",
     );
     await press("Desfazer última parcela");
     expect(

@@ -105,6 +105,7 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
       return route.fulfill({ status: 201, json: { data: [entry("novo", { date: request.postDataJSON().date })] } });
     }
     if (request.method() !== "GET") return route.fulfill({ json: { data: entry("mudado") } });
+    if (pathname.endsWith(id(900))) return route.fulfill({ status: 404, json: {} });
     const found = searchParams.has("text") && searchParams.has("month") ? [] : entries;
     const totals = { income: most * 9, expense: most * 9, investment: most, redemption: most, contribution: most, withdrawal: most };
     return route.fulfill({
@@ -331,6 +332,39 @@ test("the search of a notice opens filtered, and the keyboard clears it", async 
   await expect(page.getByLabel("Buscar")).toBeFocused();
   await expect(button(page, "Lançamento dois")).toBeVisible();
   await expect(page).not.toHaveURL(/busca/);
+});
+
+for (const width of [320, 360, 1280]) {
+  test(`the one entry of a link has a way back to the month, ${width}px`, async ({ page }) => {
+    if (width === 320) await largeText(page);
+    await visit(page, `${december}&lancamento=${id(900)}`, width);
+    await expect(page.getByText("Não encontramos este lançamento")).toBeVisible();
+    await expectAccessible(page, width);
+    await page.route(`**/entries/${id(900)}`, (route) => route.fulfill({ json: { data: { ...entries[1], id: id(900) } } }));
+    await page.reload();
+    await expect(button(page, "Lançamento dois")).toBeVisible();
+    await expect(button(page, "Lançamento n15")).toHaveCount(0);
+    if (width === 320) await expectNothingLost(page);
+    await expectAccessible(page, width);
+    const all = button(page, "Ver todos os lançamentos");
+    await expectInReach(all);
+    await all.press("Enter");
+    await expect(page.getByRole("heading", { name: "Lista de lançamentos" })).toBeFocused();
+    await expect(button(page, "Lançamento n15")).toBeVisible();
+    await expect(page).not.toHaveURL(/lancamento=/);
+  });
+}
+
+test("a filter on the phone leaves the one entry of a link", async ({ page }) => {
+  await page.route(`**/entries/${id(900)}`, (route) => route.fulfill({ json: { data: { ...entries[1], id: id(900) } } }));
+  await visit(page, `${december}&lancamento=${id(900)}`, 360);
+  await expect(page.getByText("Só o lançamento que você abriu.")).toBeVisible();
+  await button(page, "Filtros").click();
+  await page.getByRole("dialog", { name: "Filtros" }).getByLabel("Situação").selectOption("Efetivado");
+  await button(page, "Aplicar").click();
+  await expect(button(page, "Filtros (1)")).toBeVisible();
+  await expect(page.getByText("Só o lançamento que você abriu.")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/lancamento=/);
 });
 
 test("a search with nothing in January looks in the year before, at 320 px with large text", async ({ page }) => {

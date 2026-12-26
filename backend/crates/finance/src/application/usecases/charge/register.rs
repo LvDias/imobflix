@@ -87,6 +87,7 @@ impl RegisterChargeUseCase {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use time::macros::date;
 
     use super::*;
@@ -114,6 +115,23 @@ mod tests {
         let late = scene.register(late).await.unwrap();
         assert_eq!((late.late_count, late.late_total), (3, 45_000));
         assert_eq!(scene.charges.events().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn the_audit_of_a_charge_keeps_its_values_and_not_its_texts() {
+        let scene = Scene::new();
+        let data = ChargeData {
+            name: "Aluguel de Pessoa Inventada".into(),
+            external_reference: Some("Recibo de Pessoa Inventada".into()),
+            ..scene.data()
+        };
+        scene.register(data).await.unwrap();
+        let event = &scene.charges.events()[0];
+        let changes = &event.payload["changes"];
+        assert_eq!(changes["name"], json!({ "changed": true }));
+        assert_eq!(changes["external_reference"], json!({ "changed": true }));
+        assert_eq!(changes["amount_cents"], 15_000);
+        assert!(!event.payload.to_string().contains("Pessoa"));
     }
 
     #[tokio::test]

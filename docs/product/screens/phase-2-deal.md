@@ -51,7 +51,7 @@ Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase
 
 Help of the title, wherever it is typed (here, "Novo negócio" and "Fechar negócio"): "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro." † In a deal with a development, "Escreva o número da unidade na descrição, não no título." † takes the place of the example. The title is kept in the deal and in the description of the commission after a customer is erased. **Limit:** it only asks; nothing looks for a name in what was typed.
 
-For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first contact to closing).
+For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first contact to closing). With the first contact after the closing, as in a sale registered late, there is no "Prazo total".
 
 ### Participantes
 

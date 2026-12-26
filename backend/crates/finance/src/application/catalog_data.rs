@@ -49,10 +49,10 @@ impl CatalogData for CategoryData {
 
     fn audit_fields(&self) -> Vec<AuditField> {
         vec![
-            AuditField::shown("name", self.name.as_str()),
+            AuditField::private("name", self.name.as_str()),
             AuditField::shown("group", self.group.as_str()),
             AuditField::shown("risk", self.risk.map(Risk::as_str)),
-            AuditField::shown("external_reference", self.external_reference.clone()),
+            AuditField::private("external_reference", self.external_reference.clone()),
         ]
     }
 }
@@ -67,7 +67,7 @@ impl CatalogData for SubcategoryData {
     fn audit_fields(&self) -> Vec<AuditField> {
         let category_id = Value::from(self.category_id.map(|id| id.to_string()));
         vec![
-            AuditField::shown("name", self.name.as_str()),
+            AuditField::private("name", self.name.as_str()),
             AuditField::shown("category_id", category_id),
         ]
     }
@@ -95,7 +95,7 @@ impl CatalogData for AccountData {
 
     fn audit_fields(&self) -> Vec<AuditField> {
         vec![
-            AuditField::shown("name", self.name.as_str()),
+            AuditField::private("name", self.name.as_str()),
             AuditField::private("bank", self.bank.clone()),
             last_digits(self.last_digits.as_ref()),
         ]
@@ -111,12 +111,12 @@ impl CatalogData for CardData {
 
     fn audit_fields(&self) -> Vec<AuditField> {
         vec![
-            AuditField::shown("name", self.name.as_str()),
+            AuditField::private("name", self.name.as_str()),
             AuditField::shown("limit_cents", self.limit.cents()),
             AuditField::shown("closing_day", self.closing_day.get()),
             AuditField::shown("due_day", self.due_day.get()),
             last_digits(self.last_digits.as_ref()),
-            AuditField::shown("external_reference", self.external_reference.clone()),
+            AuditField::private("external_reference", self.external_reference.clone()),
         ]
     }
 }

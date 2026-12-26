@@ -153,6 +153,33 @@ describe("lists", () => {
     expect(await invited()).toBeInTheDocument();
   });
 
+  it.each([
+    ["brings them", [pending], "Convites pendentes"],
+    ["finds nobody", [], "Pessoas na conta"],
+  ])("keeps the invitations and the focus while a slow new try %s", async (_, found, focused) => {
+    const { held, release } = heldRequest();
+    let tries = 0;
+    server.use(
+      http.get("*/api/invitations", async ({ request }) => {
+        tries += 1;
+        if (tries === 1) return fail(422);
+        await held;
+        return page(found, request);
+      }),
+    );
+    renderPage(<MembersPage />);
+    await people();
+    await userEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(tries).toBe(2));
+    const heading = screen.getByRole("heading", { level: 2, name: "Convites pendentes" });
+    expect(heading).toHaveFocus();
+    expect((await screen.findByText("Carregando…")).closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+    release();
+    await waitFor(() => expect(screen.queryByText("Carregando…")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: focused })).toHaveFocus());
+    expect(heading.isConnected).toBe(found.length > 0);
+  });
+
   it("shows access denied without retry on 403", async () => {
     server.use(http.get("*/api/members", () => fail(403)));
     renderPage(<MembersPage />);
@@ -799,15 +826,18 @@ it.each([
   onTestFinished(() => channel.close());
   const told = vi.fn();
   channel.onmessage = ({ data }) => told(data);
+  const client = createQueryClient();
   server.use(http.delete("*/api/members/m-bia", answer));
-  renderPage(<MembersPage />);
+  renderPage(<MembersPage />, "", client);
   await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Remover da conta" }));
   await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remover membro" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   if (isTold) await waitFor(() => expect(told).toHaveBeenCalledWith({ id: "", reason: "departed" }));
+  // A reading without an answer is tried again for some seconds: the last word is only then, and not in the next test.
+  await waitFor(() => expect(client.isFetching()).toBe(0), { timeout: 15_000 });
   await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
   expect(told).toHaveBeenCalledTimes(isTold ? 1 : 0);
-});
+}, 20_000);
 
 it("without network, tells every tab only when it is back and the member left the list", async () => {
   const channel = new BroadcastChannel("customer-erasure");

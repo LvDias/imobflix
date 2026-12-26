@@ -1,4 +1,4 @@
-use shared_kernel::UseCaseError;
+use shared_kernel::{UseCaseError, pasted_line};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -35,7 +35,8 @@ impl SignUp {
         terms_in_force: &str,
         now: OffsetDateTime,
     ) -> Result<Self, UseCaseError> {
-        let name = data.name.trim();
+        let name = pasted_line(data.name);
+        let name = name.trim();
         if name.is_empty() || name.chars().any(char::is_control) {
             return Err(UseCaseError::validation("name", "Informe seu nome."));
         }
@@ -130,6 +131,20 @@ mod tests {
     }
 
     #[test]
+    fn a_name_pasted_from_two_cells_becomes_one_line() {
+        let longest = format!("{}\u{200b}", "a".repeat(120));
+        for (name, kept) in [
+            ("Ana\tInventada", "Ana Inventada"),
+            ("\tAna\u{200b} Inventada\t", "Ana Inventada"),
+            (longest.as_str(), &longest[..120]),
+        ] {
+            let sign_up =
+                SignUp::new(SignUpData { name, ..data() }, TERMS_VERSION, clock::now()).unwrap();
+            assert_eq!(sign_up.name(), kept);
+        }
+    }
+
+    #[test]
     fn each_invalid_field_returns_422_on_itself() {
         let long_name = "a".repeat(121);
         for (invalid, field) in [
@@ -143,6 +158,20 @@ mod tests {
             (
                 SignUpData {
                     name: "Ana\r\nBcc",
+                    ..data()
+                },
+                "name",
+            ),
+            (
+                SignUpData {
+                    name: "Ana\tInventada\nBcc",
+                    ..data()
+                },
+                "name",
+            ),
+            (
+                SignUpData {
+                    name: "\u{200b}\t",
                     ..data()
                 },
                 "name",

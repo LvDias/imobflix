@@ -254,7 +254,7 @@ describe("list", () => {
     await waitFor(() => expect(lastAsked()).toEqual({ state: "SP", city: "São Paulo", page: "1", per_page: "20" }));
   });
 
-  it.each(["0042", "42", "529.982.247-25", "529.982", "Bia 529.982.247-25", "11.222.333/0001-81"])(
+  it.each(["0042", "42", "350.750", "350.000 29901058325", "529.982.247-25", "529.982", "Bia 529.982.247-25", "11.222.333/0001-81"])(
     "keeps %s out of every address",
     async (text) => {
       const updates = vi.fn<OnUrlUpdateFunction>();
@@ -263,7 +263,7 @@ describe("list", () => {
       const before = asked.length;
       await userEvent.click(screen.getByRole("searchbox"));
       await userEvent.paste(text);
-      expect(await screen.findByText("Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.")).toBeInTheDocument();
+      expect(await screen.findByText("Aqui não dá para buscar por CPF ou CNPJ. Pelo código, digite IM-0042. Por preço, use os Filtros.")).toBeInTheDocument();
       expect(asked).toHaveLength(before);
       expect(updates.mock.calls.every(([{ queryString }]) => !/\d/.test(queryString))).toBe(true);
       expect(screen.queryByRole("table")).not.toBeInTheDocument();

@@ -4,6 +4,7 @@ import { Users } from "lucide-react";
 import { useRef } from "react";
 import { Delayed } from "@/components/shared/delayed";
 import { EmptyState } from "@/components/shared/empty-state";
+import { focusNext } from "@/components/shared/focus-next";
 import { SheetPage } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
@@ -102,10 +103,19 @@ function PendingInvitations({
   const invitations = useInvitations(page[0]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const total = invitations.data?.meta.total ?? 0;
+  // A new try takes the error away before anything comes: the section, with the focus in it, waits for the answer.
+  const isRetrying = invitations.isPending && invitations.errorUpdateCount > 0;
 
-  if (total === 0 && !invitations.error) return null;
+  if (total === 0 && !invitations.error && !isRetrying) return null;
   return (
-    <PeopleSection title="Convites pendentes" headingRef={headingRef} query={invitations} page={page}>
+    <PeopleSection
+      title="Convites pendentes"
+      headingRef={headingRef}
+      query={invitations}
+      page={page}
+      skeleton={<InvitationsSkeleton />}
+      onEmpty={() => focusNext(headingRef.current, membersHeadingRef.current)}
+    >
       {(rows, caption) => (
         <InvitationList
           invitations={rows}
@@ -116,6 +126,17 @@ function PendingInvitations({
         />
       )}
     </PeopleSection>
+  );
+}
+
+function InvitationsSkeleton() {
+  return (
+    <Delayed>
+      <div aria-busy="true">
+        <span className="sr-only">Carregando…</span>
+        <Skeleton className="h-28 w-full md:h-13" />
+      </div>
+    </Delayed>
   );
 }
 

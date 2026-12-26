@@ -100,7 +100,7 @@ describe("FinancePage", () => {
   it("drops the filters of the old book and announces the new one once its data arrives", async () => {
     let arrive = () => {};
     answer = (key) => (key.startsWith("pessoal") ? new Promise((resolve) => (arrive = () => resolve(key))) : Promise.resolve(key));
-    open([company, personal], "?livro=empresa&mes=11&categoria=c1&origem=o1&pagina=3&busca=luz");
+    open([company, personal], "?livro=empresa&mes=11&categoria=c1&origem=o1&lancamento=l1&pagina=3&busca=luz");
     expect(await screen.findByText("empresa 11")).toBeInTheDocument();
     const picker = screen.getByRole("combobox", { name: "Livro" });
     await userEvent.selectOptions(picker, "Pessoal · Pessoal (PF)");

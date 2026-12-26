@@ -121,7 +121,7 @@ fn fields(entry: &Entry) -> Vec<AuditField> {
     vec![
         AuditField::shown("book_id", entry.book_id().to_string()),
         AuditField::shown("date", data.date.to_string()),
-        AuditField::shown("description", data.description.as_str()),
+        AuditField::private("description", data.description.as_str()),
         AuditField::shown("category_id", data.category_id.to_string()),
         AuditField::shown("subcategory_id", id(data.subcategory_id)),
         AuditField::shown("payment_method", data.payment_method.as_str()),
@@ -131,7 +131,7 @@ fn fields(entry: &Entry) -> Vec<AuditField> {
         AuditField::shown("status", data.status.as_str()),
         AuditField::shown("frequency", data.frequency.as_str()),
         AuditField::private("note", data.note.clone()),
-        AuditField::shown("external_reference", data.external_reference.clone()),
+        AuditField::private("external_reference", data.external_reference.clone()),
         AuditField::shown("origin", data.origin.kind().as_str()),
         AuditField::shown("origin_id", id(data.origin.id())),
         AuditField::shown("transfer_id", id(data.transfer_id)),
@@ -152,13 +152,19 @@ mod tests {
     fn each_changed_entry_gets_one_audit_event_with_what_changed() {
         let catalog = Catalog::new();
         let actor = owner(catalog.book.workspace_id);
-        let entry = || Entry::new(&catalog.book, catalog.entry(EntryGroup::Expense)).unwrap();
+        let data = EntryData {
+            description: "Pagamento a Pessoa Inventada".into(),
+            external_reference: Some("Recibo de Pessoa Inventada".into()),
+            ..catalog.entry(EntryGroup::Expense)
+        };
+        let entry = || Entry::new(&catalog.book, data.clone()).unwrap();
         let [created, before, same, removed] = [entry(), entry(), entry(), entry()];
         let after = before
             .changed(
                 &catalog.book,
                 1,
                 EntryData {
+                    description: "Pagamento a Outra Pessoa".into(),
                     amount: cents(999),
                     note: Some("texto privado".into()),
                     ..before.data().clone()
@@ -192,10 +198,18 @@ mod tests {
         assert_eq!(
             events[1].payload["changes"],
             json!({
+                "description": { "changed": true },
                 "amount_cents": [before.data().amount.cents(), 999],
                 "note": { "changed": true }
             })
         );
+        for event in [&events[0], &events[2]] {
+            let changes = &event.payload["changes"];
+            assert_eq!(changes["description"], json!({ "changed": true }));
+            assert_eq!(changes["external_reference"], json!({ "changed": true }));
+            assert_eq!(changes["amount_cents"], before.data().amount.cents());
+            assert!(!event.payload.to_string().contains("Pessoa"));
+        }
     }
 
     #[test]

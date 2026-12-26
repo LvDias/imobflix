@@ -5,7 +5,7 @@ import { maybeDone } from "@/components/shared/failure-text";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { isUnconfirmed, useAfterSuccess, useLateDescription, useSheetPlace } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
-import { failureMessage, isStale } from "./record-form";
+import { failureMessage, isStale, useReloadAndClose } from "./record-form";
 import { recordGone } from "../messages";
 
 // Without the usual “Recarregue”: that would throw away what was typed.
@@ -46,9 +46,12 @@ export function useRecordAction<Action extends RecordAction>(onClose: () => void
     else onClose();
   };
 
+  const reloading = useReloadAndClose(close);
+
   const act = async (action: Action) => {
-    if (sending.current) return;
+    if (sending.current || reloading.isPending) return;
     sending.current = true;
+    reloading.reset();
     try {
       await mutateAsync(action);
     } catch (failure) {
@@ -75,18 +78,14 @@ export function useRecordAction<Action extends RecordAction>(onClose: () => void
     afterSuccess(close, close);
   };
 
-  const reloadAndClose = () => {
-    void reload();
-    onClose();
-  };
   return {
     element,
     act,
     error: error === passed ? null : error,
     unconfirmed: error && variables ? unsureText(error, variables.name) : undefined,
     last: variables,
-    pending: isPending || isSuccess,
-    reloadAndClose,
+    pending: isPending || isSuccess || reloading.isPending,
+    reloading,
     isOutdated: stayed || (passed !== null && isStale(passed)),
   };
 }

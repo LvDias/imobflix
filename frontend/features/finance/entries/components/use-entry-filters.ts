@@ -6,12 +6,12 @@ import type { EntryQuery } from "../api/entries";
 import { accountIn, cardIn, groupFilters, methods, statusFilters } from "../options";
 
 const text = parseAsString.withDefault("");
-const parsers = { busca: text, grupo: text, categoria: text, subcategoria: text, forma: text, situacao: text, origem: text, comissao: text };
+const parsers = { busca: text, grupo: text, categoria: text, subcategoria: text, forma: text, situacao: text, origem: text, comissao: text, lancamento: text };
 
 export type EntryFilters = Record<keyof typeof parsers, string>;
 export type FilterName = keyof EntryFilters;
 
-export const filterNames: FilterName[] = ["busca", "grupo", "categoria", "subcategoria", "forma", "situacao", "origem", "comissao"];
+export const filterNames: FilterName[] = ["busca", "grupo", "categoria", "subcategoria", "forma", "situacao", "origem", "comissao", "lancamento"];
 export const noFilters = Object.fromEntries(filterNames.map((name) => [name, ""])) as EntryFilters;
 
 const idOrNothing = (id: string | null) => (z.guid().safeParse(id).success ? (id ?? "") : "");
@@ -31,11 +31,13 @@ export function useEntryFilters() {
     situacao: known(statusFilters, address.situacao),
     origem: idOrNothing(accountIn(address.origem) ?? cardIn(address.origem)) && address.origem,
     comissao: idOrNothing(address.comissao),
+    lancamento: idOrNothing(address.lancamento),
   };
   const page = /^[1-9]\d{0,5}$/.test(address.pagina ?? "") ? Number(address.pagina) : 1;
 
+  // The one entry of a link is not filtered: any change of the filters goes back to the list.
   const change = (changed: Partial<EntryFilters>) => {
-    const next = Object.fromEntries(Object.entries(changed).map(([name, value]) => [name, value || null]));
+    const next = Object.fromEntries(Object.entries({ ...changed, lancamento: "" }).map(([name, value]) => [name, value || null]));
     void setAddress({ ...next, pagina: null });
   };
   const goTo = (next: number) => void setAddress({ pagina: next === 1 ? null : String(next) }, { history: "push" });

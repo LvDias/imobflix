@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import { readAgain, whileOnline } from "./read-again";
+import { readAgain, readAllAgain, whileOnline } from "./read-again";
 
 const queryKey = ["ficha"];
 
@@ -61,4 +61,16 @@ it("waits for what is read again, and not for the network that went away meanwhi
   await whileOnline(other.client.invalidateQueries({ queryKey }));
   expect(other.client.getQueryData(queryKey)).toBe("antes");
   other.stop();
+});
+
+it("reads every list again, and fails with one of them or without network", async () => {
+  let queryFn = async () => "depois";
+  const { client, stop } = shown(() => queryFn());
+  await readAllAgain(client, []);
+  expect(client.getQueryData(queryKey)).toBe("depois");
+  queryFn = () => Promise.reject(new Error("caiu"));
+  await expect(readAllAgain(client, [])).rejects.toThrow("caiu");
+  onlineManager.setOnline(false);
+  await expect(readAllAgain(client, [])).rejects.toThrow("Nothing new");
+  stop();
 });

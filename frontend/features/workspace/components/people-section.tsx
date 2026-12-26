@@ -33,6 +33,7 @@ export function PeopleSection<Row>({
   query,
   page: [page, setPage],
   skeleton,
+  onEmpty,
   children,
 }: {
   title: string;
@@ -40,6 +41,8 @@ export function PeopleSection<Row>({
   query: UseQueryResult<People<Row>>;
   page: ReturnType<typeof usePage>;
   skeleton?: React.ReactNode;
+  // For a section that leaves the screen when a new try finds nobody.
+  onEmpty?: () => void;
   children: (rows: Row[], caption: string) => React.ReactNode;
 }) {
   const { data, error, isFetching, isPlaceholderData, refetch } = query;
@@ -64,7 +67,9 @@ export function PeopleSection<Row>({
           description={retryAdvice(error)}
           retrying={isFetching}
           onRetry={() => {
-            void refetch();
+            void refetch().then(({ data: read }) => {
+              if (read?.meta.total === 0) onEmpty?.();
+            });
             focusHeading();
           }}
         />

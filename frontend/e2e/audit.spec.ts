@@ -28,3 +28,28 @@ for (const width of [360, 1280]) {
     });
   }
 }
+
+for (const width of [320, 360, 1280]) {
+  test(`audit reads finance records with and without the typed text at ${width}px`, async ({ page }) => {
+    const entry = { ...records[1], channel: "web", action: "updated", entity: "finance.entry" };
+    const data = [
+      { ...entry, changes: { description: { changed: true }, amount_cents: [100, 200] } },
+      { ...entry, id: records[2].id, changes: { description: ["Texto antigo", "Texto novo"], amount_cents: [100, 300] } },
+    ];
+    await page.route("**/api/audit-records?**", (route) =>
+      route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: 2 } } }),
+    );
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/configuracoes/auditoria");
+    const closed = page.getByRole("button", { name: /^Ver alterações de Alterou Lançamento/ }).filter({ visible: true });
+    await expect(closed).toHaveCount(2);
+    await closed.first().click();
+    await closed.first().click();
+    const panels = page.getByText(/"amount_cents"/).filter({ visible: true });
+    await expect(panels).toHaveCount(2);
+    await expect(panels.first()).toContainText(/"description": {\s*"changed": true\s*}/);
+    await expect(panels.last()).toContainText('"Texto antigo"');
+    await expectAccessible(page, width);
+  });
+}

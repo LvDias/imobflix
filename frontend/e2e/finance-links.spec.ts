@@ -5,6 +5,7 @@ import { expect, test } from "./test";
 type Schemas = components["schemas"];
 
 const marketing = "0193e0a0-0000-7000-8000-000000000101";
+const found = "0193e0a0-0000-7000-8000-000000000102";
 const amounts = { counted: 100_000, settled: 80_000 };
 const statement = Object.fromEntries(
   ["income", "expense", "investment", "redemption", "contribution", "withdrawal", "result", "balance", "accumulated"].map(
@@ -51,7 +52,7 @@ const loan: Schemas["LoanDto"] = {
 };
 
 const entry: Schemas["EntryDto"] = {
-  id: "achado",
+  id: found,
   version: 1,
   date: "2026-09-09",
   description: "Lançamento achado",
@@ -69,6 +70,7 @@ const entry: Schemas["EntryDto"] = {
 const nothing = { charges: 0, amount: 0 };
 
 const answers: Record<string, unknown> = {
+  [`entries/${found}`]: { data: entry },
   summary: {
     data: {
       has_entries: true,
@@ -110,13 +112,13 @@ const answers: Record<string, unknown> = {
   "charges/aluguel": {
     data: charge,
     payments: [
-      { id: "p1", due_date: "2026-09-10", date: "2026-09-09", amount: 15_000, entry_id: "achado", entry_status: "settled" },
+      { id: "p1", due_date: "2026-09-10", date: "2026-09-09", amount: 15_000, entry_id: found, entry_status: "settled" },
     ],
   },
   "card-debts": { data: [], plan: { debts: [], total: null }, total: 0 } satisfies Schemas["CardDebtListResponse"],
   loans: { data: [loan], total: 3_600_000 } satisfies Schemas["LoanListResponse"],
   "loans/carro/payments": {
-    data: [{ id: "p12", number: 12, entry_id: "achado", date: "2026-11-10", amount: 120_000 }],
+    data: [{ id: "p12", number: 12, entry_id: found, date: "2026-11-10", amount: 120_000 }],
   } satisfies Schemas["LoanPaymentsResponse"],
   assets: { data: [], total: 0 } satisfies Schemas["AssetListResponse"],
   "net-worth": {
@@ -162,7 +164,8 @@ const links: {
   before?: (page: Page) => Promise<void>;
   // The closed row that has the link. The person finds it open on the way back.
   row?: RegExp;
-  asked: Record<string, string>;
+  // Without it, the link asks for the one entry, by its id.
+  asked?: Record<string, string>;
 }[] = [
   {
     from: "a total of Resumo",
@@ -196,14 +199,12 @@ const links: {
     address: "/financeiro/avisos?livro=empresa",
     before: (page) => open(page, "Aluguel"),
     link: /^Ver lançamento/,
-    asked: { year: "2026", month: "9", text: "Aluguel" },
   },
   {
     from: "an installment of Dívidas",
     address: "/financeiro/dividas?livro=empresa",
     before: (page) => open(page, "Carro"),
     link: /^Ver lançamento/,
-    asked: { year: "2026", month: "11", text: "Carro" },
   },
   {
     from: "the investments of Patrimônio",
@@ -241,7 +242,7 @@ for (const { from, address, link, before, row, asked } of links) {
     await page.getByRole("link", { name: link }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: "Lançamentos" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Lançamento achado", exact: true })).toBeVisible();
-    expect(searches).toEqual([{ ...asked, page: "1", per_page: "20" }]);
+    expect(searches).toEqual(asked ? [{ ...asked, page: "1", per_page: "20" }] : []);
     if (!closed) return;
     await page.goBack();
     await expect(page.getByRole("heading", { level: 1, name: "Resumo" })).toBeVisible();

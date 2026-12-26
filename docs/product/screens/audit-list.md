@@ -22,7 +22,7 @@ Let the account owner see who changed what, when and through which channel. Read
 | `action` | Ação | `created` → "Criou", `updated` → "Alterou", `deleted` → "Excluiu", or "Apagou pelo prazo" † when `changes` has `copy_of_who_left_erased`, in the name of "Sistema"; anything else → raw value. |
 | `entity` | Entidade | The word of `format.ts`: "Cliente", "Negócio", "Conta" †, "Pessoa da conta" †, "Convite", "Plano" †, "Arquivo de cliente ou negócio" †, "Busca de cliente que saiu" †, "Item do checklist" †, "Interesse recebido" †, "Formulário do site", "Contato ou comentário" †, "Follow-up", "Etapa do funil" †, "Etiqueta" and the ones of Financeiro and Imóveis. A test fails when the server writes a record with no word. Unknown → raw value. |
 | `entity_id` | ID | First 8 chars, `font-mono text-xs`, full id in `title`. |
-| `changes` | Alterações | Collapsed by default. Toggle "Ver alterações" / "Ocultar alterações". Expanded: `<pre class="font-mono text-xs whitespace-pre-wrap break-all bg-muted p-3 rounded-md">` with `JSON.stringify(changes, null, 2)`. Empty or `{}` → "Sem detalhes" and no toggle. |
+| `changes` | Alterações | Collapsed by default. Toggle "Ver alterações" / "Ocultar alterações". Expanded: `<pre class="font-mono text-xs whitespace-pre-wrap break-all bg-muted p-3 rounded-md">` with `JSON.stringify(changes, null, 2)`. Empty or `{}` → "Sem detalhes" and no toggle. A finance record shows `{ "changed": true }` for a text that a person types; an older one still shows the text, as `"description": "…"` or `[before, after]`. The panel reads both. |
 
 ## Layout
 
