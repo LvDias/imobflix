@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { fileAddress, type CustomerFile } from "../api/use-files";
@@ -82,10 +84,13 @@ function FileRow<Listed extends ListedFile>({
     if (!row || !onRemove) return;
     landingRef.current = rowAfter(row) ?? headingRef.current;
     setRefusal(undefined);
+    const key = `remove-${id}`;
     try {
-      await onRemove(id);
+      await answered(key, onRemove(id));
       toast.success("Arquivo removido.");
     } catch (error) {
+      const next = "confira a lista de arquivos antes de repetir";
+      if (saidDoubt(error, key, `o arquivo “${file_name}” foi removido`, next, { hasName: true })) return;
       if (!isMissing(error)) {
         const isRefused = error instanceof ApiError && error.detail?.code === "refused";
         if (isRefused && askErasure && name) setRefusal(failureText(error));

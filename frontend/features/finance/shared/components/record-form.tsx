@@ -94,6 +94,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const client = useQueryClient();
   const element = useRef<HTMLFormElement>(null);
   const sending = useRef(false);
+  // The last try without an answer of each write, until a notice says so. A refusal of the next one does not settle it: the
+  // first may have been saved, and be what refuses the second.
+  const doubts = useRef<{ save?: unknown; removal?: unknown }>({});
   const { waiting, wait, giveUpProps } = useLateSubmit(element, arriving.length > 0);
   const { isDirty } = useFormState({ control: form.control });
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
@@ -130,14 +133,18 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     if (place === "shown" || place === "hidden") refused(sent);
     // Without an answer the lists are read too: whoever goes to check must see what was saved.
     const unsure = failure instanceof Error && isUnconfirmed(failure);
+    const write = sent ? "save" : "removal";
+    if (unsure) doubts.current[write] = failure;
+    const isStaleInDoubt = sent && doubts.current.save && failure instanceof Error && isStale(failure);
     const sayUnsure = () => {
+      doubts.current[write] = undefined;
       if (sent) say(saveKey, mayBeSaved);
       else if (unsure) say(removeKey, removalLost(failure));
     };
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);
-    else if (late && unsure) sayUnsure();
+    else if (late && (unsure || isStaleInDoubt)) sayUnsure();
     else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
     const needsReading = unsure || (failure instanceof ApiError && !isStale(failure));
     if ((place === "shown" || place === "hidden") && !needsReading) return;
@@ -154,7 +161,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     if (gone || late || placeNow === "shown" || !(failure instanceof Error)) return;
     if (!unsure) toast.error(failureMessage(failure), { description: describe(placeNow) });
     // Another try may have been sent during the reading, and says by itself what came of it.
-    else if (placeNow === "gone" && !lossWasSaid && !sending.current) sayUnsure();
+    else if (placeNow === "gone" && !lossWasSaid && !sending.current && doubts.current[write] === failure) sayUnsure();
   };
 
   const send = async (values: Output) => {
@@ -176,6 +183,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
+    doubts.current.save = undefined;
     answered(saveKey);
     const action = doneAction?.(saved);
     leavesWithAccess(

@@ -1,5 +1,6 @@
 import type { Query, QueryClient, QueryKey } from "@tanstack/react-query";
 import { dropLeftBehind } from "@/components/shared/drop-left-behind";
+import { dropNoticesWithData } from "@/components/shared/lasting-notice";
 import { refusalOf } from "@/components/shared/use-refused-record";
 
 // The properties of an owner are not here: they answer it also when the account has no properties.
@@ -31,6 +32,8 @@ export function forgetRefused(queryClient: QueryClient) {
       // An older question still on its way would answer over the refusal.
       if (record !== event.query) void record.cancel({ silent: true });
       record.setState({ data: undefined, dataUpdatedAt: 0, error, status: "error", fetchStatus: "idle" });
+      // One may have what somebody wrote in the record. They do not say of which one they are, so all go.
+      dropNoticesWithData();
     }
     if (refusal !== "forbidden" || refused.has(event.query)) return;
     // Once for each refusal, as the page of the record does.

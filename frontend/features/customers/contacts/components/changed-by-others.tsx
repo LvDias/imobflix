@@ -4,9 +4,10 @@ import { History } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { documentLabels } from "@/components/shared/document-number";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -97,7 +98,7 @@ function ChangedItem({
   onRestored?: () => void;
 }) {
   const landingRef = useRemovalLanding();
-  const { restore, readAgain } = useOwnershipWrites();
+  const { restore } = useOwnershipWrites();
   const [pending, setPending] = useState(false);
   const data = dataName(block, contact);
 
@@ -112,9 +113,11 @@ function ChangedItem({
       toast.success("Seu valor voltou.");
     } catch (error) {
       const conflict = error instanceof ApiError && error.status === 409;
-      if (conflict || (error instanceof ApiError && error.status === 404)) await readAgain(contact.id);
       if (conflict) onFailure({ text: error.detail?.code === "refused" ? notKept : "O cadastro mudou. Confira e tente de novo." });
-      else if (error instanceof Error) onFailure({ text: failureText(error) });
+      else if (error instanceof Error) {
+        const doubt = maybeDone(error, "o seu valor voltou", "confira este dado antes de repetir");
+        onFailure({ text: isUnconfirmed(error) ? doubt : failureText(error) });
+      }
     }
     setPending(false);
   }

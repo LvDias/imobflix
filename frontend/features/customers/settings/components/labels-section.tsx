@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import { useLabels } from "@/features/customers/shared/api/use-labels";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
@@ -131,10 +133,13 @@ function LabelRow({
 
   async function confirmRemoval() {
     landingRef.current = (rowRef.current && rowAfter(rowRef.current)) ?? headingRef.current;
+    const key = `remove-${label.id}`;
     try {
-      await onRemove();
+      await answered(key, onRemove());
       toast.success("Etiqueta removida.");
     } catch (error) {
+      const next = "confira a lista de etiquetas antes de repetir";
+      if (saidDoubt(error, key, `a etiqueta “${name}” foi removida`, next, { hasName: true })) return;
       if (error instanceof ApiError && error.status === 404) {
         await onGone();
         toast.error("Esta etiqueta já foi removida.");

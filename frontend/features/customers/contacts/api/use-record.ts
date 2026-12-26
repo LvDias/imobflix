@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
-import { joinPages, pages } from "@/features/customers/shared/api/pages";
+import { removedOrGone } from "@/components/shared/lost-write";
+import { joinPages, pages, readWhole, wholePage } from "@/features/customers/shared/api/pages";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
@@ -126,9 +127,9 @@ export function useContactTimeline(contactId: string) {
     select: joinPages,
   });
 
-  async function write(request: Parameters<typeof settle>[0]) {
+  async function write(request: Promise<void>) {
     try {
-      await settle(request);
+      await request;
     } catch (error) {
       // It may have been saved: the timeline shows whether it was.
       if (error instanceof Error && isUnconfirmed(error)) void queryClient.invalidateQueries({ queryKey });
@@ -144,9 +145,21 @@ export function useContactTimeline(contactId: string) {
   return {
     query,
     register: (body: Parameters<SaveActivity>[0], action_id: string) =>
-      write(api.POST("/api/activities", { body: { ...body, contact_id: contactId, action_id } })),
+      write(settle(api.POST("/api/activities", { body: { ...body, contact_id: contactId, action_id } }))),
     update: (id: string, body: Parameters<SaveActivity>[0] & { version: number }) =>
-      write(api.PUT("/api/activities/{id}", { params: { path: { id } }, body })),
-    remove: (id: string) => write(api.DELETE("/api/activities/{id}", { params: { path: { id } } })),
+      write(settle(api.PUT("/api/activities/{id}", { params: { path: { id } }, body }))),
+    remove: (id: string) =>
+      write(
+        removedOrGone(settle(api.DELETE("/api/activities/{id}", { params: { path: { id } } })), id, (signal) =>
+          readWhole(async (page) => {
+            const { data, error, response } = await api.GET("/api/contacts/{id}/timeline", {
+              params: { path: { id: contactId }, query: { page, per_page: wholePage, type: "record" } },
+              signal,
+            });
+            if (!data) throw new ApiError(response, error);
+            return data;
+          }),
+        ),
+      ),
   };
 }

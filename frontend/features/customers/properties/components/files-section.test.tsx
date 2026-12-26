@@ -1,9 +1,10 @@
 import { File as NodeFile } from "node:buffer";
 import { onlineManager } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { dropNoticesWithData } from "@/components/shared/lasting-notice";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
@@ -56,6 +57,36 @@ describe("the files of a property", () => {
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
     expect(reads).toBe(0);
+  });
+
+  it.each([
+    ["counts as removed when it is gone from the list", true],
+    ["says that it may have been removed when it is still there", false],
+  ])("a removal without an answer %s", async (_, works) => {
+    server.use(
+      http.delete(`${path}/:document_id`, () => {
+        if (works) files = [];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover/);
+    const question = within(await screen.findByRole("alertdialog", { name: "Remover este arquivo?" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    if (works) {
+      expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+      expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+      return;
+    }
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o arquivo “matricula.pdf” foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Remover/ })).toBeInTheDocument();
+    // It says the name of the file.
+    act(() => dropNoticesWithData());
+    await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
   });
 
   it("only opens them for who does not change the property", async () => {
