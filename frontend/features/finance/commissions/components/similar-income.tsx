@@ -49,7 +49,8 @@ export function SimilarIncomeQuestion({
         </p>
         {isSame ? (
           <ol className="list-decimal space-y-1 pl-5">
-            <li>Em Lançamentos, exclua esta receita.</li>
+            {/* Not to remove it: the next statement would offer the line of an imported one again. */}
+            <li>Em Lançamentos, mude a situação desta receita para Cancelado.</li>
             {isAwaited ? (
               <li>Volte aqui e confirme a comissão.</li>
             ) : (

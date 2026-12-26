@@ -187,7 +187,7 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
     - The same photo twice **in the same property** is refused. The API never says that it exists in another property.
     - **The first photo is the cover.** One order, and no second choice. A photo still in preparation, or that failed, is not shown as the cover: the next ready one is.
     - Changing the order carries a version; 409 if a photo came in or left meanwhile.
-    - Caption up to 120 characters, with the same warning of the title. Removing a photo erases it and all its versions; there is no restore.
+    - Caption up to 120 characters, with the same warning of the title. **Known limit:** a caption carries no version, so with the same photo open in two places the last one saved stays. It is the same for a development and its floor plans. Removing a photo erases it and all its versions; there is no restore.
     - The property removed, or without its owner after an anonymization, takes no more photos (409).
     - **Photos in transit:** receiving a photo and recording its versions lock the property and check again that it takes photos; if not, nothing is recorded. The anonymization erases the rows in its transaction and the objects after the commit. A cleanup erases every object that no row points to, also when the first try fails.
     - Thumbnails and captions follow the stopped page and the erasure in another tab, as the other data of a customer do.

@@ -145,8 +145,8 @@ function PaymentForm({
       <div className="space-y-2 text-sm">
         <p>{settledText(seen)}</p>
         <p>
-          Se este pagamento já entrou pela importação do extrato, exclua antes o lançamento importado em Lançamentos, para
-          não contar duas vezes.
+          Se este pagamento já entrou pela importação do extrato, mude antes o lançamento importado para Cancelado, em
+          Lançamentos, para não contar duas vezes.
         </p>
       </div>
     </RecordForm>

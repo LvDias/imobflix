@@ -411,7 +411,7 @@ function Sections({
         )}
         <RowGroup title={groups.property}>
           {!anonymized_at && <PhotosSection {...sections.photos} property={property} />}
-          <PricesSection {...editable("prices")} />
+          <PricesSection {...editable("prices")} Deals={Deals} />
           {!anonymized_at && (
             <>
               <FeaturesSection {...editable("features")} />

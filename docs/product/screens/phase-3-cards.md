@@ -37,7 +37,7 @@ Button "Registrar pagamento". Sheet "Registrar pagamento da fatura":
 - "Total da fatura": text, not a field. "O pagamento é sempre do valor total. Pagou menos? Registre aqui e cadastre o que ficou em Dívidas."
 - "Conta bancária" (those of the book) and "Data do pagamento" (today).
 - Text: "Os {N} lançamentos desta fatura passam para Efetivado. Nenhum gasto novo é criado, porque eles já estão nos seus gastos."
-- Below it, because the expense of the statement and the purchases would both count, and the API does not check it: "Se este pagamento já entrou pela importação do extrato, exclua antes o lançamento importado em Lançamentos, para não contar duas vezes." †
+- Below it, because the expense of the statement and the purchases would both count, and the API does not check it: "Se este pagamento já entrou pela importação do extrato, mude antes o lançamento importado para Cancelado, em Lançamentos, para não contar duas vezes." † Cancelled and never removed: the next statement would offer its line again.
 - Button "Registrar pagamento". Toast: "Fatura paga. {N} lançamentos efetivados."
 
 An **Aberta** invoice has no payment button: "Você pode registrar o pagamento depois do fechamento, em 05/01/2027." An invoice with total zero has none either.

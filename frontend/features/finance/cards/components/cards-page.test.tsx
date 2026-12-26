@@ -241,7 +241,7 @@ describe("cards", () => {
 describe("invoice", () => {
   it("says, before paying, what to do when the payment already came with the statement", async () => {
     open(view);
-    expect(within(await openPayment()).getByText("Se este pagamento já entrou pela importação do extrato, exclua antes o lançamento importado em Lançamentos, para não contar duas vezes.")).toBeVisible();
+    expect(within(await openPayment()).getByText("Se este pagamento já entrou pela importação do extrato, mude antes o lançamento importado para Cancelado, em Lançamentos, para não contar duas vezes.")).toBeVisible();
   });
 
   it.each([
