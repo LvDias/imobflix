@@ -205,6 +205,34 @@ describe("the files of a rental", () => {
     else expect(place()).toHaveFocus();
   });
 
+  it.each([
+    ["counts as removed when it is gone from the list", true],
+    ["says that it may have been removed when it is still there", false],
+  ])("a removal without an answer %s", async (_, works) => {
+    server.use(
+      http.delete(`${path}/contrato`, () => {
+        if (works) files = [];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Arquivos/);
+    await press(/^Remover/);
+    const question = within(await screen.findByRole("alertdialog", { name: "Remover este arquivo?" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    if (works) {
+      expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+      expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+      return;
+    }
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o arquivo foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Remover/ })).toBeInTheDocument();
+  });
+
   it("removes one after a question, and lands on the title when it was the last", async () => {
     server.use(
       http.delete(`${path}/contrato`, () => {

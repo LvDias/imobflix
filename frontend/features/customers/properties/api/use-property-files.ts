@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
-import { rereadAfter } from "@/components/shared/read-again";
+import { removedOrGone } from "@/components/shared/lost-write";
+import { rereadAfter, thenReread } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
 import { rereadIfPlaceIsGone } from "@/features/customers/shared/api/use-files";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
@@ -14,10 +15,8 @@ export function usePropertyFiles(id: string) {
   const queryClient = useQueryClient();
   const queryKey = ["customers", "property-files", id];
   const path = { id };
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}/documents", { params: { path }, signal })),
-  });
+  const read = (signal: AbortSignal) => answer(api.GET("/api/properties/{id}/documents", { params: { path }, signal }));
+  const query = useQuery({ queryKey, queryFn: ({ signal }) => read(signal) });
   const reload = () => queryClient.invalidateQueries({ queryKey });
 
   const upload: UploadDocument<PropertyFileKind> = async ({ file, kind }, { onProgress, signal }) => {
@@ -50,17 +49,16 @@ export function usePropertyFiles(id: string) {
     query,
     reload,
     upload,
-    async remove(document_id: string) {
-      await rereadOverviewIfRefused(
-        queryClient,
-        id,
-        api
-          .DELETE("/api/properties/{id}/documents/{document_id}", { params: { path: { id, document_id } } })
-          .then(({ error, response }) => {
-            if (!response.ok) throw new ApiError(response, error);
-          }),
+    remove(document_id: string) {
+      const request = api
+        .DELETE("/api/properties/{id}/documents/{document_id}", { params: { path: { id, document_id } } })
+        .then(({ error, response }) => {
+          if (!response.ok) throw new ApiError(response, error);
+        });
+      return thenReread(
+        rereadOverviewIfRefused(queryClient, id, removedOrGone(request, document_id, read)),
+        reload,
       );
-      await reload();
     },
     async addressOf(document_id: string) {
       const { url } = await answer(

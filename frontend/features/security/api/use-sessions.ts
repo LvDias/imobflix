@@ -1,5 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { removedOrGone } from "@/components/shared/lost-write";
 import { api, ApiError } from "@/lib/api/client";
+import { readWhole, wholePage } from "@/lib/api/pages";
 import type { components } from "@/lib/api/schema";
 
 export type Session = components["schemas"]["SessionDto"];
@@ -7,16 +9,16 @@ export type Session = components["schemas"]["SessionDto"];
 export const sessionsPerPage = 20;
 export const sessionsKey = ["sessions"];
 
+async function readSessions(page: number, per_page: number, signal?: AbortSignal) {
+  const { data, error, response } = await api.GET("/api/sessions", { params: { query: { page, per_page } }, signal });
+  if (!data) throw new ApiError(response, error);
+  return data;
+}
+
 export function useSessions(page: number) {
   return useQuery({
     queryKey: [...sessionsKey, page],
-    queryFn: async () => {
-      const { data, error, response } = await api.GET("/api/sessions", {
-        params: { query: { page, per_page: sessionsPerPage } },
-      });
-      if (!data) throw new ApiError(response, error);
-      return data;
-    },
+    queryFn: () => readSessions(page, sessionsPerPage),
     placeholderData: keepPreviousData,
   });
 }
@@ -30,8 +32,10 @@ export function useEndSession(id: string) {
   return useMutation({
     networkMode: "always",
     mutationFn: async () => {
-      const { data, error, response } = await api.DELETE("/api/sessions/{id}", { params: { path: { id } } });
-      if (!data) throw new ApiError(response, error);
+      const request = api.DELETE("/api/sessions/{id}", { params: { path: { id } } }).then(({ data, error, response }) => {
+        if (!data) throw new ApiError(response, error);
+      });
+      await removedOrGone(request, id, (signal) => readWhole((page) => readSessions(page, wholePage, signal)));
     },
   });
 }

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
+import { answered, saidDoubt } from "@/components/shared/lost-write";
 import { Pagination } from "@/components/shared/pagination";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { Badge } from "@/components/ui/badge";
@@ -107,10 +108,14 @@ function SessionRow({
 
   async function end() {
     if (ending) return;
+    const key = `session-${session.id}`;
     try {
-      await mutateAsync();
+      await answered(key, mutateAsync());
       toast.success("Sessão encerrada.");
     } catch (failure) {
+      if (saidDoubt(failure, key, "a sessão foi encerrada", "confira em Sessões ativas e encerre de novo se ela estiver lá")) {
+        return void reload();
+      }
       if (!(failure instanceof ApiError) || failure.status !== 404) {
         if (failure instanceof Error) toast.error(failureText(failure));
         return;

@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { removedOrGone } from "@/components/shared/lost-write";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -50,9 +51,17 @@ export function useEraseConversation() {
   return useMutation({
     networkMode: "always",
     mutationFn: async (id: string) => {
-      const { error, response } = await api.DELETE("/api/assistant/conversations/{id}", { params: { path: { id } } });
-      // Already erased, in another tab for example: what the person asked for is done.
-      if (!response.ok && response.status !== 404) throw new ApiError(response, error);
+      const params = { path: { id } };
+      const request = api.DELETE("/api/assistant/conversations/{id}", { params }).then(({ error, response }) => {
+        // Already erased, in another tab for example: what the person asked for is done.
+        if (!response.ok && response.status !== 404) throw new ApiError(response, error);
+      });
+      await removedOrGone(request, id, async (signal) => {
+        const { error, response } = await api.GET("/api/assistant/conversations/{id}", { params, signal });
+        if (response.status === 404) return [];
+        if (!response.ok) throw new ApiError(response, error);
+        return [{ id }];
+      });
     },
     // Leaves the list at once: reading it again may take long, or fail, and it is already erased.
     onSuccess: (_, id) =>

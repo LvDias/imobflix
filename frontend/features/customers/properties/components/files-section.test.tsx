@@ -58,6 +58,33 @@ describe("the files of a property", () => {
     expect(reads).toBe(0);
   });
 
+  it.each([
+    ["counts as removed when it is gone from the list", true],
+    ["says that it may have been removed when it is still there", false],
+  ])("a removal without an answer %s", async (_, works) => {
+    server.use(
+      http.delete(`${path}/:document_id`, () => {
+        if (works) files = [];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover/);
+    const question = within(await screen.findByRole("alertdialog", { name: "Remover este arquivo?" }));
+    await userEvent.click(question.getByRole("button", { name: "Remover" }));
+    if (works) {
+      expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+      expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+      return;
+    }
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o arquivo foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Remover/ })).toBeInTheDocument();
+  });
+
   it("only opens them for who does not change the property", async () => {
     open(["customer:document", "property:read"]);
     expect(await screen.findByRole("button", { name: /^Abrir/ })).toBeInTheDocument();
