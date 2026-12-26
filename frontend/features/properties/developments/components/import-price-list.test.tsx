@@ -65,7 +65,12 @@ const openSheet = async () => {
 };
 const choose = async (dialog: HTMLElement, content: BlobPart, name = "tabela.xlsx") =>
   userEvent.upload(within(dialog).getByLabelText("Planilha"), new File([content], name));
-const next = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
+// The main button of a step waits for a moment, against a double press.
+async function press(dialog: HTMLElement, name: string) {
+  await waitFor(() => expect(within(dialog).getByRole("button", { name })).toBeEnabled());
+  await userEvent.click(within(dialog).getByRole("button", { name }));
+}
+const next = (dialog: HTMLElement) => press(dialog, "Continuar");
 const select = (dialog: HTMLElement, label: string, option: string | RegExp) => {
   const field = within(dialog).getByLabelText(label);
   return userEvent.selectOptions(field, within(field).getByRole("option", { name: option }));
@@ -149,7 +154,7 @@ it("goes from the file to a new price list, and nothing else of the file leaves 
   const first = within(dialog).getByLabelText("Vale a partir de");
   expect(first).toHaveValue("");
   await userEvent.type(first, "2027-02-01");
-  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar tabela" }));
+  await press(dialog, "Salvar tabela");
   expect(await screen.findByText("Tabela salva. Ela entra em 01/02/2027.")).toBeInTheDocument();
   expect(JSON.parse(sent[0])).toEqual({
     action_id: expect.any(String),
@@ -487,7 +492,7 @@ it("keeps the values of the spreadsheet after a conflict, also the ones equal to
   await within(dialog).findByLabelText("3 quartos");
   await next(dialog);
   await userEvent.type(await within(dialog).findByLabelText("Vale a partir de"), "2027-02-01");
-  await userEvent.click(within(dialog).getByRole("button", { name: "Salvar tabela" }));
+  await press(dialog, "Salvar tabela");
   const reload = await within(dialog).findByRole("button", { name: "Recarregar" });
   saved = { ...saved, catalog_version: 8 };
   current = { ...january, catalog_version: 8, prices: [{ ...january.prices[0], price_cents: 70_000_000 }] };
@@ -506,4 +511,26 @@ it.each<[string, Partial<Development>, string[]]>([
   signedIn(page, permissions);
   await screen.findByRole("button", { name: "Todas as tabelas (1)" });
   expect(screen.queryByRole("button", { name: "Importar planilha" })).not.toBeInTheDocument();
+});
+
+it("shows every step to who presses twice, with the rows left out", async () => {
+  signedIn(page);
+  const dialog = await openSheet();
+  await choose(dialog, "Planta;Preço\n2 quartos com suíte;596.000,00\n3 quartos;800.000,00\n3 quartos;", "tabela.csv");
+  await within(dialog).findByLabelText("Linha dos títulos");
+  await select(dialog, "Linha dos títulos", /^Linha 1/);
+  await select(dialog, "Planta", /^Coluna A/);
+  await select(dialog, "Preço", /^Coluna B/);
+  const pressAgain = () => userEvent.click(dialog.querySelector("[data-slot=form-sheet-footer] button[type=submit]")!);
+  await next(dialog);
+  await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Qual é a planta de cada linha?" })).toHaveFocus());
+  await pressAgain();
+  expect(within(dialog).getByText("Sem nenhum valor, de fora: linha 4.")).toBeVisible();
+  await next(dialog);
+  await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Confira antes de salvar" })).toHaveFocus());
+  await pressAgain();
+  expect(within(dialog).queryByText("Informe a partir de quando a tabela vale.")).not.toBeInTheDocument();
+  await press(dialog, "Salvar tabela");
+  expect(await within(dialog).findByText("Informe a partir de quando a tabela vale.")).toBeVisible();
+  expect(sent).toEqual([]);
 });
