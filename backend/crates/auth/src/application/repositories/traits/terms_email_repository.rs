@@ -8,6 +8,8 @@ use crate::enterprise::entities::TermsAnnouncement;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaimedTermsEmail {
     pub id: Uuid,
+    /// Of this e-mail to this address: who changed it while the e-mail waited has not received it.
+    pub email_id: Uuid,
     pub to: String,
 }
 
