@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,8 +15,7 @@ import { holdBrowser } from "./hold-browser";
 
 export function useLeaveGuard(dirty: boolean, onLeave: (path: string) => void) {
   const leave = useEffectEvent(onLeave);
-  // Before the browser gives the next click or key, which could be the one that leaves.
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!dirty) return;
     const holdLink = (event: MouseEvent) => {
       const link = event.target instanceof Element ? event.target.closest("a") : null;
