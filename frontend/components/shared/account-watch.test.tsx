@@ -167,6 +167,7 @@ it("shows every step of a form in the still copy, with what was typed in them", 
   await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
   await waitFor(() => expect(screen.getByLabelText("Bairro")).toBeVisible());
   await userEvent.type(screen.getByLabelText("Bairro"), "Setor Inventado");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled());
   await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
   await waitFor(() => expect(screen.getByLabelText("Aluguel")).toBeVisible());
   expect(screen.getByLabelText("Início")).not.toBeVisible();

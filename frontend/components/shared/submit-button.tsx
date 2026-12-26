@@ -8,6 +8,7 @@ export function SubmitButton({
   pending,
   pendingLabel,
   describedBy,
+  disabled,
   children,
 }: {
   form?: string;
@@ -15,6 +16,7 @@ export function SubmitButton({
   pending: boolean;
   pendingLabel: string;
   describedBy?: string;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -22,7 +24,8 @@ export function SubmitButton({
       type="submit"
       form={form}
       variant={destructive ? "destructive" : "default"}
-      className="h-11 w-full"
+      className="h-11 w-full disabled:opacity-100"
+      disabled={disabled}
       aria-disabled={pending}
       aria-describedby={describedBy}
       onClick={(event) => {

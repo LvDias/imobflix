@@ -534,9 +534,12 @@ describe("nothing to show", () => {
 
 describe("registering", () => {
   const sheet = () => screen.findByRole("dialog", { name: "Cadastrar imóvel" });
-  const save = (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
-
-  const press = (dialog: HTMLElement, name: string) => userEvent.click(within(dialog).getByRole("button", { name }));
+  // The main button of a step waits for a moment, against a double press.
+  const press = async (dialog: HTMLElement, name: string) => {
+    await waitFor(() => expect(within(dialog).getByRole("button", { name })).toBeEnabled());
+    await userEvent.click(within(dialog).getByRole("button", { name }));
+  };
+  const save = (dialog: HTMLElement) => press(dialog, "Salvar");
   const next = async (dialog: HTMLElement, title: string) => {
     await press(dialog, "Continuar");
     await waitFor(() => expect(within(dialog).getByRole("heading", { level: 3, name: title })).toHaveFocus());
@@ -552,6 +555,25 @@ describe("registering", () => {
     await userEvent.type(within(dialog).getByLabelText("Cidade"), "Goiânia");
     await userEvent.type(within(dialog).getByLabelText("Bairro"), "Setor Bueno");
   }
+
+  it("shows every step to who presses twice, and saves only what is pressed after the last one is seen", async () => {
+    open("?novo=1");
+    const dialog = await sheet();
+    const main = () => dialog.querySelector<HTMLButtonElement>("[data-slot=form-sheet-footer] button[type=submit]")!;
+    await fillRequired(dialog);
+    for (const title of [price, sizes]) {
+      await waitFor(() => expect(main()).toBeEnabled());
+      await userEvent.click(main());
+      await waitFor(() => expect(within(dialog).getByRole("heading", { level: 3, name: title })).toHaveFocus());
+      await userEvent.click(main());
+      await userEvent.type(within(dialog).getByLabelText(title === price ? "Preço de venda" : "Quartos"), "{Enter}");
+      expect(within(dialog).getByRole("heading", { level: 3, name: title })).toBeVisible();
+      expect(sent).toEqual([]);
+    }
+    await waitFor(() => expect(main()).toBeEnabled());
+    await userEvent.click(main());
+    await waitFor(() => expect(sent).toHaveLength(1));
+  });
 
   it("asks only for the five required fields, and goes to the record", async () => {
     open("?novo=1");
@@ -765,12 +787,16 @@ describe("registering", () => {
   it("goes on with Enter, and saves with it only in the last step", async () => {
     open("?novo=1");
     const dialog = await sheet();
+    const isReady = () => waitFor(() => expect(dialog.querySelector("[data-slot=form-sheet-footer] button[type=submit]")).toBeEnabled());
     await fillRequired(dialog);
+    await isReady();
     await userEvent.type(within(dialog).getByLabelText("Bairro"), "{Enter}");
     await waitFor(() => expect(within(dialog).getByRole("heading", { level: 3, name: price })).toHaveFocus());
+    await isReady();
     await userEvent.type(within(dialog).getByLabelText("Preço de venda"), "650000{Enter}");
     await waitFor(() => expect(within(dialog).getByRole("heading", { level: 3, name: sizes })).toHaveFocus());
     expect(sent).toEqual([]);
+    await isReady();
     await userEvent.type(within(dialog).getByLabelText("Quartos"), "3{Enter}");
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ sale_price_cents: 65_000_000, bedrooms: 3 });
