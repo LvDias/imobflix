@@ -32,7 +32,7 @@ Show where the login is open and let the person end any of it.
 ## Actions
 
 - **End one:** no confirmation; it is easy to undo by signing in again. "Encerrando…", then the row leaves and the toast says "Sessão encerrada."
-- **End all:** `ConfirmDialog`: "Encerrar todas as sessões?", "Você sairá de todos os aparelhos, inclusive deste, e precisará entrar de novo.", buttons "Cancelar" and "Encerrar todas". Then `/entrar` with "Todas as sessões foram encerradas."
+- **End all:** `ConfirmDialog`: "Encerrar todas as sessões?", "Você sairá de todos os aparelhos, inclusive deste, e precisará entrar de novo.", buttons "Cancelar" and "Encerrar todas". Then `/entrar` with "Todas as sessões foram encerradas." The answer counts wherever the person is by then: with another form open, or on another page.
 
 ## States
 

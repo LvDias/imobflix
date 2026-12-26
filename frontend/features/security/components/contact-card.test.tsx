@@ -1,5 +1,6 @@
-import { screen } from "@testing-library/react";
-import { http } from "msw";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
@@ -28,11 +29,12 @@ afterEach(() => {
 
 describe("e-mail and phone", () => {
   const start = async (field: "e-mail" | "celular", address: string) => {
-    await renderOpenPage();
+    const page = await renderOpenPage();
     await click(`Alterar ${field}`);
     await type(field === "e-mail" ? "Novo e-mail" : "Novo celular com DDD", address);
     await type("Senha atual", "senha");
     await click("Enviar código");
+    return page;
   };
 
   it("changes the e-mail only after the code, and offers to end the sessions", async () => {
@@ -59,6 +61,58 @@ describe("e-mail and phone", () => {
     expect(bodies).toEqual([{ email: "nova@exemplo.com", current_password: "senha" }, { code: "123456" }]);
     expect(await button("Alterar e-mail")).toHaveFocus();
     expect(screen.getAllByRole("button", { name: "Encerrar todas as sessões" })).toHaveLength(2);
+  });
+
+  describe("the answer of ending all sessions, after the change", () => {
+    const ways = {
+      "another form open": () => click("Alterar celular"),
+      "the page left": async (page: Awaited<ReturnType<typeof renderOpenPage>>) => page.unmount(),
+    };
+    const notices = () => toast.getToasts().map((shown) => ("title" in shown ? shown.title : undefined));
+
+    async function confirmAndGo(way: keyof typeof ways) {
+      let answer: (response: Response) => void = () => {};
+      server.use(
+        http.put("*/api/contact-changes/email", () => sent("nova@exemplo.com")),
+        http.post("*/api/contact-changes/email/confirm", () => ok({ email: "nova@exemplo.com", phone: ana.phone })),
+        http.delete("*/api/sessions", () => new Promise<Response>((resolve) => (answer = resolve))),
+      );
+      const page = await start("e-mail", "nova@exemplo.com");
+      await screen.findByLabelText("Código do e-mail");
+      await type("Código do e-mail", "123456");
+      await click("Confirmar");
+      await screen.findByText("Avisamos no seu e-mail anterior.");
+      const row = within(screen.getByRole("region", { name: "E-mail e celular" }));
+      await userEvent.click(row.getByRole("button", { name: "Encerrar todas as sessões" }));
+      await click("Encerrar todas");
+      await row.findByRole("button", { name: "Encerrando…" });
+      await ways[way](page);
+      expect(replaceDocument).not.toHaveBeenCalled();
+      return (response: Response) => answer(response);
+    }
+
+    const everyWay = Object.keys(ways) as (keyof typeof ways)[];
+
+    it.each(everyWay)("goes to the sign-in, with %s", async (way) => {
+      const answer = await confirmAndGo(way);
+      answer(new HttpResponse(null, { status: 204 }));
+      await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar?aviso=sessoes-encerradas"));
+    });
+
+    it.each(everyWay)("says that it was refused, with %s", async (way) => {
+      const answer = await confirmAndGo(way);
+      answer(fail(403));
+      await waitFor(() => expect(notices()).toContain("Você não tem permissão para fazer isso."));
+      expect(replaceDocument).not.toHaveBeenCalled();
+    });
+
+    it.each(everyWay)("says that nobody knows when the answer is lost, with %s", async (way) => {
+      const answer = await confirmAndGo(way);
+      answer(HttpResponse.error());
+      await waitFor(() =>
+        expect(notices()).toContainEqual(expect.stringMatching(/^Não deu para confirmar se as sessões foram encerradas\./)),
+      );
+    });
   });
 
   it("puts the refusals of the first step on their fields", async () => {

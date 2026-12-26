@@ -299,6 +299,49 @@ test("ending all sessions leads to the sign-in page with the notice", async ({ p
   await expect(page.getByText("Todas as sessões foram encerradas.")).toBeVisible();
 });
 
+for (const way of ["another form open", "another page"] as const) {
+  test(`ending all sessions after a change of e-mail leads to the sign-in page, with ${way}`, async ({ page, context }) => {
+    await mockSecurity(context);
+    await context.route("**/api/contact-changes/email", (route) =>
+      route.fulfill({ json: { data: { address: "nova@exemplo.com", code_expires_at: "2099-01-01T00:00:00Z", resend_available_at: null } } }),
+    );
+    await context.route("**/api/contact-changes/email/confirm", (route) =>
+      route.fulfill({ json: { data: { email: "nova@exemplo.com", phone: owner.phone } } }),
+    );
+    await openPageRows(page, 360);
+    let isOver = false;
+    let end = () => {};
+    const answered = new Promise<void>((resolve) => (end = resolve));
+    await context.route("**/api/me", (route) => (isOver ? refuse(route, 401) : route.fulfill({ json: { data: owner } })));
+    await context.route("**/api/sessions/refresh", (route) => refuse(route, 401));
+    await context.route("**/api/sessions", async (route) => {
+      await answered;
+      isOver = true;
+      await route.fulfill({ status: 204 });
+    });
+    await button(page, "Alterar e-mail").click();
+    await page.getByLabel("Novo e-mail").fill("nova@exemplo.com");
+    await page.getByLabel("Senha atual").fill("senha");
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Código do e-mail").fill("123456");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Avisamos no seu e-mail anterior.")).toBeVisible();
+    const row = page.getByRole("region", { name: "E-mail e celular" });
+    await row.getByRole("button", { name: "Encerrar todas as sessões" }).click();
+    await button(page, "Encerrar todas").click();
+    await expect(row.getByRole("button", { name: "Encerrando…" })).toBeVisible();
+    if (way === "another form open") {
+      await button(page, "Alterar celular").click();
+      await expect(page.getByLabel("Novo celular com DDD")).toBeVisible();
+    } else {
+      await page.getByRole("link", { name: "Ver atividade" }).click();
+      await expect(page).toHaveURL(/\/atividade$/);
+    }
+    end();
+    await expect(page).toHaveURL("/entrar?aviso=sessoes-encerradas");
+  });
+}
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the doubt about all the sessions stays at 360px ${colorScheme}, off the bottom bar and with its button in reach`, async ({
     page,

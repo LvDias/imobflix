@@ -16,9 +16,25 @@ export function EndAllSessions({
   locked: boolean;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
-  const { mutate, isPending, isSuccess } = useEndAllSessions();
+  const { mutateAsync, isPending, isSuccess } = useEndAllSessions();
   const reload = useReloadSessions();
   const ending = isPending || isSuccess;
+
+  // Not in the callbacks of `mutate`: those are dropped when this button leaves the screen before the answer.
+  async function endAll() {
+    if (ending) return;
+    try {
+      await mutateAsync();
+    } catch (error) {
+      const next = "confira em Aparelhos conectados: se ainda houver outras, encerre de novo";
+      // With all of them ended this reading is refused, and that alone leads to the sign-in.
+      if (saidDoubt(error, "all-sessions", "as sessões foram encerradas", next)) return void reload();
+      if (error instanceof Error) toast.error(failureText(error));
+      return;
+    }
+    replaceDocument(signInPath({ notice: "sessoes-encerradas" }));
+  }
+
   return (
     <ConfirmDialog
       trigger={
@@ -30,18 +46,7 @@ export function EndAllSessions({
       description="Você sairá de todos os aparelhos, inclusive deste, e precisará entrar de novo."
       confirmLabel="Encerrar todas"
       headingRef={headingRef}
-      onConfirm={() => {
-        if (ending) return;
-        mutate(undefined, {
-          onSuccess: () => replaceDocument(signInPath({ notice: "sessoes-encerradas" })),
-          onError: (error) => {
-            const next = "confira em Aparelhos conectados: se ainda houver outras, encerre de novo";
-            if (!saidDoubt(error, "all-sessions", "as sessões foram encerradas", next)) return toast.error(failureText(error));
-            // With all of them ended this reading is refused, and that alone leads to the sign-in.
-            void reload();
-          },
-        });
-      }}
+      onConfirm={endAll}
     />
   );
 }
