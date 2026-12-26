@@ -57,7 +57,7 @@ const slots: DevelopmentSlots = {
 };
 
 const open = (developments = true) =>
-  (openRowsWhenShown(), renderSignedIn(
+  (openRowsWhenShown("Ver tudo"), renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <DealPage id={openDeal.id} property={properties} development={slots} />
       <Toaster />

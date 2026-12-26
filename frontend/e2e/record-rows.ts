@@ -13,8 +13,10 @@ export async function openRecordRows(context: BrowserContext) {
     const opened = new WeakSet<Element>();
     new MutationObserver(() => {
       if (!/^\/(clientes|negocios)\/[^/]+$/.test(window.location.pathname)) return;
+      // The history of a deal starts with the last contacts only: these scenes read the whole of it.
+      const wanted = window.location.pathname.startsWith("/negocios/") ? ["Abrir tudo", "Ver tudo"] : ["Abrir tudo"];
       for (const button of document.querySelectorAll("button")) {
-        if (opened.has(button) || button.textContent !== "Abrir tudo" || !button.checkVisibility()) continue;
+        if (opened.has(button) || !wanted.includes(button.textContent ?? "") || !button.checkVisibility()) continue;
         opened.add(button);
         button.click();
       }

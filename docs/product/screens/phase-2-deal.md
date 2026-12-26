@@ -82,6 +82,8 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 
 ### Comentários e histórico
 
+At first the comment field, "Registrar contato" and the last three contacts registered by hand, each only its type and day ("Nenhum contato registrado ainda." † when there is none). "Ver tudo" † shows the whole history in place, with the filter "Mostrar", and "Ver só os últimos" † goes back. An address with a filter starts open.
+
 - "Escreva um comentário" (textarea) + "Comentar", always visible at the top. After a lost answer: "Não deu para confirmar se foi salvo. Toque de novo em Comentar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
 - Below, the `Timeline`, with "Mostrar": "Tudo" (default), "Comentários e contatos", "Mudanças". Radios from md; below it a `native-select`, so that the history is not three rows further down.
 

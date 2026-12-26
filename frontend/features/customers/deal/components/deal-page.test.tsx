@@ -41,7 +41,7 @@ const open = (
   search = "",
   kind?: "individual" | "agency",
 ) =>
-  (openRowsWhenShown(), renderSignedIn(
+  (openRowsWhenShown("Ver tudo"), renderSignedIn(
     <NuqsTestingAdapter hasMemory searchParams={search}>
       <PageLeftBehind>
         <main>
@@ -118,7 +118,7 @@ describe("a possible duplicate", () => {
       </p>
     );
   const show = (permissions = owner, kind?: "individual" | "agency") =>
-    (openRowsWhenShown(), renderSignedIn(
+    (openRowsWhenShown("Ver tudo"), renderSignedIn(
       <NuqsTestingAdapter>
         <DealPage id={openDeal.id} MergeSheet={MergeSheet} />
         <Toaster />
@@ -1369,7 +1369,7 @@ describe("parties", () => {
           return answer();
         }),
       );
-      const { client } = (openRowsWhenShown(), renderSignedIn(
+      const { client } = (openRowsWhenShown("Ver tudo"), renderSignedIn(
         <NuqsTestingAdapter hasMemory>
           <main tabIndex={-1}>
             <DealPage id={openDeal.id} />
@@ -2034,7 +2034,9 @@ describe("comments and history", () => {
     const asked: (string | null)[] = [];
     server.use(
       http.get("*/api/deals/:id/timeline", ({ request }) => {
-        asked.push(new URL(request.url).searchParams.get("type"));
+        const { searchParams } = new URL(request.url);
+        // Not the reading of the last contacts.
+        if (!searchParams.has("per_page")) asked.push(searchParams.get("type"));
         return list([]);
       }),
     );
@@ -2604,6 +2606,24 @@ describe("closed rows", () => {
 
     expect(await screen.findByText(/^Um participante deste negócio mudou\./)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByDisplayValue("Fala da Bia e mais")).not.toBeInTheDocument());
+  });
+
+  it("keep in sight only what was done and when, until the whole history is asked for", async () => {
+    server.use(
+      http.get("*/api/deals/:id/timeline", () =>
+        list([{ id: "a1", type: "record", kind: "call", occurred_at: "2026-12-20T15:00:00Z", text: "Falou do preço", version: 1, can_edit: true, amount_cents: null }]),
+      ),
+    );
+    show();
+
+    const history = within(await screen.findByRole("region", { name: "Comentários e histórico" }));
+    expect(await history.findByText("Ligação")).toBeVisible();
+    expect(history.queryByText("Falou do preço")).not.toBeInTheDocument();
+
+    await userEvent.click(history.getByRole("button", { name: "Ver tudo" }));
+
+    expect(await history.findByText("Falou do preço")).toBeVisible();
+    expect(history.getByRole("button", { name: "Ver só os últimos" })).toHaveFocus();
   });
 });
 

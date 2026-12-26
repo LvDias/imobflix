@@ -51,7 +51,7 @@ let owners: { contact_id: string | null; name: string }[];
 
 const permissions = ["customer:read", "customer:write", "deal:close", "property:read", "property:write"];
 const open = (enabled = true) =>
-  (openRowsWhenShown(), renderSignedIn(
+  (openRowsWhenShown("Ver tudo"), renderSignedIn(
     <NuqsTestingAdapter hasMemory>
       <DealPage id={openDeal.id} property={slots} />
       <Toaster />

@@ -17,14 +17,16 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ActivitySheet } from "@/features/customers/shared/components/activity-sheet";
-import { localDateTime, toInstant } from "@/features/customers/shared/components/dates";
+import { localDateTime, nearDay, toInstant } from "@/features/customers/shared/components/dates";
 import { useOfferFollowUp } from "@/features/customers/shared/components/follow-ups";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { parseAsOption } from "@/features/customers/shared/components/option-parser";
+import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Timeline } from "@/features/customers/shared/components/timeline";
+import { recordKindLabels } from "@/features/customers/shared/schemas/activity";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { useTimeline, useTimelineWrites } from "../api/use-timeline";
+import { useLatestContacts, useTimeline, useTimelineWrites } from "../api/use-timeline";
 import { commentSchema } from "../schemas/deal";
 
 const typeLabels = { record: "Comentários e contatos", history: "Mudanças" };
@@ -37,6 +39,9 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
   const offerFollowUp = useOfferFollowUp(openerRef);
   const [type, setType] = useQueryState("historico", typeParser);
   const [registering, setRegistering] = useState(false);
+  // An address with a filter already asks for the whole history.
+  const [showsAll, setShowsAll] = useState(type !== null);
+  const latest = useLatestContacts(dealId);
   const query = useTimeline(dealId, type ?? undefined);
   const { register, update, remove } = useTimelineWrites(dealId);
   const entries = query.data?.rows;
@@ -61,7 +66,18 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
       }
     >
       <CommentForm onSave={register} />
-      {wide ? (
+      <Button
+        variant="outline"
+        className="h-11 w-fit md:h-9"
+        onClick={() => {
+          if (showsAll) void setType(null);
+          setShowsAll(!showsAll);
+        }}
+      >
+        {showsAll ? "Ver só os últimos" : "Ver tudo"}
+      </Button>
+      {!showsAll && <LatestContacts query={latest} headingRef={headingRef} />}
+      {showsAll && (wide ? (
         <RadioField
           legend="Mostrar"
           options={options}
@@ -81,13 +97,13 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
             </NativeSelect>
           )}
         </FormField>
-      )}
-      {query.isRefetchError && !query.isFetchNextPageError && (
+      ))}
+      {showsAll && query.isRefetchError && !query.isFetchNextPageError && (
         <LoadFailure retrying={query.isFetching} onRetry={() => void query.refetch()}>
           Não foi possível atualizar.
         </LoadFailure>
       )}
-      {type && entries?.length === 0 ? (
+      {!showsAll ? null : type && entries?.length === 0 ? (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Nada encontrado com estes filtros.</p>
           <Button
@@ -112,6 +128,39 @@ export function TimelineSection({ dealId, ...section }: { id: string; title: str
         />
       )}
     </RecordSection>
+  );
+}
+
+// Only what was done and when: what was written is in the whole history.
+function LatestContacts({
+  query,
+  headingRef,
+}: {
+  query: ReturnType<typeof useLatestContacts>;
+  headingRef: React.RefObject<HTMLElement | null>;
+}) {
+  return (
+    <RecordBlock query={query} headingRef={headingRef} what="os últimos contatos">
+      {({ rows }) =>
+        rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhum contato registrado ainda.</p>
+        ) : (
+          <ul className="divide-y">
+            {rows.map(
+              (entry) =>
+                entry.type === "record" && (
+                  <li key={entry.id} className="flex flex-wrap justify-between gap-x-3 py-2 text-sm">
+                    <span>{entry.kind === "note" ? "Comentário" : recordKindLabels[entry.kind]}</span>
+                    <time dateTime={entry.occurred_at} className="text-muted-foreground tabular-nums">
+                      {nearDay(localDateTime(entry.occurred_at).date)}
+                    </time>
+                  </li>
+                ),
+            )}
+          </ul>
+        )
+      }
+    </RecordBlock>
   );
 }
 
