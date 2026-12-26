@@ -12,10 +12,11 @@ Show what is owed, which card debt to clear first and how much an extra payment 
 
 `h2` "Dívidas de cartão". Text: "Saldos de cartão que ficaram para trás e geram juros. As faturas em dia ficam em Cartões." Button "Nova dívida".
 
-**Simulator**, above the list:
+**Simulator**, below the list, so what is owed is read first:
 
+- In sight: the result or the current pace (next item). Below it, the closed line "E se você pagar mais por mês?" † (`Fold`), saying "Simule um pagamento extra. Nada é salvo." † or, with an extra, "Com R$ 300,00 a mais por mês" †. It holds the field, "Simular" and the rule of where the extra goes, and it starts open when the address brings a valid `?extra=`. Closing it keeps the result and what was typed.
 - "Pagamento extra por mês" (`MoneyField`, optional) and the button "Simular". It never saves anything: "É só uma simulação." The value goes in the URL (`?extra=` in cents).
-- Result, announced politely: "Pagando R$ 300,00 a mais por mês, você quita em 14 meses em vez de 26 e economiza R$ 1.830,00 em juros." Without an extra: "No ritmo atual, você quita tudo em 26 meses e paga R$ 3.900,00 de juros."
+- Result, announced politely: "Pagando R$ 300,00 a mais por mês, você quita em 14 meses em vez de 26 e economiza R$ 1.830,00 em juros." Without an extra: "No ritmo atual, você quita tudo em 26 meses e paga R$ 3.900,00 de juros." With one, below the result: "A lista acima mostra o ritmo atual, sem o extra." †
 - Text: "O extra vai primeiro para a maior taxa. Quando uma dívida acaba, o valor dela passa para a próxima."
 
 **List** in payment order, highest rate first (on a tie, the lowest balance), as an `<ol>` with the number in sight: name, "Saldo R$ 4.000,00", "Taxa 12,5% ao mês", "Pagamento R$ 600,00 por mês", "Quita em 11 meses (novembro de 2027)", "Juros até o fim: R$ 2.100,00". The first has the badge "Pague esta primeiro".
@@ -43,5 +44,5 @@ Paid-off loans go under "Quitados ({N})", closed by default.
 
 - **Loading:** total, 3 skeleton rows per section.
 - **No card debt:** "Nenhuma dívida de cartão." and the simulator is not rendered. **No loan:** "Nenhum empréstimo." Each with its button. With neither, the total shows `R$ 0,00`.
-- **Simulation error:** under the button, shared network copy; the list stays.
+- **Simulation error:** in place of the result, shared network copy; the list stays.
 - **Error:** per section: "Não foi possível carregar as dívidas." / "…os empréstimos."

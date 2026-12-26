@@ -218,6 +218,7 @@ describe("card debts", () => {
         });
       }),
     );
+    await press(/^E se você pagar mais por mês/);
     await type(/^Pagamento extra/, "300");
     await press("Simular");
     expect(await screen.findByText("Não foi possível concluir. Verifique sua conexão e tente de novo.")).toBeInTheDocument();
@@ -235,10 +236,29 @@ describe("card debts", () => {
     expect(await screen.findByText(/^No ritmo atual/)).toBeInTheDocument();
   });
 
+  it("shows the list first, and keeps the result in sight when the line is closed", async () => {
+    server.use(
+      http.get(`${inBook}/payoff-simulation`, () =>
+        HttpResponse.json({ data: { without_extra: plan, with_extra: plan, saving: { months: 0, interest: 0 } } }),
+      ),
+    );
+    openDebts("?livro=empresa&extra=30000");
+    const debtButton = await screen.findByRole("button", { name: "Cartão Azul" });
+    const result = await screen.findByText("A lista acima mostra o ritmo atual, sem o extra.");
+    expect(debtButton.compareDocumentPosition(result)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByLabelText(/^Pagamento extra/)).toBeVisible();
+    expect(screen.getByLabelText(/^Pagamento extra/)).toHaveValue("300,00");
+    await press("E se você pagar mais por mês?");
+    expect(screen.getByLabelText(/^Pagamento extra/)).not.toBeVisible();
+    expect(result).toBeVisible();
+    expect(screen.getByRole("button", { name: /Com R\$\s300,00 a mais por mês$/ })).toBeInTheDocument();
+  });
+
   it("ignores an extra in the address that is not an amount", async () => {
     openDebts("?livro=empresa&extra=-500");
     expect(await screen.findByText(/^No ritmo atual/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Pagamento extra/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Pagamento extra/)).not.toBeVisible();
   });
 
   it("registers a debt", async () => {
@@ -307,7 +327,7 @@ describe("card debts", () => {
     expect(await screen.findByText("Nenhuma dívida de cartão.")).toBeInTheDocument();
     expect(await screen.findByText("Nenhum empréstimo.")).toBeInTheDocument();
     expect(await screen.findByText(/^Total em dívidas/)).toHaveTextContent("R$ 0,00");
-    expect(screen.queryByRole("button", { name: "Simular" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^E se você pagar mais/ })).not.toBeInTheDocument();
   });
 
   it("does not show a total when one part is missing", async () => {
