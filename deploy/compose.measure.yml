@@ -1,0 +1,17 @@
+# Throwaway: the limits of the site, and the plans of the queries, which stay off until the pages were timed.
+services:
+  postgres:
+    command:
+      - -cmax_connections=300
+      - -clog_error_verbosity=terse
+      - -csession_preload_libraries=auto_explain
+      - -cauto_explain.log_analyze=on
+      - -cauto_explain.log_buffers=on
+  api:
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2
+    environment:
+      MALLOC_ARENA_MAX: "2"
+  web:
+    mem_limit: 768m
