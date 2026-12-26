@@ -9,11 +9,11 @@ import { failureText } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
 import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useChangePassword } from "../api/use-security";
 import { currentPasswordSchema, refusedField } from "./fields";
-import { buttonClass, InlineForm } from "./inline-form";
+import { InlineForm } from "./inline-form";
+import { OpenFormButton } from "./open-form-button";
 import type { Forms } from "./security-page";
 import { isUnderDialog, useFormFocus } from "./use-form-focus";
 
@@ -41,17 +41,9 @@ export function PasswordCard({ forms }: { forms: Forms }) {
       {forms.open === "password" ? (
         <PasswordForm onClose={close} />
       ) : (
-        <div>
-          <Button
-            ref={triggerRef}
-            variant="outline"
-            className={buttonClass}
-            disabled={forms.locked}
-            onClick={() => forms.show("password")}
-          >
-            Alterar senha
-          </Button>
-        </div>
+        <OpenFormButton ref={triggerRef} forms={forms} form="password">
+          Alterar senha
+        </OpenFormButton>
       )}
     </Card>
   );

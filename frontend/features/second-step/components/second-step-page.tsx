@@ -112,6 +112,7 @@ export function SecondStepPage({ returnTo }: { returnTo: string }) {
                 <Input
                   {...props}
                   type="text"
+                  data-not-kept
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}

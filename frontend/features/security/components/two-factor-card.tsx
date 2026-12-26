@@ -6,11 +6,10 @@ import { flushSync } from "react-dom";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirmTwoFactor, useTwoFactor, type TwoFactor } from "../api/use-two-factor";
-import { buttonClass } from "./inline-form";
+import { OpenFormButton } from "./open-form-button";
 import { RecoveryCodes } from "./recovery-codes";
 import type { Forms } from "./security-page";
 import { TwoFactorDisable } from "./two-factor-disable";
@@ -61,6 +60,7 @@ export function TwoFactorCard({
     if (open) {
       return (
         <TwoFactorSetup
+          forms={forms}
           confirm={confirm}
           isOnNow={isOnNow}
           onAlreadyOn={() => finish()}
@@ -81,17 +81,9 @@ export function TwoFactorCard({
             </AlertDescription>
           </Alert>
         )}
-        <div>
-          <Button
-            ref={triggerRef}
-            variant="outline"
-            className={buttonClass}
-            disabled={forms.locked}
-            onClick={() => forms.show("two-factor")}
-          >
-            {status.enabled ? "Desativar" : "Ativar"}
-          </Button>
-        </div>
+        <OpenFormButton ref={triggerRef} forms={forms} form="two-factor">
+          {status.enabled ? "Desativar" : "Ativar"}
+        </OpenFormButton>
       </>
     );
   }

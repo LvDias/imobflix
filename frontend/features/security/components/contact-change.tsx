@@ -21,7 +21,8 @@ import {
 } from "../api/use-security";
 import { addressSchemas, codeSchema, currentPasswordSchema, refusedField } from "./fields";
 import { InlineForm } from "./inline-form";
-import { isUnderDialog } from "./use-form-focus";
+import type { Forms } from "./security-page";
+import { isUnderDialog, useWaitsFor } from "./use-form-focus";
 
 const copy = {
   email: {
@@ -29,6 +30,7 @@ const copy = {
     code: "Código do e-mail",
     autoComplete: "off",
     sendFailed: "Não conseguimos enviar o código agora. Tente de novo em alguns minutos.",
+    waits: "Confirme ou cancele o código do e-mail antes.",
     changed: "E-mail alterado.",
   },
   phone: {
@@ -36,6 +38,7 @@ const copy = {
     code: "Código do celular",
     autoComplete: "one-time-code",
     sendFailed: "Não conseguimos enviar pelo WhatsApp. Confira se o número tem WhatsApp e tente de novo.",
+    waits: "Confirme ou cancele o código do celular antes.",
     changed: "Celular alterado.",
   },
 };
@@ -59,15 +62,18 @@ function sendingText(channel: Channel, error: Error) {
 
 export function ContactChange({
   channel,
+  forms,
   onCancel,
   onChanged,
 }: {
   channel: Channel;
+  forms: Forms;
   onCancel: () => void;
   onChanged: () => void;
 }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [problem, setProblem] = useState<Problem>({});
+  useWaitsFor(forms, pending !== null && copy[channel].waits);
 
   if (!pending) return <AddressForm channel={channel} problem={problem} onSent={setPending} onCancel={onCancel} />;
   return (
