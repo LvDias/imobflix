@@ -168,6 +168,22 @@ test("unsaved changes hold every way out until the person decides", async ({ pag
   await expect(role).toHaveValue("Corretora");
 });
 
+test("the page is held from the first letter on", async ({ page }) => {
+  await mockProfile(page, savedProfile);
+  await page.goto("/configuracoes/perfil?etapa=creci");
+  const role = page.getByRole("textbox", { name: "Cargo" });
+  await expect(role).toBeEditable();
+  // Both in the page, with nothing between them: from outside, the click only sometimes comes this early.
+  await role.evaluate(async (field: HTMLInputElement) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Gerente");
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await Promise.resolve();
+    document.querySelector<HTMLAnchorElement>('nav a[href="/clientes"]')!.click();
+  });
+  await page.getByRole("alertdialog", { name: "Sair sem salvar?" }).getByRole("button", { name: "Continuar editando" }).click();
+  await expect(role).toHaveValue("Gerente");
+});
+
 test("on the phone, the menu closes and the page is left only after the answer", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await mockProfile(page, savedProfile);
