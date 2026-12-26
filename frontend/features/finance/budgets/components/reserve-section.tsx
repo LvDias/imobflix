@@ -116,11 +116,11 @@ function ReserveContent({ book, reserve, headingRef }: Props) {
       </details>
       <RecordSheet
         trigger={
-          <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto">
-            Alterar meta
+          <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto" aria-label="Editar meta da reserva">
+            Editar meta
           </Button>
         }
-        title="Alterar meta da reserva"
+        title="Editar meta da reserva"
         description={`Livro: ${bookLabel(book)}`}
         headingRef={headingRef}
       >

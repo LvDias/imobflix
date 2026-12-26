@@ -110,7 +110,7 @@ const answer = (method: "post" | "put" | "delete", path: string, then: () => voi
 const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 const save = (sheet: HTMLElement) => userEvent.click(within(sheet).getByRole("button", { name: "Salvar" }));
 const reserveCard = async () => {
-  await screen.findByRole("button", { name: "Alterar meta" });
+  await screen.findByRole("button", { name: "Editar meta da reserva" });
   return screen.getByRole("region", { name: "Reserva" });
 };
 
@@ -379,8 +379,8 @@ describe("reserve", () => {
 
   it("changes the months, from 1 to 60", async () => {
     open();
-    await press("Alterar meta");
-    const sheet = await screen.findByRole("dialog", { name: "Alterar meta da reserva" });
+    await press("Editar meta da reserva");
+    const sheet = await screen.findByRole("dialog", { name: "Editar meta da reserva" });
     const months = within(sheet).getByLabelText("Meses de gastos");
     expect(months).toHaveValue("6");
     for (const wrong of ["0", "61", "1,5"]) {

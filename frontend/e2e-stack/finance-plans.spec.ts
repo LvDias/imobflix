@@ -90,8 +90,8 @@ test("the reserve, the debts and the net worth match the count by hand", async (
     await expect(reserve.getByText(/^R\$\s1\.500,00 guardados$/)).toBeVisible();
     await expect(reserve.getByText(/^Meta: R\$\s5\.400,00, o equivalente a 6 meses de gastos\.$/)).toBeVisible();
     await expect(reserve.getByText(/^Faltam R\$\s3\.900,00$/)).toBeVisible();
-    await reserve.getByRole("button", { name: "Alterar meta" }).click();
-    const form = dialog(page, "Alterar meta da reserva");
+    await reserve.getByRole("button", { name: "Editar meta da reserva" }).click();
+    const form = dialog(page, "Editar meta da reserva");
     await form.getByLabel("Meses de gastos").fill("1");
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(reserve.getByText("Meta atingida")).toBeVisible();

@@ -108,7 +108,7 @@ for (const width of [360, 768, 1024, 1280]) {
       await expect(page.getByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeVisible();
       await page.getByRole("button", { name: "Descartar" }).click();
 
-      await page.getByRole("button", { name: "Alterar meta" }).click();
+      await page.getByRole("button", { name: "Editar meta da reserva" }).click();
       await expect(sheet.getByLabel("Meses de gastos")).toHaveValue("6");
       await check(page);
     });
