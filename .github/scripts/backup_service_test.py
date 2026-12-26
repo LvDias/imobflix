@@ -46,7 +46,7 @@ def at(text):
 
 
 def copy(time, *tags):
-    return {"time": time, "hostname": "imobflix", **({"tags": list(tags)} if tags else {})}
+    return {"id": time, "time": time, "hostname": "imobflix", **({"tags": list(tags)} if tags else {})}
 
 
 TODAY, YESTERDAY = copy("2026-12-25T06:31:00.123456789Z"), copy("2026-12-24T06:31:00.123456789Z")
@@ -64,9 +64,27 @@ for case, now, copies, asked, expected in [
 ahead, other = copy("2099-01-01T00:00:00Z", "now-v185"), {**TODAY, "hostname": "another"}
 assert backup.of_this_site([YESTERDAY, TODAY, ahead, other], at("2026-12-25T12:00:00Z")) == ([YESTERDAY, TODAY], 1)
 
+# What expires. The days count from the newest copy.
+def left(days, *copies):
+    gone = backup.expired(list(copies), days)
+    return [one["id"][:10] for one in copies if one["id"] not in gone]
+
+
+def of_day(day, tag="incomplete"):
+    return copy(f"2026-12-{day:02}T06:30:00Z", tag)
+
+
+assert left(7, *(of_day(day, "complete") for day in range(1, 12))) == [f"2026-12-{day:02}" for day in range(4, 12)]
+# While files are missing, only the last complete one waits, and not forever.
+assert left(7, of_day(1, "complete"), of_day(2, "complete"), of_day(3), of_day(20), of_day(23)) == ["2026-12-02", "2026-12-20", "2026-12-23"]
+assert left(7, of_day(2, "complete"), of_day(24)) == ["2026-12-24"]
+assert left(7, of_day(2), of_day(24)) == ["2026-12-24"]
+
 # A week, with the container starting again: one copy a day, and one summary, on Monday.
 os.environ.update(FULL)
-kept, sent, did, broken, waited = [], [], [], {}, []
+kept, sent, did, broken, waited, forgotten = [], [], [], {}, [], []
+# What the copy says of itself, as restic passes it on.
+FOUND = {"cited": 1240, "missing": {}}
 
 
 def fake_restic(command, *arguments, accept=()):
@@ -79,6 +97,13 @@ def fake_restic(command, *arguments, accept=()):
     if command == "backup":
         tags = [arguments[place + 1] for place, one in enumerate(arguments) if one == "--tag"]
         kept.append(copy(moment.isoformat(), *tags))
+        said = f"subprocess python3: conferência: {json.dumps(FOUND)}\n" if FOUND else "não deu para conferir: Failed\n"
+        return types.SimpleNamespace(returncode=0, stdout="snapshot 1a2b3c4d saved\n", stderr=said)
+    if command == "tag":
+        assert (arguments[0], arguments[2]) == ("--add", "1a2b3c4d"), arguments
+        kept[-1].setdefault("tags", []).append(arguments[1])
+    if command == "forget":
+        forgotten.extend(arguments)
     return types.SimpleNamespace(returncode=0, stdout=json.dumps(kept) if command == "snapshots" else "", stderr="")
 
 
@@ -103,36 +128,80 @@ for day in range(21, 29):
 os.environ.update(BACKUP_NOW="v185", BACKUP_KEEP_DAYS="7")
 for _ in range(2):
     backup.run(moment)
-cleaned, mondays = did.count("forget"), list(sent)
+cleaned, mondays = did.count("prune"), list(sent)
+assert [one[:16] for one in forgotten] == ["2026-12-21T05:00", "2026-12-21T06:30"], forgotten
 # A copy that fails twice is made in the third time; one that fails three times is not, and says so.
 sent.clear()
 broken["backup"], os.environ["BACKUP_NOW"] = 2, "again"
 backup.run(moment)
-assert (kept[-1]["tags"], waited, sent) == (["now-again"], [180, 180], []), (kept[-1], waited, sent)
+assert (kept[-1]["tags"], waited, sent) == (["now-again", "complete"], [180, 180], []), (kept[-1], waited, sent)
 broken["backup"], os.environ["BACKUP_NOW"] = 3, "never"
 try:
     backup.run(moment)
     raise AssertionError("a copy that failed three times did not fail")
 except backup.Failed:
-    assert kept[-1]["tags"] == ["now-again"]
+    assert kept[-1]["tags"] == ["now-again", "complete"]
 # When only the clean-up fails, the copy was made, the summary goes out first, and the warning says it.
 moment = at("2027-01-04T12:00:00Z")
-broken["forget"], os.environ["BACKUP_NOW"] = 1, ""
+broken["prune"], os.environ["BACKUP_NOW"] = 1, ""
 backup.run(moment)
 assert [subject for subject, _ in sent] == ["Resumo semanal do backup", "A cópia foi feita, a limpeza não"], sent
 # With one dated ahead the day is copied all the same, and nothing old is taken out.
 sent.clear()
 moment = at("2027-01-05T12:00:00Z")
 kept.append(copy("2099-01-01T00:00:00Z"))
-made, before = did.count("backup"), did.count("forget")
+made, before = did.count("backup"), did.count("prune")
 backup.run(moment)
-assert (did.count("backup") - made, did.count("forget") - before) == (1, 0)
+assert (did.count("backup") - made, did.count("prune") - before) == (1, 0)
 assert [subject for subject, _ in sent] == ["A cópia foi feita, a limpeza não"], sent
+whole = kept[:10]
+# Files are missing: the copy is made and marked, it is never called finished, and the e-mail says until when they can come back.
+missed = {"cited": 1240, "missing": {"documento de cliente": 2, "foto": 1}}
+
+
+def run_alone(when, found, *copies, **values):
+    """One round over these copies: the marks of the new one, the only e-mail, and the log."""
+    global FOUND, moment
+    kept[:], FOUND, moment = copies, found, at(when)
+    sent.clear(), forgotten.clear()
+    os.environ.update({"BACKUP_KEEP_DAYS": "", "BACKUP_NOW": "", **values})
+    sys.stdout = io.StringIO()
+    backup.run(moment)
+    [(subject, text)] = sent
+    return kept[-1].get("tags"), subject, text, sys.stdout.getvalue()
+
+
+good = copy("2026-12-28T06:30:00Z", "complete")
+tags, subject, text, said = run_alone("2026-12-29T12:00:00Z", missed, good, BACKUP_KEEP_DAYS="16", BACKUP_NOW="word")
+assert (tags, subject) == (["now-word", "incomplete"], "Cópia incompleta: faltam arquivos"), (tags, subject)
+assert "Faltam 3 de 1.240 arquivos:\n- documento de cliente: 2\n- foto: 1\n" in text, text
+assert "A última cópia completa, de 28/12/2026, será apagada em 27/01/2027." in text, text
+assert "ERRO: cópia incompleta, faltam 3 de 1.240 arquivos" in said and "backup finished" not in said, said
+# The word was used: it does not ask again.
+assert backup.what_to_do(moment, kept, "word") == (False, False)
+assert "A última cópia completa é de 28/12/2026." in run_alone("2026-12-29T12:00:00Z", missed, good)[2]
+for none in [(), (copy("2026-12-28T06:30:00Z", "incomplete"),), (copy("2026-11-01T06:30:00Z", "complete"),)]:
+    text = run_alone("2026-12-29T12:00:00Z", missed, *none, BACKUP_KEEP_DAYS="16")[2]
+    assert "Não há nenhuma cópia completa guardada." in text, (none, text)
+assert forgotten == ["2026-11-01T06:30:00Z"], forgotten
+# Nobody could check: the copy stays, without a mark, and does not pass for a good one.
+tags, subject, text, said = run_alone("2026-12-29T12:00:00Z", None, good)
+assert (tags, subject) == (None, "Cópia não conferida") and "28/12/2026" in text, (tags, subject, text)
+assert "ERRO: cópia guardada, mas não conferida" in said and "backup finished" not in said, said
+# The same when it is good and the mark fails; when it misses files, it says so.
+broken["tag"] = 2
+assert run_alone("2026-12-29T12:00:00Z", {"cited": 1, "missing": {}}, good)[1] == "Cópia não conferida"
+assert run_alone("2026-12-29T12:00:00Z", missed, good)[1] == "Cópia incompleta: faltam arquivos"
+# On Monday, the e-mail says which copies are not good.
+kept[:], FOUND, moment = [good, copy("2026-12-29T06:30:00Z", "incomplete"), copy("2026-12-30T06:30:00Z")], {"cited": 1, "missing": {}}, at("2027-01-04T12:00:00Z")
+sent.clear()
+backup.run(moment)
+assert sent[-1][1].endswith("28/12/2026, 29/12/2026 (incompleta), 30/12/2026 (não conferida), 04/01/2027"), sent
 (backup.restic, backup.email, backup.time), sys.stdout, backup.datetime = real, screen, datetime
-kept, sent = kept[:10], mondays
+kept, sent = whole, mondays
 del os.environ["BACKUP_NOW"], os.environ["BACKUP_KEEP_DAYS"]
 assert [one["time"][8:16] for one in kept] == ["21T05:00", *(f"{day}T06:30" for day in range(21, 29)), "28T12:00"], kept
-assert (did.count("init"), cleaned, kept[-1]["tags"]) == (1, 1, ["now-v185"])
+assert (did.count("init"), cleaned, kept[-1]["tags"]) == (1, 1, ["now-v185", "complete"])
 assert [subject for subject, _ in sent] == ["A cópia de segurança está ligada", *["Resumo semanal do backup"] * 2], sent
 assert sent[-1][1].endswith("22/12/2026, 23/12/2026, 24/12/2026, 25/12/2026, 26/12/2026, 27/12/2026, 28/12/2026"), sent
 
@@ -185,22 +254,31 @@ class Storage(http.server.BaseHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Storage)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 os.environ.update(FULL, FILES_URL=f"http://127.0.0.1:{server.server_port}")
-backup.PIECE = 1000
+backup.PIECE, backup.SECOND_LOOK, checked = 1000, 0, []
 DUMP = bytes(range(256)) * 10
 
 
-def streamed(code=0):
+def who(path):
+    return f"documento de cliente; conta 1; cliente {path.encode().hex()[:8]}"
+
+
+def all_cited():
+    return {name: who(name) for name in FILES.keys() - erased}
+
+
+def streamed(code=0, cited=all_cited):
     out = io.BytesIO()
-    backup.stream(out, [sys.executable, "-c", f"import sys; sys.stdout.buffer.write(bytes(range(256)) * 10); sys.exit({code})"])
+    backup.stream(out, [sys.executable, "-c", f"import sys; sys.stdout.buffer.write(bytes(range(256)) * 10); sys.exit({code})"], cited)
     out.seek(0)
     with tarfile.open(fileobj=out) as tar:
         entries = [(entry.name, tar.extractfile(entry).read(), entry.pax_headers.get("SCHILY.xattr.user.mime_type")) for entry in tar]
     assert b"".join(content for name, content, _ in entries if name.startswith("database/")) == DUMP
+    checked[:] = [content.decode() for name, content, _ in entries if name == "check/missing.txt"]
     return {name.removeprefix("files/"): (content, kind) for name, content, kind in entries if name.startswith("files/")}
 
 
-assert streamed() == FILES
-# Erased while it copies, the last page included: the list of the end no longer has them.
+assert (streamed(), checked) == (FILES, [""])
+# Erased while it copies, the last page included: the database no longer mentions them.
 gone = {"a/foto.webp", "many/0024"}
 answers.update(dict.fromkeys(gone, "erased"))
 sys.stderr, screen = io.StringIO(), sys.stderr
@@ -209,7 +287,9 @@ try:
 finally:
     sys.stderr, said = screen, sys.stderr.getvalue()
 assert copied == {name: file for name, file in FILES.items() if name not in gone}
-assert said == f"arquivos copiados: {len(FILES) - 2}; apagados durante a cópia: 2\n", said
+assert said == (f"arquivos copiados: {len(FILES) - 2}; listados e não entregues: 2\n"
+                f'conferência: {{"cited": {len(FILES)}, "missing": {{}}}}\n'), said
+assert checked == [""], checked
 erased.clear()
 
 
@@ -219,12 +299,18 @@ def stop_when_it_waits_for_the_next_day(seconds):
 
 
 def restic_of_a_stream(command, *_, **__):
-    if command == "backup":
+    if command != "backup":
+        return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
+    sys.stderr, screen = io.StringIO(), sys.stderr
+    try:
         streamed()
-    return types.SimpleNamespace(returncode=0, stdout="[]", stderr="")
+    finally:
+        sys.stderr, said = screen, sys.stderr.getvalue()
+    print(said)
+    return types.SimpleNamespace(returncode=0, stdout="snapshot 1a2b3c4d saved", stderr=said)
 
 
-# One erased and two that are still in the list: no copy, the e-mail, and only how many in the log.
+# One erased and two that the database still mentions: the copy, the e-mail, and the log only with ids.
 answers.update({"a/ação + 100%.pdf": 404, "many/0024": 404})
 kept_wait, backup.WAIT, sent = backup.WAIT, 0, []
 real = backup.restic, backup.email, backup.time
@@ -238,12 +324,44 @@ except SystemExit:
 finally:
     sys.stdout, said = screen, sys.stdout.getvalue()
 (backup.restic, backup.email, backup.time), backup.WAIT = real, kept_wait
-assert "ERRO: a cópia de segurança não foi feita. o armazenamento ainda lista 2 arquivos que não entrega" in said, said
-assert sent == ["O backup falhou"] and "backup finished" not in said, (sent, said)
+assert f"ERRO: cópia incompleta, faltam 2 de {len(FILES)} arquivos" in said, said
+assert sent == ["Cópia incompleta: faltam arquivos"] and "backup finished" not in said, (sent, said)
+assert all(f"falta: {who(name)}" in said for name in ("a/ação + 100%.pdf", "many/0024")), said
 assert not [name for name in FILES if name in said], said
+assert checked == ["a/ação + 100%.pdf\nmany/0024\n"], checked
 answers.clear()
 erased.clear()
-for case, answer, code in [("the storage fails", 500, 0), ("it is listed and not there", 404, 0), ("no permission", 403, 0), ("a file is cut", "cut", 0), ("the database fails", 200, 1)]:
+
+
+def looks(*answers):
+    """What the database mentions each time it is asked."""
+    left = list(answers)
+
+    def look():
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return dict.fromkeys(answer, "foto; conta 1; imóvel 2")
+    return look
+
+
+for case, cited, missing in [
+    ("sent during the copy", looks({"a/empty"}, {"a/empty", "late"}), [""]),
+    ("lost with the list of the storage too", looks({"a/empty", "lost"}, {"lost"}, {"lost"}), ["lost\n"]),
+    ("erased during the copy", looks({"was"}, set()), [""]),
+    ("the file goes a moment before the row", looks({"was"}, {"was"}, set()), [""]),
+    ("the list fails", looks(ValueError("invented")), []),
+    ("the database does not answer at the end", looks({"was"}, ValueError("invented")), []),
+]:
+    sys.stderr, screen = io.StringIO(), sys.stderr
+    try:
+        copied = streamed(cited=cited)
+    finally:
+        sys.stderr, said = screen, sys.stderr.getvalue()
+    assert (copied, checked) == (FILES, missing), (case, checked)
+    assert ("conferência: " in said, "não deu para conferir" in said) == (bool(missing), not missing), (case, said)
+
+for case, answer, code in [("the storage fails", 500, 0), ("no permission", 403, 0), ("a file is cut", "cut", 0), ("the database fails", 200, 1)]:
     answers["a/foto.webp"] = answer
     try:
         streamed(code)
@@ -254,7 +372,11 @@ for case, answer, code in [("the storage fails", 500, 0), ("it is listed and not
 # The way back: the copy becomes two files, and the files go to the storage.
 answers.clear()
 whole, copied = io.BytesIO(), dict(FILES)
-backup.stream(whole, [sys.executable, "-c", "import sys; sys.stdout.buffer.write(bytes(range(256)) * 10)"])
+WRITE = [sys.executable, "-c", "import sys; sys.stdout.buffer.write(bytes(range(256)) * 10)"]
+backup.stream(whole, WRITE, all_cited)
+without, unchecked = io.BytesIO(), io.BytesIO()
+backup.stream(without, WRITE, lambda: {**all_cited(), "b/lost": who("b/lost")})
+backup.stream(unchecked, WRITE, looks(ValueError("invented")))
 root, folder = os.getcwd(), tempfile.mkdtemp()
 os.chdir(folder)
 os.environ.update(S3_ENDPOINT=os.environ["FILES_URL"], S3_ACCESS_KEY="invented", S3_SECRET_KEY="invented")
@@ -276,7 +398,21 @@ def refuses(work, *arguments):
     return False
 
 
-take(whole.getvalue())
+def said_by(work, *arguments):
+    sys.stdout, screen = io.StringIO(), sys.stdout
+    try:
+        work(*arguments)
+        return sys.stdout.getvalue()
+    finally:
+        sys.stdout = screen
+
+
+assert "não foi conferida" in said_by(take, unchecked.getvalue())
+assert "faltam 1 arquivos nesta cópia" in said_by(take, without.getvalue())
+assert "ATENÇÃO" not in said_by(take, whole.getvalue())
+# The list of the copy that misses it is still there, to look for it in this one.
+with open("restored/missing.txt", encoding="utf-8") as file:
+    assert file.read() == "b/lost\n"
 with open("restored/imobflix.dump", "rb") as file:
     assert file.read() == DUMP
 before = os.stat("restored/files.tar").st_mtime_ns

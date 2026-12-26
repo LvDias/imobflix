@@ -337,6 +337,8 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker run --rm --env-file service.env --network <project>_backup imobflix-restore python3 /opt/restore.py copies
    ```
 
+   **Take one with the mark `complete`.** One with `incomplete` misses files, and one without either was not checked: with them, `get` ends with `ATENÇÃO`. `latest` may be one of these.
+
    In the place of the first command of step 1 of "Restore", get it. It needs free disk for one more copy of everything. It ends with `cópia inteira`: anything else changed nothing, and is repeated.
 
    ```
@@ -367,7 +369,34 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    rm /opt/imobflix-backup/service.env && docker rmi imobflix-restore
    ```
 
-   Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back.
+   Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back. With `ERRO: cópia incompleta`, the restored database mentions files that somebody erased after the copy: "Files that the storage lost", below, with the copy that you restored in the place of the `complete` one.
+
+### Files that the storage lost
+
+For the e-mail "Cópia incompleta: faltam arquivos", with the site on the air. The paths have only ids.
+
+1. Prepare `service.env` and `imobflix-restore` as in "Test a copy of the backup service", in a new folder, and see the list with `restore.py copies`. In this folder, get the newest copy, which is `incomplete`. It ends with `ATENÇÃO: faltam … arquivos`, and leaves the list in `restored/missing.txt`:
+
+   ```
+   docker run --rm --env-file service.env -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get <newest id>
+   ```
+
+2. Get the last one with the mark `complete`. The list stays:
+
+   ```
+   docker run --rm --env-file service.env -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get <complete id>
+   cd restored
+   ```
+
+3. Put back only the ones of the list. `não está na cópia` names what this copy does not have: a file sent after it may be in one of the days in between.
+
+   ```
+   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <api container> | grep '^S3_' |
+     docker run --rm --env-file /dev/stdin --network <project>_backup -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py put missing.txt
+   ```
+
+4. A file that no copy has is lost. With the ids of the log, tell the account which customer or property it is: they send it again and remove the old one.
+5. Write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Then delete the folder and the image, it is personal data.
 
 ### Files that left the bucket
 
