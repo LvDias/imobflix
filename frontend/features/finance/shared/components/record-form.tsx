@@ -43,6 +43,7 @@ export class QuestionAsked extends Error {}
 
 // Longer than a page takes to draw what it read and to say which text went away with it (useLostSheets).
 const pageHasSpoken = 200;
+const waitForPage = () => new Promise((resolve) => setTimeout(resolve, pageHasSpoken));
 
 export type FieldNames = Record<string, string>;
 
@@ -156,7 +157,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       lossWasSaid = true;
     });
     await reload();
-    if (lost) await new Promise((resolve) => setTimeout(resolve, pageHasSpoken));
+    if (lost) await waitForPage();
+    // The reading that took the sheet away may have come at the end of that time: the page still has to speak.
+    if (lost && placeOf() === "gone" && !lossWasSaid) await waitForPage();
     stop();
     if (gone) afterSuccess(onClose, onClose);
     // What was read again may have taken the form away.

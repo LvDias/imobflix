@@ -349,6 +349,21 @@ describe("the deadline on a page left behind", () => {
     expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["everything", undefined],
+    ["the rule", ["agency-rule"]],
+  ])("closes, and says once that the text is gone, when %s left the memory after the hour", async (_, only) => {
+    const client = await leaveTyping();
+    act(() => client.removeQueries({ type: "inactive", predicate: ({ queryKey }) => !only || only.some((key) => queryKey.includes(key)) }));
+    await hidePage(false);
+    expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(screen.getAllByText("O que você digitou não foi salvo.")).toHaveLength(1);
+    await click("Definir prazo");
+    expect(await screen.findByLabelText("Prazo dos negócios retidos, em dias")).toHaveValue("");
+  });
+
   it("leaves at once when the role changes", async () => {
     const client = await leaveTyping();
     const read = () => client.getQueryCache().getAll().filter(({ queryKey }) => queryKey.includes("agency-rule"));
