@@ -756,6 +756,39 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
       await page.keyboard.press("Escape");
       await expect(sheet).toBeHidden();
     }
+
+    // More is transferred than what came in, and the person sees how to put both right.
+    for (const [action, submit, amount] of [
+      ["Registrar recebimento", "Salvar recebimento", "1.000,00"],
+      ["Registrar repasse", "Salvar repasse", "2.250,00"],
+    ] as const) {
+      await month(page).getByRole("button", { name: new RegExp(`^${action}`) }).press("Enter");
+      const sheet = page.getByRole("dialog", { name: action });
+      await sheet.getByLabel("Valor", { exact: true }).fill(amount);
+      await sheet.getByRole("button", { name: submit }).press("Enter");
+      if (action === "Registrar repasse") {
+        const tick = sheet.getByRole("checkbox", { name: "Confirmo que adiantei o resto" });
+        await expect(tick).toBeFocused();
+        await tick.press("Space");
+        await sheet.getByRole("button", { name: submit }).press("Enter");
+      }
+      await expect(sheet).toBeHidden();
+    }
+    await expect(row(page)).toContainText("Você adiantou R$ 1.350,00");
+    await expect(
+      month(page).getByText("Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele."),
+    ).toBeVisible();
+    await expectNothingLost(page, month(page).getByRole("button", { name: /^Remover este repasse/ }));
+    const removal = month(page).getByRole("button", { name: /^Remover este recebimento/ });
+    await expectInReach(removal);
+    await removal.press("Enter");
+    const question = page.getByRole("alertdialog", { name: "Remover este recebimento?" });
+    await expect(question).toContainText("Se você já lançou a taxa no Financeiro, confira lá também.");
+    await expectNothingLost(page, question.getByRole("button", { name: "Remover" }));
+    await expectInReach(question.getByRole("button", { name: "Cancelar" }));
+    await page.keyboard.press("Escape");
+    await expect(question).toBeHidden();
+
     const contract = page.getByRole("button", { name: /^Dados do contrato/ });
     await expect(contract).toHaveAttribute("aria-expanded", "false");
     await contract.press("Enter");
