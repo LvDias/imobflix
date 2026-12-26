@@ -43,6 +43,10 @@ export function useRentalFiles(id: string, rental_id: string, enabled = true) {
       if (error instanceof ApiError && error.status === 409) {
         for (const queryKey of [["properties"], rentalsKey]) void queryClient.invalidateQueries({ queryKey });
       }
+      // The rental itself: without it on the page, whoever sends says it in a notice.
+      if (error instanceof ApiError && error.status === 404) {
+        await Promise.all([["properties"], rentalsKey].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+      }
       throw error;
     } finally {
       await reload();

@@ -44,9 +44,13 @@ export function fileProblem(file: File) {
 }
 
 export function uploadFailure(error: Error) {
+  // Removed, or not of this person any more: the API does not say which.
+  if (error instanceof ApiError && error.status === 404) {
+    return "O arquivo não foi enviado. Não encontramos o registro onde ele ficaria: pode ter saído da sua lista.";
+  }
   if (isUnconfirmed(error)) return maybeDone(error, "o arquivo foi enviado", "confira a lista antes de repetir");
   const known =
-    error instanceof ApiError && ([403, 404, 422, 429].includes(error.status) || ["refused", "body_too_slow", "server_busy", "server_full"].includes(error.detail?.code ?? ""));
+    error instanceof ApiError && ([403, 422, 429].includes(error.status) || ["refused", "server_busy", "server_full"].includes(error.detail?.code ?? ""));
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
 }
 
