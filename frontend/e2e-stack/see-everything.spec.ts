@@ -373,7 +373,7 @@ test("the script to see everything works step by step, on the computer and on th
   await test.step("the end: the deal, the development and the three people", async () => {
     await goTo("Negócios");
     await link(carla).click();
-    await button(page, "Remover negócio").last().click();
+    await button(page, "Remover negócio").click();
     await question.getByRole("button", { name: "Remover negócio" }).click();
     await said("Negócio removido.");
     await expect(page).toHaveURL(/\/negocios(\?|$)/);

@@ -224,7 +224,8 @@ function OpenDeal({
     description: { id: "descricao", title: "Descrição" },
     people: { id: "responsaveis", title: "Responsáveis e data" },
     leads: { id: "interesse", title: "Dados do interesse" },
-    removal: { id: "remover", title: "Remover negócio" },
+    // Not the name of the button inside: two buttons with one name confuse who hears them.
+    removal: { id: "remover", title: "Remoção do negócio" },
   };
   const shown = Object.entries(sections).filter(
     ([name]) => (name !== "missing" || missing) && (name !== "files" || canSeeDocuments),

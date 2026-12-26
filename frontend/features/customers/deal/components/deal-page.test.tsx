@@ -57,8 +57,8 @@ const open = (
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 // The closed row has the same name as the button inside it, which is the one that asks.
-const removeButtons = () => screen.queryAllByRole("button", { name: "Remover negócio" }).filter((one) => one.getAttribute("aria-haspopup") === "dialog");
-const askRemoval = async () => userEvent.click(await waitFor(() => removeButtons()[0] ?? Promise.reject(new Error("no button"))));
+const removeButtons = () => screen.queryAllByRole("button", { name: "Remover negócio" });
+const askRemoval = () => press("Remover negócio");
 const save = async (dialog: HTMLElement) => userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
 const answerDeal = () =>
   HttpResponse.json({ data: { id: deal.id, version: deal.version, stage_id: deal.stage_id } });

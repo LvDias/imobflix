@@ -10,7 +10,7 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 
 - **360 px:** one column, in the order below. Below the header, "Ir para" (`native-select`) jumps to a section.
 - **≥ lg:** two columns: main (`1fr`) with what is missing, next action and comments; side (320 px, 400 px from 1280 px on) with the closed rows.
-- Order: header, "Falta para fechar", "Próxima ação", "Comentários e histórico", "Abrir tudo", then "Imóvel e valores", "Participantes", "Checklist", "Arquivos", and "Descrição", "Responsáveis e data", "Dados do interesse", "Remover negócio".
+- Order: header, "Falta para fechar", "Próxima ação", "Comentários e histórico", "Abrir tudo", then "Imóvel e valores", "Participantes", "Checklist", "Arquivos", and "Descrição", "Responsáveis e data", "Dados do interesse", "Remoção do negócio" †.
 - "Falta para fechar", "Próxima ação" and "Comentários e histórico" are open blocks. The rest are closed rows with "Abrir tudo"/"Fechar tudo".
 - DOM order is the same at every width, and focus follows it.
 
@@ -91,7 +91,7 @@ At first the comment field, "Registrar contato" and the last three contacts regi
 
 As in `phase-2-contacts.md`, for the deal. With a file already there, the sending waits behind "Enviar arquivo" †, which moves the focus to its first field; open, it does not close again, so that a sending on its way and its refusal stay in sight. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
 
-### Remover negócio
+### Remoção do negócio
 
 Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negócio?", "O cartão sai do quadro, com o histórico, o checklist e os arquivos dele. Não dá para desfazer. Os clientes continuam cadastrados.", "Remover negócio". Then back to the board, toast "Negócio removido.". On a closed deal, in place of the button: "Para remover, reabra o negócio antes."
 
