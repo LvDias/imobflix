@@ -716,9 +716,12 @@ describe("a saved charge", () => {
     expect(screen.getByText(outdated)).toBeVisible();
   });
 
+  const check = "confira em Cobranças antes de repetir.";
+
   it.each([
     { answer: "a success", respond: accept({ is_active: false }), said: "Cobrança desativada.", isOutdated: true },
     { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora.", isOutdated: false },
+    { answer: "none", respond: () => HttpResponse.error(), said: `Não deu para confirmar se “Desativar” foi feito. Verifique sua conexão e ${check}`, isOutdated: false },
     { answer: "a stale one", respond: () => refuse(409, "conflict"), said: "Estes dados foram alterados em outro lugar.", isOutdated: true },
     { answer: "a charge that is gone", respond: () => refuse(404, "not_found"), said: "Este registro não existe mais.", isOutdated: true },
   ])("keeps what was typed while the action was on its way: $answer", async ({ respond, said, isOutdated }) => {
@@ -737,10 +740,39 @@ describe("a saved charge", () => {
     await type("Cobrança", "Aluguel da sala");
     release();
     expect(await screen.findByText(said)).toBeInTheDocument();
-    if (isOutdated) expect(await screen.findByText(outdated)).toBeVisible();
-    else expect(screen.getByText("“Desativar” falhou. O que você digitou continua na tela.")).toBeInTheDocument();
+    if (isOutdated) {
+      expect(await screen.findByText(outdated)).toBeVisible();
+      const save = screen.getByRole("button", { name: "Salvar" });
+      expect(save).toHaveAttribute("aria-disabled", "true");
+      expect(save).toHaveAccessibleDescription(outdated);
+      let saves = 0;
+      server.use(
+        http.put(`${inBook}/charges/Aluguel`, () => {
+          saves += 1;
+          return refuse(404, "not_found");
+        }),
+      );
+      await userEvent.click(save);
+      await userEvent.type(screen.getByLabelText("Cobrança"), "{Enter}");
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(saves).toBe(0);
+      await press("Cancelar");
+      expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
+      await press("Continuar editando");
+    }
+    else expect(screen.getByText(/^(“Desativar” falhou\. )?O que você digitou continua na tela\.$/)).toBeInTheDocument();
+    if (said.startsWith("Não deu")) expect(screen.queryByText(/falhou/)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Cobrança")).toHaveValue("Aluguel da sala");
     expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
+  });
+
+  it("does not say that an action failed when its answer was lost", async () => {
+    server.use(http.post(`${inBook}/charges/Aluguel/end`, () => refuse(500, "internal")));
+    openPage();
+    await press("Aluguel");
+    await press("Encerrar");
+    await confirm("Encerrar cobrança");
+    expect(await screen.findByText(`Não deu para confirmar se “Encerrar” foi feito. C${check.slice(1)}`)).toBeInTheDocument();
   });
 
   it("does not lead to the invoices from a charge without a card", async () => {
@@ -917,6 +949,30 @@ describe("the page left behind", () => {
     expect(await screen.findByLabelText("Cobrança")).toHaveValue("Texto digitado");
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
+  });
+
+  it("says elsewhere which action failed, and keeps saying it", async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.put(`${inBook}/charges/Aluguel/activation`, async () => {
+        await held;
+        return refuse(409, "refused", "Recusado agora.");
+      }),
+    );
+    open(<PageLeftBehind><ChargesPage /></PageLeftBehind>);
+    await press("Aluguel");
+    await press("Desativar");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desativar cobrança" }));
+    await openData();
+    await type("Cobrança", "Texto digitado");
+    await hidePage(true);
+    release();
+    expect(await screen.findByText("Recusado agora.")).toBeInTheDocument();
+    expect(screen.getByText("“Desativar” falhou. O que você digitou continua na tela.")).toBeInTheDocument();
+    // Only a notice that stays has it.
+    expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+    await hidePage(false);
+    expect(await screen.findByLabelText("Cobrança")).toHaveValue("Texto digitado");
   });
 
   it("says that the text is gone when the person lost the book meanwhile", async () => {

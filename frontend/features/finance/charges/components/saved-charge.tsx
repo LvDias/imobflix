@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -27,6 +27,8 @@ function endingText({ late_total }: Charge) {
 export function SavedCharge({
   charge,
   unsaved = false,
+  outdatedId,
+  onOutdated,
   onPay,
   onClose,
   children,
@@ -34,12 +36,23 @@ export function SavedCharge({
   charge: Charge;
   // The form has changes that are not saved: nothing else is done until they are.
   unsaved?: boolean;
+  // Of the text that says that the form cannot be saved any more, and when that happens.
+  outdatedId?: string;
+  onOutdated?: () => void;
   onPay?: () => void;
   onClose: () => void;
   children?: React.ReactNode;
 }) {
-  const { element, act, error, last, pending, reloadAndClose, isOutdated } = useRecordAction<ChargeAction>(onClose, unsaved);
+  const { element, act, error, unconfirmed, last, pending, reloadAndClose, isOutdated } = useRecordAction<ChargeAction>(
+    onClose,
+    "Cobranças",
+    unsaved,
+  );
   const held = unsaved || isOutdated;
+  const tellOutdated = useEffectEvent(() => onOutdated?.());
+  useEffect(() => {
+    if (isOutdated) tellOutdated();
+  }, [isOutdated]);
   const inInvoice = error && isConflict(error) && !isStale(error) && last?.onCard;
   const { href } = useFinanceAddress();
   const headingRef = useRef<HTMLDivElement>(null);
@@ -47,7 +60,7 @@ export function SavedCharge({
   return (
     <div ref={element} className={ended ? "space-y-6 border-t pt-6" : "space-y-6"}>
       <div ref={headingRef} tabIndex={-1} className="space-y-2 empty:hidden">
-        {error && <WriteFailure error={error} onReload={reloadAndClose} />}
+        {error && <WriteFailure error={error} unconfirmed={unconfirmed} onReload={reloadAndClose} />}
         {inInvoice && (
           <Link
             href={href("/financeiro/cartoes", { livro: charge.book_id, cartao: charge.card?.id ?? null })}
@@ -96,7 +109,7 @@ export function SavedCharge({
         )}
       />
       {held && (
-        <p className="text-sm text-muted-foreground">
+        <p id={outdatedId} className="text-sm text-muted-foreground">
           {isOutdated
             ? "A cobrança mudou, e o que você digitou não pode mais ser salvo aqui. Copie o que precisar, feche e confira em Cobranças."
             : "Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar."}

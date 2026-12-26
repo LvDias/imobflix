@@ -581,6 +581,28 @@ describe("loans", () => {
     expect(screen.getByText("Salve ou cancele as mudanças para desfazer uma parcela registrada.")).toBeInTheDocument();
   });
 
+  it.each([
+    { answer: "a success", respond: accept(loan("Carro")), said: "Parcela desfeita." },
+    { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora." },
+  ])("keeps what was typed while the undoing was on its way: $answer", async ({ respond, said }) => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.delete(`${inBook}/loans/:id/payments/:payment`, async (info) => {
+        await held;
+        return respond(info);
+      }),
+    );
+    openDebts();
+    await press("Carro");
+    await press("Desfazer última parcela");
+    await confirm("Desfazer parcela");
+    await type("Nome", "Carro novo");
+    release();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Carro" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome")).toHaveValue("Carro novo");
+  });
+
   it("shows why a loan with installments cannot be removed", async () => {
     const reason = "Este empréstimo tem parcelas registradas. Desfaça os registros antes de excluir.";
     server.use(http.delete(`${inBook}/loans/:id`, () => refuse(409, "refused", reason)));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert } from "lucide-react";
 import { Controller, useForm, useFormState, useWatch, type UseFormReturn } from "react-hook-form";
@@ -107,6 +107,8 @@ function Fields({
   });
   const { isDirty } = useFormState({ control: form.control });
   const detailsRef = useRef<FoldedHandle>(null);
+  const outdatedId = useId();
+  const [isOutdated, setOutdated] = useState(false);
   const { setFocus } = form;
   useEffect(() => {
     if (startsAtPaidUntil) setFocus("paid_until");
@@ -256,11 +258,19 @@ function Fields({
         charge ? updateCharge(charge, fields) : registerCharge(bookId, { ...fields, action_id: actionId(fields) })
       }
       done="Cobrança salva."
+      blockedBy={isOutdated ? outdatedId : undefined}
       headingRef={headingRef}
       onClose={onClose}
     >
       {charge ? (
-        <SavedCharge charge={charge} unsaved={isDirty} onPay={onPay} onClose={onClose}>
+        <SavedCharge
+          charge={charge}
+          unsaved={isDirty}
+          outdatedId={outdatedId}
+          onOutdated={() => setOutdated(true)}
+          onPay={onPay}
+          onClose={onClose}
+        >
           <Folded
             form={form}
             names={[...mainFields, ...detailFields]}

@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { maybeDone } from "@/components/shared/failure-text";
 import { lastingNotice } from "@/components/shared/lasting-notice";
-import { useAfterSuccess, useLateDescription, useSheetPlace } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useAfterSuccess, useLateDescription, useSheetPlace } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { failureMessage, isStale } from "./record-form";
 import { recordGone } from "../messages";
@@ -10,10 +11,11 @@ import { recordGone } from "../messages";
 // Without the usual “Recarregue”: that would throw away what was typed.
 const changedElsewhere = "Estes dados foram alterados em outro lugar.";
 
-type RecordAction = { name?: string; run: () => Promise<unknown>; done: string };
+type RecordAction = { name: string; run: () => Promise<unknown>; done: string };
 
+// `list`: where the person checks what came of an action whose answer was lost.
 // `held`: there is text not saved around the actions. Then nothing here closes the sheet, nor offers to reload it.
-export function useRecordAction<Action extends RecordAction>(onClose: () => void, held = false) {
+export function useRecordAction<Action extends RecordAction>(onClose: () => void, list: string, held = false) {
   const client = useQueryClient();
   const element = useRef<HTMLDivElement>(null);
   const sending = useRef(false);
@@ -36,6 +38,9 @@ export function useRecordAction<Action extends RecordAction>(onClose: () => void
   const [passed, setPassed] = useState<Error | null>(null);
   if (held && error && passed !== error) setPassed(error);
 
+  const unsureText = (failure: Error, name: string) =>
+    isUnconfirmed(failure) ? maybeDone(failure, `“${name}” foi feito`, `confira em ${list} antes de repetir`) : undefined;
+
   const close = () => {
     if (heldNow.current) setStayed(true);
     else onClose();
@@ -50,16 +55,19 @@ export function useRecordAction<Action extends RecordAction>(onClose: () => void
       sending.current = false;
       const gone = failure instanceof ApiError && failure.status === 404;
       const place = placeOf();
-      const late = place === "shown" ? undefined : { description: describe(place) };
-      if (gone) toast.error(recordGone, late);
-      else if (late && failure instanceof Error) toast.error(failureMessage(failure), late);
-      else if (heldNow.current && failure instanceof Error) {
-        toast.error(isStale(failure) ? changedElsewhere : failureMessage(failure), {
+      const text = failure instanceof Error ? (unsureText(failure, action.name) ?? failureMessage(failure)) : "";
+      if (heldNow.current && (place === "shown" || place === "hidden") && failure instanceof Error) {
+        const onScreen = "O que você digitou continua na tela.";
+        toast.error(isStale(failure) ? changedElsewhere : gone ? recordGone : text, {
           ...lastingNotice,
-          description: `“${action.name}” falhou. O que você digitou continua na tela.`,
+          description: isUnconfirmed(failure) ? onScreen : `“${action.name}” falhou. ${onScreen}`,
         });
+      } else {
+        const late = place === "shown" ? undefined : { description: describe(place) };
+        if (gone) toast.error(recordGone, late);
+        else if (late && failure instanceof Error) toast.error(text, isUnconfirmed(failure) ? undefined : late);
       }
-      if (failure instanceof ApiError && !isStale(failure)) await reload();
+      if (failure instanceof Error && !isStale(failure)) await reload();
       if (gone) afterSuccess(close, close);
       return;
     }
@@ -75,6 +83,7 @@ export function useRecordAction<Action extends RecordAction>(onClose: () => void
     element,
     act,
     error: error === passed ? null : error,
+    unconfirmed: error && variables ? unsureText(error, variables.name) : undefined,
     last: variables,
     pending: isPending || isSuccess,
     reloadAndClose,
