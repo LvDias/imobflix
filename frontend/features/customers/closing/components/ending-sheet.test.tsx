@@ -625,7 +625,7 @@ describe("closing", () => {
     await screen.findByRole("button", { name: "Fechar negócio" });
     await fill("Honorários em reais", "0");
     await confirm();
-    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText("Não deu para confirmar se o negócio foi fechado. Confira o negócio antes de repetir.")).toBeInTheDocument();
     answers.end = () => refuse(409, "conflict");
     await confirm();
     expect(await screen.findByText("Este negócio mudou em outro lugar.")).toBeInTheDocument();
@@ -669,7 +669,7 @@ describe("closing", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     release();
-    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o negócio foi fechado/)).toBeInTheDocument();
   });
 
   it("does not leave the name of the customer in the notice when the access ends after a lost answer", async () => {
@@ -971,11 +971,21 @@ describe("a held deal", () => {
     await waitFor(() => expect(replaceDocument).toHaveBeenLastCalledWith(goes, expect.stringContaining("Negócio marcado como perdido.")));
   });
 
-  it.each(["lose", "close"] as const)("takes a deal that is gone as done, when it said that a customer leaves (%s)", async (ending) => {
+  it.each([
+    ["lose", "answers"],
+    ["close", "answers"],
+    ["lose", "loses the answer"],
+    ["close", "loses the answer"],
+  ] as const)("takes a deal that is gone as done, when it said that a customer leaves (%s, the API %s)", async (ending, how) => {
     window.history.replaceState(null, "", `/negocios/${card.id}`);
     onTestFinished(() => window.history.replaceState(null, "", "/"));
     deal = { ...ready, fee: { typed: "amount_cents", amount_cents: 910_000 }, missing: { deal: [], contacts: [] }, hold };
-    server.use(http.post(`*/api/deals/:id/${ending}`, () => HttpResponse.json({ error: { code: "not_found", message: "x" } }, { status: 404 })));
+    server.use(
+      http.post(`*/api/deals/:id/${ending}`, () => {
+        answers.read = () => refuse(404, "not_found");
+        return how === "answers" ? refuse(404, "not_found") : HttpResponse.error();
+      }),
+    );
     openHeld(ending);
     await screen.findByRole("note");
     if (ending === "lose") {
@@ -1194,6 +1204,95 @@ describe("losing a deal without a hold, with its page reading behind", () => {
     expect(screen.queryByText("Verificando…")).not.toBeInTheDocument();
     await press("Marcar como perdido");
     await waitFor(() => expect(sent).toEqual(sentOld));
+  });
+});
+
+describe("an ending whose answer was lost", () => {
+  const closed = { ...ready, version: 5, stage_id: "fechado", closed_on: "2026-12-22", fee: { typed: "amount_cents" as const, amount_cents: 0 }, missing: null };
+  const lost = { ...ready, version: 5, stage_id: "perdido", loss_reason: "price" as const, missing: null };
+  const reopened = { ...ready, version: 6, stage_id: "visita" };
+  const cases = [
+    ["close", closed, "Negócio fechado.", "o negócio foi fechado"],
+    ["lose", lost, "Negócio marcado como perdido.", "o negócio foi marcado como perdido"],
+    ["reopen", reopened, "Negócio reaberto.", "o negócio foi reaberto"],
+  ] as const;
+
+  async function send(ending: Ending) {
+    if (ending === "reopen") deal = closed;
+    open(ending, "visita");
+    if (ending === "lose") {
+      await userEvent.click(await screen.findByRole("radio", { name: "Preço" }));
+      return press("Marcar como perdido");
+    }
+    if (ending === "reopen") {
+      await userEvent.type(await screen.findByLabelText("Motivo"), "Voltou");
+      return press("Reabrir negócio");
+    }
+    await screen.findByRole("button", { name: "Fechar negócio" });
+    await fill("Honorários em reais", "0");
+    await confirm();
+  }
+
+  it.each(cases)("shows the usual result when the deal is as asked (%s)", async (ending, after, said) => {
+    answers.end = () => {
+      deal = after;
+      return HttpResponse.error();
+    };
+    await send(ending);
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(cases)("says that it cannot tell when the deal is as before, and keeps the sheet (%s)", async (ending, after, said, what) => {
+    answers.end = () => HttpResponse.error();
+    await send(ending);
+    const unsure = `Não deu para confirmar se ${what}. Verifique sua conexão e confira o negócio antes de repetir.`;
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    // The first request got there only after the reading: the second one finds another version.
+    answers.end = () => {
+      deal = after;
+      return refuse(409, "conflict");
+    };
+    await press({ close: "Fechar negócio", lose: "Marcar como perdido", reopen: "Reabrir negócio" }[ending]);
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  it.each([
+    ["close", { ...closed, value_cents: 34_000_000 }],
+    ["close", { ...closed, fee: { typed: "amount_cents", amount_cents: 100 } }],
+    ["close", { ...closed, closed_on: "2026-12-21" }],
+    ["lose", { ...lost, loss_reason: "gave_up" }],
+    ["reopen", { ...reopened, stage_id: "novo" }],
+  ] as const)("does not take what is not as asked for its own (%s)", async (ending, after) => {
+    answers.end = () => {
+      deal = after;
+      return HttpResponse.error();
+    };
+    await send(ending);
+    expect(await screen.findByText(/^Não deu para confirmar se o negócio/)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not read the deal after a conflict alone: somebody else changed it", async () => {
+    answers.end = () => {
+      deal = lost;
+      return refuse(409, "conflict");
+    };
+    await send("lose");
+    expect(await screen.findByText("Este negócio mudou em outro lugar.")).toBeInTheDocument();
+  });
+
+  it("cannot tell when the deal is not given any more", async () => {
+    answers.end = () => {
+      answers.read = () => refuse(404, "not_found");
+      return HttpResponse.error();
+    };
+    await send("lose");
+    expect(await screen.findByText(/^Não deu para confirmar se o negócio foi marcado como perdido/)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -1541,7 +1640,7 @@ describe("on a page left behind", () => {
   });
 
   it.each([
-    [500, "internal", /^Não foi possível concluir/, /^Não foi possível concluir/],
+    [500, "internal", /^Não deu para confirmar se o negócio foi marcado como perdido/, /^Não deu para confirmar/],
     [409, "conflict", "O negócio não foi marcado como perdido: ele mudou em outro lugar antes.", "Este negócio mudou em outro lugar."],
   ])("shows a failure (%s) that arrived meanwhile in a notice and in the sheet, which can send again", async (status, code, notice, inSheet) => {
     await openLose();
@@ -1605,10 +1704,10 @@ describe("on a page left behind", () => {
     await press("Reabrir negócio");
     await hidePage(true);
     await release();
-    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o negócio foi reaberto/)).toBeInTheDocument();
     await hidePage(false);
     const sheet = within(screen.getByRole("dialog"));
-    expect(sheet.getByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(sheet.getByText(/^Não deu para confirmar se o negócio foi reaberto/)).toBeInTheDocument();
     expect(sheet.getByLabelText("Motivo")).toHaveValue("Banco pediu outro contrato");
   });
 

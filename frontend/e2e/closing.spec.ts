@@ -505,7 +505,7 @@ test.describe("the page left behind", () => {
   });
 
   for (const [what, askFor, address, words] of [
-    ["losing", "Perdido", "lose", "Não foi possível concluir"],
+    ["losing", "Perdido", "lose", "Não deu para confirmar se o negócio foi marcado como perdido"],
     ["moving", "Novo", "place", "Não deu para confirmar se o negócio foi movido"],
   ] as const) {
     test(`${what}: the focus goes to the failure that arrived while away`, async ({ page }) => {
