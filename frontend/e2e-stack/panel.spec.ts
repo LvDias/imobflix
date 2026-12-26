@@ -197,4 +197,20 @@ test("a panel is assembled by hand, opens the same on another device, and has th
     await page.reload();
     await expect.poll(async () => (await settled())[2]).toEqual(["754,33", "554,33"]);
   });
+
+  await test.step("back to the ready panel in one try, and what was saved is erased for every device", async () => {
+    expect(await get<unknown[]>(context, "/dashboards")).toHaveLength(1);
+    await button(there, "Editar painel").click();
+    await button(there, "Voltar ao painel pronto").click();
+    await there.getByRole("alertdialog").getByRole("button", { name: "Apagar o meu e voltar" }).click();
+    await expect(there.getByText("O painel pronto voltou.")).toBeVisible();
+    await expect(there.getByText("Não foi possível concluir.")).toHaveCount(0);
+    await expect(button(there, "Editar painel")).toBeVisible();
+    await expect(cardsOf(there)).toHaveCount(9);
+    await expect(region(there, "Minha conta")).toHaveCount(0);
+    expect(await get<unknown[]>(context, "/dashboards")).toEqual([]);
+    await page.goto("/painel");
+    await expect(cardsOf(page)).toHaveCount(9);
+    await expect(region(page, "Minha conta")).toHaveCount(0);
+  });
 });
