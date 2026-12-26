@@ -105,8 +105,6 @@ type Form = {
   open: (page: Page) => Promise<void>;
   fill?: (sheet: Locator) => Promise<void>;
   edit: (sheet: Locator) => Promise<void>;
-  // The sheets opened from the menu of the page do not come back with it.
-  closes?: boolean;
 };
 
 const forms: Form[] = [
@@ -134,7 +132,6 @@ const forms: Form[] = [
       await sheet.getByLabel("Data", { exact: true }).fill("2026-12-05");
     },
     edit: (sheet) => sheet.getByLabel("Valor em reais").fill("700,00"),
-    closes: true,
   },
   {
     name: "expense paid with personal money",
@@ -152,7 +149,6 @@ const forms: Form[] = [
       await sheet.getByLabel("Livro pessoal de onde saiu (opcional)").selectOption("pessoal");
     },
     edit: (sheet) => sheet.getByLabel("Valor em reais").fill("70,00"),
-    closes: true,
   },
   {
     name: "missing side",
@@ -207,12 +203,11 @@ async function openForm(page: Page, form: Form) {
     await page.waitForTimeout(300);
     await page.goBack();
     await expect(page).toHaveURL((url) => url.pathname === form.url.split("?")[0]);
-    await expect(sheet).toHaveCount(form.closes ? 0 : 1);
+    await expect(sheet).toHaveCount(1);
     await page.waitForTimeout(500);
   };
   // What was typed is still there, and only a new click sends it.
   const saveAgain = async () => {
-    if (form.closes) return;
     const before = sent.length;
     await expect(save).not.toHaveText("Salvando…");
     await save.click();
@@ -249,28 +244,25 @@ for (const form of forms) {
         const notice = page.getByText(unsaved);
         await expect(notice).toBeVisible();
         await saveAgain();
-        if (form.closes) await page.getByRole("button", { name: "Fechar", exact: true }).click();
         await expect(notice).toHaveCount(0);
       });
     }
 
-    if (!form.closes) {
-      test("left again right after a new click: the notice of the second time stays, alone", async ({ page }) => {
-        const { sheet, sent, leaveAndReturn } = await openForm(page, form);
-        await leaveAndReturn();
-        await expect(page.getByText(unsaved)).toBeVisible();
-        await sheet.locator("button[type=submit]").evaluate(async (save: HTMLButtonElement) => {
-          save.click();
-          await new Promise((resolve) => setTimeout(resolve, 100));
-          (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil");
-        });
-        await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
-        await page.waitForTimeout(1000);
-        await expect(page.getByText(unsaved)).toHaveCount(1);
-        await expect(page.getByText(unsaved)).toBeVisible();
-        expect(sent).toEqual([]);
+    test("left again right after a new click: the notice of the second time stays, alone", async ({ page }) => {
+      const { sheet, sent, leaveAndReturn } = await openForm(page, form);
+      await leaveAndReturn();
+      await expect(page.getByText(unsaved)).toBeVisible();
+      await sheet.locator("button[type=submit]").evaluate(async (save: HTMLButtonElement) => {
+        save.click();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push("/configuracoes/perfil");
       });
-    }
+      await expect(page).toHaveURL(/\/configuracoes\/perfil$/);
+      await page.waitForTimeout(1000);
+      await expect(page.getByText(unsaved)).toHaveCount(1);
+      await expect(page.getByText(unsaved)).toBeVisible();
+      expect(sent).toEqual([]);
+    });
 
     test("closing the sheet with a click that waits says nothing", async ({ page }) => {
       const { sheet, sent } = await openForm(page, form);
