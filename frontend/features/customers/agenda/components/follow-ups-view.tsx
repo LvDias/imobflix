@@ -40,6 +40,7 @@ export function FollowUpsView({
   const failed = queries.some(({ isLoadingError }) => isLoadingError);
   const outdated = queries.some(({ isRefetchError }) => isRefetchError);
   const loaded = late.data && today.data && next.data && { late: late.data, today: today.data, next: next.data };
+  const lateText = loaded && `${loaded.late.total} ${loaded.late.total === 1 ? "atrasado" : "atrasados"}`;
   const total = loaded ? loaded.late.total + loaded.today.length + loaded.next.total : 0;
 
   function retry() {
@@ -67,13 +68,16 @@ export function FollowUpsView({
             </p>
           )}
           {loaded.late.total > 0 && (
-            // Focusing the heading is what scrolls to it.
-            <Button variant="ghost" className="min-h-11 text-destructive" onClick={() => lateRef.current?.focus()}>
+            // Focusing the heading is what scrolls to it. The name is written whole: a browser would read the
+            // hidden rest of a split one as "6 atrasados , ir para a lista".
+            <Button
+              variant="ghost"
+              className="min-h-11 text-destructive"
+              aria-label={`${lateText}, ir para a lista`}
+              onClick={() => lateRef.current?.focus()}
+            >
               <CircleAlert aria-hidden />
-              <span className="tabular-nums">
-                {loaded.late.total} {loaded.late.total === 1 ? "atrasado" : "atrasados"}
-              </span>
-              <span className="sr-only">, ir para a lista</span>
+              <span className="tabular-nums">{lateText}</span>
             </Button>
           )}
           <Group
