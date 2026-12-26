@@ -14,6 +14,7 @@ import threading
 import types
 import urllib.error
 import urllib.parse
+import urllib.request
 
 sys.path.insert(0, "deploy/backup")
 import backup  # noqa: E402
@@ -49,15 +50,20 @@ def copy(time, *tags):
     return {"id": time, "time": time, "hostname": "imobflix", **({"tags": list(tags)} if tags else {})}
 
 
-TODAY, YESTERDAY = copy("2026-12-25T06:31:00.123456789Z"), copy("2026-12-24T06:31:00.123456789Z")
+TODAY, YESTERDAY = copy("2026-12-25T06:31:00.123456789Z", "complete"), copy("2026-12-24T06:31:00.123456789Z", "complete")
+UNMARKED = copy(TODAY["time"], "now-v184")
 for case, now, copies, asked, expected in [
     ("the first of all", "2026-12-25T12:00:00Z", [], "", (True, False)),
     ("already made", "2026-12-25T12:00:00Z", [YESTERDAY, TODAY], "", (False, False)),
     ("missing", "2026-12-25T06:30:00Z", [YESTERDAY], "", (True, False)),
     ("before the hour, the one of yesterday is enough", "2026-12-25T06:29:59Z", [YESTERDAY], "", (False, False)),
     ("asked for", "2026-12-25T12:00:00Z", [TODAY], "v184", (False, True)),
-    ("asked for once", "2026-12-25T12:00:00Z", [copy(TODAY["time"], "now-v184")], "v184", (False, False)),
-    ("another one asked for", "2026-12-25T12:00:00Z", [copy(TODAY["time"], "now-v184")], "v185", (False, True)),
+    ("asked for once", "2026-12-25T12:00:00Z", [copy(TODAY["time"], "now-v184", "complete")], "v184", (False, False)),
+    ("another one asked for", "2026-12-25T12:00:00Z", [copy(TODAY["time"], "now-v184", "complete")], "v185", (False, True)),
+    ("the one of the day has no mark", "2026-12-25T12:00:00Z", [YESTERDAY, UNMARKED], "", (True, False)),
+    ("the one of the word has no mark", "2026-12-25T12:00:00Z", [TODAY, UNMARKED], "v184", (False, True)),
+    ("an incomplete one is not repeated", "2026-12-25T12:00:00Z", [copy(TODAY["time"], "now-v184", "incomplete")], "v184", (False, False)),
+    ("yesterday without a mark, none today", "2026-12-25T12:00:00Z", [copy(YESTERDAY["time"])], "", (True, False)),
 ]:
     assert backup.what_to_do(at(now), copies, asked) == expected, case
 
@@ -109,7 +115,7 @@ def fake_restic(command, *arguments, accept=()):
 
 real, screen = (backup.restic, backup.email, backup.time), sys.stdout
 backup.time = types.SimpleNamespace(sleep=waited.append)
-backup.restic, backup.email, sys.stdout = fake_restic, lambda subject, text: sent.append((subject, text)), io.StringIO()
+backup.restic, backup.email, sys.stdout = fake_restic, lambda subject, text, once=None: sent.append((subject, text)), io.StringIO()
 # The code asks for the time again after the copy: it gets the one of the test.
 backup.datetime = types.SimpleNamespace(datetime=type("Clock", (datetime.datetime,), {"now": classmethod(lambda cls, tz=None: moment.astimezone(tz))}),
                                         timezone=datetime.timezone, timedelta=datetime.timedelta)
@@ -192,6 +198,20 @@ assert "ERRO: cópia guardada, mas não conferida" in said and "backup finished"
 broken["tag"] = 2
 assert run_alone("2026-12-29T12:00:00Z", {"cited": 1, "missing": {}}, good)[1] == "Cópia não conferida"
 assert run_alone("2026-12-29T12:00:00Z", missed, good)[1] == "Cópia incompleta: faltam arquivos"
+# Three of the day without a mark: no other is made until the next day, and it says so. With a word, three of that word.
+marks = [copy(f"2026-12-29T{hour:02}:00:00Z", "now-word") for hour in (7, 8, 9)]
+for case, copies, word, is_made in [
+    ("two of today", marks[:2], "", True), ("three of today", marks, "", False), ("three of yesterday", [copy("2026-12-28T12:00:00Z")] * 3, "", True),
+    ("three of the word", [copy("2026-12-29T06:30:00Z", "complete"), *marks], "word", False), ("another word", marks, "new", True),
+]:
+    made, sys.stdout = did.count("backup"), io.StringIO()
+    kept[:], FOUND, moment, os.environ["BACKUP_NOW"] = [good, *copies], {"cited": 1, "missing": {}}, at("2026-12-29T12:00:00Z"), word
+    sent.clear()
+    backup.run(moment)
+    assert did.count("backup") - made == is_made, case
+    assert [subject for subject, _ in sent] == ([] if is_made else ["Cópia não conferida"]), (case, sent)
+    assert ("cópias sem marca" in sys.stdout.getvalue()) != is_made, case
+os.environ["BACKUP_NOW"] = ""
 # On Monday, the e-mail says which copies are not good.
 kept[:], FOUND, moment = [good, copy("2026-12-29T06:30:00Z", "incomplete"), copy("2026-12-30T06:30:00Z")], {"cited": 1, "missing": {}}, at("2027-01-04T12:00:00Z")
 sent.clear()
@@ -449,6 +469,15 @@ open("list.txt", "w").close()
 assert refuses(restore.put, "list.txt")
 os.chdir(root)
 shutil.rmtree(folder)
+
+# One e-mail a day, however many times the service starts.
+asked, real = [], urllib.request.urlopen
+os.environ.update(EMAIL_FROM="a@example.com", ALERT_EMAIL="b@example.com")
+urllib.request.urlopen = lambda request, timeout: asked.append(request.get_header("Idempotency-key")) or io.BytesIO()
+backup.email("a", "b", "word")
+backup.email("a", "b")
+urllib.request.urlopen = real
+assert asked == ["word", None], asked
 
 shown = io.StringIO()
 sys.stdout, screen = shown, sys.stdout
