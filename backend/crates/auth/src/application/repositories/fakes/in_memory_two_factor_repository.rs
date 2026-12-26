@@ -13,14 +13,20 @@ struct Stored {
     rows: Vec<(TwoFactor, Option<i64>)>,
     events: Vec<PersonEvent>,
     notices: Vec<Notice>,
+    used: Vec<(Uuid, String, RecoveryCode)>,
 }
 
 impl Stored {
-    fn consume(&mut self, id: Uuid, factor: SecondFactor) -> Option<u64> {
+    fn consume(
+        &mut self,
+        two_factor_id: Uuid,
+        factor: SecondFactor,
+        ticket_hash: Option<&str>,
+    ) -> Option<u64> {
         let (row, last_step) = self
             .rows
             .iter_mut()
-            .find(|(row, _)| row.id() == id && row.is_enabled())?;
+            .find(|(row, _)| row.id() == two_factor_id && row.is_enabled())?;
         let mut codes = row.unused_recovery_codes().to_vec();
         match factor {
             SecondFactor::Totp { step } => {
@@ -29,7 +35,10 @@ impl Stored {
             }
             SecondFactor::RecoveryCode { id } => {
                 let position = codes.iter().position(|code| code.id == id)?;
-                codes.remove(position);
+                let code = codes.remove(position);
+                if let Some(hash) = ticket_hash {
+                    self.used.push((two_factor_id, hash.to_string(), code));
+                }
             }
         }
         let left = codes.len() as u64;
@@ -111,15 +120,29 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         Ok(true)
     }
 
+    async fn find_used_by_ticket(
+        &self,
+        id: Uuid,
+        ticket_hash: &str,
+    ) -> Result<Vec<RecoveryCode>, UseCaseError> {
+        let stored = self.stored.lock().unwrap();
+        let used = stored
+            .used
+            .iter()
+            .filter(|(two_factor_id, hash, _)| *two_factor_id == id && hash == ticket_hash);
+        Ok(used.map(|(_, _, code)| code.clone()).collect())
+    }
+
     async fn consume(
         &self,
         id: Uuid,
         factor: SecondFactor,
+        ticket_hash: &str,
         _now: OffsetDateTime,
         event: Option<&PersonEvent>,
     ) -> Result<Option<u64>, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
-        let left = stored.consume(id, factor);
+        let left = stored.consume(id, factor, Some(ticket_hash));
         if left.is_some() {
             stored.events.extend(event.cloned());
         }
@@ -135,7 +158,7 @@ impl TwoFactorRepository for InMemoryTwoFactorRepository {
         notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut stored = self.stored.lock().unwrap();
-        if stored.consume(id, factor).is_none() {
+        if stored.consume(id, factor, None).is_none() {
             return Ok(false);
         }
         stored.rows.retain(|(row, _)| row.id() != id);

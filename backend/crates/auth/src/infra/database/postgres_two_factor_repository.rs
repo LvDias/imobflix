@@ -19,10 +19,12 @@ impl PostgresTwoFactorRepository {
     }
 }
 
+/// `ticket_hash` is of the sign-in attempt. Anything else that takes a code gives none, and then it works only once.
 pub(super) async fn consume(
     conn: &mut PgConnection,
     id: Uuid,
     factor: SecondFactor,
+    ticket_hash: Option<&str>,
     now: OffsetDateTime,
 ) -> Result<Option<u64>, UseCaseError> {
     let enabled = sqlx::query(
@@ -44,12 +46,13 @@ pub(super) async fn consume(
         .await?,
         SecondFactor::RecoveryCode { id: code_id } => {
             sqlx::query(
-                "UPDATE auth.recovery_codes SET used_at = $3 \
+                "UPDATE auth.recovery_codes SET used_at = $3, used_ticket_hash = $4 \
                  WHERE id = $2 AND two_factor_id = $1 AND used_at IS NULL",
             )
             .bind(id)
             .bind(code_id)
             .bind(now)
+            .bind(ticket_hash)
             .execute(&mut *conn)
             .await?
         }
@@ -158,15 +161,35 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         Ok(true)
     }
 
+    async fn find_used_by_ticket(
+        &self,
+        id: Uuid,
+        ticket_hash: &str,
+    ) -> Result<Vec<RecoveryCode>, UseCaseError> {
+        let codes: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT id, code_hash FROM auth.recovery_codes \
+             WHERE two_factor_id = $1 AND used_ticket_hash = $2 ORDER BY id",
+        )
+        .bind(id)
+        .bind(ticket_hash)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(codes
+            .into_iter()
+            .map(|(id, hash)| RecoveryCode { id, hash })
+            .collect())
+    }
+
     async fn consume(
         &self,
         id: Uuid,
         factor: SecondFactor,
+        ticket_hash: &str,
         now: OffsetDateTime,
         event: Option<&PersonEvent>,
     ) -> Result<Option<u64>, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        let Some(left) = consume(&mut tx, id, factor, now).await? else {
+        let Some(left) = consume(&mut tx, id, factor, Some(ticket_hash), now).await? else {
             return Ok(None);
         };
         if let Some(event) = event {
@@ -185,7 +208,7 @@ impl TwoFactorRepository for PostgresTwoFactorRepository {
         notice: &Notice,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
-        if consume(&mut tx, id, factor, now).await?.is_none() {
+        if consume(&mut tx, id, factor, None, now).await?.is_none() {
             return Ok(false);
         }
         sqlx::query("DELETE FROM auth.two_factors WHERE id = $1")

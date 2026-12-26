@@ -279,7 +279,9 @@ CALL pg_temp.copy_rows('auth.broker_profiles',
     '{photo_workspace_id,photo_key,creci_card_workspace_id,creci_card_key}', 'true', 'user_id');
 DELETE FROM auth.two_factors;
 INSERT INTO auth.two_factors SELECT w.* FROM was_auth.two_factors w JOIN auth.users u ON u.id = w.user_id;
-INSERT INTO auth.recovery_codes SELECT w.* FROM was_auth.recovery_codes w JOIN auth.two_factors t ON t.id = w.two_factor_id;
+-- Without the sign-in attempt that used each code: no attempt from before the restore opens a session.
+INSERT INTO auth.recovery_codes (id, two_factor_id, code_hash, created_at, used_at)
+SELECT w.id, w.two_factor_id, w.code_hash, w.created_at, w.used_at FROM was_auth.recovery_codes w JOIN auth.two_factors t ON t.id = w.two_factor_id;
 -- A version from before "Baixar meus dados" refuses its event, so there it is left behind.
 INSERT INTO auth.person_events
 SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
