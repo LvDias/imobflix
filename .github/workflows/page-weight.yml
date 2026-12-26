@@ -1,0 +1,41 @@
+# Throwaway branch, never joined: compares the JavaScript of every page in three versions. It only prints.
+name: Page weight
+on:
+  push:
+    branches: ["*/page-weight-thirteenth"]
+permissions:
+  contents: read
+concurrency:
+  group: page-weight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # One machine, so the versions are measured under the same conditions.
+  weigh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+      - run: pnpm install --frozen-lockfile
+      - name: Build the three versions, as they are published
+        run: |
+          for version in pr185:97ccf7cc6 pr191:5b07b979d lot:fcb10061c; do
+            folder="$RUNNER_TEMP/${version%%:*}"
+            git worktree add --detach "$folder" "${version##*:}"
+            (cd "$folder/frontend" && pnpm install --frozen-lockfile --prefer-offline && pnpm build && cp -R .next/static .next/standalone/.next/)
+          done
+      - name: The JavaScript of every page, by the list of Next
+        run: node scripts/page-weight.mts
