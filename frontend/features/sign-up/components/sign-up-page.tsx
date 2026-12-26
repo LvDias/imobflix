@@ -17,6 +17,7 @@ import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { useSheetPlace } from "@/components/shared/form-sheet";
 import { SupportAddress } from "@/components/shared/support-contact";
 import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { useTermsInForce } from "@/components/shared/use-terms-in-force";
@@ -133,6 +134,7 @@ function SignUpContent() {
 
 function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCreateSignUp>; invited: boolean }) {
   const router = useRouter();
+  const placeOf = useSheetPlace();
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const { mutateAsync, isPending, isSuccess, error } = creation;
   const terms = useTermsInForce();
@@ -184,7 +186,8 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
       return;
     }
     saveSignUpDraft({ name: values.name, email: values.email, phone: values.phone });
-    router.push("/cadastro/verificacao");
+    // Whoever already left goes on from Entrar, or from here on the way back.
+    if (placeOf() === "shown") router.push("/cadastro/verificacao");
   };
 
   return (
