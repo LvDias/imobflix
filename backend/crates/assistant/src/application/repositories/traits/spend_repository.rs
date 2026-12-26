@@ -25,6 +25,15 @@ pub trait SpendRepository: Send + Sync {
         settled_at: OffsetDateTime,
     ) -> Result<(), UseCaseError>;
 
+    /// What each call for this question was charged since `since`, `None` when not settled yet.
+    async fn charged_for(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+        answer_id: Uuid,
+        since: Date,
+    ) -> Result<Vec<Option<i64>>, UseCaseError>;
+
     /// Of one account in the month of `day`, with what is still reserved.
     async fn account_spend(&self, workspace_id: Uuid, day: Date) -> Result<i64, UseCaseError>;
 

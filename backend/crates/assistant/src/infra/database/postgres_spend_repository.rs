@@ -103,6 +103,26 @@ impl SpendRepository for PostgresSpendRepository {
         Ok(())
     }
 
+    async fn charged_for(
+        &self,
+        workspace_id: Uuid,
+        user_id: Uuid,
+        answer_id: Uuid,
+        since: Date,
+    ) -> Result<Vec<Option<i64>>, UseCaseError> {
+        let charged = sqlx::query_scalar(
+            "SELECT charged_micros FROM assistant.model_calls WHERE business_day >= $1 \
+             AND workspace_id = $2 AND user_id = $3 AND answer_id = $4",
+        )
+        .bind(since)
+        .bind(workspace_id)
+        .bind(user_id)
+        .bind(answer_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(charged)
+    }
+
     async fn account_spend(&self, workspace_id: Uuid, day: Date) -> Result<i64, UseCaseError> {
         let spent = sqlx::query_scalar(
             "SELECT coalesce(sum(coalesce(charged_micros, reserved_micros)), 0)::bigint \
