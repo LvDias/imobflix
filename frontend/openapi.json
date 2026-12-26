@@ -20158,7 +20158,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Who left this agency, newest first",
+            "description": "Who left this agency: the ones with deals_to_answer first, and then the newest",
             "content": {
               "application/json": {
                 "schema": {

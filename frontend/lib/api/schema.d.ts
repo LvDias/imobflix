@@ -27170,7 +27170,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Who left this agency, newest first */
+            /** @description Who left this agency: the ones with deals_to_answer first, and then the newest */
             200: {
                 headers: {
                     [name: string]: unknown;
