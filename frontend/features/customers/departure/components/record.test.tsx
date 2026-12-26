@@ -607,7 +607,9 @@ describe("the search of a customer who left", () => {
   const page = <><MemberDeparturesPage /><Toaster /></>;
   const openSearch = (isOn = false) => renderSignedIn(page, admin, "agency", isOn);
   const field = () => screen.findByLabelText("CPF, CNPJ ou WhatsApp inteiro");
+  const openLine = () => press(/^Procurar cliente que saiu Quando/);
   async function search(typed = number) {
+    if (!screen.queryByLabelText("CPF, CNPJ ou WhatsApp inteiro")) await openLine();
     await userEvent.type(await field(), typed);
     await press("Procurar");
   }
@@ -695,6 +697,7 @@ describe("the search of a customer who left", () => {
   it("says that nobody has the number, and what is wrong with a part of one", async () => {
     found = [];
     openSearch();
+    await openLine();
     await press("Procurar");
     expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
     expect(sent).toEqual([]);
@@ -773,6 +776,7 @@ describe("the search of a customer who left", () => {
     ["a CPF that may be a phone, with a name", "529.982.247-25", "Bia", 1],
   ])("warns about the WhatsApp only when it may be one (%s)", async (_, typed, name, warnings) => {
     openSearch();
+    await openLine();
     await userEvent.type(await field(), typed);
     if (name) await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), name);
     await press("Procurar");
@@ -784,6 +788,7 @@ describe("the search of a customer who left", () => {
 
   it("does not leave the number nor the name in the still copy of the page", async () => {
     openSearch();
+    await openLine();
     await userEvent.type(await field(), number);
     await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), "Bia Inventada");
     const { copies } = freezePage();
@@ -806,9 +811,30 @@ describe("the search of a customer who left", () => {
     expect(await field()).toHaveValue("");
   });
 
+  it("is one closed line after who left, and forgets what was typed when it closes", async () => {
+    openSearch();
+    await search();
+    await screen.findByText(/^Os dados foram para/);
+    const line = screen.getByRole("button", { name: "Procurar cliente que saiu", expanded: true });
+    expect(screen.getByRole("link", { name: /^Ver saída de/ }).compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(line);
+    expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
+    await openLine();
+    expect(await field()).toHaveValue("");
+    expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
+  });
+
+  it("is open, with the focus, for who comes from Clientes removidos", async () => {
+    window.history.replaceState(null, "", "#procurar");
+    openSearch();
+    expect(await field()).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Procurar cliente que saiu" })).toHaveFocus();
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
   it("is only where somebody left, also as a hint", async () => {
     const hint = renderSignedIn(<WhoLeftHint />, admin, "agency");
-    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
+    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas#procurar");
     hint.unmount();
     server.use(http.get("*/api/member-departures", () => list([])));
     openSearch();

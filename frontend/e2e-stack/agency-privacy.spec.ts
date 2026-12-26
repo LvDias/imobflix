@@ -179,6 +179,7 @@ async function askWithOneMoreAfter(ana: BrowserContext, newContext: () => Promis
   await test.step("the person asks the agency, which reads what leaves before it records the request", async () => {
     await page.goto("/configuracoes/membros/saidas");
     const search = region(page, "Procurar cliente que saiu");
+    await search.getByRole("button", { name: /^Procurar cliente que saiu/ }).click();
     await search.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill(cpf);
     // Some CPFs look like a mobile number, and then the search asks for the name.
     await search.getByLabel("Nome de quem está pedindo").fill(owner.name);

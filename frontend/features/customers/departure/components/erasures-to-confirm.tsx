@@ -12,6 +12,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import { useErasuresToConfirm, type ErasureToConfirm } from "../api/use-record";
+import { FoldedSection } from "./folded-section";
 import { Section } from "./held-deals";
 import { titleRef } from "./title-ref";
 
@@ -90,23 +91,32 @@ export function ErasuresToConfirm() {
 }
 
 // Asked for after the customer left. Nothing to do here, and never which property.
-const WaitingForCopy = ({ rows }: { rows: ErasureToConfirm[] }) => (
-  <Section title="Esperam a cópia de um imóvel">
-    <p className="text-sm">
-      Um imóvel que saiu com um corretor ainda não foi copiado para ele. Os dados destes clientes são apagados depois
-      disso. Pode demorar se o imóvel tiver uma locação em vigor. Você não precisa fazer nada.
-    </p>
-    <Card className="py-0">
-      <ul className="divide-y px-4">
-        {rows.map((one) => (
-          <li key={`${one.departure_id} ${one.contact_id}`} className="space-y-1 py-4 text-sm wrap-anywhere">
-            <Who erasure={one} />
-          </li>
-        ))}
-      </ul>
-    </Card>
-  </Section>
-);
+function WaitingForCopy({ rows }: { rows: ErasureToConfirm[] }) {
+  const [isOpen, setOpen] = useState(false);
+  const count = rows.length === 1 ? "1 cliente" : `${rows.length} clientes`;
+  return (
+    <FoldedSection
+      title="Esperam a cópia de um imóvel"
+      summary={`${count}. Você não precisa fazer nada.`}
+      isOpen={isOpen}
+      onToggle={setOpen}
+    >
+      <p className="text-sm">
+        Um imóvel que saiu com um corretor ainda não foi copiado para ele. Os dados destes clientes são apagados depois
+        disso. Pode demorar se o imóvel tiver uma locação em vigor. Você não precisa fazer nada.
+      </p>
+      <Card className="py-0">
+        <ul className="divide-y px-4">
+          {rows.map((one) => (
+            <li key={`${one.departure_id} ${one.contact_id}`} className="space-y-1 py-4 text-sm wrap-anywhere">
+              <Who erasure={one} />
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </FoldedSection>
+  );
+}
 
 const Who = ({ erasure }: { erasure: ErasureToConfirm }) => (
   <>

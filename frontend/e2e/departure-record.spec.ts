@@ -299,9 +299,10 @@ for (const width of [320, 360, 1280]) {
 
       test("the agency records what a customer who left asked for", async ({ page }) => {
         await page.goto("/configuracoes/membros/saidas");
+        await page.getByRole("button", { name: /^Procurar cliente que saiu/ }).click();
         await page.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill("62999990000");
         await page.getByLabel("Nome de quem está pedindo").fill("Bia Inventada");
-        await page.getByRole("button", { name: "Procurar" }).click();
+        await page.getByRole("button", { name: "Procurar", exact: true }).click();
         await expect(page.getByText(/^Os dados foram para .* em 20\/12\/2026\.$/)).toBeVisible();
         expect(page.url()).not.toContain("62999");
         await expectAccessible(page, width);

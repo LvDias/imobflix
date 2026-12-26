@@ -1683,6 +1683,12 @@ for (const [name, path] of Object.entries(departurePages)) {
   test(`large text loses nothing in ${name}`, async ({ page }) => {
     await open(page, path, ofDepartures);
     await expectNothingLost(page);
+    // The lines of what is over or seldom needed, of the page of the agency.
+    const closed = page.getByRole("main").locator("h2").getByRole("button", { expanded: false });
+    if (name === "Quem saiu") await expect(closed).not.toHaveCount(0);
+    for (const line of (await closed.all()).reverse()) await line.click();
+    await expect(closed).toHaveCount(0);
+    await expectNothingLost(page);
   });
 }
 
