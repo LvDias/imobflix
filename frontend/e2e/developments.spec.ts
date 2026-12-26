@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { developmentSummary, inventado, twoBedrooms } from "../features/properties/developments/test-support";
 import { expectAccessible } from "./axe";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, middleSizes } from "./middle-sizes";
 import { expect, owner, test } from "./test";
 import { xlsxOf } from "../test/spreadsheet";
@@ -74,6 +74,8 @@ async function serve(page: Page, enabled = true) {
       },
     }),
   );
+  const creci = { number: null, state: null, type: null, status: null };
+  await page.route("**/api/profile", (route) => route.fulfill({ json: { data: { public: { professional_name: null, creci } } } }));
   const asked: string[] = [];
   const rows = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
   const answers: Record<string, unknown> = {
@@ -240,6 +242,26 @@ for (const height of [800, 500]) {
       expect(text!.y + text!.height).toBeLessThanOrEqual(under!.y + 1);
       expect(focused!.y + focused!.height).toBeLessThanOrEqual(text!.y + 1);
     }
+  });
+}
+
+for (const width of [320, 360, 1280]) {
+  test(`a floor plan is sent with nothing of the notes nor of the expired price, ${width}px`, async ({ page }) => {
+    await serve(page);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    const send = page.getByRole("link", { name: `Enviar no WhatsApp: ${longPlan} (abre em nova aba)` });
+    await expect(send).toBeVisible();
+    await expectInReach(send);
+    expect((await send.boundingBox())!.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 36);
+    const address = new URL((await send.getAttribute("href"))!);
+    expect(address.origin + address.pathname).toBe("https://wa.me/");
+    const text = address.searchParams.get("text")!;
+    expect(text).toContain(`Apartamento de 2 quartos, ${longName}, Setor Bueno, Goiânia.`);
+    for (const kept of [longPlan, record.developer.name, record.private_notes!, "R$"]) expect(text).not.toContain(kept);
+    await expect(send).toHaveAccessibleDescription(/sem o registro de incorporação.* a tabela venceu em 30\/11\/2026\..* sem o seu CRECI/);
+    await expect(page.getByText("Antes de enviar uma planta no WhatsApp")).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
 

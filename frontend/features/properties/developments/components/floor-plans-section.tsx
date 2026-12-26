@@ -38,6 +38,14 @@ const availabilityStatus: Record<Availability, Status> = {
 const isStale = (error: unknown) => error instanceof ApiError && error.detail?.code === "conflict";
 const headingId = (planId: string) => `planta-${planId}`;
 
+// Who sends it is in the profile, another feature: the route in app/ gives these pieces.
+export type SendSlots = {
+  Plan: React.ComponentType<{ development: Development; plan: FloorPlan }>;
+  Notices: React.ComponentType<{ development: Development }>;
+};
+
+const canSend = ({ availability }: FloorPlan) => availability !== "unavailable";
+
 type PlanEditor = {
   plan: FloorPlan | undefined;
   show: (opener: HTMLElement, plan?: FloorPlan) => void;
@@ -84,6 +92,7 @@ export function FloorPlansSection({
   editor: { editor, onPlanSaved, plan: editing, show },
   listEditor,
   CreateDeal,
+  send,
   ...section
 }: {
   id: string;
@@ -92,6 +101,7 @@ export function FloorPlansSection({
   editor: PlanEditor;
   listEditor: PriceListEditor;
   CreateDeal: DevelopmentDealSlots["Create"] | undefined;
+  send: SendSlots | undefined;
 }) {
   const { canWrite } = usePropertyPermissions();
   const { reload } = useDevelopmentWrites();
@@ -116,6 +126,7 @@ export function FloorPlansSection({
       }
     >
       <PriceListSummary development={development} editor={listEditor} sectionRef={headingRef} />
+      {send && plans.some(canSend) && <send.Notices development={development} />}
       {plans.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma planta ainda.</p>}
       {plans.length > 0 && (
         <ul className="divide-y">
@@ -134,6 +145,7 @@ export function FloorPlansSection({
                 setImages({ open: true, plan });
               }}
               createDeal={CreateDeal && <CreateDeal development={development} plan={plan} />}
+              sendPlan={send && canSend(plan) && <send.Plan development={development} plan={plan} />}
               sectionRef={headingRef}
             />
           ))}
@@ -178,6 +190,7 @@ function PlanRow({
   onPrice,
   onImages,
   createDeal,
+  sendPlan,
   sectionRef,
 }: {
   developmentId: string;
@@ -187,6 +200,7 @@ function PlanRow({
   onPrice: ((opener: HTMLElement) => void) | undefined;
   onImages: (opener: HTMLElement) => void;
   createDeal: React.ReactNode;
+  sendPlan: React.ReactNode;
   sectionRef: React.RefObject<HTMLElement | null>;
 }) {
   const { refresh } = useDevelopmentWrites();
@@ -258,6 +272,7 @@ function PlanRow({
         </p>
         <div className="flex flex-wrap gap-2 empty:hidden">
           {createDeal}
+          {sendPlan}
           {!onEdit && plan.photos_count > 0 && imagesButton}
           {onEdit && (
             <Button
