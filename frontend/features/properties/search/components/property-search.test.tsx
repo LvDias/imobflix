@@ -78,6 +78,38 @@ it("never sends a CPF in the address", async () => {
   expect(asked.filter((text) => text?.includes("247-25"))).toEqual([]);
 });
 
+it("looks at once for the text it opens with, which the person can change", async () => {
+  renderSignedIn(<PropertySearch initialText=" Setor Bueno " onPick={onPick} />);
+  expect(await screen.findByText("3 imóveis encontrados.")).toBeInTheDocument();
+  expect(new Set(asked)).toEqual(new Set(["Setor Bueno"]));
+  expect(onPick).not.toHaveBeenCalled();
+  await userEvent.clear(screen.getByLabelText(label));
+  await search("ap");
+  await waitFor(() => expect(asked).toContain("ap"));
+});
+
+it.each([
+  ["Setor Bueno, CPF 529.982.247-25", "Setor Bueno"],
+  ["Setor Bueno, tel. (62) 99999-0000 e bia@exemplo.com", "Setor Bueno"],
+  ["Setor Bueno 11.222.333/0001-81", "Setor Bueno"],
+  ["Setor Bueno, 120 m², 3 quartos", "Setor Bueno, 120 m², 3 quartos"],
+])("opens without the personal data of the text, and asks without it: %s", async (initialText, left) => {
+  renderSignedIn(<PropertySearch initialText={initialText} onPick={onPick} />);
+  expect(screen.getByLabelText(label)).toHaveValue(left);
+  expect(await screen.findByText("3 imóveis encontrados.")).toBeInTheDocument();
+  expect(new Set(asked)).toEqual(new Set([left]));
+});
+
+it.each(["529.982.247-25", "+55 62 99999-0000", "WhatsApp 62999990000, bia@exemplo.com"])(
+  "opens empty and asks nothing when only personal data was there: %s",
+  async (initialText) => {
+    renderSignedIn(<PropertySearch initialText={initialText} onPick={onPick} />);
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(asked).toEqual([]);
+  },
+);
+
 it("says that there is none, or that it failed", async () => {
   server.use(http.get("*/api/properties", () => list([])));
   renderSignedIn(<PropertySearch onPick={onPick} />);

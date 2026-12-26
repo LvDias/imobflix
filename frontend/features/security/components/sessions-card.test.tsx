@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
-import { button, click, fail, mockSecurity, ok, phone, renderPage } from "./test-support";
+import { button, click, fail, mockSecurity, ok, phone, renderOpenPage } from "./test-support";
 
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
@@ -29,7 +29,7 @@ afterEach(() => {
 
 describe("sessions", () => {
   it("lists device, last use and the current one", async () => {
-    renderPage();
+    await renderOpenPage();
     expect(await screen.findByText("Em uso agora")).toBeInTheDocument();
     expect(screen.getByText("Este aparelho")).toBeInTheDocument();
     expect(screen.getByText("Usada há menos de 1 hora")).toBeInTheDocument();
@@ -47,23 +47,23 @@ describe("sessions", () => {
         return answer();
       }),
     );
-    renderPage();
+    await renderOpenPage();
     await click(/^Encerrar sessão: Safari/);
     expect(await screen.findByText(text)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Safari no iPhone")).not.toBeInTheDocument());
     expect(await button(/^Encerrar sessão: Aparelho/)).toHaveFocus();
     await click(/^Encerrar sessão: Aparelho/);
     expect(await screen.findByText("Nenhum outro aparelho conectado.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Sessões ativas" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Aparelhos conectados" })).toHaveFocus();
   });
 
   it("keeps the row when ending it failed", async () => {
     server.use(http.delete("*/api/sessions/:id", () => fail(500)));
-    renderPage();
+    await renderOpenPage();
     await click(/^Encerrar sessão: Safari/);
     expect(
       await screen.findByText(
-        "Não deu para confirmar se a sessão “Safari no iPhone” foi encerrada. Confira em Sessões ativas: se ela ainda estiver lá, encerre de novo.",
+        "Não deu para confirmar se a sessão “Safari no iPhone” foi encerrada. Confira em Aparelhos conectados: se ela ainda estiver lá, encerre de novo.",
       ),
     ).toBeInTheDocument();
     expect(await button(/^Encerrar sessão: Safari/)).toBeInTheDocument();
@@ -76,7 +76,7 @@ describe("sessions", () => {
         return HttpResponse.error();
       }),
     );
-    renderPage();
+    await renderOpenPage();
     await click(/^Encerrar sessão: Safari/);
     expect(await screen.findByText("Sessão encerrada.")).toBeInTheDocument();
     expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
@@ -90,12 +90,12 @@ describe("sessions", () => {
         return HttpResponse.error();
       }),
     );
-    renderPage();
+    await renderOpenPage();
     await click("Encerrar todas as sessões");
     await click("Encerrar todas");
     expect(
       await screen.findByText(
-        "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas: se ainda houver outras, encerre de novo.",
+        "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Aparelhos conectados: se ainda houver outras, encerre de novo.",
       ),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Safari no iPhone")).not.toBeInTheDocument());
@@ -105,7 +105,7 @@ describe("sessions", () => {
   it("ends all only after confirming, then leaves with the notice", async () => {
     const endAll = vi.fn(() => new HttpResponse(null, { status: 204 }));
     server.use(http.delete("*/api/sessions", endAll));
-    renderPage();
+    await renderOpenPage();
     await click("Encerrar todas as sessões");
     expect(await button("Cancelar")).toHaveFocus();
     expect(endAll).not.toHaveBeenCalled();

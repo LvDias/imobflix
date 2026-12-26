@@ -1,14 +1,33 @@
 # Security (`/configuracoes/seguranca`)
 
-Uses `access-shared.md`. Criteria 30, 33 to 38. Active sessions are the last section of this page: see `sessions.md`.
+Uses `access-shared.md`. Criteria 30, 33 to 38. The connected devices are a section of this page: see `sessions.md`.
 
 ## Page
 
 - Back link "← Configurações", or "← Voltar" to `/` without an active account (`security-activity.md`). `h1`: "Segurança".
-- Sections, each a `Card` with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "Sessões ativas", "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade"). Last, only for who accepted the rule of an agency, "Regras que aceitei" (`agency-rule.md`).
-- `#senha` in the address puts the focus on the `h2` "Senha".
-- Each action opens **inside its card**, not in a dialog, so an accidental Esc or outside tap cannot lose a code. One open form at a time; "Cancelar" closes it. **After a code was asked for,** or with the key of the two steps on the screen, no other form opens in its place: the other buttons stay in reach, do nothing and say "Antes, confirme o código do e-mail ou cancele." † ("do celular"), or "Antes, termine de ativar as duas etapas ou cancele." † Ending a session never waits.
+- Sections, each with an `h2`: "E-mail e celular", "Senha", "Verificação em duas etapas", "Novidades e ofertas", "Aparelhos conectados" †, "Atividade de segurança" ("Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", link "Ver atividade"). Then "Termos e privacidade", "Regras que aceitei" (`agency-rule.md`, only for who accepted one), "Suas saídas" (only for who left an agency) and "Baixar meus dados".
+- Five of them are **closed rows** (`ClosedSection`): see below. The others stay as open cards.
+- `#senha` in the address opens the row "Senha" and puts the focus on its `h2`, on arrival and when the address changes with the page open.
+- Each action opens **inside its row**, not in a dialog, so an accidental Esc or outside tap cannot lose a code. One open form at a time; "Cancelar" closes it. **After a code was asked for,** or with the key of the two steps on the screen, no other form opens in its place: the other buttons stay in reach, do nothing and say "Antes, confirme o código do e-mail ou cancele." † ("do celular"), or "Antes, termine de ativar as duas etapas ou cancele." † Ending a session never waits.
 - **360 px:** one column, full-width buttons. **≥ md:** `max-w-2xl`, buttons at natural width.
+
+## Closed rows
+
+Every row is closed when the person arrives, also on the way back to the page. What is inside is in the page only while the row is open, so closing it forgets what was typed.
+
+| Row | Says while closed | Opens by itself, and does not close |
+|---|---|---|
+| E-mail e celular | nothing, not even a part of the values | open form; after a change, with the notice and "Encerrar todas as sessões" |
+| Senha | nothing | open form |
+| Verificação em duas etapas | "Ativada" or "Desativada"; with 3 codes or fewer, "Ativada · Restam poucos códigos" with an icon; with 0, "Ativada · Nenhum código de recuperação" † | open form; recovery codes on the screen; the notice that they did not arrive; a doubt that was not read; failed reading |
+| Aparelhos conectados | "3, com este" † or "Só este" †, by the total of the API | failed reading |
+| Baixar meus dados | nothing | open request |
+
+- **No touch loses a code or a form.** A row of the third column stays open whatever is touched, and its button is `aria-disabled`. The codes go away only with "Concluir" and a form with "Cancelar" or its success. "Aparelhos conectados" also stays open while a session is being ended. A row that opened by itself stays open after its reason is gone, until the person closes it: what was asked inside it may still wait for an answer.
+- `#senha` and `?pagina=` open their row, and the person may close it.
+- **Loading:** "Carregando…", also over what was read in another visit. **Failed reading:** the row is open with the error state and "Tentar novamente", and never says what was read before.
+- Opening a row reads nothing.
+- Inside "Baixar meus dados", the button "Preparar o arquivo" † opens the request, and "Baixar arquivo" sends it. The focus goes back to the first one.
 
 ## E-mail e celular
 
@@ -70,7 +89,7 @@ Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketin
 
 ## States
 
-- **Loading:** each card shows its own skeleton. **Load error:** shared error state inside the card; the others still work.
+- **Loading:** a closed row says "Carregando…"; open, and in the cards, a skeleton. **Load error:** shared error state inside the row or card; the others still work.
 - **429**, **network, 5xx:** form alert inside the open form.
 - **A lost answer in "E-mail e celular"** (no answer, or a 5xx that is not the 502 of the sending) never says that it failed. "Enviar código": "Não deu para confirmar se o código foi enviado. Toque de novo em Enviar código; se chegar mais de um, use o último." † "Reenviar código": "… Veja se ele chegou antes de pedir outro: só o último código vale." † "Confirmar": "Não deu para confirmar se o e-mail foi alterado. Confira o valor atual, aqui em Segurança, antes de repetir." †, with the current value read again. Without any answer, each one starts with "Verifique sua conexão e…".
 - No empty state on this page.

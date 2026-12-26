@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
-import { button, click, fail, mockSecurity, ok, renderPage, type } from "./test-support";
+import { button, click, fail, mockSecurity, ok, renderOpenPage, renderPage, type } from "./test-support";
 
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
@@ -30,7 +30,7 @@ describe("loading and errors", () => {
       http.get("*/api/two-factor", () => delay("infinite")),
       http.get("*/api/marketing-consent", () => delay("infinite")),
     );
-    renderPage();
+    await renderOpenPage();
     for (const text of [
       "Carregando sessões…",
       "Carregando verificação em duas etapas…",
@@ -42,7 +42,7 @@ describe("loading and errors", () => {
 
   it("keeps the other cards working when one fails, and recovers", async () => {
     server.use(http.get("*/api/two-factor", () => fail(500), { once: true }));
-    renderPage();
+    await renderOpenPage();
     expect(
       await screen.findByText("Não foi possível carregar a verificação em duas etapas."),
     ).toBeInTheDocument();
@@ -54,7 +54,7 @@ describe("loading and errors", () => {
 
 describe("one form at a time", () => {
   const soon = new Date(Date.now() + 60_000).toISOString();
-  const others = ["Alterar celular", "Alterar senha", "Ativar", "Baixar meus dados"];
+  const others = ["Alterar celular", "Alterar senha", "Ativar", "Preparar o arquivo"];
 
   it("does not lose a code that was asked for, and frees the other forms on Cancelar", async () => {
     server.use(
@@ -62,7 +62,7 @@ describe("one form at a time", () => {
         ok({ address: "nova@exemplo.com", code_expires_at: soon, resend_available_at: soon }),
       ),
     );
-    renderPage();
+    await renderOpenPage();
     await click("Alterar senha");
     // Nothing was asked for yet: another form takes its place.
     await click("Alterar e-mail");
@@ -87,7 +87,7 @@ describe("one form at a time", () => {
 
   it("does not lose the key of the two steps", async () => {
     server.use(http.post("*/api/two-factor", () => ok({ secret: "ABCD", otpauth_uri: "otpauth://totp/x?secret=ABCD" })));
-    renderPage();
+    await renderOpenPage();
     await click("Ativar");
     await type("Senha atual", "senha");
     await click("Continuar");
@@ -111,7 +111,7 @@ describe("ways in and out", () => {
   });
 
   it("without an active account goes back to the choice, never to Configurações", async () => {
-    renderPage();
+    await renderOpenPage();
     expect(await screen.findByRole("link", { name: "Voltar" })).toHaveAttribute("href", "/");
     expect(screen.queryByRole("link", { name: "Configurações" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver atividade" })).toHaveAttribute(

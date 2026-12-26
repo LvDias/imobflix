@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
-import { button, click, fail, mockSecurity, renderPage, type, wrongPassword } from "./test-support";
+import { button, click, fail, mockSecurity, renderOpenPage, type, wrongPassword } from "./test-support";
 
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe("password", () => {
   const open = async () => {
-    renderPage();
+    await renderOpenPage();
     await click("Alterar senha");
     expect(screen.getByLabelText("Senha atual")).toHaveFocus();
   };

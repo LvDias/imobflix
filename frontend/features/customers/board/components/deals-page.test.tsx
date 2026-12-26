@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { toast } from "sonner";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { changeNotSaved } from "@/components/shared/messages";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -131,6 +131,28 @@ describe("DealsPage", () => {
     }
     expect(card.getByRole("link")).toHaveAttribute("href", "/negocios/a");
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
+  });
+
+  it.each(["", "?ver=lista"])("says after the next action that its time has passed today, and not that it is late, at %o", async (address) => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T15:00:00Z"), toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const visit = (due_time: string) => ({ id: due_time, action: "Visita", due_on: "2026-12-22", due_time });
+    columns = [
+      column("novo", "new", [
+        deal("a", "novo", { next_action: visit("11:59:00") }),
+        deal("b", "novo", { next_action: visit("12:00:00") }),
+      ], "Novo"),
+      column("fechado", "closed", [deal("e", "fechado", { closed_on: "2026-12-20", next_action: visit("10:00:00") })], "Fechado"),
+      column("perdido", "lost", [deal("f", "perdido", { loss_reason: "price", next_action: visit("10:00:00") })], "Perdido"),
+    ];
+    open(address);
+    await screen.findAllByRole("link", { name: "Cliente a" });
+    const card = document.querySelector<HTMLElement>('li[data-deal="a"]')!;
+    expect(card).toHaveTextContent("VisitaHoje às 11:59 · Passou da hora");
+    expect(card.outerHTML).not.toContain("border-l-");
+    // In the list, the table has it once more.
+    expect(screen.getAllByText("Passou da hora")).toHaveLength(address ? 2 : 1);
+    expect(screen.queryByText("Atrasado")).not.toBeInTheDocument();
   });
 
   it.each(["", "?ver=lista"])("says nothing of a property that is not there, nor of the only person in charge, at %o", async (address) => {
@@ -657,6 +679,7 @@ describe("DealsPage", () => {
       await userEvent.click(await sheet.findByRole("button", { name: /Cadastrar novo cliente/ }));
       await fill(sheet.getByLabelText("Nome"), " Inventada");
       await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.click(sheet.getByRole("radio", { name: "Comprar" }));
       await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
       await sheet.findByRole("alert");
       await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
@@ -869,6 +892,7 @@ describe("DealsPage", () => {
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     expect(await sheet.findByText("Diga quem trouxe este cliente.")).toBeInTheDocument();
     await userEvent.click(sheet.getByRole("radio", { name: "A imobiliária entregou" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Comprar" }));
     await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(bodies).toHaveLength(3));
     expect(bodies[2]).toMatchObject({ name: "Dora Nova", ownership: "agency" });
@@ -969,8 +993,41 @@ describe("DealsPage", () => {
     async function save(sheet: Awaited<ReturnType<typeof newDeal>>) {
       await fill(sheet.getByLabelText("Nome"), "Bia Inventada");
       await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.click(sheet.getByRole("radio", { name: "Comprar" }));
       await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
     }
+
+    it("starts with neither buying nor selling, and asks which before saving", async () => {
+      const sent = vi.fn();
+      const sheet = await start();
+      server.use(
+        http.post("*/api/deals", async ({ request }) => {
+          sent(await request.json());
+          return saved();
+        }),
+      );
+      const wants = sheet.getByRole("radiogroup", { name: "O cliente quer" });
+      expect(within(wants).queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+      // Every field that is missing is said at once.
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(wants).toHaveAccessibleDescription("Escolha uma opção."));
+      expect(sheet.getByText("Informe o nome.")).toBeInTheDocument();
+      await fill(sheet.getByLabelText("Nome"), "Bia Inventada");
+      await fill(sheet.getByLabelText("WhatsApp"), "62999990000");
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(wants.contains(document.activeElement)).toBe(true));
+      expect(sent).not.toHaveBeenCalled();
+      await userEvent.click(within(wants).getByRole("radio", { name: "Vender" }));
+      expect(wants).toHaveAccessibleDescription("");
+      await userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
+      await waitFor(() => expect(sent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ intent: "sell" })));
+    });
+
+    it("closes without asking when nothing was typed", async () => {
+      const sheet = await start();
+      await userEvent.click(sheet.getByRole("button", { name: "Cancelar" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
 
     it("opens the first deal, and only the first", async () => {
       await save(await start());

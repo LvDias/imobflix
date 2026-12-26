@@ -1,6 +1,6 @@
 import { CalendarClock, CircleAlert, Hourglass, ListChecks, Users } from "lucide-react";
 import { formatMoney } from "@/components/shared/money";
-import { dueText, formatDay } from "@/features/customers/shared/components/dates";
+import { dueText, formatDay, hasPassedToday } from "@/features/customers/shared/components/dates";
 import { lossReasonLabels } from "@/features/customers/shared/components/history-text";
 import { HeldBadge } from "@/features/customers/shared/components/hold";
 import { LabelBadges, maxLabelsInCard } from "@/features/customers/shared/components/label-badge";
@@ -53,6 +53,12 @@ export function NextAction({ action }: { action: DealCard["next_action"] }) {
         <time dateTime={action.due_on} className="text-muted-foreground tabular-nums">
           {dueText(action)}
         </time>
+        {hasPassedToday(action) && (
+          <>
+            {" · "}
+            <span className="font-semibold text-warning">Passou da hora</span>
+          </>
+        )}
       </span>
     </span>
   );

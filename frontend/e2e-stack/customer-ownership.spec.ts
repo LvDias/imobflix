@@ -62,7 +62,13 @@ async function handOver(member: Member, id: string, to: Member | null) {
 }
 
 const schedule = ({ context, id }: Member, contactId: string, action: string) =>
-  send<{ id: string }>(context, "POST", "/follow-ups", { action, due_on: today, assignee_id: id, contact_id: contactId });
+  send<{ id: string }>(context, "POST", "/follow-ups", {
+    action,
+    due_on: today,
+    due_time: "00:00",
+    assignee_id: id,
+    contact_id: contactId,
+  });
 
 async function sendFile({ context }: Member, target: { contact_id: string } | { deal_id: string }) {
   const query = new URLSearchParams({ kind: "contract", ...target });
@@ -255,7 +261,10 @@ test("each broker sees only their own customers, in lists, counts, searches and 
     await expect(page.getByText("Cliente do Bruno")).toHaveCount(0);
     await page.goto("/agenda?responsavel=todos");
     await expect(page.getByText("Ligar para Cliente do Caio")).toBeVisible();
+    // Of 00:00, so that its time has passed at any hour but the first minute of the day.
     await expect(heading(page, "Hoje (1)", 2)).toBeVisible();
+    await expect(page.getByText("Passou da hora")).toBeVisible();
+    await expect(page.getByText("Atrasado")).toHaveCount(0);
     await expect(page.getByText("Cliente do Bruno")).toHaveCount(0);
     await page.goto("/");
     await expect(page.getByText("Ligar para Cliente do Caio")).toBeVisible();
@@ -634,6 +643,7 @@ test("a broker says who brought each new customer, and the owner reviews what th
 
     await page.goto("/negocios?novo=1");
     await newCustomer();
+    await sheet.getByRole("radio", { name: "Comprar" }).click();
     await fillIn(sheet, people[2], "Salvar");
     await expect(page.getByText("Negócio criado.")).toBeVisible();
 

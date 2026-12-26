@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock};
 use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
@@ -9,7 +9,7 @@ use crate::application::repositories::traits::{
     FollowUpAssignee, FollowUpFilter, FollowUpRecord, FollowUpRepository, FollowUpWhen,
 };
 use crate::application::scope::Scope;
-use crate::enterprise::entities::{Activity, FollowUp, business_minute};
+use crate::enterprise::entities::{Activity, FollowUp};
 
 #[derive(Default)]
 pub struct InMemoryFollowUpRepository {
@@ -34,7 +34,7 @@ fn record(follow_up: FollowUp) -> FollowUpRecord {
 fn matches(follow_up: &FollowUp, filter: &FollowUpFilter) -> bool {
     let data = follow_up.data();
     let late = follow_up.is_late(filter.now);
-    let next = data.due_on > business_minute(filter.now).0;
+    let next = data.due_on > clock::business_date(filter.now);
     let when = match filter.when {
         None => true,
         Some(FollowUpWhen::Late) => late,

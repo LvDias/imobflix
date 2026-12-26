@@ -75,7 +75,7 @@ pub fn tools() -> Vec<Tool> {
                 Field::Choice(
                     "when",
                     &["late", "today", "until_today", "next"],
-                    "late: atrasados; today: de hoje; until_today: atrasados e de hoje; next: próximos.",
+                    "late: atrasados, só de dias anteriores; today: o dia de hoje inteiro, também o que já passou da hora; until_today: atrasados e de hoje; next: próximos.",
                 ),
                 Field::Choice(
                     "assignee",

@@ -128,6 +128,18 @@ describe("AgendaPage", () => {
     expect(screen.queryByRole("button", { name: /atrasado/ })).not.toBeInTheDocument();
   });
 
+  it("keeps in today what its time has passed, which is not late", async () => {
+    // It is 12:00 in São Paulo.
+    rows = [followUp("velho", -1, { due_time: "18:00" }), followUp("visita", 0, { due_time: "10:00" })];
+    serveFollowUps(() => rows);
+    open();
+    const today = await group("Hoje (1)");
+    expect(within(today).getByRole("listitem")).toHaveTextContent("Ação visitaPassou da horaHoje às 10:00");
+    const late = await group("Atrasados (1)");
+    expect(within(late).getByRole("listitem")).toHaveTextContent("Ação velhoAtrasadoOntem às 18:00");
+    expect(screen.getByRole("button", { name: "1 atrasado, ir para a lista" })).toBeInTheDocument();
+  });
+
   it("brings today whole, however many", async () => {
     rows = many(101, "hoje", 0);
     serveFollowUps(() => rows);

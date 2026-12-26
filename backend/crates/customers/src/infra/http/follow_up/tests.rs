@@ -553,8 +553,8 @@ async fn the_agenda_splits_late_today_and_next_and_keeps_the_order(pool: PgPool)
     let repository = PostgresFollowUpRepository::new(pool);
     for (when, expected) in [
         (None, &ids[..]),
-        (Some(FollowUpWhen::Late), &ids[..3]),
-        (Some(FollowUpWhen::Today), &ids[3..5]),
+        (Some(FollowUpWhen::Late), &ids[..2]),
+        (Some(FollowUpWhen::Today), &ids[2..5]),
         (Some(FollowUpWhen::UntilToday), &ids[..5]),
         (Some(FollowUpWhen::Next), &ids[5..]),
     ] {
@@ -580,6 +580,35 @@ async fn the_agenda_splits_late_today_and_next_and_keeps_the_order(pool: PgPool)
         );
         let second = PageRequest::new(Some(2), Some(1)).unwrap();
         assert_eq!(list(second).await, (vec![expected[1]], total));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_follow_up_becomes_late_when_the_day_turns_in_sao_paulo(pool: PgPool) {
+    let [workspace_id, user_id] = [Uuid::now_v7(), Uuid::now_v7()];
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let due = (date!(2026 - 12 - 22), Some(time!(10:00)));
+    insert(&pool, workspace_id, ana.id(), user_id, due).await;
+    let repository = PostgresFollowUpRepository::new(pool);
+    for (now, late, today) in [
+        (datetime!(2026-12-23 02:59:59 UTC), 0, 1),
+        (datetime!(2026-12-23 03:00 UTC), 1, 0),
+    ] {
+        for (when, expected) in [(FollowUpWhen::Late, late), (FollowUpWhen::Today, today)] {
+            let filter = FollowUpFilter {
+                now,
+                when: Some(when),
+                assignee: None,
+                contact_id: None,
+                deal_id: None,
+            };
+            let scope = Scope::everything_in(workspace_id);
+            let (_, total) = repository
+                .list_open(scope, &filter, PageRequest::default())
+                .await
+                .unwrap();
+            assert_eq!(total, expected, "{now}");
+        }
     }
 }
 

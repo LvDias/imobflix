@@ -33,8 +33,11 @@ export function dueText({ due_on, due_time }: DueDate) {
   return due_time ? `${nearDay(due_on)} às ${due_time.slice(0, 5)}` : nearDay(due_on);
 }
 
-export function isLate({ due_on, due_time }: DueDate) {
+export function isLate({ due_on }: DueDate) {
+  return due_on < businessDate();
+}
+
+export function hasPassedToday({ due_on, due_time }: DueDate) {
   const now = localDateTime();
-  if (due_on !== now.date) return due_on < now.date;
-  return Boolean(due_time) && String(due_time).slice(0, 5) < now.time;
+  return due_on === now.date && Boolean(due_time) && String(due_time).slice(0, 5) < now.time;
 }

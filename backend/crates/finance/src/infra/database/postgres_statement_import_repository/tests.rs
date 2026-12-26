@@ -643,6 +643,69 @@ async fn a_commission_settled_with_another_amount_is_repeated_reopened_and_undon
     assert_eq!(situations(&again), [LineSituation::Similar]);
 }
 
+/// The line enters as a new income, and answers its entry.
+async fn import_as_new(scene: &Scene, situation: LineSituation) -> Uuid {
+    let id = scene.upload(&lower("B1")).await.statement.id;
+    let mut request = scene.confirmation(id, 1);
+    request.lines[0].situation = situation;
+    request.lines[0].category_id = Some(scene.catalog.category(EntryGroup::Income));
+    let import = ConfirmStatementImportUseCase::new(desk(&scene.pool));
+    import.handle(&scene.actor, request).await.unwrap();
+    let newest = "SELECT entry_id FROM finance.imported_lines ORDER BY entry_id DESC LIMIT 1";
+    sqlx::query_scalar(newest)
+        .fetch_one(&scene.pool)
+        .await
+        .unwrap()
+}
+
+/// Imported as a new income by mistake, and sent back to Aguardando, before the person chose the installment.
+#[sqlx::test(migrations = false)]
+async fn a_line_that_settled_an_older_installment_is_not_offered_to_a_newer_entry(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let installment = scene.store(scene.awaited(Uuid::now_v7())).await.id();
+    let mistake = import_as_new(&scene, LineSituation::New).await;
+    assert!(installment < mistake);
+    scene.turn(mistake, EntryStatus::Pending).await;
+
+    let id = scene.upload(&lower("B1")).await.statement.id;
+    let mut request = scene.settling_other(id, installment);
+    request.lines[0].situation = LineSituation::Similar;
+    let import = ConfirmStatementImportUseCase::new(desk(&scene.pool));
+    import.handle(&scene.actor, request).await.unwrap();
+
+    let again = scene.upload(&lower("B1")).await;
+    assert_eq!(situations(&again), [LineSituation::AlreadyImported]);
+    let refused = scene.settle(again.statement.id, mistake).await;
+    assert!(refused.is_err());
+    let status = |entry: Entry| entry.data().status;
+    assert_eq!(
+        [
+            status(scene.entry(installment).await),
+            status(scene.entry(mistake).await)
+        ],
+        [EntryStatus::Settled, EntryStatus::Pending]
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_cancelled_entry_of_the_line_does_not_hide_the_one_that_waits(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let older = import_as_new(&scene, LineSituation::New).await;
+    scene.turn(older, EntryStatus::Pending).await;
+    let newer = import_as_new(&scene, LineSituation::Similar).await;
+    assert!(older < newer);
+    for (cancelled, waiting) in [(older, newer), (newer, older)] {
+        scene.turn(cancelled, EntryStatus::Cancelled).await;
+        scene.turn(waiting, EntryStatus::Pending).await;
+        let again = scene.upload(&lower("B1")).await;
+        assert_eq!(situations(&again), [LineSituation::Similar]);
+        let settled = scene.settle(again.statement.id, waiting).await.unwrap();
+        assert_eq!(settled.settled, 1);
+        let again = scene.upload(&lower("B1")).await;
+        assert_eq!(situations(&again), [LineSituation::AlreadyImported]);
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn another_amount_never_reaches_what_is_not_awaited_in_this_account(pool: PgPool) {
     let scene = Scene::new(pool.clone()).await;

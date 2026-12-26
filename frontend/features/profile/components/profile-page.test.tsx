@@ -1,13 +1,17 @@
+import { File as NodeFile } from "node:buffer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
+import { toast } from "sonner";
 import { describe, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { SettingsWithProfile } from "./settings-with-profile";
 import { findStep, profileUrl, refuse, renderPage, save, serve } from "./test-harness";
 import { newProfile, savedProfile } from "./test-support";
 
+// The page would keep the person that one case reads, and in the next ones every write would ask who is signed in first.
+vi.mock("@/lib/api/send", async (original) => ({ ...(await original<object>()), confirmPerson: vi.fn() }));
 vi.mock("next/link", async () => ({ default: (await import("./test-link")).TestLink }));
 
 describe("ProfilePage states", () => {
@@ -301,6 +305,174 @@ describe("unsaved changes", () => {
     await userEvent.click(screen.getByRole("link", { name: "Fazer depois" }));
     await userEvent.click(await screen.findByRole("button", { name: "Sair sem salvar" }));
     expect(push).toHaveBeenCalledWith("/");
+  });
+});
+
+describe("a photo whose answer comes after the person left its step", () => {
+  const notices = () => toast.getToasts().flatMap((shown) => ("title" in shown ? [shown] : []));
+  const titles = () => notices().map(({ title }) => title);
+  const jpg = (name: string) => new NodeFile(["foto"], name, { type: "image/jpeg" }) as unknown as File;
+  const upload = async (label: string, file: string) =>
+    userEvent.upload(await screen.findByLabelText(label, { selector: "input" }), jpg(file));
+  const remove = async (label: string) => userEvent.click(await screen.findByRole("button", { name: `Remover ${label}` }));
+
+  // What is on its way, in the order in which it left.
+  function hold(path: string) {
+    const held: ((response: Response) => void)[] = [];
+    const wait = () => new Promise<Response>((resolve) => void held.push(resolve));
+    server.use(http.put(`${profileUrl}/${path}`, wait), http.delete(`${profileUrl}/${path}`, wait));
+    return async (response: Response, index = 0) => {
+      await waitFor(() => expect(held.length).toBeGreaterThan(index));
+      held[index](response);
+    };
+  }
+
+  const saved = () => HttpResponse.json({ data: savedProfile });
+  const storage = () => HttpResponse.json({ error: { code: "external_service_error", field: null, message: "Falhou" } }, { status: 502 });
+  const identification = { slug: "identificacao", next: /CRECI/, path: "photo", label: "Foto de perfil", name: "Identificação" };
+  const creci = { slug: "creci", next: /Contato/, path: "creci-card", label: "Foto da carteira", name: "CRECI" };
+  const refusal = (file: string, step = "Identificação") =>
+    `A foto “${file}” não foi enviada. Foto recusada Para tentar de novo, abra Perfil, etapa ${step}.`;
+  const kept = "A foto de perfil não foi removida. Tente mais tarde. Para tentar de novo, abra Perfil, etapa Identificação.";
+
+  const failures: [string, typeof identification, () => Response, string][] = [
+    ["upload", identification, () => refuse(422, null, "Foto recusada"), refusal("a.jpg")],
+    ["upload", creci, () => refuse(422, null, "Foto recusada"), refusal("a.jpg", "CRECI")],
+    ["upload", identification, storage, "A foto “a.jpg” não foi enviada. Para tentar de novo, abra Perfil, etapa Identificação."],
+    [
+      "upload",
+      creci,
+      () => HttpResponse.error(),
+      "Não deu para confirmar se a foto “a.jpg” foi salva. Verifique sua conexão e confira em Perfil, etapa CRECI, antes de enviar de novo.",
+    ],
+    ["removal", identification, () => refuse(422, null, "Tente mais tarde."), kept],
+    [
+      "removal",
+      creci,
+      () => refuse(403),
+      "A foto da carteira não foi removida. Você não tem permissão para fazer isso. Para tentar de novo, abra Perfil, etapa CRECI.",
+    ],
+    [
+      "removal",
+      identification,
+      () => refuse(500),
+      "Não deu para confirmar se a foto de perfil foi removida. Veja se ela ainda aparece em Perfil, etapa Identificação, antes de repetir.",
+    ],
+    [
+      "removal",
+      creci,
+      () => HttpResponse.error(),
+      "Não deu para confirmar se a foto da carteira foi removida. Verifique sua conexão e veja se ela ainda aparece em Perfil, etapa CRECI, antes de repetir.",
+    ],
+  ];
+  it.each(failures)("tells of the failed %s in a notice that stays, and does not hold the step", async (what, step, response, text) => {
+    serve(savedProfile);
+    const answer = hold(step.path);
+    renderPage(`?etapa=${step.slug}`);
+    await (what === "upload" ? upload(step.label, "a.jpg") : remove(step.label));
+    await save();
+    expect(await findStep(step.next)).toBeInTheDocument();
+    await answer(response());
+    await waitFor(() => expect(titles()).toContain(text));
+    expect(notices().find(({ title }) => title === text)).toMatchObject({ type: "error", duration: Infinity });
+  });
+
+  it("says it on another page too", async () => {
+    serve(savedProfile);
+    const answer = hold("photo");
+    const { unmount } = renderPage("?etapa=identificacao");
+    await upload("Foto de perfil", "a.jpg");
+    unmount();
+    await answer(refuse(422, null, "Foto recusada"));
+    await waitFor(() => expect(titles()).toEqual([refusal("a.jpg")]));
+  });
+
+  it.each([
+    ["upload", () => upload("Foto de perfil", "a.jpg")],
+    ["removal", () => remove("Foto de perfil")],
+  ])("says of the failed %s only in the field while the person is there", async (_, ask) => {
+    serve(savedProfile);
+    const answer = hold("photo");
+    renderPage("?etapa=identificacao");
+    await ask();
+    await answer(refuse(422, null, "Foto recusada"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Foto recusada");
+    expect(titles()).toEqual([]);
+  });
+
+  const old = () => upload("Foto de perfil", "antiga.jpg");
+  const recent = () => upload("Foto de perfil", "nova.jpg");
+  const takeOff = () => remove("Foto de perfil");
+  async function askTwice(first: () => Promise<void>, second: () => Promise<void>) {
+    const api = serve(savedProfile);
+    const answer = hold("photo");
+    renderPage("?etapa=identificacao");
+    await first();
+    await save();
+    await findStep(/CRECI/);
+    await userEvent.click(screen.getByRole("link", { name: "Voltar" }));
+    await findStep(/Identificação/);
+    await second();
+    await save();
+    await waitFor(async () => expect(await findStep(/CRECI/)).toHaveFocus());
+    return { api, answer };
+  }
+  const refused = () => refuse(422, null, "Foto recusada");
+  const keptIn = () => refuse(422, null, "Tente mais tarde.");
+
+  it.each([
+    ["an upload, by a newer upload", old, recent, refused, refusal("antiga.jpg")],
+    ["a removal, by a newer upload", takeOff, recent, keptIn, kept],
+    ["a removal, by a newer removal", takeOff, takeOff, keptIn, kept],
+  ])("takes away the notice of %s that ends well, and leaves the focus", async (_, first, second, failure, text) => {
+    const { answer } = await askTwice(first, second);
+    await answer(failure());
+    await waitFor(() => expect(titles()).toContain(text));
+    await answer(saved(), 1);
+    await waitFor(() => expect(titles()).not.toContain(text));
+    expect(await findStep(/CRECI/)).toHaveFocus();
+  });
+
+  it.each([
+    ["a newer upload, and then an older one ends well", old, recent, refused, 1, true, refusal("nova.jpg")],
+    ["an older upload, just after a newer one ended well", old, recent, refused, 0, false, refusal("antiga.jpg")],
+    ["a newer removal, and then an older upload ends well", old, takeOff, keptIn, 1, true, kept],
+    ["an upload, and then a newer removal ends well", old, takeOff, refused, 0, true, refusal("antiga.jpg")],
+  ])("tells of the failure of %s", async (_, first, second, failure, failed, isFirst, text) => {
+    const { api, answer } = await askTwice(first, second);
+    const fail = async () => {
+      await answer(failure(), failed);
+      await waitFor(() => expect(titles()).toContain(text));
+    };
+    if (isFirst) await fail();
+    // The page reads the profile again when a write ends: with this one, the end is seen on the screen.
+    api.profile = { ...savedProfile, missing_publishing_items: ["creci"] };
+    await answer(saved(), 1 - failed);
+    await screen.findByRole("button", { name: /^Falta 1 item/ });
+    if (!isFirst) await fail();
+    expect(titles()).toContain(text);
+  });
+
+  it("tells of each failure in its own notice", async () => {
+    const { answer } = await askTwice(old, recent);
+    await answer(refused());
+    await answer(refused(), 1);
+    await waitFor(() => expect(titles()).toEqual(expect.arrayContaining([refusal("antiga.jpg"), refusal("nova.jpg")])));
+  });
+
+  it("keeps the notice of the photo when the CRECI card is saved", async () => {
+    serve(savedProfile);
+    const [answer, answerCard] = [hold("photo"), hold("creci-card")];
+    renderPage("?etapa=identificacao");
+    await old();
+    await save();
+    await findStep(/CRECI/);
+    await answer(refused());
+    await waitFor(() => expect(titles()).toContain(refusal("antiga.jpg")));
+    await upload("Foto da carteira", "carteira.jpg");
+    await answerCard(saved());
+    await screen.findByText("Foto salva.");
+    expect(titles()).toContain(refusal("antiga.jpg"));
   });
 });
 

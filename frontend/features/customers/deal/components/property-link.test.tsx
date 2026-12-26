@@ -10,7 +10,7 @@ import { member, renderSignedIn, serveMembers } from "@/features/customers/share
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { DealPage } from "./deal-page";
-import { bia, caio, openDeal, refuse, serveDeal } from "./test-support";
+import { bia, caio, lead, openDeal, refuse, serveDeal } from "./test-support";
 import { openRowsWhenShown } from "@/features/customers/shared/components/open-rows";
 
 type Schemas = components["schemas"];
@@ -31,10 +31,10 @@ const toAsk = "O proprietário do imóvel não está neste negócio. Peça ao ti
 const buyer = { contact_id: bia.contact_id, role: "buyer" };
 
 const slots: PropertySlots = {
-  Search: ({ onPick, error, ref }) => (
+  Search: ({ initialText, onPick, error, ref }) => (
     <label>
       Buscar imóvel
-      <input ref={ref} />
+      <input ref={ref} defaultValue={initialText} />
       <span>{error}</span>
       <button type="button" onClick={() => onPick(found)}>
         {flat.title}
@@ -252,6 +252,59 @@ describe("linking", () => {
     await choose();
     await press("Escolher outro");
     await waitFor(() => expect(screen.getByLabelText(/^Buscar imóvel/)).toHaveFocus());
+  });
+});
+
+describe("linking from the interest", () => {
+  const first = { ...lead, property_of_interest: "Casa no Jardim Inventado" };
+  const last = { ...lead, id: "interesse-2", property_of_interest: "Apartamento 3 quartos", received_at: "2026-12-02T15:00:00Z" };
+  const fromLast = "Ligar imóvel do interesse recebido em 02/12/2026 12:00";
+  beforeEach(() => {
+    deal = { ...deal, leads: [first, last, { ...lead, id: "interesse-3" }] };
+  });
+
+  it("opens the search with the text of that interest, and lands on the property once it is linked", async () => {
+    open();
+    expect(await screen.findAllByRole("button", { name: /^Ligar imóvel do interesse/ })).toHaveLength(2);
+    await press(fromLast);
+    const dialog = await screen.findByRole("dialog", { name: "Ligar a um imóvel" });
+    expect(within(dialog).getByLabelText(/^Buscar imóvel/)).toHaveValue("Apartamento 3 quartos");
+    await press("Ligar imóvel");
+    expect(await screen.findByText("Escolha um imóvel.")).toBeInTheDocument();
+    expect(changes).toEqual([]);
+    await press(flat.title);
+    await press("Ligar imóvel");
+    expect(await screen.findByText("Imóvel ligado ao negócio.")).toBeInTheDocument();
+    expect(changes).toEqual([{ version: 4, property_id: flat.id }]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Imóvel e valores" })).toHaveFocus());
+    expect(screen.queryByRole("button", { name: /^Ligar imóvel/ })).not.toBeInTheDocument();
+  });
+
+  it("gives the focus back when it is closed, and the other way in stays empty", async () => {
+    open();
+    await press(fromLast);
+    await press("Cancelar");
+    await waitFor(() => expect(screen.getByRole("button", { name: fromLast })).toHaveFocus());
+    expect(changes).toEqual([]);
+    await press("Ligar a um imóvel");
+    expect(await screen.findByLabelText(/^Buscar imóvel/)).toHaveValue("");
+  });
+
+  it.each<[string, Partial<Schemas["DealDto"]>, boolean]>([
+    ["with a property linked", { linked_property: linked }, true],
+    ["with a property that the person does not see any more", { is_link_unavailable: true }, true],
+    [
+      "with a development linked",
+      { linked_development: { id: "obra", name: "Obra Inventada", developer_name: "Construtora Exemplo", is_removed: false } },
+      true,
+    ],
+    ["in a closed deal", { closed_on: "2026-12-20", missing: null }, true],
+    ["with properties turned off", {}, false],
+  ])("is not offered %s", async (_, change, enabled) => {
+    deal = { ...deal, ...change };
+    open(enabled);
+    expect(await section("Dados do interesse")).toHaveTextContent("Apartamento 3 quartos");
+    expect(screen.queryByRole("button", { name: /^Ligar imóvel/ })).not.toBeInTheDocument();
   });
 });
 

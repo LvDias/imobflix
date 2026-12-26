@@ -3,6 +3,7 @@ import { businessDate } from "../components/shared/business-date";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { asAgency, expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -149,6 +150,47 @@ async function middle(page: Page, index: number) {
   const box = await card(page, index).boundingBox();
   if (!box) throw new Error("no card");
   return { x: box.x + box.width / 2, y: box.y + 20, height: box.height, top: box.y };
+}
+
+for (const [width, isLarge] of [[320, false], [320, true], [360, false], [1280, false]] as const) {
+  const at = `${width}px ${isLarge ? "with the text at 200%" : "with the common text"}`;
+
+  test(`a deal says that the time of its visit of today has passed, and is not late, at ${at}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    await page.clock.setFixedTime(new Date("2026-12-22T15:00:00Z"));
+    const visit = { id: id("9", 1), action: "Visita", due_on: "2026-12-22", due_time: "10:00:00" };
+    await serve(page, [deal(1, 0, { next_action: visit }), deal(70, 6, { next_action: visit })]);
+    for (const path of ["/negocios", "/negocios?ver=lista"]) {
+      await open(page, path, width);
+      await expect(card(page, 1).or(page.getByRole("row").filter({ hasText: "Cliente Inventado 1" })).first()).toContainText("VisitaHoje às 10:00 · Passou da hora");
+      await expect(page.getByText("Passou da hora").filter({ visible: true })).toHaveCount(1);
+      await expect(page.getByText("Atrasado")).toHaveCount(0);
+      await (isLarge ? expectNothingLost(page) : expectAccessible(page, width));
+    }
+  });
+
+  test(`a new deal asks whether the customer buys or sells, at ${at}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    await serve(page, []);
+    await open(page, "/negocios?novo=1", width);
+    const sheet = page.getByRole("dialog", { name: "Novo negócio" });
+    await sheet.getByRole("button", { name: "Cadastrar novo cliente" }).click();
+    await sheet.getByLabel("Nome", { exact: true }).fill("Bia Inventada");
+    await sheet.getByLabel("WhatsApp", { exact: true }).fill("62999990000");
+    await expect(sheet.getByRole("radio", { checked: true })).toHaveCount(0);
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    await save.click();
+    const wants = sheet.getByRole("radiogroup", { name: "O cliente quer" });
+    await expect(wants).toHaveAccessibleDescription("Escolha uma opção.");
+    await expect(sheet.getByRole("radio", { name: "Comprar" })).toBeFocused();
+    await (isLarge ? expectNothingLost(page, save) : expectAccessible(page, width));
+    await sheet.getByRole("radio", { name: "Comprar" }).press("ArrowDown");
+    await expect(sheet.getByRole("radio", { name: "Vender" })).toBeChecked();
+    const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/api/deals"));
+    await save.click();
+    expect((await sent).postDataJSON()).toMatchObject({ name: "Bia Inventada", intent: "sell" });
+    await expect(page.getByText("Negócio criado.")).toBeVisible();
+  });
 }
 
 for (const width of [360, 1280]) {

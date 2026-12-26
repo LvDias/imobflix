@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -66,12 +66,16 @@ export function mockSecurity() {
   return { state, handlers };
 }
 
-export function renderPage() {
+export function testClient() {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
+  return client;
+}
+
+export function renderPage({ searchParams = "", client = testClient() } = {}) {
   return render(
     <QueryClientProvider client={client}>
-      <NuqsTestingAdapter hasMemory>
+      <NuqsTestingAdapter hasMemory searchParams={searchParams}>
         <SecurityPage />
       </NuqsTestingAdapter>
       <Toaster />
@@ -82,3 +86,29 @@ export function renderPage() {
 export const button = (name: string | RegExp) => screen.findByRole("button", { name });
 export const click = async (name: string | RegExp) => userEvent.click(await button(name));
 export const type = (label: string, text: string) => userEvent.type(screen.getByLabelText(label), text);
+
+export const rowTitles = [
+  "E-mail e celular",
+  "Senha",
+  "Verificação em duas etapas",
+  "Aparelhos conectados",
+  "Baixar meus dados",
+] as const;
+export type RowTitle = (typeof rowTitles)[number];
+
+// The button of a row comes before the ones inside it.
+export async function rowButton(title: RowTitle) {
+  const row = await screen.findByRole("region", { name: title });
+  return within(row).getAllByRole("button")[0];
+}
+
+export async function openRow(title: RowTitle) {
+  const toggle = await rowButton(title);
+  if (toggle.getAttribute("aria-expanded") === "false") await userEvent.click(toggle);
+}
+
+export async function renderOpenPage() {
+  const page = renderPage();
+  for (const title of rowTitles) await openRow(title);
+  return page;
+}

@@ -115,13 +115,16 @@ async fn read_history(
         .movements()
         .map(|movement| movement.cents.abs())
         .collect();
+    // The last one of a line explains it: what it settled, or else what still waits for it, or else what was cancelled.
     let imported: Vec<(Uuid, String, Date, i64, bool)> = sqlx::query_as(
         "SELECT line.entry_id, line.bank_id, line.posted_on, line.signed_cents, \
          entry.status = 'pending' \
          FROM finance.imported_lines AS line \
          JOIN finance.entries AS entry ON entry.id = line.entry_id \
          WHERE line.workspace_id = $1 AND line.book_id = $2 AND line.account_id = $3 \
-         AND line.bank_id = ANY ($4) AND entry.deleted_at IS NULL ORDER BY line.entry_id",
+         AND line.bank_id = ANY ($4) AND entry.deleted_at IS NULL \
+         ORDER BY array_position(ARRAY['cancelled', 'pending', 'settled'], entry.status), \
+         line.entry_id",
     )
     .bind(statement.workspace_id)
     .bind(statement.book_id)

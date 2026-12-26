@@ -10,7 +10,7 @@ import { reais } from "@/features/customers/shared/components/history-text";
 import { CaptorWillFollow, FollowedNote } from "@/features/customers/shared/components/captor-follows";
 import type { FoundProperty, PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { OwnerChoice } from "@/features/customers/shared/components/owner-choice";
-import { useSheet } from "@/features/customers/shared/components/use-sheet";
+import { useSheet, type SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
@@ -20,19 +20,23 @@ import { useFailureReport } from "./failure-report";
 import { withSellers } from "./owners-to-include";
 import { quoted, useText, WhatChanges } from "./what-changes";
 
+export const canLinkProperty = ({ closed_on, is_link_unavailable, linked_development, linked_property }: Deal) =>
+  !closed_on && !is_link_unavailable && !linked_development && !linked_property;
+
 export function PropertyLink({
   deal,
-  slots: { Linked, Search },
+  slots,
   headingRef,
 }: {
   deal: Deal;
   slots: PropertySlots;
   headingRef: React.RefObject<HTMLHeadingElement | null>;
 }) {
+  const { Linked } = slots;
   const control = useSheet(headingRef);
   const { closed_on, is_link_unavailable: isUnavailable, linked_property: linked } = deal;
   const isLinked = Boolean(linked) || isUnavailable;
-  if (!isLinked && (closed_on || deal.linked_development)) return null;
+  if (!isLinked && !canLinkProperty(deal)) return null;
   return (
     <div className="space-y-3 text-sm">
       {isUnavailable && (
@@ -72,10 +76,35 @@ export function PropertyLink({
       {linked && (
         <p className="text-muted-foreground">Estes dados são do negócio. Mudar o imóvel depois não muda aqui.</p>
       )}
-      <DealSheet title="Ligar a um imóvel" deal={deal} control={control}>
-        {(props) => <LinkForm {...props} Search={Search} onLinked={() => control.landOn(() => headingRef.current)} />}
-      </DealSheet>
+      <PropertyLinkSheet deal={deal} slots={slots} control={control} landingRef={headingRef} />
     </div>
+  );
+}
+
+export function PropertyLinkSheet({
+  deal,
+  slots: { Search },
+  control,
+  landingRef,
+  initialText,
+}: {
+  deal: Deal;
+  slots: PropertySlots;
+  control: SheetControl;
+  landingRef: React.RefObject<HTMLHeadingElement | null>;
+  initialText?: string;
+}) {
+  return (
+    <DealSheet title="Ligar a um imóvel" deal={deal} control={control}>
+      {(props) => (
+        <LinkForm
+          {...props}
+          Search={Search}
+          initialText={initialText}
+          onLinked={() => control.landOn(() => landingRef.current)}
+        />
+      )}
+    </DealSheet>
   );
 }
 
@@ -114,9 +143,10 @@ type LinkValues = { property: FoundProperty | null; owners: string[] };
 
 function LinkForm({
   Search,
+  initialText,
   onLinked,
   ...props
-}: DealFormProps & { Search: PropertySlots["Search"]; onLinked: () => void }) {
+}: DealFormProps & { Search: PropertySlots["Search"]; initialText?: string; onLinked: () => void }) {
   const { deal } = props;
   const { update } = useDealWrites(deal.id);
   const form = useForm<LinkValues>({ defaultValues: { property: null, owners: [] } });
@@ -162,7 +192,11 @@ function LinkForm({
         name="property"
         rules={{ validate: (property) => Boolean(property) || "Escolha um imóvel." }}
         render={({ field: { ref }, fieldState }) =>
-          property ? <></> : <Search ref={ref} error={fieldState.error?.message} onPick={choose} />
+          property ? (
+            <></>
+          ) : (
+            <Search ref={ref} initialText={initialText} error={fieldState.error?.message} onPick={choose} />
+          )
         }
       />
       {property && (

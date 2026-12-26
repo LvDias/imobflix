@@ -92,7 +92,7 @@ fn follow_up_id(id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseEr
     path = "/follow-ups",
     tag = "follow_up",
     operation_id = "listFollowUps",
-    description = "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=until_today is late and today together, late first",
+    description = "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first",
     params(ListFollowUpsQuery),
     responses(
         (status = 200, description = "OK", body = FollowUpListResponse),

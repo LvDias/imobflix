@@ -84,6 +84,28 @@ it("shows each floor plan with its price, its availability and the day of the ch
   expect(within(await section()).queryByRole("button")).not.toBeInTheDocument();
 });
 
+it("offers to send each floor plan, but the unavailable one, and gives the notices once", async () => {
+  const send = {
+    Plan: ({ plan }: { plan: FloorPlan }) => <button type="button">Enviar {plan.name}</button>,
+    Notices: ({ development }: { development: Development }) => <p>Avisos de {development.name}</p>,
+  };
+  const few: FloorPlan = { ...twoBedrooms, id: "poucas", name: "Poucas", availability: "few_units" };
+  const show = (plans: FloorPlan[]) => {
+    saved = { ...inventado, floor_plans: plans };
+    return renderSignedIn(<DevelopmentPage id={inventado.id} send={send} />, ["property:read"], true, true);
+  };
+  const { unmount } = show([twoBedrooms, few, store]);
+  const buttons = within(await section()).getAllByRole("button");
+  expect(buttons.map((each) => each.textContent)).toEqual([`Enviar ${twoBedrooms.name}`, "Enviar Poucas"]);
+  expect(screen.getAllByText(`Avisos de ${inventado.name}`)).toHaveLength(1);
+  unmount();
+
+  show([store]);
+  expect(await screen.findByRole("heading", { name: "Loja" })).toBeInTheDocument();
+  expect(within(await section()).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.queryByText(`Avisos de ${inventado.name}`)).not.toBeInTheDocument();
+});
+
 it("adds a floor plan with the fields of its category only, and goes to it", async () => {
   server.use(
     http.post(`${at}/floor-plans`, async ({ request }) => {

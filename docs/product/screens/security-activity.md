@@ -8,9 +8,9 @@ Let a person see what happened to their own access and personal data, notice wha
 
 ## Place
 
-**A page of its own**, opened from Segurança. Not a section there: that page already has five cards, and "Sessões ativas" already owns `?pagina`.
+**A page of its own**, opened from Segurança. Not a section there: that page already has many sections, and "Aparelhos conectados" already owns `?pagina`.
 
-- Segurança gets a last card, after "Sessões ativas": `h2` "Atividade de segurança", text "Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", text link "Ver atividade".
+- Segurança gets a card, after "Aparelhos conectados": `h2` "Atividade de segurança", text "Entradas, trocas de senha e outras mudanças no seu acesso e nos seus dados.", text link "Ver atividade".
 - No new row in Configurações.
 
 ### Without an active account
@@ -38,7 +38,7 @@ Let a person see what happened to their own access and personal data, notice wha
 - "Confira se o e-mail, o celular e a verificação em duas etapas estão como você deixou." with the link "Conferir dados de acesso" → `/configuracoes/seguranca`
 - "Algo continua errado? Fale com o suporte." (the second sentence is the existing `SupportContact`)
 
-An `<ol>`: the password comes first because it also closes the door. The links do not open a form by themselves; `#senha` puts the focus on that `h2`, which needs the id.
+An `<ol>`: the password comes first because it also closes the door. The links do not open a form by themselves; `#senha` opens that row and puts the focus on its `h2`, which needs the id.
 
 No action inside a row: the API gives no session id, on purpose, and ending one session does not help if someone knows the password.
 

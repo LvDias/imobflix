@@ -129,7 +129,7 @@ Sources: `docs/delivery/decisions.md`, which wins over the brief; brief sections
 ### Activities, follow-ups and agenda
 
 49. A user records call, message, visit, proposal (with optional amount) or note, on a contact or on a deal, with a date and time that is not in the future. Comments on the card are notes. The author, the owner and the admin can edit or remove it; others get 403.
-50. A follow-up has an action, a date, an optional time, one person in charge, a contact, and optionally a deal. A deal can have several open ones; the next action is the earliest. Without a time, it is late only from the next day on.
+50. A follow-up has an action, a date, an optional time, one person in charge, a contact, and optionally a deal. A deal can have several open ones; the next action is the earliest. With or without a time, it is late only from the next day on, in São Paulo; until then it is of today.
 51. Completing a follow-up asks for an optional result, which becomes an activity, and offers to create the next one.
 52. The agenda shows late, today and next follow-ups, starting with the user's own and with a filter for other people. The open follow-ups of someone who left the workspace appear to the owner and the admin as "Sem responsável" and can be handed over.
 53. The agenda shows the birthdays of the next 30 days, across the turn of the year. A February 29 birthday appears on February 28 in common years.

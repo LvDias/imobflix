@@ -1,6 +1,6 @@
 use std::fmt;
 
-use shared_kernel::{UseCaseError, clock};
+use shared_kernel::UseCaseError;
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
@@ -92,9 +92,7 @@ impl FollowUp {
 
     #[cfg(test)]
     pub fn is_late(&self, now: OffsetDateTime) -> bool {
-        let (today, minute) = business_minute(now);
-        self.data.due_on < today
-            || (self.data.due_on == today && self.data.due_time.is_some_and(|time| time < minute))
+        self.data.due_on < shared_kernel::clock::business_date(now)
     }
 
     pub fn id(&self) -> Uuid {
@@ -112,11 +110,6 @@ impl FollowUp {
     pub fn data(&self) -> &FollowUpData {
         &self.data
     }
-}
-
-pub fn business_minute(now: OffsetDateTime) -> (Date, Time) {
-    let now = clock::business_time(now);
-    (now.date(), now.time().truncate_to_minute())
 }
 
 impl fmt::Debug for FollowUp {
@@ -146,12 +139,12 @@ mod tests {
     }
 
     #[test]
-    fn it_is_late_once_its_minute_passes_or_without_a_time_on_the_next_day() {
+    fn it_is_late_only_from_the_next_day_on_with_or_without_a_time() {
         for (due_on, due_time, late) in [
             (date!(2026 - 12 - 21), None, true),
             (date!(2026 - 12 - 21), Some(time!(23:59)), true),
             (date!(2026 - 12 - 22), None, false),
-            (date!(2026 - 12 - 22), Some(time!(22:29)), true),
+            (date!(2026 - 12 - 22), Some(time!(22:29)), false),
             (date!(2026 - 12 - 22), Some(time!(22:30)), false),
             (date!(2026 - 12 - 23), Some(time!(00:00)), false),
         ] {

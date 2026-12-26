@@ -54,7 +54,7 @@ const deals = Array.from({ length: 7 }, (_, index) => ({
 
 type Failure = "no answer" | "refused";
 
-async function serve(page: Page, { contacts = 1, late = 0, reach = true, failures = [] as Failure[] } = {}) {
+async function serve(page: Page, { contacts = 1, late = 0, reach = true, failures = [] as Failure[], more = [] as Schemas["FollowUpDto"][] } = {}) {
   await page.clock.setFixedTime(new Date(`${day()}T15:00:00Z`));
   const created: Record<string, unknown>[] = [];
   let followUps = [
@@ -62,6 +62,7 @@ async function serve(page: Page, { contacts = 1, late = 0, reach = true, failure
     followUp("proposta", "Enviar a proposta", 0),
     followUp("caio", "Levar as chaves", 0, { assignee: caio }),
     followUp("sobrou", "Retomar a conversa", -3, { assignee: null, deal: null }),
+    ...more,
     ...Array.from({ length: late }, (_, index) => followUp(`velho-${index}`, `Retorno ${index}`, -1)),
     ...Array.from({ length: 23 }, (_, index) => followUp(`novo-${index}`, `Conversa ${index}`, 2)),
   ].map((row) => (reach ? row : { ...row, contact: { ...row.contact, whatsapp: null } }));
@@ -233,6 +234,34 @@ test.describe("a follow-up removed by mistake, by keyboard at 360px", () => {
     expect(created).toHaveLength(1);
   });
 });
+
+for (const [width, isLarge] of [[320, false], [320, true], [360, false], [1280, false]] as const) {
+  test(`a visit of 10:00 is still of today at noon, at ${width}px ${isLarge ? "with the text at 200%" : "with the common text"}`, async ({ page }) => {
+    if (isLarge) await largeText(page);
+    await serve(page, { more: [followUp("visita", "Visita na Casa Exemplo", 0, { due_time: "10:00:00" })] });
+    const check = () => (isLarge ? expectNothingLost(page) : expectAccessible(page, width));
+    const visit = page.getByRole("listitem").filter({ hasText: "Visita na Casa Exemplo" });
+    await open(page, "/agenda", width);
+    const today = region(page, "Hoje (2)");
+    await expect(today.getByRole("listitem").filter({ hasText: "Visita na Casa Exemplo" })).toContainText("Passou da horaHoje às 10:00");
+    await expect(today.getByText("Atrasado")).toHaveCount(0);
+    await expect(region(page, "Atrasados (1)").getByText("Atrasado", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "1 atrasado, ir para a lista" })).toBeVisible();
+    await check();
+
+    await page.goto("/");
+    await expect(region(page, "Para hoje (3)")).toBeVisible();
+    await expect(visit).toContainText("Passou da horaHoje às 10:00");
+    await expect(visit.getByText("Atrasado")).toHaveCount(0);
+    await check();
+
+    await visit.getByRole("button", { name: /^Editar/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Editar follow-up" });
+    await expect(sheet.getByLabel("Horário (opcional)")).toHaveAccessibleDescription("Este horário já passou. O follow-up fica em Hoje.");
+    await expect(sheet.getByText("vai aparecer como atrasado")).toHaveCount(0);
+    await check();
+  });
+}
 
 for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as const) {
   for (const isLarge of [false, true]) {

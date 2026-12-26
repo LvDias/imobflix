@@ -13,7 +13,7 @@ function Dated({ onChange = () => {} }: { onChange?: (date: string) => void }) {
     <DateField
       label="Data"
       shortcuts
-      time={{ label: "Horário (opcional)", help: "Sem horário, só fica atrasado no dia seguinte." }}
+      time={{ label: "Horário (opcional)", help: "Só fica atrasado no dia seguinte." }}
       value={date}
       onChange={(next) => {
         setDate(next);
@@ -67,7 +67,7 @@ describe("DateField", () => {
     render(<Dated />);
     const time = screen.getByLabelText("Horário (opcional)");
     expect(time).toHaveAttribute("type", "time");
-    expect(time).toHaveAccessibleDescription("Sem horário, só fica atrasado no dia seguinte.");
+    expect(time).toHaveAccessibleDescription("Só fica atrasado no dia seguinte.");
   });
 
   it("reports a half-typed date while it is typed, and not again when leaving", () => {

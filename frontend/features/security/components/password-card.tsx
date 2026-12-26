@@ -11,13 +11,13 @@ import { FormField } from "@/components/shared/form-field";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
-import { Card } from "@/components/ui/card";
 import { ApiError } from "@/lib/api/client";
 import { useChangePassword } from "../api/use-security";
 import { currentPasswordSchema, refusedField } from "./fields";
 import { InlineForm } from "./inline-form";
 import { OpenFormButton } from "./open-form-button";
 import type { Forms } from "./security-page";
+import { SecurityRow } from "./security-row";
 import { isUnderDialog, useFormFocus } from "./use-form-focus";
 
 const schema = z.object({
@@ -37,13 +37,15 @@ export function PasswordCard({ forms }: { forms: Forms }) {
   // form, because closing it settles nothing.
   const [isUnsure, setUnsure] = useState(false);
   useEffect(() => {
-    if (window.location.hash === "#senha") headingRef.current?.focus();
+    const followAddress = () => {
+      if (window.location.hash === "#senha") headingRef.current?.focus();
+    };
+    followAddress();
+    window.addEventListener("hashchange", followAddress);
+    return () => window.removeEventListener("hashchange", followAddress);
   }, [headingRef]);
   return (
-    <Card className="gap-4 p-4">
-      <h2 id="senha" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        Senha
-      </h2>
+    <SecurityRow id="senha" ref={headingRef} title="Senha" isHeld={forms.open === "password"}>
       <p className="text-sm text-muted-foreground">
         Seu acesso continua aberto aqui e será encerrado nos outros aparelhos.
       </p>
@@ -54,7 +56,7 @@ export function PasswordCard({ forms }: { forms: Forms }) {
           Alterar senha
         </OpenFormButton>
       )}
-    </Card>
+    </SecurityRow>
   );
 }
 

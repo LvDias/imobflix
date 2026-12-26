@@ -66,9 +66,10 @@ beforeEach(() => {
   );
 });
 
-const pickCustomer = async (dialog: HTMLElement) => {
+const fillDeal = async (dialog: HTMLElement) => {
   await userEvent.type(within(dialog).getByRole("searchbox"), "Bia");
   await userEvent.click(await within(dialog).findByRole("button", { name: /Bia Inventada/ }));
+  await userEvent.click(within(dialog).getByRole("radio", { name: "Comprar" }));
 };
 
 it("says the floor plan of each deal, or that it was not chosen or was removed", async () => {
@@ -86,7 +87,7 @@ it("offers the first deal, still without a floor plan", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Criar negócio" }));
   const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
   expect(dialog).toHaveTextContent("Planta não escolhida");
-  await pickCustomer(dialog);
+  await fillDeal(dialog);
   await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
   await waitFor(() =>
     expect(created).toEqual([
@@ -113,7 +114,7 @@ it("creates a deal of a floor plan with its price in force", async () => {
   expect(dialog).not.toHaveTextContent("Você pode escolher depois");
   expect(within(dialog).queryByLabelText("Imóvel (opcional)")).not.toBeInTheDocument();
   expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("596.000,00");
-  await pickCustomer(dialog);
+  await fillDeal(dialog);
   await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
   await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/negocios/novo-negocio"));
   expect(created).toEqual([

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import { openAll } from "../e2e/record-rows";
 import { createBook, dialog, place } from "./finance";
+import { openSecurityRow } from "../e2e/security-rows";
 import { webUrl } from "./stack";
 import {
   button,
@@ -186,6 +187,7 @@ test("sessions that ended without an answer are said to have ended, or lead to t
   const isSignedIn = async (where: typeof context) => (await call(where, "GET", "/me")).status === 200;
   await signInOnPhone();
   await page.goto("/configuracoes/seguranca");
+  await openSecurityRow(page, "Aparelhos conectados");
 
   await test.step("the one of the other device", async () => {
     const other = (await get<Schemas["SessionDto"][]>(context, "/sessions")).find(({ current }) => !current);

@@ -194,6 +194,7 @@ const cases: Case[] = [
       const form = sheet(page, "Novo negócio");
       await form.getByRole("searchbox").fill("bia");
       await press(form, /^Bia Teste/);
+      await form.getByRole("radio", { name: "Comprar" }).click();
       await press(form, /^Criar|^Salvar/);
     },
     reply: { json: { data: { id: uuid("d1"), version: 1 } } },
@@ -373,6 +374,7 @@ const fillDeal = async (page: Page) => {
   const form = sheet(page, "Novo negócio");
   await form.getByRole("searchbox").fill("bia");
   await press(form, /^Bia Teste/);
+  await form.getByRole("radio", { name: "Comprar" }).click();
   await form.getByLabel("Valor em reais (opcional)").fill("100.000,00");
   return form;
 };

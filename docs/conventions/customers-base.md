@@ -127,7 +127,7 @@ These functions take a connection, so that an area composes them in its own tran
 ## Reading deals
 
 - `DealQuery` gives the board, the list and the open card. `GET /api/deals` also takes `contact_id` (deals of a contact; each line then has `contact_role`, the role of that contact in it, one per deal by the primary key of `deal_parties`) and `stopped=true&sort=longest_stopped` (Início).
-- **Late** and **stopped** are decided only in `DealCard`. Next action: the open follow-up with the earliest `due_on`, then `due_time` (without a time goes last), then `id`. With a time it is late after that minute; without one, from the next day on. What keeps a deal moving: the five kinds of record, `stage_changed`, `deal_reopened` and completed follow-ups. Changes of value, people or parties do not. The number of days is `CustomersContext::deal_stopped_after_days`.
+- **Late** and **stopped** are decided only in `DealCard`. Next action: the open follow-up with the earliest `due_on`, then `due_time` (without a time goes last), then `id`. It is late from the next day on, with or without a time. What keeps a deal moving: the five kinds of record, `stage_changed`, `deal_reopened` and completed follow-ups. Changes of value, people or parties do not. The number of days is `CustomersContext::deal_stopped_after_days`.
 - A person in charge who left stays in the table and is not shown; a deal with only such people is in the filter `assignee=nobody`.
 - Dates of the API use `iso_date` and `sent_date` of `infra/http/options.rs`: without them `time` writes a list of numbers.
 - 409 has two codes: `conflict` (someone else changed it: reload) and `refused` (a rule: show the message).

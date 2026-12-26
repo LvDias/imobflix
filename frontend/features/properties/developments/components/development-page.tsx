@@ -28,7 +28,7 @@ import { lowestPriceText, worksText } from "../format";
 import { DataSection } from "./data-section";
 import type { DevelopmentDealSlots } from "./deal-slots";
 import { expiredList } from "../expired-list";
-import { FloorPlansSection, usePlanEditor } from "./floor-plans-section";
+import { FloorPlansSection, usePlanEditor, type SendSlots } from "./floor-plans-section";
 import { HistorySection } from "./history-section";
 import { LocationSection } from "./location-section";
 import { usePriceListEditor } from "./price-list-form";
@@ -59,7 +59,7 @@ const missingFields: Partial<Record<MissingField, { label: string; section: Sect
   description: { label: "Descrição", section: "description", field: "text" },
 };
 
-export function DevelopmentPage({ id, deals }: { id: string; deals?: DevelopmentDealSlots }) {
+export function DevelopmentPage({ id, deals, send }: { id: string; deals?: DevelopmentDealSlots; send?: SendSlots }) {
   const query = useDevelopment(id);
   const refusal = useRefusal(id, query);
   const development = refusal ? undefined : query.data;
@@ -106,7 +106,7 @@ export function DevelopmentPage({ id, deals }: { id: string; deals?: Development
           </LoadFailure>
         )}
         {!development && query.isPending && <LoadingRows rows={8} />}
-        {development && <Sections development={development} deals={deals} />}
+        {development && <Sections development={development} deals={deals} send={send} />}
       </div>
     </SheetPage>
   );
@@ -130,7 +130,15 @@ function Details({ development }: { development: Development }) {
   );
 }
 
-function Sections({ development, deals }: { development: Development; deals: DevelopmentDealSlots | undefined }) {
+function Sections({
+  development,
+  deals,
+  send,
+}: {
+  development: Development;
+  deals: DevelopmentDealSlots | undefined;
+  send: SendSlots | undefined;
+}) {
   const { canWrite } = usePropertyPermissions();
   const { data: user } = useCurrentUser();
   const Deals = deals?.Section;
@@ -181,7 +189,7 @@ function Sections({ development, deals }: { development: Development; deals: Dev
       )}
       <SectionJump sections={[...(hasMissing ? [sections.missing] : []), ...shown.map((name) => sections[name])]} />
       {hasMissing && <MissingSection {...sections.missing} missing={missing} what="o empreendimento" />}
-      <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} CreateDeal={deals?.Create} />
+      <FloorPlansSection {...sections.plans} development={development} editor={planEditor} listEditor={listEditor} CreateDeal={deals?.Create} send={send} />
       <AlbumSection {...sections.photos} album={developmentAlbum(development)} canWrite={canWrite} />
       <DataSection {...editable("data")} />
       <LocationSection {...editable("location")} />

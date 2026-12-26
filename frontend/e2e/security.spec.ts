@@ -2,6 +2,7 @@ import type { BrowserContext, Page, Route } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { openSecurityRow, openSecurityRows, rowButton, touchEveryRow } from "./security-rows";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -91,7 +92,13 @@ async function openPage(page: Page, width = 360, colorScheme: "light" | "dark" =
   await page.setViewportSize({ width, height: 800 });
   await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
   await page.goto("/configuracoes/seguranca");
-  await expect(page.getByText("Em uso agora")).toBeVisible();
+  await expect(rowButton(page, "Aparelhos conectados")).toHaveAccessibleName(/com este$/);
+}
+
+async function openPageRows(...options: Parameters<typeof openPage>) {
+  await openPage(...options);
+  await openSecurityRows(options[0]);
+  await expect(options[0].getByText("Em uso agora")).toBeVisible();
 }
 
 async function toCodes(page: Page) {
@@ -112,7 +119,7 @@ for (const width of [360, 1280]) {
       const api = await mockSecurity(context);
       api.total = 45;
       api.twoFactor = { enabled: true, recovery_codes_left: 2 };
-      await openPage(page, width, colorScheme);
+      await openPageRows(page, width, colorScheme);
       await expect(page).toHaveTitle(`Segurança · ${brandName}`);
       await expect(page.getByText("Página 1 de 3 · 45 registros")).toBeVisible();
       await expect(page.getByText(/^Restam poucos códigos/)).toBeVisible();
@@ -143,7 +150,7 @@ for (const width of [360, 1280]) {
       await button(page, "Usar um código de recuperação").click();
       await expectAccessible(page, width);
 
-      await button(page, "Baixar meus dados").click();
+      await button(page, "Preparar o arquivo").click();
       await expect(page.getByLabel("Senha atual")).toBeFocused();
       await expect(page.getByText(/^As conversas da Ajuda com IA não vão/)).toBeVisible();
       await button(page, "Baixar arquivo").click();
@@ -151,9 +158,9 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
       await shot(page, `own-data-${width}-${colorScheme}`);
       await button(page, "Cancelar").click();
-      await expect(button(page, "Baixar meus dados")).toBeFocused();
+      await expect(button(page, "Preparar o arquivo")).toBeFocused();
       api.dataCopyAt = "2026-12-25T17:05:00Z";
-      await button(page, "Baixar meus dados").click();
+      await button(page, "Preparar o arquivo").click();
       await expect(page.getByText("Disponível a partir de 25/12/2026 14:05.")).toBeVisible();
       await expectAccessible(page, width);
       await shot(page, `own-data-held-${width}-${colorScheme}`);
@@ -169,7 +176,7 @@ for (const width of [360, 1280]) {
       context,
     }) => {
       await mockSecurity(context);
-      await openPage(page, width, colorScheme);
+      await openPageRows(page, width, colorScheme);
       await button(page, "Ativar").click();
       await page.getByLabel("Senha atual").fill("senha");
       await page.keyboard.press("Enter");
@@ -199,11 +206,13 @@ for (const width of [360, 1280]) {
 
     test(`loading and error states have no axe violations at ${width}px ${colorScheme}`, async ({ page, context }) => {
       await mockSecurity(context);
-      await openPage(page, width, colorScheme);
+      await openPageRows(page, width, colorScheme);
       await context.route("**/api/two-factor", () => {});
       await context.route("**/api/sessions?**", (route) => refuse(route, 422));
       await page.reload();
       await expect(page.getByText("Não foi possível carregar suas sessões.")).toBeVisible();
+      await expect(rowButton(page, "Verificação em duas etapas")).toHaveAccessibleName(/ Carregando…$/);
+      await openSecurityRow(page, "Verificação em duas etapas");
       await expect(page.getByText("Carregando verificação em duas etapas…")).toBeAttached();
       await expectAccessible(page, width);
     });
@@ -215,7 +224,7 @@ test("the key and the codes never leave the page nor reach the browser storage",
   const seen: string[] = [];
   page.on("request", (request) => seen.push(request.url() + (request.postData() ?? "")));
   page.on("console", (message) => seen.push(message.text()));
-  await openPage(page);
+  await openPageRows(page);
   await toCodes(page);
   const stored = await page.evaluate(() =>
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, history.state, location.href]),
@@ -229,7 +238,7 @@ test("the key and the codes never leave the page nor reach the browser storage",
 
 test("the recovery codes can be saved to a file, and leaving before confirming asks first", async ({ page, context }) => {
   await mockSecurity(context);
-  await openPage(page, 1280);
+  await openPageRows(page, 1280);
   await toCodes(page);
   const downloading = page.waitForEvent("download");
   await button(page, "Baixar").click();
@@ -259,7 +268,7 @@ test("the recovery codes can be saved to a file, and leaving before confirming a
 
 test("leaving the page in the middle forgets the password and the key", async ({ page, context }) => {
   await mockSecurity(context);
-  await openPage(page, 1280);
+  await openPageRows(page, 1280);
   await button(page, "Ativar").click();
   await page.getByLabel("Senha atual").fill("senha");
   await page.keyboard.press("Enter");
@@ -268,13 +277,15 @@ test("leaving the page in the middle forgets the password and the key", async ({
   await expect(page).toHaveURL("/clientes");
   await expect.poll(() => page.content()).not.toContain(secret);
   await page.goBack();
+  await expect(rowButton(page, "Verificação em duas etapas")).toHaveAttribute("aria-expanded", "false");
+  await openSecurityRow(page, "Verificação em duas etapas");
   await expect(button(page, "Ativar")).toBeVisible();
   await expect(heading(page, /^Etapa/)).toHaveCount(0);
 });
 
 test("ending all sessions leads to the sign-in page with the notice", async ({ page, context }) => {
   await mockSecurity(context);
-  await openPage(page);
+  await openPageRows(page);
   let ended = false;
   await context.route("**/api/me", (route) => (ended ? refuse(route, 401) : route.fulfill({ json: { data: owner } })));
   await context.route("**/api/sessions/refresh", (route) => refuse(route, 401));
@@ -288,6 +299,49 @@ test("ending all sessions leads to the sign-in page with the notice", async ({ p
   await expect(page.getByText("Todas as sessões foram encerradas.")).toBeVisible();
 });
 
+for (const way of ["another form open", "another page"] as const) {
+  test(`ending all sessions after a change of e-mail leads to the sign-in page, with ${way}`, async ({ page, context }) => {
+    await mockSecurity(context);
+    await context.route("**/api/contact-changes/email", (route) =>
+      route.fulfill({ json: { data: { address: "nova@exemplo.com", code_expires_at: "2099-01-01T00:00:00Z", resend_available_at: null } } }),
+    );
+    await context.route("**/api/contact-changes/email/confirm", (route) =>
+      route.fulfill({ json: { data: { email: "nova@exemplo.com", phone: owner.phone } } }),
+    );
+    await openPageRows(page, 360);
+    let isOver = false;
+    let end = () => {};
+    const answered = new Promise<void>((resolve) => (end = resolve));
+    await context.route("**/api/me", (route) => (isOver ? refuse(route, 401) : route.fulfill({ json: { data: owner } })));
+    await context.route("**/api/sessions/refresh", (route) => refuse(route, 401));
+    await context.route("**/api/sessions", async (route) => {
+      await answered;
+      isOver = true;
+      await route.fulfill({ status: 204 });
+    });
+    await button(page, "Alterar e-mail").click();
+    await page.getByLabel("Novo e-mail").fill("nova@exemplo.com");
+    await page.getByLabel("Senha atual").fill("senha");
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Código do e-mail").fill("123456");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Avisamos no seu e-mail anterior.")).toBeVisible();
+    const row = page.getByRole("region", { name: "E-mail e celular" });
+    await row.getByRole("button", { name: "Encerrar todas as sessões" }).click();
+    await button(page, "Encerrar todas").click();
+    await expect(row.getByRole("button", { name: "Encerrando…" })).toBeVisible();
+    if (way === "another form open") {
+      await button(page, "Alterar celular").click();
+      await expect(page.getByLabel("Novo celular com DDD")).toBeVisible();
+    } else {
+      await page.getByRole("link", { name: "Ver atividade" }).click();
+      await expect(page).toHaveURL(/\/atividade$/);
+    }
+    end();
+    await expect(page).toHaveURL("/entrar?aviso=sessoes-encerradas");
+  });
+}
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the doubt about all the sessions stays at 360px ${colorScheme}, off the bottom bar and with its button in reach`, async ({
     page,
@@ -295,13 +349,13 @@ for (const colorScheme of ["light", "dark"] as const) {
   }) => {
     await mockSecurity(context);
     await context.route("**/api/sessions", (route) => route.abort());
-    await openPage(page, 360, colorScheme);
+    await openPageRows(page, 360, colorScheme);
     await page.setViewportSize({ width: 360, height: 640 });
     await button(page, "Encerrar todas as sessões").click();
     await button(page, "Encerrar todas").click();
     const notice = page.locator("[data-sonner-toast]");
     await expect(notice).toContainText(
-      "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas: se ainda houver outras, encerre de novo.",
+      "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Aparelhos conectados: se ainda houver outras, encerre de novo.",
     );
     // Longer than a notice that leaves by itself.
     await page.waitForTimeout(6_000);
@@ -320,7 +374,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 test("buttons are 44px tall and full width at 360px", async ({ page, context }) => {
   await mockSecurity(context);
-  await openPage(page);
+  await openPageRows(page);
   for (const name of ["Alterar e-mail", "Alterar senha", "Ativar", "Sair", "Encerrar todas as sessões"]) {
     expect(await button(page, name).boundingBox()).toMatchObject({ height: 44, width: 294 });
   }
@@ -336,8 +390,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await context.route("**/api/me/data-copy", (route) =>
       route.request().method() === "GET" ? route.fallback() : route.abort("connectionreset"),
     );
-    await openPage(page, 320, colorScheme);
-    await button(page, "Baixar meus dados").click();
+    await openPageRows(page, 320, colorScheme);
+    await button(page, "Preparar o arquivo").click();
     await page.getByLabel("Senha atual").fill("senha");
     await page.getByLabel("Código do aplicativo").fill("123456");
     await page.keyboard.press("Enter");
@@ -354,7 +408,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await button(page, "Cancelar").click();
 
     api.dataCopyAt = "2026-12-25T17:05:00Z";
-    await button(page, "Baixar meus dados").click();
+    await button(page, "Preparar o arquivo").click();
     await expect(page.getByText("Disponível a partir de 25/12/2026 14:05.")).toBeVisible();
     await expectAccessible(page, 320);
   });
@@ -369,8 +423,8 @@ test("the focus goes to the title when the form closes under the conversations",
     if (route.request().method() !== "GET") await arrived;
     await route.fallback();
   });
-  await openPage(page, 1280);
-  await button(page, "Baixar meus dados").click();
+  await openPageRows(page, 1280);
+  await button(page, "Preparar o arquivo").click();
   await page.getByLabel("Senha atual").fill("senha");
   await page.keyboard.press("Enter");
   await expect(button(page, "Preparando…")).toBeVisible();
@@ -386,14 +440,14 @@ test("the focus goes to the title when the form closes under the conversations",
 
 test("the copy of the own data is saved as a file, and nothing of it stays in the address", async ({ page, context }) => {
   await mockSecurity(context);
-  await openPage(page);
-  await button(page, "Baixar meus dados").click();
+  await openPageRows(page);
+  await button(page, "Preparar o arquivo").click();
   await page.getByLabel("Senha atual").fill("senha");
   const saved = page.waitForEvent("download");
   await page.keyboard.press("Enter");
   expect((await saved).suggestedFilename()).toBe("meus-dados-imobflix.zip");
   await expect(page.getByText("Arquivo baixado. Avisamos no seu e-mail.")).toBeVisible();
-  await expect(button(page, "Baixar meus dados")).toBeFocused();
+  await expect(button(page, "Preparar o arquivo")).toBeFocused();
   await expect(page).toHaveURL("/configuracoes/seguranca");
 });
 
@@ -415,7 +469,7 @@ async function answerUnderTheChat(
   await withConversations(context);
   let arrive = () => {};
   const arrived = new Promise<void>((resolve) => (arrive = resolve));
-  await openPage(page, width);
+  await openPageRows(page, width);
   await context.route(path, async (route) => {
     if (route.request().method() === "GET" && !holdsReads) return route.fallback();
     await arrived;
@@ -474,7 +528,7 @@ for (const width of [360, 1280]) {
     { form: "Alterar senha", path: "**/api/password", fields: { "Nova senha": "Senha-Inventada-9" } },
     { form: "Alterar e-mail", path: "**/api/contact-changes/email", fields: { "Novo e-mail": "nova@exemplo.com" } },
     { form: "Alterar celular", path: "**/api/contact-changes/phone", fields: { "Novo celular com DDD": "62900000009" } },
-    { form: "Baixar meus dados", path: "**/api/me/data-copy", fields: {} },
+    { form: "Preparar o arquivo", path: "**/api/me/data-copy", fields: {} },
   ]) {
     test(`${form}: a wrong password under the open chat leaves the focus in it at ${width}px`, async ({ page, context }) => {
       const answer = { path, landing: "Senha incorreta.", refusal: wrongPassword, width };
@@ -513,7 +567,7 @@ for (const width of [360, 1280]) {
       holdsReads: true,
       width,
     };
-    await answerUnderTheChat({ page, context }, answer, () => button(page, "Baixar meus dados").click());
+    await answerUnderTheChat({ page, context }, answer, () => button(page, "Preparar o arquivo").click());
   });
 
   test(`the wait of 24 hours replacing the sent form under the open chat leaves the focus in it at ${width}px`, async ({
@@ -536,7 +590,7 @@ for (const width of [360, 1280]) {
           ? route.fulfill({ json: { data: { available_at: "2026-12-25T17:05:00Z" } } })
           : route.fallback(),
       );
-      await button(page, "Baixar meus dados").click();
+      await button(page, "Preparar o arquivo").click();
       await page.getByLabel("Senha atual").fill("senha");
       await page.keyboard.press("Enter");
     });
@@ -566,7 +620,7 @@ const refusedForms: Record<string, { path: string; isOn?: boolean; fields: Recor
     fields: { "Senha atual": "senha", "Código do aplicativo": "123456" },
     submit: "Desativar verificação",
   },
-  "Baixar meus dados": { path: "**/api/me/data-copy", fields: { "Senha atual": "senha" }, submit: "Baixar arquivo" },
+  "Preparar o arquivo": { path: "**/api/me/data-copy", fields: { "Senha atual": "senha" }, submit: "Baixar arquivo" },
 };
 
 for (const width of [360, 1280]) {
@@ -575,7 +629,7 @@ for (const width of [360, 1280]) {
       const api = await mockSecurity(context);
       api.twoFactor = { enabled: isOn, recovery_codes_left: 5 };
       await context.route(path, (route) => (route.request().method() === "GET" ? route.fallback() : refuse(route, 500)));
-      await openPage(page, width);
+      await openPageRows(page, width);
       await page.setViewportSize({ width, height: 640 });
       await button(page, form).click();
       for (const [label, value] of Object.entries(fields)) await page.getByLabel(label).fill(value);
@@ -614,7 +668,7 @@ for (const width of [360, 1280]) {
       width,
     };
     await answerUnderTheChat({ page, context }, answer, async () => {
-      await button(page, "Baixar meus dados").click();
+      await button(page, "Preparar o arquivo").click();
       await page.getByLabel("Senha atual").fill("senha");
       await page.keyboard.press("Enter");
     });
@@ -625,7 +679,7 @@ for (const width of [360, 1280]) {
   test(`the code step: a refusal and then an empty field take the focus in one step each at ${width}px`, async ({ page, context }) => {
     await mockSecurity(context);
     await context.route("**/api/two-factor/confirm", (route) => refuse(route, 500));
-    await openPage(page, width);
+    await openPageRows(page, width);
     await button(page, "Ativar").click();
     await page.getByLabel("Senha atual").fill("senha");
     await page.keyboard.press("Enter");
@@ -652,3 +706,107 @@ for (const width of [360, 1280]) {
     expect(await jumps.jsonValue()).toHaveLength(1);
   });
 }
+
+for (const width of [320, 360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`the closed rows say their state and nothing else at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      const api = await mockSecurity(context);
+      api.total = 45;
+      api.twoFactor = { enabled: true, recovery_codes_left: 3 };
+      await openPage(page, width, colorScheme);
+      await expect(rowButton(page, "Verificação em duas etapas")).toHaveAccessibleName(/ Ativada · Restam poucos códigos$/);
+      await expect(rowButton(page, "Aparelhos conectados")).toHaveAccessibleName(/ 45, com este$/);
+      await expect(page.getByRole("link", { name: "Ver atividade" })).toBeVisible();
+      const main = page.getByRole("main");
+      for (const text of [owner.email, "Em uso agora", "Alterar", "Página 1"]) await expect(main).not.toContainText(text);
+      await expect(main.locator("input")).toHaveCount(0);
+      await expectAccessible(page, width);
+      await shot(page, `closed-${width}-${colorScheme}`);
+      await openSecurityRows(page);
+      await expectAccessible(page, width);
+      await shot(page, `open-${width}-${colorScheme}`);
+    });
+  }
+
+  test(`no touch on a row loses the recovery codes at ${width}px`, async ({ page, context }) => {
+    await mockSecurity(context);
+    await openPage(page, width);
+    await openSecurityRow(page, "Verificação em duas etapas");
+    await toCodes(page);
+    await touchEveryRow(page, page.getByText(recoveryCodes[0]));
+    for (const code of recoveryCodes) await expect(page.getByText(code)).toBeVisible();
+    await expect(rowButton(page, "Verificação em duas etapas")).toHaveAttribute("aria-disabled", "true");
+    await expectAccessible(page, width);
+    await shot(page, `codes-${width}`);
+    // The page reads again when the person comes back to it, from the authenticator app for instance.
+    await context.route("**/api/two-factor", (route) => refuse(route, 422));
+    const read = page.waitForResponse("**/api/two-factor");
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+    await read;
+    await touchEveryRow(page, page.getByText(recoveryCodes[0]));
+    for (const code of recoveryCodes) await expect(page.getByText(code)).toBeVisible();
+  });
+
+  test(`no touch on a row loses a code that was sent at ${width}px`, async ({ page, context }) => {
+    await mockSecurity(context);
+    await openPage(page, width);
+    await openSecurityRow(page, "E-mail e celular");
+    await button(page, "Alterar celular").click();
+    await page.getByLabel("Novo celular com DDD").fill("11988887777");
+    await page.getByLabel("Senha atual").fill("senha");
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Código do celular").fill("123");
+    await touchEveryRow(page, page.getByLabel("Código do celular"));
+    await expect(page.getByLabel("Código do celular")).toBeVisible();
+    await expect(page.getByLabel("Código do celular")).toHaveValue("123");
+    await shot(page, `code-sent-${width}`);
+  });
+}
+
+test("the recovery codes are still there after the Back and Forward of the browser, with every other row closed", async ({ page, context }) => {
+  await mockSecurity(context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/configuracoes");
+  await page.getByRole("main").getByRole("link", { name: /Segurança/ }).click();
+  await openSecurityRow(page, "Senha");
+  await openSecurityRow(page, "Verificação em duas etapas");
+  await toCodes(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/configuracoes");
+  await page.goForward();
+  await expect(page.getByText(recoveryCodes[0])).toBeVisible();
+  await expect(rowButton(page, "Senha")).toHaveAttribute("aria-expanded", "false");
+  await touchEveryRow(page, page.getByText(recoveryCodes[0]));
+  await expect(page.getByText(recoveryCodes[0])).toBeVisible();
+});
+
+test("the page of the address opens the devices, on arrival and on the way back, and they can be closed", async ({ page, context }) => {
+  const api = await mockSecurity(context);
+  api.total = 45;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/configuracoes/seguranca?pagina=2");
+  await expect(page.getByText("Página 2 de 3 · 45 registros")).toBeVisible();
+  await page.getByRole("link", { name: "Clientes", exact: true }).filter({ visible: true }).click();
+  await expect(page).toHaveURL("/clientes");
+  await page.goBack();
+  await expect(page.getByText("Página 2 de 3 · 45 registros")).toBeVisible();
+  await rowButton(page, "Aparelhos conectados").click();
+  await expect(rowButton(page, "Aparelhos conectados")).toHaveAccessibleName(/ 45, com este$/);
+  await rowButton(page, "Aparelhos conectados").click();
+  await page.getByRole("link", { name: "Configurações", exact: true }).filter({ visible: true }).first().click();
+  await page.getByRole("main").getByRole("link", { name: /Segurança/ }).filter({ visible: true }).click();
+  await expect(page).toHaveURL("/configuracoes/seguranca");
+  await expect(rowButton(page, "Aparelhos conectados")).toHaveAttribute("aria-expanded", "false");
+});
+
+test("#senha opens the row with the focus on its title, on arrival and on the open page", async ({ page, context }) => {
+  await mockSecurity(context);
+  await page.goto("/configuracoes/seguranca#senha");
+  await expect(button(page, "Alterar senha")).toBeVisible();
+  await expect(heading(page, "Senha")).toBeFocused();
+  await page.goto("/configuracoes/seguranca");
+  await expect(rowButton(page, "Senha")).toHaveAttribute("aria-expanded", "false");
+  await page.evaluate(() => (window.location.hash = "senha"));
+  await expect(button(page, "Alterar senha")).toBeVisible();
+  await expect(heading(page, "Senha")).toBeFocused();
+});

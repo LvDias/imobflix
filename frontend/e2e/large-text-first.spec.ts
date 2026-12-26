@@ -9,6 +9,7 @@ import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { asAgency, expect, owner, test } from "./test";
 import { openAll } from "./record-rows";
+import { openSecurityRow, openSecurityRows } from "./security-rows";
 
 type Schemas = components["schemas"];
 
@@ -499,6 +500,14 @@ test("large text loses nothing in Visão geral with every row open", async ({ pa
   await expectNothingLost(page);
 });
 
+test("large text loses nothing in Segurança with few codes left, closed and with every row open", async ({ page }) => {
+  await open(page, pages.Segurança, [[/^two-factor$/, { data: { enabled: true, recovery_codes_left: 3 } }]]);
+  await expect(page.getByText("Restam poucos códigos", { exact: true })).toBeVisible();
+  await expectNothingLost(page);
+  await openSecurityRows(page);
+  await expectNothingLost(page);
+});
+
 test("large text loses nothing in Dívidas with the extra payment open", async ({ page }) => {
   await open(page, pages.Dívidas);
   await page.getByRole("button", { name: /^E se você pagar mais por mês/ }).click();
@@ -696,6 +705,7 @@ for (const [path, name, route, doubt] of [
     if (route === "deals") await register.click();
     await sheet.getByLabel("Nome", { exact: true }).fill(longName);
     await sheet.getByLabel("WhatsApp", { exact: true }).fill("62999990000");
+    if (route === "deals") await sheet.getByRole("radio", { name: "Comprar" }).click();
     const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
     await save.click();
     const notice = sheet.getByRole("alert");
@@ -929,7 +939,7 @@ const pagesOfToday: [string, string][] = [
   ["/financeiro?livro=empresa&ano=2026&mes=12", category.name],
   ["/configuracoes", "Membros"],
   ["/configuracoes/membros", caio.name],
-  ["/configuracoes/seguranca", "Safari no iPhone"],
+  ["/configuracoes/seguranca?pagina=2", "Safari no iPhone"],
   ["/configuracoes/funil", stages[1].name],
 ];
 const ofKind: Record<"individual" | "agency", typeof answers> = {
@@ -1253,6 +1263,7 @@ test("large text loses nothing while the cell phone is changed", async ({ page }
   // 0 is the widest digit: no number has less room.
   const pending: Schemas["PendingContactChangeDto"] = { address: "+5560900000000", resend_available_at: occurred_at };
   await page.route("**/api/contact-changes/phone", (route) => route.fulfill({ json: { data: pending } }));
+  await openSecurityRow(page, "E-mail e celular");
   await button(page, "Alterar celular").click();
   await page.getByLabel("Novo celular com DDD").fill("62900000009");
   await page.getByLabel("Senha atual").fill("senha");
@@ -1265,6 +1276,7 @@ test("large text loses nothing while the cell phone is changed", async ({ page }
 test("large text loses nothing while nobody knows whether the password was changed", async ({ page }) => {
   await open(page, "/configuracoes/seguranca");
   await page.route("**/api/password", (route) => route.abort("connectionreset"));
+  await openSecurityRow(page, "Senha");
   await button(page, "Alterar senha").click();
   await page.getByLabel("Senha atual").fill("senha");
   await page.getByLabel("Nova senha").fill("senhalonga1!");
@@ -1285,6 +1297,7 @@ test("large text loses nothing while the second step is turned on", async ({ pag
   await page.route("**/api/two-factor/confirm", (route) =>
     route.fulfill({ json: { data: { recovery_codes: Array.from({ length: 10 }, (_, index) => `a1b2-c3d4-e5f${index}`) } } }),
   );
+  await openSecurityRow(page, "Verificação em duas etapas");
   await button(page, "Ativar").click();
   await page.getByLabel("Senha atual").fill("senha");
   await expectNothingLost(page, button(page, "Continuar"));

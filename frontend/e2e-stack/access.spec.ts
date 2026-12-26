@@ -1,4 +1,5 @@
 import { authenticator } from "./stack";
+import { openSecurityRow } from "../e2e/security-rows";
 import {
   button,
   confirmBothChannels,
@@ -71,6 +72,7 @@ test("sign-up, both codes, workspace, plan, profile step, two-step verification,
 
   const { nextCode, recoveryCode } = await test.step("two-step verification is turned on", async () => {
     await page.goto("/configuracoes/seguranca");
+    await openSecurityRow(page, "Verificação em duas etapas");
     await button(page, "Ativar").click();
     await page.getByLabel("Senha atual").fill("senha errada");
     await button(page, "Continuar").click();
@@ -94,6 +96,7 @@ test("sign-up, both codes, workspace, plan, profile step, two-step verification,
 
   const signOut = async () => {
     await page.goto("/configuracoes/seguranca");
+    await openSecurityRow(page, "Aparelhos conectados");
     await button(page, "Sair").click();
     await expect(page).toHaveURL("/entrar");
     expect((await context.request.get("/api/me")).status()).toBe(401);
@@ -136,11 +139,13 @@ test("two-step verification is turned off with the password and a code", async (
   await send(context, "POST", "/two-factor/confirm", { code: await nextCode() });
 
   await page.goto("/configuracoes/seguranca");
+  await openSecurityRow(page, "Verificação em duas etapas");
   await button(page, "Desativar").click();
   await page.getByLabel("Senha atual").fill(ana.password);
   await page.getByLabel("Código do aplicativo").fill(await nextCode());
   await button(page, "Desativar verificação").click();
   await expect(page.getByText("Verificação em duas etapas desativada.")).toBeVisible();
+  await openSecurityRow(page, "Aparelhos conectados");
   await button(page, "Sair").click();
   await expect(page).toHaveURL("/entrar");
   await signIn(page, ana);

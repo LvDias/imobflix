@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { openSecurityRow } from "./security-rows";
 import { expect, owner, test } from "./test";
 
 type SecurityEvent = components["schemas"]["SecurityEventDto"];
@@ -98,6 +99,7 @@ for (const width of [360, 1280]) {
       await expectAccessible(page, width);
       await shot(page, `escolha ${at}`);
       await link(page, "Segurança do seu acesso").click();
+      await openSecurityRow(page, "Aparelhos conectados");
       await expect(page.getByText("Em uso agora")).toBeVisible();
       await expect(page.getByRole("navigation")).toHaveCount(0);
       await expectAccessible(page, width);
@@ -134,6 +136,7 @@ for (const [name, accounts, start, back] of [
 test("without an active account, a session ended elsewhere drops the page and comes back to it", async ({ page, context }) => {
   const api = await serve(context, owner.workspaces);
   await page.goto("/configuracoes/seguranca");
+  await openSecurityRow(page, "Senha");
   await page.getByRole("button", { name: "Alterar senha" }).click();
   await page.getByLabel("Senha atual").fill("Senha-antiga-1");
   await page.getByLabel("Nova senha").fill("Outra-senha-comprida-7");

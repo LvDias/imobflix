@@ -30,7 +30,7 @@ Copy `docs/ops/suspend-account.sql` to an empty folder on the server and work fr
 grep -qx 'COMMIT;' suspend-account.sql && sed -e 's/^COMMIT;$/ROLLBACK;/' suspend-account.sql | docker exec -i <postgres> psql -q -v ON_ERROR_STOP=1 -v step=suspend -v account=<id> -U imobflix -d imobflix
 ```
 
-Nothing at all means that the file was changed while being copied: copy it again. It shows how many `people` lose the account, how many requests of customers to be erased are open and the nearest term of them. It only counts the requests recorded in the system: ask the owner about the ones that came by e-mail or WhatsApp, unless an order forbids telling them. **Have the open ones answered before suspending.** An `ERROR` changed nothing. With `lock timeout`, run it again.
+Nothing at all means that the file was changed while being copied: copy it again. It shows how many `people` lose the account, how many requests of customers to be erased are open and the nearest term of them. That is the sum of two: the ones of this account, and the ones without an answer about customers who left an agency with the owner, which the owner answers in "Suas saídas". One of a customer who already arrived in the account has no term, so `nearest_term` may be empty with a request open. A request that can only be answered when the hold ends is not counted. It only counts the requests recorded in the system: ask the owner about the ones that came by e-mail or WhatsApp, unless an order forbids telling them. **Have the open ones answered before suspending.** An `ERROR` changed nothing. With `lock timeout`, run it again.
 
 ## 3. Suspend
 

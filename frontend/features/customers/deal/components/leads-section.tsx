@@ -17,12 +17,15 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { formatDay, localDateTime } from "@/features/customers/shared/components/dates";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
+import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
+import type { PropertySlots } from "@/features/customers/shared/components/property-slots";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { useDealWrites, type Deal, type Lead } from "../api/use-deal";
 import { intentLabels, leadSchema } from "../schemas/deal";
 import { DealForm, DealSheet, type DealFormProps } from "./deal-sheet";
 import { EditButton } from "./edit-button";
+import { canLinkProperty, PropertyLinkSheet } from "./property-link";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 
 const intentOptions = Object.entries(intentLabels).map(([value, label]) => ({ value, label }));
@@ -41,10 +44,25 @@ function receivedAt({ received_at }: Lead) {
 
 const moneyText = (cents: number | null | undefined) => (typeof cents === "number" ? formatMoney(cents) : "");
 
-export function LeadsSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
+export function LeadsSection({
+  deal,
+  slots,
+  propertyRef,
+  ...section
+}: {
+  id: string;
+  title: string;
+  deal: Deal;
+  slots: PropertySlots | undefined;
+  propertyRef: React.RefObject<HTMLHeadingElement | null>;
+}) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const edit = useSheet(headingRef);
   const [editing, setEditing] = useState<Lead>();
+  const link = useSheet(headingRef);
+  const [wanted, setWanted] = useState<string>();
+  const { canRead } = usePropertyAccess();
+  const linkSlots = canRead ? slots : undefined;
   const leads = deal.leads.toSorted((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at));
   return (
     <RecordSection
@@ -62,6 +80,14 @@ export function LeadsSection({ deal, ...section }: { id: string; title: string; 
                 person={
                   deal.parties.length > 1
                     ? deal.parties.find(({ contact_id }) => contact_id === lead.contact_id)?.name
+                    : undefined
+                }
+                onLink={
+                  linkSlots && canLinkProperty(deal)
+                    ? (opener) => {
+                        setWanted(lead.property_of_interest ?? undefined);
+                        link.show(opener);
+                      }
                     : undefined
                 }
               />
@@ -83,11 +109,28 @@ export function LeadsSection({ deal, ...section }: { id: string; title: string; 
           )}
         </DealSheet>
       )}
+      {linkSlots && (
+        <PropertyLinkSheet
+          deal={deal}
+          slots={linkSlots}
+          control={link}
+          landingRef={propertyRef}
+          initialText={wanted}
+        />
+      )}
     </RecordSection>
   );
 }
 
-function LeadData({ lead, person }: { lead: Lead; person: string | undefined }) {
+function LeadData({
+  lead,
+  person,
+  onLink,
+}: {
+  lead: Lead;
+  person: string | undefined;
+  onLink: ((opener: HTMLElement) => void) | undefined;
+}) {
   const id = useId();
   const [showsCampaign, setShowsCampaign] = useState(false);
   const { down_payment_cents, desired_installment_cents, source } = lead;
@@ -99,7 +142,19 @@ function LeadData({ lead, person }: { lead: Lead; person: string | undefined }) 
         {person && <Value label="Cliente">{person}</Value>}
         <Value label="Origem">{source ? sourceLabels[source] : "Não informada"}</Value>
         {lead.campaign && <Value label="Campanha">{lead.campaign}</Value>}
-        {lead.property_of_interest && <Value label="Imóvel de interesse">{lead.property_of_interest}</Value>}
+        {lead.property_of_interest && (
+          <Value label="Imóvel de interesse">
+            {lead.property_of_interest}
+            {onLink && (
+              <EditButton
+                label="Ligar imóvel"
+                of={`do interesse recebido em ${receivedAt(lead)}`}
+                className="mt-2 flex h-11 md:h-9"
+                onClick={(event) => onLink(event.currentTarget)}
+              />
+            )}
+          </Value>
+        )}
         {typeof down_payment_cents === "number" && (
           <Value label="Entrada disponível">
             <Money cents={down_payment_cents} />

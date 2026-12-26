@@ -4,7 +4,7 @@ Uses `phase-2-shared.md`. Criteria 26, 50 to 55.
 
 ## Follow-up, in every screen
 
-**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late: `CircleAlert` "Atrasado", `text-destructive`. "Editar" is beside the text, always visible, with the action in the accessible name; with very large text, below it. So "Concluir", "WhatsApp" and "Ligar" are one row from 360 px. "Remover follow-up" † is inside "Editar", after the fields. From "Para hoje", of Início, "Editar" does not have it: it stays in the agenda, in the customer and in the deal.
+**`FollowUpItem`:** a "Concluir" button (`Circle` icon, "Concluir: {ação}"), the action, date ("Hoje às 14:00", "Amanhã", "20/12/2026"), customer and deal as links, person in charge when it is not the reader. Late, only of a day before today: `CircleAlert` "Atrasado", `text-destructive`. Of today with its time passed: `Clock` "Passou da hora" †, `text-warning`. The screen works the marks out when it draws: a page left open shows them at the next reading. "Editar" is beside the text, always visible, with the action in the accessible name; with very large text, below it. So "Concluir", "WhatsApp" and "Ligar" are one row from 360 px. "Remover follow-up" † is inside "Editar", after the fields. From "Para hoje", of Início, "Editar" does not have it: it stays in the agenda, in the customer and in the deal.
 
 It is a button and not a checkbox, because it opens a step.
 
@@ -14,7 +14,7 @@ It is a button and not a checkbox, because it opens a step.
 |---|---|
 | "O que fazer?" | required: "Escreva o que precisa ser feito." With properties on, the help "Em uma visita, escreva qual é o imóvel." †, except in a deal, which already says its property: a follow-up has no link to one |
 | "Data" | required, `DateField` with "Hoje", "Amanhã", "Em 7 dias" |
-| "Horário (opcional)" | help: "Sem horário, só fica atrasado no dia seguinte." |
+| "Horário (opcional)" | help: "Só fica atrasado no dia seguinte." †; with a time of today that has passed, "Este horário já passou. O follow-up fica em Hoje." † |
 | "Responsável" | the person by default |
 | "Cliente" | `ContactSearch`; fixed when opened from a customer or a deal |
 | "Negócio (opcional)" | the open deals of that customer |
@@ -42,7 +42,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 - `h1` "Agenda", action "Novo follow-up". Two links switch the view: "Follow-ups" and "Aniversários" (`?ver=aniversarios`).
 - "De quem" (`responsavel`): "Meus" (default), each member, "Todos", and, for owner and admin, "Sem responsável" with the number when there is any. In an individual account of one person it is not there; it shows when there is somebody else, when something was left without a person in charge, when the address asks for others, or when the people, or the number of what was left, cannot be read, and it stays after being used. Limit: with somebody else in an individual account, it comes after the list of people, and moves the list down once.
 
-**Follow-ups:** three groups with `h2` and number: "Hoje", "Atrasados", "Próximos". With late ones, a button above the groups says "6 atrasados" † or "1 atrasado" † (the whole count, with the icon and the colour of a late follow-up; heard as "6 atrasados, ir para a lista" †). It takes the focus to the heading "Atrasados", and changes no address. **Limit:** a follow-up of today whose time has passed is under "Atrasados" here, and counted there; on Início it stays in "Para hoje". Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Today comes whole. "Atrasados" and "Próximos" have 20 and a button ("Carregar mais atrasados", "Carregar mais"). Of "Próximos", only the first five show, until "Mostrar mais 15" †, which reads nothing new. Their numbers are the whole count, from the server.
+**Follow-ups:** three groups with `h2` and number: "Hoje", "Atrasados", "Próximos". With late ones, a button above the groups says "6 atrasados" † or "1 atrasado" † (the whole count, with the icon and the colour of a late follow-up; heard as "6 atrasados, ir para a lista" †). It takes the focus to the heading "Atrasados", and changes no address. "Hoje" is the whole day, also what its time has passed, with "Passou da hora" †. Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Today comes whole. "Atrasados" and "Próximos" have 20 and a button ("Carregar mais atrasados", "Carregar mais"). Of "Próximos", only the first five show, until "Mostrar mais 15" †, which reads nothing new. Their numbers are the whole count, from the server.
 
 **Sem responsável:** text "Estes follow-ups eram de quem saiu da conta.". In an agency, where a merge or a change of the person in charge also leaves them there, "Estes follow-ups eram de quem saiu da conta ou deixou de ver o cliente ou o negócio.", and a help text says who can receive it (`phase-4-customer-ownership.md`). Each item has "Passar para…" (`MemberPicker`, one). Toast "Follow-up passado para {nome}.".
 
@@ -67,7 +67,7 @@ Replaces the placeholder. `h1` "Início", with today's date as the description (
 | 3 | "Negócios parados" | customer, property, stage, "Parado há 9 dias", longest first; link to the card | "Mostrar mais" (5 at a time) | not there |
 
 - Follow-ups can be completed right here.
-- **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Atrasado". The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
+- **Today before late.** A visit of today never leaves the block because of old ones. "Of today" is by the day: one at 10:00 stays among them after 10:00, with "Passou da hora" †. The block reads all the late ones and today's, 100 at a time, because the API gives the oldest first.
 - **"Clientes que chegaram ({N})"**, above the blocks, only in an individual account and only while there is one (`arrival=pending`): "Avise cada um e confira o cadastro." and "Ver clientes" → `/clientes?chegada=pendentes`.
 - **Layout.** 360 px: one column. ≥ lg: two columns, "Para hoje" on the left at full height, the others stacked on the right. With nothing on the right, "Para hoje" takes the width, up to `max-w-3xl`. It keeps to its half until every block on the right answered, and then grows once, to the right.
 - **Only "Para hoje" says that it is empty.** Birthdays, stopped deals and charges are there only with something to say, or when their reading failed, as the blocks of properties. The next birthdays stay in Agenda. A block that leaves gives the focus to the title of the page only when the focus was in it.

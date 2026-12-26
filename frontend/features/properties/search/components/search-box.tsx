@@ -6,7 +6,7 @@ import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { FormField } from "@/components/shared/form-field";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
-import { staysOutOfAddress } from "@/components/shared/private-search";
+import { staysOutOfAddress, withoutPersonalData } from "@/components/shared/private-search";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePropertyPermissions } from "../../shared/api/use-properties";
@@ -14,6 +14,7 @@ import { usePropertyPermissions } from "../../shared/api/use-properties";
 export const maxResults = 5;
 
 export type SearchProps<Picked> = {
+  initialText?: string;
   onPick: (picked: Picked) => void;
   error?: string;
   ref?: React.Ref<HTMLInputElement>;
@@ -29,6 +30,7 @@ export function SearchBox<Row extends { id: string }>({
   queryKey,
   find,
   children,
+  initialText = "",
   error,
   ref,
 }: {
@@ -41,11 +43,12 @@ export function SearchBox<Row extends { id: string }>({
   queryKey: readonly unknown[];
   find: (text: string, signal: AbortSignal) => Promise<{ total: number; rows: Row[] }>;
   children: (row: Row) => React.ReactNode;
+  initialText?: string;
   error?: string;
   ref?: React.Ref<HTMLInputElement>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(() => withoutPersonalData(initialText));
   const [text, setText] = useState("");
   const { canWrite } = usePropertyPermissions();
   const wanted = typed.trim();

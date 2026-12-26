@@ -105,7 +105,8 @@ describe("Início", () => {
     const block = await screen.findByRole("region", { name: "Para hoje (12)" });
     const rows = within(block).getAllByRole("listitem");
     expect(rows).toHaveLength(8);
-    expect(rows[0]).toHaveTextContent("Ação visitaAtrasado");
+    expect(rows[0]).toHaveTextContent("Ação visitaPassou da horaHoje às 10:00");
+    expect(rows[0]).not.toHaveTextContent("Atrasado");
     expect(rows[4]).toHaveTextContent("Ação tarde-3");
     expect(rows[5]).toHaveTextContent("Ação velho-0");
     expect(within(block).getByRole("link", { name: "Ver agenda (mais 4)" })).toBeInTheDocument();
