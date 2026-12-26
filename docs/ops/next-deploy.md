@@ -24,9 +24,9 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
 **From the version of PR 196, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #196`, and PR 197 goes in alone:
 
-- **Only screens change.** What PR 196 did for a sending now covers the rest: when an answer is lost, the screen says that it could not confirm, reads again when it can, and shows what is there. It covers removing a customer, a deal, a property or a development, the buttons of a deal and of a rental, and changing the password, by the link of the e-mail and in Segurança.
+- **Only screens change.** What PR 196 did for a sending now covers the rest: when an answer is lost, the screen says that it could not confirm, reads again when it can, and shows what is there. It covers the forms that save, removing a customer, a deal, a property or a development, the buttons of a deal and of a rental, and changing the password, by the link of the e-mail and in Segurança. Without a network, it says so before reading again.
 - **A record that is not found:** the screen no longer says that it was removed. It may also have left the list of that person, and the API does not say which. A file sent to a record that is not found says that it was not sent.
-- **Something typed and not saved:** the page asks before leaving from the first letter on.
+- **Something typed and not saved:** the page asks before leaving from the first letter on. And whoever left the sign-up page before its answer stays on the page where they are.
 - **In an agency, only with `DEPARTURES_ENABLED`:** a contest, its answer and the commission do the same when the answer is lost, and so does "Liberar". With it off, nothing of this appears.
 - **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former texts until it is reloaded.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
