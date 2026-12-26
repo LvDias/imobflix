@@ -61,8 +61,45 @@ describe("sessions", () => {
     server.use(http.delete("*/api/sessions/:id", () => fail(500)));
     renderPage();
     await click(/^Encerrar sessão: Safari/);
-    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se a sessão foi encerrada. Confira em Sessões ativas e encerre de novo se ela estiver lá.",
+      ),
+    ).toBeInTheDocument();
     expect(await button(/^Encerrar sessão: Safari/)).toBeInTheDocument();
+  });
+
+  it("counts as ended one whose answer was lost and that is not there any more", async () => {
+    server.use(
+      http.delete("*/api/sessions/:id", ({ params }) => {
+        state.sessions = state.sessions.filter((session) => session.id !== params.id);
+        return HttpResponse.error();
+      }),
+    );
+    renderPage();
+    await click(/^Encerrar sessão: Safari/);
+    expect(await screen.findByText("Sessão encerrada.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Safari no iPhone")).not.toBeInTheDocument());
+  });
+
+  it("does not say that ending all failed when there is no answer, and reads the list again", async () => {
+    server.use(
+      http.delete("*/api/sessions", () => {
+        state.sessions = state.sessions.slice(0, 1);
+        return HttpResponse.error();
+      }),
+    );
+    renderPage();
+    await click("Encerrar todas as sessões");
+    await click("Encerrar todas");
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas e encerre de novo se ainda houver outras.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Safari no iPhone")).not.toBeInTheDocument());
+    expect(replaceDocument).not.toHaveBeenCalled();
   });
 
   it("ends all only after confirming, then leaves with the notice", async () => {

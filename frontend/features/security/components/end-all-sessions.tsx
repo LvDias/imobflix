@@ -3,9 +3,10 @@
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
+import { saidDoubt } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import { replaceDocument, signInPath } from "@/lib/session";
-import { useEndAllSessions } from "../api/use-sessions";
+import { useEndAllSessions, useReloadSessions } from "../api/use-sessions";
 import { buttonClass } from "./inline-form";
 
 export function EndAllSessions({
@@ -16,6 +17,7 @@ export function EndAllSessions({
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
   const { mutate, isPending, isSuccess } = useEndAllSessions();
+  const reload = useReloadSessions();
   const ending = isPending || isSuccess;
   return (
     <ConfirmDialog
@@ -32,7 +34,12 @@ export function EndAllSessions({
         if (ending) return;
         mutate(undefined, {
           onSuccess: () => replaceDocument(signInPath({ notice: "sessoes-encerradas" })),
-          onError: (error) => toast.error(failureText(error)),
+          onError: (error) => {
+            const next = "confira em Sessões ativas e encerre de novo se ainda houver outras";
+            if (!saidDoubt(error, "all-sessions", "as sessões foram encerradas", next)) return toast.error(failureText(error));
+            // With all of them ended this reading is refused, and that alone leads to the sign-in.
+            void reload();
+          },
         });
       }}
     />

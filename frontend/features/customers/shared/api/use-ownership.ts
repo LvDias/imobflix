@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { whileOnline } from "@/components/shared/read-again";
+import { doneOrThrow } from "@/components/shared/lost-write";
+import { thenReread, whileOnline } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
@@ -109,8 +110,14 @@ export function useOwnershipWrites() {
       void readAgain(id);
     },
     async restore({ id, version }: Contact, block: DataBlock) {
-      await answer(api.POST("/api/contacts/{id}/restore-data", { params: { path: { id } }, body: { version, block } }));
-      await readAgain(id);
+      const params = { path: { id } };
+      // The value also leaves this list by itself after its term, and then the version stays.
+      const isBack = async (signal: AbortSignal) => {
+        const now = await answer(api.GET("/api/contacts/{id}", { params, signal }));
+        return now.version !== version && now.origin && !now.origin.changed_by_others.some((change) => change.block === block);
+      };
+      const request = answer(api.POST("/api/contacts/{id}/restore-data", { params, body: { version, block } }));
+      await thenReread(doneOrThrow(request, isBack), () => readAgain(id));
     },
     async review({ contact_id, is_repeated }: OwnershipReview) {
       const { error, response } = await api.POST("/api/contacts/{id}/ownership-review", {
