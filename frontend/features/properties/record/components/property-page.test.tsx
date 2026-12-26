@@ -1388,6 +1388,19 @@ describe("removing", () => {
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
   });
 
+  it("still says that it may have been removed when the next try is refused because it changed", async () => {
+    let answers = 0;
+    server.use(http.delete(at, () => (++answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict"))));
+    open();
+    for (const times of [1, 2]) {
+      await confirm();
+      await waitFor(() => expect(answers).toBe(times));
+      expect(await screen.findByText(/^Não deu para confirmar se o imóvel foi removido\./)).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Remover imóvel" })).toHaveAttribute("aria-disabled", "false");
+    }
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("stays when somebody else changed the property", async () => {
     server.use(http.delete(at, () => refuse(409, "Conflito", null, "conflict")));
     open();
