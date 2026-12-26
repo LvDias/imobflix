@@ -41,7 +41,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
   - "É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se não estão, importe a linha como Gasto." †
   - "É um movimento entre contas do mesmo livro? Deixe de fora." †
   - Only with `rental_months_enabled`: "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão." †
-  Its height with everything it can say in sight, measured in December 2026: with the list folded, 726 px at 360 px, and 1,666 px at 320 px with large text; with it open, 1,390 px and 4,550 px. That was with one more sentence, taken out since. A new sentence here has to take the place of another.
+  Its height with everything it can say in sight, measured in December 2026: with the list folded, 706 px at 360 px, and 1,586 px at 320 px with large text; with it open, 1,370 px and 4,470 px. A new sentence here has to take the place of another.
 
   After the list, for another reason: "Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez." †
 
