@@ -124,7 +124,7 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 
 **Limits of the money,** all as the rules are today:
 
-- What was advanced to a landlord has no record of its return: only the tenant paying covers it, or removing the transfer. The open month says so, "Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele." †, when it has a transfer, the person may remove it and record another, and everyone who received is still a landlord of the rental. Never in the list of months.
+- What was advanced to a landlord has no record of its return: only the tenant paying covers it, or removing the transfer. The open month says so, "Se o proprietário devolver, remova o repasse. Se uma parte ficou com ele, registre de novo só essa parte." †, when it has a transfer, the person may remove it and record another, and everyone who received is still a landlord of the rental. Never in the list of months. **Limit:** the transfer recorded again starts with the day of today, and the person puts the true one.
 - The amounts that a discount agreed changes in "Mudar valores do mês" do not take the fee along: it is changed by hand, in the same sheet.
 - The proportional penalty of the ending is only a calculation: it is in no month, and nobody records it as received here.
 

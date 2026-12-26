@@ -166,7 +166,7 @@ export function MonthDetails({
     <>
       <MonthAmountsList month={month} />
       {canRedoTransfer(month) && (
-        <p className="text-sm">Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele.</p>
+        <p className="text-sm">Se o proprietário devolver, remova o repasse. Se uma parte ficou com ele, registre de novo só essa parte.</p>
       )}
       <ContractChanged month={month} writes={writes} headingRef={headingRef} />
       {actions.length > 0 && (
