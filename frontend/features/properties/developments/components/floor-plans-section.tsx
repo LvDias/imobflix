@@ -7,6 +7,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDay } from "@/components/shared/dates";
 import { failureText } from "@/components/shared/failure-text";
 import { useLandingAfterRow } from "@/components/shared/focus-next";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { changeNotSaved } from "@/components/shared/messages";
 import { formatMoney } from "@/components/shared/money";
 import { RecordSection } from "@/components/shared/record-section";
@@ -207,12 +209,14 @@ function PlanRow({
     </Button>
   );
 
-  async function run(kind: "checking" | "removing", call: () => Promise<unknown>, done: string) {
+  async function run(kind: "checking" | "removing", call: () => Promise<unknown>, done: string, what: string) {
     setPending(kind);
+    const key = `${kind}-${plan.id}`;
     try {
-      await call();
+      await answered(key, call());
       toast.success(done);
     } catch (error) {
+      if (saidDoubt(error, key, what, "confira as plantas antes de repetir", { hasName: true })) return await refresh(developmentId);
       const status = error instanceof ApiError ? error.status : undefined;
       if (status === 404 || status === 409) await refresh(developmentId);
       if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
@@ -262,7 +266,7 @@ function PlanRow({
             <Button
               {...buttonProps}
               onClick={() => {
-                if (!pending) void run("checking", () => check(plan), "Conferência de hoje anotada.");
+                if (!pending) void run("checking", () => check(plan), "Conferência de hoje anotada.", `a conferência da planta “${name}” foi anotada`);
               }}
             >
               {pending === "checking" ? "Salvando…" : "Conferi agora"}
@@ -293,7 +297,7 @@ function PlanRow({
                 title={`Remover a planta ${name}?`}
                 description="Ela sai também da tabela atual, e as imagens dela são apagadas. Os negócios ligados continuam com o texto que já têm. Não é possível restaurar."
                 confirmLabel="Remover"
-                onConfirm={() => void run("removing", () => remove(plan), "Planta removida.")}
+                onConfirm={() => void run("removing", () => remove(plan), "Planta removida.", `a planta “${name}” foi removida`)}
                 // The row may leave before the question finishes closing.
                 headingRef={sectionRef}
               />

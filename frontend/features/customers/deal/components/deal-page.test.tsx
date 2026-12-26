@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { pageHasToGo } from "@/components/shared/hold-browser";
+import { changeNotSaved } from "@/components/shared/messages";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -1823,6 +1824,37 @@ describe("comments and history", () => {
     await waitFor(() => expect(codes).toHaveLength(3));
     expect(codes).toEqual([expect.any(String), codes[0], expect.any(String)]);
     expect(codes[2]).not.toBe(codes[0]);
+  });
+
+  it("says of the next comment that it was not saved, once the one without an answer was", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let tries = 0;
+    server.use(
+      http.post("*/api/activities", async () => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        if (tries === 2) return HttpResponse.json({ data: {} }, { status: 201 });
+        await held;
+        return refuse(409, "conflict");
+      }),
+    );
+    const { client } = open();
+    const field = await screen.findByLabelText("Escreva um comentário");
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    await screen.findByRole("alert");
+    await press("Comentar");
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Outra visita.");
+    await press("Comentar");
+    await waitFor(() => expect(tries).toBe(3));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    await waitFor(() => expect(field).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+    expect(screen.queryByText(/pode ter sido salvo/)).not.toBeInTheDocument();
   });
 
   it("says that the timeline is not up to date when a comment is lost and reading again fails too", async () => {

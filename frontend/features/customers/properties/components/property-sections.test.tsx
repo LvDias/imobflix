@@ -522,6 +522,29 @@ describe("owners", () => {
     expect(screen.queryByText("Proprietário removido do imóvel.")).not.toBeInTheDocument();
   });
 
+  // The first may reach the server after its answer was given up, and be what refuses the second.
+  it("still says that an owner may have been taken out when the next try is refused", async () => {
+    owners = [bia, caio];
+    let answers = 0;
+    server.use(
+      http.put("*/api/properties/imovel/owners", () => {
+        answers += 1;
+        return answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict");
+      }),
+    );
+    open();
+    const doubt = /^Não deu para confirmar se .*Bia Inventada.* foi removido do imóvel\./;
+    for (const times of [1, 2]) {
+      await press("Tirar deste imóvel: Bia Inventada");
+      await press("Tirar");
+      await waitFor(() => expect(answers).toBe(times));
+      expect(await screen.findByText(doubt)).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Tirar deste imóvel: Bia Inventada" })).toBeInTheDocument());
+    }
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("leaves the focus where the person went while the owner was being taken out", async () => {
     owners = [bia, caio];
     const removal = hold("put", "*/api/properties/imovel/owners", () => {
