@@ -25,6 +25,8 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 **From the version of PR 192, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #192`, and PR 194 goes in alone:
 
 - **The screens:** the cash flow, the loans and the check of a statement show less at once. In an agency, the first page also says how many requests wait in "Quem saiu", with every notice already seen.
+- **Buttons with another name:** "Mudar", beside a photo of a property and a person of a deal, is now "Mais ações". "Alterações", in a rental and in an authorization, is now "Histórico". They do the same.
+- **A new notice:** when an item or a stage changed or was removed elsewhere while somebody typed in it, the screen says that the text was lost.
 - **The API, only to read:** the list of notices also has that number, and only for who may answer. Nothing else changes, but one line of the log about Resend, which says better what it proves (`gateways.md`). No amount, permission or saved data changes, and no e-mail goes out again because of the Deploy.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
