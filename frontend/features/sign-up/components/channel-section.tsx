@@ -8,9 +8,11 @@ import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
-import { failureText } from "@/components/shared/failure-text";
+import { afterResend, codeFailure, inFirstStep } from "@/components/shared/code-doubt";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { focusNext } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { requiredField } from "@/components/shared/messages";
 import { formatPhone, PhoneField } from "@/components/shared/phone-field";
@@ -34,6 +36,7 @@ const copy = {
     label: "Código do e-mail",
     confirm: "Confirmar e-mail",
     confirmed: "E-mail confirmado",
+    done: "o e-mail foi confirmado",
     autoComplete: "off",
     sendFailed: "Não conseguimos enviar o código agora. Tente de novo em alguns minutos.",
   },
@@ -43,6 +46,7 @@ const copy = {
     label: "Código do celular",
     confirm: "Confirmar celular",
     confirmed: "Celular confirmado",
+    done: "o celular foi confirmado",
     autoComplete: "one-time-code",
     sendFailed:
       "Não conseguimos enviar pelo WhatsApp. Confira se o número tem WhatsApp e tente de novo.",
@@ -113,7 +117,8 @@ export function ChannelSection({
     if (status.state === "send_failed" || detail?.code === "external_service_error") return text.sendFailed;
     if (!failure || detail?.field === "code" || detail?.field === "phone") return undefined;
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 409)) return undefined;
-    return failureText(failure);
+    if (variables?.type !== "confirm") return codeFailure(failure, variables?.type === "change" ? inFirstStep : afterResend);
+    return isUnconfirmed(failure) ? maybeDone(failure, text.done, `toque de novo em ${text.confirm}`) : failureText(failure);
   }
   const alert = alertText();
 

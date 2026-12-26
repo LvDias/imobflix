@@ -276,7 +276,7 @@ test("trying again after a lost answer leads into the workspace created", async 
   await page.goto("/criar-conta");
   await page.getByLabel("CPF", { exact: true }).fill("52998224725");
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await expect(page.getByText(/^Não foi possível concluir\./)).toBeVisible();
+  await expect(page.getByText(/^Não deu para confirmar se a conta foi criada\./)).toBeVisible();
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page).toHaveURL("/");
   await expect(heading(page, "Início")).toBeVisible();
@@ -517,7 +517,7 @@ test("a refusal to create the account comes into view with the focus, in one ste
     await focus.clear();
     await page.keyboard.press("Enter");
     const notice = focusedNotice(page);
-    await expect(notice, `refusal ${turn}`).toContainText("Não foi possível concluir.");
+    await expect(notice, `refusal ${turn}`).toContainText("Não deu para confirmar se a conta foi criada.");
     await expect(notice).toBeInViewport({ ratio: 1 });
     expect(await focus.read()).toEqual([await notice.textContent()]);
   }

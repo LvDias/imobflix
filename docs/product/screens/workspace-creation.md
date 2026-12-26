@@ -56,7 +56,7 @@ Only while the server says `agency_creation_enabled`; otherwise the form above d
 - **Loading:** none; static form.
 - **Document already has a workspace**: on the field, "Não foi possível usar este documento. Fale com o suporte." It does not say why.
 - **429**: shared copy.
-- **Network or 5xx:** shared copy. If the first attempt did go through, trying again leads into the workspace created, not to an error.
+- **Network or 5xx:** "Não deu para confirmar se a conta foi criada. Toque de novo em Criar conta, sem mudar nada: ela não é criada duas vezes." †, with the name of the button, and "Verifique sua conexão e toque…" without any answer. If the first attempt did go through, trying again leads into the workspace created, not to an error.
 - **Already has a workspace, without `tipo`:** redirect to `/`. Created meanwhile in another tab: also `/`, with the text of the 409 `conflict` above.
 - **Success:** `/`, with the toast "Conta criada." Início invites to the first customer and, below, to the profile (`phase-2-agenda.md`).
 

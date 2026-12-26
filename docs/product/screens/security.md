@@ -62,6 +62,7 @@ Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketin
 
 - **Loading:** each card shows its own skeleton. **Load error:** shared error state inside the card; the others still work.
 - **429**, **network, 5xx:** form alert inside the open form.
+- **A lost answer in "E-mail e celular"** (no answer, or a 5xx that is not the 502 of the sending) never says that it failed. "Enviar código": "Não deu para confirmar se o código foi enviado. Toque de novo em Enviar código; se chegar mais de um, use o último." † "Reenviar código": "… Veja se ele chegou antes de pedir outro: só o último código vale." † "Confirmar": "Não deu para confirmar se o e-mail foi alterado. Confira o valor atual, aqui em Segurança, antes de repetir." †, with the current value read again. Without any answer, each one starts with "Verifique sua conexão e…".
 - No empty state on this page.
 
 ## Keyboard and screen readers

@@ -11,7 +11,7 @@ async function sendFromTheEnd(page: Page, name: RegExp) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await submit.click();
-  const notice = page.getByRole("alert").filter({ hasText: "Não foi possível concluir." });
+  const notice = page.getByRole("alert").filter({ hasText: /^Não (foi possível concluir|deu para confirmar)/ });
   await expect(notice).toBeVisible();
   await expect(notice).toBeInViewport({ ratio: 1 });
 }
