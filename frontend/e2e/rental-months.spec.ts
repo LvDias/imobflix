@@ -575,7 +575,7 @@ test("a late month goes from Início to paid and transferred, and a record is re
   await expect(sheet).toBeHidden();
   await expect(row(page)).not.toContainText("A repassar");
   const notice = page.locator("[data-sonner-toast]").filter({ hasText: "Repasse registrado." });
-  await expect(notice).toContainText("A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.");
+  await expect(notice).toContainText("A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão.");
   await notice.getByRole("button", { name: "Fechar" }).press("Enter");
   await expect(notice).toHaveCount(0);
 
@@ -772,7 +772,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     {
       receiver: "broker",
       steps: [["Registrar recebimento", "Salvar recebimento"], ["Registrar repasse", "Salvar repasse"]],
-      text: "Repasse registrado.A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.",
+      text: "Repasse registrado.A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão.",
     },
     {
       receiver: "landlord",

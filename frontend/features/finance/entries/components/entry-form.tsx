@@ -288,6 +288,10 @@ export function EntryForm({
           <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} folded />
         )}
         <ExternalReference text={entry?.external_reference} />
+        {/* Not of a commission: it would leave the list of the confirmed ones, and not come back to be reviewed. */}
+        {entry && seesAnotherBook && entry.origin !== "commission" && (
+          <p className="text-sm text-muted-foreground">Para mudar de livro, lance de novo no outro livro e depois exclua este.</p>
+        )}
         {!entry && (
           <Button
             type="button"

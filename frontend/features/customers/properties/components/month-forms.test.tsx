@@ -218,7 +218,7 @@ describe("recording", () => {
     const finances = ["finance:access"];
     const direct = paid({ way: "direct", feeToReceive: 25_000, brokerage: { missing: 250_000, fits: 0 } });
     const ofFee = "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá.";
-    const ofTransfer = "A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.";
+    const ofTransfer = "A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão.";
 
     it.each([
       { kind: "fee" as const, month: direct, submit: "Salvar taxa", notice: "Taxa registrada.", text: ofFee },

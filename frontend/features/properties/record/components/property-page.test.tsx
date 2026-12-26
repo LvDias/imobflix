@@ -1468,6 +1468,19 @@ describe("with deals", () => {
   };
   const notice = "Este imóvel tem um negócio fechado.";
 
+  it.each([
+    ["with a deal open", { open: 1, closed: 0 }, true],
+    ["with only a closed one", { open: 0, closed: 1 }, false],
+    ["without a deal", { open: 0, closed: 0 }, false],
+  ])("says that the deals keep their value only %s", async (_, counts, isSaid) => {
+    show(counts);
+    const dialog = await edit("Preços");
+    const help = "Os negócios em andamento continuam com o valor deles.";
+    const price = within(dialog).getByLabelText("Preço de venda");
+    if (isSaid) expect(price).toHaveAccessibleDescription(help);
+    else expect(within(dialog).queryByText(help)).not.toBeInTheDocument();
+  });
+
   it("offers to mark it as sold after a deal was closed", async () => {
     show({ open: 0, closed: 1 });
     expect(await screen.findByText(notice)).toBeInTheDocument();

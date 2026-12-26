@@ -124,7 +124,7 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 
 **Limits of the money,** all as the rules are today:
 
-- What was advanced to a landlord has no record of its return: only the tenant paying covers it, or removing the transfer.
+- What was advanced to a landlord has no record of its return: only the tenant paying covers it, or removing the transfer. The open month says so, "Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele." †, when it has a transfer, the person may remove it and record another, and everyone who received is still a landlord of the rental. Never in the list of months.
 - The amounts that a discount agreed changes in "Mudar valores do mês" do not take the fee along: it is changed by hand, in the same sheet.
 - The proportional penalty of the ending is only a calculation: it is in no month, and nobody records it as received here.
 
@@ -154,7 +154,8 @@ The buttons that save at once, of a month and of a rental, have no sheet: after 
 **The fee is still not in Financeiro.** Two toasts say it, with a second sentence, and stay until "Fechar" †. Only to who has `finance:access`, asked when the answer arrives, and they leave when the person loses a permission or changes role:
 
 - After "Taxa registrada.", of the administration fee: "Ela não vai sozinha para o Financeiro. Se não veio pelo extrato, lance lá." Of the brokerage, nothing more: it may already be in Comissões, and the sheet said so.
-- After "Repasse registrado.", when the month is paid and that transfer leaves nothing to pass on: "A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro: lance lá à mão." It is the fee of the whole month, said once: at each part, the same money would be entered twice. Not in a month to check, whose fee may still change, nor with no fee.
+- After "Repasse registrado.", when the month is paid and that transfer leaves nothing to pass on: "A taxa do mês, R$ 250,00, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão." † It is the fee of the whole month, said once: at each part, the same money would be entered twice. Not in a month to check, whose fee may still change, nor with no fee.
+- Removing a receipt, or the administration fee, the question ends with "Se você já lançou a taxa no Financeiro, confira lá também." †, only for who has `finance:access` and when the month has a fee. Not of a transfer, which does not change the fee, nor of the brokerage.
 - Who has `finance:access` can enter it: access to a book means writing in it, and no role only reads. **Limit:** the screen does not ask whether that person has a book yet.
 - **Limit:** losing only this property, or only one book, with the same permissions and role, does not take the toast away.
 - **Limit,** until P4c2: a month that ends without a last transfer, because it was advanced or a deduction took the rest, does not say it.

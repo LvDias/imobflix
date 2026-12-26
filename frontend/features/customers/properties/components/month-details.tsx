@@ -123,6 +123,14 @@ function nextAction(month: MonthDetail) {
 
 const maxButtons = 3;
 
+// A deduction may advance too, with no transfer to remove, and who left the rental could not be chosen again.
+const canRedoTransfer = ({ actions, advanced, landlords, transferred }: MonthDetail) =>
+  advanced > 0 &&
+  transferred > 0 &&
+  actions.includes("removeRecord") &&
+  actions.includes("transfer") &&
+  landlords.every(({ isLandlord, transferred }) => isLandlord || transferred === 0);
+
 export function MonthDetails({
   month,
   writes,
@@ -157,6 +165,9 @@ export function MonthDetails({
   return (
     <>
       <MonthAmountsList month={month} />
+      {canRedoTransfer(month) && (
+        <p className="text-sm">Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele.</p>
+      )}
       <ContractChanged month={month} writes={writes} headingRef={headingRef} />
       {actions.length > 0 && (
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -505,7 +516,10 @@ function RemoveRecord({
   writes: MonthWrites;
   headingRef: Heading;
 }) {
+  const seesFinances = useCurrentUser().data?.workspace?.permissions.includes("finance:access");
   const noun = recordNoun(record.kind, month.way);
+  // Entered there by hand: nothing here takes it away. The brokerage may be there as a commission, which is another matter.
+  const mayHaveFee = record.kind === "receipt" ? month.amounts.fee > 0 : record.kind === "fee" && record.reason === "administration";
   const what = `${recordAmount(record)}, de ${formatDay(record.on)}`;
   return (
     <ConfirmedRemoval
@@ -513,7 +527,7 @@ function RemoveRecord({
       label="Remover"
       about={`${noun}, ${what}`}
       title={`Remover ${noun}?`}
-      description={`${what}. O histórico mostra que foi removido. Isso não mexe no dinheiro.${record.kind === "receipt" ? ` ${calculatedAgain(month.way)}` : ""}`}
+      description={`${what}. O histórico mostra que foi removido. Isso não mexe no dinheiro.${record.kind === "receipt" ? ` ${calculatedAgain(month.way)}` : ""}${seesFinances && mayHaveFee ? " Se você já lançou a taxa no Financeiro, confira lá também." : ""}`}
       pendingLabel="Removendo…"
       write={() => writes.remove(month, record)}
       notice="Registro removido."

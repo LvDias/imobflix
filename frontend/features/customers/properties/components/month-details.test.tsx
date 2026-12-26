@@ -23,7 +23,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-const open = (month: MonthDetail, changes: MonthChange[] = []) =>
+const open = (month: MonthDetail, changes: MonthChange[] = [], permissions?: string[]) =>
   renderSignedIn(
     <>
       <h3 ref={headingRef} tabIndex={-1}>
@@ -37,6 +37,7 @@ const open = (month: MonthDetail, changes: MonthChange[] = []) =>
       </ul>
       <Toaster />
     </>,
+    permissions,
   );
 const region = () => screen.getByRole("region", { name: "Janeiro de 2027" });
 const buttons = () =>
@@ -273,6 +274,30 @@ it("undoes a dismissal and lands on the row of the month", async () => {
   expect(screen.getByRole("button", { expanded: true })).toHaveFocus();
 });
 
+describe("a transfer above what there was", () => {
+  const redo = "Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele.";
+  const advanced = january({ advanced: 225_000, transferred: 225_000 });
+
+  it("says how to put it right when the landlord gives it back", () => {
+    open(advanced);
+    expect(screen.getByText(redo)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["nothing was advanced", { advanced: 0 }],
+    ["it was a deduction, with no transfer to remove", { transferred: 0 }],
+    ["the person only reads", { actions: [] }],
+    ["the property was erased, and nothing new can be recorded", { actions: ["removeRecord"] }],
+    [
+      "who received it left the rental, and could not be chosen again",
+      { landlords: [{ id: "bia", name: "Bia Inventada", transferred: 225_000, isLandlord: false }] },
+    ],
+  ] satisfies [string, Partial<MonthDetail>][])("does not when %s", (_, changes) => {
+    open({ ...advanced, ...changes });
+    expect(screen.queryByText(redo)).not.toBeInTheDocument();
+  });
+});
+
 describe("the records of a month", () => {
   it("does not remove while the question leaves after Cancelar", async () => {
     holdLeavingSheets();
@@ -305,6 +330,31 @@ describe("the records of a month", () => {
     expect(question).toHaveTextContent("R$ 1.500,00 e R$ 260,00 de multa e juros, de 10/02/2027.");
     expect(question).toHaveTextContent("A taxa é calculada de novo.");
     expect(question).not.toHaveTextContent("repasse");
+  });
+
+  const finances = ["finance:access"];
+  const alsoThere = "Se você já lançou a taxa no Financeiro, confira lá também.";
+  const fee = receipt({ kind: "fee", reason: "administration" });
+  const direct = january({ way: "direct" });
+
+  it.each([
+    ["a receipt", january(), receipt()],
+    ["the administration fee", direct, fee],
+  ])("reminds who sees Financeiro of the fee entered there, when removing %s", async (_, month, record) => {
+    open(month, [record], finances);
+    await userEvent.click(screen.getByRole("button", { name: /^Remover est/ }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(alsoThere);
+  });
+
+  it.each([
+    ["the person has no Financeiro", january(), receipt(), []],
+    ["the month has no fee", january({ amounts: { ...january().amounts, fee: 0 } }), receipt(), finances],
+    ["it is a transfer", january(), receipt({ kind: "transfer" }), finances],
+    ["it is the brokerage", direct, { ...fee, reason: "brokerage" as const }, finances],
+  ])("does not speak of Financeiro when %s", async (_, month, record, permissions) => {
+    open(month, [record], permissions);
+    await userEvent.click(screen.getByRole("button", { name: /^Remover est/ }));
+    expect(await screen.findByRole("alertdialog")).not.toHaveTextContent("Financeiro");
   });
 
   it("says in the question why one that was returned stays, with only a way out", async () => {

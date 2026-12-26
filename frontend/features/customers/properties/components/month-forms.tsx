@@ -210,7 +210,7 @@ function feeLeft({ amount, kind, reason }: NewRecord, { earnedFee, isToCheck, mi
   }
   const isLast = way === "account" && missing === 0 && !isToCheck && amount >= toTransfer;
   if (kind === "transfer" && isLast && earnedFee > 0) {
-    return `A taxa do mês, ${reais(earnedFee)}, ficou com você e não vai sozinha para o Financeiro: lance lá à mão.`;
+    return `A taxa do mês, ${reais(earnedFee)}, ficou com você e não vai sozinha para o Financeiro. Se ainda não lançou, lance lá à mão.`;
   }
 }
 
