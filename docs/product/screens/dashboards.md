@@ -115,6 +115,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - **While it is sent**, the cards, "Pôr cartão" and "Cancelar" stand still: a change made then would be lost without a word.
 - **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made. If the person changed something meanwhile, what they had sent before is not a change of somebody else.
 - **After a lost answer,** "Pronto" sends even when everything is back to how it began, and "Cancelar" reads the panel again and says "O último envio pode ter sido salvo." †
+- **Limit:** "Excluir painel" carries no version, so it also erases a panel that was changed meanwhile in another place.
 - **Limit:** two devices that make the first panel at the same instant make two, and the page shows the older one.
 - A card of a newer version of the site only offers "Tirar": the server does not save a panel with it.
 - The code of a new card is short (`c9`), because a formula cites cards by their codes and has a ceiling.
