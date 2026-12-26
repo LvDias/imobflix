@@ -4,9 +4,11 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { removedOrGone } from "@/components/shared/lost-write";
 import { joinPages, pages, readWhole, wholePage } from "@/features/customers/shared/api/pages";
+import { requirePlace } from "@/features/customers/shared/api/require-place";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";
+import type { TimelineEntry } from "@/features/customers/shared/components/timeline";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 
@@ -148,18 +150,20 @@ export function useContactTimeline(contactId: string) {
       write(settle(api.POST("/api/activities", { body: { ...body, contact_id: contactId, action_id } }))),
     update: (id: string, body: Parameters<SaveActivity>[0] & { version: number }) =>
       write(settle(api.PUT("/api/activities/{id}", { params: { path: { id } }, body }))),
-    remove: (id: string) =>
+    remove: (id: string, { deal }: TimelineEntry) =>
       write(
-        removedOrGone(settle(api.DELETE("/api/activities/{id}", { params: { path: { id } } })), id, (signal) =>
-          readWhole(async (page) => {
+        removedOrGone(settle(api.DELETE("/api/activities/{id}", { params: { path: { id } } })), id, async (signal) => {
+          const entries = await readWhole(async (page) => {
             const { data, error, response } = await api.GET("/api/contacts/{id}/timeline", {
               params: { path: { id: contactId }, query: { page, per_page: wholePage, type: "record" } },
               signal,
             });
             if (!data) throw new ApiError(response, error);
             return data;
-          }),
-        ),
+          });
+          await requirePlace({ deal_id: deal?.id }, signal);
+          return entries;
+        }),
       ),
   };
 }

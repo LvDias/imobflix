@@ -507,6 +507,21 @@ describe("owners", () => {
     expect(screen.getByRole("button", { name: "Tirar deste imóvel: Bia Inventada" })).toBeInTheDocument();
   });
 
+  it("does not say that an owner was taken out when it may be the one who is not seen any more", async () => {
+    owners = [bia, caio];
+    server.use(
+      http.put("*/api/properties/imovel/owners", () => {
+        owners = [{ ...bia, contact_id: null, reference: "linha" }, caio];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Tirar deste imóvel: Bia Inventada");
+    await press("Tirar");
+    expect(await screen.findByText(/^Não deu para confirmar se o proprietário Bia Inventada foi removido/)).toBeInTheDocument();
+    expect(screen.queryByText("Proprietário removido do imóvel.")).not.toBeInTheDocument();
+  });
+
   it("leaves the focus where the person went while the owner was being taken out", async () => {
     owners = [bia, caio];
     const removal = hold("put", "*/api/properties/imovel/owners", () => {

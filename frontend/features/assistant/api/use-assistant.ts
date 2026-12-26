@@ -12,7 +12,7 @@ export const choosesPersonalBooks = ({ status, personal_books }: Assistant) =>
 
 export const assistantKey = ["assistant"];
 
-async function readAssistant(signal?: AbortSignal) {
+export async function readAssistant(signal?: AbortSignal) {
   const { data, error, response } = await api.GET("/api/assistant", { signal });
   if (response.status === 404) return null;
   if (!data) throw new ApiError(response, error);

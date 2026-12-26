@@ -23,7 +23,7 @@ type RowProps<Listed> = {
   headingRef: React.RefObject<HTMLElement | null>;
   kinds?: Record<string, string>;
   addressOf?: (id: string) => Promise<string>;
-  onRemove?: (id: string) => Promise<unknown>;
+  onRemove?: (id: string, file: Listed) => Promise<unknown>;
   onGone: () => Promise<unknown>;
   // Whose file it is, to ask for the erasure of one that only its sender may remove.
   nameOf?: (file: Listed) => string | undefined;
@@ -86,7 +86,7 @@ function FileRow<Listed extends ListedFile>({
     setRefusal(undefined);
     const key = `remove-${id}`;
     try {
-      await answered(key, onRemove(id));
+      await answered(key, onRemove(id, file));
       toast.success("Arquivo removido.");
     } catch (error) {
       const next = "confira a lista de arquivos antes de repetir";

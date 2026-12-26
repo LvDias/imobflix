@@ -483,13 +483,19 @@ describe("AgendaPage", () => {
     await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
   });
 
-  it("does not say that one was removed when its customer is not seen any more", async () => {
-    rows = [followUp("hoje", 0)];
+  it.each([
+    ["its customer", "contacts", {}],
+    ["only its deal", "deals", { deal: { id: "venda", property_title: "Casa Inventada" } }],
+  ])("does not say that one was removed when %s is not seen any more", async (_, gone, more) => {
+    rows = [followUp("hoje", 0, more)];
     serveFollowUps(() => rows);
     server.use(
       http.delete("*/api/follow-ups/:id", ({ params }) => {
         drop(params.id);
-        server.use(http.get("*/api/contacts/:id", () => new HttpResponse(null, { status: 404 })));
+        server.use(
+          http.get(`*/api/${gone}/:id`, () => new HttpResponse(null, { status: 404 })),
+          http.get("*/api/contacts/:id", ({ params }) => HttpResponse.json({ data: { id: params.id } })),
+        );
         return HttpResponse.error();
       }),
     );

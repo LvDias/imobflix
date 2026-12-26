@@ -31,7 +31,7 @@ const openBeside = async ({ contact, deal }: FollowUp, signal: AbortSignal) => {
     if (!data) throw new ApiError(response, error);
     return data;
   });
-  await requirePlace(place, signal);
+  await requirePlace({ ...place, deal_id: deal?.id }, signal);
   return open;
 };
 
