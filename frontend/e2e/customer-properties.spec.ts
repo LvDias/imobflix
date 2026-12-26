@@ -602,7 +602,7 @@ test("undoing an adjustment lands on its row, after the question left with its a
   await openAll(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.getByRole("button", { name: /^Mais ações da locação/ }).press("Enter");
-  await page.getByRole("button", { name: /^Alterações da locação/ }).press("Enter");
+  await page.getByRole("button", { name: /^Histórico da locação/ }).press("Enter");
   await page.getByRole("button", { name: "Desfazer reajuste" }).press("Enter");
   await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer" }).press("Enter");
   await expect(page.getByRole("alertdialog")).toBeHidden();

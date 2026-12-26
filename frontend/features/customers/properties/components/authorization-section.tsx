@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, CircleCheck, CircleOff, Clock, History } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, CircleOff, Clock, History } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { formatDateTime } from "@/components/shared/date-time";
 import { LoadMore } from "@/components/shared/load-more";
@@ -223,6 +223,7 @@ function Authorizations({
                     onClick={() => setShowsEarlier(!showsEarlier)}
                   >
                     Autorizações anteriores ({earlier.length})
+                    <ChevronDown className={showsEarlier ? "rotate-180" : undefined} aria-hidden />
                   </Button>
                   {showsEarlier && <ul className="divide-y">{earlier.map(draw)}</ul>}
                 </div>
@@ -307,7 +308,7 @@ function AuthorizationItem({
   const moreId = useId();
   const canChange = canWrite && is_changeable;
   const canEnd = canChange && standing !== "scheduled";
-  // "Alterações" alone does not need a button to show it.
+  // "Histórico" alone does not need a button to show it.
   const hasMore = canEnd || (canChange && canCorrect) || (canWrite && Boolean(file));
   const send = (
     <Button variant="outline" className={button} onClick={(event) => onOpen("sending", event.currentTarget)}>
@@ -390,7 +391,8 @@ function AuthorizationItem({
             aria-expanded={showsChanges}
             onClick={() => setShowsChanges(!showsChanges)}
           >
-            Alterações<span className="sr-only"> {about}</span>
+            Histórico<span className="sr-only"> {about}</span>
+            <ChevronDown className={showsChanges ? "rotate-180" : undefined} aria-hidden />
           </Button>
         </div>
         {showsChanges && <Changes propertyId={propertyId} id={id} headingRef={headingRef} />}

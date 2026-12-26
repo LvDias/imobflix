@@ -160,7 +160,7 @@ it("suggests the text of today and only changes it when asked", async () => {
   open();
   await userEvent.click(await button("Editar Página inicial"));
   const consent = await screen.findByLabelText("Texto de autorização");
-  const see = await button("Ver o texto sugerido");
+  const see = await button("Texto sugerido");
   expect(see).toHaveAttribute("aria-expanded", "false");
   await userEvent.click(see);
   expect(see).toHaveAttribute("aria-expanded", "true");
@@ -168,7 +168,7 @@ it("suggests the text of today and only changes it when asked", async () => {
   await userEvent.click(await button("Usar este texto"));
   expect(consent).toHaveValue(suggestedConsent);
   expect(consent).toHaveFocus();
-  expect(screen.queryByRole("button", { name: "Ver o texto sugerido" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Texto sugerido" })).not.toBeInTheDocument();
 });
 
 const addNotice = async () => {

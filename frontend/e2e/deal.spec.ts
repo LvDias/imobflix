@@ -170,7 +170,7 @@ for (const width of [360, 1280]) {
       await open(page, width, colorScheme);
       await expect(region(page, "Arquivos").getByText("1,5 MB")).toBeVisible();
       await expect(region(page, "Comentários e histórico").getByText("Etapa: Novo → Documentação")).toBeVisible();
-      await page.getByRole("button", { name: "Ver dados da campanha" }).click();
+      await page.getByRole("button", { name: "Dados da campanha" }).click();
       if (width === 360) await page.getByRole("button", { name: "Opções de Matrícula" }).click();
       await expectAccessible(page, width);
       await page.getByRole("button", { name: "Editar Matrícula" }).click();
@@ -182,7 +182,7 @@ for (const width of [360, 1280]) {
       test.slow();
       await serve(page);
       await open(page, width, colorScheme);
-      await page.getByRole("button", { name: `Mudar ${longName}` }).click();
+      await page.getByRole("button", { name: `Mais ações de ${longName}` }).click();
       for (const name of [
         "Editar etiquetas do negócio",
         "Editar Responsáveis e data",
@@ -379,7 +379,7 @@ for (const width of [360, 1280]) {
       await expect(sheet).toHaveCount(0);
       await expect(title).toBeFocused();
       await expect(title).toBeInViewport();
-      await page.getByRole("button", { name: /^Mudar / }).last().press("Enter");
+      await page.getByRole("button", { name: /^Mais ações de / }).last().press("Enter");
       await expect(page.getByRole("button", { name: /^Remover do negócio/ }).last()).toBeVisible();
       await expectAccessible(page, width);
     });

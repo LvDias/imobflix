@@ -188,7 +188,7 @@ describe("a possible duplicate", () => {
     show(owner, "agency");
     const parties = await section("Participantes");
     const { name } = deal.parties.find(({ is_main }) => !is_main)!;
-    await userEvent.click(within(parties).getByRole("button", { name: `Mudar ${name}` }));
+    await userEvent.click(within(parties).getByRole("button", { name: `Mais ações de ${name}` }));
     await userEvent.click(within(parties).getByRole("button", { name: `Remover do negócio : ${name}` }));
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(text);
   });
@@ -283,7 +283,7 @@ describe("the open card", () => {
     expect(interest.getByText("Quero visitar no sábado.")).toBeInTheDocument();
     expect(interest.getByText("Anúncio")).toBeInTheDocument();
     expect(interest.getByText("rede-social")).not.toBeVisible();
-    await userEvent.click(interest.getByRole("button", { name: "Ver dados da campanha" }));
+    await userEvent.click(interest.getByRole("button", { name: "Dados da campanha" }));
     expect(interest.getByText("rede-social")).toBeVisible();
     expect(interest.queryByText("Parcela desejada")).not.toBeInTheDocument();
     const [main, seller] = within(await section("Participantes")).getAllByRole("listitem");
@@ -1219,7 +1219,7 @@ describe("parties", () => {
       }),
     );
     open();
-    await press(`Mudar ${bia.name}`);
+    await press(`Mais ações de ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
@@ -1238,7 +1238,7 @@ describe("parties", () => {
     }));
     deal = { ...openDeal, parties: [...buyers, openDeal.parties[1]!] };
     open();
-    await press(`Mudar ${caio.name}`);
+    await press(`Mais ações de ${caio.name}`);
     await press(`Alterar papel de ${caio.name}`);
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Comprador" }));
@@ -1256,7 +1256,7 @@ describe("parties", () => {
       }),
     );
     open();
-    await press(`Mudar ${caio.name}`);
+    await press(`Mais ações de ${caio.name}`);
     await press(`Remover do negócio : ${caio.name}`);
     expect(await screen.findByText(`Remover ${caio.name} deste negócio?`)).toBeInTheDocument();
     await press("Remover");
@@ -1289,7 +1289,7 @@ describe("parties", () => {
         </NuqsTestingAdapter>,
         owner,
       );
-      await press(`Mudar ${caio.name}`);
+      await press(`Mais ações de ${caio.name}`);
       await press(`Remover do negócio : ${caio.name}`);
       await press("Remover");
       await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -1910,7 +1910,7 @@ describe("a record the API does not give any more", () => {
   ])("does not leave the name of the participant in the notice, when $then", async ({ chosen, more }) => {
     server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
     const { client } = open();
-    await press(`Mudar ${bia.name}`);
+    await press(`Mais ações de ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));

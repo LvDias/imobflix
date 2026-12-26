@@ -102,7 +102,7 @@ test("a rental is registered with a new tenant and its contract, adjusted, ended
     expect((await rentals(context, property.id))[0].rent_cents).toBe(262_050);
 
     await section.getByRole("button", { name: /^Mais ações da locação/ }).click();
-    await section.getByRole("button", { name: /^Alterações/ }).click();
+    await section.getByRole("button", { name: /^Histórico/ }).click();
     await section.getByRole("button", { name: "Desfazer reajuste" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Desfazer", exact: true }).click();
     await expect(page.getByText("Reajuste desfeito. O aluguel voltou para R$ 2.500,00.").first()).toBeVisible();

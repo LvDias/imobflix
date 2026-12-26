@@ -124,7 +124,7 @@ function LeadData({ lead, person }: { lead: Lead; person: string | undefined }) 
             aria-controls={id}
             onClick={() => setShowsCampaign(!showsCampaign)}
           >
-            Ver dados da campanha
+            Dados da campanha
             <ChevronDown className={showsCampaign ? "rotate-180" : undefined} aria-hidden />
           </Button>
           <div id={id} hidden={!showsCampaign}>

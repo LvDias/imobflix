@@ -189,7 +189,7 @@ describe("Cobranças", () => {
     expect(summary).toHaveTextContent("Em atrasoR$ 450,001 cobrança");
     expect(summary).toHaveTextContent("Em atraso em cobranças desativadasR$ 450,001 cobrança. Fora do total acima.");
     expect(screen.queryByText("Site")).not.toBeInTheDocument();
-    await press("Mostrar encerradas (1)");
+    await press("Encerradas (1)");
     expect(await region("Encerradas (1)")).toHaveTextContent("Encerrada em 20/12/2026 · R$ 150,00 em atraso");
   });
 
@@ -864,7 +864,7 @@ describe("a saved charge", () => {
   it("only shows an ended charge, whose last payment can still be undone", async () => {
     charges = [charge("Aluguel", { status: "ended", ended_on: "2026-12-20", next_due_date: null })];
     openPage();
-    await press("Mostrar encerradas (1)");
+    await press("Encerradas (1)");
     await press("Aluguel");
     const sheet = await screen.findByRole("dialog", { name: "Aluguel" });
     expect(await within(sheet).findByRole("button", { name: "Desfazer último pagamento" })).toBeInTheDocument();

@@ -161,7 +161,7 @@ function StartingCategories({
               aria-controls={id}
               onClick={() => setOpen(!open)}
             >
-              {open ? "Ocultar" : "Ver"} as {categories.length} categorias
+              Categorias ({categories.length})
               <ChevronDown className={cn("size-5", open && "rotate-180")} aria-hidden />
             </Button>
             <div id={id} hidden={!open} className="space-y-4 pt-4">

@@ -130,7 +130,7 @@ site("who fills in the form on another site becomes a customer and a card in Nov
     await expect(interest.getByText("R$ 50.000,00")).toBeVisible();
     await expect(interest.getByText(text)).toBeVisible();
     await expect(interest.getByRole("link")).toHaveCount(0);
-    await interest.getByRole("button", { name: "Ver dados da campanha" }).first().click();
+    await interest.getByRole("button", { name: "Dados da campanha" }).first().click();
     await expect(interest.getByText("lancamento").first()).toBeVisible();
   });
 

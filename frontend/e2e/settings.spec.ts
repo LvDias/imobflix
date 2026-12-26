@@ -167,7 +167,7 @@ for (const width of [360, 768, 1024, 1280]) {
       await expect(page.getByText(/^Nos últimos 30 dias, podem ter chegado envios de um código antigo\./)).toBeVisible();
       await expectAccessible(page, width);
       await button(page, `Editar ${siteForm.name}`).click();
-      await button(page, "Ver o texto sugerido").click();
+      await button(page, "Texto sugerido").click();
       await expectAccessible(page, width);
       await page.keyboard.press("Escape");
       await button(page, `Incluir o aviso de privacidade ${siteForm.name}`).click();

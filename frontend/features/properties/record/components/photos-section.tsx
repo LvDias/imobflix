@@ -265,12 +265,12 @@ function PhotoCard({
         <Button
           variant="outline"
           className={action}
-          aria-label={`Mudar ${name}`}
+          aria-label={`Mais ações da ${name}`}
           aria-expanded={isOpen}
           aria-controls={actionsId}
           onClick={() => setOpen(!isOpen)}
         >
-          Mudar
+          Mais ações
         </Button>
       )}
       {/* Only hidden: the focus comes back to the button that opened the caption or the question. */}

@@ -327,7 +327,7 @@ describe("the rental of a property", () => {
     expect(screen.queryByRole("button", { name: "Registrar locação" })).not.toBeInTheDocument();
     // Only one button: none in front of it.
     expect(screen.queryByRole("button", { name: /^Mais ações/ })).not.toBeInTheDocument();
-    await press(/^Alterações/);
+    await press(/^Histórico/);
     expect(
       await screen.findByText("Aluguel reajustado: de R$ 2.500,00 para R$ 2.620,50 · 4,82% · a partir de 01/01/2027"),
     ).toBeInTheDocument();
@@ -957,7 +957,7 @@ describe("the adjustment of a rental", () => {
       return HttpResponse.json({ error: { code: "conflict", field: null, message: "Mudou." } }, { status: 409 });
     };
     open();
-    await pressMore(/^Alterações/);
+    await pressMore(/^Histórico/);
     await press("Desfazer reajuste");
     await press("Desfazer");
     await waitFor(() => expect(screen.queryByRole("button", { name: "Desfazer reajuste" })).not.toBeInTheDocument());
@@ -1005,7 +1005,7 @@ describe("the adjustment of a rental", () => {
       }),
     );
     open();
-    await pressMore(/^Alterações/);
+    await pressMore(/^Histórico/);
     await press("Desfazer reajuste");
     await press("Desfazer");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -1027,7 +1027,7 @@ describe("the adjustment of a rental", () => {
       return HttpResponse.json({ data: rental });
     };
     open();
-    await pressMore(/^Alterações/);
+    await pressMore(/^Histórico/);
     await press("Desfazer reajuste");
     const dialog = within(await screen.findByRole("alertdialog", { name: "Desfazer este reajuste?" }));
     expect(dialog.getByText("O aluguel volta para R$ 2.500,00. O histórico guarda os dois.")).toBeInTheDocument();
@@ -1147,7 +1147,7 @@ describe("the correction of a rental", () => {
     const sheet = await openCorrection();
     await openGroup(sheet, /^Valores/);
     expect(sheet.getByText(/^Aluguel: /)).toHaveTextContent(
-      "Aluguel: R$ 2.500,00 por mês e R$ 2.620,50 por mês a partir de 01/01/2099. Ele já foi reajustado. Para consertar o valor, desfaça o último reajuste em Alterações.",
+      "Aluguel: R$ 2.500,00 por mês e R$ 2.620,50 por mês a partir de 01/01/2099. Ele já foi reajustado. Para consertar o valor, desfaça o último reajuste em Mais ações, Histórico.",
     );
   });
 
@@ -1183,7 +1183,7 @@ describe("the correction of a rental", () => {
   it("is not offered to who cannot change", async () => {
     rentals = [rental];
     open(["customer:read", "customer:document", "property:read"]);
-    expect(await screen.findByRole("button", { name: /^Alterações/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Histórico/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Reajustar|Corrigir)/ })).not.toBeInTheDocument();
   });
 });
@@ -1305,7 +1305,7 @@ describe("the end of a rental", () => {
     await press(/^Mais ações/);
     const section = within(screen.getByRole("region", { name: "Locação" }));
     expect(section.queryByRole("button", { name: /^(Renovar|Encerrar|Segue)/ })).not.toBeInTheDocument();
-    for (const name of [/^Reajustar/, /^Corrigir/, /^Arquivos/, /^Alterações/, /^Excluir registro/]) {
+    for (const name of [/^Reajustar/, /^Corrigir/, /^Arquivos/, /^Histórico/, /^Excluir registro/]) {
       expect(section.getByRole("button", { name })).toBeInTheDocument();
     }
   });

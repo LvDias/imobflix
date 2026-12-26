@@ -199,12 +199,12 @@ function PartyRow({
         <Button
           variant="outline"
           className="h-11 md:h-9"
-          aria-label={`Mudar ${name}`}
+          aria-label={`Mais ações de ${name}`}
           aria-expanded={isOpen}
           aria-controls={actionsId}
           onClick={() => setOpen(!isOpen)}
         >
-          Mudar
+          Mais ações
           <ChevronDown className={isOpen ? "rotate-180" : undefined} aria-hidden />
         </Button>
       )}

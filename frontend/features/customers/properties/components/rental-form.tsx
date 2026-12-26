@@ -146,7 +146,7 @@ export function RentalForm({
         <p className="text-sm">
           Aluguel: {rentText(rental)}. Ele já foi reajustado
           {rental.can_undo_adjustment
-            ? ". Para consertar o valor, desfaça o último reajuste em Alterações."
+            ? ". Para consertar o valor, desfaça o último reajuste em Mais ações, Histórico."
             : " e não muda por aqui."}
         </p>
       ) : (
