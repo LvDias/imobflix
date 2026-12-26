@@ -1,4 +1,5 @@
 import { File as NodeFile } from "node:buffer";
+import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -7,6 +8,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { FilesSection } from "./files-section";
 
@@ -63,6 +65,29 @@ describe("the files of a property", () => {
     expect(screen.getByText("Cada abertura fica registrada na auditoria.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Remover/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Escolher arquivo" })).not.toBeInTheDocument();
+  });
+
+  it("says that a file may have been sent without waiting for the network to come back", async () => {
+    files = [];
+    const { client } = open();
+    server.use(
+      http.post(path, () => {
+        files = [{ ...deed, file_name: "chegou.pdf" }];
+        return HttpResponse.error();
+      }),
+    );
+    await screen.findByText("Nenhum arquivo.");
+    const back = loseNetworkIn(client, path);
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Matrícula");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "chegou.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo foi enviado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
+    back();
+    expect(await screen.findByText("chegou.pdf", { selector: "p" })).toBeInTheDocument();
   });
 
   it("sends a file with its kind, its name out of the address, and shows it", async () => {

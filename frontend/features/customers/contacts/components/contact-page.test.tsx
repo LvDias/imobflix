@@ -14,6 +14,7 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
@@ -482,6 +483,29 @@ describe("files", () => {
     );
     expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
     expect(await screen.findByText(/^O arquivo não foi enviado\. Não encontramos o registro/)).toBeInTheDocument();
+  });
+
+  it("says that a file may have been sent without waiting for the network to come back", async () => {
+    files = [];
+    server.use(
+      http.post("*/api/contact-documents", () => {
+        files = [file("chegou")];
+        return HttpResponse.error();
+      }),
+    );
+    const { client } = open();
+    await within(await section("Arquivos")).findByLabelText("Tipo do documento");
+    const back = loseNetworkIn(client, "*/api/contact-documents");
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "chegou.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo foi enviado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
+    back();
+    expect(await screen.findByText("chegou.pdf", { selector: "p" })).toBeInTheDocument();
   });
 
   it("reloads the list after a cancelled upload", async () => {

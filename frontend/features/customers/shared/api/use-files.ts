@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
+import { whileOnline } from "@/components/shared/read-again";
 import { refusalOf } from "@/components/shared/use-refused-record";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -21,6 +23,13 @@ export async function rereadIfPlaceIsGone(queryClient: QueryClient, queryKey: st
   } catch (refusal) {
     if (refusalOf(refusal)) toast.error(uploadFailure(error), lastingNotice);
   }
+}
+
+// Without an answer the person is told at once, and nobody waits for a reading that may need a network that is not there.
+// With one, what it changed on the page comes first: a refusal may take the sending away.
+export async function rereadAfterSending(reload: () => Promise<unknown>, error?: unknown) {
+  if (error instanceof Error && isUnconfirmed(error)) void reload();
+  else await whileOnline(reload());
 }
 
 export function useFiles(place: Place) {
@@ -49,10 +58,10 @@ export function useFiles(place: Place) {
       } catch (error) {
         const record = target.deal_id ? ["deal", target.deal_id] : ["contact", target.contact_id ?? ""];
         await rereadIfPlaceIsGone(queryClient, ["customers", ...record], error);
+        await rereadAfterSending(reload, error);
         throw error;
-      } finally {
-        await reload();
       }
+      await rereadAfterSending(reload);
     };
 
   return {
