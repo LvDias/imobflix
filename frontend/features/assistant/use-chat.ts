@@ -14,7 +14,8 @@ type Subject = Extract<AnswerEvent, { type: "consulting" }>["subject"];
 export type Turn = { question: string | Message; answer?: string | Message; isInterrupted?: boolean };
 export type Failure = {
   // "closed": the person can ask nothing here now. "state": what changed says it better than the error.
-  kind: "retry" | "refused" | "told" | "terms" | "closed" | "too_long" | "state";
+  // "arrived": the server has the question, and not its answer yet.
+  kind: "retry" | "arrived" | "refused" | "told" | "terms" | "closed" | "too_long" | "state";
   text: string;
   question: string;
 };
@@ -32,6 +33,7 @@ type Chat = {
 };
 
 const noAnswer = "A ajuda com IA não respondeu. Tente de novo em instantes.";
+const lost = "A resposta não chegou. Verifique sua conexão e tente de novo: a mesma pergunta não conta duas vezes.";
 const cut = "A resposta parou no meio. Tente de novo.";
 const empty: Chat = { turn: 0, conversationId: null, turns: [], draft: "", isAnswering: false, said: "" };
 
@@ -49,6 +51,7 @@ function failureOf(code: string | undefined, text: string): Omit<Failure, "quest
   if (code === "conversation_too_long") return { kind: "too_long", text };
   if (code === "daily_limit_reached" || code === "monthly_limit_reached") return { kind: "closed", text };
   if (code === "answer_refused") return { kind: "refused", text };
+  if (code === "answer_in_progress") return { kind: "arrived", text };
   if (code === "conflict" || code === "not_found") return { kind: "state", text: noAnswer };
   return { kind: "retry", text };
 }
@@ -56,7 +59,7 @@ function failureOf(code: string | undefined, text: string): Omit<Failure, "quest
 // Before the question was stored the error is an ordinary one of the API.
 function failureOfRequest(error: unknown): Omit<Failure, "question"> {
   if (isTermsOutdated(error)) return { kind: "terms", text: "" };
-  if (!(error instanceof ApiError)) return { kind: "retry", text: error instanceof Error ? failureText(error) : noAnswer };
+  if (!(error instanceof ApiError)) return { kind: "retry", text: error instanceof Error ? lost : noAnswer };
   const { code, message } = error.detail ?? {};
   if (error.status === 429 && code !== "daily_limit_reached" && code !== "monthly_limit_reached") {
     return { kind: "retry", text: noAnswer };
@@ -78,6 +81,8 @@ export function useChat() {
   const client = useQueryClient();
   const [chat, setChat] = useState<Chat>(empty);
   const running = useRef<AbortController>(null);
+  // Of a question that nobody knows whether it arrived. Asking the same again repeats its id.
+  const unsure = useRef<{ id: string; question: string; conversationId: string | null }>(null);
   useEffect(() => () => running.current?.abort(), []);
 
   const readAgain = useCallback(
@@ -97,6 +102,10 @@ export function useChat() {
     const isLive = () => running.current === controller;
     let conversationId = chat.conversationId;
     let isStarted = false;
+    const before = unsure.current;
+    const isSame = before?.question === question && before.conversationId === conversationId;
+    const asked = isSame ? before : { id: crypto.randomUUID(), question, conversationId };
+    unsure.current = asked;
     const change = (next: (chat: Chat) => Partial<Chat>) => setChat((now) => ({ ...now, ...next(now) }));
     const changeTurn = (next: (turn: Turn) => Turn, rest: Partial<Chat> = {}) =>
       change(({ turns }) => ({ turns: [...turns.slice(0, -1), next(turns[turns.length - 1])], ...rest }));
@@ -112,10 +121,11 @@ export function useChat() {
 
     let failure: Omit<Failure, "question"> | undefined = { kind: "retry", text: cut };
     try {
-      for await (const event of ask(question, conversationId, controller.signal)) {
+      for await (const event of ask(asked.id, question, conversationId, controller.signal)) {
         if (!isLive()) return;
         if (event.type === "started") {
           isStarted = true;
+          unsure.current = null;
           conversationId = event.conversation_id;
           changeTurn((turn) => ({ ...turn, question: event.question }), { conversationId });
         } else if (event.type === "consulting") {
@@ -131,6 +141,7 @@ export function useChat() {
           });
           break;
         } else if (event.type === "error") {
+          unsure.current = null;
           failure = failureOf(event.code, event.message);
           if (event.code === "answer_refused") changeTurn(({ question }) => ({ question }));
           break;
@@ -142,17 +153,20 @@ export function useChat() {
       if (error instanceof AccountChangedError) failure = { kind: "state", text: noAnswer };
       else if (!isStarted) failure = failureOfRequest(error);
     }
-    if (failure?.kind === "state") await readAgain(conversationId).catch(() => {});
+    // Only these say what became of this id. Too many attempts, for one, is answered without looking for it.
+    const isKnown = failure?.kind === "state" || failure?.kind === "arrived";
+    if (isKnown) await readAgain(conversationId).catch(() => {});
     else void readAgain(conversationId);
     if (!isLive()) return;
+    if (isKnown) unsure.current = null;
     running.current = null;
     change(({ turns, draft, said }) => ({
       isAnswering: false,
       subject: undefined,
-      // A question that was not stored leaves the list: it is back in the field.
+      // A question that was not stored leaves the list: it is back in the field. One that arrived is in its conversation.
       turns: failure && !isStarted ? turns.slice(0, -1) : turns,
       // "Tentar novamente" has the question too, and a stored one is in the list.
-      draft: failure && (!draft || (!isStarted && failure.kind !== "retry")) ? joinText(question, draft) : draft,
+      draft: failure && failure.kind !== "arrived" && (!draft || (!isStarted && failure.kind !== "retry")) ? joinText(question, draft) : draft,
       failure: failure && { ...failure, question },
       said: failure ? "" : said,
     }));
@@ -162,6 +176,8 @@ export function useChat() {
     if (!running.current) return;
     running.current.abort();
     running.current = null;
+    // Asking again after stopping is another question.
+    unsure.current = null;
     setChat((now) => {
       const last = now.turns[now.turns.length - 1];
       const isStored = typeof last.question !== "string";
@@ -182,6 +198,7 @@ export function useChat() {
     if (conversationId !== null && conversationId === chat.conversationId) return;
     running.current?.abort();
     running.current = null;
+    unsure.current = null;
     setChat((now) => ({ ...empty, turn: now.turn + 1, conversationId, draft: withPending(now) }));
   };
 
