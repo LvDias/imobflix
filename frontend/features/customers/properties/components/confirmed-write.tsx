@@ -22,12 +22,12 @@ import { ApiError } from "@/lib/api/client";
 const isStale = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
-// `recordId` is of the rental: the doubt about an action on it stays on the screen until the next answer to the same action.
-export function useReportedWrite(recordId: string) {
+// `key` is of one action on one record, without the notice, which may have an amount: its doubt stays on the screen until the
+// next answer to the same action.
+export function useReportedWrite(key: string) {
   const [isPending, setIsPending] = useState(false);
   // Whether it was saved. The failure is said here, but the reason of a refusal that the caller shows.
   async function run(write: () => Promise<unknown>, notice: string, onRefused?: (reason: string) => void) {
-    const key = `${recordId}-${notice}`;
     setIsPending(true);
     try {
       await answered(key, write());
@@ -76,7 +76,7 @@ export function ConfirmedWrite({
   isNext = false,
   ...dialog
 }: {
-  // As in `useReportedWrite`.
+  // What it writes on: with the label, it is the key of the action.
   recordId: string;
   label: string;
   about?: string;
@@ -97,7 +97,7 @@ export function ConfirmedWrite({
   const buttonRef = useRef<HTMLButtonElement>(null);
   // Refused because it was already done elsewhere, the button leaves too, and only when the list is drawn again.
   const landingRef = useRemovalLanding();
-  const { isPending, run } = useReportedWrite(recordId);
+  const { isPending, run } = useReportedWrite(`${recordId}-${label}`);
   const question = useWhenClosed();
 
   async function confirm() {
@@ -150,7 +150,7 @@ export function ConfirmedRemoval({
   React.ComponentProps<typeof ConfirmedWrite>,
   "recordId" | "label" | "about" | "title" | "description" | "pendingLabel" | "write" | "notice" | "landing" | "headingRef" | "children"
 >) {
-  const { isPending, run } = useReportedWrite(recordId);
+  const { isPending, run } = useReportedWrite(`${recordId}-${label}`);
   const [isOpen, setIsOpen] = useState(false);
   const [refusal, setRefusal] = useState<string>();
   const buttonRef = useRef<HTMLButtonElement>(null);

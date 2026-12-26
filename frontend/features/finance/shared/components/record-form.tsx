@@ -135,17 +135,20 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     const unsure = failure instanceof Error && isUnconfirmed(failure);
     const write = sent ? "save" : "removal";
     if (unsure) doubts.current[write] = failure;
-    const isStaleInDoubt = sent && doubts.current.save && failure instanceof Error && isStale(failure);
+    const lost = doubts.current[write];
     const sayUnsure = () => {
       doubts.current[write] = undefined;
       if (sent) say(saveKey, mayBeSaved);
-      else if (unsure) say(removeKey, removalLost(failure));
+      else if (lost instanceof Error) say(removeKey, removalLost(lost));
     };
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);
-    else if (late && (unsure || isStaleInDoubt)) sayUnsure();
-    else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
+    else if (late && lost) {
+      // Why this one was refused passes, and what became of the first stays.
+      if (!unsure && failure instanceof Error && !isStale(failure)) toast.error(failureMessage(failure));
+      sayUnsure();
+    } else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
     const needsReading = unsure || (failure instanceof ApiError && !isStale(failure));
     if ((place === "shown" || place === "hidden") && !needsReading) return;
     let lossWasSaid = false;
@@ -153,15 +156,15 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       lossWasSaid = true;
     });
     await reload();
-    if (unsure) await new Promise((resolve) => setTimeout(resolve, pageHasSpoken));
+    if (lost) await new Promise((resolve) => setTimeout(resolve, pageHasSpoken));
     stop();
     if (gone) afterSuccess(onClose, onClose);
     // What was read again may have taken the form away.
     const placeNow = placeOf();
     if (gone || late || placeNow === "shown" || !(failure instanceof Error)) return;
-    if (!unsure) toast.error(failureMessage(failure), { description: describe(placeNow) });
+    if (!unsure) toast.error(failureMessage(failure), lost ? undefined : { description: describe(placeNow) });
     // Another try may have been sent during the reading, and says by itself what came of it.
-    else if (placeNow === "gone" && !lossWasSaid && !sending.current && doubts.current[write] === failure) sayUnsure();
+    if (lost && placeNow === "gone" && !lossWasSaid && !sending.current && doubts.current[write] === lost) sayUnsure();
   };
 
   const send = async (values: Output) => {
@@ -205,6 +208,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     } catch (failure) {
       return settleFailure(failure, { inList: nothingRemoved, elsewhere: changeNotRemoved });
     }
+    doubts.current.removal = undefined;
     answered(removeKey);
     toast.success(typeof removal.done === "string" ? removal.done : removal.done(removed));
     afterSuccess(onClose, onClose);

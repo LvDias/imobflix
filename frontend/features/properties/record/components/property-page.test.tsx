@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
@@ -363,6 +364,23 @@ describe("in an agency", () => {
     await waitFor(() => expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined());
     expect(client.getQueryData(owners)).toBeUndefined();
     expect(client.getQueryData(propertyKey("outro"))).toBeDefined();
+  });
+
+  it.each([
+    ["the property is not found", () => server.use(http.get(at, notFound), http.get(`${at}/overview`, notFound))],
+    ["somebody else is the captor", () => void (listing = teamListing)],
+  ])("takes the notices with data away with the record when %s", async (_, refuseIt) => {
+    const { client } = openIn(captor, captors, true);
+    await section("Preços");
+    act(() => {
+      leavesWithAccess(sayDoubt("owner", "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel."));
+      sayDoubt("plain", "Não deu para confirmar se foi salvo.");
+    });
+    expect(await screen.findByText(/Bia Inventada foi removido/)).toBeInTheDocument();
+    refuseIt();
+    await act(() => client.refetchQueries({ queryKey: propertyKey(flat.id) }));
+    await waitFor(() => expect(screen.queryByText(/Bia Inventada foi removido/)).not.toBeInTheDocument());
+    expect(screen.getByText("Não deu para confirmar se foi salvo.")).toBeInTheDocument();
   });
 
   it("does not say it of a property that was removed, when the whole record is refused before the overview", async () => {
@@ -1386,6 +1404,19 @@ describe("removing", () => {
     await confirm();
     expect(await screen.findByText("Imóvel removido.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("still says that it may have been removed when the next try is refused because it changed", async () => {
+    let answers = 0;
+    server.use(http.delete(at, () => (++answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict"))));
+    open();
+    for (const times of [1, 2]) {
+      await confirm();
+      await waitFor(() => expect(answers).toBe(times));
+      expect(await screen.findByText(/^Não deu para confirmar se o imóvel foi removido\./)).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Remover imóvel" })).toHaveAttribute("aria-disabled", "false");
+    }
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
   });
 
   it("stays when somebody else changed the property", async () => {

@@ -4,9 +4,10 @@ import { cn } from "cn";
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { failureText } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { dropDoubt, giveFocusBack, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
+import { dropDoubt, giveFocusBack, saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { focusNext, rowAfter, useLandingAfterRow } from "@/components/shared/focus-next";
@@ -32,7 +33,7 @@ function reportFailure(
   next = "confira o checklist do negócio antes de repetir",
 ) {
   if (!(error instanceof Error)) return;
-  if (isUnconfirmed(error)) return leavesWithAccess(sayDoubt(key, maybeDone(error, what, next)));
+  if (saidDoubt(error, key, what, next, { hasName: true })) return;
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) toast.error(removed);
   else if (status === 409) toast.error(changed);
@@ -40,18 +41,6 @@ function reportFailure(
 }
 
 const changeOf = ({ text }: { text: string }) => `a mudança em “${text}” foi feita`;
-
-// An answer to the same action on the same item takes its doubt away, also when it says that the item is gone or changed.
-async function answered<Saved>(key: string, write: Promise<Saved>) {
-  try {
-    const saved = await write;
-    dropDoubt(key);
-    return saved;
-  } catch (error) {
-    if (error instanceof ApiError && [404, 409].includes(error.status)) dropDoubt(key);
-    throw error;
-  }
-}
 
 export function ChecklistSection({ dealId, ...section }: { id: string; title: string; dealId: string }) {
   const addKey = `add-to-${dealId}`;

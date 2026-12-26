@@ -247,6 +247,7 @@ export function useLateFailure(
   const sayMayBeSaved = (text: string) => (key ? sayDoubt(key, text) : toast.error(text, lastingNotice));
   const say = (error: unknown, unconfirmedNow: string | false | undefined = unconfirmed ?? mayBeSaved(name ?? title)) => {
     if (error instanceof ApiError && [404, 409].includes(error.status) && key) dropDoubt(key);
+    const isNotFound = error instanceof ApiError && error.status === 404;
     const isLost = error instanceof Error && unconfirmedNow && isUnconfirmed(error);
     if (isLost) doubt.current = { recordId, text: unconfirmedNow };
     const earlier = doubt.current?.recordId === recordId ? doubt.current?.text : undefined;
@@ -258,8 +259,11 @@ export function useLateFailure(
     }
     if (place === "shown") return false;
     if (isLost) sayMayBeSaved(unconfirmedNow);
-    else if (error instanceof Error && earlier && isStale(error)) sayMayBeSaved(earlier);
-    else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
+    else if (error instanceof Error && earlier && !isNotFound) {
+      // Why this one was refused passes, and what became of the first stays.
+      if (!isStale(error)) toast.error(failureText(error));
+      sayMayBeSaved(earlier);
+    } else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
     return place !== "hidden";
   };
   say.answered = answered;

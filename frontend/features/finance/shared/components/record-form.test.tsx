@@ -129,12 +129,15 @@ it("says nothing of the first try when the second was saved during the reading, 
 const failedToFetch = () => new TypeError("Failed to fetch");
 const stale = () => new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "Mudou." } });
 
+const forbidden = () => new ApiError(new Response(null, { status: 403 }), { error: { code: "forbidden", message: "Não." } });
+
 // The first may have been saved, and then it is what makes the second stale.
 it.each([
   ["is lost too, with the form on the screen", failedToFetch, "shown"],
   ["is lost too, with the form gone", failedToFetch, "gone"],
   ["is refused, with the form on the screen", stale, "shown"],
   ["is refused, with the form gone", stale, "gone"],
+  ["is refused for lack of permission, with the form on the screen", forbidden, "shown"],
 ])("says once that it may have been saved, and never that it was not, when the second try %s", async (_, failure, place) => {
   const reads: (() => void)[] = [];
   let fail = () => {};
@@ -166,7 +169,48 @@ it.each([
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
   expect(screen.getAllByText(lost)).toHaveLength(1);
-  expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/não foi salva|falhou/)).not.toBeInTheDocument();
+});
+
+const tooMany = () => new ApiError(new Response(null, { status: 429 }), { error: { code: "rate_limited", message: "Calma." } });
+
+it.each([
+  ["saving", "is refused for lack of permission", forbidden, /permissão/],
+  ["saving", "is refused for too many tries", tooMany, /tentativas/],
+  ["removal", "is refused for lack of permission", forbidden, /permissão/],
+  ["removal", "is refused because the record changed", stale, undefined],
+])("goes on saying that a %s may have been done when the next, with the sheet closed, %s", async (write, _, failure, why) => {
+  let fail = () => {};
+  const isRemoval = write === "removal";
+  const send = vi
+    .fn<() => Promise<unknown>>()
+    .mockRejectedValueOnce(failedToFetch())
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = () => reject(failure()))));
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  render(
+    <QueryClientProvider client={client}>
+      <Page recordId="c1" onSave={send} onRemove={send} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  const attempt = async () => {
+    if (!isRemoval) return userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Excluir cobrança" }));
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Excluir cobrança" }));
+  };
+  await attempt();
+  expect(await screen.findByText(/^Não deu para confirmar/)).toBeInTheDocument();
+  await attempt();
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await act(async () => fail());
+  const doubt = isRemoval ? /^Não deu para confirmar se “Excluir cobrança” foi feito\./ : lost;
+  expect(await screen.findByText(doubt)).toBeInTheDocument();
+  if (why) expect(await screen.findByText(why)).toBeInTheDocument();
+  expect(screen.queryByText(/falhou|Nada foi excluído/)).not.toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
 });
 
 it("without network, fails at once and says why, and nothing goes by itself when it is back", async () => {
