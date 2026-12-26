@@ -46,6 +46,10 @@ function open(development: Partial<Development> = {}, permissions = broker) {
 }
 const section = () => screen.findByRole("region", { name: "Imagens" });
 async function openPlan() {
+  await screen.findByRole("heading", { level: 3, name: twoBedrooms.name });
+  // Who only reads has the images in sight.
+  const more = screen.queryByRole("button", { name: `Mais ações ${twoBedrooms.name}` });
+  if (more) await userEvent.click(more);
   await userEvent.click(await screen.findByRole("button", { name: `Imagens (${planImages.length}) ${twoBedrooms.name}` }));
   return screen.findByRole("dialog", { name: `Imagens da planta ${twoBedrooms.name}` });
 }

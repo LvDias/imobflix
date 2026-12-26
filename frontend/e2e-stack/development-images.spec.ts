@@ -106,6 +106,7 @@ test("the images of a development and of a floor plan are prepared, ordered, des
   });
 
   const drawing = await test.step("the ones of the floor plan, in their sheet", async () => {
+    await button(page, `Mais ações ${plan}`).click();
     await button(page, `Imagens (0) ${plan}`).click();
     const album = page.getByRole("dialog", { name: `Imagens da planta ${plan}` });
     const kept = await useAlbum(album, (position) => `Planta ${plan}, imagem ${position}`);
@@ -132,6 +133,7 @@ test("the images of a development and of a floor plan are prepared, ordered, des
 
   await test.step("a removed floor plan takes its images from the storage, and no other", async () => {
     await page.goto(`/imoveis/empreendimentos/${id}`);
+    await button(page, `Mais ações ${plan}`).click();
     await button(page, `Remover ${plan}`).click();
     await page.getByRole("alertdialog", { name: `Remover a planta ${plan}?` }).getByRole("button", { name: "Remover" }).click();
     await expect(page.getByText("Planta removida.")).toBeVisible();

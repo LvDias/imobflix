@@ -72,13 +72,14 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 
 **Header:** "← Empreendimentos"; name; "Construtora Exemplo · Setor Bueno, Goiânia"; "Em obras · Entrega em 12/2028"; the lowest price; "Criar negócio" (without a floor plan).
 
-**Notices of the header,** `Alert`, only for who can edit, except the first, which everybody reads:
+**Notices of the header,** `Alert`, only for who can edit:
 
-- "Tabela vencida em 31/01/2027. Confirme com a construtora." + "Nova tabela".
 - "Falta o registro de incorporação. Confirme com a construtora antes de oferecer." + "Preencher" **[confirmar]**
 - "A entrega prevista já passou. Confirme com a construtora." + "Mudar entrega"
 
-**"Falta preencher":** plantas, tabela de preços, registro de incorporação, obra, entrega, CEP e número, imagens, descrição. "Nada disso impede usar o empreendimento."
+The expired price list is said once, in "Plantas e preços", beside the buttons that solve it. Up here only the lowest price has the mark "Tabela vencida".
+
+**"Falta preencher":** plantas, tabela de preços, obra, entrega, CEP e número, imagens, descrição. The registration is not there: its notice, above, already asks for it. "Nada disso impede usar o empreendimento."
 
 | Section | Fields and texts |
 |---|---|
@@ -97,7 +98,7 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 |---|---|
 | With an end | "Tabela de 01/01/2027 a 31/01/2027" |
 | Without an end | "Tabela de 01/01/2027, sem data para acabar" |
-| Expired | "Tabela vencida em 31/01/2027. Confirme com a construtora." |
+| Expired | "Tabela vencida em 31/01/2027. Confirme com a construtora.", an `Alert` that everybody reads, never folded |
 | Another waiting | under it, "Nova tabela a partir de 01/02/2027." + "Ver" |
 | Only one waiting | "A primeira tabela vale a partir de 01/02/2027." + "Ver". The plans say "Preço não informado" |
 | None | "Nenhuma tabela de preços." |
@@ -105,7 +106,7 @@ Order: header, "Falta preencher", "Plantas e preços", "Imagens", "Dados do empr
 
 Buttons: "Nova tabela" (`outline`), "Importar planilha" † (where "Nova tabela" is), "Corrigir tabela", "Todas as tabelas (4)". Once there is a list, `text-sm`: "São os valores que a construtora informou, não uma simulação. O saldo pode ser corrigido até a entrega." **[confirmar]**
 
-**The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons: "Criar negócio", "Conferi agora", "Editar", "Imagens (2)", "Remover", each with the name of the plan for screen readers. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
+**The plans,** `<ul>`, by bedrooms, then area: image, name (`h3`), "65 m² · 2 quartos · 1 vaga", price with down payment and installment, badge of availability, "Conferido em 25/12/2026". Without a price in the list in force: "Preço não informado" + "Informar preço", which opens "Corrigir tabela" at that field. Buttons in sight: "Criar negócio" and "Mais ações", which opens "Conferi agora", "Editar", "Imagens (2)" and "Remover" under it; each with the name of the plan for screen readers. Who only reads has "Imagens (2)" in sight, when there is any. They wrap at 320 and 360 px, each 44 px high, never in a row that scrolls. Empty: "Nenhuma planta ainda." + "Adicionar planta".
 
 - **"Adicionar planta" / "Editar planta",** `FormSheet`: "Nome da planta" (help "Exemplo: 2 quartos com suíte. Use o tipo, não o número da unidade." †), "Categoria" (starts at the one of the development), the fields of that category, "Disponibilidade" (radios; a new one starts at "Disponível"). No price here: "O preço fica na tabela." Same name: "Já existe uma planta com este nome." Toasts "Planta adicionada." and "Planta salva."
 - **"Conferi agora"** saves at once: toast "Conferência de hoje anotada." Without an answer, a notice that stays, "Não deu para confirmar se a conferência da planta “{nome}” foi anotada. Confira as plantas antes de repetir." †, and the development is read again; the same for "a planta “{nome}” foi removida" † and, in "Todas as tabelas", "a tabela de {data} foi removida. Confira as tabelas antes de repetir." † The focus stays. Changing the availability also renews the day.
@@ -120,7 +121,7 @@ One `FormSheet`, wider from lg.
 1. "Vale a partir de" (required, empty) and "Vale até (opcional)", help "O último dia ainda vale."
 2. One `fieldset` for each floor plan, with its name and features in the legend: "Preço", "Entrada (opcional)", "Parcela por mês (opcional)". One below the other, side by side from lg. "Indisponível" is said in the legend.
 3. A new list starts with the values of the last one, and says which: "Os valores vieram da tabela de 01/01/2027. Mude o que mudou." With another one waiting, they come from the one that waits: "Os valores vieram da tabela que começa em 01/02/2027. Mude o que mudou." A changed price says under it "Antes: R$ 596.000,00", tied to the field by `aria-describedby`, as its error is.
-4. Above the button, always visible: "Mudaram 3 preços. 1 planta sem preço.", "Mudou 1 preço. 2 plantas sem preço." or "Nenhum preço mudou.", the part of the plans only when there is any, and "Os negócios já criados não mudam."
+4. Above the button, always visible: "Mudaram 3 preços. 1 planta sem preço.", "Mudou 1 preço. 2 plantas sem preço." or "Nenhum preço mudou.", the part of the plans only when there is any. With the text of the browser at 200% on a phone it is only at the end of the form, because the two buttons already take much of the screen. At the end of the form, "Os negócios já criados não mudam."
 
 | Problem | Text |
 |---|---|
@@ -229,7 +230,9 @@ One `FormSheet`, in steps, each with its heading, which takes the focus, "Contin
 
 The sheet of the property, with development and floor plan fixed at the top. "Valor" is filled only from a price in force; from an expired one it is empty, with the sentence of 3. Unavailable: the sentence of 2.
 
-**Closing:** nothing asks about an owner. The toast has "Ver empreendimento" in the place of "Ver imóvel", and nothing is offered there: the availability is of the developer.
+Without a floor plan, the sheet says in its place: "Planta não escolhida. Você pode escolher depois, no negócio." † There it is "Escolher planta". The lists and the deal keep only "Planta não escolhida". Without a price to show and with an expired list, under "Valor": "Tabela vencida em 31/01/2027. Confirme com a construtora."
+
+**Closing:** under "Valor de venda", the price of today, as in the page of the deal: "Na última tabela: R$ 596.000,00, vencida em 31/01/2027." or "Na tabela atual: R$ 610.000,00." It only tells: the price may have been agreed before, and nothing stops the closing. Nothing asks about an owner. The toast has "Ver empreendimento" in the place of "Ver imóvel", and nothing is offered there: the availability is of the developer.
 
 ## 5. Início, Auditoria and privacy
 

@@ -23,7 +23,7 @@ import { useStartsWithNobody } from "@/features/customers/shared/api/use-no-cont
 import { CaptorWillFollow } from "@/features/customers/shared/components/captor-follows";
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
-import { noPlan, titleHelp, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
+import { expiredList, noPlan, titleHelp, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
 import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
@@ -43,7 +43,9 @@ export type FixedProperty = SeenProperty & {
   sale_price_cents?: number | null;
 };
 // The price of an expired list is only shown: who types the value confirms it with the developer.
-export type FixedDevelopment = FoundDevelopment & Pick<ChosenPlan, "is_unavailable" | "plan" | "price">;
+// `list_expired_on` is also of a deal without a plan or a price, whose value is typed from memory.
+export type FixedDevelopment = FoundDevelopment &
+  Pick<ChosenPlan, "is_unavailable" | "plan" | "price"> & { list_expired_on: string | null };
 
 const intents = [
   { value: "buy", label: "Comprar" },
@@ -189,7 +191,7 @@ export function NewDealForm({
             Empreendimento
             <span className="block text-base font-semibold wrap-anywhere">{development.name}</span>
             <span className="block text-muted-foreground wrap-anywhere">{development.developer_name}</span>
-            <span className="block wrap-anywhere">{development.plan?.name ?? noPlan}</span>
+            <span className="block wrap-anywhere">{development.plan?.name ?? `${noPlan}. Você pode escolher depois, no negócio.`}</span>
           </p>
           {development.is_unavailable && <p>{unavailablePlan}</p>}
         </div>
@@ -319,6 +321,7 @@ export function NewDealForm({
         label="Valor em reais (opcional)"
         help={
           (development?.price && valueNotFilled(development.price)) ||
+          (development?.list_expired_on && expiredList(development.list_expired_on)) ||
           (price ? `Se ficar vazio, o negócio usa o preço ${property ? "do imóvel" : "da tabela"}.` : undefined)
         }
         error={errors.value?.message}

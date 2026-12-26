@@ -22,21 +22,21 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 201, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #201`, and PR 202 goes in alone:
+**From the version of PR 202, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #202`, and PR 203 goes in alone:
 
-- **Only screens change.** The card of the first steps, in Início, has two more lines: "Novo lançamento", for whoever has one book with nothing in it, and "Novo negócio", for whoever has a customer and no deal. Each one goes away with the first entry or the first deal. A person with neither sees them right after the Deploy.
-- **A transfer that is being typed** no longer goes away when another book, which it does not use, is lost.
-- **Photos kept behind another page** for more than ten minutes show their place, without the image, until they are read again.
+- **Only screens change,** most of them of Empreendimentos, and only with `DEVELOPMENTS_ENABLED`; that variable stays as it is too. "Criar negócio" is at the top of the page of a development. In a floor plan, "Conferi agora", "Editar", "Imagens" and "Remover" are inside "Mais ações". While a price list is typed, the count of what changed stays in sight.
+- **An expired price list** is said once in the page of the development, and now also in "Novo negócio", when the deal starts from there. "Fechar negócio" shows the price of the floor plan today, or the last one and the day it expired. None of them changes the value of the deal or stops anybody.
+- **A form that lost what was typed,** because the person was away for too long, closes and says that it was not saved, in Financeiro and in Membros.
 - **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former texts until it is reloaded.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 201 as the Git ref and press **Deploy**. What was written stays.
+- **Going back needs no copy:** choose the commit of PR 202 as the Git ref and press **Deploy**. What was written stays.
 
 **From the version of PR 188, only if Luan decided to put the ones after it in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only the last PR of the group is merged: it brings the others inside it, from PR 190 on. This list serves whichever is the last, from PR 194 on, while nothing after PR 188 changes `deploy/`, a migration, a variable, a permission, or the API beyond what is said here. Whoever merges checks it in git; if something did change, this list does not serve.
 
 - **The screens:** they show less at once, keep what was typed, and ask before throwing it away. When an answer is lost, the forms and most of the actions that change money, a deal, a customer or a property say that they could not confirm, instead of saying that it failed; before PR 199, some small actions still say that it was not possible. The button that confirms a question waits half a second.
-- **Buttons with another name:** "Alterações", in a rental and in an authorization, is now "Histórico". The buttons of a photo and of a person of a deal are inside "Mais ações".
+- **Buttons with another name:** "Alterações", in a rental and in an authorization, is now "Histórico". The buttons of a photo and of a person of a deal are inside "Mais ações", and so are, from PR 203 on, most of the ones of a floor plan.
 - **The API:** the e-mails, the notices, the departures of an agency and the chat change. The last two stay off, as they are. No amount, permission or saved data changes.
 - **An e-mail may arrive twice, once:** a notice about a customer, a notice of the term of who left or an announcement of the terms that Resend accepted just before the Deploy, when its answer was lost.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.

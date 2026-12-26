@@ -1,7 +1,9 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 import { formatDay } from "@/components/shared/dates";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { usePropertyPermissions } from "../../shared/api/use-properties";
 import type { Development } from "../api/use-developments";
@@ -22,6 +24,7 @@ export function PriceListSummary({
   const opener = useRef<HTMLElement>(null);
   const { canWrite } = usePropertyPermissions();
   const { floor_plans, next_price_list: next, price_list: list, price_lists_count: count } = development;
+  const expiredOn = list?.state === "expired" && list.ends_on;
   const canPrice = canWrite && floor_plans.length > 0;
   function showAll(event: React.MouseEvent<HTMLElement>) {
     opener.current = event.currentTarget;
@@ -30,11 +33,13 @@ export function PriceListSummary({
 
   return (
     <div className="space-y-3 rounded-lg border p-4 text-sm">
-      {list && (
-        <p className="tabular-nums">
-          {list.state === "expired" && list.ends_on ? expiredText(list.ends_on) : `Tabela de ${daysText(list)}`}
-        </p>
+      {list && expiredOn && (
+        <Alert role="note">
+          <TriangleAlert aria-hidden />
+          <AlertDescription className="text-foreground tabular-nums">{expiredText(expiredOn)}</AlertDescription>
+        </Alert>
       )}
+      {list && !expiredOn && <p className="tabular-nums">Tabela de {daysText(list)}</p>}
       {next && (
         <div className="flex flex-wrap items-center gap-x-3">
           <p className="tabular-nums">

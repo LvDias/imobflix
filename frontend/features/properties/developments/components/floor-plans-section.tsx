@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, CircleOff, Clock, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDay } from "@/components/shared/dates";
@@ -192,6 +192,8 @@ function PlanRow({
   const { refresh } = useDevelopmentWrites();
   const { check, remove } = useFloorPlanWrites(developmentId);
   const [pending, setPending] = useState<"checking" | "removing">();
+  const [showsMore, setShowsMore] = useState(false);
+  const moreId = useId();
   const rowRef = useRef<HTMLLIElement>(null);
   // Removed here, or found to be removed by somebody else.
   useLandingAfterRow(rowRef, sectionRef);
@@ -254,15 +256,24 @@ function PlanRow({
           <StatusBadge status={availabilityStatus[availability]} />
           <span className="text-muted-foreground tabular-nums">Conferido em {formatDay(checked_on)}</span>
         </p>
-        {!onEdit && (
-          <div className="flex flex-wrap gap-2 empty:hidden">
-            {createDeal}
-            {plan.photos_count > 0 && imagesButton}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2 empty:hidden">
+          {createDeal}
+          {!onEdit && plan.photos_count > 0 && imagesButton}
+          {onEdit && (
+            <Button
+              variant="outline"
+              className="h-11 md:h-9"
+              aria-expanded={showsMore}
+              aria-controls={moreId}
+              onClick={() => setShowsMore(!showsMore)}
+            >
+              Mais ações{ofPlan}
+            </Button>
+          )}
+        </div>
+        {/* Only hidden: the focus comes back to the button that opened a sheet or a question. */}
         {onEdit && (
-          <div className="flex flex-wrap gap-2">
-            {createDeal}
+          <div id={moreId} hidden={!showsMore} className="flex flex-wrap gap-2">
             <Button
               {...buttonProps}
               onClick={() => {

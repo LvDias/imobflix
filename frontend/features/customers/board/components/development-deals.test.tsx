@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
-import { CreatePlanDeal, DevelopmentDeals } from "./development-deals";
+import { CreateDevelopmentDeal, DevelopmentDeals } from "./development-deals";
 
 type Card = components["schemas"]["DealCardDto"];
 
@@ -95,11 +95,22 @@ it("offers the first deal, still without a floor plan", async () => {
   );
 });
 
+it("offers it in the header too, without a floor plan and without a value", async () => {
+  open(<CreateDevelopmentDeal development={palms} />);
+  await userEvent.click(screen.getByRole("button", { name: "Criar negócio" }));
+  const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
+  expect(dialog).toHaveTextContent(palms.name);
+  expect(within(dialog).getByText("Planta não escolhida. Você pode escolher depois, no negócio.")).toBeInTheDocument();
+  expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("");
+  expect(dialog).not.toHaveTextContent("Tabela vencida");
+});
+
 it("creates a deal of a floor plan with its price in force", async () => {
-  open(<CreatePlanDeal development={palms} plan={plan} />);
+  open(<CreateDevelopmentDeal development={palms} plan={plan} />);
   await userEvent.click(screen.getByRole("button", { name: `Criar negócio ${plan.name}` }));
   const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
   expect(dialog).toHaveTextContent(palms.name);
+  expect(dialog).not.toHaveTextContent("Você pode escolher depois");
   expect(within(dialog).queryByLabelText("Imóvel (opcional)")).not.toBeInTheDocument();
   expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("596.000,00");
   await pickCustomer(dialog);
@@ -112,7 +123,7 @@ it("creates a deal of a floor plan with its price in force", async () => {
 
 it("leaves the value of an expired list to who types it, and warns of an unavailable floor plan", async () => {
   const expired = { ...palms, price_list: { state: "expired", ends_on: "2027-01-31" } };
-  open(<CreatePlanDeal development={expired} plan={{ ...plan, availability: "unavailable" }} />);
+  open(<CreateDevelopmentDeal development={expired} plan={{ ...plan, availability: "unavailable" }} />);
   await userEvent.click(screen.getByRole("button", { name: /^Criar negócio/ }));
   const value = await screen.findByLabelText("Valor em reais (opcional)");
   expect(value).toHaveValue("");
@@ -120,6 +131,18 @@ it("leaves the value of an expired list to who types it, and warns of an unavail
     "O valor não foi preenchido: a tabela venceu em 31/01/2027. O último preço era R$ 596.000,00.",
   );
   expect(screen.getByText("Esta planta está marcada como Indisponível. Confirme com a construtora.")).toBeInTheDocument();
+});
+
+it.each([
+  ["without a floor plan", undefined],
+  ["of a floor plan without a price", { ...plan, price: null }],
+])("says that the price list expired beside the value of a deal %s", async (_, chosen) => {
+  const expired = { ...palms, price_list: { state: "expired", ends_on: "2027-01-31" } };
+  open(<CreateDevelopmentDeal development={expired} plan={chosen} />);
+  await userEvent.click(screen.getByRole("button", { name: /^Criar negócio/ }));
+  const value = await screen.findByLabelText("Valor em reais (opcional)");
+  expect(value).toHaveValue("");
+  expect(value).toHaveAccessibleDescription("Tabela vencida em 31/01/2027. Confirme com a construtora.");
 });
 
 it("asks for nothing while developments are turned off", async () => {

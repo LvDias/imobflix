@@ -74,9 +74,23 @@ describe("record", () => {
     expect(await screen.findByText("Dados alterados. Localização alterada")).toBeInTheDocument();
     expect(screen.getByText("Tabela de 01/01/2027 adicionada")).toBeInTheDocument();
 
+    // Said once, in its own notice.
+    await userEvent.click(screen.getByRole("button", { name: "Faltam 3 dados" }));
+    const missing = within(screen.getByRole("region", { name: "Falta preencher" })).getAllByRole("listitem");
+    expect(missing.map((each) => each.textContent)).toEqual(["Plantas", "Entrega", "CEP e número"]);
+
     await userEvent.click(screen.getByRole("button", { name: "Mudar entrega" }));
     const dialog = await screen.findByRole("dialog", { name: "Editar Dados do empreendimento" });
     await waitFor(() => expect(within(dialog).getByLabelText("Entrega prevista")).toHaveFocus());
+  });
+
+  it("offers a deal without a floor plan in the header, once the development is read", async () => {
+    saved = inventado;
+    const Create = ({ plan }: { plan?: { name: string } }) => <button type="button">Criar negócio {plan?.name}</button>;
+    renderSignedIn(<DevelopmentPage id={inventado.id} deals={{ Section: () => null, Create }} />, broker, true, true);
+    expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
+    const offer = await screen.findByRole("button", { name: "Criar negócio" });
+    expect(offer.closest("header")).toContainElement(screen.getByRole("heading", { level: 1, name: inventado.name }));
   });
 
   it("leaves the notes and every change out for who only reads", async () => {

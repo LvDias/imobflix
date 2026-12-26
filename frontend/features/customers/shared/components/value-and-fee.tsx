@@ -14,11 +14,13 @@ export function ValueAndFee({
   label,
   withFee,
   first,
+  valueHelp,
   feeHelp,
 }: {
   label: string;
   withFee: boolean;
   first?: "value" | "fee";
+  valueHelp?: string | false;
   feeHelp?: string;
 }) {
   const id = useId();
@@ -55,7 +57,7 @@ export function ValueAndFee({
 
   return (
     <>
-      <FormField label={label} error={errors.value?.message}>
+      <FormField label={label} help={valueHelp} error={errors.value?.message}>
         {(field) => (
           <MoneyField
             {...field}

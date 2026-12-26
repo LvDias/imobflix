@@ -125,6 +125,7 @@ for (const width of [320, 360, 768, 1280]) {
       await area.getByRole("link", { name: longName }).click();
       const deals = region(page, "Negócios");
       await expect(deals.getByText("Planta não escolhida")).toBeVisible();
+      await expect(page.locator("main header").getByRole("button", { name: "Criar negócio", exact: true })).toBeVisible();
       await expectAccessible(page, width);
       await button(page, `Criar negócio ${longPlan}`).press("Enter");
       const creating = page.getByRole("dialog", { name: "Novo negócio" });

@@ -104,7 +104,7 @@ function open(
   ending: Ending,
   stage = "fechado",
   permissions = everything,
-  { shown = card, properties = false }: { shown?: typeof card; properties?: boolean } = {},
+  { shown = card, properties = false, developments = false }: { shown?: typeof card; properties?: boolean; developments?: boolean } = {},
 ) {
   return renderSignedIn(
     <>
@@ -114,6 +114,7 @@ function open(
     permissions,
     "individual",
     properties,
+    developments,
   );
 }
 
@@ -1475,6 +1476,49 @@ it("leads from the closing to the development, and asks nothing about an owner",
   expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
   await press("Ver empreendimento");
   expect(push).toHaveBeenLastCalledWith("/imoveis/empreendimentos/empreendimento");
+});
+
+describe("the price of the floor plan, beside the value", () => {
+  const show = (current_price: object, developments = true) => {
+    deal = {
+      ...ready,
+      fee: { typed: "amount_cents", amount_cents: 910_000, percentage: "2.6000" },
+      missing: { deal: [], contacts: [] },
+      linked_development: {
+        id: "empreendimento",
+        name: "Residencial Inventado",
+        developer_name: "Construtora Exemplo",
+        is_removed: false,
+        floor_plan: { id: "planta", name: "2 quartos", is_removed: false },
+        current_price: { price_cents: 35_000_000, state: "in_force", ...current_price },
+      },
+    };
+    open("close", "fechado", [...everything, "property:read"], { properties: true, developments });
+  };
+  const value = () => screen.getByLabelText("Valor de venda em reais");
+  const expired = { state: "expired", ends_on: "2026-11-30" };
+
+  it("says that the list expired, and closes all the same", async () => {
+    show(expired);
+    await waitFor(() => expect(value()).toHaveAccessibleDescription("Na última tabela: R$ 350.000,00, vencida em 30/11/2026."));
+    await confirm();
+    expect(await screen.findByText("Negócio fechado.")).toBeInTheDocument();
+    expect(sent.at(-1)).toMatchObject({ path: "close", body: { sale_value_cents: 35_000_000 } });
+  });
+
+  it("says another price in force", async () => {
+    show({ price_cents: 36_000_000 });
+    await waitFor(() => expect(value()).toHaveAccessibleDescription("Na tabela atual: R$ 360.000,00."));
+  });
+
+  it.each([
+    ["the price of the deal", {}, true],
+    ["developments turned off", expired, false],
+  ])("says nothing with %s", async (_, price, developments) => {
+    show(price, developments);
+    await waitFor(() => expect(screen.getByLabelText("Honorários em reais")).toHaveValue("9.100,00"));
+    expect(value()).not.toHaveAccessibleDescription();
+  });
 });
 
 describe("the owner of the linked property", () => {
