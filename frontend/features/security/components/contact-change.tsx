@@ -6,7 +6,9 @@ import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
-import { failureText } from "@/components/shared/failure-text";
+import { afterResend, codeFailure, inFirstStep } from "@/components/shared/code-doubt";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { PasswordField } from "@/components/shared/password-field";
 import { formatPhone, PhoneField } from "@/components/shared/phone-field";
@@ -32,6 +34,7 @@ const copy = {
     sendFailed: "Não conseguimos enviar o código agora. Tente de novo em alguns minutos.",
     waits: "Antes, confirme o código do e-mail ou cancele.",
     changed: "E-mail alterado.",
+    done: "o e-mail foi alterado",
   },
   phone: {
     address: "Novo celular com DDD",
@@ -40,6 +43,7 @@ const copy = {
     sendFailed: "Não conseguimos enviar pelo WhatsApp. Confira se o número tem WhatsApp e tente de novo.",
     waits: "Antes, confirme o código do celular ou cancele.",
     changed: "Celular alterado.",
+    done: "o celular foi alterado",
   },
 };
 
@@ -52,12 +56,12 @@ const errorCode = (error: unknown) => (error instanceof ApiError ? error.detail?
 const isStatus = (error: unknown, status: number) => error instanceof ApiError && error.status === status;
 const resendTime = (iso?: string | null) => (iso ? Date.parse(iso) : 0);
 
-function sendingText(channel: Channel, error: Error) {
+function sendingText(channel: Channel, error: Error, next: string) {
   if (isStatus(error, 502)) return copy[channel].sendFailed;
   if (errorCode(error) === "daily_limit_reached") {
     return "Você atingiu o limite de códigos de hoje. Tente de novo amanhã.";
   }
-  return failureText(error);
+  return codeFailure(error, next);
 }
 
 export function ContactChange({
@@ -117,7 +121,7 @@ function AddressForm({
     } catch (failure) {
       if (!(failure instanceof ApiError)) return;
       if (failure.status === 502 || errorCode(failure) === "sending_unavailable") {
-        onSent({ address: values.address, resendAt: 0, alert: sendingText(channel, failure) });
+        onSent({ address: values.address, resendAt: 0, alert: sendingText(channel, failure, inFirstStep) });
         return;
       }
       const refused = refusedField(failure);
@@ -130,7 +134,7 @@ function AddressForm({
 
   return (
     <InlineForm
-      alert={earlier.alert ?? (error && !refusedField(error) && sendingText(channel, error))}
+      alert={earlier.alert ?? (error && !refusedField(error) && sendingText(channel, error, inFirstStep))}
       pending={isPending}
       submitLabel="Enviar código"
       pendingLabel="Enviando…"
@@ -213,7 +217,10 @@ function CodeForm({
         if (!isUnderDialog()) setFocus("code", { shouldSelect: true });
       } else if (refused) onRestart({ address: refused.message });
       else if (isStatus(failure, 404)) onRestart({ alert: startAgain });
-      else if (failure instanceof Error) setAlert(failureText(failure));
+      else if (failure instanceof Error) {
+        const doubt = maybeDone(failure, copy[channel].done, "confira o valor atual, aqui em Segurança, antes de repetir");
+        setAlert(isUnconfirmed(failure) ? doubt : failureText(failure));
+      }
     }
   });
 
@@ -227,7 +234,7 @@ function CodeForm({
     } catch (failure) {
       if (isStatus(failure, 404)) onRestart({ alert: startAgain });
       else if (failure instanceof Error) {
-        setAlert(sendingText(channel, failure));
+        setAlert(sendingText(channel, failure, afterResend));
         setDailyLimit(errorCode(failure) === "daily_limit_reached");
       }
     }

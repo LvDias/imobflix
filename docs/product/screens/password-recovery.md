@@ -16,7 +16,7 @@ Uses `access-shared.md`. Criteria 14, 15, 31, 32. Method: a single-use link vali
 - "Não chegou? Confira o spam." and the `ResendButton` "Enviar de novo".
 - Link: "Usar outro e-mail" returns to the form.
 
-States: invalid e-mail (same text as sign-up); 429 with the shared copy, identical for known and unknown e-mails; network error. No phone option, on purpose.
+States: invalid e-mail (same text as sign-up); 429 with the shared copy, identical for known and unknown e-mails; a lost answer, "Não deu para confirmar se o pedido foi enviado. Veja se o e-mail chegou antes de pedir de novo." †, also the same for both. No phone option, on purpose.
 
 ## New password (`/redefinir-senha`)
 

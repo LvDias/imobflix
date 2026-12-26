@@ -87,6 +87,27 @@ describe("e-mail and phone", () => {
     expect(screen.getByLabelText("Código do celular")).toHaveAttribute("autocomplete", "one-time-code");
   });
 
+  it("never says that it failed when an answer was lost, in each step", async () => {
+    server.use(http.put("*/api/contact-changes/phone", () => fail(500, "internal")));
+    await start("celular", "11988887777");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o código foi enviado. Toque de novo em Enviar código; se chegar mais de um, use o último.",
+    );
+    server.use(
+      http.put("*/api/contact-changes/phone", () => ok({ address: "+5511988887777", code_expires_at: soon(), resend_available_at: null })),
+      http.post("*/api/contact-changes/phone/codes", () => fail(500, "internal")),
+      http.post("*/api/contact-changes/phone/confirm", () => fail(500, "internal")),
+    );
+    await click("Enviar código");
+    await click("Reenviar código");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o código foi enviado. Veja se ele chegou antes de pedir outro: só o último código vale.",
+    );
+    await type("Código do celular", "123456");
+    await click("Confirmar");
+    expect(await screen.findByText(/^Não deu para confirmar se o celular foi alterado\. Confira o valor atual/)).toBeInTheDocument();
+  });
+
   it("stays on the first step when a limit refused the change", async () => {
     server.use(http.put("*/api/contact-changes/phone", () => fail(429, "daily_limit_reached", null, "Limite", 3600)));
     await start("celular", "11988887777");
