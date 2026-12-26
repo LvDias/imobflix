@@ -555,7 +555,8 @@ test("settles entries still in Aguardando by their lines, of money in and out, w
   scene.lines = [line(1), awaitsPlain(3), awaitsPlain(4), awaitsPlain(6)];
   openPreview();
   await choose(/^Categoria de Linha 1,/, "Vendas");
-  expect(screen.getByText(/^3 linhas podem já estar no livro como Aguardando e começam de fora\./)).toBeInTheDocument();
+  const awaited = screen.getByText(/^3 linhas podem já estar no livro como Aguardando e começam de fora\.$/);
+  expect(within(awaited).getByRole("button", { name: "Mostrar só Confira" })).toBeInTheDocument();
   const question = await ask(3);
   expect(question).toHaveAccessibleDescription("Pode ser um lançamento que ainda está em Aguardando: Conta 3, previsto para 09/12/2026.");
   expect(within(question).getByRole("radio", { name: "Deixar de fora" })).toBeChecked();
