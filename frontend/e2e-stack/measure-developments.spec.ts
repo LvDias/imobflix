@@ -228,7 +228,11 @@ test("a development with 100 floor plans", async ({ context }) => {
   say(`\n| API, ${ROUNDS} times | median, ms | worst, ms | KB |\n|---|---|---|---|`);
   for (const [name, path] of reads) await timed(name, ask(path));
 
-  await measurePage(context, large.id);
+  // What the page could not show must not take away the numbers of saving.
+  const problem = await measurePage(context, large.id).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
 
   // Last, because each one adds a list or 100 lines of history.
   let version = large.version;
@@ -268,6 +272,7 @@ test("a development with 100 floor plans", async ({ context }) => {
       }),
     ),
   );
+  if (problem) throw problem;
 });
 
 async function measurePage(context: BrowserContext, id: string) {

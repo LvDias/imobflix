@@ -13,5 +13,9 @@ services:
     cpus: 2
     environment:
       MALLOC_ARENA_MAX: "2"
+      # Only to fill the account with 320 images. Written here: the Makefile reads .env over the variables of the job.
+      PROPERTY_PHOTOS_PER_PERSON_PER_HOUR: "2000"
+      FILE_UPLOADS_AT_ONCE_PER_PERSON: "4"
+      FILE_UPLOADS_AT_ONCE_PER_ACCOUNT: "5"
   web:
     mem_limit: 768m

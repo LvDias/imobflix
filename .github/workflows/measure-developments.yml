@@ -13,10 +13,6 @@ jobs:
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
-      # Only to fill the account: 320 images in a few minutes.
-      PROPERTY_PHOTOS_PER_PERSON_PER_HOUR: "2000"
-      FILE_UPLOADS_AT_ONCE_PER_PERSON: "4"
-      FILE_UPLOADS_AT_ONCE_PER_ACCOUNT: "4"
       E2E_COMPOSE: docker compose --env-file .env.example -f deploy/compose.dev.yml -f deploy/compose.e2e.yml -f deploy/compose.e2e-agency.yml -f deploy/compose.measure.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
