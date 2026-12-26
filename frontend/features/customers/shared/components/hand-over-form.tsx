@@ -14,7 +14,7 @@ import { isChanged, isGone } from "./is-gone";
 import { MemberPicker } from "./member-picker";
 
 export function HandOverForm({
-  followUp: { action, due_on, due_time, contact, deal },
+  followUp: { id: recordId, action, due_on, due_time, contact, deal },
   onSave,
   onSaved,
   onKept,
@@ -33,7 +33,7 @@ export function HandOverForm({
     ? "Só quem já é responsável por este negócio, ou administra a conta."
     : "Só quem já vê este cliente.";
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId });
   const form = useForm({
     resolver: zodResolver(followUpSchema.pick({ assignee_id: true })),
     defaultValues: { assignee_id: "" },
@@ -53,10 +53,13 @@ export function HandOverForm({
       });
     } catch (error) {
       if (isChanged(error)) void onKept();
-      if (isGone(error)) await onGone(error);
-      else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      if (isGone(error)) {
+        saidLate.answered();
+        await onGone(error);
+      } else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    saidLate.answered();
     onSaved(members.find(({ id }) => id === assignee_id)?.name ?? "");
   });
 

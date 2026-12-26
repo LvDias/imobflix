@@ -363,6 +363,35 @@ it("says that a label failed after being discarded", async () => {
   await expectFailureAfterDiscarding(screen.getByRole("dialog"), { title: "Editar etiqueta", release });
 });
 
+it.each([
+  ["Editar etiqueta", "takes the doubt of an edited label away when it is saved again", false],
+  ["Nova etiqueta", "keeps the doubt of a new label when another one is created", true],
+])("%s: %s", async (title, _, stays) => {
+  const { release, fail } = heldRequest();
+  const isNew = title === "Nova etiqueta";
+  const open = async () => {
+    await userEvent.click(await button(isNew ? title : "Editar VIP"));
+    const dialog = within(await screen.findByRole("dialog", { name: title }));
+    if (isNew) await userEvent.type(dialog.getByLabelText("Nome"), "Permuta");
+    else await userEvent.click(dialog.getByRole("radio", { name: "Rosa" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Salvar" }));
+  };
+  server.use(http.patch("*/api/labels/:id", fail), http.post("*/api/labels", fail));
+  renderSignedIn(<><FunnelPage /><Toaster /></>, everything);
+  await open();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.click(await button("Descartar"));
+  release();
+  const doubt = `O envio de “${title}” pode ter sido salvo. Confira antes de repetir.`;
+  expect(await screen.findByText(doubt)).toBeInTheDocument();
+  const saved = () => HttpResponse.json({ data: labels[0] }, { status: isNew ? 201 : 200 });
+  server.use(http.patch("*/api/labels/:id", saved), http.post("*/api/labels", saved));
+  await open();
+  expect(await screen.findByText("Etiqueta salva.")).toBeInTheDocument();
+  if (stays) expect(screen.getByText(doubt)).toBeInTheDocument();
+  else await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+});
+
 it("says how many use a label before removing it", async () => {
   renderSignedIn(<FunnelPage />, everything);
   await userEvent.click(await button("Remover VIP"));

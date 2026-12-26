@@ -502,11 +502,24 @@ describe("reviewing who brought", () => {
     expect(await screen.findByText("Cliente 1")).toBeInTheDocument();
   });
 
+  it("reads the list again when the answer was lost", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/ownership-review", () => {
+        rows = rows.slice(1);
+        return HttpResponse.error();
+      }),
+    );
+    openReviews();
+    await press("Marcar como revisado: Cliente um");
+    expect(await screen.findByText(/^Não deu para confirmar se o cliente foi marcado como revisado/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Cliente um")).not.toBeInTheDocument());
+  });
+
   it("says when it is no longer in the list, and keeps the row when refused", async () => {
     server.use(http.post("*/api/contacts/:id/ownership-review", () => refuse(500), { once: true }));
     openReviews();
     await press("Marcar como revisado: Cliente um");
-    expect(await screen.findByText(/O problema é nosso/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o cliente foi marcado como revisado\. Veja a lista/)).toBeInTheDocument();
     expect(screen.getByText("Cliente um")).toBeInTheDocument();
     server.use(
       http.post("*/api/contacts/:id/ownership-review", () => {

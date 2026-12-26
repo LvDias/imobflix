@@ -454,10 +454,26 @@ describe("pairing", () => {
     await heading("a");
     refusal = { status: 500, code: "internal", message: "x" };
     await press(/^Parear com Lançamento p1/);
-    const doubt = "Não deu para confirmar se a mudança foi feita. Confira na Conciliação antes de repetir.";
+    const doubt = "Não deu para confirmar se o lançamento de 18/12/2026 foi pareado. Confira na Conciliação antes de repetir.";
     expect(await screen.findByText(doubt)).toBeInTheDocument();
     refusal = undefined;
     await waitFor(async () => expect(await button(/^Parear com Lançamento p1/)).toHaveAttribute("aria-disabled", "false"));
+    await press(/^Parear com Lançamento p1/);
+    expect(await screen.findByText("Lançamentos pareados.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("takes the doubt of a pairing away when it works after the row left the screen", async () => {
+    open();
+    await heading("a");
+    refusal = { status: 500, code: "internal", message: "x" };
+    await press(/^Parear com Lançamento p1/);
+    const doubt = /^Não deu para confirmar se o lançamento de 18\/12\/2026 foi pareado\./;
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    refusal = undefined;
+    await act(() => setVer("pareados"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Parear com/ })).not.toBeInTheDocument());
+    await act(() => setVer("sem-par"));
     await press(/^Parear com Lançamento p1/);
     expect(await screen.findByText("Lançamentos pareados.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());

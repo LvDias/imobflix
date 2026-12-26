@@ -177,6 +177,7 @@ export function ReviewForm({
     <div ref={wrapper} onSubmitCapture={askAboutDifference}>
       <RecordForm
         form={form}
+        recordId={commission.id}
         onSave={save}
         done={({ text }) => text}
         doneTone={({ isAsAsked }) => (isAsAsked ? "success" : "warning")}

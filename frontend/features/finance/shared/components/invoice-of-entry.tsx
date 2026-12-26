@@ -47,7 +47,7 @@ export function InvoiceOfEntry({
   const [isOpen, setOpen] = useState(false);
   const afterSuccess = useAfterSuccess();
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
-  const lost = ["o lançamento mudou de fatura", "confira a fatura dele antes de repetir"] as const;
+  const lost = (target: InvoicePeriod) => [`o lançamento mudou para a ${invoiceName(target)}`, "confira a fatura dele antes de repetir"] as const;
   const move = useMutation({
     mutationFn: ({ closing_on }: InvoicePeriod) => moveEntry(bookId, entry.id, closing_on),
     onSuccess: async (_, target) => {
@@ -57,9 +57,9 @@ export function InvoiceOfEntry({
       await reload();
       focusHeadingIfLost(headingRef);
     },
-    onError: async (error) => {
+    onError: async (error, target) => {
       const closed = !element.current || element.current.closest("[data-state=closed]") !== null;
-      if (closed) sayActionFailure(entry.id, error, actionFailure(error), ...lost);
+      if (closed) sayActionFailure(entry.id, error, actionFailure(error), ...lost(target));
       await reload();
     },
   });
@@ -111,7 +111,7 @@ export function InvoiceOfEntry({
     <>
       {move.error && (
         <div key={move.submittedAt} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{isUnconfirmed(move.error) ? maybeDone(move.error, ...lost) : actionFailure(move.error)}</FormAlert>
+          <FormAlert>{isUnconfirmed(move.error) && move.variables ? maybeDone(move.error, ...lost(move.variables)) : actionFailure(move.error)}</FormAlert>
         </div>
       )}
       {!unsaved && button(previous, "Mover para a fatura anterior")}

@@ -17,7 +17,7 @@ import {
   useUnconfirmedText,
 } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
-import { lastingNotice, leavesWithAccess } from "@/components/shared/lasting-notice";
+import { dropDoubt, lastingNotice, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -56,6 +56,7 @@ export function failureMessage(error: Error) {
 
 export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   form,
+  recordId,
   onSave,
   done,
   doneTone,
@@ -71,6 +72,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   children,
 }: {
   form: UseFormReturn<Input, unknown, Output>;
+  // Of what the form edits: the next answer about it takes the doubt away. What creates has none, because another creation
+  // answers nothing about the first.
+  recordId?: string;
   onSave: (values: Output) => Promise<Saved>;
   done: string | ((saved: Saved) => string);
   doneTone?: (saved: Saved) => "success" | "warning";
@@ -109,17 +113,26 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const removalLost = (failure: Error) =>
     maybeDone(failure, `“${removal?.confirmLabel}” foi feito`, "confira antes de repetir");
 
+  // Each of this form, on this record.
+  const saveKey = recordId && `${recordId}-${mayBeSaved}`;
+  const removeKey = recordId && `${recordId}-removal`;
+  const say = (key: string | undefined, text: string) => (key ? sayDoubt(key, text) : toast.error(text, lastingNotice));
+  const answered = (key: string | undefined) => {
+    if (key) dropDoubt(key);
+  };
+
   // `sent`: the failure again, when what failed was saving what is typed.
   const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }, sent?: unknown) => {
     sending.current = false;
     const gone = failure instanceof ApiError && failure.status === 404;
+    if (gone || (failure instanceof Error && isConflict(failure))) answered(sent ? saveKey : removeKey);
     const place = placeOf();
     if (place === "shown" || place === "hidden") refused(sent);
     // Without an answer the lists are read too: whoever goes to check must see what was saved.
     const unsure = failure instanceof Error && isUnconfirmed(failure);
     const sayUnsure = () => {
-      if (sent) toast.error(mayBeSaved, lastingNotice);
-      else if (unsure) toast.error(removalLost(failure), lastingNotice);
+      if (sent) say(saveKey, mayBeSaved);
+      else if (unsure) say(removeKey, removalLost(failure));
     };
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
@@ -163,6 +176,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       if (showFieldFailure(form, failure, fieldNames)) save.reset();
       return settleFailure(failure, { inList: nothingSaved, elsewhere: changeNotSaved }, failure);
     }
+    answered(saveKey);
     const action = doneAction?.(saved);
     leavesWithAccess(
       toast[doneTone?.(saved) ?? "success"](typeof done === "string" ? done : done(saved), {
@@ -183,6 +197,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     } catch (failure) {
       return settleFailure(failure, { inList: nothingRemoved, elsewhere: changeNotRemoved });
     }
+    answered(removeKey);
     toast.success(typeof removal.done === "string" ? removal.done : removal.done(removed));
     afterSuccess(onClose, onClose);
   };

@@ -37,7 +37,7 @@ Known limit: with several accounts and none chosen, `active_workspace_id` is nul
 
 ## Notice on Início
 
-Above everything, neutral. A version that asks for acceptance: "Os Termos de uso e a Política de privacidade mudam em {data}." and "Ver o que mudou"; it cannot be dismissed. A version that only tells also has "Entendi" (`POST /api/me/terms-notices`), and goes away on every device.
+Above everything, neutral. A version that asks for acceptance: "Os Termos de uso e a Política de privacidade mudam em {data}." and "Ver o que mudou"; it cannot be dismissed. A version that only tells also has "Entendi" (`POST /api/me/terms-notices`), and goes away on every device. Without an answer: "Não deu para confirmar se o aviso foi dispensado. Toque de novo em Entendi." †
 
 ## A page open when the terms become required
 

@@ -180,7 +180,7 @@ Only with `can_register_properties`. First field, before "Finalidade": radios "P
   - **[confirmar]** with the lawyer, before a real customer: whether sending a property to one person is advertising (Decree 81.871/78). If it is, what could not be read stops the sending: without checking the CRECI and the authorization, the button does not send.
 - "Criar negócio" (default) and "Mudar situação" (`outline`).
 - **Only for rent:** in place of "Criar negócio", "Registrar locação" or the way to "Locação" (see that section). No disabled button.
-- **With a closed deal** and situation not Vendido: `Alert`, "Este imóvel tem um negócio fechado." + "Marcar como vendido". A property also for rent adds "Se foi uma venda, marque como vendido." †, because a rental may have been closed as a deal; it shows in Alugado too, since a rented property can be sold. It saves at once, toast "Situação alterada para Vendido."; focus on the `h1`. The alert leaves if the deal is reopened; the situation does not change by itself.
+- **With a closed deal** and situation not Vendido: `Alert`, "Este imóvel tem um negócio fechado." + "Marcar como vendido". A property also for rent adds "Se foi uma venda, marque como vendido." †, because a rental may have been closed as a deal; it shows in Alugado too, since a rented property can be sold. It saves at once, toast "Situação alterada para Vendido."; focus on the `h1`. Without an answer the property is read again: already Vendido, it was done; if not, "Não deu para confirmar se o imóvel foi marcado como vendido. Confira a situação dele antes de repetir." † The alert leaves if the deal is reopened; the situation does not change by itself.
 
 **"Mudar situação":** `FormSheet`, radios with the current one marked "(situação atual)". "Vendido" is absent when it is only for rent, "Alugado" when it is only for sale. "Salvar", toast "Situação alterada para {situação}." With open deals and one of the last three chosen: "{N} negócios em andamento usam este imóvel. Eles não mudam."
 
@@ -325,7 +325,7 @@ The groups 4, 7 and 8 start closed (`aria-expanded`), with what they have in one
 | Adjustment, 30 days | "Reajuste em 15/01/2027" / "Reajuste era em 15/12/2026" |
 | Guarantee, 30 days | "Garantia termina em 15/01/2027" / "Garantia terminou em 15/12/2026" |
 | End, 60 days | "Prazo termina em 15/02/2027" / "Prazo terminou em 15/12/2026. Diga o que aconteceu." |
-| Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one, to the heading or, when the block leaves too, to the title of the page |
+| Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one, to the heading or, when the block leaves too, to the title of the page. Known limit: when its answer is lost and the reading after that takes the row away, the focus that was in it is lost |
 
 Without `customer:document`, only the ones of the end. "Diga o que aconteceu." and "Entendi" need it and `property:write`, also in an agency, where only who sees all of the property gets the notice. Loading and failing show nothing, as in the other notices.
 

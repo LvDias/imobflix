@@ -221,6 +221,7 @@ function StageRow({
           />
           {captorStage && (
             <ChangeCaptorStage
+              stageId={stage.id}
               name={name}
               current={captorStage}
               headingRef={headingRef}

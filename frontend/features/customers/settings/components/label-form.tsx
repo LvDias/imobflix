@@ -28,7 +28,7 @@ export function LabelForm({
   const [opened] = useState(label);
   const { create, update, refresh } = useLabelWrites();
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: opened?.id });
   const rereadAfter = useRereadAfterDoubt(refresh);
   const form = useForm({
     resolver: zodResolver(labelSchema),
@@ -49,12 +49,14 @@ export function LabelForm({
     } catch (error) {
       rereadAfter(error);
       if (error instanceof ApiError && error.status === 404) {
+        saidLate.answered();
         toast.error("Esta etiqueta já foi removida.");
         await refresh();
         onClose();
       } else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    saidLate.answered();
     toast.success("Etiqueta salva.");
     onClose();
   });

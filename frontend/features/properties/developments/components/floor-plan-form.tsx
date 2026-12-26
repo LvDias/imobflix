@@ -51,6 +51,7 @@ export function FloorPlanForm({
     <RecordForm
       {...props}
       form={form}
+      recordId={plan?.id}
       goneText="Esta planta não existe mais. O que você digitou não foi salvo."
       done={plan ? "Planta salva." : "Planta adicionada."}
       fieldNames={{ total_area: totalAreaField(category) }}

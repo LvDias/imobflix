@@ -126,7 +126,7 @@ When `origin.repeated` has items, an `Alert` (`role="note"`, `Users` icon) above
 | Customer | name, underlined link to the record |
 | Who | "{nome} marcou “Eu trouxe” em 20/12/2026" |
 | Mark, when `is_repeated` | `CircleAlert` + "Parece repetido", warning tone, then "A imobiliária já tinha um cliente com o mesmo documento ou WhatsApp." and the underlined link "Ver o cadastro anterior" (accessible name "Ver o cadastro anterior, parecido com {nome}") |
-| Action | "Marcar como revisado" (`outline`), with the name in the accessible name |
+| Action | "Marcar como revisado" (`outline`), with the name in the accessible name. Without an answer the list is read again: "Não deu para confirmar se o cliente foi marcado como revisado. Veja a lista: se ele ainda estiver nela, marque de novo." † |
 
 **360 px:** `<ul>` of cards in that order, full-width button. **1280 px:** `Table` with "Cliente", "Quem trouxe", "Registrado em", "Situação" and the action; without the mark, "Situação" says "Sem repetição". The switch is at `lg`; from 360 to 1023 px it is the list.
 

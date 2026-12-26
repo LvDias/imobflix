@@ -75,6 +75,8 @@ type MonthFormProps = PropertyFormProps<MonthDetail> & {
   readAgain: () => Promise<MonthDetail>;
   // From the names of the API to the ones of the form.
   fieldNames?: Record<string, string>;
+  // As in `useLateFailure`, for what changes the month. What registers in it has none.
+  recordId?: string;
 };
 
 // The month on the screen. When it changed elsewhere, or the answer was lost, only it is read again: what was typed stays.
@@ -535,7 +537,7 @@ export function RentalControlForm({
   save,
   ...props
 }: PropertyFormProps<ControlStart> &
-  Pick<MonthFormProps, "fieldNames"> & { save: (choices: ControlChoices) => Promise<unknown> }) {
+  Pick<MonthFormProps, "fieldNames" | "recordId"> & { save: (choices: ControlChoices) => Promise<unknown> }) {
   const [year = "", month = ""] = start.firstMonth.split("-");
   const form = useForm<ControlValues>({
     resolver: zodResolver(controlSchema(start)),

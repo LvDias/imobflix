@@ -1394,6 +1394,29 @@ describe("with deals", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
+  it("does not say that it was not marked when the answer was lost", async () => {
+    server.use(http.put(`*/api/properties/${flat.id}/status`, () => HttpResponse.error()));
+    show({ open: 0, closed: 1 });
+    await userEvent.click(await screen.findByRole("button", { name: "Marcar como vendido" }));
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se o imóvel foi marcado como vendido. Verifique sua conexão e confira a situação dele antes de repetir.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("takes it as marked when the property says so after a lost answer", async () => {
+    server.use(
+      http.put(`*/api/properties/${flat.id}/status`, () => {
+        saved = { ...saved, status: "sold" };
+        return HttpResponse.error();
+      }),
+    );
+    show({ open: 0, closed: 1 });
+    await userEvent.click(await screen.findByRole("button", { name: "Marcar como vendido" }));
+    expect(await screen.findByText("Situação alterada para Vendido.")).toBeInTheDocument();
+  });
+
   it("asks whether it was a sale when the property is also for rent", async () => {
     show({ open: 0, closed: 1 }, { purpose: "sale_and_rent", status: "rented" });
     expect(await screen.findByText(`${notice} Se foi uma venda, marque como vendido.`)).toBeInTheDocument();

@@ -330,6 +330,7 @@ export function RentalForm({
                 ],
               }
         }
+        recordId={rental?.id}
         fieldNames={{ has_no_end: "term" }}
         notice={rental ? "Locação corrigida." : "Locação registrada."}
         submitLabel={rental ? "Salvar correção" : "Registrar locação"}

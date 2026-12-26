@@ -34,7 +34,7 @@ export function LeadFormEditor({
 }) {
   const { create, update, reload } = useLeadFormWrites();
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: leadForm?.id });
   const rereadAfter = useRereadAfterDoubt(async () => leadForm && reload(leadForm.id));
   const form = useForm<z.input<typeof leadFormSchema>, unknown, z.output<typeof leadFormSchema>>({
     resolver: zodResolver(leadFormSchema),
@@ -53,7 +53,9 @@ export function LeadFormEditor({
   const submit = form.handleSubmit(async (values) => {
     setFailure(undefined);
     try {
-      onSaved(await (leadForm ? update(leadForm, values) : create(values)));
+      const saved = await (leadForm ? update(leadForm, values) : create(values));
+      saidLate.answered();
+      onSaved(saved);
     } catch (error) {
       rereadAfter(error);
       if (!saidLate(error, leadForm ? undefined : unsure(error)) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);

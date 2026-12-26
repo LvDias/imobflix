@@ -50,6 +50,7 @@ export function LoanForm({
   return (
     <RecordForm
       form={form}
+      recordId={opened?.id}
       onSave={(fields) => saveLoan(bookId, opened, fields, actionId(fields))}
       done="Empréstimo salvo."
       removal={

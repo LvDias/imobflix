@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { focusField } from "@/components/shared/focus-field";
 import { heicRefused, isHeic } from "@/components/shared/heic";
 import { useProblemInSight } from "@/components/shared/scroll-to-problem";
@@ -23,8 +24,18 @@ function fileProblem(file: File) {
 
 function uploadFailure(error: Error) {
   const known = error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "server_full");
-  return known ? failureText(error) : "O envio falhou. Tente de novo.";
+  if (known) return failureText(error);
+  // The storage refused the file, and the profile only takes one that is stored.
+  const isRefused = error instanceof ApiError && error.detail?.code === "external_service_error";
+  return isUnconfirmed(error) && !isRefused
+    ? maybeDone(error, "a foto foi salva", "confira a foto aqui antes de enviar de novo")
+    : "O envio falhou. Tente de novo.";
 }
+
+const removalFailure = (error: Error) =>
+  isUnconfirmed(error)
+    ? maybeDone(error, "a foto foi removida", "veja se ela ainda aparece aqui antes de repetir")
+    : failureText(error);
 
 export function PhotoField({
   kind,
@@ -51,7 +62,7 @@ export function PhotoField({
   const removal = useRemoveFile(kind);
   const busy = upload.isPending || removal.isPending;
   const problem =
-    refused ?? (upload.error ? uploadFailure(upload.error) : removal.error && failureText(removal.error));
+    refused ?? (upload.error ? uploadFailure(upload.error) : removal.error && removalFailure(removal.error));
 
   function choose(file: File | undefined) {
     if (!file) return;

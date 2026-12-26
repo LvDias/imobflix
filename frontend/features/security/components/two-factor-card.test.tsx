@@ -224,7 +224,7 @@ describe("two-step verification", () => {
     server.use(http.post("*/api/two-factor/disable", () => fail(500)));
     renderPage();
     await turnOff();
-    await screen.findByText(/No momento, ela aparece ativada/);
+    await screen.findByText(/A verificação ainda aparece ativada\./);
     await click("Cancelar");
     state.twoFactor = { enabled: false, recovery_codes_left: 0 };
     await comeBack();
@@ -238,10 +238,10 @@ describe("two-step verification", () => {
   it("closes the form when a reading shows that it was done meanwhile", async () => {
     server.use(http.post("*/api/two-factor/confirm", () => fail(500)));
     await toCode();
-    await screen.findByText(/^Não deu para confirmar\. No momento/);
+    await screen.findByText(/^Toque de novo em Ativar verificação.*A verificação ainda aparece desativada\./);
     state.twoFactor = { enabled: true, recovery_codes_left: 10 };
     await comeBack();
-    expect(await screen.findByText(/os códigos de recuperação não chegaram a esta página/)).toBeInTheDocument();
+    expect(await screen.findByText(/os códigos de recuperação não apareceram aqui/)).toBeInTheDocument();
     expect(screen.queryByLabelText("Código do aplicativo")).not.toBeInTheDocument();
   });
 
