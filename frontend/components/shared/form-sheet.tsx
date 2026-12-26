@@ -237,11 +237,19 @@ export function useLateFailure(
     form.current = formRef?.current ?? null;
   });
   const key = recordId && `${recordId}-${name ?? title}`;
+  // Of a try without an answer, until one is saved. A refusal of the next does not settle it: the first may have been saved,
+  // and be what refuses the second.
+  const doubt = useRef<{ recordId?: string; text: string }>(undefined);
   const answered = () => {
+    doubt.current = undefined;
     if (key) dropDoubt(key);
   };
+  const sayMayBeSaved = (text: string) => (key ? sayDoubt(key, text) : toast.error(text, lastingNotice));
   const say = (error: unknown, unconfirmedNow: string | false | undefined = unconfirmed ?? mayBeSaved(name ?? title)) => {
-    if (error instanceof ApiError && [404, 409].includes(error.status)) answered();
+    if (error instanceof ApiError && [404, 409].includes(error.status) && key) dropDoubt(key);
+    const isLost = error instanceof Error && unconfirmedNow && isUnconfirmed(error);
+    if (isLost) doubt.current = { recordId, text: unconfirmedNow };
+    const earlier = doubt.current?.recordId === recordId ? doubt.current?.text : undefined;
     const place = placeOf();
     if (place === "shown" || place === "hidden") {
       const said = unconfirmedNow || undefined;
@@ -249,10 +257,9 @@ export function useLateFailure(
       else refused(error, said);
     }
     if (place === "shown") return false;
-    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) {
-      if (key) sayDoubt(key, unconfirmedNow);
-      else toast.error(unconfirmedNow, lastingNotice);
-    } else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
+    if (isLost) sayMayBeSaved(unconfirmedNow);
+    else if (error instanceof Error && earlier && isStale(error)) sayMayBeSaved(earlier);
+    else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
     return place !== "hidden";
   };
   say.answered = answered;

@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { holdLeavingSheets } from "@/test/leaving-sheet";
+import { ApiError } from "@/lib/api/client";
 import { FormSheet, FormSheetFooter, useAfterSuccess, useLateFailure } from "./form-sheet";
+import { changeNotSaved } from "./messages";
 
 function NameForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
@@ -279,6 +281,67 @@ describe("useLateFailure", () => {
     rerender(page(true));
     act(() => sending.fail());
     expect(await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
+  });
+
+  describe("after a try without an answer", () => {
+    const lost = () => new TypeError("Failed to fetch");
+    const stale = () => new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "Mudou." } });
+    const mayBeSaved = "O envio de “Contato” pode ter sido salvo. Confira antes de repetir.";
+    let saidLate: ReturnType<typeof useLateFailure>;
+    function Edit({ recordId }: { recordId?: string }) {
+      const late = useLateFailure(undefined, { recordId });
+      useEffect(() => {
+        saidLate = late;
+      });
+      return <FormSheetFooter dirty={false} pending={false} />;
+    }
+    const page = (isClosed: boolean, recordId?: string) => (
+      <>
+        <Toaster />
+        <FormSheet title="Contato" open={!isClosed} onOpenChange={() => undefined}>
+          <Edit recordId={recordId} />
+        </FormSheet>
+      </>
+    );
+    const fail = (error: Error) => act(() => void saidLate(error));
+
+    it.each([
+      ["is lost too", lost, "c1"],
+      ["is refused", stale, "c1"],
+      ["is refused, in a form that creates", stale, undefined],
+    ])("says once that it may have been saved when the next %s, with the sheet closed", async (_, failure, recordId) => {
+      const { rerender } = render(page(false, recordId));
+      fail(lost());
+      rerender(page(true, recordId));
+      fail(failure());
+      expect(await screen.findByText(mayBeSaved)).toBeInTheDocument();
+      expect(screen.getAllByText(mayBeSaved)).toHaveLength(1);
+      expect(screen.queryByText(changeNotSaved)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["is lost too", lost],
+      ["is refused", stale],
+    ])("leaves it to the form when the next %s, with the sheet open", async (_, failure) => {
+      render(page(false, "c1"));
+      fail(lost());
+      fail(failure());
+      expect(toast.getToasts()).toEqual([]);
+    });
+
+    it.each([
+      ["it was saved", "c1", () => saidLate.answered()],
+      ["the form went on to another record", "c2", () => {}],
+    ])("says of a refusal that nothing was saved once %s", async (_, next, settle) => {
+      const { rerender } = render(page(false, "c1"));
+      fail(lost());
+      act(settle);
+      rerender(page(false, next));
+      rerender(page(true, next));
+      fail(stale());
+      expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+      expect(screen.queryByText(mayBeSaved)).not.toBeInTheDocument();
+    });
   });
 });
 
