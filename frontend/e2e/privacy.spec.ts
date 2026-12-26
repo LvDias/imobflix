@@ -713,7 +713,8 @@ test("without the permission there is no way to these actions", async ({ page, c
     route.fulfill({ json: { data: { ...owner, workspace: { ...owner.workspace, permissions } } } }),
   );
   await open(page, record, 1280);
-  await expect(privacy(page).getByRole("button")).toHaveText(["Remover cliente"]);
+  // The first, without text, opens the row.
+  await expect(privacy(page).getByRole("button")).toHaveText(["", "Remover cliente"]);
   await page.goto(`/negocios/${deal.id}`);
   await expect(page.getByText(/peça ao titular da conta para unir/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Unir cadastros/ })).toHaveCount(0);

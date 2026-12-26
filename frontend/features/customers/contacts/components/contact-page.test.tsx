@@ -971,6 +971,13 @@ describe("deals, timeline and removal", () => {
     expect(await within(await section("Arquivos")).findByText("Nenhum arquivo.")).toBeInTheDocument();
   });
 
+  it("has in the block of privacy, besides what opens it, only the removal", async () => {
+    open();
+    const block = await section("Dados e privacidade");
+
+    expect((await within(block).findAllByRole("button")).map((button) => button.textContent)).toEqual(["", "Remover cliente"]);
+  });
+
   it.each([
     ["owner and admin", [...broker, "customer:manage"], /Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos\.$/],
     ["the others", broker, /Só o titular e os administradores podem apagar de vez\.$/],
