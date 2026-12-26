@@ -32,36 +32,29 @@ export function FoldedSection({
   const id = useId();
   return (
     <section aria-labelledby={id} className="space-y-3 border-t pt-2">
-      {/* Whoever is sent to the title finds it open. */}
-      <h2
-        ref={ref}
-        tabIndex={-1}
-        className="scroll-mt-24"
-        onFocus={({ target, currentTarget }) => {
-          if (target === currentTarget) onToggle(true);
-        }}
-      >
+      <div className="relative flex min-h-11 items-start gap-2 py-2">
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          {/* Whoever is sent to the title finds it open. */}
+          <h2 id={id} ref={ref} tabIndex={-1} className="scroll-mt-24 text-lg font-semibold" onFocus={() => onToggle(true)}>
+            {title}
+          </h2>
+          <p id={`${id}-summary`} className="text-sm text-muted-foreground tabular-nums">
+            {!isOpen && summary}
+          </p>
+        </div>
+        {/* Beside the title, and not inside it: Safari gives the focus of a press to the title around the button, which would
+            open it just before the press closed it. */}
         <button
           type="button"
           aria-expanded={isOpen}
           aria-controls={`${id}-content`}
+          aria-labelledby={`${id} ${id}-summary`}
           onClick={() => onToggle(!isOpen)}
-          className="flex min-h-11 w-full items-start gap-2 rounded-md py-2 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+          className="-my-2 flex size-11 shrink-0 items-center justify-end outline-none after:absolute after:inset-0 focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
-          <span className="min-w-0 flex-1 wrap-anywhere">
-            <span id={id} className="text-lg font-semibold">
-              {title}
-            </span>
-            {!isOpen && (
-              <>
-                {" "}
-                <span className="block text-sm font-normal text-muted-foreground tabular-nums">{summary}</span>
-              </>
-            )}
-          </span>
-          <ChevronDown className={cn("mt-1 size-5 shrink-0 text-muted-foreground", isOpen && "rotate-180")} aria-hidden />
+          <ChevronDown className={cn("size-5 text-muted-foreground", isOpen && "rotate-180")} aria-hidden />
         </button>
-      </h2>
+      </div>
       <div id={`${id}-content`} hidden={!isOpen} className="space-y-3">
         {children}
       </div>

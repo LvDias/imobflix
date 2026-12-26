@@ -1527,7 +1527,7 @@ const leaving = (role: Schemas["RoleDto"], own: Partial<Schemas["DeparturePrevie
 ];
 
 async function openLists(page: Page) {
-  const closed = page.getByRole("main").locator("h2").getByRole("button", { expanded: false });
+  const closed = page.getByRole("main").locator('button[aria-expanded="false"][aria-labelledby$="-summary"]');
   await expect(closed).not.toHaveCount(0);
   for (const line of (await closed.all()).reverse()) await line.click();
   await expect(closed).toHaveCount(0);
@@ -1703,7 +1703,7 @@ for (const [name, path] of Object.entries(departurePages)) {
     await open(page, path, ofDepartures);
     await expectNothingLost(page);
     // The lines of what is over or seldom needed, of the two pages of the agency.
-    const closed = page.getByRole("main").locator("h2").getByRole("button", { expanded: false });
+    const closed = page.getByRole("main").locator('button[aria-expanded="false"][aria-labelledby$="-summary"]');
     if (path.startsWith("/configuracoes/membros")) await expect(closed).not.toHaveCount(0);
     for (const line of (await closed.all()).reverse()) await line.click();
     await expect(closed).toHaveCount(0);
