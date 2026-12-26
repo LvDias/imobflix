@@ -284,10 +284,13 @@ for (const isLarge of [false, true]) {
       /^Uma linha parece repetida/,
     ];
     for (const text of inSight) await expect(note.getByText(text)).toBeVisible();
-    console.log(`Height of the longest notice, ${isLarge ? "320 px and large text" : "360 px"}: ${Math.round((await note.boundingBox())!.height)} px`);
+    const logHeight = async (list: string) =>
+      console.log(`Height of the longest notice, ${isLarge ? "320 px and large text" : "360 px"}, list ${list}: ${Math.round((await note.boundingBox())!.height)} px`);
+    await logHeight("folded");
     if (isLarge) await expectNothingLost(page);
     await note.getByText("O que deixar de fora").click();
     await expect(note.getByText(/^Desses aluguéis, entram no livro/)).toBeVisible();
+    await logHeight("open");
     if (isLarge) await expectNothingLost(page);
     await expectAccessible(page, width);
   });

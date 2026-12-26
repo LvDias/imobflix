@@ -209,11 +209,14 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
                 {/* Marcar como efetivado asks only for the date. */}
                 <li>
                   {hasCommissions
-                    ? "Não é comissão, já está como Aguardando e caiu com outro valor?"
+                    ? "Já está como Aguardando, com outro valor, e não é comissão?"
                     : "Já está como Aguardando e caiu com outro valor (imposto, divisão)?"}{" "}
                   Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.
                 </li>
-                <li>Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma.</li>
+                <li>
+                  Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma. Se a soma não bate,
+                  corrija os valores antes.
+                </li>
                 <li>
                   É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se
                   não estão, importe a linha como Gasto.

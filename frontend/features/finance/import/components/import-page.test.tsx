@@ -406,8 +406,8 @@ test("says what to leave out", async () => {
   const items = within(note).getAllByRole("listitem");
   expect(items.map(({ textContent }) => textContent)).toEqual([
     "Já está em Lançamentos como Aguardando, com o mesmo valor? Deixe de fora e, lá, toque em Marcar como efetivado. Se a linha está marcada com Confira, responda nela.",
-    "Não é comissão, já está como Aguardando e caiu com outro valor? Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.",
-    "Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma.",
+    "Já está como Aguardando, com outro valor, e não é comissão? Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.",
+    "Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma. Se a soma não bate, corrija os valores antes.",
     "É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se não estão, importe a linha como Gasto.",
     "É um movimento entre contas do mesmo livro? Deixe de fora.",
   ]);
