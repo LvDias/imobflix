@@ -581,10 +581,17 @@ describe("loans", () => {
     expect(screen.getByText("Salve ou cancele as mudanças para desfazer uma parcela registrada.")).toBeInTheDocument();
   });
 
+  const onScreen = "O que você digitou continua na tela.";
+  const failed = `“Desfazer parcela” falhou. ${onScreen}`;
+  const unsure = "Não deu para confirmar se “Desfazer parcela” foi feito. Verifique sua conexão e confira em Dívidas antes de repetir.";
+
   it.each([
-    { answer: "a success", respond: accept(loan("Carro")), said: "Parcela desfeita." },
-    { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora." },
-  ])("keeps what was typed while the undoing was on its way: $answer", async ({ respond, said }) => {
+    { answer: "a success", respond: accept(loan("Carro")), said: "Parcela desfeita.", isOutdated: true },
+    { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora.", why: failed, isOutdated: false },
+    { answer: "none", respond: () => HttpResponse.error(), said: unsure, why: onScreen, isOutdated: false },
+    { answer: "a stale one", respond: () => refuse(409, "conflict"), said: "Estes dados foram alterados em outro lugar.", why: failed, isOutdated: true },
+    { answer: "a loan that is gone", respond: () => refuse(404, "not_found"), said: "Este registro não existe mais.", why: failed, isOutdated: true },
+  ])("keeps what was typed while the undoing was on its way: $answer", async ({ respond, said, why, isOutdated }) => {
     const { promise: held, resolve: release } = Promise.withResolvers<void>();
     server.use(
       http.delete(`${inBook}/loans/:id/payments/:payment`, async (info) => {
@@ -599,6 +606,18 @@ describe("loans", () => {
     await type("Nome", "Carro novo");
     release();
     expect(await screen.findByText(said)).toBeInTheDocument();
+    if (why) expect(screen.getByText(why)).toBeInTheDocument();
+    if (isOutdated) {
+      const outdated = /^O empréstimo mudou, e o que você digitou não pode mais ser salvo aqui\./;
+      expect(await screen.findByText(outdated)).toBeVisible();
+      const save = screen.getByRole("button", { name: "Salvar" });
+      expect(save).toHaveAttribute("aria-disabled", "true");
+      expect(save).toHaveAccessibleDescription(outdated);
+    } else {
+      expect(screen.getByText("Salve ou cancele as mudanças para desfazer uma parcela registrada.")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Salvar" })).not.toHaveAttribute("aria-disabled", "true");
+    }
+    expect(screen.queryByRole("button", { name: "Desfazer última parcela" })).not.toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Carro" })).toBeInTheDocument();
     expect(screen.getByLabelText("Nome")).toHaveValue("Carro novo");
   });
