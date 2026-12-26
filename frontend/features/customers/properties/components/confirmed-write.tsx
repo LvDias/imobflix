@@ -208,7 +208,8 @@ export function ConfirmedRemoval({
                 aria-disabled={isPending}
                 onClick={(event) => {
                   event.preventDefault();
-                  if (!isPending) void remove();
+                  // Still on the screen while it leaves.
+                  if (isOpen && !isPending) void remove();
                 }}
               >
                 {isPending ? pendingLabel : label}

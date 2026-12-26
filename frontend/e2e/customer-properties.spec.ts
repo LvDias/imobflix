@@ -339,6 +339,8 @@ for (const width of [320, 360, 768, 1024, 1280]) {
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Descartar" }).press("Enter");
       await expect(section.getByRole("button", { name: "Registrar autorização" })).toBeFocused();
+      await section.getByRole("button", { name: /^Mais ações/ }).first().press("Enter");
+      await expectAccessible(page, width);
       await section.getByRole("button", { name: /^Trocar arquivo/ }).first().press("Enter");
       const replacing = page.getByRole("dialog", { name: "Arquivo assinado" });
       await replacing.getByRole("button", { name: "Trocar arquivo assinado" }).press("Enter");
@@ -561,6 +563,8 @@ for (const width of [320, 1280]) {
     await open(page, "/imoveis/imovel", width);
     await openAll(page);
     await page.getByRole("button", { name: /^Mais ações da locação/ }).click();
+    await page.getByRole("button", { name: /^Dados do contrato da locação/ }).click();
+    await expect(page.getByText(rental.adjustment_index!, { exact: true })).toBeVisible();
     await expectAccessible(page, width);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });
@@ -572,6 +576,24 @@ for (const width of [320, 1280]) {
     await expectAccessible(page, width);
   });
 }
+
+test("the files of an ended rental are asked for only when they are opened, at 320px", async ({ page }) => {
+  const addresses = await serve(page, {
+    rentalNow: { state: "ended", ending: { ended_on: "2026-06-30" }, can_adjust: false, can_end: false },
+  });
+  const asked = () => addresses.filter((address) => address.endsWith("/rentals/locacao/files"));
+  await open(page, "/imoveis/imovel", 320);
+  await openAll(page);
+  await page.getByRole("button", { name: "Locações anteriores (1)" }).press("Enter");
+  const files = page.getByRole("button", { name: /^Arquivos da locação/ });
+  await expect(files).toContainText("Abra para ver");
+  await expectAccessible(page, 320);
+  expect(asked()).toEqual([]);
+  await files.press("Enter");
+  await expect(page.getByRole("button", { name: "Abrir vistoria.pdf (nova aba)" })).toBeVisible();
+  expect(asked()).toHaveLength(1);
+  await expectAccessible(page, 320);
+});
 
 test("undoing an adjustment lands on its row, after the question left with its animation", async ({ page }) => {
   const last = { id: "ultimo", old_rent_cents: 250_000, new_rent_cents: 262_050, percentage: "4.82", starts_on: "2026-06-01" };
@@ -670,6 +692,8 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await open(page, "/imoveis/imovel", 320);
     await openAll(page);
     await page.getByRole("button", { name: /^Mais ações da locação/ }).click();
+    await page.getByRole("button", { name: /^Dados do contrato da locação/ }).click();
+    await expect(page.getByText(rental.adjustment_index!, { exact: true })).toBeVisible();
     await expectNothingLost(page);
     await page.getByRole("button", { name: /^Corrigir dados da locação/ }).click();
     const correcting = page.getByRole("dialog", { name: "Corrigir locação" });

@@ -23,7 +23,7 @@ type Saving = {
   lost: string[];
 };
 
-async function save({ cards, base, lost }: Saving) {
+async function save({ cards, base, lost }: Saving): Promise<Panel> {
   let from = base;
   if (!base || lost.length > 0) {
     // A panel has no code of the sending: without this, a second try would make a second panel, or say that somebody
@@ -40,15 +40,22 @@ async function save({ cards, base, lost }: Saving) {
   }
   if (!from) return answer(api.POST("/api/dashboards", { body: { name: "Painel", cards } }));
   const { id, name, version } = from;
-  return answer(api.PUT("/api/dashboards/{id}", { params: { path: { id } }, body: { version, name, cards } }));
+  try {
+    return await answer(api.PUT("/api/dashboards/{id}", { params: { path: { id } }, body: { version, name, cards } }));
+  } catch (error) {
+    // Erased in another place meanwhile: made again, unless there is already another one there.
+    if (base && error instanceof ApiError && error.status === 404) return save({ cards, base: null, lost });
+    throw error;
+  }
 }
 
 export function useSavePanel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: save,
-    onSuccess: (panel) =>
-      queryClient.setQueryData<Panel[]>(panelsKey, (panels = []) => [panel, ...panels.filter(({ id }) => id !== panel.id)]),
+    // Made again, it has another id: the erased one must not wait behind it.
+    onSuccess: (panel, { base }) =>
+      queryClient.setQueryData<Panel[]>(panelsKey, (panels = []) => [panel, ...panels.filter(({ id }) => id !== panel.id && id !== base?.id)]),
   });
 }
 

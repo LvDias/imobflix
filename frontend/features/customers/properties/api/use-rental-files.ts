@@ -8,12 +8,13 @@ import { rentalsKey } from "./use-rentals";
 
 export type RentalFileKind = components["schemas"]["PropertyRentalFileKindDto"];
 
-export function useRentalFiles(id: string, rental_id: string) {
+export function useRentalFiles(id: string, rental_id: string, enabled = true) {
   const queryClient = useQueryClient();
   const queryKey = ["customers", "property-rental-files", id, rental_id];
   const path = { id, rental_id };
   const query = useQuery({
     queryKey,
+    enabled,
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET("/api/properties/{id}/rentals/{rental_id}/files", {
         params: { path },

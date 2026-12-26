@@ -24,6 +24,8 @@ The numbers of the work of a person on one page. Who never assembled one gets th
 - Money of Financeiro is only what was settled, and the line of the period says so in each card: "Dezembro de 2026 · efetivado" †. "Resumo" has numbers with the same names that also add what is pending.
 - **Book:** one at a time, chosen in "Livro" when there is more than one; `livro` in the address, as in Financeiro. A book that is not in the list opens the first one. Without any book: "Os números do Financeiro aparecem aqui quando você tiver um livro." † and "Abrir Financeiro".
 
+- **Without any number** †, only in the ready panel: when everything was read and all of it is zero, also in the month before, and there is no credit card, one text takes the place of the cards. "Ainda não há números para mostrar." † "O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado." † It names only the areas that the person opens. "Novo negócio" is for who may write, and "Novo lançamento" opens the book; without a book it is "Abrir Financeiro". With more than one book: "Ainda não há números para mostrar neste livro." †, because another one may have them. A panel that the person arranged is shown as it is. **Limit:** in a new year, who used the last one and has nothing yet in this one, nor in December, reads the same text.
+
 ## Credit card
 
 Two cards, each of **one** credit card. The panel says "cartão" of what is on it, so this area and these titles always say of what.
@@ -93,7 +95,7 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 "Criar com fórmula" †, first in "Pôr cartão", and "Ajustar" on a card that already has one. At most 30.
 
-- **"Fórmula":** starts with "=". The names of the cards, the columns after a point and the functions are offered while the person types; arrows and Enter choose, and the first Escape closes only the list. "Usar um cartão" †, "Exemplos prontos" † and "Funções" † put the same by touch, where the cursor is. An example is only there when the panel has its cards.
+- **"Fórmula":** starts with "=". The names of the cards, the columns after a point and the functions are offered while the person types; arrows and Enter choose, and the first Escape closes only the list. "Usar um cartão" †, "Exemplos prontos" † and "Funções" † put the same by touch, where the cursor is. An example is only there when the panel has its cards. It changes the title only when nobody wrote it: empty, "Minha conta" or the one of an example. Over a formula already written, it says "O exemplo entrou no lugar da sua fórmula." † with "Desfazer", until the person writes again.
 - **"Como vai ficar"** †: the result, calculated after a pause of the typing and with the ceiling of the panel. With a card that was not read yet: "A conta usa um cartão que ainda não foi lido. O resultado aparece quando você tocar em Pronto." †
 - What is wrong is said below the field, in the words of the engine. A formula that cannot be read does not enter the panel. One that only has no result now, as a division by zero, does, and the card says why.
 - **A percentage beside money, a count or a number above 1 is refused** (`lib/formula/percent.ts`): `[Receitas]-10%` would take ten cents, as in a spreadsheet. The sentence brings the formula that takes a tenth. The same when it comes from a card shown as a percentage, from `SE`, or inside `SOMA`. And a percentage compared with a number above 1 without "%": `[Margem]>30` is never true, because 40% is 0,4. "Para comparar com 30%, escreva 30%." † The same with a card that is money or a number, as a goal written `=30`: "Para comparar uma porcentagem com [Meta], esse cartão precisa mostrar uma porcentagem, como 30%." † Money divided by money may be a margin or how many times, so `[Resultado]/[Receitas]>30` is calculated, with a notice: "Se 30 é uma porcentagem, escreva 30%." † It also shows when the 2 of "more than twice" is meant. Percentage with percentage is accepted, and so are 0 and 1. Money divided by a count is still money: `[Receitas]/[Negócios]-10%` is refused too. Limits: one card divided by another of the same unit is not known to be a percentage, so `[Receitas]-[Resultado]/[Receitas]` passes; nor is what comes from `10%*2` beside a number of 100 or more.
@@ -102,12 +104,14 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - Limits, as in a spreadsheet: `SOMA(10,20)` adds only 10,20, because the comma is of the decimals; and money added to a count gives a number, without a word. "Funções" says both.
 - **"Mostrar como"** †: money, number or percentage. Until the person chooses, it follows the formula: money divided by money is a percentage, also between parentheses, and so is a count divided by a count. What cannot be told is a number, and never money.
 - "Título", with "Não escreva nome de pessoa." †, the width and the height.
+- **At sight:** the field, its suggestions, the result, the title and the button. Closed, one touch away: "Exemplos prontos", "Usar um cartão", "Funções" and "Formato e tamanho" †, whose line says what is chosen: "Dinheiro (R$) · Um quarto da linha".
 - It is saved with the codes of the cards and shown with their names of now: a card that changes its title breaks nothing.
 
 ### Saving
 
 - The first saving makes the panel of the person, and from then on the ready one is not shown. The book is of each card, and "Livro" leaves the top of the page; with more than one book, each card says its own.
 - **Changed in another place** (409): "Nada foi salvo: este painel mudou em outro lugar." † with "Recarregar". The version is the one of when the editing began, and not of a later reading.
+- **Erased in another place** (404): "Pronto" makes the panel again. When another one was already made there, it is the case above. Limit: two devices that save at the same instant may make two, and the page shows one.
 - **While it is sent**, the cards, "Pôr cartão" and "Cancelar" stand still: a change made then would be lost without a word.
 - **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made. If the person changed something meanwhile, what they had sent before is not a change of somebody else.
 - **After a lost answer,** "Pronto" sends even when everything is back to how it began, and "Cancelar" reads the panel again and says "O último envio pode ter sido salvo." †
@@ -121,7 +125,7 @@ One panel for each person, although the server keeps up to ten; and the ready ar
 
 ## "Baixar em planilha" †
 
-A button in the corner of each card that has numbers, also with a formula, and not while editing. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. Of a credit card it always says the credit card and the book, and the invoice: "Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027." † or, of the limit, "Limite: R$ 8.000,00." † The name of the book and of the credit card are never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
+A button in the corner of each card that has numbers, also with a formula, and not while editing. On a phone, not in a card of one number. The file is a CSV for Excel in Portuguese, written at the click from what is on the screen and kept nowhere. A part without a value is an empty cell. After an empty line, out of the table, it says "Período: dezembro de 2026." † and, for Financeiro, "Só o efetivado." † and, with more than one book, "Livro: Pessoal" †; of Imóveis, which ones were counted, as in the card. Of a credit card it always says the credit card and the book, and the invoice: "Fatura de janeiro de 2027, aberta. Fecha em 05/01/2027 e vence em 12/01/2027." † or, of the limit, "Limite: R$ 8.000,00." † The name of the book and of the credit card are never in the name of the file. **Limit:** a card with a formula has no period of its own, and its file says none.
 
 ## A part without a value
 
@@ -133,6 +137,8 @@ A grid of twelve columns and steps of 40 px (2.5rem, with the gap). A card has f
 
 - **Smallest:** a number, 3 × 4; a formula, 3 × 3; a chart by month, 4 × 7; bars, ring and table, 4 × 5; the invoice of a credit card, 4 × 5, and its limit, 3 × 5. A smaller size that was saved is shown with the smallest one.
 - **What is in a card may make it taller** than what was chosen, as a long list of parts or large text: nothing is cut. A table is as tall as the card, and its rows scroll.
+- **With large text on a phone** a number is smaller than twice its size, as in Resumo, so that it stays inside its card. In a card of one number, hundreds of thousands fit in one line; a longer amount breaks in two.
+- **One number on a phone** is in a line: its name and period at the left, the number at the right. In the ready panel, which nobody arranged, it is as tall as its text. In a saved panel the height of the person counts. It has no "Baixar em planilha" there, only from 768 px.
 - **The place is the order.** Each card goes after the one before, in the same line or below, and never back to fill a hole: what is seen is in the order in which it is heard, and no card is alone in the middle of nothing.
 
 At 320 px with the text at 200% nothing is cut. The axis of the amounts takes the room that its text needs. With large text on a phone it is not there: the amounts are in "Ver em tabela" and at the touch of a month, and the months are written every second or third, never one over the other.

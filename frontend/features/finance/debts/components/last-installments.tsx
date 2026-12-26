@@ -14,13 +14,13 @@ import { shownDate } from "../../shared/periods";
 import { undoLoanPayment, useLoanPayments, type Loan } from "../api/debts";
 
 export function LastInstallments({ bookId, loan, onClose }: { bookId: string; loan: Loan; onClose: () => void }) {
-  const { element, act, error, pending, reloadAndClose } = useRecordAction(onClose);
+  const { element, act, error, unconfirmed, pending, reloadAndClose } = useRecordAction(onClose, "Dívidas");
   const { entriesOf } = useFinanceAddress();
   const failureRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={element} className="space-y-6 border-t pt-6">
       <div ref={failureRef} tabIndex={-1} className="empty:hidden">
-        {error && <WriteFailure error={error} onReload={reloadAndClose} />}
+        {error && <WriteFailure error={error} unconfirmed={unconfirmed} onReload={reloadAndClose} />}
       </div>
       <LastRecords
         title="Últimas parcelas registradas"
@@ -55,7 +55,7 @@ export function LastInstallments({ bookId, loan, onClose }: { bookId: string; lo
                 description={`O gasto de R$ ${formatMoney(amount)} será excluído e a parcela ${number} volta a ficar em aberto.`}
                 confirmLabel="Desfazer parcela"
                 onConfirm={() =>
-                  void act({ run: () => undoLoanPayment(bookId, loan, id), done: "Parcela desfeita." })
+                  void act({ name: "Desfazer parcela", run: () => undoLoanPayment(bookId, loan, id), done: "Parcela desfeita." })
                 }
                 headingRef={failureRef}
               />

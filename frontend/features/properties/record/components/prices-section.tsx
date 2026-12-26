@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
+import { FilledValues } from "@/components/shared/filled-values";
 import { CheckboxList } from "@/components/shared/checkbox-list";
 import { DateField } from "@/components/shared/date-field";
 import { formatDay } from "@/components/shared/dates";
@@ -10,7 +11,6 @@ import { formatMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { Money } from "@/components/shared/money-text";
 import { RadioField } from "@/components/shared/radio-field";
-import { Value, Values } from "@/components/shared/values";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { usePropertyWrites, type Property, type PropertyOverview } from "../../shared/api/use-properties";
 import { nothingYet } from "@/components/shared/record-rows";
@@ -35,15 +35,13 @@ const fieldNames = {
 
 export const yesOrNo = (value: boolean | null | undefined) => typeof value === "boolean" && (value ? "Sim" : "Não");
 
-function Amount({ cents, children }: { cents: number | null | undefined; children?: React.ReactNode }) {
-  if (typeof cents !== "number") return <span className="text-muted-foreground">Não informado</span>;
-  return (
+const amount = (cents: number | null | undefined, after?: string) =>
+  typeof cents === "number" && (
     <>
       <Money cents={cents} />
-      {children}
+      {after}
     </>
   );
-}
 
 export function priceSummary({ purpose, rent_cents, sale_price_cents }: Property | PropertyOverview) {
   const prices = [
@@ -65,39 +63,27 @@ export function PricesSection(props: SectionProps) {
 
 export function PriceValuesOf({ property }: { property: Property | PropertyOverview }) {
   const { available_from, purpose, property_tax_period } = property;
+  const sale = hasSale(purpose);
+  const rent = hasRent(purpose);
   return (
-    <Values>
-      {hasSale(purpose) && (
-        <Value label="Preço de venda">
-          <Amount cents={property.sale_price_cents} />
-        </Value>
-      )}
-      {hasRent(purpose) && (
-        <Value label="Aluguel por mês">
-          <Amount cents={property.rent_cents} />
-        </Value>
-      )}
-      <Value label="Condomínio por mês">
-        <Amount cents={property.condominium_fee_cents} />
-      </Value>
-      <Value label="IPTU">
-        <Amount cents={property.property_tax_cents}>{property_tax_period === "yearly" ? " por ano" : " por mês"}</Amount>
-      </Value>
-      {hasSale(purpose) && (
-        <>
-          <Value label="Aceita financiamento">{yesOrNo(property.accepts_financing)}</Value>
-          <Value label="Aceita permuta">{yesOrNo(property.accepts_exchange)}</Value>
-        </>
-      )}
-      {hasRent(purpose) && (
-        <>
-          <Value label="Garantias aceitas">{property.guarantees.map((name) => guaranteeLabels[name]).join(", ")}</Value>
-          <Value label="Disponível a partir de">
-            {available_from && <time dateTime={available_from}>{formatDay(available_from)}</time>}
-          </Value>
-        </>
-      )}
-    </Values>
+    <FilledValues
+      rows={[
+        sale && { label: "Preço de venda", value: amount(property.sale_price_cents) },
+        rent && { label: "Aluguel por mês", value: amount(property.rent_cents) },
+        { label: "Condomínio por mês", value: amount(property.condominium_fee_cents) },
+        {
+          label: "IPTU",
+          value: amount(property.property_tax_cents, property_tax_period === "yearly" ? " por ano" : " por mês"),
+        },
+        sale && { label: "Aceita financiamento", value: yesOrNo(property.accepts_financing) },
+        sale && { label: "Aceita permuta", value: yesOrNo(property.accepts_exchange) },
+        rent && { label: "Garantias aceitas", value: property.guarantees.map((name) => guaranteeLabels[name]).join(", ") },
+        rent && {
+          label: "Disponível a partir de",
+          value: available_from && <time dateTime={available_from}>{formatDay(available_from)}</time>,
+        },
+      ]}
+    />
   );
 }
 

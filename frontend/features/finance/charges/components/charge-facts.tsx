@@ -20,6 +20,9 @@ export function dueText({ next_due_date }: Charge) {
   return `${next_due_date < today ? "Venceu" : "Vence"} em ${shownDate(next_due_date)}`;
 }
 
+export const paidUntilText = ({ paid_until }: Charge) =>
+  paid_until ? `Pago até ${shownDate(paid_until)}` : "Pago até: não informado";
+
 export const lateText = ({ late_count, late_total }: Charge) =>
   `${late_count} em atraso · R$ ${formatMoney(late_total)}`;
 

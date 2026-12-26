@@ -105,6 +105,7 @@ test("nothing of the panel is lost at 320px with large text", async ({ page }) =
   await expect(chartOf(page)).toBeVisible();
   await expect(amountsOf(page)).toHaveCount(0);
   await expectNothingLost(page, page.getByRole("button", { name: "Atualizar" }));
+  await expectNumbersInside(page);
   const months = await chartOf(page).locator(".recharts-xAxis-tick-labels text").evaluateAll((texts) => texts.map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
   expect(months.length).toBeGreaterThan(1);
   for (const [index, { left }] of months.slice(1).entries()) expect(left).toBeGreaterThanOrEqual(months[index].right);
@@ -115,6 +116,67 @@ test("a card without access says it, at 320px with large text too", async ({ pag
   await open(page, (numbers) => (numbers.id === "income" ? { ...numbers, state: "no_access", columns: [], rows: null } : numbers));
   await expect(page.getByText("Você não tem mais acesso a estes dados.")).toHaveCount(2);
   await expectNothingLost(page);
+});
+
+test("on a phone one number is in a line, and the chart comes sooner", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  for (const [name, text] of [["Receitas", "Receitas"], ["Quanto sobra de cada receita", "Quanto sobra de cada receita"]]) {
+    const card = cardOf(page, name);
+    const title = await boxOf(card.getByRole("heading", { name: text }));
+    const number = await boxOf(card.locator(".text-2xl"));
+    expect(number.x).toBeGreaterThan(title.x + title.width);
+    expect(number.y).toBeLessThan(title.y + title.height);
+    expect((await boxOf(card)).height).toBeLessThan(130);
+  }
+  const chart = cardOf(page, "Receitas e gastos por mês");
+  // As tall as they would be on a computer, the four numbers alone would take 640.
+  expect((await boxOf(chart)).y - (await boxOf(cardOf(page, "Receitas"))).y).toBeLessThan(560);
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Receitas", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Gastos por categoria" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByRole("button", { name: "Baixar em planilha: Receitas", exact: true })).toBeVisible();
+});
+
+// A number wider than its card may still be on the screen: nothing cuts it there.
+// The buttons stay out: expectNothingLost measures them, and one may be hidden or have a part only for who hears it.
+async function expectNumbersInside(page: Page) {
+  const left = await page.locator("main section .font-semibold:not(button)").evaluateAll((all) =>
+    all.flatMap((each) => {
+      const card = each.closest("section")!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(each);
+      const { left, right } = range.getBoundingClientRect();
+      return left < card.left || right > card.right ? [each.textContent] : [];
+    }),
+  );
+  expect(left).toEqual([]);
+}
+
+const withNothing = (numbers: Numbers): Numbers => ({
+  ...numbers,
+  columns: numbers.columns.map((column) => ({ ...column, total: 0, previous_total: null })),
+  rows: numbers.rows && numbers.rows.map((row) => ({ ...row, values: row.values.map(() => 0) })),
+});
+
+for (const width of [360, 1280]) {
+  test(`who has no number yet reads what fills the panel at ${width}px, with no axe violations`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, withNothing);
+    await expect(page.getByText("Ainda não há números para mostrar neste livro.")).toBeVisible();
+    await expect(cardsOf(page)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Novo lançamento" })).toBeInViewport();
+    await expectAccessible(page, width);
+  });
+}
+
+test("nothing of the first panel is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, withNothing);
+  await expect(page.getByText("Ainda não há números para mostrar neste livro.")).toBeVisible();
+  await expectNothingLost(page, page.getByRole("link", { name: "Novo lançamento" }));
 });
 
 test("the menu leads to the panel on a phone", async ({ page }) => {
@@ -375,6 +437,10 @@ for (const width of [360, 1280]) {
     await expect(sheet.getByRole("region", { name: "Como vai ficar" })).toContainText("R$");
     // The whole sheet at once: where the scroll stops, the buttons that stay below cover part of a row.
     await page.setViewportSize({ width, height: 1600 });
+    await expect(sheet.getByLabel("Título", { exact: true })).toBeVisible();
+    await expect(sheet.getByRole("radio", { name: "Porcentagem (%)" })).toBeHidden();
+    for (const name of ["Exemplos prontos", "Usar um cartão", "Funções", "Formato e tamanho"]) await sheet.getByText(name).click();
+    await expect(sheet.getByRole("radio", { name: "Porcentagem (%)" })).toBeVisible();
     await expectAccessible(page, width);
     await sheet.getByRole("button", { name: "Pôr no painel" }).click();
     await expect(page.getByRole("region", { name: "Minha conta" })).toBeFocused();
@@ -390,6 +456,9 @@ test("nothing of the formula is lost at 320px with large text", async ({ page })
   await page.getByRole("button", { name: /^Criar com fórmula/ }).click();
   await page.keyboard.type("s");
   await expect(page.getByRole("listbox", { name: "Sugestões" })).toBeVisible();
+  await expectNothingLost(page);
+  await page.keyboard.press("Escape");
+  await page.getByText("Formato e tamanho").click();
   await expectNothingLost(page);
 });
 
@@ -429,4 +498,5 @@ test("nothing of the credit card is lost at 320px with large text", async ({ pag
   await open(page, undefined, oneCreditCard);
   await expect(cardOf(page, "Fatura do cartão")).toContainText("Limite ultrapassado");
   await expectNothingLost(page, page.getByRole("link", { name: /^Ver faturas de Cartão Azul/ }));
+  await expectNumbersInside(page);
 });

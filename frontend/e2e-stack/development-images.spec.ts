@@ -70,11 +70,13 @@ test("the images of a development and of a floor plan are prepared, ordered, des
     }
 
     const [first, second] = await ids();
+    await album.getByRole("button", { name: "Mudar imagem 1" }).click();
     await album.getByRole("button", { name: "Depois imagem 1" }).click();
     await expect(album.getByText("Imagem movida para a posição 2 de 2.")).toBeAttached();
     expect(await ids()).toEqual([second, first]);
     await expect(rows.first()).toContainText("Capa");
 
+    await album.getByRole("button", { name: "Mudar imagem 1" }).click();
     await album.getByRole("button", { name: "Legenda da imagem 1" }).click();
     const form = page.getByRole("dialog", { name: "Legenda da imagem 1" });
     await form.getByRole("textbox", { name: "Legenda" }).fill("Perspectiva ilustrativa");

@@ -8,7 +8,7 @@ import { ChargeForm } from "./charge-form";
 import { EndedCharge } from "./ended-charge";
 import { PaymentForm } from "./payment-form";
 
-type Shown = { mode: "new"; charge?: undefined } | { mode: "edit" | "pay"; charge: Charge };
+type Shown = { mode: "new"; charge?: undefined } | { mode: "edit" | "pay"; charge: Charge; startsAtPaidUntil?: boolean };
 
 export type ChargeSheetState = ReturnType<typeof useChargeSheet>;
 
@@ -62,13 +62,20 @@ export function ChargeSheet({
       }}
     >
       <Fragment key={opening}>
-        {mode === "pay" && <PaymentForm {...form} charge={charge} />}
+        {mode === "pay" && (
+          <PaymentForm
+            {...form}
+            charge={charge}
+            onPaidUntil={() => show({ mode: "edit", charge, startsAtPaidUntil: true })}
+          />
+        )}
         {mode === "edit" && charge.status === "ended" && <EndedCharge charge={charge} onClose={form.onClose} />}
         {(mode === "new" || (mode === "edit" && charge.status !== "ended")) && (
           <ChargeForm
             {...form}
             bookId={book.id}
             charge={charge}
+            startsAtPaidUntil={mode === "edit" && shown.startsAtPaidUntil}
             onPay={() => charge && show({ mode: "pay", charge })}
           />
         )}

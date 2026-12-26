@@ -103,6 +103,14 @@ describe("the rents of a month", () => {
     expect(screen.getByRole("button", { name: "Próximo mês" })).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("keeps the other amounts open when the month changes", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: /^Outros valores/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Próximo mês" }));
+    expect(await screen.findByText("R$ 1.000,00")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Outros valores/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("opens with the filter of the address, and takes a month that is not one as the current", async () => {
     open("?mostrar=repassar&mes=2027-13");
     await waitFor(() => expect(asked[0]).toMatchObject({ due_month: "2027-02", filter: "to_transfer" }));
@@ -118,7 +126,9 @@ describe("the rents of a month", () => {
     open(`?mostrar=${shown}`);
     await waitFor(() => expect(asked[0]).toMatchObject({ filter }));
     expect(await screen.findByRole("radio", { name })).toBeChecked();
-    expect(screen.getByText("Taxa a receber", { selector: "dt" }).nextElementSibling).toHaveTextContent("R$ 250,00");
+    expect(screen.getByRole("button", { name: /^Outros valores/ })).toHaveTextContent(
+      "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (pode já estar em Em atraso)",
+    );
   });
 
   it("says how to turn the control on when nothing is due", async () => {

@@ -20,9 +20,9 @@ import { Donut, PartBars } from "./parts";
 // Twelve columns, and lines of 1.5rem that with the gap make the step of `arrange.ts`. They grow with what is in a card, so
 // that nothing is cut. The phone has one column: twelve gaps alone would be wider than it.
 export const panelGrid = "relative grid auto-rows-[minmax(1.5rem,auto)] gap-4 md:grid-cols-12";
-export const placeClass = "[grid-row:span_var(--steps)] md:[grid-column:span_var(--half)] xl:[grid-column:span_var(--columns)]";
-export const cardPlace = ({ width, height }: Size) =>
-  ({ "--columns": width, "--half": width > 6 ? 12 : 6, "--steps": height }) as React.CSSProperties;
+export const placeClass = "[grid-row:span_var(--phone-steps)] md:[grid-row:span_var(--steps)] md:[grid-column:span_var(--half)] xl:[grid-column:span_var(--columns)]";
+export const cardPlace = ({ width, height }: Size, phoneHeight = height) =>
+  ({ "--columns": width, "--half": width > 6 ? 12 : 6, "--steps": height, "--phone-steps": phoneHeight }) as React.CSSProperties;
 // While the hand has it: out of the grid, where a shadow keeps its place. With no transition: who asks for less motion has a
 // very short one on everything (globals.css), and the height read right after a change would still be the old one.
 const liftedClass =
@@ -34,6 +34,7 @@ export function PanelCardBox({
   numbers,
   result,
   isReading,
+  isReady = false,
   tools,
   onPointerDown,
   children,
@@ -44,6 +45,8 @@ export function PanelCardBox({
   numbers?: Numbers;
   result?: Result;
   isReading: boolean;
+  // Of the ready panel: nobody chose its height, and on a phone one number takes only what it needs.
+  isReady?: boolean;
   // While the person edits. The card then takes the focus of what was done to it.
   tools?: React.ReactNode;
   onPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
@@ -55,6 +58,8 @@ export function PanelCardBox({
   const book = books.length > 1 && ownBook;
   const credit = card.source === "credit_card" ? numbers?.credit_card : undefined;
   const least = leastOf(card);
+  const height = Math.max(card.height, least.height);
+  const isOneNumber = card.kind === "formula" || (card.chart === "number" && card.source !== "credit_card");
   const period = numbers?.state === "ok" && card.source !== "credit_card" && periodText(numbers, card);
   // Resumo, in Financeiro, has numbers with these names that also add what is still pending.
   const settled = period && card.source === "finance_results" && "efetivado";
@@ -71,16 +76,18 @@ export function PanelCardBox({
     <section
       aria-labelledby={id}
       {...(tools && { "data-card": card.id, tabIndex: -1 })}
-      style={cardPlace({ width: Math.max(card.width, least.width), height: Math.max(card.height, least.height) })}
+      style={cardPlace({ width: Math.max(card.width, least.width), height }, isReady && isOneNumber ? 2 : height)}
       onPointerDown={onPointerDown}
       className={cn(
         "relative flex min-w-0 scroll-mt-40 flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground",
         placeClass,
+        // On a phone, one number is beside its name. What does not fit goes below.
+        isOneNumber && !tools && "max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-x-4 max-md:gap-y-1 large-text:px-2",
         tools && cn("gap-2 md:cursor-grab", liftedClass),
       )}
     >
       {tools}
-      <div className="flex items-start justify-between gap-2">
+      <div className={cn("flex items-start justify-between gap-2", isOneNumber && !tools && "max-md:min-w-0 max-md:flex-[1_1_6rem]")}>
         <div className="min-w-0">
           <h2 id={id} className="text-sm font-semibold wrap-anywhere">
             {nameOf(card)}
@@ -91,7 +98,7 @@ export function PanelCardBox({
           )}
         </div>
         {hasFile && (
-          <Button variant="ghost" size="icon" className="-my-2 -mr-2 size-11 shrink-0 text-muted-foreground md:size-9" aria-label={`Baixar em planilha: ${nameOf(card)}`} title="Baixar em planilha" onClick={download}>
+          <Button variant="ghost" size="icon" className={cn("-my-2 -mr-2 size-11 shrink-0 text-muted-foreground md:size-9", isOneNumber && "max-md:hidden")} aria-label={`Baixar em planilha: ${nameOf(card)}`} title="Baixar em planilha" onClick={download}>
             <Download aria-hidden />
           </Button>
         )}
@@ -100,7 +107,7 @@ export function PanelCardBox({
         (card.kind === "unknown" ? (
           <Unread icon={CircleAlert}>{tools ? "Esta versão não conhece este cartão. Tire-o para salvar o painel." : "Esta versão não mostra este cartão."}</Unread>
         ) : card.kind === "formula" ? (
-          result && <FormulaResult result={result} />
+          result && <FormulaResult result={result} isBeside={!tools} />
         ) : isReading ? (
           <Waiting className={card.chart === "number" ? "h-9 w-32" : "min-h-28 w-full flex-1"} />
         ) : (
@@ -125,7 +132,9 @@ function Unread({ icon: Icon, children }: { icon: typeof Lock; children: React.R
   );
 }
 
-const bigNumber = "text-2xl font-semibold tabular-nums";
+// With large text on a phone, an amount as large as this one would leave the card.
+const bigNumber = "text-2xl font-semibold wrap-anywhere tabular-nums large-text:text-lg";
+const beside = "max-md:ml-auto max-md:max-w-full";
 
 // Of an individual account there is nothing to tell apart.
 const countedText = { account: undefined, agency: "Todos os imóveis da imobiliária.", captured: "Só os imóveis em que você é o captador." };
@@ -152,12 +161,12 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
 
   if (card.chart === "number") {
     return (
-      <div>
-        <p className={bigNumber}>
+      <div className={isBrief ? undefined : beside}>
+        <p className={cn(bigNumber, !isBrief && "max-md:text-right")}>
           <Amount value={main.total} unit={unit} />
         </p>
         {!isBrief && from && typeof main.previous_total === "number" && (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground max-md:text-right">
             Em {monthBefore(from)}: <Amount value={main.previous_total} unit={unit} />
           </p>
         )}
@@ -201,13 +210,14 @@ function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers
   );
 }
 
-export function FormulaResult({ result }: { result: Result }) {
+// `isBeside`: in a card of a phone, whose name is at the left. In the sheet of the formula it is alone.
+export function FormulaResult({ result, isBeside = false }: { result: Result; isBeside?: boolean }) {
   if (result.state === "loading") return <Waiting className="h-9 w-32" />;
   if (result.state !== "ready") return <Unread icon={result.state === "denied" ? Lock : CircleAlert}>{result.message}</Unread>;
   const { value, isPartial, notes } = result;
   return (
-    <div>
-      <p className={cn(bigNumber, "wrap-anywhere")}>
+    <div className={isBeside ? beside : undefined}>
+      <p className={cn(bigNumber, isBeside && "max-md:text-right")}>
         {"text" in value ? (
           value.text
         ) : value.unit === "money" ? (

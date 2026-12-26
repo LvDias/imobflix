@@ -9,6 +9,7 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useAskBeforeClosing } from "@/components/shared/form-sheet";
+import { useEarlyStep } from "@/components/shared/form-steps";
 import { formatMoney } from "@/components/shared/money";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
@@ -197,6 +198,8 @@ export function StepTitle({ children }: { children: React.ReactNode }) {
 }
 
 function StepForm({ onSubmit, onBack, children }: { onSubmit: () => Promise<void>; onBack: () => void; children: React.ReactNode }) {
+  // Each step is a form of its own, born after the press of the one before.
+  const isEarly = useEarlyStep(true, false);
   return (
     <form
       noValidate
@@ -210,7 +213,7 @@ function StepForm({ onSubmit, onBack, children }: { onSubmit: () => Promise<void
       <Button type="button" variant="outline" className="h-11 md:h-9" onClick={onBack}>
         Voltar
       </Button>
-      <FormSheetFooter dirty={false} pending={false}>
+      <FormSheetFooter dirty={false} pending={false} disabled={isEarly}>
         Continuar
       </FormSheetFooter>
     </form>

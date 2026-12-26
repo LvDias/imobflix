@@ -98,6 +98,7 @@ describe("the files of a rental", () => {
     vi.spyOn(window, "open").mockReturnValue({ location: { replace }, close: vi.fn() } as unknown as Window);
     server.use(http.post(`${path}/contrato/reveals`, () => HttpResponse.json({ data: { url: "https://arquivos.test/x" } })));
     open();
+    await press(/^Arquivos/);
     await press(/^Abrir/);
     await waitFor(() => expect(replace).toHaveBeenCalledWith("https://arquivos.test/x"));
     expect(screen.queryByRole("button", { name: /^(Remover|Escolher)/ })).not.toBeInTheDocument();
@@ -114,6 +115,7 @@ describe("the files of a rental", () => {
       }),
     );
     open();
+    await press(/^Arquivos/);
     await send("Vistoria", "vistoria.pdf");
     const reason = await screen.findByText("Esta locação não recebe mais arquivos.");
     await waitFor(() => expect(document.activeElement).toContainElement(reason));
@@ -138,6 +140,7 @@ describe("the files of a rental", () => {
       }),
     );
     open();
+    await press(/^Arquivos/);
     await send("Vistoria", "vistoria.pdf");
     place().focus();
     refuse();
@@ -154,10 +157,49 @@ describe("the files of a rental", () => {
       }),
     );
     open();
+    await press(/^Arquivos/);
     await press(/^Remover/);
     const question = within(await screen.findByRole("alertdialog", { name: "Remover este arquivo?" }));
     await userEvent.click(question.getByRole("button", { name: "Remover" }));
     expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Arquivos da locação" })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Arquivos" })).toHaveFocus());
+  });
+
+  it("starts closed with the contract there, and says so in its line", async () => {
+    open();
+    const line = await screen.findByRole("button", { name: "Arquivos 1 arquivo, com o contrato assinado", expanded: false });
+    expect(screen.queryByRole("group", { name: "Arquivos da locação" })).not.toBeInTheDocument();
+    await userEvent.click(line);
+    expect(within(screen.getByRole("group", { name: "Arquivos da locação" })).getByText("contrato.pdf", { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("says that the files are loading, and then that they did not come, never what is missing or there", async () => {
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(path, async () => {
+        await waiting;
+        return new HttpResponse(null, { status: 400 });
+      }),
+    );
+    open();
+    expect(screen.getByRole("button", { name: "Arquivos Carregando…", expanded: false })).toBeInTheDocument();
+    answer();
+    await userEvent.click(await screen.findByRole("button", { name: "Arquivos Não foi possível carregar", expanded: false }));
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(screen.queryByText(/contrato assinado/)).not.toBeInTheDocument();
+  });
+
+  it("asks for the files of an ended rental only when somebody opens them", async () => {
+    const { client } = renderSignedIn(
+      <RentalFiles propertyId="imovel" rentalId="locacao" hasEnded />,
+      ["customer:document", "property:read"],
+      "individual",
+      true,
+    );
+    const line = screen.getByRole("button", { name: "Arquivos Abra para ver", expanded: false });
+    expect(client.getQueryState(["customers", "property-rental-files", "imovel", "locacao"])?.fetchStatus).toBe("idle");
+    await userEvent.click(line);
+    expect(await screen.findByText("contrato.pdf", { selector: "p" })).toBeInTheDocument();
   });
 });

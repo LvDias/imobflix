@@ -1,7 +1,8 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
@@ -136,6 +137,8 @@ function PartyRow({
 }) {
   const { access, contact_id, is_main, left_on, name, role, whatsapp } = party;
   const rowRef = useRef<HTMLLIElement>(null);
+  const [isOpen, setOpen] = useState(false);
+  const actionsId = useId();
   // Of the row: the dialog may still be closing when the list has already used its own.
   const afterRef = useRef<HTMLElement>(null);
   const { update } = useDealWrites(deal.id);
@@ -143,6 +146,9 @@ function PartyRow({
   const missing = deal.missing?.contacts.find((contact) => contact.contact_id === contact_id)?.fields ?? [];
   const known = missing.filter((field) => field !== "restricted");
   const phone = reachablePhone(party);
+  // The top of the page already has the number of the main customer, with its two buttons.
+  const isAtTop = is_main && Boolean(phone);
+  const isOnly = deal.parties.length === 1;
 
   async function remove() {
     const row = rowRef.current;
@@ -178,7 +184,7 @@ function PartyRow({
         </p>
         <p className="flex flex-wrap gap-x-3 text-muted-foreground">
           <span>{partyRoleLabels[role]}</span>
-          {whatsapp && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
+          {whatsapp && !isAtTop && <span className="tabular-nums">{formatInternationalPhone(whatsapp)}</span>}
         </p>
         {left_on && (
           <p>
@@ -188,11 +194,25 @@ function PartyRow({
         {isRestricted(missing) && <RestrictedData party={party} />}
         {known.length > 0 && <p>Falta: {known.map((field) => personFieldLabel(field, known)).join(", ")}</p>}
       </div>
-      {phone && <ReachLinks name={name} phone={phone} />}
+      {phone && !isAtTop && <ReachLinks name={name} phone={phone} />}
+      {!deal.closed_on && !isOnly && (
+        <Button
+          variant="outline"
+          className="h-11 md:h-9"
+          aria-label={`Mudar ${name}`}
+          aria-expanded={isOpen}
+          aria-controls={actionsId}
+          onClick={() => setOpen(!isOpen)}
+        >
+          Mudar
+          <ChevronDown className={isOpen ? "rotate-180" : undefined} aria-hidden />
+        </Button>
+      )}
+      {/* Only hidden: the focus comes back to the button that opened the sheet or the question. */}
       {!deal.closed_on && (
-        <div className="flex flex-wrap gap-2">
+        <div id={actionsId} hidden={!isOpen && !isOnly} className="flex flex-wrap gap-2">
           <EditButton label="Alterar papel" of={`de ${name}`} onClick={(event) => onChangeRole(event.currentTarget)} />
-          {deal.parties.length > 1 && (
+          {!isOnly && (
             <ConfirmDialog
               trigger={<EditButton label="Remover do negócio" of={`: ${name}`} />}
               title={`Remover ${name} deste negócio?`}

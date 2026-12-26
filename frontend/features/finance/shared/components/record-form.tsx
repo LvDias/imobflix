@@ -62,6 +62,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   fieldNames,
   saveLabel,
   arriving = [],
+  blockedBy,
   removal,
   headingRef,
   onClose,
@@ -77,6 +78,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   saveLabel?: string;
   // Fields whose list still loads: "Salvar" waits for them.
   arriving?: FieldPath<Input>[];
+  // The id of the text that says why nothing here can be saved any more.
+  blockedBy?: string;
   removal?: Removal<Removed>;
   headingRef: HeadingRef;
   onClose: () => void;
@@ -133,7 +136,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   };
 
   const send = async (values: Output) => {
-    if (sending.current) return;
+    if (sending.current || blockedBy) return;
     sending.current = true;
     remove.reset();
     let saved: Saved;
@@ -210,7 +213,13 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
           </ConfirmDialog>
         </div>
       )}
-      <FormSheetFooter dirty={isDirty} pending={saving || removing || waiting} pendingLabel={removing ? (saveLabel ?? "Salvar") : undefined}>
+      <FormSheetFooter
+        dirty={isDirty}
+        pending={saving || removing || waiting || Boolean(blockedBy)}
+        isChecking={Boolean(blockedBy) && !saving && !removing}
+        pendingLabel={removing || (blockedBy && !saving) ? (saveLabel ?? "Salvar") : undefined}
+        describedBy={blockedBy}
+      >
         {saveLabel}
       </FormSheetFooter>
     </form>

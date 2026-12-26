@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useFormState, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
+import { Button } from "@/components/ui/button";
 import { isConflict, RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
 import { payCharge, type Charge } from "../api/charges";
@@ -23,18 +25,24 @@ const paid = ({ late_count, next_due_date }: Charge) =>
 
 export function PaymentForm({
   charge,
+  onPaidUntil,
   headingRef,
   onClose,
 }: {
   charge: Charge;
+  onPaidUntil: () => void;
   headingRef: HeadingRef;
   onClose: () => void;
 }) {
   const [refused, setRefused] = useState(false);
+  // Until it fails: another sheet in the place of this one would hide what came of the payment.
+  const [sending, setSending] = useState(false);
+  const [asking, setAsking] = useState(false);
   const form = useForm({
     resolver: zodResolver(paymentSchema),
     defaultValues: { amount: formatMoney(charge.amount), date: businessDate() },
   });
+  const { isDirty } = useFormState({ control: form.control });
   const cents = parseMoney(useWatch({ control: form.control, name: "amount" }));
   const dueDate = charge.next_due_date;
   if (!dueDate) return null;
@@ -46,9 +54,11 @@ export function PaymentForm({
       form={form}
       onSave={async (values) => {
         setRefused(false);
+        setSending(true);
         try {
           return await payCharge(charge, { ...values, due_date: dueDate });
         } catch (error) {
+          setSending(false);
           setRefused(error instanceof Error && isConflict(error));
           throw error;
         }
@@ -80,10 +90,37 @@ export function PaymentForm({
       <div className="space-y-2 text-sm wrap-anywhere text-muted-foreground">
         <p>Cria um gasto {expense} e passa ao próximo vencimento.</p>
         {!charge.card && (
-          <p>
-            Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago
-            até” para {shownDate(dueDate)}.
-          </p>
+          <>
+            <p>
+              Se este pagamento já entrou pela importação do extrato, não registre de novo: edite a cobrança e mude “Pago
+              até” para {shownDate(dueDate)}.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 md:h-9"
+              aria-disabled={sending}
+              onClick={() => {
+                if (sending) return;
+                if (isDirty) setAsking(true);
+                else onPaidUntil();
+              }}
+            >
+              Mudar “Pago até”
+            </Button>
+            <LeaveDialog
+              open={asking}
+              onStay={() => setAsking(false)}
+              onLeave={() => {
+                setAsking(false);
+                onPaidUntil();
+              }}
+              fallbackFocus={headingRef}
+              title="Descartar o que você digitou?"
+              description="O que você digitou será perdido."
+              leaveLabel="Descartar"
+            />
+          </>
         )}
       </div>
       {refused && <LastPayments charge={charge} />}

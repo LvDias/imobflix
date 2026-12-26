@@ -61,6 +61,8 @@ Late and to pass on at once: both, late first. In a due date on a weekend: "venc
 
 A month to check whose day is over says "venceu em", also when it is not late. Open, "Pelo contrato, este mês seria…" says how much it would be, and "Usar este valor" settles it; so does "Mudar valores do mês".
 
+**Order, in an open month:** the amounts, the notice that the contract changed, the buttons, who to write to, and "De onde vêm os valores" †, closed, whose line names what is inside, without amounts: "Aluguel · Condomínio · IPTU · Taxa de administração". Only what explains an amount goes there: "Aluguel" with its parts, "Condomínio", "IPTU", "Taxa de administração", "Descontos do repasse" and "Devolvido ao inquilino". What asks for something, and the sentence that changes how it reads, stay on sight.
+
 **Open month,** in `Values`, only what exists, in this order:
 
 - "Aluguel", and in a partial month, under it, "16 de 31 dias de R$ 2.500,00"; in the month of an adjustment, one line for each part, as the API sends them. "Condomínio", "IPTU"; "Valor do mês"; "Vencimento".
@@ -172,19 +174,19 @@ Second link at the top of Imóveis, before "Empreendimentos", only for who may r
 
 - `h1` "Aluguéis do mês". "Só os aluguéis com o controle mês a mês ligado."
 - **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (R 24): "Vencem em fevereiro de 2027". `?mes=2027-02`. The API says which is the last month, the ones due next month: there "Próximo mês" is off, and keeps the focus.
-- **Sums,** a `dl`, not cards to press:
+- **Sums,** a `dl`, not cards to press. On sight: "A receber", "Em atraso" and, only above zero, "Adiantado por você" and "Pago a mais por inquilinos", because that money asks for something. Under them, once: "Do que o inquilino paga direto ao proprietário, conta só a sua taxa." The others are in "Outros valores" †, closed, whose line says them, never added: "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (pode já estar em Em atraso)" † (the fee only above zero, or when it is the only one there). Without any of the two, the line is not there:
 
 | Name | Under it |
 |---|---|
-| "A receber" | "Neste mês. Do que o inquilino paga direto ao proprietário, só a sua taxa." |
+| "A receber" | "Neste mês." |
 | "Em atraso" | "De todos os meses." |
 | "De proprietários com você" | "Recebido e ainda não repassado, de todos os meses. Confira com o seu extrato." |
 | "Taxa a receber" † | "De todos os meses em que o inquilino já pagou ao proprietário. Uma parte pode estar também em Em atraso: não some os dois." † |
 | "Adiantado por você" | only above zero: "Já repassado antes de receber." |
 | "Pago a mais por inquilinos" | only above zero: "Precisa ser devolvido ou combinado." |
 
-  "De proprietários com você" leaves when no rental goes through the account, and "Taxa a receber" when no tenant pays the landlord. The screen never adds "Taxa a receber" to "Em atraso": the same month may be in both. While there is any month to check, "A receber" and "Em atraso" also say "Dos meses a conferir, só o que falta pelo contrato." †, because the row says what is missing of the amount kept.
-- **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)"; "Taxa a receber (1)" †; "A conferir (4)" †. The last four are of every month, not only of the chosen one, and say so: "De todos os meses". `?mostrar=atraso`, `?mostrar=repassar`, `?mostrar=taxa`, `?mostrar=conferir`.
+  "De proprietários com você" leaves when no rental goes through the account, and "Taxa a receber" when no tenant pays the landlord. The screen never adds "Taxa a receber" to "Em atraso": the same month may be in both. While there is any month to check, the sentence under the sums goes on with "Dos meses a conferir, só o que falta pelo contrato." †, because the row says what is missing of the amount kept.
+- **Filters,** `RadioGroup` as in the lists: "Todos", at first; "Em atraso (2)"; "A repassar (3)"; "Taxa a receber (1)" †; "A conferir (4)" †. The last four are of every month, not only of the chosen one, and the group says so once: "“Todos” é só do mês escolhido. As outras opções são de todos os meses." † `?mostrar=atraso`, `?mostrar=repassar`, `?mostrar=taxa`, `?mostrar=conferir`.
 - **Row:** title of the property, code, "Janeiro de 2027", badge, amount and the second line of section 2. The whole row is one link, to that month open in the property (`/imoveis/{id}?locacao={rental}&mes=2027-01`, because two rentals of one property may have the same month), with the focus on its row. An old month comes in one reading, which asks for every month down to it (up to 100). When it is not there any more, "O mês deste link não aparece mais nesta locação." or "A locação deste link não está mais neste imóvel.", in "Locação", takes the focus; when the rental is on a later page, "A locação deste link é mais antiga. Em Locações anteriores, toque em Carregar mais." † Recording is done there. Late ones first, then by due date. 20 per page, `Pagination`.
 
 | Case | Text |

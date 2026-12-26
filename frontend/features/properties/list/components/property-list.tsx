@@ -73,7 +73,12 @@ export function PropertyList({ properties }: { properties: PropertySummary[] }) 
               <Card className="relative gap-2 p-4">
                 <Cover property={property} />
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <StatusBadge status={statuses[property.status]} />
+                  {/* The usual one says nothing new in each card. In the table, the column asks for it. */}
+                  {property.status === "available" ? (
+                    <span className="sr-only">{statuses.available.label}</span>
+                  ) : (
+                    <StatusBadge status={statuses[property.status]} />
+                  )}
                   {property.may_be_repeated && <StatusBadge status={repeated} />}
                   {property.is_new_arrival && <StatusBadge status={arrivedNow} />}
                   <span className="text-muted-foreground tabular-nums">{property.code}</span>

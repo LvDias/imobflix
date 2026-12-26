@@ -43,7 +43,7 @@ Open follow-ups, earliest first, as `FollowUpItem`, and "Novo follow-up" (`phase
 
 ### Imóvel e valores
 
-"Título do imóvel", "Empreendimento", "Planta", "Uso" ("Residencial" / "Comercial"), "Tipo", "Valor" and, only with `deal:close`, "Honorários" (amount and percentage together: "R$ 9.100,00 (2,6%)"; the pair of fields is in `phase-2-closing.md`). One "Editar" for all.
+"Título do imóvel", "Empreendimento", "Planta", "Uso" ("Residencial" / "Comercial"), "Tipo", "Valor" and, only with `deal:close`, "Honorários" (amount and percentage together: "R$ 9.100,00 (2,6%)"; the pair of fields is in `phase-2-closing.md`). One "Editar" for all. Only what is filled is a row; the rest is one line at the end, "Não informado: planta, uso, honorários." †, and with nothing at all "Nada informado.".
 
 Help of the title, wherever it is typed (here, "Novo negócio" and "Fechar negócio"): "Exemplo: Apartamento de 3 quartos, Setor Bueno. Não escreva nome de pessoa: este texto também aparece no Financeiro." † In a deal with a development, "Escreva o número da unidade na descrição, não no título." † takes the place of the example. The title is kept in the deal and in the description of the commission after a customer is erased. **Limit:** it only asks; nothing looks for a name in what was typed.
 
@@ -52,9 +52,9 @@ For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first c
 ### Participantes
 
 - `<ul>`: name (link to the record), role, WhatsApp, and what is missing: "Falta: CPF, endereço". The main customer has the `Badge` "Principal".
-- Under each number, "Escrever no WhatsApp" (new tab) and "Ligar" †, with the name of the person in the accessible name, also in a closed deal. Not for who left with a broker, was erased, or whose number the reader does not see.
+- Under each number, "Escrever no WhatsApp" (new tab) and "Ligar" †, with the name of the person in the accessible name, also in a closed deal. The number of the main customer and its two buttons are at the top of the page, and not again here. Not for who left with a broker, was erased, or whose number the reader does not see.
 - "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked. When the registration of the new customer fails, the next "Salvar" looks for a repeated one again, also after "cadastrar mesmo assim"; after a lost answer, with the sentence of "Novo cliente" (`phase-2-contacts.md`).
-- Each row: "Alterar papel" and "Remover do negócio" (`ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †). The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
+- Each row: "Mudar" † (`aria-expanded`), which opens "Alterar papel" and "Remover do negócio" below it. With one participant only, "Alterar papel" is there without it. The removal asks first, in a `ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †. The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
 - When the main customer changes, polite: "{nome} agora é o cliente principal.".
 - 20 in the same role: "Este papel já tem o máximo de pessoas.".
 
@@ -78,11 +78,11 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 ### Comentários e histórico
 
 - "Escreva um comentário" (textarea) + "Comentar", always visible at the top. After a lost answer: "Não deu para confirmar se foi salvo. Toque de novo em Comentar, sem mudar nada: não vai repetir." †, and without any answer "… Verifique sua conexão e toque de novo em…" †. Button "Registrar contato" opens the shared "Registrar" sheet for calls, visits and proposals.
-- Below, the `Timeline`, with radios "Tudo" (default), "Comentários e contatos", "Mudanças".
+- Below, the `Timeline`, with "Mostrar": "Tudo" (default), "Comentários e contatos", "Mudanças". Radios from md; below it a `native-select`, so that the history is not three rows further down.
 
 ### Arquivos (only with `customer:document`)
 
-As in `phase-2-contacts.md`, for the deal. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
+As in `phase-2-contacts.md`, for the deal. With a file already there, the sending waits behind "Enviar arquivo" †, which moves the focus to its first field; open, it does not close again, so that a sending on its way and its refusal stay in sight. When sending: "De quem é?" with "Do negócio" and each participant. Also "Link do contrato": `type="url"`, only `https`: "Use um link que comece com https://". Saved, it opens in a new tab with `rel="noopener noreferrer"`.
 
 ### Remover negócio
 

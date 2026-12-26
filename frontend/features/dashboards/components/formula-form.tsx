@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Combobox } from "@/components/shared/combobox";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter } from "@/components/shared/form-sheet";
@@ -8,12 +9,21 @@ import { Input } from "@/components/ui/input";
 import { calculate, namesOf, toSaved, toTyped, type Card as EngineCard, type Unit } from "@/lib/formula/panel";
 import type { Card } from "../catalog";
 import { examplesFor, formatOf, functionNames, insertAt, suggestionsFor } from "../formula-writing";
-import { SizeFields } from "./card-form";
+import { SizeFields, widthName } from "./card-form";
 import { FormulaResult } from "./panel-card";
 
+// The title that a new formula is born with: nobody wrote it.
+const readyTitle = "Minha conta";
 // Each letter would calculate the whole panel.
 const pause = 400;
-const summary = "flex min-h-11 cursor-pointer items-center text-sm font-medium md:min-h-9";
+const summary =
+  "flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md py-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring md:min-h-9 [&::-webkit-details-marker]:hidden";
+const arrow = <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />;
+const units = [
+  { value: "money", label: "Dinheiro (R$)" },
+  { value: "number", label: "Número" },
+  { value: "percent", label: "Porcentagem (%)" },
+];
 const row = "h-auto min-h-11 w-full flex-col items-start gap-0.5 px-2 py-2 text-left font-normal whitespace-normal md:min-h-9";
 
 export function FormulaForm({
@@ -57,6 +67,8 @@ export function FormulaForm({
   const [size, setSize] = useState({ width: start.width, height: start.height });
   const [chosen, setChosen] = useState<Unit | undefined>(start.format ?? undefined);
   const [isTried, setTried] = useState(false);
+  // What the person had written, while an example is in its place.
+  const [replaced, setReplaced] = useState<{ typed: string; title: string; chosen: Unit | undefined }>();
   const [suggested, setSuggested] = useState<ReturnType<typeof suggestionsFor>>();
   const input = useRef<HTMLInputElement>(null);
   const caret = useRef<number>(undefined);
@@ -87,10 +99,29 @@ export function FormulaForm({
   const isBlank = settled.replace("=", "").trim() === "";
   const message = "message" in outcome && (!isBlank || isTried) ? outcome.message : undefined;
 
+  const shownTitle = title.replace(/\s+/g, " ").trim() || readyTitle;
+
   function write(text: string, at?: number) {
     caret.current = at;
     setTyped(text);
     setSuggested(undefined);
+    setReplaced(undefined);
+  }
+
+  const isOfExample = (text: string) => examples.some((example) => example.title === text.trim());
+
+  function putExample(example: (typeof examples)[number]) {
+    const isOwn = typed.replace("=", "").trim() !== "" && examples.every(({ text }) => text !== typed);
+    write(example.text, example.text.length);
+    setReplaced(isOwn ? { typed, title, chosen } : replaced);
+    if (shownTitle === readyTitle || isOfExample(title)) setTitle(example.title);
+    setChosen(example.format);
+  }
+
+  function undoExample(before: NonNullable<typeof replaced>) {
+    write(before.typed, before.typed.length);
+    if (isOfExample(title)) setTitle(before.title);
+    setChosen(before.chosen);
   }
 
   function insert(text: string, replaced = 0) {
@@ -106,7 +137,7 @@ export function FormulaForm({
     if ("message" in now) return input.current?.focus();
     onApply({
       ...start,
-      title: title.replace(/\s+/g, " ").trim() || "Minha conta",
+      title: shownTitle,
       ...size,
       text: now.saved,
       format: chosen ?? formatOf(now.saved, cards),
@@ -135,6 +166,16 @@ export function FormulaForm({
           />
         )}
       </FormField>
+      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm empty:sr-only">
+        {replaced && (
+          <>
+            <span>O exemplo entrou no lugar da sua fórmula.</span>
+            <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => undoExample(replaced)}>
+              Desfazer
+            </Button>
+          </>
+        )}
+      </div>
       <section aria-label="Como vai ficar" className="space-y-1 rounded-lg border p-3">
         <h3 className="text-sm font-medium">Como vai ficar</h3>
         <div role="status">
@@ -150,22 +191,13 @@ export function FormulaForm({
           )}
         </div>
       </section>
-      <section aria-label="Usar um cartão" className="space-y-2">
-        <h3 className="text-sm font-medium">Usar um cartão</h3>
-        {names.size === 0 && <p className="text-sm text-muted-foreground">O painel está vazio. Ponha um cartão antes.</p>}
-        <div className="flex flex-wrap gap-2">
-          {[...names].map(([card, name]) => (
-            <Button key={card} type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal wrap-anywhere md:min-h-9" onClick={() => insert(`[${name}]`)}>
-              {name}
-              {detailOf(card) && ` · ${detailOf(card)}`}
-            </Button>
-          ))}
-        </div>
-      </section>
+      <FormField label="Título" help="Não escreva nome de pessoa.">
+        {(control) => <Input {...control} autoComplete="off" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} />}
+      </FormField>
       <div className="divide-y border-y">
         {examples.length > 0 && (
-          <details open={isNew}>
-            <summary className={summary}>Exemplos prontos</summary>
+          <details className="group">
+            <summary className={summary}>Exemplos prontos{arrow}</summary>
             <ul className="pb-2">
               {examples.map((example) => (
                 <li key={example.title}>
@@ -173,11 +205,7 @@ export function FormulaForm({
                     type="button"
                     variant="ghost"
                     className={row}
-                    onClick={() => {
-                      write(example.text, example.text.length);
-                      setTitle(example.title);
-                      setChosen(example.format);
-                    }}
+                    onClick={() => putExample(example)}
                   >
                     <span>{example.title}</span>
                     <code className="text-xs wrap-anywhere text-muted-foreground">{example.text}</code>
@@ -187,8 +215,20 @@ export function FormulaForm({
             </ul>
           </details>
         )}
-        <details>
-          <summary className={summary}>Funções</summary>
+        <details className="group">
+          <summary className={summary}>Usar um cartão{arrow}</summary>
+          {names.size === 0 && <p className="pb-3 text-sm text-muted-foreground">O painel está vazio. Ponha um cartão antes.</p>}
+          <div className="flex flex-wrap gap-2 pb-3">
+            {[...names].map(([card, name]) => (
+              <Button key={card} type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal wrap-anywhere md:min-h-9" onClick={() => insert(`[${name}]`)}>
+                {name}
+                {detailOf(card) && ` · ${detailOf(card)}`}
+              </Button>
+            ))}
+          </div>
+        </details>
+        <details className="group">
+          <summary className={summary}>Funções{arrow}</summary>
           <ul className="pb-2">
             {functionNames.map(([name, about]) => (
               <li key={name}>
@@ -204,21 +244,22 @@ export function FormulaForm({
             SOMA(10;20). Não some dinheiro com quantidade: o resultado não quer dizer nada. Confira se os cartões são do mesmo período.
           </p>
         </details>
+        <details className="group">
+          <summary className={summary}>
+            <span className="min-w-0">
+              Formato e tamanho
+              <span className="block text-xs font-normal wrap-anywhere text-muted-foreground">
+                {[units.find(({ value }) => value === unit)?.label, widthName(size.width)].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            {arrow}
+          </summary>
+          <div className="space-y-6 pt-2 pb-4">
+            <RadioField legend="Mostrar como" value={unit} onValueChange={(format) => setChosen(format as Unit)} options={units} />
+            <SizeFields card={{ ...start, ...size }} onChange={(part) => setSize({ ...size, ...part })} />
+          </div>
+        </details>
       </div>
-      <FormField label="Título" help="Não escreva nome de pessoa.">
-        {(control) => <Input {...control} autoComplete="off" maxLength={60} value={title} onChange={(event) => setTitle(event.target.value)} />}
-      </FormField>
-      <RadioField
-        legend="Mostrar como"
-        value={unit}
-        onValueChange={(format) => setChosen(format as Unit)}
-        options={[
-          { value: "money", label: "Dinheiro (R$)" },
-          { value: "number", label: "Número" },
-          { value: "percent", label: "Porcentagem (%)" },
-        ]}
-      />
-      <SizeFields card={{ ...start, ...size }} onChange={(part) => setSize({ ...size, ...part })} />
       <FormSheetFooter
         dirty={typed !== first || title !== (start.title ?? "") || size.width !== start.width || size.height !== start.height || chosen !== (start.format ?? undefined)}
         pending={false}

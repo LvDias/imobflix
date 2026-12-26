@@ -12,7 +12,7 @@ export function CreditCardNumbers({ card, credit, isBrief }: { card: Card; credi
     return (
       <div className="space-y-1">
         <p className="text-sm wrap-anywhere">{name}</p>
-        <p className="text-2xl font-semibold">
+        <p className="text-2xl font-semibold wrap-anywhere large-text:text-lg">
           <Money cents={available} />
         </p>
         <LimitExceeded available={available} />

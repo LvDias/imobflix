@@ -38,6 +38,9 @@ const heights = [
   [12, "Alto"],
 ] as const;
 
+/** Nothing for a width between two of these, which only the hand gives. */
+export const widthName = (width: number) => widths.find(([size]) => size === width)?.[1];
+
 /** The same that the edges of the card do for the mouse and the finger. */
 export function SizeFields({ card, onChange }: { card: Card; onChange: (size: Partial<Size>) => void }) {
   const least = leastOf(card);

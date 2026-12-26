@@ -83,6 +83,8 @@ export function LeaveDialog({
             variant="destructive"
             className="h-11 md:h-9"
             onClick={() => {
+              // Still on the screen while it leaves.
+              if (!open) return;
               leaving.current = true;
               onLeave();
             }}

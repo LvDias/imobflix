@@ -147,6 +147,83 @@ describe("the ready panel", () => {
     expect(await card("Negócios fechados por mês")).toHaveTextContent("Nenhum negócio fechado em 2026.");
   });
 
+  describe("without any number yet", () => {
+    const blank = "Ainda não há números para mostrar.";
+    beforeEach(() => {
+      permissions = ["finance:access", "customer:read", "customer:write"];
+      answers = answers.map((each) => ({
+        ...each,
+        columns: each.columns.map(({ label }) => column(label, 0, each.id === "income" ? 0 : null)),
+        rows: each.rows && (each.id === "categories" ? [] : each.rows.map((row) => ({ ...row, values: row.values.map(() => 0) }))),
+      }));
+    });
+
+    it("says what fills it and where to begin, in place of the cards", async () => {
+      open();
+      expect(await screen.findByText(blank)).toBeInTheDocument();
+      expect(screen.getByText("O painel se preenche sozinho com os seus lançamentos e negócios. Do Financeiro, só conta o que já foi efetivado.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Novo negócio" })).toHaveAttribute("href", "/negocios?novo=1");
+      expect(screen.getByRole("link", { name: "Novo lançamento" })).toHaveAttribute("href", "/financeiro/lancamentos?livro=empresa&novo=1");
+      expect(screen.queryByRole("region")).not.toBeInTheDocument();
+
+      replace("stages", { columns: [column("Quantidade", 1)], rows: [part("Novo", 1)] });
+      await userEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+      expect(await card("Receitas")).toHaveTextContent("R$ 0,00");
+      expect(screen.queryByText(blank)).not.toBeInTheDocument();
+    });
+
+    it("says that it is only of this book when there is another one", async () => {
+      books.push({ id: "pessoal", name: "Pessoal" });
+      open();
+      expect(await screen.findByText("Ainda não há números para mostrar neste livro.")).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Livro" })).toBeInTheDocument();
+    });
+
+    it("leads to Financeiro without a book, and offers nothing that the person may not do", async () => {
+      books = [];
+      permissions = ["finance:access", "customer:read"];
+      open();
+      expect(await screen.findByText(blank)).toBeInTheDocument();
+      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Abrir Financeiro"]);
+      expect(screen.queryByText(/quando você tiver um livro/)).not.toBeInTheDocument();
+    });
+
+    it("says nothing of money to who does not open Financeiro", async () => {
+      permissions = ["customer:read", "customer:write"];
+      open();
+      expect(await screen.findByText("O painel se preenche sozinho com os seus negócios.")).toBeInTheDocument();
+      expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Novo negócio"]);
+    });
+
+    it.each<[string, () => void]>([
+      ["the month before had one", () => replace("income", { columns: [column("Receitas", 0, 320_000)] })],
+      ["one card failed", () => replace("closed", { state: "failed", columns: [], rows: null })],
+      ["one has no access", () => replace("income", { state: "no_access", columns: [] })],
+      ["one has no value yet", () => replace("income", { columns: [column("Receitas", null)] })],
+      ["the person arranged the panel", () => (panels = [panelOf([{ id: "income", kind: "numbers", title: "Receitas", width: 3, height: 4, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } }])])],
+    ])("keeps the cards when %s", async (_, change) => {
+      change();
+      open();
+      expect(await card("Receitas")).toBeInTheDocument();
+      await waitFor(() => expect(document.querySelector("[aria-busy=true]")).toBeNull());
+      expect(screen.queryByText(blank)).not.toBeInTheDocument();
+    });
+  });
+
+  it("on a phone gives one number only the height of its text, but never in a panel that the person arranged", async () => {
+    const steps = async (name: string) => (await card(name)).style.getPropertyValue("--phone-steps");
+    open();
+    expect(await steps("Receitas")).toBe("2");
+    expect(await steps("Quanto sobra de cada receita")).toBe("2");
+    expect(await steps("Gastos por categoria")).toBe("8");
+    await userEvent.click(screen.getByRole("button", { name: "Editar painel" }));
+    expect(await steps("Receitas")).toBe("4");
+    await userEvent.click(screen.getByRole("button", { name: "Tirar Negócios fechados por mês" }));
+    await userEvent.click(screen.getByRole("button", { name: "Pronto" }));
+    await screen.findByRole("button", { name: "Editar painel" });
+    expect(await steps("Receitas")).toBe("4");
+  });
+
   it("gives the numbers of a chart in a table", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Ver em tabela: Receitas e gastos por mês" }));
@@ -403,6 +480,57 @@ describe("the editing", () => {
     await press("Recarregar");
     expect(await card("Do outro aparelho")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Editar painel" })).not.toBeInTheDocument();
+  });
+
+  it("makes the panel again when it was erased in another place, and never a second one", async () => {
+    const mine: Card = { id: "income", kind: "numbers", title: "Receitas", width: 1, height: 1, chart: "number", source: "finance_results", measures: ["income"], period: "this_month", filter: { book_id: "empresa" } };
+    const other = { ...panelOf([{ ...mine, title: "Do outro aparelho" }]), id: "outro" };
+    panels = [panelOf([mine, { ...mine, id: "expense", title: "Gastos", measures: ["expense"] }], 3)];
+    await edit();
+    await press("Tirar Gastos");
+    const gone = () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 });
+    // Erased, and another one was made there: this one does not go beside it.
+    panels = [other];
+    refusal = gone;
+    await press("Pronto");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi salvo: este painel mudou em outro lugar.");
+    expect(saved.map(({ method }) => method)).toEqual(["PUT"]);
+    // Only erased.
+    panels = [];
+    refusal = () => {
+      refusal = undefined;
+      return gone();
+    };
+    await press("Pronto");
+    expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
+    expect(saved.map(({ method }) => method)).toEqual(["PUT", "PUT", "POST"]);
+    expect(saved[2].body.cards).toEqual([mine]);
+    expect(titles()).toEqual(["Receitas"]);
+  });
+
+  it.each([false, true])("made again, leaves nothing of the erased one behind it, with the answer lost: %s", async (isLost) => {
+    panels = [{ ...panelOf([]), id: "apagado" }];
+    server.use(http.put("*/api/dashboards/apagado", () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 })));
+    await edit();
+    await press("Pôr cartão");
+    await press("Pôr: Clientes novos");
+    panels = [];
+    if (isLost) {
+      refusal = () => {
+        refusal = undefined;
+        panels = [panelOf(saved[0].body.cards)];
+        return HttpResponse.error();
+      };
+      await press("Pronto");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi salvo.");
+    }
+    await press("Pronto");
+    await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+    expect(saved.map(({ method }) => method)).toEqual(["POST"]);
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
   });
 
   it("sent again after a lost answer, makes no second panel", async () => {
@@ -679,6 +807,51 @@ describe("the editing", () => {
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
       expect(screen.getByRole("dialog", { name: "Criar com fórmula" })).toBeInTheDocument();
       expect(field()).toHaveValue("=rec");
+    });
+
+    it("opens with only the field, the result, the title and the button, and says what is closed", async () => {
+      await create();
+      const closed = [...document.querySelectorAll("details")];
+      expect(closed.map(({ open }) => open)).toEqual([false, false, false, false]);
+      expect(closed.map((each) => each.querySelector("summary")?.textContent)).toEqual([
+        "Exemplos prontos",
+        "Usar um cartão",
+        "Funções",
+        expect.stringMatching(/^Formato e tamanhoNúmero · /),
+      ]);
+      await userEvent.click(screen.getByText("Exemplos prontos"));
+      await press(/^Quanto sobra de cada receita ?=/);
+      expect(closed[3]).toHaveTextContent("Porcentagem (%)");
+      expect(screen.getByLabelText("Título")).toBeVisible();
+      expect(screen.getByLabelText("Título")).toHaveValue("Quanto sobra de cada receita");
+    });
+
+    it("gives back the formula that an example replaced, and keeps the title that the person wrote", async () => {
+      await create();
+      const title = screen.getByLabelText("Título");
+      await userEvent.click(screen.getByText("Exemplos prontos"));
+      const examples = within(screen.getByRole("dialog"));
+      const example = (name: RegExp) => userEvent.click(examples.getByRole("button", { name }));
+      // Nothing written yet: nothing to give back, and the title follows the example.
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+      await userEvent.clear(field());
+      await userEvent.type(field(), "=[[Receitas]*2");
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(field()).toHaveValue("=SE([Receitas]=0; 0; [Resultado]/[Receitas])");
+      expect(examples.getByText("O exemplo entrou no lugar da sua fórmula.")).toBeInTheDocument();
+      await press("Desfazer");
+      expect(field()).toHaveValue("=[Receitas]*2");
+      expect(field()).toHaveFocus();
+      expect(title).toHaveValue("Quanto sobra de cada receita");
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
+      await userEvent.clear(title);
+      await userEvent.type(title, "Meu dobro");
+      await example(/^Quanto sobra de cada receita ?=/);
+      expect(title).toHaveValue("Meu dobro");
+      // Who goes on writing keeps the example.
+      await userEvent.type(field(), "*2");
+      expect(screen.queryByRole("button", { name: "Desfazer" })).not.toBeInTheDocument();
     });
 
     it("is changed by the names of now, and refuses to depend on itself", async () => {

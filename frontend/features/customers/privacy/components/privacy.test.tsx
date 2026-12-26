@@ -12,6 +12,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { RecoveryCodes } from "@/features/security/components/recovery-codes";
 import { useComparison, type Contact, type DifferentField } from "../api/use-privacy";
@@ -236,6 +237,18 @@ describe("merging", () => {
     const dialog = await screen.findByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Unir cadastros" }));
   };
+
+  it("does not join while the question leaves after Cancelar", async () => {
+    holdLeavingSheets();
+    open();
+    await toResult();
+    await press("Unir cadastros");
+    const question = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(question.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(question.getByRole("button", { name: "Unir cadastros" }));
+    expect(screen.queryByText("Unindo…")).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
 
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {
     const members = vi.fn();

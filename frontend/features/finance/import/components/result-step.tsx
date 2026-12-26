@@ -77,7 +77,7 @@ export function ResultStep({
               ))}
             </ul>
             <p className="text-muted-foreground">
-              Anote o valor esperado: se voltar para Aguardando, ele não volta sozinho e você precisa digitar.
+              Anote o valor esperado: se voltar para Aguardando, ele não volta sozinho e você precisa digitar. Se corrigir o valor, a linha do extrato não volta: se ela era outro dinheiro, lance à mão.
             </p>
           </div>
         )}

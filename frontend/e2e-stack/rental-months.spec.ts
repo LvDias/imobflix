@@ -290,6 +290,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await expect(page.getByRole("radio", { name: /^Em atraso \(2\)/ })).toBeChecked();
     // Of the one paid straight to the owner, only the fee is hers.
     await expect(sum("Em atraso")).toContainText("R$ 2.750,00");
+    await page.getByRole("button", { name: /^Outros valores/ }).click();
     await expect(sum("De proprietários com você")).toContainText("R$ 0,00");
   });
 
@@ -310,6 +311,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await expect(toTransfer.getByText(new RegExp(`· ${name} · desde 15/`))).toBeVisible();
     await toTransfer.getByRole("link", { name: "Ver repasses" }).click();
     await expect(page.getByRole("radio", { name: /^A repassar \(1\)/ })).toBeChecked();
+    await page.getByRole("button", { name: /^Outros valores/ }).click();
     await expect(sum("De proprietários com você")).toContainText("R$ 2.250,00");
     await expect(linkOf(list, direct)).toHaveCount(0);
     await linkOf(list, mine).click();

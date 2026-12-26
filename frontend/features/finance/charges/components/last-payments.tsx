@@ -9,9 +9,11 @@ import { useLastPayments, type Charge, type ChargePayment } from "../api/charges
 
 export function LastPayments({
   charge,
+  foldsOlder = false,
   undo,
 }: {
   charge: Charge;
+  foldsOlder?: boolean;
   undo?: (payment: ChargePayment) => React.ReactNode;
 }) {
   const { entriesOf } = useFinanceAddress();
@@ -21,6 +23,7 @@ export function LastPayments({
       query={useLastPayments(charge)}
       errorText="Não foi possível carregar os pagamentos."
       emptyText="Nenhum pagamento registrado."
+      olderTitle={foldsOlder ? "Pagamentos anteriores" : undefined}
     >
       {(payment, index) => (
         <>

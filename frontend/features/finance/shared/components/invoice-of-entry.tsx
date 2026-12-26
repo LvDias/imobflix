@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount } from "@/components/shared/failure-text";
+import { Fold } from "@/components/shared/fold";
 import { FormAlert } from "@/components/shared/form-alert";
 import { useAfterSuccess } from "@/components/shared/form-sheet";
 import { Button } from "@/components/ui/button";
@@ -28,16 +29,20 @@ export function InvoiceOfEntry({
   headingRef,
   onMoved,
   unsaved = false,
+  folded = false,
 }: {
   bookId: string;
   entry: Entry;
   headingRef: HeadingRef;
   onMoved: () => void;
   unsaved?: boolean;
+  // In a form, where moving is the rare thing to do.
+  folded?: boolean;
 }) {
   const client = useQueryClient();
   const query = useEntryInvoice(bookId, entry.id);
   const element = useRef<HTMLElement>(null);
+  const [isOpen, setOpen] = useState(false);
   const afterSuccess = useAfterSuccess();
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const move = useMutation({
@@ -54,6 +59,13 @@ export function InvoiceOfEntry({
       await reload();
     },
   });
+
+  // The line may have been closed while it was moving, and the refusal is inside.
+  const [seen, setSeen] = useState<Error | null>(null);
+  if (move.error && move.error !== seen) {
+    setSeen(move.error);
+    setOpen(true);
+  }
 
   if (query.isPending) {
     return (
@@ -91,14 +103,8 @@ export function InvoiceOfEntry({
     if (unsaved) return "Salve ou cancele as mudanças para mover de fatura.";
     return "Use se o banco colocou a compra em outra fatura. O mês do gasto não muda.";
   };
-  return (
-    <section ref={element} aria-labelledby="lancamento-fatura" className="space-y-3 border-t pt-6">
-      <div>
-        <h3 id="lancamento-fatura" className="text-base font-semibold">
-          {capitalize(invoiceName(current))}
-        </h3>
-        <p className="text-sm text-muted-foreground tabular-nums">{invoiceDays(current)}</p>
-      </div>
+  const moving = (
+    <>
       {move.error && (
         <div key={move.submittedAt} ref={focusOnMount} tabIndex={-1}>
           <FormAlert>{actionFailure(move.error)}</FormAlert>
@@ -107,6 +113,31 @@ export function InvoiceOfEntry({
       {!unsaved && button(previous, "Mover para a fatura anterior")}
       {!unsaved && button(next, "Mover para a próxima fatura")}
       <p className="text-sm text-muted-foreground">{helpText()}</p>
+    </>
+  );
+  if (folded) {
+    return (
+      <section ref={element} aria-label={capitalize(invoiceName(current))}>
+        <Fold
+          title={capitalize(invoiceName(current))}
+          summary={previous || next ? `${invoiceDays(current)} · Mover de fatura` : invoiceDays(current)}
+          isOpen={isOpen}
+          onToggle={() => setOpen(!isOpen)}
+        >
+          {moving}
+        </Fold>
+      </section>
+    );
+  }
+  return (
+    <section ref={element} aria-labelledby="lancamento-fatura" className="space-y-3 border-t pt-6">
+      <div>
+        <h3 id="lancamento-fatura" className="text-base font-semibold">
+          {capitalize(invoiceName(current))}
+        </h3>
+        <p className="text-sm text-muted-foreground tabular-nums">{invoiceDays(current)}</p>
+      </div>
+      {moving}
     </section>
   );
 }
