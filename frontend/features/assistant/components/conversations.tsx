@@ -10,7 +10,8 @@ import { Delayed } from "@/components/shared/delayed";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { isFocusAround, useAfterRedraw, useKeptFocus } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
-import { answered, saidDoubt } from "@/components/shared/lost-write";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -260,8 +261,9 @@ function Row({
       onErased?.(id);
       toast.success("Conversa apagada.");
     } catch (failure) {
+      const what = `a ${name.replace("Conversa", "conversa")} foi apagada`;
       // Repeating is safe: an erased one counts as done.
-      if (saidDoubt(failure, key, "a conversa foi apagada", "confira em Ajuda com IA e apague de novo se ela estiver lá")) return;
+      if (saidDoubt(failure, key, what, "confira em Ajuda com IA: se ela ainda estiver lá, apague de novo")) return;
       if (failure instanceof Error) toast.error(failureText(failure));
     }
   };

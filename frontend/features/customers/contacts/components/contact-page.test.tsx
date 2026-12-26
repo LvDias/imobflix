@@ -589,7 +589,7 @@ describe("files", () => {
     await section("Arquivos");
     await press("Remover primeiro.pdf");
     await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
-    expect(await screen.findByText(/^Não deu para confirmar se o arquivo foi removido\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo “primeiro.pdf” foi removido\./)).toBeInTheDocument();
     expect(screen.queryByText("Arquivo removido.")).not.toBeInTheDocument();
   });
 
@@ -877,7 +877,7 @@ describe("deals, timeline and removal", () => {
     await press("Remover");
     const said = works
       ? "Registro removido."
-      : "Não deu para confirmar se o registro foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
+      : "Não deu para confirmar se o registro de 01/12/2026 foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
     expect(await screen.findByText(said)).toBeInTheDocument();
   });
 

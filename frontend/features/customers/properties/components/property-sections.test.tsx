@@ -501,7 +501,7 @@ describe("owners", () => {
     await press("Tirar");
     expect(
       await screen.findByText(
-        "Não deu para confirmar se o proprietário foi tirado do imóvel. Verifique sua conexão e confira os proprietários do imóvel antes de repetir.",
+        "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel. Verifique sua conexão e confira os proprietários do imóvel antes de repetir.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tirar deste imóvel: Bia Inventada" })).toBeInTheDocument();

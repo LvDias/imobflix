@@ -8,7 +8,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
-import { answered, saidDoubt } from "@/components/shared/lost-write";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { changeNotSaved } from "@/components/shared/messages";
 import { nothingYet } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
@@ -142,7 +143,8 @@ function OwnerList({
       await answered(key, setOwners(property_version, others, personId(owner)));
     } catch (error) {
       // The list is read again, and the row may be gone from it.
-      if (saidDoubt(error, key, "o proprietário foi tirado do imóvel", "confira os proprietários do imóvel antes de repetir")) {
+      const next = "confira os proprietários do imóvel antes de repetir";
+      if (saidDoubt(error, key, `o proprietário ${owner.name} foi removido do imóvel`, next, { hasName: true })) {
         return void readThen().then(forgetUnlessGone);
       }
       if (!(error instanceof Error)) return;

@@ -563,7 +563,7 @@ describe("follow-ups", () => {
     expect(screen.queryByText("Follow-up removido.")).not.toBeInTheDocument();
     expect(
       await screen.findByText(
-        "Não deu para confirmar se o follow-up foi removido. Confira os follow-ups do cliente antes de repetir.",
+        `Não deu para confirmar se o follow-up “${late.action}” foi removido. Confira os follow-ups do cliente antes de repetir.`,
       ),
     ).toBeInTheDocument();
     expect(item(late.action)).toBeInTheDocument();

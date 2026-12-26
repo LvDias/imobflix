@@ -496,7 +496,7 @@ describe("AgendaPage", () => {
     open();
     await group("Hoje (1)");
     await remove("Ação hoje");
-    expect(await screen.findByText(/^Não deu para confirmar se o follow-up foi removido\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o follow-up “Ação hoje” foi removido\./)).toBeInTheDocument();
     expect(screen.queryByText("Follow-up removido.")).not.toBeInTheDocument();
   });
 

@@ -425,8 +425,8 @@ const lost = (what: string, list: string) =>
   `Não deu para confirmar se ${what}. Verifique sua conexão e confira a lista de ${list} antes de repetir.`;
 
 it.each([
-  ["stage", "Remover Visita", "Remover etapa", "Etapa removida.", lost("a etapa foi removida", "etapas")],
-  ["label", "Remover VIP", "Remover etiqueta", "Etiqueta removida.", lost("a etiqueta foi removida", "etiquetas")],
+  ["stage", "Remover Visita", "Remover etapa", "Etapa removida.", lost("a etapa “Visita” foi removida", "etapas")],
+  ["label", "Remover VIP", "Remover etiqueta", "Etiqueta removida.", lost("a etiqueta “VIP” foi removida", "etiquetas")],
 ])("reads the list when the removal of a %s has no answer", async (_, opener, action, done, doubt) => {
   let works = false;
   server.use(
@@ -459,10 +459,10 @@ it("says that a stage may have been moved, renamed or added when there is no ans
   );
   renderSignedIn(<><FunnelPage /><Toaster /></>, everything);
   await userEvent.click(await button("Subir Visita"));
-  expect(await screen.findByText(lost("a etapa mudou de lugar", "etapas"))).toBeInTheDocument();
+  expect(await screen.findByText(lost("a etapa “Visita” mudou de lugar", "etapas"))).toBeInTheDocument();
   await userEvent.click(await button("Renomear Visita"));
   await userEvent.type(screen.getByRole("textbox", { name: "Nome da etapa" }), " nova{Enter}");
-  expect(await screen.findByText(lost("a etapa foi renomeada", "etapas"))).toBeInTheDocument();
+  expect(await screen.findByText(lost("a etapa “Visita” foi renomeada", "etapas"))).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Nome da etapa" })).toHaveValue("Visita nova");
   await userEvent.type(screen.getByRole("textbox", { name: "Nova etapa" }), "Vistoria{Enter}");
   expect(await screen.findByText(lost("a etapa foi adicionada", "etapas"))).toBeInTheDocument();

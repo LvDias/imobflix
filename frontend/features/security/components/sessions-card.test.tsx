@@ -63,7 +63,7 @@ describe("sessions", () => {
     await click(/^Encerrar sessão: Safari/);
     expect(
       await screen.findByText(
-        "Não deu para confirmar se a sessão foi encerrada. Confira em Sessões ativas e encerre de novo se ela estiver lá.",
+        "Não deu para confirmar se a sessão “Safari no iPhone” foi encerrada. Confira em Sessões ativas: se ela ainda estiver lá, encerre de novo.",
       ),
     ).toBeInTheDocument();
     expect(await button(/^Encerrar sessão: Safari/)).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe("sessions", () => {
     await click("Encerrar todas");
     expect(
       await screen.findByText(
-        "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas e encerre de novo se ainda houver outras.",
+        "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas: se ainda houver outras, encerre de novo.",
       ),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Safari no iPhone")).not.toBeInTheDocument());

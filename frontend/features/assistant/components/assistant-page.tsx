@@ -16,7 +16,8 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
-import { answered, saidDoubt } from "@/components/shared/lost-write";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -152,7 +153,7 @@ function PersonalBooks({ enabled }: { enabled: boolean }) {
     try {
       await answered(key, mutateAsync(isOn));
     } catch (failure) {
-      const what = `a Ajuda com IA ${isOn ? "pode ler" : "deixou de ler"} o seu financeiro pessoal`;
+      const what = `a Ajuda com IA ${isOn ? "passou a ler" : "deixou de ler"} o seu financeiro pessoal`;
       if (saidDoubt(failure, key, what, "confira em Ajuda com IA antes de repetir")) return;
       if (failure instanceof Error) toast.error(failureText(failure));
     }

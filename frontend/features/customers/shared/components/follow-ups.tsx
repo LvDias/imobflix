@@ -7,8 +7,8 @@ import { toast } from "sonner";
 import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
-import { giveFocusBack, lastingNotice, twoButtons } from "@/components/shared/lasting-notice";
-import { answered, saidDoubt } from "@/components/shared/lost-write";
+import { giveFocusBack, lastingNotice, saidDoubt, twoButtons } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { maybeRegistered } from "@/components/shared/messages";
 import { shownElement } from "@/components/shared/shown-element";
 import { useActionId } from "@/components/shared/use-action-id";
@@ -132,7 +132,8 @@ export function FollowUpProvider({
       };
       toast.success("Follow-up removido.", undo || undefined);
     } catch (error) {
-      if (saidDoubt(error, key, "o follow-up foi removido", "confira os follow-ups do cliente antes de repetir")) return;
+      const what = `o follow-up “${followUp.action}” foi removido`;
+      if (saidDoubt(error, key, what, "confira os follow-ups do cliente antes de repetir", { hasName: true })) return;
       if (!isGone(error)) throw error;
       await reportGone(error);
     }

@@ -17,11 +17,12 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
-import { answered, saidDoubt } from "@/components/shared/lost-write";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import { recordKindLabels, type RecordKind } from "../schemas/activity";
 import { ActivitySheet, type ActivityRecord, type SaveActivity } from "./activity-sheet";
-import { localDateTime, nearDay } from "./dates";
+import { formatDay, localDateTime, nearDay } from "./dates";
 import { DealLink, type DealRef } from "./deal-link";
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { historyText, reais, type HistoryChange } from "./history-text";
@@ -117,16 +118,17 @@ export function Timeline({
     );
   }
 
-  async function remove(id: string, landingRef: React.RefObject<HTMLElement | null>) {
+  async function remove({ id, occurred_at }: TimelineEntry, landingRef: React.RefObject<HTMLElement | null>) {
     const row = rowOf(id);
     if (!row) return;
     const all = rows();
     landingRef.current = all[all.indexOf(row) + 1] ?? headingRef.current;
     const key = `remove-${id}`;
+    const day = formatDay(localDateTime(occurred_at).date);
     try {
       await answered(key, onRemove(id));
     } catch (error) {
-      if (saidDoubt(error, key, "o registro foi removido", "confira a linha do tempo antes de repetir")) return;
+      if (saidDoubt(error, key, `o registro de ${day} foi removido`, "confira a linha do tempo antes de repetir")) return;
       if (error instanceof Error) toast.error(failureText(error));
       return;
     }
@@ -173,7 +175,7 @@ export function Timeline({
                       setEditing(entry);
                       setOpen(true);
                     }}
-                    onRemove={(landingRef) => void remove(entry.id, landingRef)}
+                    onRemove={(landingRef) => void remove(entry, landingRef)}
                   />
                 )}
               </li>

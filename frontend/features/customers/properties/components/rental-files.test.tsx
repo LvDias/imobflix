@@ -227,7 +227,7 @@ describe("the files of a rental", () => {
     }
     expect(
       await screen.findByText(
-        "Não deu para confirmar se o arquivo foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
+        "Não deu para confirmar se o arquivo “contrato.pdf” foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Remover/ })).toBeInTheDocument();

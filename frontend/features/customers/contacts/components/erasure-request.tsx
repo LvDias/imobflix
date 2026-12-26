@@ -4,8 +4,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
-import { lastingNotice } from "@/components/shared/lasting-notice";
-import { answered, doneOrThrow, saidDoubt } from "@/components/shared/lost-write";
+import { lastingNotice, saidDoubt } from "@/components/shared/lasting-notice";
+import { answered, doneOrThrow } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import {
   erasureDocumentAddress,
@@ -115,7 +115,8 @@ function CancelRequest({ request }: Props) {
       await answered(key, doneOrThrow(cancel(request.id), (signal) => isCancelled(request, signal)));
       toast.success("Pedido cancelado. Nada foi apagado.");
     } catch (error) {
-      if (saidDoubt(error, key, "o pedido foi cancelado", "confira em Apagar dados antes de repetir")) return setPending(false);
+      const what = `o pedido para apagar os dados${request.contact_name ? ` de ${request.contact_name}` : ""} foi cancelado`;
+      if (saidDoubt(error, key, what, "confira em Apagar dados antes de repetir", { hasName: true })) return setPending(false);
       if (error instanceof Error) toast.error(failureText(error), lastingNotice);
     }
     setPending(false);
