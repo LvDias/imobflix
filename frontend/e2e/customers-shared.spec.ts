@@ -89,9 +89,11 @@ test("a follow-up is completed and the next one created by keyboard at 360px", a
 test("the last removal goes back to the heading, and more entries take the focus", async ({ page }) => {
   await openGallery(page, 1280);
   for (const action of ["Ligar para confirmar a visita", "Enviar a planta"]) {
-    await page.getByRole("button", { name: `Remover: ${action}` }).click();
+    await page.getByRole("button", { name: `Editar: ${action}` }).click();
+    await page.getByRole("button", { name: "Remover follow-up" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remover" }).click();
     await expect(page.getByRole("alertdialog")).toBeHidden();
+    await expect(page.getByRole("dialog")).toBeHidden();
   }
   await expect(page.getByRole("heading", { name: "Follow-ups" })).toBeFocused();
   await page.getByRole("button", { name: "Carregar mais" }).click();

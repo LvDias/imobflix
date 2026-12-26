@@ -32,6 +32,12 @@ function open(
 }
 
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+const remove = async (action: string) => {
+  await press(`Editar: ${action}`);
+  await userEvent.click(await screen.findByRole("button", { name: "Remover follow-up" }));
+  await press("Remover");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+};
 const group = (name: string) => screen.findByRole("region", { name });
 const many = (count: number, name: string, days: number) =>
   Array.from({ length: count }, (_, index) => followUp(`${name}-${index}`, days));
@@ -192,8 +198,7 @@ describe("AgendaPage", () => {
     });
 
     const removeFirst = async () => {
-      await press(`Remover: ${rows[0].action}`);
-      await press("Remover");
+      await remove(rows[0].action);
     };
 
     it("says that it is loading while the list is read again, only when asked for more", async () => {
@@ -421,8 +426,7 @@ describe("AgendaPage", () => {
     );
     open();
     await group("Hoje (1)");
-    await press("Remover: Ação hoje");
-    await press("Remover");
+    await remove("Ação hoje");
     await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
   });
 

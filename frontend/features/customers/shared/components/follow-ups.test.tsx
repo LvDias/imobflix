@@ -79,6 +79,10 @@ function Example({
 }
 
 const press = (name: string | RegExp) => userEvent.click(screen.getByRole("button", { name }));
+const pressRemove = async (action: string) => {
+  await press(`Editar: ${action}`);
+  await userEvent.click(await screen.findByRole("button", { name: "Remover follow-up" }));
+};
 const item = (action: string) => screen.getByText(action).closest("li");
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
@@ -125,7 +129,7 @@ describe("follow-ups", () => {
     expect(write).toHaveAttribute("href", "https://wa.me/5562999990000");
     const call = row.getByRole("link", { name: "Ligar: Bia Inventada" });
     expect(call).toHaveAttribute("href", `tel:${whatsapp}`);
-    const actions = ["Concluir", "WhatsApp", "Ligar", "Editar", "Remover"];
+    const actions = ["Concluir", "WhatsApp", "Ligar"];
     expect([...write.parentElement!.children].map(({ textContent }) => textContent)).toEqual(actions);
     expect(screen.getAllByRole("link", { name: /WhatsApp|Ligar/ })).toEqual([write, call]);
     unmount();
@@ -548,9 +552,22 @@ describe("follow-ups", () => {
     expect(await screen.findByText(said)).toBeInTheDocument();
   });
 
+  it("keeps the follow-up, and says why, when the removal fails", async () => {
+    renderSignedIn(<Example change={{ remove: () => Promise.reject(refusal(503)) }} />);
+    await pressRemove(late.action);
+    await press("Cancelar");
+    expect(await screen.findByRole("dialog", { name: "Editar follow-up" })).toBeInTheDocument();
+    await press("Remover follow-up");
+    await press("Remover");
+    await closed();
+    expect(screen.queryByText("Follow-up removido.")).not.toBeInTheDocument();
+    expect(item(late.action)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: `Editar: ${late.action}` })).toHaveFocus());
+  });
+
   it("removes after asking and moves the focus on", async () => {
     renderSignedIn(<Example />);
-    await press(`Remover: ${late.action}`);
+    await pressRemove(late.action);
     const dialog = await screen.findByRole("alertdialog", { name: "Remover este follow-up?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Remover" }));
     await waitFor(() => expect(item(next.action)).toHaveFocus());
@@ -559,7 +576,7 @@ describe("follow-ups", () => {
 
   async function removeOne(followUp: FollowUp, create: FollowUpSource["create"]) {
     renderSignedIn(<Example items={[followUp]} change={{ create }} />);
-    await press(`Remover: ${followUp.action}`);
+    await pressRemove(followUp.action);
     const dialog = await screen.findByRole("alertdialog", { name: "Remover este follow-up?" });
     expect(dialog).toHaveAccessibleDescription(
       `“${followUp.action}”. Data: Amanhã às 14:00. ${

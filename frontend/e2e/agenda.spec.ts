@@ -166,7 +166,8 @@ test.describe("a follow-up removed by mistake, by keyboard at 360px", () => {
 
   async function remove(page: Page) {
     await open(page, "/agenda?responsavel=todos", 360);
-    await page.getByRole("button", { name: `Remover: ${action}` }).press("Enter");
+    await page.getByRole("button", { name: `Editar: ${action}` }).press("Enter");
+    await page.getByRole("button", { name: "Remover follow-up" }).press("Enter");
     const question = page.getByRole("alertdialog", { name: "Remover este follow-up?" });
     await expect(question).toContainText(`“${action}”. Data: Ontem. Depois de remover, você tem alguns segundos para desfazer.`);
     await expectAccessible(page, 360);
@@ -258,10 +259,35 @@ for (const [place, path] of [["Início", "/"], ["the agenda", "/agenda"]] as con
         await expect(link).toBeInViewport({ ratio: 0.99 });
         expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
-      if (isLarge) await expectNothingLost(page);
-      else await expectAccessible(page, 320);
+      const edit = row.getByRole("button", { name: /^Editar/ });
+      if (!isLarge) return expectAccessible(page, 320);
+      await expectNothingLost(page, edit);
+      await edit.click();
+      const remove = page.getByRole("button", { name: "Remover follow-up" });
+      // The work of the day is not where a follow-up is removed.
+      if (path === "/") {
+        await expect(page.getByRole("dialog", { name: "Editar follow-up" })).toBeVisible();
+        return expect(remove).toHaveCount(0);
+      }
+      await expectNothingLost(page, remove);
+      await remove.click();
+      await expectNothingLost(page, page.getByRole("alertdialog").getByRole("button", { name: "Remover" }));
     });
   }
+
+  test(`the buttons of a follow-up are in one row in ${place}, with Editar beside the text, at 360px`, async ({ page }) => {
+    await serve(page);
+    await open(page, path, 360);
+    const row = page.getByRole("listitem").filter({ hasText: "Ligar para confirmar a visita de sábado" });
+    const boxOf = async (role: "button" | "link", name: RegExp) => (await row.getByRole(role, { name }).boundingBox())!;
+    await expect(row.getByRole("link", { name: /^Ligar/ })).toBeVisible();
+    await settled(page);
+    const complete = await boxOf("button", /^Concluir/);
+    for (const name of [/WhatsApp/, /^Ligar/]) expect((await boxOf("link", name)).y).toBe(complete.y);
+    const edit = await boxOf("button", /^Editar/);
+    expect(edit.height).toBeGreaterThanOrEqual(44);
+    expect(edit.y + edit.height).toBeLessThanOrEqual(complete.y);
+  });
 }
 
 for (const width of [360, 1280]) {

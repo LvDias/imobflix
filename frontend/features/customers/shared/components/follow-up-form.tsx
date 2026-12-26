@@ -60,6 +60,7 @@ export function FollowUpForm({
   onSaved,
   onKept,
   onGone,
+  end,
 }: {
   source: Pick<FollowUpSource, "searchContacts" | "openDeals">;
   fixed?: Pick<FollowUpStart, "contact" | "deal">;
@@ -73,6 +74,8 @@ export function FollowUpForm({
   // As in `CompletionForm`.
   onKept?: () => Promise<unknown>;
   onGone?: (error: unknown) => Promise<void>;
+  // After the fields.
+  end?: React.ReactNode;
 }) {
   const { id: currentMemberId, isPending: membersArriving } = useCurrentMember();
   // The deal already says its property.
@@ -222,6 +225,7 @@ export function FollowUpForm({
           error={errors.deal_id?.message}
         />
       )}
+      {end}
       <FormSheetFooter dirty={isDirty} pending={isSubmitting || waiting} />
     </form>
   );
