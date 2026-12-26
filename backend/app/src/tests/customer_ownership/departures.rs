@@ -3488,7 +3488,7 @@ impl Settling {
         call(&self.router, &self.of_ana, "POST", &uri, body).await
     }
 
-    /// What the start page says is what the rows of the departures add up to.
+    /// What the start page says is what the rows of the departures add up to, and each row what its page puts first.
     async fn deals_waiting(&self) -> i64 {
         let (status, listed) = get_as(&self.router, &self.of_ana, "/api/member-departures").await;
         assert_eq!(status, 200, "{listed}");
@@ -3496,6 +3496,17 @@ impl Settling {
         let total: i64 = rows
             .map(|row| row["deals_to_answer"].as_i64().unwrap())
             .sum();
+        for row in listed["data"].as_array().unwrap() {
+            let uri = format!("/api/member-departures/{}", row["id"].as_str().unwrap());
+            let (_, read) = get_as(&self.router, &self.of_ana, &uri).await;
+            let deals = read["deals"].as_array().unwrap().iter();
+            let wait: Vec<_> = deals
+                .map(|deal| deal["in_agency"]["waits_for_agency"].as_bool().unwrap())
+                .collect();
+            let first = wait.iter().take_while(|waits| **waits).count();
+            assert_eq!(first, wait.iter().filter(|waits| **waits).count());
+            assert_eq!(row["deals_to_answer"], first);
+        }
         let (_, notices) = get_as(&self.router, &self.of_ana, "/api/owner-notices").await;
         assert_eq!(notices["waiting_in_departures"]["deals_to_answer"], total);
         total
@@ -3642,7 +3653,6 @@ async fn a_hold_that_ended_is_neither_contested_nor_answered(pool: PgPool) {
     assert_eq!(text(&pool, kept).await, "3 0");
 }
 
-/// The rule is the one of the page of who left: `waitsForAgency`, in member-departure-page.tsx.
 #[sqlx::test(migrations = false)]
 async fn a_deal_waits_for_the_agency_until_it_does_what_is_missing(pool: PgPool) {
     let names = [
@@ -3727,6 +3737,14 @@ async fn a_deal_waits_for_the_agency_until_it_does_what_is_missing(pool: PgPool)
     done(settling.release(lost).await);
     assert_eq!(settling.deals_waiting().await, 0);
     done(settling.ask_for_a_commission(lost).await);
+    assert_eq!(settling.deals_waiting().await, 1);
+
+    // By its title it would be out of a page of 500.
+    let others = "INSERT INTO customers.departure_settlements (workspace_id, departure_id, deal_id, property_title, \
+        was_seen, takes_commission, contestable_as, contestable_on) SELECT workspace_id, id, gen_random_uuid(), 'A', \
+        true, false, 'lost', current_date FROM customers.departures, generate_series(1, 500)";
+    let others = sqlx::query(others).execute(&pool).await.unwrap();
+    assert_eq!(others.rows_affected(), 500);
     assert_eq!(settling.deals_waiting().await, 1);
 
     // One more departure, which adds its own.

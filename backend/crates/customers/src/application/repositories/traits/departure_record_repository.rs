@@ -129,6 +129,8 @@ pub struct SettledDeal {
     pub has_left: bool,
     pub can_open: bool,
     pub has_assignee: bool,
+    /// One of `deals_to_answer`.
+    pub waits_for_agency: bool,
     pub hold: Option<SettledHold>,
     pub takes_commission: bool,
     pub commission: Option<RecordedCommission>,

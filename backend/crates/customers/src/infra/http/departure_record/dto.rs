@@ -141,7 +141,7 @@ pub struct MemberDepartureListResponse {
 #[derive(Serialize, ToSchema)]
 pub struct MemberDepartureResponse {
     data: MemberDepartureDto,
-    /// The held ones first. At most 500.
+    /// The ones that wait for the agency first, then the held ones. At most 500.
     deals: Vec<SettledDealDto>,
     /// Of the broker, by code. Nothing else is said of them.
     properties: Vec<DepartedPropertyDto>,
@@ -191,6 +191,8 @@ struct DealInAgencyDto {
     /// Link to the deal only when true.
     can_open: bool,
     has_assignee: bool,
+    /// Whether it is one of deals_to_answer.
+    waits_for_agency: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -308,6 +310,7 @@ impl SettledDealDto {
             in_agency: is_agency.then_some(DealInAgencyDto {
                 can_open: deal.can_open,
                 has_assignee: deal.has_assignee,
+                waits_for_agency: deal.waits_for_agency,
             }),
             hold: deal.hold.map(Into::into),
             takes_commission: deal.takes_commission,

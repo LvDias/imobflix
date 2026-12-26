@@ -31,8 +31,7 @@ const NEWEST_COMMISSION: &str = "LEFT JOIN LATERAL (SELECT * FROM customers.depa
      WHERE n.workspace_id = s.workspace_id AND n.departure_id = s.departure_id AND n.deal_id = s.deal_id \
      ORDER BY n.recorded_at DESC, n.id DESC LIMIT 1) m ON true";
 
-/// With the joins of `of_settlement`: the agency has something to do in the deal. The page of who left puts these
-/// first (`waitsForAgency`). A hold that still runs without a commission is not one.
+/// With the joins of `of_settlement`: the agency has something to do in the deal. A hold that still runs without a commission is not one.
 const WAITS_FOR_AGENCY: &str = "((c.contested_at IS NOT NULL AND c.answer IS NULL AND (k.status = 'held' \
      OR num_nonnulls(c.amount_cents, c.percentage) > 0)) OR (k.status IS DISTINCT FROM 'held' \
      AND s.takes_commission AND (m.id IS NULL OR m.answer = 'disagreed')))";
@@ -125,6 +124,7 @@ struct DealRow {
     has_left: bool,
     is_removed: bool,
     has_assignee: bool,
+    waits_for_agency: bool,
     status: Option<String>,
     held_by_proposal: Option<bool>,
     held_by_documentation: Option<bool>,
@@ -261,6 +261,7 @@ impl DealRow {
             has_left: self.has_left,
             can_open: !self.has_left && !self.is_removed,
             has_assignee: self.has_assignee,
+            waits_for_agency: self.waits_for_agency,
             property_title: self.recorded_title,
             customer_name: self.customer_name,
         };
@@ -465,6 +466,11 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         let Some(row) = row else {
             return Ok(None);
         };
+        // Before the limit, or one that waits could be out of the page that answers it.
+        let waits_first = match side {
+            DepartureSide::Agency(_) => format!("{WAITS_FOR_AGENCY} IS NOT TRUE,"),
+            DepartureSide::Person(_) => String::new(),
+        };
         let deals: Vec<DealRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT s.deal_id, s.was_seen, s.property_title AS recorded_title, \
              d.property_title AS current_title, main.name AS customer_name, \
@@ -476,6 +482,7 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
              d.deleted_at IS NOT NULL AS is_removed, \
              EXISTS (SELECT FROM customers.deal_assignees a WHERE a.workspace_id = s.workspace_id \
              AND a.deal_id = s.deal_id) AS has_assignee, \
+             {WAITS_FOR_AGENCY} IS TRUE AS waits_for_agency, \
              k.status, k.held_by_proposal, k.held_by_documentation, k.held_until, k.ended_at, \
              s.takes_commission, s.contestable_as, s.contestable_on, \
              m.id AS commission_id, m.amount_cents AS commission_cents, \
@@ -498,7 +505,7 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
              LEFT JOIN customers.departure_contests c ON c.workspace_id = s.workspace_id \
              AND c.departure_id = s.departure_id AND c.deal_id = s.deal_id \
              WHERE s.workspace_id = $1 AND s.departure_id = $2 \
-             ORDER BY k.status IS DISTINCT FROM 'held', k.held_until, s.property_title, s.deal_id LIMIT $3"
+             ORDER BY {waits_first} k.status IS DISTINCT FROM 'held', k.held_until, s.property_title, s.deal_id LIMIT $3"
         )))
         .bind(row.workspace_id)
         .bind(departure_id)
