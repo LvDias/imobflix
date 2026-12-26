@@ -503,13 +503,18 @@ mod tests {
         let look = async {
             let waiting = "SELECT EXISTS (SELECT FROM pg_stat_activity \
                 WHERE datname = current_database() AND wait_event_type = 'Lock')";
-            while !sqlx::query_scalar::<_, bool>(waiting)
-                .fetch_one(&pool)
+            let is_waiting = async {
+                while !sqlx::query_scalar::<_, bool>(waiting)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+                {
+                    tokio::task::yield_now().await;
+                }
+            };
+            tokio::time::timeout(std::time::Duration::from_secs(10), is_waiting)
                 .await
-                .unwrap()
-            {
-                tokio::task::yield_now().await;
-            }
+                .expect("the closing did not wait for the customer");
             let free = free().await;
             before.commit().await.unwrap();
             free
