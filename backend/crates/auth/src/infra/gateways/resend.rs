@@ -86,9 +86,12 @@ impl ResendEmailGateway {
             return Outcome::Sent;
         }
         let name = body["name"].as_str().unwrap_or_default();
-        // The key is the id of the e-mail, and Resend keeps only the keys that it accepted: the first text went.
+        // The key is the id of the e-mail, so a first text most likely went. Resend does not say whether a request that
+        // failed keeps its key: if it does, this counts as sent an e-mail that never left.
         if (status, name) == (409, "invalid_idempotent_request") {
-            tracing::warn!("Resend had already accepted this e-mail with another text");
+            tracing::warn!(
+                "Resend already knows the key of this e-mail with another text, counted as sent"
+            );
             return Outcome::Sent;
         }
         let retry = match (status, name) {
@@ -254,14 +257,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_email_accepted_before_with_another_text_counts_as_sent() {
+    async fn an_email_whose_key_is_known_with_another_text_counts_as_sent() {
         let stub = Stub::start([failure(409, "invalid_idempotent_request"), accepted()]).await;
 
         let (result, logs) = captured_logs(gateway(&stub).send(&message())).await;
 
         result.unwrap();
         assert_eq!(stub.requests().len(), 1);
-        assert!(logs.contains("already accepted this e-mail"), "{logs}");
+        assert!(
+            logs.contains("already knows the key of this e-mail"),
+            "{logs}"
+        );
         assert!(!logs.contains("ana@"), "{logs}");
     }
 
