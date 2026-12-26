@@ -100,7 +100,7 @@ it("offers it in the header too, without a floor plan and without a value", asyn
   await userEvent.click(screen.getByRole("button", { name: "Criar negócio" }));
   const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
   expect(dialog).toHaveTextContent(palms.name);
-  expect(dialog).toHaveTextContent("Planta não escolhida");
+  expect(within(dialog).getByText("Planta não escolhida. Você pode escolher depois, no negócio.")).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("");
 });
 
@@ -109,6 +109,7 @@ it("creates a deal of a floor plan with its price in force", async () => {
   await userEvent.click(screen.getByRole("button", { name: `Criar negócio ${plan.name}` }));
   const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
   expect(dialog).toHaveTextContent(palms.name);
+  expect(dialog).not.toHaveTextContent("Você pode escolher depois");
   expect(within(dialog).queryByLabelText("Imóvel (opcional)")).not.toBeInTheDocument();
   expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("596.000,00");
   await pickCustomer(dialog);

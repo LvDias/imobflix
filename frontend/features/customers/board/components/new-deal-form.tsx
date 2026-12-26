@@ -189,7 +189,7 @@ export function NewDealForm({
             Empreendimento
             <span className="block text-base font-semibold wrap-anywhere">{development.name}</span>
             <span className="block text-muted-foreground wrap-anywhere">{development.developer_name}</span>
-            <span className="block wrap-anywhere">{development.plan?.name ?? noPlan}</span>
+            <span className="block wrap-anywhere">{development.plan?.name ?? `${noPlan}. Você pode escolher depois, no negócio.`}</span>
           </p>
           {development.is_unavailable && <p>{unavailablePlan}</p>}
         </div>
