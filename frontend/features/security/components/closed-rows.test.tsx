@@ -1,11 +1,14 @@
-import { focusManager } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { focusManager, QueryClientProvider } from "@tanstack/react-query";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, http, HttpResponse } from "msw";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { Activity } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
+import { SecurityPage } from "./security-page";
 import {
   ana,
   button,
@@ -147,6 +150,52 @@ describe("what no touch may lose", () => {
     await click("Concluir");
     expect(screen.queryByText(recoveryCodes[0])).not.toBeInTheDocument();
     expect(await rowButton(twoSteps)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the recovery codes when the person goes to another page and comes back", async () => {
+    const client = testClient();
+    const inMode = (mode: "visible" | "hidden") => (
+      <QueryClientProvider client={client}>
+        <NuqsTestingAdapter hasMemory>
+          <Activity mode={mode}>
+            <SecurityPage />
+          </Activity>
+        </NuqsTestingAdapter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(inMode("visible"));
+    await toCodes();
+    rerender(inMode("hidden"));
+    rerender(inMode("visible"));
+    // No form is open any more: only the codes hold the row.
+    seesTheCodes();
+    expect(await rowButton(twoSteps)).toHaveAttribute("aria-disabled", "true");
+    await touchEveryRow(seesTheCodes);
+  });
+
+  it("keeps the doubt about the two steps while the reading that would end it does not come", async () => {
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => realTimeout(50));
+    onTestFinished(() => timeout.mockRestore());
+    renderPage();
+    await toKey();
+    server.use(
+      http.post("*/api/two-factor/confirm", () => HttpResponse.error()),
+      http.get("*/api/two-factor", () => delay("infinite")),
+    );
+    await click("Continuar");
+    await type("Código do aplicativo", "123456");
+    await click("Ativar verificação");
+    await button("Conferir de novo");
+    await click("Cancelar");
+    const seesTheDoubt = () => {
+      expect(screen.getByText(/^Não apague o Imobflix do aplicativo autenticador/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Conferir de novo" })).toBeVisible();
+    };
+    // The reading did not fail, it is only late: nothing but the doubt holds the row.
+    expect(screen.queryByText("Não foi possível carregar a verificação em duas etapas.")).not.toBeInTheDocument();
+    expect(await rowButton(twoSteps)).toHaveAttribute("aria-disabled", "true");
+    await touchEveryRow(seesTheDoubt);
   });
 
   it.each([
