@@ -33,6 +33,8 @@ NO_REPOSITORY, LOCKED = 10, 11
 TRIES, WAIT = 3, 180
 # A person who takes their photo out has the file erased a moment before the database says so.
 SECOND_LOOK = 60
+# The storage may say nothing for this long. When this many files stop in the middle, it is not them: a day would go by waiting.
+SILENCE, STALLED = 60, 10
 # After BACKUP_KEEP_DAYS, for the last copy that has every file, while the new ones miss some.
 EXTRA_DAYS = datetime.timedelta(days=14)
 COMPLETE, INCOMPLETE = "complete", "incomplete"
@@ -102,7 +104,7 @@ def ask(storage, key, secret, path, query=(), body=None, kind=None):
     headers = signed(url, key, secret, now, method, hashlib.sha256(body or b"").hexdigest())
     if body is not None:
         headers["Content-Type"] = kind or "application/octet-stream"
-    return urllib.request.urlopen(urllib.request.Request(url, body, headers, method=method), timeout=60)
+    return urllib.request.urlopen(urllib.request.Request(url, body, headers, method=method), timeout=SILENCE)
 
 
 def get(path, query=()):
@@ -129,8 +131,8 @@ def whole(name):
         int(answer.headers["Content-Length"])  # Without a size, nobody could tell that it was cut.
         try:
             return answer.read(), answer.headers["Content-Type"]
-        except (http.client.HTTPException, OSError):
-            raise Cut from None
+        except (http.client.HTTPException, OSError) as error:
+            raise Cut from error
 
 
 def expect_to_deliver(known):
@@ -202,7 +204,7 @@ def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobf
         if running.returncode:
             raise Failed("o banco não foi copiado. Se o papel imobflix_backup não existe ou a senha é outra: "
                          'docs/ops/deploy.md, "The database roles"')
-        copied, gone, busy, known, largest = set(), 0, [], None, -1
+        copied, gone, busy, stalled, known, largest = set(), 0, [], 0, None, -1
         for name, is_last in asked_twice(busy):
             try:
                 content, kind = whole(name)
@@ -210,12 +212,15 @@ def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobf
                 copied.add(name)
                 if len(content) > largest:
                     known, largest = name, len(content)
-            except Cut:
+            except Cut as cut:
                 if is_last:
                     expect_to_deliver(known)
                     gone += 1
                 else:
                     busy.append(name)
+                    stalled += isinstance(cut.__cause__, TimeoutError)
+                    if stalled == STALLED:
+                        raise Failed(f"o armazenamento dos arquivos parou de responder no meio de {STALLED} arquivos") from None
             except urllib.error.HTTPError as error:
                 if error.code == 503 and not is_last:
                     busy.append(name)

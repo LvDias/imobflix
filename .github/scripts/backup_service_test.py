@@ -11,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import types
 import urllib.error
 import urllib.parse
@@ -234,6 +235,7 @@ class Storage(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path)
         name = urllib.parse.unquote(path.path).removeprefix("/imobflix-private").removeprefix("/")
+        is_stalled = False
         if not name:
             # From the last name on, and not by position: what is erased in between moves no page.
             after = dict(urllib.parse.parse_qsl(path.query)).get("continuation-token", "")
@@ -251,6 +253,9 @@ class Storage(http.server.BaseHTTPRequestHandler):
                 status = 404
             if status == "busy":
                 status, answers[name] = 503, 200
+            is_stalled = status == "stalls"
+            if is_stalled:
+                status = "cut"
             if status == "cut once":
                 status, answers[name] = "cut", 200
             if status == "the network falls":
@@ -263,6 +268,9 @@ class Storage(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.end_headers()
         self.wfile.write(body)
+        if is_stalled:
+            self.wfile.flush()
+            time.sleep(4 * backup.SILENCE)
 
     def do_PUT(self):
         content = self.rfile.read(int(self.headers["Content-Length"]))
@@ -350,6 +358,28 @@ answers.clear()
 answers["a/ação + 100%.pdf"] = "cut"
 assert streamed() == {name: file for name, file in FILES.items() if name != "a/ação + 100%.pdf"}
 assert checked == ["a/ação + 100%.pdf\n"], checked
+answers.clear()
+# One that stalls is missing as well.
+kept_silence, backup.SILENCE = backup.SILENCE, 0.1
+answers["a/foto.webp"] = "stalls"
+assert streamed() == {name: file for name, file in FILES.items() if name != "a/foto.webp"}
+assert checked == ["a/foto.webp\n"], checked
+answers.clear()
+# Ten of them are not: the copy is undone at the tenth, and the ones after it are not even asked for.
+answers.update({f"many/{number:04}": "stalls" for number in range(9)})
+streamed()
+assert len(checked[0].split()) == 9, checked
+asked, real_get = [], backup.get
+backup.get = lambda path, query=(): asked.append(path) or real_get(path, query)
+answers.update({f"many/{number:04}": "stalls" for number in range(25)})
+try:
+    streamed()
+except backup.Failed as failed:
+    assert "parou de responder" in str(failed), failed
+else:
+    raise AssertionError("a storage that stalls must not make the copy wait for every file")
+backup.get, backup.SILENCE = real_get, kept_silence
+assert asked[-1].endswith("/many/0009"), asked
 answers.clear()
 # Every file damaged: the storage still answers the list, and the database is worth keeping.
 answers.update(dict.fromkeys(FILES.keys() - {"a/empty"}, "cut"))
