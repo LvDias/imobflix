@@ -62,8 +62,8 @@ def ends(name=None):
     return re.findall(ENDED, log(name), re.M)
 
 
-def wait_for_the_end(before=0, minutes=5, name=None):
-    """The next line that says how a copy ended."""
+def wait_for_the_end(before=0, minutes=45, name=None):
+    """The next line that says how a copy ended. After one that was cut, the mark waits for its lock: 30 minutes, asked every 5."""
     for _ in range(minutes * 120):
         if len(found := ends(name)) > before:
             print(found[before], flush=True)
@@ -93,9 +93,9 @@ def set_and_deploy(**values):
     rehearsal.compose(*UP)
 
 
-def copy_now(word, minutes=5, **values):
+def copy_now(word, **values):
     set_and_deploy(BACKUP_NOW=word, **values)
-    said = wait_for_the_end(minutes=minutes)
+    said = wait_for_the_end()
     expect_that(said.startswith("backup finished") and said.endswith(f"({word})"), f"the copy asked for as {word} finished")
 
 
@@ -532,9 +532,9 @@ def cut():
           "-v", f"{WORK}/ca.pem:/rehearsal/ca.pem:ro", *(part for name in values for part in ("-e", name)), image, env={**os.environ, **values})
     set_and_deploy(BACKUP_NOW="mine", BACKUP_KEEP_DAYS="7")
     for name in (None, "second"):
-        expect_that(wait_for_the_end(minutes=15, name=name).startswith("backup finished"), "one of the two finished")
-    # One waits for the other, 5 minutes at a time, with nothing running meanwhile.
-    for _ in range(240):
+        expect_that(wait_for_the_end(name=name).startswith("backup finished"), "one of the two finished")
+    # One waits for the other, 5 minutes at a time, and both for the lock of a copy that was cut.
+    for _ in range(540):
         cleaned = [bool(re.search("^(limpeza das cópias antigas: feita|AVISO: .*)$", log(name), re.M)) for name in (None, "second")]
         if all(cleaned):
             break

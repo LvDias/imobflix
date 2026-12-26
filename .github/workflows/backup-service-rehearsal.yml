@@ -12,7 +12,8 @@ concurrency:
 jobs:
   rehearse:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    # `cut` may wait twice for the lock of a copy that was cut, 35 minutes each.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
