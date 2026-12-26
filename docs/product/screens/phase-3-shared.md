@@ -137,7 +137,7 @@ shadcn `chart` (Recharts). Few and quiet; the numbers in text are the content.
 - **Loading:** header, book, period and navigation render at once; the content shows a skeleton of its own shape. Changing the period keeps the old numbers dimmed with `aria-busy` until the new ones arrive; if that fails, they are replaced by the error state, so a number never sits under the wrong month.
 - **Error:** shared error state, "Não foi possível carregar", with the sentence of each spec. Each block of a page fails on its own.
 - **404 on an action** (someone else removed it): "Este registro não existe mais." and the list reloads.
-- **409:** shared copy. "Recarregar" brings the current version and drops what was typed.
+- **409:** shared copy. "Recarregar" brings the current version and drops what was typed, so with changes that are not saved it asks "Descartar o que você digitou?" first. "Continuar editando" keeps the text and the notice.
 
 ## Keyboard
 

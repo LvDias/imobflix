@@ -517,6 +517,7 @@ describe("a payment", () => {
     expect(screen.queryByText("Cobrança salva.")).not.toBeInTheDocument();
     expect(versions).toEqual([3]);
     await press("Recarregar");
+    await confirm("Descartar");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await press("Aluguel");
     expect(await screen.findByText("Próximo vencimento: 10/11/2026")).toBeVisible();

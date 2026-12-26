@@ -397,6 +397,12 @@ describe("accounts and cards", () => {
     expect(await screen.findByText(/alterados em outro lugar/)).toBeInTheDocument();
     expect(sent[0].body).toMatchObject({ version: 2 });
     await press("Recarregar");
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeVisible();
+    await press("Continuar editando");
+    expect(await screen.findByLabelText("Nome da conta bancária")).toHaveValue("Conta Nova");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Recarregar" })).toHaveFocus());
+    await press("Recarregar");
+    await press("Descartar");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 

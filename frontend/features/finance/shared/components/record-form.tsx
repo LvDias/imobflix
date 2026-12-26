@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFormState, type FieldErrors, type FieldPath, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import {
   useSheetRefused,
   useUnconfirmedText,
 } from "@/components/shared/form-sheet";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { leavesWithAccess } from "@/components/shared/lasting-notice";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
@@ -188,6 +189,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
         <WriteFailure
           error={error}
           unconfirmed={save.error ? (save.error instanceof ApiError ? saveUnconfirmed : saveUnanswered) : undefined}
+          typed={isDirty}
           onReload={() => {
             void reload();
             onClose();
@@ -229,12 +231,17 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
 export function WriteFailure({
   error,
   unconfirmed,
+  typed = false,
   onReload,
 }: {
   error: Error;
   unconfirmed?: string;
+  // There is text not saved, which "Recarregar" throws away: it asks first.
+  typed?: boolean;
   onReload: () => void;
 }) {
+  const [asking, setAsking] = useState(false);
+  const reloadRef = useRef<HTMLButtonElement>(null);
   // The toast already says that the record is gone, and the sheet closes.
   if (error instanceof ApiError && error.status === 404) return null;
   if (!isConflict(error)) return <SaveFailure error={error} unconfirmed={unconfirmed} />;
@@ -243,11 +250,29 @@ export function WriteFailure({
       <FormAlert>
         <p>{failureMessage(error)}</p>
         {isStale(error) && (
-          <Button type="button" variant="outline" className="mt-2 h-11 text-foreground md:h-9" onClick={onReload}>
+          <Button
+            ref={reloadRef}
+            type="button"
+            variant="outline"
+            className="mt-2 h-11 text-foreground md:h-9"
+            onClick={() => (typed ? setAsking(true) : onReload())}
+          >
             Recarregar
           </Button>
         )}
       </FormAlert>
+      <LeaveDialog
+        open={asking}
+        onStay={() => setAsking(false)}
+        onLeave={() => {
+          setAsking(false);
+          onReload();
+        }}
+        fallbackFocus={reloadRef}
+        title="Descartar o que você digitou?"
+        description="O que você digitou será perdido."
+        leaveLabel="Descartar"
+      />
     </div>
   );
 }
