@@ -40,3 +40,19 @@ it("goes on counting after the browser takes the touch to scroll, and that throw
   await screen.findByText("O seguinte.");
   await gone("O seguinte.");
 });
+
+it("takes one press of a button, and none more while its notice is leaving", async () => {
+  render(<Toaster />);
+  const undo = vi.fn();
+  toast.success("Item removido.", { duration: Infinity, action: { label: "Desfazer", onClick: undo } });
+  toast.success("Outro aviso.", lastingNotice);
+  const button = await screen.findByRole("button", { name: "Desfazer" });
+  await userEvent.click(button);
+  expect(button).toBeInTheDocument();
+  await userEvent.dblClick(button);
+  button.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(undo).toHaveBeenCalledOnce();
+  await userEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  await gone("Outro aviso.");
+});
