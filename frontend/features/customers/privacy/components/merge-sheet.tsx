@@ -3,10 +3,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { useRef, useState } from "react";
+import { readSoon } from "@/components/shared/as-asked";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { FormSheet, FormSheetFooter } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed } from "@/components/shared/form-sheet";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { RadioField } from "@/components/shared/radio-field";
 import { shownElement } from "@/components/shared/shown-element";
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { announceErasure, type Erasure } from "@/features/customers/shared/api/erasure";
 import { searchContacts } from "@/features/customers/shared/api/contacts";
 import { useAllMembers } from "@/features/customers/shared/api/use-members";
 import { useIsInAgency, whoLosesAccess } from "@/features/customers/shared/api/use-ownership";
@@ -34,13 +36,14 @@ import { MemberName, MemberNamesFailure } from "@/features/customers/shared/comp
 import type { MergeSheetType, Person } from "@/features/customers/shared/components/privacy-slots";
 import { ApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { mergeContacts, useComparison, type Compared, type Contact, type DealLink } from "../api/use-privacy";
+import { isThere, mergeContacts, useComparison, type Compared, type Contact, type DealLink } from "../api/use-privacy";
 import { DealTabLink } from "./deal-tab-link";
 import { mergeRows, type MergeRow } from "./merge-rows";
 import { useFinalWrite } from "./use-final-write";
 import { useFreshOnReturn } from "./use-fresh-on-return";
 
 const oppositeSides = "Os dois estão no mesmo negócio, um comprando e outro vendendo. Ajuste os participantes antes de unir.";
+const notThere = () => new ApiError(new Response(null, { status: 404 }));
 const isMissing = (error: unknown) => error instanceof ApiError && error.status === 404;
 const countDeals = (deals: number) => (deals === 1 ? "1 negócio" : `${deals} negócios`);
 
@@ -232,23 +235,42 @@ function ResultStep({
 
   function merge(kept: Contact, discarded: Contact) {
     setFailure(undefined);
+    let bothThere = false;
+    const gone: Erasure = { id: discarded.id, reason: "merged" };
     void run(
-      { id: discarded.id, reason: "merged" },
+      gone,
       async () => {
-        const { oppositeIn } = await mergeContacts(kept, discarded);
+        const { oppositeIn } = await mergeContacts(kept, discarded).catch(async (error: unknown) => {
+          if (!(error instanceof Error) || !isUnconfirmed(error)) throw error;
+          const [keptIsThere, discardedIsThere] = await Promise.all([isThere(kept.id), isThere(discarded.id)]);
+          // One is gone, and nobody knows by whom: the page leaves, and the other tabs forget it, as after a 404.
+          if (keptIsThere === false && discardedIsThere === false) announceErasure({ id: kept.id, reason: "merged" });
+          else if (keptIsThere === false) gone.id = kept.id;
+          if (keptIsThere === false || discardedIsThere === false) throw notThere();
+          bothThere = Boolean(keptIsThere && discardedIsThere);
+          throw error;
+        });
         if (oppositeIn) return { text: oppositeSides, show: () => fail({ text: oppositeSides, deal: oppositeIn }) };
         return { path: `/clientes/${kept.id}`, notice: "Cadastros unidos." };
       },
       async (error) => {
         if (error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused") {
-          const { isError } = await query.refetch();
+          const isError = await readSoon(() => query.refetch()).then((read) => read.isError, () => true);
           void queryClient.invalidateQueries({
             queryKey: ["customers"],
             predicate: ({ queryKey: [, area] }) => area !== "merge-comparison",
           });
           if (!isError) return fail({ text: "Um dos cadastros mudou. Confira o resultado de novo." });
         }
-        fail({ text: failureText(error) });
+        if (!isUnconfirmed(error)) return fail({ text: failureText(error) });
+        const what = "os cadastros foram unidos";
+        fail({
+          text: bothThere
+            ? `Não deu para confirmar se ${what}. No momento, os dois ainda existem. Confira o resultado antes de repetir.`
+            : maybeDone(error, what, "confira em Clientes antes de repetir"),
+        });
+        // Also the comparison: another try needs the versions of now.
+        void queryClient.invalidateQueries({ queryKey: ["customers"] });
       },
     );
   }

@@ -429,6 +429,72 @@ describe("merging", () => {
     await waitFor(() => expect(sent).toEqual([[bia.id, { version: 3, other_id: beatriz.id, other_version: 8 }]]));
   });
 
+  it("says that both are still there when the answer is lost, and compares them again", async () => {
+    server.use(
+      http.post(
+        "*/api/contacts/:id/merge",
+        () => {
+          people[beatriz.id] = { ...beatriz, version: 8, profession: "Engenheira" };
+          return refuse(500);
+        },
+        { once: true },
+      ),
+    );
+    open(beatriz);
+    await screen.findByText("Arquiteta");
+    await confirm();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se os cadastros foram unidos. No momento, os dois ainda existem. Confira o resultado antes de repetir.",
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Engenheira")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await confirm();
+    await waitFor(() => expect(sent).toEqual([[bia.id, { version: 3, other_id: beatriz.id, other_version: 8 }]]));
+  });
+
+  it("points to the list when the answer is lost and nothing can be read", async () => {
+    server.use(
+      http.post("*/api/contacts/:id/merge", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(500)));
+        return HttpResponse.error();
+      }),
+    );
+    open(beatriz);
+    await screen.findByText("Arquiteta");
+    await confirm();
+    const text = /^Não deu para confirmar se os cadastros foram unidos\. .*confira em Clientes antes de repetir\.$/i;
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the discarded one", [beatriz.id]],
+    ["the one that stays", [bia.id]],
+    ["both", [bia.id, beatriz.id]],
+  ])("leaves, and the other tabs forget it, when the answer is lost and %s is gone", async (_, gone) => {
+    const otherTab = new BroadcastChannel("customer-erasure");
+    onTestFinished(() => otherTab.close());
+    const heard: string[] = [];
+    otherTab.onmessage = ({ data }) => heard.push(data.id);
+    server.use(
+      http.post("*/api/contacts/:id/merge", () => {
+        people = Object.fromEntries(Object.entries(people).filter(([id]) => !gone.includes(id)));
+        return HttpResponse.error();
+      }),
+    );
+    open(beatriz);
+    await screen.findByText("Arquiteta");
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledWith("/clientes", {
+        warning: "Não encontramos este cliente. Ele pode ter sido removido ou unido a outro cadastro.",
+      }),
+    );
+    await waitFor(() => expect(heard.sort()).toEqual([...gone].sort()));
+  });
+
   it("asks the API, with the versions shown, whether the documents are the same", async () => {
     const asked = vi.fn();
     const rg = { ending: "67" };

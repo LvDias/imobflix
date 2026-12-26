@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { readSoon } from "@/components/shared/as-asked";
 import { answer } from "@/features/customers/shared/api/answer";
 import { erasedIds } from "@/features/customers/shared/api/use-erasures";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
@@ -45,6 +46,16 @@ export function useComparison(id: string, otherId: string) {
     refetchOnReconnect: false,
     gcTime: 0,
   });
+}
+
+// Read now, out of the cache. Undefined when nobody knows.
+export async function isThere(id: string) {
+  try {
+    await readSoon((signal) => answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal })));
+    return true;
+  } catch (error) {
+    return error instanceof ApiError && error.status === 404 ? false : undefined;
+  }
 }
 
 export async function mergeContacts(kept: Contact, discarded: Contact): Promise<{ oppositeIn?: DealLink }> {

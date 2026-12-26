@@ -28,6 +28,9 @@ Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 36
 | Different CPF or CNPJ | "Os documentos são diferentes, então parecem ser pessoas diferentes. Se um deles estiver errado, corrija antes de unir." |
 | One buys and the other sells in the same deal | "Os dois estão no mesmo negócio, um comprando e outro vendendo. Ajuste os participantes antes de unir." + link to the deal, when the API names it |
 | Changed meanwhile (409) | "Um dos cadastros mudou. Confira o resultado de novo." and back to step 2 |
+| Lost answer, both records are still there | "Não deu para confirmar se os cadastros foram unidos. No momento, os dois ainda existem. Confira o resultado antes de repetir." †, and they are compared again |
+| Lost answer, one of them is gone | As for a record that is not found: the other tabs forget it, and the page goes to Clientes. It never says "Cadastros unidos.": somebody else may have removed it |
+| Lost answer, and nothing could be read in 10 s | "Não deu para confirmar se os cadastros foram unidos. Confira em Clientes antes de repetir." † |
 
 ## Exportar dados
 
