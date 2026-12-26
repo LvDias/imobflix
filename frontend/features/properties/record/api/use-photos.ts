@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { readAgain, thenReread, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
-import { addressesWait, keepAddresses, shortestWait, type WithAddresses } from "../../shared/api/photo-addresses";
+import { addressesWait, hasExpired, keepAddresses, shortestWait, type WithAddresses } from "../../shared/api/photo-addresses";
 import type { PhotoAlbum } from "./photo-album";
 
 export type Photo = components["schemas"]["PropertyPhotoDto"];
@@ -21,7 +22,13 @@ const routeOf = ({ route }: PhotoAlbum) => route as "/api/properties/{id}/photos
 export function usePhotos(album: PhotoAlbum) {
   const queryClient = useQueryClient();
   const queryKey = album.photosKey;
-  return useQuery({
+  // The photos are kept for longer than their addresses last. An image already on the screen stays; a page that opens now
+  // waits for the next reading to ask for one.
+  const [expired] = useState(() => {
+    const kept = queryClient.getQueryData<Loaded>(queryKey);
+    return kept && hasExpired(kept.addresses) ? kept : undefined;
+  });
+  const query = useQuery({
     queryKey,
     ...keptForReturn,
     queryFn: async ({ signal }) => {
@@ -39,6 +46,8 @@ export function usePhotos(album: PhotoAlbum) {
       return addressesWait(data?.addresses);
     },
   });
+  if (!expired || query.data !== expired) return query;
+  return { ...query, data: { ...expired, data: expired.data.map((photo) => ({ ...photo, versions: [] })) } };
 }
 
 export function usePhotoWrites(album: PhotoAlbum) {
