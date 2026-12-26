@@ -72,7 +72,7 @@ describe("one form at a time", () => {
     await screen.findByLabelText("Código do e-mail");
     await type("Código do e-mail", "123");
     for (const name of others) {
-      expect(await button(name)).toHaveAccessibleDescription("Confirme ou cancele o código do e-mail antes.");
+      expect(await button(name)).toHaveAccessibleDescription("Antes, confirme o código do e-mail ou cancele.");
       await click(name);
       expect(screen.getByLabelText("Código do e-mail")).toHaveValue("123");
     }
@@ -94,7 +94,7 @@ describe("one form at a time", () => {
     await screen.findByRole("heading", { name: /^Etapa 2/ });
     for (const step of [/^Etapa 2/, /^Etapa 3/]) {
       await click("Alterar senha");
-      expect(await button("Alterar senha")).toHaveAccessibleDescription("Termine ou cancele a ativação das duas etapas antes.");
+      expect(await button("Alterar senha")).toHaveAccessibleDescription("Antes, termine de ativar as duas etapas ou cancele.");
       expect(screen.getByRole("heading", { name: step })).toBeInTheDocument();
       if (screen.queryByRole("button", { name: "Continuar" })) await click("Continuar");
     }

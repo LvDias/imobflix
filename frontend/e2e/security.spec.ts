@@ -137,7 +137,7 @@ for (const width of [360, 1280]) {
       await expect(page.getByText(/^Não conseguimos enviar pelo WhatsApp/)).toBeVisible();
       await expectAccessible(page, width);
 
-      await expect(button(page, "Desativar")).toHaveAccessibleDescription("Confirme ou cancele o código do celular antes.");
+      await expect(button(page, "Desativar")).toHaveAccessibleDescription("Antes, confirme o código do celular ou cancele.");
       await button(page, "Cancelar").click();
       await button(page, "Desativar").click();
       await button(page, "Usar um código de recuperação").click();

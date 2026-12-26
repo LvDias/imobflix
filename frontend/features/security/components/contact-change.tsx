@@ -30,7 +30,7 @@ const copy = {
     code: "Código do e-mail",
     autoComplete: "off",
     sendFailed: "Não conseguimos enviar o código agora. Tente de novo em alguns minutos.",
-    waits: "Confirme ou cancele o código do e-mail antes.",
+    waits: "Antes, confirme o código do e-mail ou cancele.",
     changed: "E-mail alterado.",
   },
   phone: {
@@ -38,7 +38,7 @@ const copy = {
     code: "Código do celular",
     autoComplete: "one-time-code",
     sendFailed: "Não conseguimos enviar pelo WhatsApp. Confira se o número tem WhatsApp e tente de novo.",
-    waits: "Confirme ou cancele o código do celular antes.",
+    waits: "Antes, confirme o código do celular ou cancele.",
     changed: "Celular alterado.",
   },
 };

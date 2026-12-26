@@ -36,7 +36,7 @@ export function TwoFactorSetup({
   const [setup, setSetup] = useState<Setup | null>(null);
   const [added, setAdded] = useState(false);
   const [expired, setExpired] = useState(false);
-  useWaitsFor(forms, setup !== null && "Termine ou cancele a ativação das duas etapas antes.");
+  useWaitsFor(forms, setup !== null && "Antes, termine de ativar as duas etapas ou cancele.");
 
   if (!setup) {
     return (
