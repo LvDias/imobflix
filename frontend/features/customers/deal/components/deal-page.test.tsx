@@ -10,6 +10,7 @@ import { pageHasToGo } from "@/components/shared/hold-browser";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { EndingSheet as RealEndingSheet } from "@/features/customers/closing/components/ending-sheet";
 import type { components } from "@/lib/api/schema";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
@@ -1416,6 +1417,34 @@ describe("checklist", () => {
     expect(sent).toEqual([{ text: "Laudo" }]);
   });
 
+  it.each([
+    ["was saved", true],
+    ["was not saved", false],
+  ])("asks to check the list when the answer of a new item was lost and it %s", async (_what, isSaved) => {
+    server.use(
+      http.post("*/api/deals/:id/checklist", async ({ request }) => {
+        const { text } = (await request.json()) as Schemas["RegisterChecklistItemBody"];
+        if (isSaved) items = [...items, { ...items[0]!, id: "novo", text }];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText("Novo item");
+    await userEvent.type(field, "Laudo{Enter}");
+    const unsure = "Não deu para confirmar se o item foi adicionado. Verifique sua conexão e confira a lista antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox", { name: "Laudo" })).toHaveLength(isSaved ? 1 : 0);
+    expect(field).toHaveValue("Laudo");
+  });
+
+  it("asks to check the list when the answer of the undoing was lost", async () => {
+    server.use(http.post("*/api/deals/:id/checklist", () => refuse(500)));
+    open();
+    await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Remover Vistoria" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText("Não deu para confirmar se o item voltou. Confira a lista.")).toBeInTheDocument();
+  });
+
   it("moves, renames, removes and undoes in the same place", async () => {
     open();
     await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Subir Vistoria" }));
@@ -1829,6 +1858,36 @@ describe("moving, ending and removing", () => {
     open(assistant, EndingSheet);
     await screen.findByText(/^Negócio fechado em/);
     expect(screen.queryByRole("button", { name: "Reabrir" })).not.toBeInTheDocument();
+  });
+
+  it("shows the deal as it is when the sheet closes after an answer that was lost, and not under what was typed", async () => {
+    deal = { ...openDeal, missing: { deal: [], contacts: [] } };
+    let reads = 0;
+    let lostAt = 0;
+    server.use(
+      http.get("*/api/deals/:id", () => {
+        reads += 1;
+        // The reading right after the lost answer is lost too.
+        return reads === lostAt ? HttpResponse.error() : HttpResponse.json({ data: deal });
+      }),
+      http.post("*/api/deals/:id/close", () => {
+        deal = { ...deal, version: 5, stage_id: "fechado", closed_on: "2026-12-22", missing: null };
+        lostAt = reads + 1;
+        return HttpResponse.error();
+      }),
+    );
+    open(owner, RealEndingSheet);
+    await press("Fechar negócio");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(await within(dialog).findByLabelText("Título do imóvel"), " novo");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Fechar negócio" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se o negócio foi fechado/)).toBeInTheDocument();
+    expect(reads).toBe(lostAt);
+    expect(within(dialog).getByLabelText("Título do imóvel")).toHaveValue("Apartamento Exemplo novo");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await press("Descartar");
+    expect(await screen.findByText(/^Negócio fechado em/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fechar negócio" })).not.toBeInTheDocument();
   });
 
   it("removes the deal and goes back to the board", async () => {

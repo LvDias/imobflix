@@ -20,6 +20,8 @@ export type EndingFormProps = {
   stage: Stage;
   onFinished: (hasLeft?: boolean) => void;
   onReload: () => Promise<unknown>;
+  // The answer was lost: the deal may have ended.
+  onUnsure: () => void;
 };
 
 const titles: Record<Ending, (customer: string) => string> = {
@@ -61,6 +63,7 @@ export function EndingSheet({
   const page = useContext(SheetPage);
   const hasLeft = useRef(false);
   const isClosed = useRef(false);
+  const isUnsure = useRef(false);
   const { refresh, reload } = useClosingWrites(deal.id);
   const [start, setStart] = useState({ deal, reloads: 0 });
 
@@ -80,6 +83,7 @@ export function EndingSheet({
   }
 
   function onFinished(left = false) {
+    isUnsure.current = false;
     if (isClosed.current) {
       if (left) onLeft?.();
       return;
@@ -88,7 +92,7 @@ export function EndingSheet({
     onOpenChange(false);
   }
 
-  const form = { deal: start.deal, stage, onFinished, onReload };
+  const form = { deal: start.deal, stage, onFinished, onReload, onUnsure: () => void (isUnsure.current = true) };
   return (
     <FormSheet
       title={titles[ending](customerOf(deal))}
@@ -101,6 +105,8 @@ export function EndingSheet({
         // Also when Next hides the page, with the sheet still open.
         if (open) return;
         isClosed.current = true;
+        // Whoever goes to check the deal must see it as it is. Not before: read under the open form, it would take what was typed.
+        if (isUnsure.current) void refresh();
         onClose(hasLeft.current);
       }}
     >

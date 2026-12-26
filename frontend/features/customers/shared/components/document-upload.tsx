@@ -46,7 +46,7 @@ export function fileProblem(file: File) {
 export function uploadFailure(error: Error) {
   if (isUnconfirmed(error)) return maybeDone(error, "o arquivo foi enviado", "confira a lista antes de repetir");
   const known =
-    error instanceof ApiError && ([403, 422, 429].includes(error.status) || ["refused", "server_full"].includes(error.detail?.code ?? ""));
+    error instanceof ApiError && ([403, 404, 422, 429].includes(error.status) || ["refused", "body_too_slow", "server_busy", "server_full"].includes(error.detail?.code ?? ""));
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
 }
 

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { toast, type ExternalToast } from "sonner";
-import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
-import { useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
+import { failureText, isStale, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { dealGone, forgetDelivered, type ErasureNotice } from "@/features/customers/shared/api/erasure";
 import { takesData } from "@/features/customers/shared/components/hold";
@@ -35,16 +35,20 @@ export function useEnding({
   undone,
   rootRef,
   onFinished,
+  onUnsure,
 }: {
   dealId: string;
   forbidden?: string;
   undone: string;
   rootRef: React.RefObject<HTMLElement | null>;
   onFinished: (hasLeft?: boolean) => void;
+  onUnsure: () => void;
 }) {
   const { refresh } = useClosingWrites(dealId);
   const [failure, setFailure] = useState<Error>();
+  const [unconfirmed, setUnconfirmed] = useState<string>();
   const finished = useRef(false);
+  const wasLost = useRef(false);
   // React lets go of the ref when the page is left behind.
   const sender = useRef<HTMLElement>(null);
   // The sheet stays as if it were still sending until it goes away.
@@ -72,11 +76,14 @@ export function useEnding({
 
   return {
     failure,
+    unconfirmed,
     isFinished,
     async attempt<Result>(
       request: () => Promise<Result>,
       showsInField: (error: unknown) => boolean = () => false,
       shownHold?: Hold,
+      // What an ending without an answer may have done.
+      done?: string,
     ) {
       if (finished.current) return;
       setFailure(undefined);
@@ -95,14 +102,27 @@ export function useEnding({
           onFinished();
           return;
         }
+        const unsure = done && maybeDone(error, done, "confira o negócio antes de repetir");
+        if (unsure && error instanceof Error && isUnconfirmed(error)) {
+          wasLost.current = true;
+          onUnsure();
+        }
         const place = placeOf();
         if (place === "shown" || place === "hidden") refused(error);
         if (place === "closed") await leave();
         if (place !== "shown" && error instanceof Error) {
-          toast.error(lateFailureText(error, `${undone}: ele mudou em outro lugar antes.`));
+          toast.error(
+            // After a lost answer, the change elsewhere may be that same ending.
+            unsure && (isUnconfirmed(error) || (wasLost.current && isStale(error)))
+              ? unsure
+              : lateFailureText(error, `${undone}: ele mudou em outro lugar antes.`),
+          );
         }
         // Still open on the page left behind: whoever comes back finds it there too.
-        if (place !== "closed" && !showsInField(error) && error instanceof Error) setFailure(error);
+        if (place !== "closed" && !showsInField(error) && error instanceof Error) {
+          setFailure(error);
+          setUnconfirmed(unsure);
+        }
       }
     },
     async finish(text: string, { hasLeft = false, hold, link, ...options }: Finish = {}) {

@@ -3830,7 +3830,11 @@ async fn a_deal_of_two_departures_waits_once_in_each(pool: PgPool) {
         assert_eq!(settling.deals_waiting().await, expected.iter().sum::<i64>());
         let uri = "/api/member-departures";
         let (_, listed) = get_as(&settling.router, &settling.of_ana, uri).await;
-        let rows = [0, 1].map(|row| listed["data"][row]["deals_to_answer"].as_i64().unwrap());
+        let rows = listed["data"].as_array().unwrap();
+        let rows = [of_caio, of_bia].map(|id| {
+            let row = rows.iter().find(|row| row["id"] == id).unwrap();
+            row["deals_to_answer"].as_i64().unwrap()
+        });
         assert_eq!(rows, expected);
     };
     let done = |(status, answer): (u16, Value)| assert_eq!(status, 204, "{answer}");
@@ -3843,6 +3847,48 @@ async fn a_deal_of_two_departures_waits_once_in_each(pool: PgPool) {
     settling.theirs = format!("/api/member-departures/{of_caio}");
     done(settling.record(sale, 300, &Value::Null).await);
     waits(&settling, [0, 1]).await;
+}
+
+/// Hers is the oldest of 21, and a page has 20.
+#[sqlx::test(migrations = false)]
+async fn a_departure_that_waits_for_the_agency_comes_before_the_newer_ones(pool: PgPool) {
+    let settling = settling(&pool, &["Cliente Um"]).await;
+    let sale = settling.sales[0];
+    let newer = "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+        SELECT gen_random_uuid(), workspace_id, gen_random_uuid(), gen_random_uuid(), ended_by_member_id, \
+        left_at + n * interval '1 minute' FROM customers.departures, generate_series(1, 20) n";
+    let newer = sqlx::query(newer).execute(&pool).await.unwrap();
+    assert_eq!(newer.rows_affected(), 20);
+    let by_date =
+        "SELECT string_agg(id::text, ',' ORDER BY left_at DESC) FROM customers.departures";
+    let by_date = text(&pool, by_date).await;
+    let by_date: Vec<_> = by_date.split(',').collect();
+    let pages = async || {
+        let mut ids = Vec::new();
+        for (page, rows) in [(1, 20), (2, 1)] {
+            let uri = format!("/api/member-departures?page={page}&per_page=20");
+            let (status, listed) = get_as(&settling.router, &settling.of_ana, &uri).await;
+            assert_eq!(status, 200, "{listed}");
+            assert_eq!(listed["meta"]["total"], 21);
+            let listed = listed["data"].as_array().unwrap();
+            assert_eq!(listed.len(), rows);
+            ids.extend(
+                listed
+                    .iter()
+                    .map(|row| row["id"].as_str().unwrap().to_owned()),
+            );
+        }
+        ids
+    };
+
+    assert_eq!(pages().await, by_date);
+    let (status, answer) = settling.contest(sale).await;
+    assert_eq!(status, 204, "{answer}");
+    // Hers first, and the others still by date.
+    assert_eq!(pages().await, [&by_date[20..], &by_date[..20]].concat());
+    let (status, answer) = settling.keep(sale).await;
+    assert_eq!(status, 204, "{answer}");
+    assert_eq!(pages().await, by_date);
 }
 
 #[sqlx::test(migrations = false)]

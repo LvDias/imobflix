@@ -74,7 +74,7 @@ function withTyped(
 const withoutTheDeal = ({ hold, ...deal }: Deal) =>
   hold && takesData(hold) ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
 
-export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
+export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormProps) {
   const formId = useId();
   const router = useRouter();
   const client = useQueryClient();
@@ -105,12 +105,13 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const placeOf = useSheetPlace();
   const refused = useSheetRefused();
-  const { failure, attempt, finish, isFinished } = useEnding({
+  const { failure, unconfirmed, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: closingForbidden,
     undone: "O negócio não foi fechado",
     rootRef,
     onFinished,
+    onUnsure,
   });
   const form = useForm<ClosingValues>({
     resolver: zodResolver(closingSchema),
@@ -257,6 +258,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
           return isLeavingRefused || showFieldFailure(form, error, names);
         },
         held?.hold,
+        "o negócio foi fechado",
       );
       if (isLeavingRefused) {
         const { isSuccess } = await query.refetch();
@@ -290,7 +292,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const checking = changing || (!loaded && !query.isError) || (!isFresh && query.isFetching);
   return (
     <div ref={rootRef} className="space-y-6">
-      {failure && <SaveFailure error={failure} staleText={changedElsewhere} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} unconfirmed={unconfirmed} onReload={onReload} />}
       <ChangedOnReturn change={change} />
       {lackingCount > 0 && (
         <div key={lacking.turn} data-slot="save-failure" tabIndex={-1}>

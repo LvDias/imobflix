@@ -132,7 +132,7 @@ async function serve(page: Page, role: Schemas["RoleDto"]) {
 
 // The lists start closed, one line each.
 async function openLines(page: Page) {
-  const closed = page.getByRole("main").locator("h2").getByRole("button", { expanded: false });
+  const closed = page.getByRole("main").locator('button[aria-expanded="false"][aria-labelledby$="-summary"]');
   await expect(closed).not.toHaveCount(0);
   for (const line of (await closed.all()).reverse()) await line.click();
   await expect(closed).toHaveCount(0);

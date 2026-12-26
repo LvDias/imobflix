@@ -231,8 +231,21 @@ impl Scene {
         Result<AskResponse, UseCaseError>,
         UnboundedReceiver<AnswerEvent>,
     ) {
+        self.send(None, id, question).await
+    }
+
+    async fn send(
+        &self,
+        action_id: Option<Uuid>,
+        id: Option<Uuid>,
+        question: &str,
+    ) -> (
+        Result<AskResponse, UseCaseError>,
+        UnboundedReceiver<AnswerEvent>,
+    ) {
         let (events, receiver) = mpsc::unbounded_channel();
         let request = AskRequest {
+            action_id,
             conversation_id: id,
             question: question.into(),
         };
@@ -545,7 +558,7 @@ async fn questions_asked_together_keep_their_own_answers() {
         let scene = scene(Tools::default(), &[], vec![says("Sim")]);
         let (first, second) = (person("Primeira"), person("Segunda"));
         let id = scene.conversations.start(scene.writer, &first).await;
-        let id = id.unwrap();
+        let id = id.unwrap().unwrap();
         let mut stored = vec![second.clone()];
         let mut expected = vec![
             Turn::Person("Primeira".into()),
@@ -643,6 +656,7 @@ async fn stopping_keeps_only_what_had_been_shown() {
         });
         let (events, mut receiver) = mpsc::unbounded_channel();
         let request = AskRequest {
+            action_id: None,
             conversation_id: None,
             question: "Quem é?".into(),
         };
@@ -676,6 +690,7 @@ async fn nothing_more_is_read_nor_sent_after_the_person_stopped() {
     let (events, receiver) = mpsc::unbounded_channel();
     drop(receiver);
     let request = AskRequest {
+        action_id: None,
         conversation_id: None,
         question: "Quem é?".into(),
     };
@@ -740,6 +755,7 @@ async fn each_send_is_charged_by_what_is_known_of_it() {
         });
         let (events, mut receiver) = mpsc::unbounded_channel();
         let request = AskRequest {
+            action_id: None,
             conversation_id: None,
             question: "Quem é?".into(),
         };
@@ -813,7 +829,7 @@ async fn a_long_conversation_takes_no_more_questions() {
         clock::now(),
     );
     let id = scene.conversations.start(scene.writer, &first).await;
-    let id = Some(id.unwrap());
+    let id = id.unwrap();
     let asked = scene.ask(id, "Seis ?").await;
     assert_eq!(code_of(asked), "conversation_too_long");
     assert!(scene.spend.charged().is_empty());
@@ -840,8 +856,168 @@ async fn a_reserve_that_was_not_sent_is_given_back() {
     let id = scene.conversations.start(scene.writer, &first).await;
     *scene.session.left.lock().unwrap() = 1;
     *scene.conversations.is_anonymized.lock().unwrap() = true;
-    let asked = scene.ask(Some(id.unwrap()), "E agora?").await;
+    let asked = scene.ask(id.unwrap(), "E agora?").await;
     assert!(matches!(asked, Err(UseCaseError::Conflict(_))));
     assert_eq!(scene.spend.charged(), [Some(0), Some(0)]);
     assert_eq!(scene.sent(), 0);
+}
+
+#[tokio::test]
+async fn a_question_sent_again_gets_the_first_answer_without_the_model() {
+    let mut scene = with_model(vec![says("Pronto")], |model| model.usage = Some(USAGE));
+    let key = Some(Uuid::now_v7());
+    let text = "Quem é 52998224725?";
+    let first = scene.send(key, None, text).await.0.unwrap();
+    let id = first.conversation_id;
+    // Also with nothing left to spend.
+    allow(&mut scene, 0);
+    for asked_in in [None, Some(id)] {
+        let (again, mut events) = scene.send(key, asked_in, text).await;
+        assert_eq!(again.unwrap(), first);
+        let Some(AnswerEvent::Started {
+            conversation_id,
+            question,
+        }) = events.recv().await
+        else {
+            panic!("it did not start");
+        };
+        assert_eq!((conversation_id, Some(question.id)), (id, key));
+        assert_eq!(events.recv().await, None);
+    }
+    for (asked_in, text) in [(None, "Outra pergunta"), (Some(Uuid::now_v7()), text)] {
+        let (refused, mut events) = scene.send(key, asked_in, text).await;
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        assert!(events.try_recv().is_err());
+    }
+    assert_eq!(scene.sent(), 1);
+    assert_eq!(scene.spend.charged(), [Some(3)]);
+    assert_eq!(scene.texts(id).await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_question_without_an_answer_yet_is_not_asked_again() {
+    let refused = ModelReply {
+        end: ReplyEnd::Refused,
+        ..says("Pela metade")
+    };
+    let scene = scene(Tools::default(), &[], vec![refused, says("Não pode sair")]);
+    let key = Some(Uuid::now_v7());
+    scene.send(key, None, "Quem é?").await.0.unwrap();
+    let (again, mut events) = scene.send(key, None, "Quem é?").await;
+    let Err(UseCaseError::LimitReached { code, message, .. }) = again else {
+        panic!("{again:?}");
+    };
+    assert_eq!(code, "answer_in_progress");
+    // The answer may never come, and asking again is another question.
+    assert!(message.ends_with("pergunte de novo: vai contar como outra pergunta."));
+    assert!(events.try_recv().is_err());
+    assert_eq!((scene.sent(), scene.spend.charged().len()), (1, 1));
+}
+
+#[tokio::test]
+async fn erasing_the_conversation_does_not_let_the_same_id_be_asked_again() {
+    for usage in [Some(USAGE), None] {
+        let replies = vec![says("Pronto"), says("Não pode sair")];
+        let scene = with_model(replies, |model| model.usage = usage);
+        let key = Some(Uuid::now_v7());
+        let asked = scene.send(key, None, "Quem é?").await.0.unwrap();
+        let erased = scene
+            .conversations
+            .erase(scene.writer, asked.conversation_id);
+        assert!(erased.await.unwrap());
+        let again = scene.send(key, None, "Quem é?").await.0;
+        if usage.is_some() {
+            assert!(matches!(again, Err(UseCaseError::NotFound(_))));
+        } else {
+            // Not settled: nobody knows whether it ended.
+            assert_eq!(code_of(again), "answer_in_progress");
+        }
+        assert_eq!((scene.sent(), scene.spend.charged().len()), (1, 1));
+    }
+
+    // Nor in another account of the same person: the day adds them all.
+    let elsewhere = with_model(vec![says("Pronto")], |model| model.usage = Some(USAGE));
+    let key = Some(Uuid::now_v7());
+    elsewhere.send(key, None, "Quem é?").await.0.unwrap();
+    let mut asked = elsewhere.spend.calls.lock().unwrap().clone();
+    let scene = scene(Tools::default(), &[], vec![says("Não pode sair")]);
+    asked[0].0.user_id = scene.session.actor.user_id();
+    *scene.spend.calls.lock().unwrap() = asked;
+    let again = scene.send(key, None, "Quem é?").await.0;
+    assert!(matches!(again, Err(UseCaseError::NotFound(_))));
+    assert_eq!((scene.sent(), scene.spend.charged().len()), (0, 1));
+}
+
+#[tokio::test]
+async fn a_question_that_cost_nothing_may_be_asked_again_after_it_is_erased() {
+    let scene = scene(Tools::default(), &[], vec![says("Pronto")]);
+    let key = Some(Uuid::now_v7());
+    *scene.session.left.lock().unwrap() = 1;
+    assert!(scene.send(key, None, "Quem é?").await.0.is_err());
+    *scene.session.left.lock().unwrap() = 100;
+    let id = scene.only_conversation().await.id;
+    assert!(scene.conversations.erase(scene.writer, id).await.unwrap());
+    let again = scene.send(key, None, "Quem é?").await.0.unwrap();
+    assert_eq!(written(&again).body, "Pronto");
+}
+
+#[tokio::test]
+async fn the_id_of_somebody_else_answers_like_one_that_does_not_exist() {
+    let own = scene(Tools::default(), &[], vec![]).writer;
+    for has_conversation in [false, true] {
+        for of_other_account in [false, true] {
+            let scene = scene(Tools::default(), &[], vec![says("Não pode sair")]);
+            let mut other = scene.writer;
+            if of_other_account {
+                other.workspace_id = own.workspace_id;
+            } else {
+                other.member_id = own.member_id;
+            }
+            let theirs = Message::new(Author::Person, "Quem é?", clock::now());
+            let id = scene.conversations.start(other, &theirs).await.unwrap();
+            let answer = Message {
+                answer_to: Some(theirs.id),
+                ..Message::new(Author::Assistant, "Segredo", clock::now())
+            };
+            let added = scene.conversations.add(other, id.unwrap(), &answer).await;
+            assert_eq!(added.unwrap(), Stored::Yes);
+
+            let mut mine = None;
+            if has_conversation {
+                let question = Message::new(Author::Person, "Olá", clock::now());
+                let started = scene.conversations.start(scene.writer, &question).await;
+                mine = started.unwrap();
+            }
+            // The id of an answer is not one of a question either.
+            for key in [theirs.id, answer.id] {
+                let (asked, mut events) = scene.send(Some(key), mine, "Quem é?").await;
+                assert!(matches!(asked, Err(UseCaseError::NotFound(_))));
+                assert!(events.try_recv().is_err());
+            }
+            assert_eq!(scene.sent(), 0);
+            assert_eq!(scene.spend.charged(), [Some(0), Some(0)]);
+            if let Some(mine) = mine {
+                assert_eq!(scene.texts(mine).await, ["Olá"]);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_answer_about_somebody_anonymized_since_is_not_given_again() {
+    let contact = Uuid::now_v7();
+    let tools = Tools {
+        records: vec![(RecordKind::Contact, contact)],
+        ..Default::default()
+    };
+    let replies = vec![uses(&["read_contact"]), says("Ana Azul")];
+    let mut scene = scene(tools, &[(contact, ConversationStatus::Open)], replies);
+    let key = Some(Uuid::now_v7());
+    scene.send(key, None, "Quem é?").await.0.unwrap();
+    let statuses = BTreeMap::from([(contact, ConversationStatus::Anonymized)]);
+    scene.ask.records = Arc::new(FixedRecords(statuses));
+    let (again, mut events) = scene.send(key, None, "Quem é?").await;
+    assert!(matches!(again, Err(UseCaseError::Conflict(_))));
+    assert!(events.try_recv().is_err());
+    assert_eq!(scene.sent(), 2);
 }

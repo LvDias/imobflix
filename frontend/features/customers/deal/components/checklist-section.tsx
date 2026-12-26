@@ -4,7 +4,8 @@ import { cn } from "cn";
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { giveFocusBack } from "@/components/shared/lasting-notice";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -29,6 +30,10 @@ function reportFailure(error: unknown) {
   else if (status === 409) toast.error(changed);
   else toast.error(failureText(error));
 }
+
+// Adding has no code against repeating. The list is read again before this is said.
+const reportAdding = (what: string, next: string) => (error: unknown) =>
+  error instanceof Error && isUnconfirmed(error) ? void toast.error(maybeDone(error, what, next)) : reportFailure(error);
 
 export function ChecklistSection({ dealId, ...section }: { id: string; title: string; dealId: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -60,7 +65,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
           label: "Desfazer",
           onClick: () => {
             giveFocusBack();
-            void add(removed).catch(reportFailure);
+            void add(removed).catch(reportAdding("o item voltou", "confira a lista"));
           },
         },
       });
@@ -110,7 +115,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
                 label="Novo item"
                 noun="item"
                 schema={itemSchema}
-                onFailure={reportFailure}
+                onFailure={reportAdding("o item foi adicionado", "confira a lista antes de repetir")}
                 onAdd={(text) => add({ text })}
                 onAdded={() => {
                   if (items.length + 1 >= maxItems) headingRef.current?.focus();

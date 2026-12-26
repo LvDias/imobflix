@@ -167,13 +167,81 @@ describe("photos of a property", () => {
     expect(within(rows[2]).getByRole("alert")).toHaveTextContent("4.pdf: Este arquivo não é JPG, PNG ou WebP.");
     expect(within(rows[1]).queryByRole("button", { name: /Tentar novamente/ })).not.toBeInTheDocument();
     expect(sent[1].place).toBe("2");
-    expect(await screen.findByText("Envio terminado. 3 fotos não foram enviadas.")).toBeInTheDocument();
+    expect(await screen.findByText("Envio terminado. 2 fotos não foram enviadas. Confira se 1 foto foi enviada.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tentar todas de novo" })).not.toBeInTheDocument();
 
     await userEvent.click(within(rows[0]).getByRole("button", { name: "Tentar novamente 1.jpg" }));
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toEqual({ action: sent[0].action, batch: sent[1].batch, place: "1" });
     expect(await card(5, 5)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["was saved", true],
+    ["was not saved", false],
+  ])("does not say that a photo failed when its answer was lost and it %s", async (_what, isSaved) => {
+    photos = [photo("a")];
+    open();
+    await card(1);
+    server.use(
+      http.post(
+        at,
+        () => {
+          if (isSaved) photos = [...photos, photo("b")];
+          return HttpResponse.error();
+        },
+        { once: true },
+      ),
+    );
+    await add(file("1.jpg"));
+    const unsure = "Não deu para confirmar se a foto foi enviada. Verifique sua conexão e toque em Tentar novamente: ela não será enviada duas vezes.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.getByText("Envio terminado. Confira se 1 foto foi enviada.")).toBeInTheDocument();
+    expect(screen.queryByText(/não foi enviada/)).not.toBeInTheDocument();
+    expect(await card(isSaved ? 2 : 1, isSaved ? 2 : 1)).toBeInTheDocument();
+  });
+
+  it("asks to check the photos when the lost one filled the last place: there is no button to try again", async () => {
+    photos = Array.from({ length: 39 }, (_, index) => photo(`p${index}`));
+    open();
+    await card(1);
+    server.use(
+      http.post(at, () => {
+        photos = [...photos, photo("last")];
+        return HttpResponse.error();
+      }),
+    );
+    await add(file("1.jpg"));
+    const unsure = "Não deu para confirmar se a foto foi enviada. Verifique sua conexão e confira as fotos antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente 1.jpg" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the doubt of every photo when trying again is refused before the API looks for them", async () => {
+    photos = [photo("a")];
+    open();
+    await card(1);
+    server.use(http.post(at, () => HttpResponse.error()));
+    await add(file("1.jpg"), file("2.jpg"), file("3.jpg"));
+    expect(await screen.findByText("Envio terminado. Confira se 3 fotos foram enviadas.")).toBeInTheDocument();
+
+    let tries = 0;
+    server.use(
+      http.post(at, () => {
+        tries += 1;
+        return tries === 1 ? HttpResponse.json({ data: photo("b") }, { status: 201 }) : refuse(429, "x", null, "rate_limited");
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Tentar todas de novo" }));
+    expect(await screen.findByText("Envio terminado. Confira se 2 fotos foram enviadas.")).toBeInTheDocument();
+    expect(tries).toBe(2);
+    expect(screen.queryByText(/não foi enviada|não foram enviadas/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/^Não deu para confirmar se a foto foi enviada\. Muitas tentativas/)).toHaveLength(2);
+
+    // The API looks for the photo before it says that there is no space: that one did not arrive.
+    server.use(http.post(at, () => refuse(409, "Sem espaço.", null, "photo_space_full")));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar todas de novo" }));
+    expect(await screen.findByText("Envio terminado. 2 fotos não foram enviadas.")).toBeInTheDocument();
   });
 
   it("stops the queue when there is no more space, with the reason", async () => {

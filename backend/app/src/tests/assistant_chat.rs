@@ -174,6 +174,7 @@ async fn an_answer_comes_by_lines_and_closing_it_keeps_what_was_shown(pool: PgPo
             workspace_id: ana.workspace_id,
         };
         let request = AskRequest {
+            action_id: None,
             conversation_id: None,
             question: question.into(),
         };
@@ -272,6 +273,7 @@ async fn with_new_terms_pending_each_person_reads_and_erases_their_own_and_canno
             workspace_id: owner.workspace_id,
         };
         let request = AskRequest {
+            action_id: None,
             conversation_id,
             question: "Pergunta inventada".into(),
         };
@@ -381,6 +383,7 @@ async fn each_tool_is_linked_and_audited_before_the_model_sees_its_result(pool: 
             found: Mutex::default(),
         });
         let request = AskRequest {
+            action_id: None,
             conversation_id: None,
             question: "Pergunta inventada".into(),
         };
@@ -771,4 +774,183 @@ async fn a_customer_anonymized_while_the_server_stops_leaves_no_answer(pool: PgP
     assert_eq!(lines.last().unwrap()["code"], "answer_cut");
     assert_eq!(answers, []);
     assert_eq!(charged, [None, Some(7)]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_question_sent_twice_is_asked_once_and_only_its_person_gets_the_answer(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let web = router(app.clone());
+    let ana_person = Person::ana(&pool).await;
+    let ana = ana_person.sign_in(&web).await;
+    let bia = Person::bia(&pool, "owner").await.sign_in(&web).await;
+    turn_on(&web, &ana).await;
+    turn_on(&web, &bia).await;
+    let question = json!({ "action_id": Uuid::now_v7(), "question": "Pergunta inventada" });
+    // Conversations, messages, calls that reached the model, and questions of the day.
+    let stored = async || -> (i64, i64, i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM assistant.conversations), \
+             (SELECT count(*) FROM assistant.messages), \
+             (SELECT count(*) FROM assistant.model_calls WHERE charged_micros IS DISTINCT FROM 0), \
+             (SELECT count(DISTINCT answer_id) FROM assistant.model_calls)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    let (one, other) = tokio::join!(
+        ask_by_the_route(&web, &ana, &question),
+        ask_by_the_route(&web, &ana, &question),
+    );
+    for (status, _, lines) in [&one, &other] {
+        if *status == 409 {
+            assert_eq!(lines[0]["error"]["code"], "answer_in_progress");
+        } else {
+            assert_eq!(
+                (*status, &lines.last().unwrap()["type"]),
+                (200, &json!("done"))
+            );
+        }
+    }
+    assert!(one.0 == 200 || other.0 == 200);
+    assert_eq!(stored().await, (1, 2, 1, 1));
+
+    // With no question left in the day.
+    sqlx::query(
+        "INSERT INTO assistant.model_calls (id, workspace_id, user_id, answer_id, model, \
+         business_day, reserved_micros, started_at) \
+         SELECT id, $1, $2, id, 'invented', (now() AT TIME ZONE 'America/Sao_Paulo')::date, 1, now() \
+         FROM (SELECT gen_random_uuid() AS id FROM generate_series(1, 30)) AS ids",
+    )
+    .bind(ana_person.workspace_id)
+    .bind(ana_person.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = stored().await;
+    let (status, _, again) = ask_by_the_route(&web, &ana, &question).await;
+    assert_eq!(status, 200, "{again:?}");
+    let kinds: Vec<_> = again.iter().map(|line| line["type"].clone()).collect();
+    assert_eq!(kinds, ["started", "done"]);
+    assert_eq!(again[0]["question"]["id"], question["action_id"]);
+    assert_eq!(again[1]["answer"]["answer_to"], question["action_id"]);
+    let answered = if one.0 == 200 { &one.2 } else { &other.2 };
+    assert_eq!(again[1]["answer"], answered.last().unwrap()["answer"]);
+
+    let mut changed = question.clone();
+    changed["question"] = json!("Outra pergunta");
+    let (status, _, refused) = ask_by_the_route(&web, &ana, &changed).await;
+    assert_eq!(
+        (status, &refused[0]["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    assert_eq!(stored().await, before);
+
+    let (status, _, refused) = ask_by_the_route(&web, &bia, &question).await;
+    assert_eq!(
+        (status, &refused[0]["error"]["code"]),
+        (404, &json!("not_found"))
+    );
+    assert_eq!(stored().await, before);
+
+    let id = again[0]["conversation_id"].as_str().unwrap();
+    let uri = format!("/api/assistant/conversations/{id}");
+    let (status, _) = call(&web, &ana, "DELETE", &uri, json!({})).await;
+    assert_eq!(status, 204);
+    let (status, _, refused) = ask_by_the_route(&web, &ana, &question).await;
+    assert_eq!(
+        (status, &refused[0]["error"]["code"]),
+        (404, &json!("not_found"))
+    );
+    assert_eq!(stored().await, (0, 0, before.2, before.3));
+    app.close().await;
+}
+
+/// Receives the question and stays writing, without a word.
+#[derive(Default)]
+struct Silent {
+    asked: Mutex<usize>,
+}
+
+#[async_trait]
+impl Model for Silent {
+    async fn reply(
+        &self,
+        _: &[Turn],
+        _: bool,
+        on_told: &mut OnTold<'_>,
+    ) -> Result<ModelReply, ModelError> {
+        on_told(Told::Usage(Usage {
+            input: 7,
+            ..Default::default()
+        }));
+        *self.asked.lock().unwrap() += 1;
+        std::future::pending().await
+    }
+
+    fn most(&self, _: &[Turn], _: bool) -> Result<i64, UseCaseError> {
+        Ok(10)
+    }
+
+    fn price(&self, usage: Usage) -> i64 {
+        usage.input
+    }
+
+    fn name(&self) -> &'static str {
+        "invented-model"
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_question_lost_before_any_line_is_not_asked_nor_charged_again(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let model = Arc::new(Silent::default());
+    let web = web_of(
+        &app,
+        Chat {
+            model: model.clone(),
+            ..assistant_on().unwrap()
+        },
+    );
+    let ana = Person::ana(&pool).await.sign_in(&web).await;
+    turn_on(&web, &ana).await;
+    let question = json!({ "action_id": Uuid::now_v7(), "question": "Pergunta inventada" });
+    // Conversations, messages, calls to the model, questions of the day and what is spent.
+    let stored = async || -> (i64, i64, i64, i64, i64) {
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM assistant.conversations), \
+             (SELECT count(*) FROM assistant.messages), count(*), count(DISTINCT answer_id), \
+             coalesce(sum(coalesce(charged_micros, reserved_micros)), 0)::bigint \
+             FROM assistant.model_calls",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    let response = send_by_the_route(&web, &ana, &question).await;
+    assert_eq!(response.status(), 200);
+    while *model.asked.lock().unwrap() == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    assert_eq!(stored().await, (1, 1, 1, 1, 10));
+    drop(response);
+    // What was reserved becomes what was used: the last thing that a stopped answer writes.
+    for _ in 0..100 {
+        if stored().await.4 == 7 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(stored().await, (1, 1, 1, 1, 7));
+
+    let response = send_by_the_route(&web, &ana, &question).await;
+    assert_eq!(response.status(), 409);
+    let body = to_bytes(response.into_body(), 100_000).await.unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["error"]["code"], "answer_in_progress");
+    assert_eq!(*model.asked.lock().unwrap(), 1);
+    assert_eq!(stored().await, (1, 1, 1, 1, 7));
+    app.close().await;
 }

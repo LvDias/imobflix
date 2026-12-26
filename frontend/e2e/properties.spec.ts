@@ -768,10 +768,10 @@ for (const width of [360, 1280]) {
       const focused = await page.evaluateHandle(() => document.activeElement);
       const files = ["1.jpg", "2.jpg", "3.jpg"].map((name) => ({ name, mimeType: "image/jpeg", buffer: Buffer.from("foto") }));
       await (await chooser).setFiles(files);
-      const summary = page.getByRole("status").filter({ hasText: "Envio terminado. 3 fotos não foram enviadas." });
+      const summary = page.getByRole("status").filter({ hasText: "Envio terminado. Confira se 3 fotos foram enviadas." });
       await expect(summary).toBeVisible();
       await expect.poll(() => isUncovered(summary)).toBe(true);
-      await expect(page.locator("body")).toHaveAttribute("data-moves", "|Envio terminado. 3 fotos não foram enviadas.");
+      await expect(page.locator("body")).toHaveAttribute("data-moves", "|Envio terminado. Confira se 3 fotos foram enviadas.");
       expect(await focused.evaluate((element) => element === document.activeElement)).toBe(true);
     });
   }

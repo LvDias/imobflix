@@ -11,6 +11,9 @@ const pdf = new File(["%PDF"], "documento.pdf", { type: "application/pdf" });
 const input = () => screen.getByLabelText<HTMLInputElement>("Arquivo", { selector: "input" });
 const chooseKind = () => userEvent.selectOptions(screen.getByLabelText("Tipo do documento"), "RG ou CNH");
 
+const coded = (status: number, code: string, message: string) =>
+  new ApiError(new Response(null, { status }), { error: { code, field: null, message } });
+
 function sized(size: number) {
   const file = new File(["%PDF"], "grande.pdf", { type: "application/pdf" });
   Object.defineProperty(file, "size", { value: size });
@@ -89,6 +92,9 @@ describe("DocumentUpload", () => {
   it.each([
     [refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."), "Este arquivo não é PDF, JPG, PNG ou WebP."],
     [refusal(400, null, "Erro"), "O envio falhou. Tente de novo."],
+    [refusal(404, null, "Erro"), "Este registro não existe mais."],
+    [coded(408, "body_too_slow", "O envio demorou demais."), "O envio demorou demais."],
+    [coded(503, "server_busy", "Muitos envios ao mesmo tempo."), "Muitos envios ao mesmo tempo."],
     [refusal(500, null, "Erro"), "Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir."],
     [
       new Error("rede"),

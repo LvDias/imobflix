@@ -54,6 +54,8 @@ Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Verm
 | "Texto de autorização" | textarea with the suggestion below; help: "Diga quem vai usar os dados e para quê. Confira o texto com quem cuida da parte jurídica." It does not save while the words in brackets of the suggestion are there: "Troque [seu nome ou imobiliária] e [seu contato] pelos seus dados." |
 | "Link da sua política de privacidade (opcional)" | `type="url"`, up to 500, only `https://`; help: "Aparece no formulário, para quem for preencher." Error: "Use um endereço que comece com https://." |
 
+A new form without an answer: "Não deu para confirmar se o formulário foi salvo. Confira a lista antes de repetir." † (without connection, "Verifique sua conexão e confira…"), with what was typed. The list behind is read again. Saving twice would make two forms, each with its own code.
+
 When editing, if the text is not the suggested one: "Texto sugerido" † (`aria-expanded`), then the text and "Usar este texto". It never changes alone.
 
 Suggested text **[confirmar]** with whoever writes the legal texts: "Autorizo [seu nome ou imobiliária] a guardar os dados deste formulário, inclusive no sistema Imobflix, para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por [seu contato]."

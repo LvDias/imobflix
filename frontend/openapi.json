@@ -931,7 +931,7 @@
             }
           },
           "404": {
-            "description": "The conversation does not exist or is of somebody else, or the server has no chat for this account",
+            "description": "The conversation does not exist or is of somebody else, the action_id is of an erased question or of somebody else, or the server has no chat for this account",
             "content": {
               "application/json": {
                 "schema": {
@@ -941,7 +941,7 @@
             }
           },
           "409": {
-            "description": "The chat is not on, the person did not accept the current text, the conversation cannot be continued, or conversation_too_long",
+            "description": "The chat is not on, the person did not accept the current text, the conversation cannot be continued, conversation_too_long, answer_in_progress when a question with this action_id has no answer stored yet, or the action_id is of another question of this person",
             "content": {
               "application/json": {
                 "schema": {
@@ -20158,7 +20158,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Who left this agency, newest first",
+            "description": "Who left this agency: the ones with deals_to_answer first, and then the newest",
             "content": {
               "application/json": {
                 "schema": {
@@ -32817,6 +32817,14 @@
           "question"
         ],
         "properties": {
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Made by the page for each question and repeated until `started` or an error arrives, so that a lost answer is not\nasked twice"
+          },
           "conversation_id": {
             "type": [
               "string",
