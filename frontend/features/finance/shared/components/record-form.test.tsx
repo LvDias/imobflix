@@ -66,6 +66,8 @@ it.each([
   ["the failure, and then the reading", [["failure"], ["reading"]]],
   ["the failure and the reading at once", [["failure", "reading"]]],
   ["the reading and the failure at once", [["reading", "failure"]]],
+  // The page speaks 100 ms after the reading, when the first wait of the form (200 ms) is over.
+  ["the failure, and the reading 150 ms later", [["failure", "pause"], ["reading"]]],
 ])("says that it may have been saved when the book leaves after an answer that never came: %s", async (_, steps) => {
   let fail = () => {};
   const onSave = () => new Promise((_resolve, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
@@ -86,7 +88,8 @@ it.each([
         if (answer === "reading") {
           access = "lost";
           client.setQueryData(book, access);
-        } else fail();
+        } else if (answer === "pause") await new Promise((resolve) => setTimeout(resolve, 150));
+        else fail();
         // The form hears its failure, still in the same turn.
         for (let turn = 0; turn < 20; turn++) await Promise.resolve();
       }
