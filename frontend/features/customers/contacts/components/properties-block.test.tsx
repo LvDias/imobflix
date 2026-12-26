@@ -73,7 +73,7 @@ it("lists what the customer owns after the deals, with the situation and the pri
   expect(rows[2]).toHaveTextContent("Fora do mercadoPreço não informado");
   expect(asked).toEqual([bia.id]);
   const titles = screen.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
-  expect(titles.indexOf("Imóveis")).toBe(titles.indexOf("Negócios") + 1);
+  expect(titles.indexOf("Imóveis")).toBe(titles.indexOf("Linha do tempo") + 1);
   expect(within(screen.getByLabelText("Ir para")).getByRole("option", { name: "Imóveis" })).toBeInTheDocument();
 });
 

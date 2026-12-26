@@ -13,7 +13,6 @@ import { useDocumentLock, type DataBlock } from "@/features/customers/shared/api
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
-import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
 import { useLostDocuments } from "@/features/customers/shared/components/use-lost-documents";
 import { Value, Values } from "@/features/customers/shared/components/values";
@@ -124,7 +123,6 @@ export function ContactSection(section: Section) {
         <Value label="WhatsApp">{formatInternationalPhone(whatsapp)}</Value>
         <Value label="E-mail">{email}</Value>
       </Values>
-      {whatsapp && <ReachLinks name={name} phone={whatsapp} />}
     </EditableSection>
   );
 }

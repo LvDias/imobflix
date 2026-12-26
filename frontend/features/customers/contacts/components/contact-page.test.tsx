@@ -85,11 +85,11 @@ describe("data", () => {
   it.each([
     ["+5562999990000", "https://wa.me/5562999990000"],
     ["+351912345678", "https://wa.me/351912345678"],
-  ])("writes to %s and calls it, saying to whom", async (whatsapp, address) => {
+  ])("writes to %s and calls it, saying to whom, above the blocks", async (whatsapp, address) => {
     contact = { ...bia, whatsapp };
     open();
-    const data = within(await section("Contato"));
-    const write = data.getByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
+    const data = screen;
+    const write = await data.findByRole("link", { name: `Escrever no WhatsApp: ${bia.name} (abre em nova aba)` });
     expect(write).toHaveAttribute("href", address);
     expect(write).toHaveAttribute("rel", "noopener noreferrer");
     expect(data.getByRole("link", { name: `Ligar: ${bia.name}` })).toHaveAttribute("href", `tel:${whatsapp}`);

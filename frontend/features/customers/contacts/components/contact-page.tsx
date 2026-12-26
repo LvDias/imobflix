@@ -13,7 +13,8 @@ import { isUnconfirmed, SheetPage, useLateFailure, useSheetPlace } from "@/compo
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { notFoundText, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
-import { OpenBlocks, RecordRows, RowGroup, useRows } from "@/components/shared/record-rows";
+import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { OpenAllButton, OpenBlocks, RecordRows, RowGroup, useRows } from "@/components/shared/record-rows";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
@@ -29,6 +30,7 @@ import { HoldNotice } from "@/features/customers/shared/components/hold";
 import { useCanManagePrivacy, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { LoadingRows } from "@/features/customers/shared/components/loading-rows";
 import type { PrivacyActionsType } from "@/features/customers/shared/components/privacy-slots";
+import { ReachLinks } from "@/features/customers/shared/components/reach-links";
 import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
@@ -76,7 +78,6 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
           }
           before={<BackLink href="/clientes">Clientes</BackLink>}
           details={contact && <ContactTags profiles={contact.profiles} labels={contact.labels} />}
-          actions={contact && <Actions contact={contact} />}
         />
         {refusal && (
           <Button asChild className="h-11 md:h-9">
@@ -104,7 +105,7 @@ export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions
 function Actions({ contact }: { contact: Contact }) {
   const source = useFollowUpSource();
   return (
-    <div className="flex flex-wrap gap-2 md:flex-nowrap">
+    <div className="flex flex-wrap gap-2">
       <Button asChild className="h-11 md:h-9">
         <Link href={newDealPath(contact.id)}>Novo negócio</Link>
       </Button>
@@ -194,20 +195,40 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
         <ArrivalCard contact={contact} onMerge={mergeFrom} />
         <ErasureNotices contactId={contactId} />
         <RepeatedNotice contact={contact} onMerge={mergeFrom} />
+        {contact.whatsapp && (
+          <div className="space-y-2">
+            <p className="text-sm tabular-nums">{formatInternationalPhone(contact.whatsapp)}</p>
+            <ReachLinks name={contact.name} phone={contact.whatsapp} />
+          </div>
+        )}
+        <Actions contact={contact} />
         <SectionJump
           sections={[
-            ...data,
             followUps,
             deals,
+            history,
             ...(showsProperties ? [properties] : []),
             ...(showsRentals ? [rentals] : []),
             ...(canSeeDocuments ? [files] : []),
-            history,
+            ...data,
             privacy,
           ]}
         />
-        <RecordRows>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_auto_1fr] lg:items-start">
+        <RecordRows placesButton>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+            <div className="min-w-0 space-y-6">
+              <OpenBlocks>
+                <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
+                <DealsBlock {...deals} contactId={contactId} />
+                <TimelineBlock {...history} timeline={timeline} />
+              </OpenBlocks>
+              <OpenAllButton />
+              <RowGroup>
+                {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
+                {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
+                {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
+              </RowGroup>
+            </div>
             <div className="min-w-0">
               <RowGroup>
                 {data.map(({ Section, ...section }) => (
@@ -218,26 +239,6 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
                     onMerge={PrivacyActions && canMerge ? setMergeWith : undefined}
                   />
                 ))}
-              </RowGroup>
-            </div>
-            <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
-              <OpenBlocks>
-                <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
-                <DealsBlock {...deals} contactId={contactId} />
-              </OpenBlocks>
-              <RowGroup>
-                {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
-                {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
-                {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
-              </RowGroup>
-            </div>
-            <div className="min-w-0 lg:col-start-1">
-              <OpenBlocks>
-                <TimelineBlock {...history} timeline={timeline} />
-              </OpenBlocks>
-            </div>
-            <div className="min-w-0 lg:col-start-1">
-              <RowGroup>
                 <Privacy {...privacy} contact={contact}>
                   {PrivacyActions && canMerge && (
                     <PrivacyActions contact={contact} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />
