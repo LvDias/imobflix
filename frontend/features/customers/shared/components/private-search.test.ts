@@ -48,11 +48,12 @@ describe("staysOutOfAddress", () => {
     "29901058325 350.000",
     "1.350.000 299 010 583 25",
     "350.000,00 29901058325",
+    ...["11-222-333/0001-81", "11-222-333-0001-81", "AB-CDE-FGH/0001-95", "AB-CDE-FGH-0001-95", "ABCDEFGH000196"].flatMap((cnpj) => [cnpj, `(${cnpj})`, `Bia ${cnpj}`, `Bia (${cnpj})`, `${cnpj}, Bia`]),
     "0042",
     "350000",
   ])("keeps %s out", (text) => expect(staysOutOfAddress(text)).toBe(true));
 
-  it.each(["Bia", "bia@exemplo.com", "bia1985@exemplo.com", "Residencial 12", "62999990000", "(62) 99999-0000", "(62) 3222-1111", "+55 62 3222-1111", "+351912345678", "12 de outubro", "Apto 101", "Bia 529", "Residencial 1.500", "Casa 1.500.000", "", "350.000", "349.900", "45.000", "1.350.000,00", "1.350.000", "1.285.750", "529.982,47", "Lote 250.000", "Casa de R$ 350.000,00", "Casa de 250 m² por 1.350.000,00", "De 350.000 a 450.000", "350.000 11987654321", "Sobrados/casa 12", "Sobrados/casa12", "Residencial12", "casa-amarela-2"])(
+  it.each(["Bia", "bia@exemplo.com", "bia1985@exemplo.com", "Residencial 12", "62999990000", "(62) 99999-0000", "(62) 3222-1111", "+55 62 3222-1111", "+351912345678", "12 de outubro", "Apto 101", "Bia 529", "Residencial 1.500", "Casa 1.500.000", "", "350.000", "349.900", "45.000", "1.350.000,00", "1.350.000", "1.285.750", "529.982,47", "Lote 250.000", "Casa de R$ 350.000,00", "Casa de 250 m² por 1.350.000,00", "De 350.000 a 450.000", "350.000 11987654321", "Sobrados/casa 12", "Sobrados/casa12", "Residencial12", "casa-amarela-2", "mariasil150390@exemplo.com", "Bia mariasil150390@exemplo.com", "mariasil150390.casa@exemplo.com", "bia@mariasil150390.com", "Residencial Condominio2027", "Torre-sul-bloco-0012"])(
     "lets %s in",
     (text) => expect(staysOutOfAddress(text)).toBe(false),
   );
@@ -108,6 +109,13 @@ describe("withoutPersonalData", () => {
     "AB.CDE.FGH/0001-95",
     "ABCDEFGH000195",
     "AB CDE FGH 0001 95",
+    "11-222-333/0001-81",
+    "11-222-333-0001-81",
+    "AB-CDE-FGH/0001-95",
+    "ABCDEFGH000196",
+    "mariasil150390@exemplo.com",
+    "mariasil150390.casa@exemplo.com",
+    "bia@mariasil150390.com",
   ])("takes %s away, alone or in a sentence", (data) => {
     expect(withoutPersonalData(data)).toBe("");
     expect(withoutPersonalData(`Casa no Centro, ${data}`)).toBe("Casa no Centro");
@@ -155,6 +163,7 @@ describe("withoutPersonalData", () => {
     "Rua 1015, 250, apto 1203",
     "Setor Bueno, CEP 74210-010",
     "IM-0042",
+    "Condominio2027",
     "Contato com o Residencial Inventado, torre 2",
     "Apartamento e casa",
     "Sobrados/casa 12",

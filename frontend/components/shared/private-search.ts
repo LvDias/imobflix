@@ -9,15 +9,21 @@ export function toContactQuery(text: string): ContactQuery {
 }
 
 // The shape of a CNPJ, which may have letters. A common text such as "Sobrados/casa 12" has it too: the check digits tell
-// them apart. With every mark in its place it is one even with a wrong digit.
-const cnpjShape = /(?<![\p{L}\d])(?=([\dA-Z]{2}[.\s]?[\dA-Z]{3}[.\s]?[\dA-Z]{3}[\s/]{0,3}[\dA-Z]{4}[\-–.\s]{0,3}\d{2})(?![\p{L}\d]))/giu;
+// them apart. With every mark in its place, or none and six digits at the end, it is one even with a wrong digit.
+const cnpjShape = /(?<![\p{L}\d])(?=([\dA-Z]{2}[.\-–\s]?[\dA-Z]{3}[.\-–\s]?[\dA-Z]{3}[\s/.\-–]{0,3}[\dA-Z]{4}[\-–.\s]{0,3}\d{2})(?![\p{L}\d]))/giu;
 const markedCnpj = /^.{2}\..{3}\..{3}\/.{4}[\-–]?\d{2}$/;
+const bareCnpj = /^(?=.*[A-Z])[\dA-Z]{8}\d{6}$/i;
+// "mariasil150390@exemplo.com" has the shape too.
+const isWord = /^(?=.*[A-Z])[\dA-Z]+$/i;
+const isInEmail = (text: string, start: number, end: number) =>
+  /^[\p{L}\d._%+\-]*@/u.test(text.slice(end)) || /@[\p{L}\d.\-]*$/u.test(text.slice(0, start));
 const digitRun = /(?<!\d)\d(?:[\s.\-–/]{0,3}\d)*/g;
 
 function cnpjsIn(text: string) {
   return [...text.matchAll(cnpjShape)]
     .map(({ 1: found = "", index }) => ({ found, index }))
-    .filter(({ found }) => markedCnpj.test(found) || isValidDocument("cnpj", found.replace("–", "-")));
+    .filter(({ found, index }) => !isWord.test(found) || !isInEmail(text, index, index + found.length))
+    .filter(({ found }) => markedCnpj.test(found) || bareCnpj.test(found) || isValidDocument("cnpj", found.replaceAll("–", "-")));
 }
 
 const hasDocument = (text: string) =>
