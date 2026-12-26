@@ -8,7 +8,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { focusNext, useKeptFocus } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
-import { useLateFailure } from "@/components/shared/form-sheet";
+import { useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { LeaveDialog, useLeaveGuard } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TermsChanged } from "@/components/shared/terms-watch";
@@ -109,8 +109,9 @@ function DescriptionForm({
   const [next, setNext] = useState<() => void>();
   const [failure, setFailure] = useState<Error>();
   const [changed, setChanged] = useState<ChangedText>();
-  const { update } = useDealWrites(deal.id);
+  const { update, reload } = useDealWrites(deal.id);
   const saidLate = useLateFailure(undefined, { name: title, formRef });
+  const rereadAfter = useRereadAfterDoubt(reload);
   const form = useForm({
     resolver: zodResolver(descriptionSchema),
     defaultValues: { description: deal.description ?? "" },
@@ -134,6 +135,7 @@ function DescriptionForm({
     try {
       await update(deal.version, { description: description || null });
     } catch (error) {
+      rereadAfter(error);
       if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }

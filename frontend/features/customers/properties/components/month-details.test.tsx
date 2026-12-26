@@ -236,14 +236,19 @@ it("dismisses a month and lands on its row", async () => {
 });
 
 it.each([
-  ["no answer", new TypeError("Failed to fetch"), "Verifique sua conexão e confira nesta página antes de repetir."],
-  ["a failure of the server", new ApiError(new Response(null, { status: 500 }), undefined), "Confira nesta página antes de repetir."],
+  ["no answer", new TypeError("Failed to fetch"), "Verifique sua conexão e confira na locação antes de repetir."],
+  ["a failure of the server", new ApiError(new Response(null, { status: 500 }), undefined), "Confira na locação antes de repetir."],
 ])("does not call it a failure when nobody knows whether it was saved: %s", async (_, error, next) => {
   writes.undoDismissal.mockRejectedValueOnce(error);
   open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
   await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));
   expect(await screen.findByText(`Não deu para confirmar se a mudança foi feita. ${next}`)).toBeInTheDocument();
   expect(screen.queryByText("O mês voltou a valer.")).not.toBeInTheDocument();
+  // It stays until somebody closes it, or until another try has its answer.
+  expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));
+  expect(await screen.findByText("O mês voltou a valer.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
 });
 
 it("undoes a dismissal and lands on the row of the month", async () => {

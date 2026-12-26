@@ -91,7 +91,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
       <p ref={recordedRef} role="status" tabIndex={-1} className="text-sm font-medium wrap-anywhere empty:sr-only">
         {recorded && (recorded === "erasure" ? erasureRecordedText : recordedText)}
       </p>
-      {failure && <SaveFailure error={failure} />}
+      {failure && <SaveFailure error={failure} unconfirmed={false} />}
       <form noValidate className="space-y-4 md:max-w-md" onSubmit={(event) => void form.handleSubmit(search)(event)}>
         <FormField label="CPF, CNPJ ou WhatsApp inteiro" help={numberHelp} error={errors.number?.message}>
           {(control) => (

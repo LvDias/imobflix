@@ -74,7 +74,7 @@ function InviteForm({ kind, isOwner, onDone }: InviteProps & { onDone: () => voi
       const { email, role } = values;
       await mutateAsync(role === ownAccount.value ? { email, kind: ownAccount.value } : { email, kind: "member", role });
     } catch (failure) {
-      if (saidLate(failure, isEmailNotSent(failure) ? undefined : maybeInvitedLate)) return;
+      if (saidLate(failure, isEmailNotSent(failure) ? false : maybeInvitedLate)) return;
       const detail = failure instanceof ApiError ? failure.detail : undefined;
       const refused = formFields.safeParse(detail?.field);
       const hint = detail?.message === alreadyInvited ? " Use “Reenviar” na lista de convites." : "";

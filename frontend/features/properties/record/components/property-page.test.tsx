@@ -477,6 +477,24 @@ describe("in an agency", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("shows what was saved after all once the sheet whose answer was lost goes away", async () => {
+    openIn(captor);
+    server.use(
+      http.patch(at, () => {
+        saved = { ...saved, sale_price_cents: 98_765_400, version: saved.version + 1 };
+        return HttpResponse.error();
+      }),
+    );
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "987654");
+    await save(dialog);
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
+    expect(screen.queryAllByText(/987\.654,00/)).toHaveLength(0);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    expect((await screen.findAllByText(/987\.654,00/)).length).toBeGreaterThan(0);
+  });
+
   it("leaves it to the form when the overview says it while the change is still being sent", async () => {
     let answer = () => {};
     const held = new Promise<void>((resolve) => (answer = resolve));

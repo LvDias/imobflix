@@ -920,6 +920,25 @@ describe("saving a part", () => {
     await waitFor(() => expect(changes).toEqual([{ version: 4, due_on: businessDate() }]));
   });
 
+  it("shows what was saved after all once the sheet whose answer was lost goes away", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...deal, property_title: "Casa salva", version: deal.version + 1 };
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Editar Imóvel e valores");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Título do imóvel (opcional)"), " 2");
+    await save(dialog);
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
+    expect(screen.queryAllByText("Casa salva")).toHaveLength(0);
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    expect((await screen.findAllByText("Casa salva")).length).toBeGreaterThan(0);
+  });
+
   it("says that it failed after being discarded", async () => {
     const { release, fail } = heldRequest();
     server.use(http.patch("*/api/deals/:id", fail));
@@ -1397,6 +1416,18 @@ describe("parties", () => {
       await readAgainWith(client, openDeal.parties.slice(0, 1));
       await isGone();
       expect(screen.getByRole("main")).toHaveFocus();
+    });
+
+    it("does not promise the current version when the network went away before it was read", async () => {
+      onTestFinished(() => onlineManager.setOnline(true));
+      const { release } = await removeCaio(() => {
+        onlineManager.setOnline(false);
+        return refuse(409, "conflict");
+      });
+      release();
+      expect(
+        await screen.findByText("Este negócio mudou em outro lugar. Recarregue a página para ver a versão atual."),
+      ).toBeInTheDocument();
     });
 
     it("goes to the title when the next one is gone too", async () => {
@@ -2294,7 +2325,7 @@ describe("a record the API does not give any more", () => {
     await hidePage(false);
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
-    expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
+    expect(screen.queryAllByText(/ pode ter sido salvo\. /)).toHaveLength(failures);
   });
 });
 

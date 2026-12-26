@@ -303,7 +303,7 @@ describe("accepting a new rule", () => {
     await open();
     await userEvent.click(box());
     await click("Aceitar regra");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se foi salvo.");
     expect(box()).toBeChecked();
   });
 

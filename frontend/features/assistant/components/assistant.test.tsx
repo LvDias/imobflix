@@ -212,7 +212,7 @@ describe("the entry", () => {
     showShell();
     await userEvent.click((await screen.findAllByRole("button", { name }))[0]);
     await userEvent.click(await button("Continuar"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o aceite foi registrado.");
     expect(await button("Continuar")).toBeInTheDocument();
   });
 
@@ -243,7 +243,7 @@ describe("the entry", () => {
     await userEvent.click((await screen.findAllByRole("button", { name }))[0]);
     lose();
     await userEvent.click(await button("Continuar"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o aceite foi registrado.");
     await userEvent.click(await button("Agora não"));
     await comeBack();
     expect(sent).toEqual([]);
@@ -440,7 +440,7 @@ describe("the page", () => {
     const { unmount } = show(<AssistantPage />);
     await userEvent.click(await box());
     await userEvent.click(await button("Ligar para a conta"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se a Ajuda com IA foi ligada.");
     expect(await box()).toBeChecked();
     unmount();
 
@@ -458,7 +458,7 @@ describe("the page", () => {
     await userEvent.click(await box());
     lose();
     await userEvent.click(await button("Ligar para a conta"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se a Ajuda com IA foi ligada.");
     await userEvent.click(await box());
     await comeBack();
     expect(sent).toEqual([]);
@@ -476,7 +476,7 @@ describe("the page", () => {
       http.get("*/api/assistant", () => fail(422), { once: true }),
     );
     await userEvent.click(await button("Ligar para a conta"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se a Ajuda com IA foi ligada.");
     onlineManager.setOnline(false);
     onlineManager.setOnline(true);
     await waitFor(() => expect(screen.getByRole("heading", { name: "Situação" })).toHaveFocus());

@@ -2145,9 +2145,8 @@ test.describe("an answer that arrives with the page left behind", () => {
   const gone = { status: 404, json: { error: { code: "not_found", field: null, message: "x" } } };
   const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).filter({ visible: true }).first().click();
   const lost = (page: Page) => page.getByText("O que você digitou não foi salvo.");
-  // A comment sent again would be there twice. The others change a record, and its version refuses the second sending.
   const said = ({ name }: Form, reply: Reply, when = "") =>
-    name === "Comentário" && reply === internal
+    reply === internal
       ? `O envio de “${name}” pode ter sido salvo. Confira antes de repetir.`
       : `O envio de “${name}” falhou${when}`;
   const forms = {

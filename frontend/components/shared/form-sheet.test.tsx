@@ -236,7 +236,7 @@ describe("useLateFailure", () => {
     const { rerender } = render(<Page />);
     rerender(<Page isLeft />);
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Contato” falhou depois que você saiu da página.")).toBeInTheDocument();
+    expect(await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
     rerender(<Page />);
     expect(await screen.findByText("in the form")).toBeInTheDocument();
   });
@@ -245,7 +245,7 @@ describe("useLateFailure", () => {
     const { rerender } = render(<Page />);
     rerender(<Page isClosed />);
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Contato” falhou depois que você fechou.")).toBeInTheDocument();
+    expect(await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
     expect(screen.queryByText("in the form")).not.toBeInTheDocument();
   });
 
@@ -261,7 +261,7 @@ describe("useLateFailure", () => {
     const { rerender } = render(page("visible"));
     rerender(page("hidden"));
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Descrição” falhou depois que você saiu da página.")).toBeInTheDocument();
+    expect(await screen.findByText("O envio de “Descrição” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
   });
 
   it("does not say that the person left when the form went away with the page in sight", async () => {
@@ -276,7 +276,7 @@ describe("useLateFailure", () => {
     const { rerender } = render(page(false));
     rerender(page(true));
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Contato” falhou.")).toBeInTheDocument();
+    expect(await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
   });
 });
 
