@@ -147,7 +147,8 @@ test("a page left open does not say that it removed what the other device had al
       const link = (name: string) => page.getByRole("link", { name, exact: true }).filter({ visible: true });
       await expect(link(kept).first()).toBeVisible();
       await expect(link(removed)).toHaveCount(0);
-      await expect(page.getByText(/ removido\.$/)).toHaveCount(0);
+      // The exact notice of a success: the page left behind, hidden, says "Ele pode ter sido removido."
+      await expect(page.getByText(`${what[0].toUpperCase()}${what.slice(1)} removido.`, { exact: true })).toHaveCount(0);
     });
   }
 });
