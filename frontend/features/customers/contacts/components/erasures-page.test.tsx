@@ -170,7 +170,7 @@ describe("requests to erase", () => {
   });
 
   const doubt =
-    "Não deu para confirmar se o pedido para apagar os dados de Bia Inventada foi cancelado. Verifique sua conexão e confira em Apagar dados antes de repetir.";
+    "Não deu para confirmar se o pedido de 29/12/2026 para apagar dados foi cancelado. Verifique sua conexão e confira em Pedidos para apagar dados antes de repetir.";
   it.each([
     ["a person cancelled it", "cancelled", "ana", "Pedido cancelado. Nada foi apagado."],
     ["the system did, after erasing another way", "cancelled", null, doubt],
