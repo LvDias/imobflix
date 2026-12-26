@@ -4,8 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Textarea } from "@/components/ui/textarea";
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
@@ -13,6 +14,9 @@ import { ApiError } from "@/lib/api/client";
 import { useMyDepartureWrites, type SettledDeal } from "../api/use-record";
 import { contestSchema, noCommission, toCommissionBody } from "../schemas/settlement";
 import { CommissionFields } from "./commission-fields";
+
+const sent = "a contestação foi enviada";
+const next = "confira o negócio antes de repetir";
 
 type Props = { departureId: string; deal: SettledDeal; onDone: () => void };
 
@@ -28,7 +32,7 @@ function ContestForm({ departureId, deal, onDone }: Props) {
   const asksCommission = Boolean(deal.contestable);
   const { contest, reload } = useMyDepartureWrites(departureId);
   const id = useId();
-  const isLate = useLateFailure();
+  const isLate = useLateFailure(`Não deu para confirmar se ${sent}. Confira o negócio antes de repetir.`);
   const [failure, setFailure] = useState<Error>();
   const form = useForm({
     resolver: zodResolver(contestSchema(asksCommission)),
@@ -42,9 +46,10 @@ function ContestForm({ departureId, deal, onDone }: Props) {
       await contest(deal.deal_id, { reason, ...(asksCommission && { commission: toCommissionBody(commission) }) });
     } catch (error) {
       // What was written stays here to be copied; the page behind already shows what changed.
-      if (error instanceof ApiError && [404, 409].includes(error.status)) void reload();
+      if (!(error instanceof Error)) return;
+      if (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status))) void reload();
       if (isLate(error) || showFieldFailure(form, error)) return;
-      if (error instanceof Error) setFailure(error);
+      setFailure(error);
       return;
     }
     await reload();
@@ -56,7 +61,7 @@ function ContestForm({ departureId, deal, onDone }: Props) {
   return (
     <FormProvider {...form}>
       <form id={id} noValidate className="space-y-6" onSubmit={submit}>
-        {failure && <SaveFailure error={failure} />}
+        {failure && <SaveFailure error={failure} unconfirmed={maybeDone(failure, sent, next)} />}
         {!asksCommission && (
           <p className="text-sm">O prazo continua correndo enquanto a imobiliária não responde.</p>
         )}
