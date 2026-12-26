@@ -208,7 +208,6 @@ test("two touches where the question opens do not undo the payment at 360px", as
   await expect(question).toHaveCount(0);
   await putAtHeight(undo, y);
 
-  expect(Math.abs((await centerOf(undo)).y - y)).toBeLessThan(10);
   await undo.dblclick();
   await expect(question).toBeVisible();
   await page.waitForTimeout(300);

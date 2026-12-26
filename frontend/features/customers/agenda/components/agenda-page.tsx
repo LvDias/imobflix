@@ -60,7 +60,7 @@ export function AgendaPage() {
 function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency: boolean }) {
   const [{ ver, responsavel }, setAddress] = useQueryStates(address);
   const { data: members, isError: membersFailed } = useAllMembers();
-  const { data: left = 0 } = useUnassignedCount(managesOthers);
+  const { data: left = 0, isError: leftFailed } = useUnassignedCount(managesOthers);
   const personRef = useRef<HTMLSelectElement>(null);
   const [hasChosen, setHasChosen] = useState(false);
   const source = useFollowUpSource();
@@ -73,7 +73,8 @@ function Agenda({ managesOthers, inAgency }: { managesOthers: boolean; inAgency:
   const assignee = assignees.has(person) ? assignees.get(person) : person;
 
   // Who works alone has nobody to choose. Once used, it stays: it has the focus.
-  const asksWhose = inAgency || person !== mine || hasChosen || membersFailed || Boolean(others?.length) || left > 0;
+  const asksWhose =
+    inAgency || person !== mine || hasChosen || membersFailed || leftFailed || Boolean(others?.length) || left > 0;
 
   const showsBirthdays = ver === "aniversarios";
   const late = useLateFollowUps(assignee, !showsBirthdays);
