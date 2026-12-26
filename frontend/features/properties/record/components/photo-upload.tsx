@@ -174,7 +174,7 @@ export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCou
 }
 
 function UploadRow({
-  upload: { file, isFinal, problem, progress, state },
+  upload: { file, isFinal, problem, problemWhenFull, progress, state },
   canRetry,
   onRetry,
   onDismiss,
@@ -196,7 +196,7 @@ function UploadRow({
           <FieldProblem>
             {/* The alert is read alone, away from its row. */}
             <span className="sr-only">{file.name}: </span>
-            {problem}
+            {canRetry ? problem : (problemWhenFull ?? problem)}
           </FieldProblem>
           <div className="flex flex-wrap gap-2">
             {!isFinal && canRetry && (
