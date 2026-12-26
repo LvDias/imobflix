@@ -8,7 +8,9 @@ use super::contacts::STILL_STORED;
 use super::owner_notices::readable;
 use super::scope::{sees_contact, sees_deal};
 use super::stored;
-use crate::application::repositories::traits::{NoticeReader, OwnerNoticeRepository};
+use crate::application::repositories::traits::{
+    NoticeReader, OwnerNoticeRepository, WaitingInDepartures,
+};
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{NoticeAbout, OwnerNotice, OwnerNoticeKind};
 
@@ -135,6 +137,25 @@ impl OwnerNoticeRepository for PostgresOwnerNoticeRepository {
             .map(|row| row.into_notice(&self.encryption))
             .collect::<Result<_, _>>()?;
         Ok((notices, total as u64))
+    }
+
+    async fn count_in_departures(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<WaitingInDepartures, UseCaseError> {
+        let (customer_requests, erasures_to_confirm): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM customers.broker_requests WHERE workspace_id = $1 \
+             AND answer IS NULL AND customer_name IS NOT NULL), \
+             (SELECT count(*) FROM customers.departure_contacts WHERE workspace_id = $1 \
+             AND items_told_on IS NOT NULL)",
+        )
+        .bind(workspace_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(WaitingInDepartures {
+            customer_requests: customer_requests as u64,
+            erasures_to_confirm: erasures_to_confirm as u64,
+        })
     }
 
     async fn mark_seen(&self, scope: Scope, ids: &[Uuid]) -> Result<(), UseCaseError> {

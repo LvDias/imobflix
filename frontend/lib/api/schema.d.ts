@@ -8828,6 +8828,7 @@ export interface components {
         OwnerNoticeListResponse: {
             data: components["schemas"]["OwnerNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
+            waiting_in_departures?: components["schemas"]["WaitingInDeparturesDto"] | null;
         };
         /** @enum {string} */
         OwnershipDto: "broker" | "agency";
@@ -12026,6 +12027,19 @@ export interface components {
             rent_cents: number;
             /** Format: int64 */
             rental_version: number;
+        };
+        /** @description What still waits for an answer about customers of who left, of the whole account. Seeing the notices does not change it, and neither do unseen and the page. */
+        WaitingInDeparturesDto: {
+            /**
+             * Format: int64
+             * @description The ones of listBrokerRequests.
+             */
+            customer_requests: number;
+            /**
+             * Format: int64
+             * @description The ones in data of listErasuresToConfirm.
+             */
+            erasures_to_confirm: number;
         };
         WorkspaceDto: {
             /** Format: uuid */

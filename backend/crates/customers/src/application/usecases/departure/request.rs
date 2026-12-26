@@ -64,7 +64,7 @@ pub struct CustomerRequestUseCase {
     pub storage: Arc<dyn Storage>,
 }
 
-pub(super) fn authorize(actor: &Actor) -> Result<(), UseCaseError> {
+pub(crate) fn authorize(actor: &Actor) -> Result<(), UseCaseError> {
     actor.require("customer:manage")?;
     actor.agency_member_id().ok_or(UseCaseError::Forbidden)?;
     if actor.channel() != Channel::Web {
