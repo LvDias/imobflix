@@ -2,6 +2,7 @@
 the copy of the day is missing, and when BACKUP_NOW changes. Off without COMPOSE_PROFILES=backup, and without its variables. docs/ops/deploy.md, "The backup service".
 
 restic reads one stream, so nothing is ever written in the clear, and a copy that stops halfway does not exist."""
+import collections
 import datetime
 import hashlib
 import hmac
@@ -29,6 +30,13 @@ NOTHING = hashlib.sha256(b"").hexdigest()
 RESEND = "https://api.resend.com/emails"
 NO_REPOSITORY, LOCKED = 10, 11
 TRIES, WAIT = 3, 180
+# A person who takes their photo out has the file erased a moment before the database says so.
+SECOND_LOOK = 60
+# After BACKUP_KEEP_DAYS, for the last copy that has every file, while the new ones miss some.
+EXTRA_DAYS = datetime.timedelta(days=14)
+COMPLETE, INCOMPLETE = "complete", "incomplete"
+# In a copy: the paths of the files that are missing. Without it, nobody could check.
+MISSING = "check/missing.txt"
 
 
 class Failed(Exception):
@@ -117,31 +125,69 @@ def add(tar, name, size, content, kind=None):
     tar.addfile(entry, content)
 
 
-def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobflix_backup", "-Fc", "-Z0", "imobflix")):
-    """database/00001… put together again are the dump. Then each file, with the type that the storage gives it."""
+def of_the_database():
+    return {"PGPASSWORD": os.environ["POSTGRES_BACKUP_PASSWORD"], "PGCONNECT_TIMEOUT": "10", "LD_LIBRARY_PATH": "/opt/pg/lib"}
+
+
+def cited():
+    """The files that the database mentions now: the path, and who mentions it, by ids."""
+    done = subprocess.run(["/opt/pg/psql", "-X", "-h", "imobflix-postgres", "-U", "imobflix_backup", "-d", "imobflix", "-v", "ON_ERROR_STOP=1",
+                           "-At", "-F", "\t", "-f", "/opt/cited.sql"], env=of_the_database(), capture_output=True, text=True, timeout=600)
+    if done.returncode:
+        raise Failed(done.stderr.strip() or f"psql: {done.returncode}")
+    return dict(line.split("\t") for line in done.stdout.split("\n") if line)
+
+
+def missing_of(before, copied, cited):
+    """Mentioned from before the copy until now, and not in it: what was sent or erased meanwhile is on one side only."""
+    missing = before.keys() - copied
+    for wait in (0, SECOND_LOOK):
+        if missing:
+            time.sleep(wait)
+            missing &= cited().keys()
+    return {path: before[path] for path in sorted(missing)}
+
+
+def stream(out, dump=("/opt/pg/pg_dump", "-h", "imobflix-postgres", "-U", "imobflix_backup", "-Fc", "-Z0", "imobflix"), cited=cited):
+    """database/00001… put together again are the dump. Then each file, with the type that the storage gives it. At the
+    end, what is missing: a copy without a file is worth more than none, and is never called complete."""
+    try:
+        before, cause = cited(), None
+    except Exception as error:
+        before, cause = {}, error
     with tarfile.open(mode="w|", fileobj=out, format=tarfile.PAX_FORMAT) as tar:
         # The database first: a file sent in between is only left over, never missing.
-        env = {"PGPASSWORD": os.environ["POSTGRES_BACKUP_PASSWORD"], "PGCONNECT_TIMEOUT": "10", "LD_LIBRARY_PATH": "/opt/pg/lib"}
-        with subprocess.Popen(dump, stdout=subprocess.PIPE, env=env) as running:
+        with subprocess.Popen(dump, stdout=subprocess.PIPE, env=of_the_database()) as running:
             for number, piece in enumerate(iter(lambda: running.stdout.read(PIECE), b""), 1):
                 add(tar, f"database/{number:05}", len(piece), io.BytesIO(piece))
         if running.returncode:
             raise Failed("o banco não foi copiado. Se o papel imobflix_backup não existe ou a senha é outra: "
                          'docs/ops/deploy.md, "The database roles"')
-        copied, gone = 0, set()
+        copied, gone = set(), 0
         for name in names_of_files():
             try:
                 with get(f"/imobflix-private/{name}") as answer:
                     add(tar, f"files/{name}", int(answer.headers["Content-Length"]), answer, answer.headers["Content-Type"])
-                copied += 1
+                copied.add(name)
             except urllib.error.HTTPError as error:
                 if error.code != 404:
                     raise Failed(f"o armazenamento dos arquivos respondeu {error.code}") from None
-                gone.add(name)
-        # Somebody erased it in between, unless the storage still lists it: then the content was lost.
-        if gone and (lost := gone.intersection(names_of_files())):
-            raise Failed(f"o armazenamento ainda lista {len(lost)} arquivos que não entrega")
-    print(f"arquivos copiados: {copied}; apagados durante a cópia: {len(gone)}", file=sys.stderr)
+                gone += 1
+        try:
+            if cause:
+                raise cause
+            missing = missing_of(before, copied, cited)
+            paths = "".join(f"{path}\n" for path in missing).encode()
+            add(tar, MISSING, len(paths), io.BytesIO(paths))
+        except Exception as error:
+            cause = error
+    print(f"arquivos copiados: {len(copied)}; listados e não entregues: {gone}", file=sys.stderr)
+    if cause:
+        return print(f"não deu para conferir: {type(cause).__name__} {cause}", file=sys.stderr)
+    for who in list(missing.values())[:50]:
+        print(f"falta: {who}", file=sys.stderr)
+    kinds = collections.Counter(who.split(";")[0] for who in missing.values())
+    print(f"conferência: {json.dumps({'cited': len(before), 'missing': kinds}, ensure_ascii=False)}", file=sys.stderr)
 
 
 # The copies
@@ -164,7 +210,8 @@ def with_lock(*arguments):
         restic("unlock")
         done = restic(*arguments, accept=[LOCKED])
         if not done.returncode:
-            return say(done.stdout.strip())
+            say(done.stdout.strip())
+            return done
         time.sleep(300)
     raise Failed(f"restic {arguments[0]}: another copy holds the storage")
 
@@ -176,7 +223,7 @@ def last_due(now):
 
 def what_to_do(now, copies, asked):
     """Whether the copy of the day is missing, and whether the one that was asked for is."""
-    times = [datetime.datetime.fromisoformat(copy["time"]) for copy in copies]
+    times = [time_of(copy) for copy in copies]
     is_asked = bool(asked) and not any(f"now-{asked}" in (copy.get("tags") or []) for copy in copies)
     return not times or max(times) < last_due(now), is_asked
 
@@ -184,12 +231,68 @@ def what_to_do(now, copies, asked):
 def of_this_site(copies, now):
     """One dated ahead, by a wrong clock or by who has the key, would count as the copy of every day."""
     ours = [copy for copy in copies if copy["hostname"] == "imobflix"]
-    past = [copy for copy in ours if datetime.datetime.fromisoformat(copy["time"]) <= now]
+    past = [copy for copy in ours if time_of(copy) <= now]
     return past, len(ours) - len(past)
 
 
+def day_of(time):
+    return f"{time.astimezone(BRASILIA):%d/%m/%Y}"
+
+
+def time_of(copy):
+    return datetime.datetime.fromisoformat(copy["time"])
+
+
+def last_complete(copies):
+    return max((time_of(copy) for copy in copies if COMPLETE in (copy.get("tags") or [])), default=None)
+
+
+def expired(copies, days):
+    """The days count back from the newest copy, so a stopped backup expires nothing. The last complete one has more
+    time: what the storage lost since then is in it. Not forever, because it also has what people asked to erase."""
+    newest, whole, keep = max(map(time_of, copies)), last_complete(copies), datetime.timedelta(days=days)
+    return [copy["id"] for copy in copies if time_of(copy) < newest - keep - (EXTRA_DAYS if time_of(copy) == whole else datetime.timedelta())]
+
+
+def check(done):
+    """What the copy said about itself, written on it. Only a mark says that it is complete, so one that fails to be
+    marked is never taken for a good one."""
+    found, saved = re.search(r"conferência: (\{.*\})", done.stderr), re.search(r"snapshot ([0-9a-f]+) saved", done.stdout)
+    if not found or not saved:
+        return None
+    result = json.loads(found[1])
+    try:
+        with_lock("tag", "--add", INCOMPLETE if result["missing"] else COMPLETE, saved[1])
+    except Failed as error:
+        say(f"a cópia ficou sem a marca: {error}")
+        return result if result["missing"] else None
+    return result
+
+
+def tell_what_is_missing(result, now, copies):
+    whole, days = last_complete(copies), os.environ.get("BACKUP_KEEP_DAYS")
+    until = whole and days and whole + datetime.timedelta(days=int(days)) + EXTRA_DAYS
+    if not whole or (until and until < now):
+        before = "Não há nenhuma cópia completa guardada."
+    elif not until:
+        before = f"A última cópia completa é de {day_of(whole)}."
+    else:
+        before = (f"A última cópia completa, de {day_of(whole)}, será apagada em {day_of(until)}. "
+                  "Depois disso, não dá mais para recuperar esses arquivos por ela.")
+    where = "Veja no painel o log de imobflix-backup."
+    if result is None:
+        say("ERRO: cópia guardada, mas não conferida")
+        return email("Cópia não conferida", "A cópia de hoje foi guardada, mas não deu para conferir se falta algum arquivo.\n\n"
+                     f"{before}\n\n{where}")
+    missing, number = result["missing"], lambda count: f"{count:,}".replace(",", ".")
+    total = f"{number(sum(missing.values()))} de {number(result['cited'])} arquivos"
+    say(f"ERRO: cópia incompleta, faltam {total}")
+    email("Cópia incompleta: faltam arquivos", f"A cópia de hoje foi guardada, com o banco inteiro. Faltam {total}:\n"
+          + "".join(f"- {kind}: {number(count)}\n" for kind, count in missing.items()) + f"\n{before}\n\n{where}")
+
+
 def copy_it(*arguments):
-    """One file that fails undoes the whole copy, so it is tried again before the day is lost."""
+    """One file that is cut undoes the whole copy, so it is tried again before the day is lost."""
     for left in reversed(range(TRIES)):
         try:
             return with_lock("backup", *arguments)
@@ -209,11 +312,15 @@ def run(now):
     is_missing, is_asked = what_to_do(now, copies, asked)
     if not is_missing and not is_asked:
         return say("a cópia do dia já existe")
-    copy_it("--host", "imobflix", "--group-by", "host", *(["--tag", f"now-{asked}"] if is_asked else []),
+    done = copy_it("--host", "imobflix", "--group-by", "host", *(["--tag", f"now-{asked}"] if is_asked else []),
             "--stdin-filename", "imobflix.tar", "--stdin-from-command", "--", sys.executable, os.path.abspath(__file__), "stream")
-    say(f"backup finished: {datetime.datetime.now(BRASILIA):%d/%m/%Y %H:%M}" + (f" ({asked})" if is_asked else ""))
-    if not copies:
-        email("A cópia de segurança está ligada", "A primeira cópia terminou.")
+    result = check(done)
+    if result is None or result["missing"]:
+        tell_what_is_missing(result, now, copies)
+    else:
+        say(f"backup finished: {datetime.datetime.now(BRASILIA):%d/%m/%Y %H:%M}" + (f" ({asked})" if is_asked else ""))
+        if not last_complete(copies):
+            email("A cópia de segurança está ligada", "Há uma cópia completa guardada.")
     try:
         after_the_copy(is_missing and last_due(now).weekday() == 0)
     except Exception as error:
@@ -227,15 +334,17 @@ def after_the_copy(has_summary):
     copies, ahead = of_this_site(listed, datetime.datetime.now(datetime.timezone.utc))
     # On Mondays, with the copy of the day. If it does not arrive, the backup or the server stopped.
     if has_summary:
-        days = sorted(datetime.datetime.fromisoformat(copy["time"]) for copy in copies)[-7:]
-        email("Resumo semanal do backup", "Últimas cópias, a mais nova no fim: "
-              + ", ".join(f"{day.astimezone(BRASILIA):%d/%m/%Y}" for day in days))
-    # Empty deletes nothing. The days count back from the newest copy, so a stopped backup expires nothing, and one dated
-    # ahead would expire all the others.
+        def shown(copy):
+            tags = copy.get("tags") or []
+            return day_of(time_of(copy)) + ("" if COMPLETE in tags else " (incompleta)" if INCOMPLETE in tags else " (não conferida)")
+        email("Resumo semanal do backup", "Últimas cópias, a mais nova no fim: " + ", ".join(map(shown, sorted(copies, key=time_of)[-7:])))
+    # Empty deletes nothing. One dated ahead would expire all the others.
     if days := os.environ.get("BACKUP_KEEP_DAYS"):
         if ahead:
             raise Failed(f"{ahead} com data no futuro: nenhuma antiga foi apagada")
-        with_lock("forget", "--group-by", "host", "--keep-within", f"{days}d", "--prune", "--max-unused", "0")
+        if old := expired(copies, int(days)):
+            with_lock("forget", *old)
+        with_lock("prune", "--max-unused", "0")
         say("limpeza das cópias antigas: feita")
 
 

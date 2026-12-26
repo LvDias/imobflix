@@ -1,7 +1,7 @@
 """Takes a copy of the backup service back, in the folder where it runs. docs/ops/backup.md, "With a copy of the backup service".
 
 restore.py copies         the list
-restore.py get <id>       restored/imobflix.dump and restored/files.tar
+restore.py get <id>       restored/imobflix.dump and restored/files.tar, and restored/missing.txt when the copy misses files
 restore.py put [<list>]   the files of files.tar go to the storage of the site: the missing ones, or the ones of the list"""
 import os
 import shutil
@@ -22,13 +22,14 @@ def restic(*arguments, **options):
 def copies():
     if restic("snapshots").wait():
         raise backup.Failed("a lista não abriu")
+    print("complete: tem todos os arquivos. incomplete: faltam arquivos. Sem nenhuma das duas: não foi conferida")
 
 
 def get(id):
     """Each file has another name until the end: half a copy is never taken for a whole one."""
     os.makedirs("restored", mode=0o700, exist_ok=True)
     names = ["restored/imobflix.dump", "restored/files.tar"]
-    pieces = copied = 0
+    pieces, copied, missing = 0, 0, None
     with restic("dump", "--host", "imobflix", "--path", "/imobflix.tar", id, "/imobflix.tar", stdout=subprocess.PIPE) as running:
         try:
             with open(f"{names[0]}.part", "wb") as dump, tarfile.open(f"{names[1]}.part", "w", format=tarfile.PAX_FORMAT) as files, \
@@ -38,6 +39,8 @@ def get(id):
                     if entry.name.startswith("database/"):
                         shutil.copyfileobj(content, dump)
                         pieces += 1
+                    elif entry.name == backup.MISSING:
+                        missing = content.read()
                     else:
                         backup.add(files, entry.name.removeprefix("files/"), entry.size, content, entry.pax_headers.get(backup.TYPE))
                         copied += 1
@@ -51,6 +54,13 @@ def get(id):
     for name in names:
         os.replace(f"{name}.part", name)
     print(f"cópia inteira: banco e {copied} arquivos, em restored/")
+    if missing is None:
+        print("ATENÇÃO: esta cópia não foi conferida, e pode faltar arquivo")
+    # One of another copy stays: it is the list to look for in this one.
+    elif missing:
+        with open("restored/missing.txt", "wb") as file:
+            file.write(missing)
+        print(f"ATENÇÃO: faltam {missing.count(b'\n')} arquivos nesta cópia. A lista está em restored/missing.txt")
 
 
 def ask(path, query=(), **sent):
