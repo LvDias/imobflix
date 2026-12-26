@@ -735,6 +735,28 @@ describe("who left, for the agency", () => {
     await waitFor(() => expect(screen.getByText(unsure).closest("[tabindex='-1']")).toHaveFocus());
   });
 
+  it("leaves the focus where the person is when the network comes back and the deal changes its place", async () => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    const { client } = openTheirs();
+    await press("Recusar: Davi T.");
+    const back = loseNetworkIn(client, "*/api/member-departures/:id");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Recusar");
+    const alert = (await screen.findByText(/^Não deu para confirmar se a resposta foi enviada\./)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    await waitFor(() => expect(onlineManager.isOnline()).toBe(false));
+    const elsewhere = screen.getAllByRole("link")[0]!;
+    act(() => elsewhere.focus());
+    back();
+    expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    expect(alert).not.toBeInTheDocument();
+    expect(elsewhere).toHaveFocus();
+  });
+
   it("reads the page again when a contest was recorded and its answer was lost, with what was written still there", async () => {
     openMine();
     await press("Contestar a retenção: Bia I.");

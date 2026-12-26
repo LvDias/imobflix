@@ -65,8 +65,13 @@ export function TwoFactorCard({
 
   // The page is also read when the person comes back to it, from the authenticator app for instance: then the form that is
   // open would be the one of the other state.
-  const isDoneMeanwhile =
-    open && !codes && lost !== undefined && lost.readAt !== dataUpdatedAt && status?.enabled === (lost.asked === "on");
+  // Only when it changed under the form: one opened after the doubt was answered is for something else, and has what was typed.
+  const isOn = status?.enabled;
+  const [openedOn, setOpenedOn] = useState<boolean>();
+  if (!open && openedOn !== undefined) setOpenedOn(undefined);
+  if (open && openedOn === undefined && isOn !== undefined) setOpenedOn(isOn);
+  const hasChanged = open && openedOn !== undefined && isOn !== openedOn;
+  const isDoneMeanwhile = hasChanged && !codes && lost !== undefined && isOn === (lost.asked === "on");
   const endOpen = useEffectEvent(() => {
     if (lost) finish(lost.asked === "on");
   });
@@ -135,9 +140,9 @@ export function TwoFactorCard({
           <Alert role="status">
             <TriangleAlert aria-hidden />
             <AlertDescription>
-              A verificação está ativada, mas os códigos de recuperação não chegaram a esta página. Não apague o Imobflix do
-              aplicativo autenticador. Se você não guardou os códigos, desative e ative de novo para gerar outros. Antes,
-              espere o aplicativo mostrar o próximo código.
+              Não apague o Imobflix do aplicativo autenticador: você precisa dele para entrar. A verificação está ativada, mas
+              os códigos de recuperação não apareceram aqui. Se você não os guardou, espere o aplicativo mostrar um código
+              novo, desative a verificação e ative de novo: outros códigos vão aparecer.
             </AlertDescription>
           </Alert>
         )}

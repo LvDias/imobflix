@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
 import { useLandingAfterRow } from "@/components/shared/focus-next";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { PageHeader } from "@/components/shared/page-header";
@@ -36,6 +37,8 @@ type Texts = {
   what: string;
   empty: { title: string; description: string };
   restored: string;
+  // "o imóvel"
+  one: string;
 };
 type RemovedRecord = {
   id: string;
@@ -115,7 +118,7 @@ export function RemovedPage<Row>({
           <Card className="px-4 py-0">
             <ul className="divide-y">
               {records.map((record) => (
-                <RemovedRow key={record.id} record={record} restore={restore} href={texts.back.href} done={texts.restored} />
+                <RemovedRow key={record.id} record={record} restore={restore} texts={texts} />
               ))}
             </ul>
           </Card>
@@ -131,13 +134,11 @@ export function RemovedPage<Row>({
 function RemovedRow({
   record: { details, id, removed_at, removed_by, shortName, title },
   restore,
-  href,
-  done,
+  texts: { back, one, restored },
 }: {
   record: RemovedRecord;
   restore: (id: string) => Promise<unknown>;
-  href: string;
-  done: string;
+  texts: Texts;
 }) {
   const rowRef = useRef<HTMLLIElement>(null);
   const router = useRouter();
@@ -148,10 +149,13 @@ function RemovedRow({
     setRestoring(true);
     try {
       await restore(id);
-      toast.success(done, {
-        action: { label: "Abrir", onClick: () => router.push(`${href}/${id}`) },
+      dropDoubt(id);
+      toast.success(restored, {
+        action: { label: "Abrir", onClick: () => router.push(`${back.href}/${id}`) },
       });
     } catch (error) {
+      // Also when it left the list: somebody else may have restored it.
+      if (saidDoubt(error, id, `${one} foi restaurado`, `confira em ${back.label} antes de repetir`)) return;
       if (error instanceof Error) toast.error(failureText(error));
     } finally {
       setRestoring(false);

@@ -397,6 +397,14 @@ describe("another account", () => {
     await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
   }
 
+  it("says to look before changing the document after a lost answer", async () => {
+    server.use(create(() => fail(500)));
+    await createAgency();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /ela não é criada duas vezes\. Para corrigir algo, atualize a página antes: se ela já foi criada, aparece nas suas contas\.$/,
+    );
+  });
+
   it("creates it without asking for the kind, and offers to open it or to stay", async () => {
     let sent: unknown;
     server.use(create((body) => {

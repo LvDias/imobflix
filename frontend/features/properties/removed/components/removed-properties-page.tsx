@@ -10,6 +10,7 @@ const texts = {
   what: "os imóveis removidos",
   empty: { title: "Nenhum imóvel removido", description: "Se você remover um imóvel, ele aparece aqui." },
   restored: "Imóvel restaurado.",
+  one: "o imóvel",
 };
 
 export function RemovedPropertiesPage() {

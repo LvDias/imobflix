@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { listsReadBefore, thenReread } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
@@ -115,36 +116,34 @@ export function useErasureWrites() {
   };
 
   // Also after a refusal: it often means that the request changed meanwhile.
-  async function done(request: Promise<{ error?: Refusal; response: Response }>) {
-    try {
-      const { error, response } = await request;
-      if (!response.ok) throw new ApiError(response, error);
-    } finally {
-      await readAgain();
-    }
-  }
+  const done = (request: Promise<{ error?: Refusal; response: Response }>) =>
+    thenReread(
+      request.then(({ error, response }) => {
+        if (!response.ok) throw new ApiError(response, error);
+      }),
+      readAgain,
+    );
 
   return {
     readAgain,
+    // For a sheet that says what an answer does to the request as it is now.
+    readBefore: () => listsReadBefore(queryClient, erasuresKey),
     // `shown` only for the whole customer. With `retained`, a closed deal or a rental that ended keeps the data and nothing was asked.
     async ask(
       contactId: string,
       { reason, password, target, shown, file }: { reason: string; password: string; target?: ErasureTarget; shown?: Shown; file?: File },
       onProgress: OnProgress,
     ) {
-      try {
-        const { id, closed_on, allowed_on, of_rental } = await answer(
-          api.POST("/api/contacts/{id}/erasure-requests", {
-            params: { path: { id: contactId } },
-            body: { reason, current_password: password },
-            bodySerializer: () => toForm({ reason, current_password: password, ...target, ...(shown && erasedIds(shown)), file }),
-            fetch: sendWithProgress(onProgress),
-          }),
-        );
-        return closed_on && allowed_on ? { retained: { closed_on, allowed_on, of_rental } } : { id };
-      } finally {
-        await readAgain();
-      }
+      const request = answer(
+        api.POST("/api/contacts/{id}/erasure-requests", {
+          params: { path: { id: contactId } },
+          body: { reason, current_password: password },
+          bodySerializer: () => toForm({ reason, current_password: password, ...target, ...(shown && erasedIds(shown)), file }),
+          fetch: sendWithProgress(onProgress),
+        }),
+      );
+      const { id, closed_on, allowed_on, of_rental } = await thenReread(request, readAgain);
+      return closed_on && allowed_on ? { retained: { closed_on, allowed_on, of_rental } } : { id };
     },
     // `is_attached`: whether the page that was read already showed the document.
     contest: (id: string, body: { reason: string; is_attached: boolean }) =>

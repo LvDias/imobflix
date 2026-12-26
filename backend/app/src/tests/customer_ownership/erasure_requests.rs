@@ -206,6 +206,14 @@ async fn the_document_is_attached_by_the_agency_and_a_cancelled_request_erases_n
         let (answered, answer) = send_form(&router, session, &uri, &attached).await;
         assert_eq!(answered, status, "{answer}");
     }
+    let uri = format!("/api/erasure-requests/{request}/contest");
+    let unseen = json!({ "reason": "Ela ainda quer comprar", "is_attached": false });
+    let (status, answer) = call(&router, &of_bia, "POST", &uri, unseen).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("conflict")),
+        "the page did not show the document"
+    );
     let uri = format!("/api/erasure-requests/{request}/cancel");
     let (status, _) = call(&router, &of_ana, "POST", &uri, Value::Null).await;
     assert_eq!(status, 204);

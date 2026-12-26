@@ -250,6 +250,8 @@ function WorkspaceForm({
   };
 
   const submitLabel = fixedKind ? newAccounts[fixedKind].label : "Criar conta";
+  // With another document the server makes a second agency: a person may have many of them, and only one individual account.
+  const beforeChanging = isAgency ? ". Para corrigir algo, atualize a página antes: se ela já foi criada, aparece nas suas contas" : "";
   const submit = handleSubmit(async ({ kind, ...values }) => {
     let created: Created;
     try {
@@ -278,7 +280,7 @@ function WorkspaceForm({
                 : isConflict(error)
                   ? ownsIndividual
                   : isUnconfirmed(error)
-                    ? maybeDone(error, "a conta foi criada", `toque de novo em ${submitLabel}, sem mudar nada: ela não é criada duas vezes`)
+                    ? maybeDone(error, "a conta foi criada", `toque de novo em ${submitLabel}, sem mudar nada: ela não é criada duas vezes${beforeChanging}`)
                     : <SupportText text={failureText(error)} />}
             </FormAlert>
           </div>

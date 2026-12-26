@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { ErasureRequest } from "@/features/customers/shared/api/use-erasures";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -212,6 +213,20 @@ it("keeps the answer and asks for the password again when the terms changed", as
   expect(form.getByText("Digite a senha de novo.")).toBeInTheDocument();
   expect(form.getByLabelText("Senha atual")).toHaveValue("");
   expect(form.getByRole("radio", { name: /^Não/ })).toBeChecked();
+});
+
+it("waits for the network to say which deals were closed", async () => {
+  open();
+  const button = await screen.findByRole("button", { name: "Responder" });
+  rows = [{ ...waiting, closings: [closing("a"), closing("b")] }];
+  onTestFinished(() => act(() => onlineManager.setOnline(true)));
+  act(() => onlineManager.setOnline(false));
+  await userEvent.click(button);
+  const form = within(await screen.findByRole("dialog", { name: "Responder sobre o negócio fechado" }));
+  await act(() => new Promise((done) => setTimeout(done, 50)));
+  expect(form.queryByRole("radio")).not.toBeInTheDocument();
+  act(() => onlineManager.setOnline(true));
+  expect(await form.findByText(/Casa b/)).toBeInTheDocument();
 });
 
 it("asks again when another deal was closed meanwhile, with nothing chosen", async () => {
