@@ -130,6 +130,14 @@ async function serve(page: Page, role: Schemas["RoleDto"]) {
   await page.route("**/api/departure-preview/customers/bia", (route) => route.fulfill({ json: { data: parts } }));
 }
 
+// The lists start closed, one line each.
+async function openLines(page: Page) {
+  const closed = page.getByRole("main").locator("h2").getByRole("button", { expanded: false });
+  await expect(closed).not.toHaveCount(0);
+  for (const line of (await closed.all()).reverse()) await line.click();
+  await expect(closed).toHaveCount(0);
+}
+
 const shot = (page: Page, file: string) =>
   process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${file}.png`, fullPage: true }) : undefined;
 
@@ -147,7 +155,17 @@ for (const width of [320, 360, 1280]) {
         await serve(page, "admin");
         await page.goto("/configuracoes/membros/sair");
         await expect(page.getByText("21 clientes e 8 negócios que você vê")).toBeVisible();
+        // The lists are closed, and what has to be known before the button is not.
+        await expect(page.getByText("2 imóveis removidos não vão. Para levar, restaure antes de sair.")).toBeVisible();
+        await expect(page.getByText("130 imóveis. Há imóveis com locação em vigor, que por enquanto não chegam à sua conta.")).toBeVisible();
+        await expect(page.getByText(longName)).toHaveCount(0);
+        await expectAccessible(page, width);
+        await shot(page, `sair-fechada-${width}-${colorScheme}`);
+        const line = page.getByRole("region", { name: "Negócios retidos" }).getByRole("button", { expanded: false });
+        await line.focus();
+        await page.keyboard.press("Enter");
         await expect(page.getByText("Negócio que você não acompanha mais")).toBeVisible();
+        await openLines(page);
         await expect(page.getByRole("region", { name: "Imóveis que vão com você" })).toContainText("Mostrando 1 de 130.");
         await expectAccessible(page, width);
         await shot(page, `sair-${width}-${colorScheme}`);
@@ -206,6 +224,11 @@ for (const width of [320, 360, 1280]) {
         await page.goto(`/configuracoes/membros/${member.id}/remover`);
         await expect(page.getByRole("heading", { level: 1, name: "Remover Caio Teste" })).toBeVisible();
         await expect(page.getByText("21 clientes e 8 negócios", { exact: true })).toBeVisible();
+        await expect(page.getByText("2 imóveis que Caio Teste removeu não saem. Só Caio Teste pode restaurar, e só antes da saída.")).toBeVisible();
+        await expect(page.getByRole("link", { name: "Revisar quem trouxe" })).toBeVisible();
+        await expectAccessible(page, width);
+        await openLines(page);
+        await expect(page.getByRole("region", { name: "Imóveis que saem da imobiliária" })).toContainText("Mostrando 1 de 130.");
         await expectAccessible(page, width);
         await shot(page, `remover-${width}-${colorScheme}`);
       });

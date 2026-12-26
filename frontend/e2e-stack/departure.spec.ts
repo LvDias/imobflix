@@ -95,8 +95,12 @@ test("a broker who leaves is told nothing of the deal that a colleague has with 
     }
 
     await screen.goto("/configuracoes/membros/sair");
-    await expect(region(screen, "Vão com você").getByRole("heading", { name: "Bia Inventada" })).toBeVisible();
-    await expect(region(screen, "Ficam na imobiliária").getByRole("heading", { name: "Berta da Casa" })).toBeVisible();
+    // The lists are read only when their lines are opened.
+    for (const name of ["Negócios retidos", "Clientes que vão com você", "Clientes que ficam"]) {
+      await region(screen, name).getByRole("button", { expanded: false }).click();
+    }
+    await expect(region(screen, "Clientes que vão com você").getByRole("heading", { name: "Bia Inventada" })).toBeVisible();
+    await expect(region(screen, "Clientes que ficam").getByRole("heading", { name: "Berta da Casa" })).toBeVisible();
     await expect(screen.getByText(mayBeMore)).toHaveCount(0);
     const page = await main.innerText();
     await screen.getByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }).click();
@@ -142,6 +146,7 @@ test("a broker who leaves is told nothing of the deal that a colleague has with 
     await expect(heading(owner, `Remover ${brunoName}`)).toBeVisible();
     await expect(owner.getByText(mayBeMore)).toHaveCount(0);
     await expect(owner.getByText("1 cliente e 2 negócios", { exact: true })).toBeVisible();
+    await region(owner, "Negócios retidos").getByRole("button", { expanded: false }).click();
     const others = region(owner, "Negócios retidos").getByRole("list", {
       name: "Outros negócios de Beto Inventado, que também saem da imobiliária agora:",
     });

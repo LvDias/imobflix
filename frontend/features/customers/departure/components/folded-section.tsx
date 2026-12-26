@@ -1,6 +1,24 @@
 import { ChevronDown } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { cn } from "cn";
+
+type Folded = {
+  title: string;
+  // What is inside, said while it is closed. Never the name of a customer.
+  summary: string;
+  ref?: React.Ref<HTMLHeadingElement>;
+  children: React.ReactNode;
+};
+
+// Starts closed, and what is inside is only there while it is open: a list reads nothing before that.
+export function ClosedSection({ children, ...props }: Folded) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <FoldedSection {...props} isOpen={isOpen} onToggle={setIsOpen}>
+      {isOpen && children}
+    </FoldedSection>
+  );
+}
 
 // A section that is one line until it is opened: what is over, or what is seldom needed.
 export function FoldedSection({
@@ -10,15 +28,7 @@ export function FoldedSection({
   onToggle,
   ref,
   children,
-}: {
-  title: string;
-  // What is inside, said while it is closed. Never the name of a customer.
-  summary: string;
-  isOpen: boolean;
-  onToggle: (isOpen: boolean) => void;
-  ref?: React.Ref<HTMLHeadingElement>;
-  children: React.ReactNode;
-}) {
+}: Folded & { isOpen: boolean; onToggle: (isOpen: boolean) => void }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="space-y-3 border-t pt-2">
