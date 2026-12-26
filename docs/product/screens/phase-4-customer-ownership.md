@@ -21,7 +21,7 @@ Buttons a person cannot use are not rendered. The way in through a deal (`access
 
 **Vocabulary.** "Quem trouxe" for the origin, never "dono" or "origem" (that is already the lead source). "Responsável" for the person in charge. "Da imobiliária" for a customer of the agency.
 
-**Names.** The API sends member ids; names come from `useAllMembers`. The reader is "{nome} (você)". While members load: a skeleton on that line only. If they fail: "Não foi possível carregar os nomes." + "Tentar novamente", once per page, with the focus going to the title of the section; the lines say "Não carregado". An id that is not in the loaded list: "Pessoa que saiu da conta".
+**Names.** The API sends member ids; names come from `useAllMembers`. The reader is "{nome} (você)". While members load: a skeleton on that line only. If they fail: "Não foi possível carregar os nomes." + "Tentar novamente", once per page, with the focus going to the title of the section; the lines say "Não carregado". In the pages of Clientes that are a list ("Avisos", "Pedidos sobre quem trouxe", "Pedidos para apagar dados", "Quem trouxe: revisar") it is under the list, so that it moves nothing when it arrives late, and only when an item has a name to show: in "Avisos" one may have none. An id that is not in the loaded list: "Pessoa que saiu da conta".
 
 ## 1. Record: who brought, person in charge
 
