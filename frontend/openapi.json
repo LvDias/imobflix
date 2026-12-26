@@ -13880,7 +13880,7 @@
         },
         "responses": {
           "201": {
-            "description": "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle",
+            "description": "The expense was created, pending on a credit card and settled otherwise, and the charge moved to the next cycle. The same action_id again creates nothing and answers with the charge of now",
             "content": {
               "application/json": {
                 "schema": {
@@ -13920,7 +13920,7 @@
             }
           },
           "409": {
-            "description": "refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, reload",
+            "description": "refused: this cycle is already paid, the charge has ended, or its category, subcategory or card was removed. conflict: the charge changed, or this same payment was recorded and then undone, reload",
             "content": {
               "application/json": {
                 "schema": {
@@ -46269,13 +46269,20 @@
       },
       "PayChargeBody": {
         "type": "object",
-        "description": "due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense",
+        "description": "due_date is the cycle being paid, the next_due_date on the screen. date and amount are those of the expense. version is the one the person was looking at: another one is 409 conflict. action_id is the same while the same payment is sent again, and the first answer counts: a new one for another date or amount. Without them only due_date is compared",
         "required": [
           "due_date",
           "date",
           "amount"
         ],
         "properties": {
+          "action_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
           "amount": {
             "type": "integer",
             "format": "int64",
@@ -46289,6 +46296,13 @@
           "due_date": {
             "type": "string",
             "format": "date"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
