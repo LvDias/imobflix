@@ -7,7 +7,14 @@ use customers::WaitingMailer;
 
 use super::*;
 
+/// The version of a preview counts only on its day. In the last seconds of one, the next is waited for, so that the
+/// departure of the same test is never on another.
 async fn preview(router: &Router, session: &str, query: &str) -> Value {
+    let now = clock::now();
+    let left = (clock::next_business_day_start(now) - now).unsigned_abs();
+    if left < Duration::from_secs(30) {
+        tokio::time::sleep(left).await;
+    }
     let uri = format!("/api/departure-preview{query}");
     let (status, answer) = get_as(router, session, &uri).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
