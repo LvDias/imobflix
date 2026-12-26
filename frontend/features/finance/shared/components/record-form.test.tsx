@@ -8,6 +8,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
+import { ApiError } from "@/lib/api/client";
 import { saveUnanswered } from "../messages";
 import { RecordForm } from "./record-form";
 import { useLostText } from "./use-lost-text";
@@ -123,6 +124,49 @@ it("says nothing of the first try when the second was saved during the reading, 
     await new Promise((resolve) => setTimeout(resolve, 300));
   });
   expect(screen.queryByText(lost)).not.toBeInTheDocument();
+});
+
+const failedToFetch = () => new TypeError("Failed to fetch");
+const stale = () => new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "Mudou." } });
+
+// The first may have been saved, and then it is what makes the second stale.
+it.each([
+  ["is lost too, with the form on the screen", failedToFetch, "shown"],
+  ["is lost too, with the form gone", failedToFetch, "gone"],
+  ["is refused, with the form on the screen", stale, "shown"],
+  ["is refused, with the form gone", stale, "gone"],
+])("says once that it may have been saved, and never that it was not, when the second try %s", async (_, failure, place) => {
+  const reads: (() => void)[] = [];
+  let fail = () => {};
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  const onSave = vi
+    .fn<() => Promise<unknown>>()
+    .mockRejectedValueOnce(failedToFetch())
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = () => reject(failure()))));
+  render(
+    <QueryClientProvider client={client}>
+      <Page onSave={onSave} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  vi.spyOn(client, "invalidateQueries").mockImplementation(() => new Promise((resolve) => reads.push(resolve)));
+  await userEvent.type(screen.getByLabelText("Nome"), "Aluguel");
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText(saveUnanswered)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  if (place === "shown") await act(async () => fail());
+  access = "lost";
+  act(() => void client.setQueryData(book, access));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  if (place === "gone") await act(async () => fail());
+  await act(async () => {
+    reads.forEach((read) => read());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  });
+  expect(screen.getAllByText(lost)).toHaveLength(1);
+  expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
 });
 
 it("without network, fails at once and says why, and nothing goes by itself when it is back", async () => {
