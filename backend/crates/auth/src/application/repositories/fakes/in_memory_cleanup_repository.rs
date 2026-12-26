@@ -41,6 +41,11 @@ impl CleanupRepository for InMemoryCleanupRepository {
         Ok(())
     }
 
+    async fn delete_recovery_links(&self, expired_at: OffsetDateTime) -> Result<(), UseCaseError> {
+        self.record("recovery_links", expired_at);
+        Ok(())
+    }
+
     async fn delete_contact_changes(
         &self,
         created_before: OffsetDateTime,
