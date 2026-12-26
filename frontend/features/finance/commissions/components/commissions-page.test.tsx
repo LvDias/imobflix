@@ -734,11 +734,11 @@ describe("the review", () => {
       const steps = screen.getByRole("group", { name: "Para não contar duas vezes" });
       expect(steps).toHaveFocus();
       expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
-        "Em Lançamentos, exclua esta receita.",
+        "Em Lançamentos, mude a situação desta receita para Cancelado.",
         "Volte aqui, ponha a data 10/12/2026 na parcela que já entrou e confirme a comissão.",
         "Em Lançamentos, toque em Marcar como efetivado nessa parcela. Se usa contas, escolha a conta no lançamento.",
       ]);
-      expect(steps).toHaveAccessibleDescription(/exclua esta receita/);
+      expect(steps).toHaveAccessibleDescription(/mude a situação desta receita para Cancelado/);
       expect(within(steps).getByRole("link", { name: "Ver receitas do mês" })).toHaveAttribute(
         "href",
         "/financeiro/lancamentos?livro=empresa&ano=2026&mes=12&grupo=receita",
@@ -758,7 +758,7 @@ describe("the review", () => {
       await press("É esta comissão");
       const steps = screen.getByRole("group", { name: "Para não contar duas vezes" });
       expect(within(steps).getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
-        "Em Lançamentos, exclua esta receita.",
+        "Em Lançamentos, mude a situação desta receita para Cancelado.",
         "Volte aqui e confirme a comissão.",
       ]);
       answer = () => saved();
@@ -766,7 +766,7 @@ describe("the review", () => {
       expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     });
 
-    it("keeps the steps and the form while the income is removed on the other page", async () => {
+    it("keeps the steps and the form while the income is cancelled on the other page", async () => {
       const client = open();
       await review();
       fill("Valor da comissão em reais", "7.500,00");
