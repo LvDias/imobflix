@@ -521,7 +521,7 @@ fn answered(messages: &[Message]) -> Vec<Turn> {
 fn in_progress() -> UseCaseError {
     UseCaseError::LimitReached {
         code: "answer_in_progress",
-        message: "A pergunta já chegou, mas a resposta ainda não está pronta. Veja em Conversas daqui a pouco.".into(),
+        message: "A pergunta já chegou, mas ainda não tem resposta. Veja em Conversas em alguns minutos. Se a resposta não aparecer, pergunte de novo: vai contar como outra pergunta.".into(),
         retry_after: None,
     }
 }

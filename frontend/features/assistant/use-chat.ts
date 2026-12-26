@@ -33,7 +33,7 @@ type Chat = {
 };
 
 const noAnswer = "A ajuda com IA não respondeu. Tente de novo em instantes.";
-const lost = "A resposta não chegou. Verifique sua conexão e tente de novo: a mesma pergunta não conta duas vezes.";
+const lost = "A resposta não chegou. Verifique sua conexão e toque em Tentar novamente: isso não conta outra pergunta.";
 const cut = "A resposta parou no meio. Tente de novo.";
 const empty: Chat = { turn: 0, conversationId: null, turns: [], draft: "", isAnswering: false, said: "" };
 

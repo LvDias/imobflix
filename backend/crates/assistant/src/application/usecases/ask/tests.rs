@@ -904,7 +904,12 @@ async fn a_question_without_an_answer_yet_is_not_asked_again() {
     let key = Some(Uuid::now_v7());
     scene.send(key, None, "Quem é?").await.0.unwrap();
     let (again, mut events) = scene.send(key, None, "Quem é?").await;
-    assert_eq!(code_of(again), "answer_in_progress");
+    let Err(UseCaseError::LimitReached { code, message, .. }) = again else {
+        panic!("{again:?}");
+    };
+    assert_eq!(code, "answer_in_progress");
+    // The answer may never come, and asking again is another question.
+    assert!(message.ends_with("pergunte de novo: vai contar como outra pergunta."));
     assert!(events.try_recv().is_err());
     assert_eq!((scene.sent(), scene.spend.charged().len()), (1, 1));
 }
