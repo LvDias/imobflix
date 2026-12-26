@@ -1,11 +1,9 @@
 name: CI
 
+# Only in this branch, which is thrown away and never merged: the backend and the tests of the backup.
 on:
-  pull_request:
-  # Fills the Rust cache: a pull request reads the one of main, never the one of another pull request.
   push:
-    branches: [main]
-    paths: ["backend/**", ".github/workflows/ci.yml"]
+    branches: ["local/prove-the-queue"]
 
 permissions:
   contents: read
@@ -36,7 +34,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             git diff --no-renames --name-only HEAD^1 HEAD | python3 .github/scripts/changes.py | tee -a "$GITHUB_OUTPUT"
           else
-            printf 'backend=true\nfrontend=true\n' | tee -a "$GITHUB_OUTPUT"
+            printf 'backend=true\nfrontend=false\n' | tee -a "$GITHUB_OUTPUT"
           fi
         env:
           EVENT: ${{ github.event_name }}
@@ -46,8 +44,7 @@ jobs:
       - run: python3 .github/scripts/proxy_test.py
       - run: python3 .github/scripts/outside_checks_test.py
       - name: The image of the backup builds
-        if: github.event_name == 'pull_request'
-        run: git diff --quiet HEAD^1 HEAD -- deploy/backup || docker build deploy/backup
+        run: docker build deploy/backup
       - name: The volumes of production stay with their services
         if: github.event_name == 'pull_request'
         run: |
