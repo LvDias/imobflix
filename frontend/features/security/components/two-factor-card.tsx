@@ -9,13 +9,13 @@ import { ErrorState } from "@/components/shared/error-state";
 import { SupportContact } from "@/components/shared/support-contact";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirmTwoFactor, useTwoFactor, type TwoFactor } from "../api/use-two-factor";
 import { buttonClass } from "./inline-form";
 import { OpenFormButton } from "./open-form-button";
 import { RecoveryCodes } from "./recovery-codes";
 import type { Forms } from "./security-page";
+import { SecurityRow } from "./security-row";
 import { unsureText, type Asked } from "./two-factor-doubt";
 import { TwoFactorDisable } from "./two-factor-disable";
 import { TwoFactorSetup } from "./two-factor-setup";
@@ -30,7 +30,7 @@ export function TwoFactorCard({
   codes: string[] | null;
   onCodes: (codes: string[] | null) => void;
 }) {
-  const { data: status, dataUpdatedAt, isFetching, refetch } = useTwoFactor();
+  const { data: status, dataUpdatedAt, isError, isFetchedAfterMount, isFetching, refetch } = useTwoFactor();
   const { triggerRef, headingRef, close, focusHeading } = useFormFocus(forms);
   const confirm = useConfirmTwoFactor(onCodes);
   const [codesMissed, setCodesMissed] = useState(false);
@@ -40,6 +40,7 @@ export function TwoFactorCard({
   const [lost, setLost] = useState<{ asked: Asked; readAt: number; isKnown: boolean }>();
   const doubt = lost && !lost.isKnown && lost.readAt === dataUpdatedAt ? lost.asked : undefined;
   const [checking, setChecking] = useState(false);
+  const missesCodes = Boolean(status?.enabled) && (codesMissed || lost?.asked === "on");
 
   // Only what was read now says how it is: a failed reading still gives the old data. Undefined when nobody knows.
   const isOnNow = async (asked: Asked) => {
@@ -82,20 +83,20 @@ export function TwoFactorCard({
     return () => clearTimeout(timer);
   }, [isDoneMeanwhile]);
 
+  const failure = (
+    <ErrorState
+      description="Não foi possível carregar a verificação em duas etapas."
+      retrying={isFetching}
+      onRetry={() => {
+        void refetch();
+        headingRef.current?.focus();
+      }}
+    />
+  );
+
   function content() {
     if (codes) return <RecoveryCodes codes={codes} onDone={() => finish()} />;
-    if (!status) {
-      if (isFetching) return <TwoFactorSkeleton />;
-      return (
-        <ErrorState
-          description="Não foi possível carregar a verificação em duas etapas."
-          onRetry={() => {
-            void refetch();
-            headingRef.current?.focus();
-          }}
-        />
-      );
-    }
+    if (!status) return isFetching ? <TwoFactorSkeleton /> : failure;
     if (open && status.enabled) return <TwoFactorDisable isOnNow={isOnNow} onOff={() => finish()} onCancel={cancel} />;
     if (open) {
       return (
@@ -136,8 +137,9 @@ export function TwoFactorCard({
     }
     return (
       <>
-        <Status status={status} />
-        {status.enabled && (codesMissed || lost?.asked === "on") && (
+        {/* What was read before does not say how it is now. */}
+        {isError ? failure : <Status status={status} />}
+        {missesCodes && (
           <Alert role="status">
             <TriangleAlert aria-hidden />
             <AlertDescription>
@@ -147,20 +149,42 @@ export function TwoFactorCard({
             </AlertDescription>
           </Alert>
         )}
-        <OpenFormButton ref={triggerRef} forms={forms} form="two-factor">
-          {status.enabled ? "Desativar" : "Ativar"}
-        </OpenFormButton>
+        {!isError && (
+          <OpenFormButton ref={triggerRef} forms={forms} form="two-factor">
+            {status.enabled ? "Desativar" : "Ativar"}
+          </OpenFormButton>
+        )}
       </>
     );
   }
 
   return (
-    <Card className="gap-4 p-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        Verificação em duas etapas
-      </h2>
+    <SecurityRow
+      ref={headingRef}
+      title="Verificação em duas etapas"
+      summary={status && (isFetchedAfterMount || !isFetching) ? <ClosedStatus status={status} /> : "Carregando…"}
+      isHeld={open || codes !== null || doubt !== undefined || missesCodes || isError}
+    >
       {content()}
-    </Card>
+    </SecurityRow>
+  );
+}
+
+function ClosedStatus({ status: { enabled, recovery_codes_left: left } }: { status: TwoFactor }) {
+  if (!enabled) return "Desativada";
+  return (
+    <>
+      Ativada
+      {left <= 3 && (
+        <>
+          {" · "}
+          <span className="text-warning">
+            <TriangleAlert className="mr-1 inline size-4 align-text-bottom" aria-hidden />
+            {left > 0 ? "Restam poucos códigos" : "Nenhum código de recuperação"}
+          </span>
+        </>
+      )}
+    </>
   );
 }
 

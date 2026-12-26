@@ -12,7 +12,6 @@ import { FormField } from "@/components/shared/form-field";
 import { PasswordField } from "@/components/shared/password-field";
 import { SupportContact } from "@/components/shared/support-contact";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { brandName } from "@/lib/brand";
@@ -24,6 +23,7 @@ import { buttonClass, InlineForm } from "./inline-form";
 import { SecondStepField, type CodeKind } from "./second-step-field";
 import { OpenFormButton } from "./open-form-button";
 import type { Forms } from "./security-page";
+import { SecurityRow } from "./security-row";
 import { focusOnPage, isUnderDialog, useFormFocus } from "./use-form-focus";
 
 const revokeAfterMs = 40_000;
@@ -49,10 +49,7 @@ function downloadFailure(error: Error) {
 export function OwnDataCard({ forms, conversationsLink }: { forms: Forms; conversationsLink: React.ReactNode }) {
   const { triggerRef, headingRef, close } = useFormFocus(forms);
   return (
-    <Card className="gap-4 p-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        Baixar meus dados
-      </h2>
+    <SecurityRow ref={headingRef} title="Baixar meus dados" isHeld={forms.open === "own-data"}>
       <p className="text-sm text-muted-foreground">
         Uma cópia do que o {brandName} guarda sobre <strong>você</strong>: cadastro, perfil, contas de que participa,
         aceites, sessões e atividade de segurança. É um arquivo .zip, com uma página para ler.
@@ -61,10 +58,10 @@ export function OwnDataCard({ forms, conversationsLink }: { forms: Forms; conver
         <OwnData conversationsLink={conversationsLink} onClose={close} />
       ) : (
         <OpenFormButton ref={triggerRef} forms={forms} form="own-data">
-          Baixar meus dados
+          Preparar o arquivo
         </OpenFormButton>
       )}
-    </Card>
+    </SecurityRow>
   );
 }
 

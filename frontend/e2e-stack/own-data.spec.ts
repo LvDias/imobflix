@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
+import { openSecurityRow } from "../e2e/security-rows";
 import { databaseDump, emailCode, serviceLogs, takeMail, webUrl } from "./stack";
 import { button, expect, get, heading, joinAccount, newPerson, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
@@ -19,7 +20,8 @@ test("a person downloads what is of them, hears about it and finds it in the rec
   expect(photo.status()).toBe(200);
 
   await page.goto("/configuracoes/seguranca");
-  await button(page, "Baixar meus dados").click();
+  await openSecurityRow(page, "Baixar meus dados");
+  await button(page, "Preparar o arquivo").click();
   await page.getByLabel("Senha atual").fill("senha errada");
   await button(page, "Baixar arquivo").click();
   await expect(page.getByText("Senha incorreta.")).toBeVisible();
@@ -68,7 +70,8 @@ test("a person downloads what is of them, hears about it and finds it in the rec
     await send(context, "PUT", "/contact-changes/email", { email, current_password: ana.password });
     await send(context, "POST", "/contact-changes/email/confirm", { code: await emailCode(email) });
     await page.goto("/configuracoes/seguranca");
-    await button(page, "Baixar meus dados").click();
+    await openSecurityRow(page, "Baixar meus dados");
+    await button(page, "Preparar o arquivo").click();
     await expect(page.getByText(/^Disponível a partir de \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}\.$/)).toBeVisible();
     await expect(page.getByLabel("Senha atual")).toHaveCount(0);
   });

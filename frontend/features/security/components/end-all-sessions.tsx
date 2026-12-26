@@ -35,7 +35,7 @@ export function EndAllSessions({
         mutate(undefined, {
           onSuccess: () => replaceDocument(signInPath({ notice: "sessoes-encerradas" })),
           onError: (error) => {
-            const next = "confira em Sessões ativas: se ainda houver outras, encerre de novo";
+            const next = "confira em Aparelhos conectados: se ainda houver outras, encerre de novo";
             if (!saidDoubt(error, "all-sessions", "as sessões foram encerradas", next)) return toast.error(failureText(error));
             // With all of them ended this reading is refused, and that alone leads to the sign-in.
             void reload();

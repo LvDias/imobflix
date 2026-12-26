@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
-import { ana, button, click, fail, mockSecurity, ok, renderPage, type, wrongPassword } from "./test-support";
+import { ana, button, click, fail, mockSecurity, ok, renderOpenPage, type, wrongPassword } from "./test-support";
 
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
@@ -28,7 +28,7 @@ afterEach(() => {
 
 describe("e-mail and phone", () => {
   const start = async (field: "e-mail" | "celular", address: string) => {
-    renderPage();
+    await renderOpenPage();
     await click(`Alterar ${field}`);
     await type(field === "e-mail" ? "Novo e-mail" : "Novo celular com DDD", address);
     await type("Senha atual", "senha");
@@ -147,7 +147,7 @@ describe("e-mail and phone", () => {
   });
 
   it("keeps one form open at a time and drops what was typed", async () => {
-    renderPage();
+    await renderOpenPage();
     await click("Alterar e-mail");
     await type("Senha atual", "segredo");
     await click("Alterar senha");

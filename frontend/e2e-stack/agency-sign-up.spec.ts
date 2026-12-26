@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { agencyApiUrl, newCnpj } from "./stack";
+import { openSecurityRow } from "../e2e/security-rows";
 import {
   button,
   confirmBothChannels,
@@ -32,6 +33,7 @@ async function signUpOnScreen(page: Page, person: Person) {
 
 async function signOutAndIn(page: Page, person: Person) {
   await page.goto("/configuracoes/seguranca");
+  await openSecurityRow(page, "Aparelhos conectados");
   await button(page, "Sair").click();
   await expect(page).toHaveURL("/entrar");
   expect((await page.context().request.get("/api/me")).status()).toBe(401);

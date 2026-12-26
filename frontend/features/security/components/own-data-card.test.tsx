@@ -3,7 +3,7 @@ import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
-import { ana, button, click, fail, mockSecurity, ok, renderPage, type, wrongPassword } from "./test-support";
+import { ana, button, click, fail, mockSecurity, ok, renderOpenPage, type, wrongPassword } from "./test-support";
 
 vi.mock("@/lib/api/send", async (original) => ({
   ...(await original<typeof import("@/lib/api/send")>()),
@@ -49,8 +49,8 @@ const signedInAs = (role: string) =>
   server.use(http.get("*/api/me", () => ok({ ...ana, workspace: { id: "w1", role, permissions: [] } })));
 
 async function open() {
-  renderPage();
-  await click("Baixar meus dados");
+  await renderOpenPage();
+  await click("Preparar o arquivo");
   await screen.findByLabelText("Senha atual");
 }
 
@@ -80,7 +80,7 @@ it("asks for the password, saves the file and gives the focus back", async () =>
   expect(sent).toHaveBeenCalledExactlyOnceWith({ current_password: "senha", code: "" });
   expect(saved.map(({ name }) => name)).toEqual(["meus-dados-imobflix.zip"]);
   expect(saved[0].blob.size).toBe(2);
-  expect(await button("Baixar meus dados")).toHaveFocus();
+  expect(await button("Preparar o arquivo")).toHaveFocus();
   expect(screen.queryByLabelText("Senha atual")).not.toBeInTheDocument();
 });
 
@@ -158,12 +158,12 @@ it.each([
 
 it("in the day of wait shows when it ends in place of the form", async () => {
   server.use(http.get(uri, () => ok({ available_at: "2026-12-25T17:05:00Z" })));
-  renderPage();
-  await click("Baixar meus dados");
+  await renderOpenPage();
+  await click("Preparar o arquivo");
   expect(await screen.findByText("Disponível a partir de 25/12/2026 14:05.")).toBeInTheDocument();
   expect(screen.queryByLabelText("Senha atual")).not.toBeInTheDocument();
   await click("Fechar");
-  expect(await button("Baixar meus dados")).toHaveFocus();
+  expect(await button("Preparar o arquivo")).toHaveFocus();
 });
 
 it("shows the wait when it starts with the form open", async () => {
@@ -179,8 +179,8 @@ it("shows the wait when it starts with the form open", async () => {
 
 it("offers to try again when it cannot tell whether there is a wait", async () => {
   server.use(http.get(uri, () => fail(500)));
-  renderPage();
-  await click("Baixar meus dados");
+  await renderOpenPage();
+  await click("Preparar o arquivo");
   expect(await screen.findByText("Não foi possível abrir o pedido do arquivo.")).toBeInTheDocument();
   server.use(http.get(uri, () => ok({ available_at: null })));
   await click("Tentar novamente");

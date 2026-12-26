@@ -1,5 +1,6 @@
 import { marketingConsentVersion } from "../lib/legal";
 import { countMail, emailCode, takeMail, whatsAppCode } from "./stack";
+import { openSecurityRow } from "../e2e/security-rows";
 import { button, call, expect, get, newPerson, signIn, signUpOwner, test } from "./test";
 
 test("the e-mail changes only with the code, and the old address is told", async ({ page, context, newContext }) => {
@@ -8,6 +9,7 @@ test("the e-mail changes only with the code, and the old address is told", async
   const notice = "O e-mail do seu acesso ao Imobflix mudou";
 
   await page.goto("/configuracoes/seguranca");
+  await openSecurityRow(page, "E-mail e celular");
   await button(page, "Alterar e-mail").click();
   await page.getByLabel("Novo e-mail").fill(email);
   await page.getByLabel("Senha atual").fill("senha errada");
@@ -38,6 +40,7 @@ test("sessions end one by one or all at once, on the next request", async ({ pag
   await expect(otherPage).toHaveURL("/");
 
   await page.goto("/configuracoes/seguranca");
+  await openSecurityRow(page, "Aparelhos conectados");
   await expect(page.getByText("Este aparelho", { exact: true })).toHaveCount(1);
   await button(page, /^Encerrar sessão: /).click();
   await expect(page.getByText("Sessão encerrada.")).toBeVisible();
@@ -63,6 +66,7 @@ test("the phone changes only with the WhatsApp code, and the e-mail is told", as
   const { phone } = newPerson("Nova");
   const savedPhone = async () => (await get<{ phone: string }>(context, "/me")).phone;
   await page.goto("/configuracoes/seguranca");
+  await openSecurityRow(page, "E-mail e celular");
   await button(page, "Alterar celular").click();
   await page.getByLabel("Novo celular com DDD").fill(phone);
   await page.getByLabel("Senha atual").fill(ana.password);

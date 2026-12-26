@@ -1,6 +1,7 @@
 "use client";
 
 import { LogOut, Monitor, Smartphone } from "lucide-react";
+import { useIsMutating } from "@tanstack/react-query";
 import { createParser, useQueryState } from "nuqs";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -13,14 +14,21 @@ import { Pagination } from "@/components/shared/pagination";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { signOut } from "@/lib/session";
-import { sessionsPerPage, useEndSession, useReloadSessions, useSessions, type Session } from "../api/use-sessions";
+import {
+  endSessionKey,
+  sessionsPerPage,
+  useEndSession,
+  useReloadSessions,
+  useSessions,
+  type Session,
+} from "../api/use-sessions";
 import { EndAllSessions } from "./end-all-sessions";
 import { buttonClass } from "./inline-form";
 import { lastUse } from "./last-use";
+import { SecurityRow } from "./security-row";
 
 const pageParser = createParser({
   parse: (value) => (/^[1-9]\d{0,5}$/.test(value) ? Number(value) : null),
@@ -29,7 +37,8 @@ const pageParser = createParser({
 
 export function SessionsCard({ locked }: { locked: boolean }) {
   const [page, setPage] = useQueryState("pagina", pageParser);
-  const { data, error, isFetching, isPlaceholderData, refetch } = useSessions(page);
+  const { data, error, fetchStatus, isFetchedAfterMount, isFetching, isPlaceholderData, refetch } = useSessions(page);
+  const isEnding = useIsMutating({ mutationKey: endSessionKey }) > 0;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const totalPages = data ? Math.max(1, Math.ceil(data.meta.total / sessionsPerPage)) : 1;
   const beyondEnd = Boolean(data) && !isPlaceholderData && page > totalPages;
@@ -41,10 +50,15 @@ export function SessionsCard({ locked }: { locked: boolean }) {
   const focusHeading = () => headingRef.current?.focus();
 
   return (
-    <Card className="gap-4 p-4">
-      <h2 id="sessoes" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        Sessões ativas
-      </h2>
+    <SecurityRow
+      id="sessoes"
+      ref={headingRef}
+      title="Aparelhos conectados"
+      summary={data && (isFetchedAfterMount || fetchStatus === "idle") ? closedText(data.meta.total) : "Carregando…"}
+      isHeld={error !== null}
+      isBusy={isEnding}
+      opensFor={page > 1 ? page : null}
+    >
       <p className="text-sm text-muted-foreground">
         Aparelhos em que seu acesso está aberto. Uma sessão sem uso termina em 30 dias.
       </p>
@@ -86,9 +100,11 @@ export function SessionsCard({ locked }: { locked: boolean }) {
           Não reconhece um aparelho? Encerre a sessão e altere sua senha.
         </p>
       </div>
-    </Card>
+    </SecurityRow>
   );
 }
+
+const closedText = (total: number) => (total === 1 ? "Só este" : `${total}, com este`);
 
 function SessionRow({
   session,
@@ -114,7 +130,7 @@ function SessionRow({
       await answered(key, mutateAsync());
       toast.success("Sessão encerrada.");
     } catch (failure) {
-      const next = "confira em Sessões ativas: se ela ainda estiver lá, encerre de novo";
+      const next = "confira em Aparelhos conectados: se ela ainda estiver lá, encerre de novo";
       if (saidDoubt(failure, key, `a sessão “${device}” foi encerrada`, next)) {
         return void reload();
       }

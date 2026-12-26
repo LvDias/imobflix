@@ -2,13 +2,13 @@
 
 import { useRef, useState } from "react";
 import { formatPhone } from "@/components/shared/phone-field";
-import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/lib/session";
 import type { Channel } from "../api/use-security";
 import { ContactChange } from "./contact-change";
 import { EndAllSessions } from "./end-all-sessions";
 import { OpenFormButton } from "./open-form-button";
 import type { Forms } from "./security-page";
+import { SecurityRow } from "./security-row";
 import { useFormFocus } from "./use-form-focus";
 
 const noticeTexts = {
@@ -22,10 +22,11 @@ export function ContactCard({ forms }: { forms: Forms }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   if (!user) return null;
   return (
-    <Card className="gap-4 p-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-        E-mail e celular
-      </h2>
+    <SecurityRow
+      ref={headingRef}
+      title="E-mail e celular"
+      isHeld={forms.open === "email" || forms.open === "phone" || changed !== null}
+    >
       <ContactRow
         channel="email"
         label="E-mail"
@@ -53,7 +54,7 @@ export function ContactCard({ forms }: { forms: Forms }) {
           <EndAllSessions locked={forms.locked} headingRef={headingRef} />
         </div>
       )}
-    </Card>
+    </SecurityRow>
   );
 }
 

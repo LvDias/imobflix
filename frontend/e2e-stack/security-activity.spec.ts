@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext, Page } from "@playwright/test";
 import { databaseDump, newCnpj, newCpf, serviceLogs } from "./stack";
+import { openSecurityRow } from "../e2e/security-rows";
 import {
   auditRecords,
   button,
@@ -99,6 +100,7 @@ for (const who of ["no account", "an account", "several accounts and none active
       await link(page, "Alterar senha").click();
       await expect(heading(page, "Senha", 2)).toBeFocused();
     } else await page.goto("/configuracoes/seguranca");
+    await openSecurityRow(page, "Senha");
     await button(page, "Alterar senha").click();
     await page.getByLabel("Senha atual").fill(ana.password);
     await page.getByLabel("Nova senha").fill(password);
@@ -134,6 +136,7 @@ for (const who of ["no account", "an account", "several accounts and none active
     await expect(rows(page).first()).toContainText("Nesta sessão");
     const other = await (await openOnAnotherDevice(newContext, ana)).newPage();
     await other.goto("/configuracoes/seguranca");
+    await openSecurityRow(other, "Aparelhos conectados");
     await button(other, /^Encerrar sessão: /).click();
     await expect(other.getByText("Sessão encerrada.")).toBeVisible();
 

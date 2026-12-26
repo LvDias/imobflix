@@ -8,6 +8,7 @@ export type Session = components["schemas"]["SessionDto"];
 
 export const sessionsPerPage = 20;
 export const sessionsKey = ["sessions"];
+export const endSessionKey = ["end-session"];
 
 async function readSessions(page: number, per_page: number, signal?: AbortSignal) {
   const { data, error, response } = await api.GET("/api/sessions", { params: { query: { page, per_page } }, signal });
@@ -30,6 +31,7 @@ export function useReloadSessions() {
 
 export function useEndSession(id: string) {
   return useMutation({
+    mutationKey: endSessionKey,
     networkMode: "always",
     mutationFn: async () => {
       const request = api.DELETE("/api/sessions/{id}", { params: { path: { id } } }).then(({ data, error, response }) => {
@@ -42,6 +44,7 @@ export function useEndSession(id: string) {
 
 export function useEndAllSessions() {
   return useMutation({
+    mutationKey: endSessionKey,
     networkMode: "always",
     mutationFn: async () => {
       const { error, response } = await api.DELETE("/api/sessions");

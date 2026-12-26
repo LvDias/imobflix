@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { openSecurityRow } from "./security-rows";
 import { asAgency, expect, owner, test } from "./test";
 import { openRecordRows } from "./record-rows";
 
@@ -440,6 +441,7 @@ test("a tab that only opened Segurança keeps what is typed when somebody is ano
   await serve(page);
   await page.goto("/configuracoes/seguranca");
   await expect(page.getByText("Suas saídas")).toBeVisible();
+  await openSecurityRow(page, "Senha");
   await page.getByRole("button", { name: "Alterar senha" }).click();
   const field = page.getByLabel("Senha atual");
   await field.fill("frase inventada");

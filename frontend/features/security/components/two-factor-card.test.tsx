@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { replaceDocument } from "@/lib/session";
 import { server } from "@/test/server";
-import { button, click, fail, mockSecurity, ok, renderPage, type, wrongPassword } from "./test-support";
+import { button, click, fail, mockSecurity, ok, renderOpenPage, type, wrongPassword } from "./test-support";
 
 vi.mock("@/lib/session", async (original) => ({
   ...(await original<typeof import("@/lib/session")>()),
@@ -38,7 +38,7 @@ afterEach(() => {
 describe("two-step verification", () => {
   const toKey = async () => {
     server.use(http.post("*/api/two-factor", () => ok(setup)));
-    renderPage();
+    await renderOpenPage();
     await click("Ativar");
     await type("Senha atual", "senha");
     await click("Continuar");
@@ -54,7 +54,7 @@ describe("two-step verification", () => {
   it("asks for no key before the right password", async () => {
     const start = vi.fn(wrongPassword);
     server.use(http.post("*/api/two-factor", start));
-    renderPage();
+    await renderOpenPage();
     await click("Ativar");
     expect(start).not.toHaveBeenCalled();
     await type("Senha atual", "errada");
@@ -222,7 +222,7 @@ describe("two-step verification", () => {
   it("opens the form to turn on after a doubt about turning off that was already answered", async () => {
     state.twoFactor = { enabled: true, recovery_codes_left: 9 };
     server.use(http.post("*/api/two-factor/disable", () => fail(500)));
-    renderPage();
+    await renderOpenPage();
     await turnOff();
     await screen.findByText(/A verificação ainda aparece ativada\./);
     await click("Cancelar");
@@ -275,7 +275,7 @@ describe("two-step verification", () => {
         return fail(status);
       }),
     );
-    renderPage();
+    await renderOpenPage();
     await turnOff();
     if (isOn) expect(await screen.findByRole("alert")).toHaveTextContent("Tente de novo. Se usou o aplicativo, digite o código que ele mostra agora. A verificação ainda aparece ativada.");
     else expect(await screen.findByText("Desativada")).toBeInTheDocument();
@@ -284,7 +284,7 @@ describe("two-step verification", () => {
   it.each([500, 409])("never says how it is when it cannot be read, after a %s of turning off", async (status) => {
     state.twoFactor = { enabled: true, recovery_codes_left: 9 };
     server.use(http.post("*/api/two-factor/disable", () => fail(status)));
-    renderPage();
+    await renderOpenPage();
     await button("Desativar");
     isDown();
     await turnOff();
@@ -307,7 +307,7 @@ describe("two-step verification", () => {
 
   it("warns when few codes are left", async () => {
     state.twoFactor = { enabled: true, recovery_codes_left: 3 };
-    renderPage();
+    await renderOpenPage();
     expect(await screen.findByText(/Restam 3 de 10/)).toBeInTheDocument();
     expect(screen.getByText(/^Restam poucos códigos\./)).toBeInTheDocument();
   });
@@ -317,7 +317,7 @@ describe("two-step verification", () => {
     [0, /Se não tem, não saia desta conta e fale com o suporte\.$/],
   ])("says what to do without the phone when %i codes are left", async (left, text) => {
     state.twoFactor = { enabled: true, recovery_codes_left: left };
-    renderPage();
+    await renderOpenPage();
     const first = await screen.findByText(/^Se ainda tem o aplicativo, desative e ative de novo para gerar outros\./);
     expect(first).toHaveTextContent(text);
   });
@@ -332,7 +332,7 @@ describe("two-step verification", () => {
         return ok({ enabled: false, recovery_codes_left: 0 });
       }),
     );
-    renderPage();
+    await renderOpenPage();
     render(
       <div role="dialog" aria-label="Ajuda com IA">
         <button type="button">Conversas</button>
@@ -361,7 +361,7 @@ describe("two-step verification", () => {
           : ok({ enabled: false, recovery_codes_left: 0 });
       }),
     );
-    renderPage();
+    await renderOpenPage();
     await click("Desativar");
     await type("Senha atual", "senha");
     await type("Código do aplicativo", "123456");

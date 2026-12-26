@@ -1,4 +1,5 @@
 import { emailLink, takeMail } from "./stack";
+import { openSecurityRow } from "../e2e/security-rows";
 import { button, call, expect, heading, signIn, signUpOwner, test } from "./test";
 
 test("the password is changed, then recovered by e-mail", async ({ page, context, newContext }) => {
@@ -10,6 +11,7 @@ test("the password is changed, then recovered by e-mail", async ({ page, context
 
   await test.step("a change ends the other sessions and sends a notice", async () => {
     await page.goto("/configuracoes/seguranca");
+    await openSecurityRow(page, "Senha");
     await button(page, "Alterar senha").click();
     await page.getByLabel("Senha atual").fill("senha errada");
     await page.getByLabel("Nova senha").fill(second.password);
