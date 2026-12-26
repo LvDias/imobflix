@@ -93,7 +93,10 @@ async function opened(name: string) {
   return section;
 }
 const closedLines = () =>
-  screen.getAllByRole("button", { expanded: false }).map(({ textContent }) => textContent?.replaceAll("\u00a0", " "));
+  screen.getAllByRole("button", { expanded: false }).map((line) => {
+    const named = line.getAttribute("aria-labelledby")?.split(" ") ?? [];
+    return named.map((id) => document.getElementById(id)?.textContent).join(" ").replaceAll("\u00a0", " ");
+  });
 
 describe("the texts", () => {
   it.each([

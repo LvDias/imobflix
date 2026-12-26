@@ -409,9 +409,15 @@ describe("who left, for the agency", () => {
       "Clientes que Caio Teste trouxe",
       "Sem responsável",
       "Negócios retidos",
+      "Outros negócios da imobiliária",
+      "Negócios que saíram com o corretor",
+    ]);
+    for (const name of [
       "Outros negócios da imobiliária 2 negócios · 1 sem responsável",
       "Negócios que saíram com o corretor 1 negócio",
-    ]);
+    ]) {
+      expect(screen.getByRole("button", { name, expanded: false })).toBeInTheDocument();
+    }
     expect(screen.queryByRole("link", { name: "Ver negócio de Rui T." })).not.toBeInTheDocument();
     await press(/^Outros negócios da imobiliária/);
     expect(screen.getByRole("link", { name: "Ver negócio de Rui T." })).toBeVisible();
@@ -895,6 +901,8 @@ describe("the search of a customer who left", () => {
     await screen.findByText(/^Os dados foram para/);
     const line = screen.getByRole("button", { name: "Procurar cliente que saiu", expanded: true });
     expect(screen.getByRole("link", { name: /^Ver saída de/ }).compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Safari would give the focus of a press to the title around it, which opens the section.
+    expect(line.closest("h2")).toBeNull();
     await userEvent.click(line);
     expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
     await openLine();
