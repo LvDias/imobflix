@@ -272,6 +272,39 @@ it.each(["open", "closed"])("never says that a removal failed when its answer wa
 });
 
 it.each([
+  ["with the failure", 0],
+  ["150 ms later", 150],
+])("says that the removal may have been done, and that the text is gone, when the book leaves %s", async (_, delay) => {
+  let fail = () => {};
+  const onRemove = () => new Promise((_resolve, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  render(
+    <QueryClientProvider client={client}>
+      <Page recordId="c1" onSave={() => Promise.resolve()} onRemove={onRemove} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  await userEvent.type(screen.getByLabelText("Nome"), "Aluguel");
+  await userEvent.click(screen.getByRole("button", { name: "Excluir cobrança" }));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Excluir cobrança" }));
+  await screen.findByRole("button", { name: "Aguarde…" });
+  await act(async () => {
+    fail();
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  });
+  access = "lost";
+  act(() => void client.setQueryData(book, access));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const removal = /^Não deu para confirmar se “Excluir cobrança” foi feito\./;
+  const text = "O que você digitou não foi salvo.";
+  expect(await screen.findByText(removal)).toBeInTheDocument();
+  expect(await screen.findByText(text)).toBeInTheDocument();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  for (const said of [removal, text]) expect(screen.getAllByText(said)).toHaveLength(1);
+});
+
+it.each([
   ["takes the doubt of a closed sheet away when the same record is saved, and not the one of its removal", "c1"],
   ["keeps the doubt of a new record when another one is saved", undefined],
 ])("%s", async (_, recordId) => {
