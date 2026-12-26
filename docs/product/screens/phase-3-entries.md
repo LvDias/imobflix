@@ -26,6 +26,7 @@ Record money in seconds on the phone, and find any entry later.
 | "Conta ou cartão" | `origem` | select, `<optgroup>` "Contas bancárias" / "Cartões" |
 
 - **Entries of one commission** (`comissao`, only by link): every date, without the period. "Só os lançamentos de uma comissão, de todas as datas." and "Ver todos os lançamentos".
+- **One entry** (`lancamento`, its id, only by the link of a payment of a charge or of an installment of a loan): only that entry, without the period. By the id and not by the name, because the entry keeps the name that the charge or the loan had on the day of the payment. "Só o lançamento que você abriu." † and "Ver todos os lançamentos", which goes back to the month of the payment, as any change of filter does. Gone: "Não encontramos este lançamento" †, "Ele pode ter sido excluído." †
 - **360 px:** search in sight; the others behind "Filtros" (with the count, "Filtros (2)"), in a sheet with "Aplicar" and "Limpar filtros".
 - **≥ md:** search, group, category and status in a row above the table; the rest behind "Mais filtros". Each applies on change.
 - Any filter change goes back to page 1 and announces "{N} lançamentos."

@@ -216,6 +216,29 @@ const stepOf = ({ id, closed_on }: Commission, name: keyof typeof steps): Review
   return { run: () => send(id), done, key: `${name}-${id}`, what };
 };
 
+// Until the list is read again the step would be sent once more, or be lost: the button says that it waits, and asks nothing.
+function StepButton({
+  label,
+  pending,
+  onClick,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, "aria-label"> & { label: string; pending: boolean }) {
+  return (
+    <Button
+      {...props}
+      className={actionClass}
+      aria-label={pending ? `Aguarde… ${label}` : label}
+      aria-disabled={pending}
+      onClick={(event) => {
+        if (!pending) onClick?.(event);
+      }}
+    >
+      {pending ? "Aguarde…" : children}
+    </Button>
+  );
+}
+
 function Actions({ commission, headingRef, onReview, take, pending }: RowProps & { take: Take; pending: boolean }) {
   const { href } = useFinanceAddress();
   const { id, status, book } = commission;
@@ -245,9 +268,9 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
           )}
           <ConfirmDialog
             trigger={
-              <Button variant="outline" className={actionClass} aria-label={`Descartar ${name}`} aria-disabled={pending}>
+              <StepButton variant="outline" label={`Descartar ${name}`} pending={pending}>
                 Descartar
-              </Button>
+              </StepButton>
             }
             title="Descartar a comissão?"
             description="Ela não entra no financeiro. O negócio não muda. Você pode restaurar em Encerradas."
@@ -263,9 +286,9 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
           {entriesLink}
           <ConfirmDialog
             trigger={
-              <Button className={actionClass} aria-label={`Marcar como resolvida: ${name}`} aria-disabled={pending}>
+              <StepButton label={`Marcar como resolvida: ${name}`} pending={pending}>
                 Marcar como resolvida
-              </Button>
+              </StepButton>
             }
             title="Marcar como resolvida?"
             description="Os lançamentos ficam como estão agora."
@@ -281,15 +304,14 @@ function Actions({ commission, headingRef, onReview, take, pending }: RowProps &
       return entriesLink;
     case "discarded":
       return (
-        <Button
+        <StepButton
           variant="outline"
-          className={actionClass}
-          aria-label={`Restaurar ${name}`}
-          aria-disabled={pending}
+          label={`Restaurar ${name}`}
+          pending={pending}
           onClick={() => void take(stepOf(commission, "restore"))}
         >
           Restaurar
-        </Button>
+        </StepButton>
       );
     case "reopened":
       return null;

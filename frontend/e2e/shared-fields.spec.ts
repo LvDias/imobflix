@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
 
@@ -102,3 +102,50 @@ test("a half-erased date is refused, not taken as empty", async ({ page }) => {
   await expect(sheet.getByText("Informe uma data válida.")).toHaveCount(0);
   await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
 });
+
+// Only an imitation of the iPhone, where the keyboard covers the page and only the visual viewport gets smaller.
+for (const { name, size, area } of [
+  { name: "at 360px", size: { width: 360, height: 560 }, area: { height: 250, offsetTop: 100 } },
+  { name: "at 360px turned on its side", size: { width: 740, height: 360 }, area: { height: 150, offsetTop: 40 } },
+  { name: "at 360px of height, beside the page", size: { width: 900, height: 360 }, area: { height: 150, offsetTop: 40 } },
+]) {
+  test(`the keyboard of the iPhone covers neither the field nor Salvar ${name}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const visible = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+      Object.defineProperty(window, "visualViewport", { value: visible, configurable: true });
+    });
+    const setArea = (values: { height: number; offsetTop: number }) =>
+      page.evaluate((next) => {
+        Object.assign(window.visualViewport!, next).dispatchEvent(new Event("resize"));
+      }, values);
+    const sheet = await openSheet(page, size.width);
+    await page.setViewportSize(size);
+    await setArea({ height: size.height, offsetTop: 0 });
+    // At the middle of each edge, because the corners are round.
+    const isSeen = (locator: Locator) =>
+      locator.evaluate((element, { height, offsetTop }) => {
+        const { left, top, bottom, width } = element.getBoundingClientRect();
+        const isOnTop = [top + 1, bottom - 1].every((y) => element.contains(document.elementFromPoint(left + width / 2, y)));
+        return isOnTop && top >= offsetTop && bottom <= offsetTop + height;
+      }, area);
+
+    const last = sheet.getByLabel("Horário (opcional)");
+    await last.click();
+    await setArea(area);
+    await expect(last).toBeFocused();
+    await expect.poll(() => isSeen(last)).toBe(true);
+    const save = sheet.getByRole("button", { name: "Salvar" });
+    await last.evaluate((element) => {
+      const body = element.closest("form")!.parentElement!;
+      body.scrollTop = body.scrollHeight;
+    });
+    await expect.poll(() => isSeen(save)).toBe(true);
+    await save.click();
+    await sheet.getByLabel("WhatsApp").focus();
+    await expect.poll(() => isSeen(sheet.getByLabel("WhatsApp"))).toBe(true);
+
+    await setArea({ height: size.height, offsetTop: 0 });
+    await expect.poll(() => sheet.evaluate((element) => element.getBoundingClientRect().bottom)).toBe(size.height);
+    expect(await sheet.evaluate(({ style }) => style.maxHeight + style.height + style.top + style.bottom)).toBe("");
+  });
+}

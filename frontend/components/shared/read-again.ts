@@ -50,6 +50,12 @@ export async function thenReread<Result>(write: Promise<Result>, reload: () => P
   return result;
 }
 
+// Reads again every list on the screen under a key, or fails: also without network, when React Query ends as if it were done.
+export async function readAllAgain(queryClient: QueryClient, queryKey: QueryKey) {
+  await whileOnline(queryClient.invalidateQueries({ queryKey }, { throwOnError: true }));
+  if (!onlineManager.isOnline()) throw new Error("Nothing new was read.");
+}
+
 // Reads one query again and gives what came, or fails. Without network React Query leaves a reading for later: the promise
 // ends as if it were done, or waits with it, and the cache still has what was there before.
 export async function readAgain<Data>(queryClient: QueryClient, queryKey: QueryKey) {

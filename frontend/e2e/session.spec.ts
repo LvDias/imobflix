@@ -18,14 +18,16 @@ const unauthorized = (route: Route) =>
   route.fulfill({ status: 401, json: { error: { code: "unauthorized", message: "Entre", field: null } } });
 
 async function fakeSession(context: BrowserContext, start: { access: boolean; refresh: boolean }) {
-  const session = { ...start, refreshes: 0, user: owner };
+  const session = { ...start, refreshes: 0, refreshing: 0, mostAtOnce: 0, user: owner };
   await context.route("**/api/me", (route) =>
     session.access ? route.fulfill({ json: { data: session.user } }) : unauthorized(route),
   );
   await context.route("**/api/sessions/refresh", async (route) => {
     session.refreshes++;
     if (!session.refresh) return unauthorized(route);
+    session.mostAtOnce = Math.max(session.mostAtOnce, ++session.refreshing);
     await new Promise((resolve) => setTimeout(resolve, 200));
+    session.refreshing--;
     session.access = true;
     return route.fulfill({ status: 204 });
   });
@@ -136,12 +138,20 @@ test("the form accepts typing only once it can keep and send it", async ({ page,
   await expect(heading(page, "Início")).toBeVisible();
 });
 
+// Criterion 23 of docs/product/phase-1.md: two tabs refreshing at the same time do not sign the user out. The server is
+// simulated and gives no tokens: how the real one takes a replaced token is of the tests of `crates/auth`.
 test("tabs opened together after the access expired refresh one at a time and stay signed in", async ({ context }) => {
   const session = await fakeSession(context, { access: false, refresh: true });
   const pages = await Promise.all([context.newPage(), context.newPage(), context.newPage()]);
   await Promise.all(pages.map((page) => page.goto("/clientes")));
   for (const page of pages) await expect(heading(page, "Clientes")).toBeVisible();
-  expect(session.refreshes).toBe(1);
+  // A browser may show the note of one tab to the next a moment late, and that one refreshes again: it costs a request, and
+  // nobody leaves. Every tab doing it, or two at once, is a defect.
+  expect(session.mostAtOnce).toBe(1);
+  expect(session.refreshes).toBeLessThan(pages.length);
+  session.access = false;
+  await Promise.all(pages.map((page) => page.reload()));
+  for (const page of pages) await expect(heading(page, "Clientes")).toBeVisible();
 });
 
 async function openAnaAudit(page: Page, context: BrowserContext) {

@@ -140,7 +140,7 @@ mod tests {
         assert_eq!((saved.version(), saved.id()), (2, catalog.card));
         assert_eq!(
             cards.written()[0].1.payload["changes"],
-            json!({ "name": ["Cartão", "Azul"], "closing_day": [25, 10] })
+            json!({ "name": { "changed": true }, "closing_day": [25, 10] })
         );
     }
 }

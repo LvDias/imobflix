@@ -13,6 +13,7 @@ const parsers = {
   fatura: parseAsString,
   importacao: parseAsString,
   comissao: parseAsString,
+  lancamento: parseAsString,
   pagina: parseAsString,
 };
 
@@ -25,6 +26,7 @@ const withoutBookFilters = {
   fatura: null,
   importacao: null,
   comissao: null,
+  lancamento: null,
   pagina: null,
 };
 
@@ -40,12 +42,13 @@ export function useFinanceAddress() {
     return search.size > 0 ? `${path}?${search}` : path;
   };
 
-  const entriesOf = (bookId: string, date: string, search: string) => {
+  // By the id: the entry keeps the name that its charge or loan had on the day.
+  const entryAt = (bookId: string, date: string, entryId: string) => {
     const [year, month] = date.split("-");
-    return href("/financeiro/lancamentos", { livro: bookId, ano: year, mes: String(Number(month)), busca: search });
+    return href("/financeiro/lancamentos", { livro: bookId, ano: year, mes: String(Number(month)), lancamento: entryId });
   };
 
   const openBook = (id: string | null) => void setAddress({ ...withoutBookFilters, livro: id }, { history: "push" });
 
-  return { livro, pessoal, ano, mes, pagina, setAddress, openBook, href, entriesOf };
+  return { livro, pessoal, ano, mes, pagina, setAddress, openBook, href, entryAt };
 }

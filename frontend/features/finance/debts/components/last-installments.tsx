@@ -30,18 +30,18 @@ export function LastInstallments({
   onOutdated: () => void;
   onClose: () => void;
 }) {
-  const { element, act, error, unconfirmed, pending, reloadAndClose, isOutdated } = useRecordAction(onClose, "Dívidas", unsaved);
+  const { element, act, error, unconfirmed, pending, reloading, isOutdated } = useRecordAction(onClose, "Dívidas", unsaved);
   const held = unsaved || isOutdated;
   const tellOutdated = useEffectEvent(() => onOutdated());
   useEffect(() => {
     if (isOutdated) tellOutdated();
   }, [isOutdated]);
-  const { entriesOf } = useFinanceAddress();
+  const { entryAt } = useFinanceAddress();
   const failureRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={element} className="space-y-6 border-t pt-6">
       <div ref={failureRef} tabIndex={-1} className="empty:hidden">
-        {error && <WriteFailure error={error} unconfirmed={unconfirmed} onReload={reloadAndClose} />}
+        {error && <WriteFailure error={error} unconfirmed={unconfirmed} reloading={reloading} />}
       </div>
       <LastRecords
         title="Últimas parcelas registradas"
@@ -49,7 +49,7 @@ export function LastInstallments({
         errorText="Não foi possível carregar as parcelas."
         emptyText="Nenhuma parcela registrada aqui."
       >
-        {({ id, number, date, amount }, index) => (
+        {({ id, number, entry_id, date, amount }, index) => (
           <>
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <div>
@@ -59,7 +59,7 @@ export function LastInstallments({
                 </p>
               </div>
               <Link
-                href={entriesOf(bookId, date, loan.name)}
+                href={entryAt(bookId, date, entry_id)}
                 className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
               >
                 Ver lançamento<span className="sr-only"> da parcela {number}</span>

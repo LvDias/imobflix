@@ -155,6 +155,10 @@ export function openEntries(search = "?livro=empresa&ano=2026&mes=12") {
         totals: { ...noTotals, ...scene.totals },
       });
     }),
+    http.get(`${base}/books/:book/entries/:id`, ({ params }) => {
+      const data = scene.entries.find(({ id }) => id === params.id);
+      return data ? HttpResponse.json({ data }) : HttpResponse.json({ error: failed }, { status: 404 });
+    }),
     http.get(`${base}/books/:book/entries/:id/invoice`, () =>
       HttpResponse.json({
         data: {

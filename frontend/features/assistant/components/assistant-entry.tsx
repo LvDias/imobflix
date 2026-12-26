@@ -15,6 +15,7 @@ import { shownTitle } from "@/components/shared/shown-element";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useVisibleArea } from "@/lib/use-visible-area";
 import {
   assistantKey,
   choosesPersonalBooks,
@@ -25,7 +26,6 @@ import {
 import { settingsPath } from "../settings-path";
 import { assistantTextVersion } from "../text-version";
 import { useChat } from "../use-chat";
-import { useVisibleArea } from "../use-visible-area";
 import { PersonText, TextToReload } from "./acceptance-text";
 import { ChatView } from "./chat";
 import { BackButton, ConversationList, ConversationView } from "./conversations";

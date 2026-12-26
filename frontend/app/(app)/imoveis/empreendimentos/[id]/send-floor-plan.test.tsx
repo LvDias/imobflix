@@ -1,6 +1,6 @@
-import { createEvent, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, createEvent, fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Profile } from "@/features/profile/api/use-profile";
 import { newProfile, savedProfile } from "@/features/profile/components/test-support";
 import type { Development, PriceList } from "@/features/properties/developments/api/use-developments";
@@ -133,4 +133,60 @@ it("looks at the day again when the person comes back to the page", async () => 
   vi.setSystemTime(new Date("2027-02-01T03:00:00Z"));
   fireEvent(document, new Event("visibilitychange"));
   await waitFor(() => expect(sentText(link)).not.toContain("R$"));
+});
+
+describe("with the page on the screen, and nobody touching it", () => {
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const minute = 60_000;
+  const startAt = (time: string) =>
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date(time), shouldAdvanceTime: true });
+  const waitUntil = (time: string) => wait(Date.parse(time) - Date.now());
+
+  it("takes the price away when the day of São Paulo turns, and not before", async () => {
+    startAt("2027-02-01T02:58:30Z");
+    const { link } = await read();
+    await waitUntil("2027-02-01T02:59:59Z");
+    expect(sentText(link)).toContain("R$ 596.000,00.");
+    await waitUntil("2027-02-01T03:00:00Z");
+    expect(sentText(link)).not.toContain("R$");
+    expect(link).toHaveAccessibleDescription(/a tabela venceu em 31\/01\/2027/);
+  });
+
+  it("does it days later too", async () => {
+    startAt("2027-01-29T15:00:00Z");
+    const { link } = await read();
+    await waitUntil("2027-01-31T15:00:00Z");
+    expect(sentText(link)).toContain("R$ 596.000,00.");
+    await waitUntil("2027-02-01T03:00:00Z");
+    expect(sentText(link)).not.toContain("R$");
+  });
+
+  it("does it within a minute of a computer that slept through the turn", async () => {
+    startAt("2027-01-31T23:00:00Z");
+    const { link } = await read();
+    vi.setSystemTime(new Date("2027-02-01T11:00:00Z"));
+    await wait(minute);
+    expect(sentText(link)).not.toContain("R$");
+  });
+
+  it("keeps one timer for all the plans, and none when the page goes away", async () => {
+    startAt("2027-01-31T15:00:00Z");
+    const development = { ...inventado, price_list: inForce };
+    const { unmount } = renderSignedIn(
+      <>
+        <SendNotices development={development} />
+        <SendFloorPlan development={development} plan={twoBedrooms} />
+        <SendFloorPlan development={development} plan={{ ...twoBedrooms, id: "outra", name: "Outra planta" }} />
+      </>,
+      ["property:read"],
+    );
+    await screen.findAllByRole("link", { name: /^Enviar no WhatsApp/ });
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    await wait(minute);
+    expect(timers.mock.calls.filter(([, ms]) => ms === minute)).toHaveLength(1);
+    unmount();
+    timers.mockClear();
+    await wait(5 * minute);
+    expect(timers.mock.calls.filter(([, ms]) => ms === minute)).toHaveLength(0);
+  });
 });

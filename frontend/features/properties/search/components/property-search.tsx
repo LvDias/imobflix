@@ -6,7 +6,6 @@ import { propertiesKey, type PropertySummary } from "../../shared/api/use-proper
 import { dealUseOf } from "../../shared/fields";
 import { counted } from "../../shared/format";
 import { categoryLabels, hasSale, statuses } from "../../shared/options";
-import { searchRefusal } from "../../shared/text";
 import { findProperties } from "../api/find-properties";
 import { maxResults, pickableClass, resultClass, SearchBox, type SearchProps } from "./search-box";
 
@@ -31,7 +30,7 @@ export function PropertySearch({ onPick, ...props }: SearchProps<Picked>) {
       {...props}
       label="Buscar imóvel por título, bairro ou código"
       listLabel="Imóveis encontrados"
-      refusal={searchRefusal}
+      refusal="Aqui não dá para buscar por CPF ou CNPJ. Busque por título, bairro ou código, como IM-0042."
       resultText={resultText}
       register={{ href: "/imoveis?novo=1", label: "Cadastrar imóvel" }}
       queryKey={propertiesKey}

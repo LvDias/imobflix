@@ -975,6 +975,19 @@ describe("saving a part", () => {
     expect(changes[0]).toMatchObject({ version: 9, property_title: "Casa Atualizada" });
   });
 
+  it.each([
+    [0, "0 dias"],
+    [1, "1 dia"],
+    [null, null],
+  ])("shows how long a closed deal took only when it is known: %s", async (days_to_close, text) => {
+    deal = { ...openDeal, stage_id: "fechado", closed_on: "2026-12-22", missing: null, days_to_close };
+    open();
+    const property = await section("Imóvel e valores");
+    expect(property).toHaveTextContent("Data de fechamento");
+    if (text) expect(within(property).getByText("Prazo total").closest("div")).toHaveTextContent(text);
+    else expect(property).not.toHaveTextContent("Prazo total");
+  });
+
   it("shows the closed deal when a page left open is refused", async () => {
     open();
     await press("Editar Imóvel e valores");

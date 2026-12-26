@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { account, atWidth, card, entryOf, marketing, openEntries, people, press, proLabore, resetScene, scene } from "../test-scene";
+import { account, allBooks, atWidth, card, entryOf, marketing, openEntries, people, press, proLabore, resetScene, scene } from "../test-scene";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/financeiro/lancamentos",
@@ -63,6 +63,63 @@ describe("filters in the address", () => {
     await waitFor(() => expect(lastSearch()).toEqual(base));
     expect(screen.getByRole("combobox", { name: "Mês" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Lista de lançamentos" })).toHaveFocus();
+  });
+
+  it.each([
+    ["a payment", {}, "Gastos−menos R$ 500,00"],
+    ["a cancelled one", { status: "cancelled" as const }, undefined],
+  ])("shows the one entry of the link, %s, and goes back to the month", async (_, change, total) => {
+    scene.entries = [entryOf(proLabore, change), entryOf(people)];
+    openEntries(`?livro=empresa&ano=2026&mes=12&lancamento=${proLabore}`);
+    await screen.findByRole("button", { name: `Lançamento ${proLabore}` });
+    expect(screen.queryByRole("button", { name: `Lançamento ${people}` })).not.toBeInTheDocument();
+    expect(screen.queryByText("Gastos")?.parentElement?.textContent).toBe(total);
+    expect(screen.getByText("Só o lançamento que você abriu.")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Mês" })).not.toBeInTheDocument();
+    expect(scene.searches).toEqual([]);
+    await press("Ver todos os lançamentos");
+    expect(await screen.findByRole("button", { name: `Lançamento ${people}` })).toBeInTheDocument();
+    expect(lastSearch()).toEqual(base);
+    expect(screen.getByRole("combobox", { name: "Mês" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Lista de lançamentos" })).toHaveFocus();
+  });
+
+  it("leaves the one entry of the link for a search in the month", async () => {
+    openEntries(`?livro=empresa&ano=2026&mes=12&lancamento=${proLabore}`);
+    await screen.findByText("Só o lançamento que você abriu.");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Buscar" }), "luz");
+    await waitFor(() => expect(lastSearch()).toEqual({ ...base, text: "luz" }));
+    expect(screen.queryByText("Só o lançamento que você abriu.")).not.toBeInTheDocument();
+  });
+
+  it("leaves the one entry of the link with Aplicar on the phone", async () => {
+    scene.entries = [entryOf(proLabore), entryOf(people)];
+    openEntries(`?livro=empresa&ano=2026&mes=12&lancamento=${proLabore}`);
+    await screen.findByText("Só o lançamento que você abriu.");
+    await press("Filtros");
+    const sheet = await screen.findByRole("dialog", { name: "Filtros" });
+    await userEvent.selectOptions(within(sheet).getByLabelText("Situação"), "Aguardando");
+    await press("Aplicar");
+    expect(await screen.findByRole("button", { name: `Lançamento ${people}` })).toBeInTheDocument();
+    expect(lastSearch()).toEqual({ ...base, status: "pending" });
+    expect(screen.queryByText("Só o lançamento que você abriu.")).not.toBeInTheDocument();
+  });
+
+  it("says that the entry of the link is gone, without losing the book", async () => {
+    scene.entries = [];
+    openEntries(`?livro=empresa&ano=2026&mes=12&lancamento=${proLabore}`);
+    expect(await screen.findByText("Não encontramos este lançamento")).toBeInTheDocument();
+    await press("Ver todos os lançamentos");
+    expect(await screen.findByText("Nenhum lançamento em dezembro de 2026")).toBeInTheDocument();
+  });
+
+  it("finds out that the book is gone when its entry is not there", async () => {
+    scene.entries = [];
+    const { client } = openEntries(`?livro=empresa&ano=2026&mes=12&lancamento=${proLabore}`);
+    await screen.findByText("Não encontramos este lançamento");
+    scene.books = allBooks.slice(1);
+    await client.refetchQueries({ queryKey: ["finance", "empresa", "entries"] });
+    expect(await screen.findByText("Livro não encontrado")).toBeInTheDocument();
   });
 
   it("applies the search after typing, back on page 1, and announces the count", async () => {

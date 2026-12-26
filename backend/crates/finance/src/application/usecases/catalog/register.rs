@@ -58,16 +58,16 @@ impl<D: CatalogData> RegisterRecordUseCase<D> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
     use crate::application::ports::InMemoryFinanceMembers;
     use crate::application::repositories::fakes::{
         InMemoryBookRepository, InMemoryCatalogRepository, InMemoryEntryRepository,
     };
-    use crate::enterprise::entities::{AccountData, Book, SubcategoryData};
+    use crate::enterprise::entities::{AccountData, Book, CardData, CategoryData, SubcategoryData};
     use crate::enterprise::value_objects::{BookKind, EntryGroup, LastDigits};
-    use crate::test_support::{Catalog, owner};
+    use crate::test_support::{Catalog, card, owner};
 
     struct Scene {
         ana: Actor,
@@ -93,7 +93,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_audit_of_an_account_never_shows_the_bank_or_the_digits() {
+    async fn the_audit_of_an_account_never_shows_its_name_the_bank_or_the_digits() {
         let scene = scene();
         let accounts = Arc::new(InMemoryCatalogRepository::default());
         let use_case = RegisterRecordUseCase::new(scene.access, scene.entries, accounts.clone());
@@ -122,9 +122,57 @@ mod tests {
             written[0].1.payload["changes"],
             json!({
                 "book_id": scene.book.id().to_string(),
-                "name": "Reserva",
+                "name": { "changed": true },
                 "bank": { "changed": true },
                 "last_digits": { "changed": true }
+            })
+        );
+    }
+
+    async fn recorded<D: CatalogData>(data: D) -> Value {
+        let scene = scene();
+        let records = Arc::new(InMemoryCatalogRepository::default());
+        let use_case = RegisterRecordUseCase::new(scene.access, scene.entries, records.clone());
+        let book_id = scene.book.id();
+        let request = RegisterRecordRequest { book_id, data };
+        use_case.handle(&scene.ana, request).await.unwrap();
+        let mut changes = records.written()[0].1.payload["changes"].clone();
+        changes.as_object_mut().unwrap().remove("book_id");
+        changes
+    }
+
+    #[tokio::test]
+    async fn the_audit_of_a_list_keeps_its_values_and_not_its_texts() {
+        let name = "Pessoa Inventada".to_string();
+        let external_reference = Some("Recibo de Pessoa Inventada".to_string());
+        let changed = json!({ "changed": true });
+        let category = CategoryData {
+            name: name.clone(),
+            group: EntryGroup::Expense,
+            risk: None,
+            external_reference: external_reference.clone(),
+        };
+        assert_eq!(
+            recorded(category).await,
+            json!({ "name": changed, "group": "expense", "external_reference": changed })
+        );
+        let subcategory = SubcategoryData {
+            category_id: None,
+            name: name.clone(),
+        };
+        assert_eq!(recorded(subcategory).await, json!({ "name": changed }));
+        let card = CardData {
+            external_reference,
+            ..card(&name, 1_000, 25, 5)
+        };
+        assert_eq!(
+            recorded(card).await,
+            json!({
+                "name": changed,
+                "limit_cents": 1_000,
+                "closing_day": 25,
+                "due_day": 5,
+                "external_reference": changed
             })
         );
     }

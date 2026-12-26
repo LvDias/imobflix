@@ -55,7 +55,7 @@ When the closing or due day of a card that has entries changes, 3B1 stores the o
 
 ## Audit
 
-Only `application/audit.rs` builds an audit entry: `created`, `updated`, `deleted`, `revealed`, with a `FinanceEntity`, which adds `FINANCE_ENTITY_PREFIX`. A test fails if `AuditEntry` appears anywhere else. Free text goes as `AuditField::private`: the record says that it changed, not what it says.
+Only `application/audit.rs` builds an audit entry: `created`, `updated`, `deleted`, `revealed`, with a `FinanceEntity`, which adds `FINANCE_ENTITY_PREFIX`. A test fails if `AuditEntry` appears anywhere else. A text that a person types goes as `AuditField::private`, because it may name who paid or received: the description, the note, the external reference and every name (of a book, category, subcategory, account, card, charge, debt, loan or asset). So do the bank and the last digits. The record says that the field changed, not what it says. Dates, amounts, ids and words of a closed list go as `AuditField::shown`. A record written before this rule keeps its texts: none is changed or erased.
 
 ## Migrations
 

@@ -266,7 +266,10 @@ for (const who of ["no account", "several accounts and none active"] as const) {
     }
     // Who left an agency reads there what waits for the new account.
     const waiting = who === "no account" && process.env.DEPARTURES_ENABLED === "true" ? ["/api/departures"] : [];
-    expect([...asked].filter((path) => path !== "/api/opened-invitation")).toEqual(["/api/me", ...waiting]);
+    // The title comes ready from the server, and the page only asks once its code runs.
+    await expect
+      .poll(() => [...asked].filter((path) => path !== "/api/opened-invitation"))
+      .toEqual(["/api/me", ...waiting]);
     for (const [path, title] of [["/configuracoes/seguranca", "Segurança"], [activityPath, "Atividade de segurança"]]) {
       await page.goto(path);
       await expect(heading(page, title)).toBeVisible();

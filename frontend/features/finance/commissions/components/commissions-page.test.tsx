@@ -435,6 +435,40 @@ describe("the steps of a row", () => {
     expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["Descartar", "to_review", "", {}, "Descartar comissão"],
+    ["Marcar como resolvida:", "issues", "?ver=pendencias", { status: "issue", issue_reason: "received" }, "Marcar como resolvida"],
+    ["Restaurar", "closed", "?ver=encerradas", { status: "discarded" }, undefined],
+  ] as const)("says that “%s” waits for the reading after a lost answer, and sends the next try once", async (label, view, search, changes, confirmLabel) => {
+    lists[view] = [commission("a", changes)];
+    open(search);
+    const button = await screen.findByRole("button", { name: `${label} ${name("a")}` });
+    const step = async () => {
+      await userEvent.click(button);
+      if (confirmLabel) await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: confirmLabel }));
+    };
+    const { held, release } = heldRequest();
+    server.use(
+      http.get("*/api/finance/commissions", async () => {
+        await held;
+      }),
+    );
+    answer = () => refuse(500, "internal");
+    await step();
+    expect(await screen.findByText(/^Não deu para confirmar se a comissão/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await userEvent.click(button);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(button).toHaveAccessibleName(`Aguarde… ${label} ${name("a")}`);
+    expect(button).toHaveTextContent(/^Aguarde…$/);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    release();
+    await waitFor(() => expect(button).toHaveAccessibleName(`${label} ${name("a")}`));
+    expect(sent).toHaveLength(1);
+    await step();
+    await waitFor(() => expect(sent).toHaveLength(2));
+  });
+
   it("does not take the focus from the sheet opened while the answer was on the way", async () => {
     open();
     let arrive = () => {};
