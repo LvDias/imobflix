@@ -499,6 +499,13 @@ test("large text loses nothing in Visão geral with every row open", async ({ pa
   await expectNothingLost(page);
 });
 
+test("large text loses nothing in Dívidas with the extra payment open", async ({ page }) => {
+  await open(page, pages.Dívidas);
+  await page.getByRole("button", { name: /^E se você pagar mais por mês/ }).click();
+  await expect(page.getByLabel(/^Pagamento extra/)).toBeVisible();
+  await expectNothingLost(page);
+});
+
 for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages["a ficha do negócio"], "Participantes"]]) {
   test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {
     await open(page, path);

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck, SearchX } from "lucide-react";
+import { CalendarCheck, CircleAlert, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -34,11 +34,13 @@ export function FollowUpsView({
   onShowMine: () => void;
 }) {
   const viewRef = useRef<HTMLElement>(null);
+  const lateRef = useRef<HTMLHeadingElement>(null);
   const queries = [late, today, next];
   const retrying = queries.some(({ isFetching }) => isFetching);
   const failed = queries.some(({ isLoadingError }) => isLoadingError);
   const outdated = queries.some(({ isRefetchError }) => isRefetchError);
   const loaded = late.data && today.data && next.data && { late: late.data, today: today.data, next: next.data };
+  const lateText = loaded && `${loaded.late.total} ${loaded.late.total === 1 ? "atrasado" : "atrasados"}`;
   const total = loaded ? loaded.late.total + loaded.today.length + loaded.next.total : 0;
 
   function retry() {
@@ -65,20 +67,34 @@ export function FollowUpsView({
               Estes follow-ups eram de quem saiu da conta{inAgency && " ou deixou de ver o cliente ou o negócio"}.
             </p>
           )}
-          <Group
-            title="Atrasados"
-            items={loaded.late.rows}
-            total={loaded.late.total}
-            query={late}
-            more="Carregar mais atrasados"
-            viewRef={viewRef}
-            handOver={unassigned}
-          />
+          {loaded.late.total > 0 && (
+            // Focusing the heading is what scrolls to it. The name is written whole: a browser would read the
+            // hidden rest of a split one as "6 atrasados , ir para a lista".
+            <Button
+              variant="ghost"
+              className="min-h-11 text-destructive"
+              aria-label={`${lateText}, ir para a lista`}
+              onClick={() => lateRef.current?.focus()}
+            >
+              <CircleAlert aria-hidden />
+              <span className="tabular-nums">{lateText}</span>
+            </Button>
+          )}
           <Group
             title="Hoje"
             items={loaded.today.filter(({ id }) => !loaded.late.rows.some((row) => row.id === id))}
             empty="Nada para hoje."
             staysWhenEmpty={total > 1}
+            viewRef={viewRef}
+            handOver={unassigned}
+          />
+          <Group
+            title="Atrasados"
+            headingRef={lateRef}
+            items={loaded.late.rows}
+            total={loaded.late.total}
+            query={late}
+            more="Carregar mais atrasados"
             viewRef={viewRef}
             handOver={unassigned}
           />
@@ -151,6 +167,7 @@ function Group({
   more = "Carregar mais",
   viewRef,
   handOver,
+  headingRef: given,
 }: {
   title: string;
   items: FollowUp[];
@@ -163,9 +180,11 @@ function Group({
   more?: string;
   viewRef: React.RefObject<HTMLElement | null>;
   handOver: boolean;
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
 }) {
   const id = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const ownRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = given ?? ownRef;
   const listRef = useRef<HTMLUListElement>(null);
   const [isWhole, setIsWhole] = useState(false);
   const rest = first === undefined || isWhole ? 0 : Math.max(items.length - first, 0);

@@ -161,6 +161,12 @@ for (const width of [360, 1280]) {
       await page.getByText("Quitados (1)").click();
       await expect(button(page, "Moto")).toBeVisible();
       await expectAccessible(page, width);
+      const [list, plan] = await Promise.all(
+        [button(page, longName), page.getByText("Uma das dívidas não quita com o pagamento atual.")].map((one) => one.boundingBox()),
+      );
+      expect(list!.y).toBeLessThan(plan!.y);
+      await page.getByRole("button", { name: /^E se você pagar mais por mês/ }).click();
+      await expectAccessible(page, width);
       await page.getByLabel(/^Pagamento extra/).fill("300");
       await button(page, "Simular").click();
       await expect(page.getByText(/economiza R\$ 1\.830,00 em juros\.$/)).toBeVisible();

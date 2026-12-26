@@ -1220,3 +1220,8 @@ Decided by the Maestro; the product owner may review it:
 - **A file sent during the copy may be left out of it, or be left over; one that the copied database mentions is there,** unless somebody erased it in between, and the log counts those.
 - **It never stops the site:** it is in a profile of the Compose, so that a Deploy with it off downloads and builds nothing of it. No variable of it is required, and one that is missing goes to the log and to the e-mail.
 - **`BACKUP_NOW` asks for a copy** before a change of version. The word goes in the copy itself, so that a restart does not repeat it.
+
+## 2026-12-26 — Today before the late ones in Agenda
+
+- **Agenda lists "Hoje" first, as Início does,** with a line at the top that says how many are late and takes there.
+- **What counts as late did not change:** a follow-up of today whose time has passed is still among the late ones in Agenda.

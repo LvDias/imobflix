@@ -118,6 +118,7 @@ test("the reserve, the debts and the net worth match the count by hand", async (
     // 1.000 at 10%: 1.100 - 600 = 500, then 550: two months and 150,00 of interest. With 500,00 more, one month and 100,00.
     await fillDebt(page, "Dívida cara", "1.000,00", "10", "600,00");
     await expect(page.getByText(/^No ritmo atual, você quita tudo em 2 meses e paga R\$\s150,00 de juros\.$/)).toBeVisible();
+    await page.getByRole("button", { name: /^E se você pagar mais por mês/ }).click();
     await page.getByLabel("Pagamento extra por mês em reais (opcional)").fill("500,00");
     await button(page, "Simular").click();
     await expect(page.getByText(/^Pagando R\$\s500,00 a mais por mês, você quita em 1 mês em vez de 2 e economiza R\$\s50,00 em juros\.$/)).toBeVisible();
