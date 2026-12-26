@@ -5198,6 +5198,12 @@ export interface components {
         AskAssistantBody: {
             /**
              * Format: uuid
+             * @description Made by the page for each question and repeated until `started` or an error arrives, so that a lost answer is not
+             *     asked twice
+             */
+            action_id?: string | null;
+            /**
+             * Format: uuid
              * @description Without it a new conversation starts
              */
             conversation_id?: string | null;
@@ -12857,7 +12863,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The conversation does not exist or is of somebody else, or the server has no chat for this account */
+            /** @description The conversation does not exist or is of somebody else, the action_id is of an erased question or of somebody else, or the server has no chat for this account */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12866,7 +12872,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The chat is not on, the person did not accept the current text, the conversation cannot be continued, or conversation_too_long */
+            /** @description The chat is not on, the person did not accept the current text, the conversation cannot be continued, conversation_too_long, answer_in_progress when a question with this action_id has no answer stored yet, or the action_id is of another question of this person */
             409: {
                 headers: {
                     [name: string]: unknown;
