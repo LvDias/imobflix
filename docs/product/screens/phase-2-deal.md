@@ -74,6 +74,7 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 - Each item: checkbox with its text as label; buttons "Editar {item}", "Subir {item}", "Descer {item}", "Remover {item}". At 360 px the four sit behind "Opções de {item}", which opens them below the item. No dragging.
 - "Novo item": input + "Adicionar"; Enter adds and keeps the focus. At 50: "A lista chegou a 50 itens.", input hidden.
 - Ticking saves at once and goes back on failure. Moving announces "{item}, posição 2 de 7.". Removing has no confirmation; the toast has "Desfazer", which adds the item again in its place.
+- Adding without an answer: the list is read again and a toast says "Não deu para confirmar se o item foi adicionado. Confira a lista antes de repetir." † (without connection, "Verifique sua conexão e confira…"). What was typed stays. After "Desfazer": "Não deu para confirmar se o item voltou. Confira a lista." †
 
 ### Comentários e histórico
 

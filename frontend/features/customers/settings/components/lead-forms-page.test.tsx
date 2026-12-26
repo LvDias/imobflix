@@ -577,3 +577,33 @@ it("fails with a way to try again, and is closed to who cannot manage", async ()
   renderSignedIn(<LeadFormsPage />, ["customer:read", "customer:write"]);
   expect(screen.getByText("Você não tem permissão para ver esta página.")).toBeInTheDocument();
 });
+
+it.each([
+  ["was saved", true],
+  ["was not saved", false],
+])("asks to check the list when the answer of a new form was lost and it %s", async (_what, isSaved) => {
+  server.use(
+    http.post("*/api/lead-forms", async ({ request }) => {
+      const body = (await request.json()) as Schemas["CreateLeadFormBody"];
+      if (isSaved) forms = [{ ...site, ...body, id: "novo", version: 1 }, ...forms];
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await typeNewForm();
+  const sites = screen.getByLabelText("Endereços do site", { selector: "input" });
+  await userEvent.type(sites, "https://exemplo.com.br{Enter}");
+  await userEvent.clear(screen.getByLabelText("Texto de autorização"));
+  await userEvent.type(screen.getByLabelText("Texto de autorização"), "Autorizo.");
+  await userEvent.click(await button("Salvar"));
+  const unsure = "Não deu para confirmar se o formulário foi salvo. Verifique sua conexão e confira a lista antes de repetir.";
+  expect(await screen.findByText(unsure)).toBeInTheDocument();
+  expectTyped();
+  await userEvent.click(await button("Cancelar"));
+  await userEvent.click(await button("Descartar"));
+  if (isSaved) expect(await button("Editar Digitado")).toBeInTheDocument();
+  else {
+    expect(await button("Editar Página inicial")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar Digitado" })).not.toBeInTheDocument();
+  }
+});
