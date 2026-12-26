@@ -173,8 +173,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               {awaited > 0 && (
                 <p className="mt-1 leading-5!">
                   {awaited === 1
-                    ? "Uma linha pode já estar no livro como Aguardando e começa de fora. Escolha o que fazer na linha marcada com Confira."
-                    : `${formatCount(awaited)} linhas podem já estar no livro como Aguardando e começam de fora. Escolha o que fazer em cada linha marcada com Confira.`}{" "}
+                    ? "Uma linha pode já estar no livro como Aguardando e começa de fora."
+                    : `${formatCount(awaited)} linhas podem já estar no livro como Aguardando e começam de fora.`}{" "}
                   <Button
                     type="button"
                     variant="link"

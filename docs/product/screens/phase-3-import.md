@@ -41,7 +41,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
   - "É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se não estão, importe a linha como Gasto." †
   - "É um movimento entre contas do mesmo livro? Deixe de fora." †
   - Only with `rental_months_enabled`: "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão." †
-  Its height with everything it can say in sight, measured in December 2026: with the list folded, 726 px at 360 px, and 1,666 px at 320 px with large text; with it open, 1,390 px and 4,550 px. A new sentence here has to take the place of another.
+  Its height with everything it can say in sight, measured in December 2026: with the list folded, 726 px at 360 px, and 1,666 px at 320 px with large text; with it open, 1,390 px and 4,550 px. That was with one more sentence, taken out since. A new sentence here has to take the place of another.
 
   After the list, for another reason: "Deixe de fora também os resgates que vieram com o rendimento na mesma linha. Lance à mão: o valor investido como Resgate e o que rendeu como Receita. Se enviar este arquivo de novo, deixe a linha de fora outra vez." †
 
@@ -71,7 +71,7 @@ Bring a bank statement (OFX or CSV) into a book, choosing what goes in. **Nothin
   - For any other entry, "É este lançamento" †, in the same way: "{descrição}, previsto para {data}, passa a Efetivado em {data do extrato}, em {conta}. A categoria continua a mesma, e nenhum lançamento novo é criado." †
   - "É outro dinheiro" †: it goes in as any other line, and asks for the category.
 
-  Answered line by line: "Selecionar as {N} linhas" and "Definir categoria" never touch it. Above the list: "Uma linha pode já estar no livro como Aguardando e começa de fora. Escolha o que fazer na linha marcada com Confira." † with "Mostrar só Confira" †, which opens that filter with the focus on the list. An answer is forgotten when the entry beside the line is another one, or was settled meanwhile: it never becomes new money by itself.
+  Answered line by line: "Selecionar as {N} linhas" and "Definir categoria" never touch it. Above the list: "Uma linha pode já estar no livro como Aguardando e começa de fora." † with "Mostrar só Confira" † right after, which is what to do: the line itself asks. It opens that filter with the focus on the list. An answer is forgotten when the entry beside the line is another one, or was settled meanwhile: it never becomes new money by itself.
 - **A commission that came with another amount:** every line of money in that can be chosen, Nova or Parece repetida, of a PJ book, has the button "É uma comissão, com outro valor" †. The system never suggests it. It opens the sheet "Escolher a comissão" †:
   - "{descrição}, {data}. Entrou {valor}.", "Buscar pela descrição" † and the installments Aguardando of this bank account or of none, 20 a page, the newest date first: "Prevista para {data}, {valor}" † under each one. They are read each time the sheet opens.
   - One that is already of another line, by its amount or chosen here, is not among the options: "Já em outra linha deste extrato: {descrições}." †
