@@ -169,6 +169,31 @@ describe("requests to erase", () => {
     await waitFor(() => expect(asked).toHaveLength(2));
   });
 
+  const doubt =
+    "Não deu para confirmar se o pedido de 29/12/2026 para apagar dados foi cancelado. Verifique sua conexão e confira em Pedidos para apagar dados antes de repetir.";
+  it.each([
+    ["a person cancelled it", "cancelled", "ana", "Pedido cancelado. Nada foi apagado."],
+    ["the system did, after erasing another way", "cancelled", null, doubt],
+    ["it is still open", "open", null, doubt],
+  ] as const)("without an answer to the cancel, reads it now: %s", async (_, status, closed_by_id, text) => {
+    rows = [row("1", { can_cancel: true })];
+    server.use(
+      http.post("*/api/erasure-requests/1/cancel", () => {
+        server.use(
+          http.get("*/api/erasure-requests", ({ request }) => {
+            const asked = new URL(request.url).searchParams.get("status");
+            return list(asked === status ? [row("1", { can_cancel: status === "open", status, closed_by_id })] : []);
+          }),
+        );
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Cancelar pedido");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancelar pedido" }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it("opens the document in another tab", async () => {
     const tab = { opener: window, location: { replace: vi.fn() }, close: vi.fn() };
     const openTab = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);

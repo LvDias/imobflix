@@ -8,6 +8,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { focusNext, rowAfter } from "@/components/shared/focus-next";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { changeNotSaved } from "@/components/shared/messages";
 import { nothingYet } from "@/components/shared/record-rows";
 import { shownElement } from "@/components/shared/shown-element";
@@ -133,19 +135,22 @@ function OwnerList({
       const isGone = current && !current.owners.some((other) => personId(other) === personId(owner));
       if (!isGone && landingRef.current === landing) landingRef.current = null;
     };
+    const readThen = () => reload().catch(() => undefined);
+    const key = `remove-${property.id}-${personId(owner)}`;
     setRemoving(personId(owner));
     try {
-      await setOwners(
-        property_version,
-        owners.map(personId).filter((id) => id !== personId(owner)),
-      );
+      const others = owners.map(personId).filter((id) => id !== personId(owner));
+      await answered(key, setOwners(property_version, others, personId(owner)));
     } catch (error) {
-      // After a refusal the list is read again, and the row may be gone from it.
-      if (!(error instanceof ApiError)) forgetUnlessGone();
+      // The list is read again, and the row may be gone from it.
+      const next = "confira os proprietários do imóvel antes de repetir";
+      if (saidDoubt(error, key, `o proprietário ${owner.name} foi removido do imóvel`, next, { hasName: true })) {
+        return void readThen().then(forgetUnlessGone);
+      }
       if (!(error instanceof Error)) return;
       const isStale = error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
       toast.error(isStale ? changeNotSaved : failureText(error));
-      if (error instanceof ApiError) void reload().catch(() => undefined).then(forgetUnlessGone);
+      void readThen().then(forgetUnlessGone);
       return;
     } finally {
       setRemoving(undefined);

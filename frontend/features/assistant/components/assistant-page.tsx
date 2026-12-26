@@ -16,6 +16,8 @@ import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -145,7 +147,17 @@ function acceptedText({ enabled_at }: Assistant) {
 }
 
 function PersonalBooks({ enabled }: { enabled: boolean }) {
-  const { isPending, mutate, variables } = useChoosePersonalBooks();
+  const { isPending, mutateAsync, variables } = useChoosePersonalBooks();
+  const save = async (isOn: boolean) => {
+    const key = "assistant-books";
+    try {
+      await answered(key, mutateAsync(isOn));
+    } catch (failure) {
+      const what = `a Ajuda com IA ${isOn ? "passou a ler" : "deixou de ler"} o seu financeiro pessoal`;
+      if (saidDoubt(failure, key, what, "confira em Ajuda com IA antes de repetir")) return;
+      if (failure instanceof Error) toast.error(failureText(failure));
+    }
+  };
   return (
     <Card className="gap-3 p-4">
       <h2 className="text-base font-semibold">Seu financeiro pessoal</h2>
@@ -155,7 +167,7 @@ function PersonalBooks({ enabled }: { enabled: boolean }) {
         checked={isPending ? variables : enabled}
         aria-disabled={isPending}
         onCheckedChange={(checked) => {
-          if (!isPending) mutate(checked === true, { onError: (failure) => toast.error(failureText(failure)) });
+          if (!isPending) void save(checked === true);
         }}
       />
       <p className="text-sm text-muted-foreground">
@@ -242,9 +254,11 @@ function TurnOff({ textRef }: { textRef: React.RefObject<HTMLHeadingElement | nu
   const rowRef = useRef<HTMLDivElement>(null);
   useLandingAfterRow(rowRef, textRef);
   const turnOff = async () => {
+    const key = "assistant-off";
     try {
-      await mutateAsync(false);
+      await answered(key, mutateAsync(false));
     } catch (failure) {
+      if (saidDoubt(failure, key, "a Ajuda com IA foi desligada", "confira em Ajuda com IA antes de repetir")) return;
       if (failure instanceof Error) toast.error(failureText(failure));
       return;
     }

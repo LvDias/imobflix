@@ -347,9 +347,47 @@ describe("the page", () => {
     expect(book).toBeChecked();
     works = false;
     await userEvent.click(book);
-    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    const doubt =
+      "Não deu para confirmar se a Ajuda com IA deixou de ler o seu financeiro pessoal. Confira em Ajuda com IA antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(book).toBeChecked();
     expect(sent).toEqual([{ enabled: true }, { enabled: false }]);
+    works = true;
+    await userEvent.click(book);
+    await waitFor(() => expect(book).not.toBeChecked());
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("takes the personal book out when only the answer was lost, without a doubt", async () => {
+    assistant = { ...off, status: "on", personal_books: { exists: true, enabled: true } };
+    server.use(
+      http.put("*/api/assistant/personal-books", () => {
+        assistant = { ...off, status: "on", personal_books: { exists: true, enabled: false } };
+        return HttpResponse.error();
+      }),
+    );
+    show(<AssistantPage />);
+    const book = await screen.findByRole("checkbox", { name: "Deixar a Ajuda com IA ler o meu financeiro pessoal" });
+    await userEvent.click(book);
+    await waitFor(() => expect(book).toHaveAttribute("aria-disabled", "false"));
+    expect(book).not.toBeChecked();
+    expect(screen.queryByText(/^Não (deu|foi)/)).not.toBeInTheDocument();
+  });
+
+  it("is turned off when only the answer was lost", async () => {
+    assistant = { ...off, status: "on" };
+    server.use(
+      http.put("*/api/assistant", () => {
+        assistant = { ...off };
+        return HttpResponse.error();
+      }),
+    );
+    show(<AssistantPage />);
+    await userEvent.click(await button("Desligar"));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Desligar" }));
+    expect(await screen.findByText("Ajuda com IA desligada.")).toBeInTheDocument();
+    expect(await box()).not.toBeChecked();
   });
 
   it.each<[string, Partial<Assistant>]>([
@@ -449,7 +487,11 @@ describe("the page", () => {
     await userEvent.click(await button("Desligar"));
     const dialog = await screen.findByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Desligar" }));
-    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Não deu para confirmar se a Ajuda com IA foi desligada. Confira em Ajuda com IA antes de repetir.",
+      ),
+    ).toBeInTheDocument();
     expect(await button("Desligar")).toBeInTheDocument();
   });
 

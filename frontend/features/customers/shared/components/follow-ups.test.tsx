@@ -57,9 +57,9 @@ function Example({
       await change.complete?.(id, result);
       drop(id);
     },
-    remove: async (id) => {
-      await change.remove?.(id);
-      drop(id);
+    remove: async (followUp) => {
+      await change.remove?.(followUp);
+      drop(followUp.id);
     },
   };
   return (
@@ -561,6 +561,11 @@ describe("follow-ups", () => {
     await press("Remover");
     await closed();
     expect(screen.queryByText("Follow-up removido.")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        `Não deu para confirmar se o follow-up “${late.action}” foi removido. Confira os follow-ups do cliente antes de repetir.`,
+      ),
+    ).toBeInTheDocument();
     expect(item(late.action)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: `Editar: ${late.action}` })).toHaveFocus());
   });

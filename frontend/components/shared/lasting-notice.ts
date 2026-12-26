@@ -1,8 +1,9 @@
 import { toast, type ExternalToast } from "sonner";
 import { ApiError } from "@/lib/api/client";
 import type { ArrivalNotice } from "@/lib/session";
-import { maybeDone } from "./failure-text";
+import { isStale, maybeDone } from "./failure-text";
 import { isUnconfirmed } from "./form-sheet";
+import { inDoubt } from "./in-doubt";
 
 export const lastingNotice = {
   duration: Infinity,
@@ -20,15 +21,26 @@ export const twoButtons = {
 
 // Nobody knows whether it was done: it stays, for whoever already left the page. One per record, the newest.
 const doubtId = (recordId: string) => `doubt-${recordId}`;
-export const sayDoubt = (recordId: string, text: string) => toast.error(text, { ...lastingNotice, id: doubtId(recordId) });
+export function sayDoubt(recordId: string, text: string) {
+  inDoubt.add(recordId);
+  return toast.error(text, { ...lastingNotice, id: doubtId(recordId) });
+}
 // Another try had its answer.
-export const dropDoubt = (recordId: string) => toast.dismiss(doubtId(recordId));
+export function dropDoubt(recordId: string) {
+  inDoubt.delete(recordId);
+  toast.dismiss(doubtId(recordId));
+}
+// After a try without an answer, a refusal because the data changed does not settle it: the first may have been done, and be
+// what changed them. Also when the person closed the notice.
+export const isStillInDoubt = (error: unknown, recordId: string) =>
+  error instanceof Error && isStale(error) && inDoubt.has(recordId);
 
-// For a write without a form. Returns whether the answer was lost, and then says so. Only an answer about the record itself
-// takes the doubt away.
-export function saidDoubt(error: unknown, recordId: string, what: string, next: string) {
-  if (error instanceof Error && isUnconfirmed(error)) {
-    sayDoubt(recordId, maybeDone(error, what, next));
+// For a write without a form. Returns whether it may have been done, and then says so. Only an answer about the record itself
+// takes the doubt away. `hasName`: `what` says a name that somebody wrote, and leaves with the access.
+export function saidDoubt(error: unknown, recordId: string, what: string, next: string, { hasName = false } = {}) {
+  if (error instanceof Error && (isUnconfirmed(error) || isStillInDoubt(error, recordId))) {
+    const notice = sayDoubt(recordId, maybeDone(error, what, next));
+    if (hasName) leavesWithAccess(notice);
     return true;
   }
   if (error instanceof ApiError && [404, 409].includes(error.status)) dropDoubt(recordId);

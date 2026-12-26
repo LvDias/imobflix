@@ -9,6 +9,8 @@ import { failureText } from "@/components/shared/failure-text";
 import { useLandingAfterRow } from "@/components/shared/focus-next";
 import { FormSheet } from "@/components/shared/form-sheet";
 import { LoadMore } from "@/components/shared/load-more";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { changeNotSaved } from "@/components/shared/messages";
 import { formatMoney } from "@/components/shared/money";
 import { RecordBlock } from "@/components/shared/record-block";
@@ -111,11 +113,14 @@ function ListRow({
 
   async function confirmRemoval() {
     setRemoving(true);
+    const key = `remove-${id}`;
     try {
-      await remove(id, catalog_version);
+      await answered(key, remove(id, catalog_version));
       toast.success("Tabela removida.");
     } catch (error) {
+      const isInDoubt = saidDoubt(error, key, `a tabela de ${formatDay(starts_on)} foi removida`, "confira as tabelas antes de repetir");
       await refresh(developmentId);
+      if (isInDoubt) return;
       const isStale = error instanceof ApiError && error.detail?.code === "conflict";
       if (error instanceof Error) toast.error(isStale ? changeNotSaved : failureText(error));
     } finally {

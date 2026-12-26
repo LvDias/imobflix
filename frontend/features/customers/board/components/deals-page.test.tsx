@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from "nuqs/adapters/testing";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { changeNotSaved } from "@/components/shared/messages";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
@@ -750,6 +751,40 @@ describe("DealsPage", () => {
     await waitFor(() => expect(region.queryByLabelText("Nome")).not.toBeInTheDocument());
     release();
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("says of the next quick creation that it was not saved, once the one without an answer was", async () => {
+    const { held, release } = heldRequest();
+    let tries = 0;
+    server.use(
+      http.post("*/api/contacts/matches", () => HttpResponse.json({ data: [] })),
+      http.post("*/api/deals", async () => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        if (tries === 2) return HttpResponse.json({ data: { id: "n", version: 1, stage_id: "visita" } }, { status: 201 });
+        await held;
+        return error({ status: 409, code: "conflict", message: "Mudou." });
+      }),
+    );
+    open();
+    const region = within(await stageRegion("Visita"));
+    await userEvent.click(region.getByRole("button", { name: "Adicionar negócio em Visita" }));
+    await fill(region.getByLabelText("Nome"), "Bia Inventada");
+    await fill(region.getByLabelText("WhatsApp"), "62999990000");
+    await userEvent.keyboard("{Enter}");
+    await region.findByRole("alert");
+    await userEvent.type(region.getByLabelText("Nome"), "{Enter}");
+    await waitFor(() => expect(region.getByLabelText("Nome")).toHaveValue(""));
+    await fill(region.getByLabelText("Nome"), "Caio Exemplo");
+    await fill(region.getByLabelText("WhatsApp"), "62999990001");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(tries).toBe(3));
+    await userEvent.click(region.getByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(region.queryByLabelText("Nome")).not.toBeInTheDocument());
+    release();
+    expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+    expect(screen.queryByText(/pode ter sido salvo/)).not.toBeInTheDocument();
   });
 
   it("creates nothing when the quick creation was left during the search for the person", async () => {

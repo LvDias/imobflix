@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { businessDate } from "@/components/shared/business-date";
 import { pageHasToGo } from "@/components/shared/hold-browser";
+import { changeNotSaved } from "@/components/shared/messages";
 import { Toaster } from "@/components/ui/sonner";
 import type { MergeSheetType } from "@/features/customers/shared/components/privacy-slots";
 import { drawFramesEarly, member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
@@ -1825,6 +1826,37 @@ describe("comments and history", () => {
     expect(codes[2]).not.toBe(codes[0]);
   });
 
+  it("says of the next comment that it was not saved, once the one without an answer was", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let tries = 0;
+    server.use(
+      http.post("*/api/activities", async () => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        if (tries === 2) return HttpResponse.json({ data: {} }, { status: 201 });
+        await held;
+        return refuse(409, "conflict");
+      }),
+    );
+    const { client } = open();
+    const field = await screen.findByLabelText("Escreva um comentário");
+    await userEvent.type(field, "Cliente gostou.");
+    await press("Comentar");
+    await screen.findByRole("alert");
+    await press("Comentar");
+    await waitFor(() => expect(field).toHaveValue(""));
+    await userEvent.type(field, "Outra visita.");
+    await press("Comentar");
+    await waitFor(() => expect(tries).toBe(3));
+    server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    await waitFor(() => expect(field).not.toBeInTheDocument());
+    answer();
+    expect(await screen.findByText(changeNotSaved)).toBeInTheDocument();
+    expect(screen.queryByText(/pode ter sido salvo/)).not.toBeInTheDocument();
+  });
+
   it("says that the timeline is not up to date when a comment is lost and reading again fails too", async () => {
     let lost = false;
     server.use(
@@ -1911,6 +1943,34 @@ describe("comments and history", () => {
     await press("Salvar");
     expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
     expect(changes).toMatchObject([{ version: 3, text: "Gosta de varanda!" }]);
+  });
+
+  it.each([
+    ["removed when it is not in the whole timeline", true],
+    ["maybe removed when it is on a later page", false],
+  ])("takes a record whose removal had no answer as %s", async (_, works) => {
+    const entry = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true };
+    const note = { ...entry, id: "nota", text: "Gosta de varanda" };
+    let isLost = false;
+    server.use(
+      http.get("*/api/deals/:id/timeline", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        if (!isLost) return list([note]);
+        const data = page === 1 ? [{ ...entry, id: "outra", text: "Outra" }] : works ? [] : [note];
+        return HttpResponse.json({ data, meta: { page, per_page: 100, total: 101 } });
+      }),
+      http.delete("*/api/activities/nota", () => {
+        isLost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    const said = works
+      ? "Registro removido."
+      : "Não deu para confirmar se o registro de 01/12/2026 foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
   });
 
   it("keeps the sheet opened after a save that was left behind", async () => {

@@ -1,8 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { removedOrGone } from "@/components/shared/lost-write";
 import { api, ApiError } from "@/lib/api/client";
-import type { FollowUpSource } from "../components/follow-ups";
+import type { FollowUp, FollowUpSource } from "../components/follow-ups";
 import { searchContacts } from "./contacts";
 import { followUpsKey } from "./follow-ups-key";
+import { readWhole, wholePage } from "./pages";
+import { requirePlace } from "./require-place";
 
 const dealsPerPage = 100;
 
@@ -16,6 +19,21 @@ async function openDeals(contactId: string, signal: AbortSignal) {
   const ended = new Set(stages.data.data.filter(({ kind }) => kind === "closed" || kind === "lost").map(({ id }) => id));
   return deals.data.data.filter(({ stage_id }) => !ended.has(stage_id));
 }
+
+// All that are open in the same place, whoever is in charge. Of a customer that is only seen in the deal, those of the deal.
+const openBeside = async ({ contact, deal }: FollowUp, signal: AbortSignal) => {
+  const place = contact.access === "deal" && deal ? { deal_id: deal.id } : { contact_id: contact.id };
+  const open = await readWhole(async (page) => {
+    const { data, error, response } = await api.GET("/api/follow-ups", {
+      params: { query: { ...place, page, per_page: wholePage } },
+      signal,
+    });
+    if (!data) throw new ApiError(response, error);
+    return data;
+  });
+  await requirePlace({ ...place, deal_id: deal?.id }, signal);
+  return open;
+};
 
 export function useFollowUpSource(): FollowUpSource {
   const queryClient = useQueryClient();
@@ -42,7 +60,14 @@ export function useFollowUpSource(): FollowUpSource {
       settle(api.PUT("/api/follow-ups/{id}", { params: { path: { id } }, body: { ...values, seen } })),
     complete: (id, result) =>
       settle(api.POST("/api/follow-ups/{id}/complete", { params: { path: { id } }, body: result ?? {} })),
-    remove: (id) => settle(api.DELETE("/api/follow-ups/{id}", { params: { path: { id } } })),
+    remove: async (followUp) => {
+      const { id } = followUp;
+      const request = api.DELETE("/api/follow-ups/{id}", { params: { path: { id } } }).then(({ response, error }) => {
+        if (!response.ok) throw new ApiError(response, error);
+      });
+      await removedOrGone(request, id, (signal) => openBeside(followUp, signal));
+      await reload();
+    },
     reload,
   };
 }

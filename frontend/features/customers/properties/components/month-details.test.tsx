@@ -251,6 +251,20 @@ it.each([
   await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
 });
 
+// The first may reach the server after its answer was given up, and be what refuses the second.
+it("still says that it may have been saved when the next try is refused", async () => {
+  const stale = new ApiError(new Response(null, { status: 409 }), { error: { code: "conflict", message: "Mudou." } });
+  writes.undoDismissal.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(stale);
+  open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
+  for (const times of [1, 2]) {
+    await userEvent.click(await screen.findByRole("button", { name: /^Desfazer dispensa/ }));
+    await waitFor(() => expect(writes.undoDismissal).toHaveBeenCalledTimes(times));
+    expect(await screen.findByText(/^Não deu para confirmar se a mudança foi feita\./)).toBeInTheDocument();
+  }
+  expect(await screen.findByRole("button", { name: /^Desfazer dispensa/ })).toBeInTheDocument();
+  expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+});
+
 it("undoes a dismissal and lands on the row of the month", async () => {
   open(january({ situation: "dismissed", actions: ["undoDismissal"] }));
   await userEvent.click(screen.getByRole("button", { name: /^Desfazer dispensa/ }));

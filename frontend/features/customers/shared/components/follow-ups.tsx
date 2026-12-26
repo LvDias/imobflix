@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
 import { FormSheet, isUnconfirmed } from "@/components/shared/form-sheet";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
-import { giveFocusBack, lastingNotice, twoButtons } from "@/components/shared/lasting-notice";
+import { giveFocusBack, lastingNotice, saidDoubt, twoButtons } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { maybeRegistered } from "@/components/shared/messages";
 import { shownElement } from "@/components/shared/shown-element";
 import { useActionId } from "@/components/shared/use-action-id";
@@ -38,7 +39,7 @@ export type FollowUpSource = {
   // `seen`: as it was when the sheet opened, never as the list reads it again behind.
   update: (id: string, values: FollowUpValues, seen: FollowUpValues) => Promise<unknown>;
   complete: (id: string, result: FollowUpResult | null) => Promise<unknown>;
-  remove: (id: string) => Promise<unknown>;
+  remove: (followUp: FollowUp) => Promise<unknown>;
   reload: () => Promise<unknown>;
 };
 
@@ -120,8 +121,9 @@ export function FollowUpProvider({
 
   async function remove(followUp: FollowUp) {
     const { id, assignee } = followUp;
+    const key = `remove-${id}`;
     try {
-      await source.remove(id);
+      await answered(key, readAgainIfUnsure(source, source.remove(followUp)));
       // The API takes no new follow-up without a person in charge.
       const undo = assignee && {
         duration: 10_000,
@@ -130,6 +132,8 @@ export function FollowUpProvider({
       };
       toast.success("Follow-up removido.", undo || undefined);
     } catch (error) {
+      const what = `o follow-up “${followUp.action}” foi removido`;
+      if (saidDoubt(error, key, what, "confira os follow-ups do cliente antes de repetir", { hasName: true })) return;
       if (!isGone(error)) throw error;
       await reportGone(error);
     }

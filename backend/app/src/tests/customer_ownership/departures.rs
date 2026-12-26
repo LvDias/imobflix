@@ -580,6 +580,11 @@ fn version(preview: &Value) -> &str {
     preview["version"].as_str().unwrap()
 }
 
+/// How many wait to write to a table that someone locked. Read from the queue of the locks: in `pg_stat_activity`, who
+/// waits stops showing it for an instant each time it wakes up, as it does after a second to look for a deadlock.
+const WAITING_FOR_A_TABLE: &str = "SELECT count(*)::text FROM pg_locks WHERE NOT granted \
+    AND locktype = 'relation' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
+
 async fn text(pool: &PgPool, sql: &'static str) -> String {
     let found: Option<String> = sqlx::query_scalar(sql).fetch_one(pool).await.unwrap();
     found.unwrap_or_default()
@@ -2756,9 +2761,7 @@ async fn a_customer_leaves_when_their_two_deals_end_at_the_same_time(pool: PgPoo
         .unwrap();
     let unlock = async {
         wait_for_locks(&pool, 2).await;
-        let writing = "SELECT count(*)::text FROM pg_stat_activity WHERE datname = current_database() \
-            AND wait_event_type = 'Lock' AND wait_event = 'relation'";
-        let writing = text(&pool, writing).await;
+        let writing = text(&pool, WAITING_FOR_A_TABLE).await;
         outbox.commit().await.unwrap();
         writing
     };
@@ -3546,9 +3549,7 @@ async fn one_behind_the_other_at<A, B>(
     };
     let unlock = async {
         wait_for_locks(pool, 2).await;
-        let writing = "SELECT count(*)::text FROM pg_stat_activity WHERE datname = current_database() \
-            AND wait_event_type = 'Lock' AND wait_event = 'relation'";
-        let writing = text(pool, writing).await;
+        let writing = text(pool, WAITING_FOR_A_TABLE).await;
         last.commit().await.unwrap();
         writing
     };

@@ -309,6 +309,37 @@ describe("a value that someone else changed", () => {
   });
 });
 
+describe("a value that goes back without an answer", () => {
+  it.each([
+    ["went back", 4, [], "Seu valor voltou."],
+    [
+      "may have gone back, when it is still kept",
+      3,
+      [changed("profession")],
+      "Não deu para confirmar se o seu valor voltou. Verifique sua conexão e confira este dado antes de repetir.",
+    ],
+    [
+      "may have gone back, when it only left the list with its term",
+      3,
+      [],
+      "Não deu para confirmar se o seu valor voltou. Verifique sua conexão e confira este dado antes de repetir.",
+    ],
+  ])("says that it %s", async (_, version, kept, text) => {
+    contact = { ...contact, origin: { ...agency, owner_id: "ana", changed_by_others: [changed("profession")] } };
+    server.use(
+      http.post("*/api/contacts/:id/restore-data", () => {
+        contact = { ...contact, version, origin: { ...agency, owner_id: "ana", changed_by_others: kept } };
+        return HttpResponse.error();
+      }),
+    );
+    openRecord(broker);
+    await press("Voltar ao meu valor: a profissão");
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await userEvent.click(dialog.getByRole("button", { name: "Voltar ao meu valor" }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+});
+
 describe("a repeated customer", () => {
   it("offers the merge only with the same origin, and returns the focus to its button", async () => {
     contact = {
