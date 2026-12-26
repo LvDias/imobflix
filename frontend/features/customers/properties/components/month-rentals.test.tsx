@@ -65,12 +65,12 @@ it("keeps the money out of its place on sight, with the others behind one line t
   const shown = () => screen.getAllByRole("term").map(({ textContent }) => textContent);
   const main = ["A receber", "Em atraso", "Adiantado por você", "Pago a mais por inquilinos"];
   expect(shown()).toEqual(main);
-  const others = screen.getByRole("button", { name: /^Outros valores/ });
+  const others = screen.getByRole("button", { name: /^Dinheiro dos proprietários e sua taxa/ });
   // Without the fee, which is zero.
-  expect(others).toHaveTextContent(/^Outros valores De proprietários com você: R\$ 2\.250,00$/);
+  expect(others).toHaveTextContent(/^Dinheiro dos proprietários e sua taxa De proprietários com você: R\$ 2\.250,00$/);
   await userEvent.click(others);
   expect(shown()).toEqual([...main, "De proprietários com você", "Taxa a receber"]);
-  expect(others).toHaveTextContent(/^Outros valores$/);
+  expect(others).toHaveTextContent(/^Dinheiro dos proprietários e sua taxa$/);
 });
 
 it("shows the fee beside what is late, never added, and says what a month to check counts", () => {
@@ -82,8 +82,14 @@ it("shows the fee beside what is late, never added, and says what a month to che
   expect(
     screen.getByText(/^Do que o inquilino paga direto ao proprietário, conta só a sua taxa\. Dos meses a conferir, só o que falta pelo contrato\.$/),
   ).toBeVisible();
-  expect(screen.getByRole("button")).toHaveTextContent("Outros valores Taxa a receber: R$ 250,00 (pode já estar em Em atraso)");
+  expect(screen.getByRole("button")).toHaveTextContent("Sua taxa Taxa a receber: R$ 250,00 (pode já estar em Em atraso)");
   expect(of("Taxa a receber")).toHaveTextContent(/^Taxa a receberR\$ 250,00.*não some os dois\.$/);
+});
+
+it("names only the money of the owners when no fee is paid apart", () => {
+  const sums: MonthSums = { toReceive: 0, late: 0, ofOwners: 225_000, feeToReceive: null, advanced: 0, paidInExcess: 0 };
+  renderSignedIn(<Sums sums={sums} hasToCheck={false} />);
+  expect(screen.getByRole("button")).toHaveTextContent(/^Dinheiro dos proprietários De proprietários com você: R\$ 2\.250,00$/);
 });
 
 it("filters by what is late or to transfer, of every month", async () => {

@@ -211,7 +211,7 @@ test("the script to see everything works step by step, on the computer and on th
     await parts.getByRole("link", { name: "Aluguéis do mês" }).click();
     await expect(heading(page, "Aluguéis do mês")).toBeVisible();
     const ofOwners = page.locator("dl > div").filter({ has: page.getByText("De proprietários com você", { exact: true }) });
-    const others = page.getByRole("button", { name: /^Outros valores/ });
+    const others = page.getByRole("button", { name: /^Dinheiro dos proprietários/ });
     await expect(others).toContainText(/De proprietários com você: R\$\s2\.250,00/);
     await others.click();
     await expect(ofOwners).toContainText("R$ 2.250,00");

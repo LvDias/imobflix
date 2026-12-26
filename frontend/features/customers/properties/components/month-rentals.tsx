@@ -118,6 +118,8 @@ export function MonthSumsList({
     if (feeToReceive > 0) summary.push(`Taxa a receber: ${reais(feeToReceive)} (pode já estar em Em atraso)`);
     else if (ofOwners === null) summary.push(`Taxa a receber: ${reais(0)}`);
   }
+  const ofOwnersTitle = feeToReceive === null ? "Dinheiro dos proprietários" : "Dinheiro dos proprietários e sua taxa";
+  const othersTitle = ofOwners === null ? "Sua taxa" : ofOwnersTitle;
   return (
     <div className="space-y-4">
       <SumList sums={main} />
@@ -127,7 +129,7 @@ export function MonthSumsList({
       </p>
       {others.length > 0 && (
         <Fold
-          title="Outros valores"
+          title={othersTitle}
           summary={summary.join(" · ")}
           isOpen={showsOthers}
           onToggle={onToggleOthers}

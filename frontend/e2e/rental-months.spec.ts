@@ -384,7 +384,7 @@ for (const width of [320, 360, 768, 1280]) {
       // Money out of its place is on sight, with the rest closed.
       await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
       await expect(page.getByText("Adiantado por você")).toBeVisible();
-      const others = page.getByRole("button", { name: /^Outros valores/ });
+      const others = page.getByRole("button", { name: /^Dinheiro dos proprietários/ });
       await expect(others).toHaveAttribute("aria-expanded", "false");
       await expect(others).toContainText("De proprietários com você: R$");
       await expectAccessible(page, width);
@@ -764,7 +764,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await open(page, "/imoveis/alugueis", 320);
     await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
     await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
-    await page.getByRole("button", { name: /^Outros valores/ }).press("Enter");
+    await page.getByRole("button", { name: /^Dinheiro dos proprietários/ }).press("Enter");
     await expectNothingLost(page);
   });
 

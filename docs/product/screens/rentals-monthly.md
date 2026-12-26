@@ -176,7 +176,7 @@ Second link at the top of Imóveis, before "Empreendimentos", only for who may r
 
 - `h1` "Aluguéis do mês". "Só os aluguéis com o controle mês a mês ligado."
 - **Month:** "Mês anterior", the name of the month, "Próximo mês", as in Financeiro, with "Voltar para este mês" in another one. It goes by the **due date** (R 24): "Vencem em fevereiro de 2027". `?mes=2027-02`. The API says which is the last month, the ones due next month: there "Próximo mês" is off, and keeps the focus.
-- **Sums,** a `dl`, not cards to press. On sight: "A receber", "Em atraso" and, only above zero, "Adiantado por você" and "Pago a mais por inquilinos", because that money asks for something. Under them, once: "Do que o inquilino paga direto ao proprietário, conta só a sua taxa." The others are in "Outros valores" †, closed, whose line says them, never added: "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (pode já estar em Em atraso)" † (the fee only above zero, or when it is the only one there). Without any of the two, the line is not there:
+- **Sums,** a `dl`, not cards to press. On sight: "A receber", "Em atraso" and, only above zero, "Adiantado por você" and "Pago a mais por inquilinos", because that money asks for something. Under them, once: "Do que o inquilino paga direto ao proprietário, conta só a sua taxa." The others are in "Dinheiro dos proprietários e sua taxa" †, or only "Dinheiro dos proprietários" † or "Sua taxa" † when the other does not apply, closed, whose line says them, never added: "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (pode já estar em Em atraso)" † (the fee only above zero, or when it is the only one there). Without any of the two, the line is not there:
 
 | Name | Under it |
 |---|---|
@@ -193,7 +193,7 @@ Second link at the top of Imóveis, before "Empreendimentos", only for who may r
 
 | Case | Text |
 |---|---|
-| Month with nothing, also when no rental has the control, which the API does not tell apart | "Nenhum aluguel vence em março de 2027." "Aqui aparecem os aluguéis que você administra, menos os de temporada. No imóvel, registre a locação com Sim em Você administra este aluguel? e toque em Controlar o mês a mês. Se respondeu Não, mude em Mais ações, Corrigir." † + "Ver imóveis" (`/imoveis?situacao=todas`, because who has no rental yet has none "Alugado") |
+| Month with nothing, also when no rental has the control, which the API does not tell apart | "Nenhum aluguel vence em março de 2027." "Abra o imóvel alugado e, na locação, toque em Controlar o mês a mês. Não achou o botão? Em Mais ações, Corrigir, diga que você administra o aluguel. Temporada não entra aqui." † + "Ver imóveis" (`/imoveis?situacao=todas`, because who has no rental yet has none "Alugado") |
 | "Em atraso" empty | "Nenhum aluguel em atraso." |
 | "A repassar" empty | "Nada para repassar agora." |
 | "Taxa a receber" empty | "Nenhuma taxa a receber agora." † |
