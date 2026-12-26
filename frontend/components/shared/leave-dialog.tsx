@@ -45,6 +45,7 @@ export function LeaveDialog({
   description,
   leaveLabel,
   stayLabel = "Continuar editando",
+  staysAfterLeaving = false,
 }: {
   open: boolean;
   onStay: () => void;
@@ -56,6 +57,8 @@ export function LeaveDialog({
   description: string;
   leaveLabel: string;
   stayLabel?: string;
+  // What is around stays on the screen for a while: the focus goes back also after leaving.
+  staysAfterLeaving?: boolean;
 }) {
   const cameFrom = useRef<Element | null>(null);
   const leaving = useRef(false);
@@ -68,7 +71,7 @@ export function LeaveDialog({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (leaving.current) return;
+          if (leaving.current && !staysAfterLeaving) return;
           const previous = cameFrom.current;
           if (previous instanceof HTMLElement && previous.isConnected && previous !== document.body) previous.focus();
           else fallbackFocus.current?.focus();

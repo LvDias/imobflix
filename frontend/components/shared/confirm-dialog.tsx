@@ -62,7 +62,14 @@ export function ConfirmDialog({
         onOpenChange?.(open);
       }}
     >
-      <AlertDialogTrigger asChild ref={triggerRef}>
+      <AlertDialogTrigger
+        asChild
+        ref={triggerRef}
+        // Whoever waits would ask, and then do nothing with the answer.
+        onClick={(event) => {
+          if (event.currentTarget.getAttribute("aria-disabled") === "true") event.preventDefault();
+        }}
+      >
         {trigger}
       </AlertDialogTrigger>
       <AlertDialogContent

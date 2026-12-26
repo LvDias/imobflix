@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFormState, type FieldErrors, type FieldPath, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
@@ -20,6 +20,7 @@ import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { dropDoubt, lastingNotice, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
+import { readAllAgain } from "@/components/shared/read-again";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { onTextLossSaid } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,16 @@ export const isStale = (error: Error) => isConflict(error) && error.detail?.code
 export function failureMessage(error: Error) {
   if (!isConflict(error)) return failureText(error);
   return isStale(error) ? staleVersion : (error.detail?.message ?? serverFailed);
+}
+
+// For "Recarregar": the sheet closes only after the reading, or it would open again with the old version.
+export function useReloadAndClose(close: () => void) {
+  const client = useQueryClient();
+  const afterSuccess = useAfterSuccess();
+  return useMutation({
+    mutationFn: () => readAllAgain(client, ["finance"]),
+    onSuccess: () => afterSuccess(close, close),
+  });
 }
 
 export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
@@ -107,6 +118,16 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const saving = save.isPending || save.isSuccess;
   const removing = remove.isPending || remove.isSuccess;
   const error = save.error ?? remove.error;
+
+  const isDirtyNow = useRef(isDirty);
+  useLayoutEffect(() => {
+    isDirtyNow.current = isDirty;
+  }, [isDirty]);
+  const discards = useRef(false);
+  const reloading = useReloadAndClose(() => {
+    // Typed during the reading, and nobody agreed to lose it.
+    if (discards.current || !isDirtyNow.current) onClose();
+  });
 
   const placeOf = useSheetPlace();
   const describe = useLateDescription();
@@ -172,8 +193,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   };
 
   const send = async (values: Output) => {
-    if (sending.current || blockedBy) return;
+    if (sending.current || blockedBy || reloading.isPending) return;
     sending.current = true;
+    reloading.reset();
     remove.reset();
     let saved: Saved;
     try {
@@ -203,8 +225,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   };
 
   const confirmRemoval = async () => {
-    if (sending.current || !removal) return;
+    if (sending.current || !removal || reloading.isPending) return;
     sending.current = true;
+    reloading.reset();
     save.reset();
     let removed: Removed;
     try {
@@ -229,9 +252,12 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
           error={error}
           unconfirmed={save.error ? (save.error instanceof ApiError ? saveUnconfirmed : saveUnanswered) : removalLost(error)}
           typed={isDirty}
-          onReload={() => {
-            void reload();
-            onClose();
+          reloading={{
+            ...reloading,
+            mutate: () => {
+              discards.current = isDirty;
+              reloading.mutate();
+            },
           }}
         />
       )}
@@ -240,7 +266,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
         <div className="border-t pt-6">
           <ConfirmDialog
             trigger={
-              <Button type="button" variant="destructive" className="h-11 w-full" aria-disabled={saving || removing}>
+              <Button type="button" variant="destructive" className="h-11 w-full" aria-disabled={saving || removing || reloading.isPending}>
                 {removing ? "Aguarde…" : removal.label}
               </Button>
             }
@@ -256,9 +282,9 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       )}
       <FormSheetFooter
         dirty={isDirty}
-        pending={saving || removing || waiting || Boolean(blockedBy)}
-        isChecking={Boolean(blockedBy) && !saving && !removing}
-        pendingLabel={removing || (blockedBy && !saving) ? (saveLabel ?? "Salvar") : undefined}
+        pending={saving || removing || waiting || reloading.isPending || Boolean(blockedBy)}
+        isChecking={(reloading.isPending || Boolean(blockedBy)) && !saving && !removing}
+        pendingLabel={removing || ((reloading.isPending || blockedBy) && !saving) ? (saveLabel ?? "Salvar") : undefined}
         describedBy={blockedBy}
       >
         {saveLabel}
@@ -271,13 +297,14 @@ export function WriteFailure({
   error,
   unconfirmed,
   typed = false,
-  onReload,
+  reloading: { isPending, isError, mutate },
 }: {
   error: Error;
   unconfirmed?: string;
   // There is text not saved, which "Recarregar" throws away: it asks first.
   typed?: boolean;
-  onReload: () => void;
+  // Of `useReloadAndClose`.
+  reloading: { isPending: boolean; isError: boolean; mutate: () => void };
 }) {
   const [asking, setAsking] = useState(false);
   const reloadRef = useRef<HTMLButtonElement>(null);
@@ -289,15 +316,25 @@ export function WriteFailure({
       <FormAlert>
         <p>{failureMessage(error)}</p>
         {isStale(error) && (
-          <Button
-            ref={reloadRef}
-            type="button"
-            variant="outline"
-            className="mt-2 h-11 text-foreground md:h-9"
-            onClick={() => (typed ? setAsking(true) : onReload())}
-          >
-            Recarregar
-          </Button>
+          <>
+            <Button
+              ref={reloadRef}
+              type="button"
+              variant="outline"
+              className="mt-2 h-11 text-foreground aria-disabled:opacity-50 md:h-9"
+              aria-disabled={isPending}
+              onClick={() => {
+                if (isPending) return;
+                if (typed) setAsking(true);
+                else mutate();
+              }}
+            >
+              {isPending ? "Recarregando…" : "Recarregar"}
+            </Button>
+            <p role="status" className="empty:sr-only">
+              {isError && "Não foi possível recarregar. Tente de novo."}
+            </p>
+          </>
         )}
       </FormAlert>
       <LeaveDialog
@@ -305,12 +342,13 @@ export function WriteFailure({
         onStay={() => setAsking(false)}
         onLeave={() => {
           setAsking(false);
-          onReload();
+          mutate();
         }}
         fallbackFocus={reloadRef}
         title="Descartar o que você digitou?"
         description="O que você digitou será perdido."
         leaveLabel="Descartar"
+        staysAfterLeaving
       />
     </div>
   );

@@ -30,7 +30,7 @@ export function LastInstallments({
   onOutdated: () => void;
   onClose: () => void;
 }) {
-  const { element, act, error, unconfirmed, pending, reloadAndClose, isOutdated } = useRecordAction(onClose, "Dívidas", unsaved);
+  const { element, act, error, unconfirmed, pending, reloading, isOutdated } = useRecordAction(onClose, "Dívidas", unsaved);
   const held = unsaved || isOutdated;
   const tellOutdated = useEffectEvent(() => onOutdated());
   useEffect(() => {
@@ -41,7 +41,7 @@ export function LastInstallments({
   return (
     <div ref={element} className="space-y-6 border-t pt-6">
       <div ref={failureRef} tabIndex={-1} className="empty:hidden">
-        {error && <WriteFailure error={error} unconfirmed={unconfirmed} onReload={reloadAndClose} />}
+        {error && <WriteFailure error={error} unconfirmed={unconfirmed} reloading={reloading} />}
       </div>
       <LastRecords
         title="Últimas parcelas registradas"

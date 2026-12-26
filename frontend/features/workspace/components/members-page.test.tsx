@@ -153,6 +153,33 @@ describe("lists", () => {
     expect(await invited()).toBeInTheDocument();
   });
 
+  it.each([
+    ["brings them", [pending], "Convites pendentes"],
+    ["finds nobody", [], "Pessoas na conta"],
+  ])("keeps the invitations and the focus while a slow new try %s", async (_, found, focused) => {
+    const { held, release } = heldRequest();
+    let tries = 0;
+    server.use(
+      http.get("*/api/invitations", async ({ request }) => {
+        tries += 1;
+        if (tries === 1) return fail(422);
+        await held;
+        return page(found, request);
+      }),
+    );
+    renderPage(<MembersPage />);
+    await people();
+    await userEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(tries).toBe(2));
+    const heading = screen.getByRole("heading", { level: 2, name: "Convites pendentes" });
+    expect(heading).toHaveFocus();
+    expect((await screen.findByText("Carregando…")).closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+    release();
+    await waitFor(() => expect(screen.queryByText("Carregando…")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: focused })).toHaveFocus());
+    expect(heading.isConnected).toBe(found.length > 0);
+  });
+
   it("shows access denied without retry on 403", async () => {
     server.use(http.get("*/api/members", () => fail(403)));
     renderPage(<MembersPage />);

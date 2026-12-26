@@ -10,6 +10,7 @@ import { HomePage } from "@/features/home/components/home-page";
 import type { components } from "@/lib/api/schema";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { successOf } from "@/test/contract";
+import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
 import { ChargesPage } from "./charges-page";
 import { FirstStepsBook } from "../../shared/components/first-steps-book";
@@ -648,6 +649,78 @@ describe("a payment", () => {
     expect(next).toHaveTextContent("Cria um gasto de R$ 200,00 em Marketing");
   });
 
+  describe("when it changed on another device and the reading is slow", () => {
+    const stale = /^Estes dados foram alterados em outro lugar\./;
+    const holdReading = (answer: () => Response) => {
+      const { held, release } = heldRequest();
+      server.use(
+        http.get(`${inBook}/charges`, async () => {
+          await held;
+          return answer();
+        }),
+      );
+      return release;
+    };
+    const newList = () => HttpResponse.json({ data: charges, totals: { late: { charges: 0, amount: 0 }, late_deactivated: { charges: 0, amount: 0 } }, responsibles });
+    const openStale = async (typed?: string) => {
+      server.use(http.post(`${inBook}/charges/Aluguel/payments`, () => refuse(409, "conflict")));
+      const sheet = await openPayment();
+      charges = [charge("Aluguel", { ...late, version: 4, amount: 20_000 })];
+      if (typed) await type("Valor pago em reais", typed);
+      await press("Registrar pagamento");
+      await within(sheet).findByText(stale);
+      return sheet;
+    };
+
+    it("closes the sheet only with the current version read, and sends nothing meanwhile", async () => {
+      const sheet = await openStale();
+      const release = holdReading(newList);
+      let sends = 0;
+      server.use(
+        http.post(`${inBook}/charges/Aluguel/payments`, () => {
+          sends += 1;
+          return refuse(409, "conflict");
+        }),
+      );
+      await press("Recarregar");
+      expect(await within(sheet).findByRole("button", { name: "Recarregando…" })).toHaveAttribute("aria-disabled", "true");
+      const pay = within(sheet).getByRole("button", { name: "Registrar pagamento" });
+      expect(pay).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(pay);
+      release();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(await openAgain()).toHaveTextContent("Cria um gasto de R$ 200,00 em Escritório");
+      expect(sends).toBe(0);
+    });
+
+    it("keeps what was typed and says so when the reading fails, and reads again", async () => {
+      const sheet = await openStale("160");
+      const release = holdReading(() => refuse(422, "invalid"));
+      await press("Recarregar");
+      await confirm("Descartar");
+      const button = await within(sheet).findByRole("button", { name: "Recarregando…" });
+      await waitFor(() => expect(button).toHaveFocus());
+      release();
+      expect(await within(sheet).findByText("Não foi possível recarregar. Tente de novo.")).toBeVisible();
+      expect(within(sheet).getByLabelText("Valor pago em reais")).toHaveValue("160,00");
+      holdReading(newList)();
+      await press("Recarregar");
+      await confirm("Descartar");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("keeps the sheet when the person types during the reading", async () => {
+      const sheet = await openStale();
+      const release = holdReading(newList);
+      await press("Recarregar");
+      await within(sheet).findByRole("button", { name: "Recarregando…" });
+      await type("Valor pago em reais", "160");
+      release();
+      await within(sheet).findByRole("button", { name: "Recarregar" });
+      expect(within(sheet).getByLabelText("Valor pago em reais")).toHaveValue("160");
+    });
+  });
+
   it("does not give its place to the charge while it is being sent, and gives it after a failure", async () => {
     const { promise: held, resolve: release } = Promise.withResolvers<void>();
     server.use(
@@ -808,7 +881,17 @@ describe("a saved charge", () => {
     await press("Encerrar");
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Há R$ 450,00 em atraso, que ficam só no histórico.");
     await confirm("Encerrar cobrança");
+    await screen.findByRole("button", { name: "Recarregar" });
+    const { held, release } = heldRequest();
+    server.use(
+      http.get(`${inBook}/charges`, async () => {
+        await held;
+      }),
+    );
     await press("Recarregar");
+    await screen.findByRole("button", { name: "Recarregando…" });
+    expect(screen.getByRole("button", { name: "Encerrar" })).toHaveAttribute("aria-disabled", "true");
+    release();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -1057,7 +1140,9 @@ describe("Cobranças a vencer", () => {
       }),
     );
     if (links) await screen.findByRole("link", { name: "Novo lançamento" });
-    else await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    else if (readings) await waitFor(() => expect(asked).toHaveBeenCalledTimes(readings));
+    // What the answer draws, or a request that should not leave.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(asked.mock.calls).toEqual(Array.from({ length: readings }, () => ["?per_page=1"]));
     const link = screen.queryAllByRole("link");
     expect(link).toHaveLength(links);
