@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useFormState, useWatch } from "react-hook-form";
 import { businessDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
+import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
 import { Button } from "@/components/ui/button";
@@ -36,10 +37,12 @@ export function PaymentForm({
   const [refused, setRefused] = useState(false);
   // Until it fails: another sheet in the place of this one would hide what came of the payment.
   const [sending, setSending] = useState(false);
+  const [asking, setAsking] = useState(false);
   const form = useForm({
     resolver: zodResolver(paymentSchema),
     defaultValues: { amount: formatMoney(charge.amount), date: businessDate() },
   });
+  const { isDirty } = useFormState({ control: form.control });
   const cents = parseMoney(useWatch({ control: form.control, name: "amount" }));
   const dueDate = charge.next_due_date;
   if (!dueDate) return null;
@@ -98,11 +101,25 @@ export function PaymentForm({
               className="h-11 md:h-9"
               aria-disabled={sending}
               onClick={() => {
-                if (!sending) onPaidUntil();
+                if (sending) return;
+                if (isDirty) setAsking(true);
+                else onPaidUntil();
               }}
             >
               Mudar “Pago até”
             </Button>
+            <LeaveDialog
+              open={asking}
+              onStay={() => setAsking(false)}
+              onLeave={() => {
+                setAsking(false);
+                onPaidUntil();
+              }}
+              fallbackFocus={headingRef}
+              title="Descartar o que você digitou?"
+              description="O que você digitou será perdido."
+              leaveLabel="Descartar"
+            />
           </>
         )}
       </div>

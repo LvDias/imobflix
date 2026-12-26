@@ -15,7 +15,7 @@ import { shownDate } from "../../shared/periods";
 import { lateText, paidUntilText } from "./charge-facts";
 import { LastPayments } from "./last-payments";
 
-type ChargeAction = { run: () => Promise<unknown>; done: string; onCard?: boolean };
+type ChargeAction = { name: string; run: () => Promise<unknown>; done: string; onCard?: boolean };
 
 const wideButton = "h-11 w-full";
 
@@ -26,19 +26,20 @@ function endingText({ late_total }: Charge) {
 
 export function SavedCharge({
   charge,
-  held = false,
+  unsaved = false,
   onPay,
   onClose,
   children,
 }: {
   charge: Charge;
   // The form has changes that are not saved: nothing else is done until they are.
-  held?: boolean;
+  unsaved?: boolean;
   onPay?: () => void;
   onClose: () => void;
   children?: React.ReactNode;
 }) {
-  const { element, act, error, last, pending, reloadAndClose } = useRecordAction<ChargeAction>(onClose);
+  const { element, act, error, last, pending, reloadAndClose, isOutdated } = useRecordAction<ChargeAction>(onClose, unsaved);
+  const held = unsaved || isOutdated;
   const inInvoice = error && isConflict(error) && !isStale(error) && last?.onCard;
   const { href } = useFinanceAddress();
   const headingRef = useRef<HTMLDivElement>(null);
@@ -84,6 +85,7 @@ export function SavedCharge({
             confirmLabel="Desfazer pagamento"
             onConfirm={() =>
               void act({
+                name: "Desfazer pagamento",
                 run: () => undoPayment(charge, payment.id),
                 done: "Pagamento desfeito.",
                 onCard: Boolean(charge.card) && payment.entry_status === "settled",
@@ -95,7 +97,9 @@ export function SavedCharge({
       />
       {held && (
         <p className="text-sm text-muted-foreground">
-          Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar.
+          {isOutdated
+            ? "A cobrança mudou, e o que você digitou não pode mais ser salvo aqui. Copie o que precisar, feche e confira em Cobranças."
+            : "Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar."}
         </p>
       )}
       {!held && onPay && (
@@ -116,7 +120,7 @@ export function SavedCharge({
               title="Desativar a cobrança?"
               description="Você para de receber avisos, mas o atraso continua somando, em um total separado. Se ela acabou, use Encerrar."
               confirmLabel="Desativar cobrança"
-              onConfirm={() => void act({ run: () => setChargeActive(charge, false), done: "Cobrança desativada." })}
+              onConfirm={() => void act({ name: "Desativar", run: () => setChargeActive(charge, false), done: "Cobrança desativada." })}
               headingRef={headingRef}
             />
           ) : (
@@ -125,7 +129,7 @@ export function SavedCharge({
               variant="outline"
               className={wideButton}
               aria-disabled={pending}
-              onClick={() => void act({ run: () => setChargeActive(charge, true), done: "Cobrança reativada." })}
+              onClick={() => void act({ name: "Reativar", run: () => setChargeActive(charge, true), done: "Cobrança reativada." })}
             >
               Reativar
             </Button>
@@ -139,7 +143,7 @@ export function SavedCharge({
             title="Encerrar a cobrança?"
             description={endingText(charge)}
             confirmLabel="Encerrar cobrança"
-            onConfirm={() => void act({ run: () => endCharge(charge), done: "Cobrança encerrada." })}
+            onConfirm={() => void act({ name: "Encerrar", run: () => endCharge(charge), done: "Cobrança encerrada." })}
             headingRef={headingRef}
           />
         </div>

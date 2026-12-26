@@ -260,7 +260,7 @@ function Fields({
       onClose={onClose}
     >
       {charge ? (
-        <SavedCharge charge={charge} held={isDirty} onPay={onPay} onClose={onClose}>
+        <SavedCharge charge={charge} unsaved={isDirty} onPay={onPay} onClose={onClose}>
           <Folded
             form={form}
             names={[...mainFields, ...detailFields]}

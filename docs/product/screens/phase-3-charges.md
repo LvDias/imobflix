@@ -62,6 +62,13 @@ Title "Registrar pagamento de {cobrança}".
 
 In this order: what is due, the last payments, "Registrar pagamento", "Dados da cobrança", and what ends the charge. While the form has changes that are not saved, "Registrar pagamento", "Desfazer último pagamento", "Desativar" and "Encerrar" are not there, and in the place of the first: "Salve ou cancele as mudanças para registrar ou desfazer pagamentos, desativar ou encerrar."
 
+**What was typed is never thrown away by an action.** With changes that are not saved:
+
+- "Mudar “Pago até”", in the sheet of a payment, asks "Descartar o que você digitou?" first.
+- An action that was already on its way does not close the sheet. If it worked, the usual notice says so. If it failed, a notice that stays until "Fechar" says why and "“Desativar” falhou. O que você digitou continua na tela." † (with the name of the action).
+- The failure of an action, with its "Recarregar", leaves the sheet as soon as the person types, and does not come back.
+- When the charge changed or is gone, saving would be refused, so in the place of the sentence above: "A cobrança mudou, e o que você digitou não pode mais ser salvo aqui. Copie o que precisar, feche e confira em Cobranças." †
+
 - What is due: "Próximo vencimento: 10/10/2026" †, "3 em atraso · R$ 450,00" when there is any, and "Pago até 10/09/2026" or "Pago até: não informado" †.
 - "Últimos pagamentos": the last one in sight and the other 4 in the line "Pagamentos anteriores" † (all in sight in an ended charge). When they cannot be read, it says so, and never that there is none. The last 5, with due date, payment date and amount, each linking to its entry. On the first: "Desfazer último pagamento": `ConfirmDialog` "Desfazer o último pagamento?", "O gasto de R$ 150,00 será excluído e a cobrança volta ao vencimento de 10/11/2026.", "Desfazer pagamento". When that expense is in a paid invoice (409): "Este gasto está em uma fatura paga. Desfaça o pagamento da fatura primeiro." with the link.
 - "Desativar": `ConfirmDialog` "Desativar a cobrança?", "Você para de receber avisos, mas o atraso continua somando, em um total separado. Se ela acabou, use Encerrar.", "Desativar cobrança". A disabled one has "Reativar", with no confirmation.

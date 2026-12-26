@@ -564,6 +564,19 @@ describe("a payment", () => {
     expect(await screen.findByRole("dialog", { name: "Aluguel" })).toBeInTheDocument();
   });
 
+  it("asks before “Pago até” takes the place of an amount that was typed", async () => {
+    const sheet = await openPayment();
+    await type("Valor pago em reais", "160");
+    await press("Mudar “Pago até”");
+    expect(await screen.findByRole("alertdialog", { name: "Descartar o que você digitou?" })).toBeInTheDocument();
+    await press("Continuar editando");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(within(sheet).getByLabelText("Valor pago em reais")).toHaveValue("160,00");
+    await press("Mudar “Pago até”");
+    await press("Descartar");
+    await waitFor(() => expect(screen.getByLabelText("Pago até (opcional)")).toHaveFocus());
+  });
+
   it("is sent once while the answer does not come", async () => {
     server.use(
       http.post(`${inBook}/charges/Aluguel/payments`, async (info) => {
@@ -681,6 +694,53 @@ describe("a saved charge", () => {
     await confirm("Encerrar cobrança");
     await press("Recarregar");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  const outdated = /^A cobrança mudou, e o que você digitou não pode mais ser salvo aqui\./;
+
+  it("does not offer to reload over what was typed after a stale action", async () => {
+    server.use(http.put(`${inBook}/charges/Aluguel/activation`, () => refuse(409, "conflict")));
+    openPage();
+    await press("Aluguel");
+    await press("Desativar");
+    await confirm("Desativar cobrança");
+    expect(await screen.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    await openData();
+    const name = await screen.findByLabelText("Cobrança");
+    await userEvent.type(name, "!");
+    expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
+    expect(screen.getByText(outdated)).toBeVisible();
+    // Back to what it was: the failure does not come back to take the focus.
+    await userEvent.type(name, "{Backspace}");
+    expect(name).toHaveFocus();
+    expect(screen.getByText(outdated)).toBeVisible();
+  });
+
+  it.each([
+    { answer: "a success", respond: accept({ is_active: false }), said: "Cobrança desativada.", isOutdated: true },
+    { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora.", isOutdated: false },
+    { answer: "a stale one", respond: () => refuse(409, "conflict"), said: "Estes dados foram alterados em outro lugar.", isOutdated: true },
+    { answer: "a charge that is gone", respond: () => refuse(404, "not_found"), said: "Este registro não existe mais.", isOutdated: true },
+  ])("keeps what was typed while the action was on its way: $answer", async ({ respond, said, isOutdated }) => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    server.use(
+      http.put(`${inBook}/charges/Aluguel/activation`, async (info) => {
+        await held;
+        return respond(info);
+      }),
+    );
+    openPage();
+    await press("Aluguel");
+    await press("Desativar");
+    await confirm("Desativar cobrança");
+    await openData();
+    await type("Cobrança", "Aluguel da sala");
+    release();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    if (isOutdated) expect(await screen.findByText(outdated)).toBeVisible();
+    else expect(screen.getByText("“Desativar” falhou. O que você digitou continua na tela.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Cobrança")).toHaveValue("Aluguel da sala");
+    expect(screen.queryByRole("button", { name: "Recarregar" })).not.toBeInTheDocument();
   });
 
   it("does not lead to the invoices from a charge without a card", async () => {
