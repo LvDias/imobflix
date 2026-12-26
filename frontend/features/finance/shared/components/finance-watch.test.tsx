@@ -99,13 +99,19 @@ it("forgets the reconciliation of the lost book, whichever of the two it is", as
   expect(client.getQueryData(ofCompany)).toBe("read before");
 });
 
-it.each([company, personal])("forgets a transfer left behind when the new list does not bring $name", async (lost) => {
+it.each([company, personal])("forgets a transfer left behind when the new list does not bring $name, and keeps one of other books", async (lost) => {
   const { client } = await open();
   const transfer = ["finance", "transfers", "retirada", "opening"];
-  client.setQueryData(transfer, "read before");
+  const ofOthers = ["finance", "transfers", "aporte", "opening"];
+  client.setQueryData(transfer, { sender: { book: company }, receiver: { book: personal } });
+  client.setQueryData(ofOthers, { sender: null, receiver: { book: { id: "filial", name: "Filial Exemplo" } } });
+  // Which books this one has is not known yet.
+  const pending = ["finance", "transfers", "chegando", "opening"];
+  void client.prefetchQuery({ queryKey: pending, queryFn: () => new Promise(() => {}) });
   client.setQueryData(booksKey, [company, personal].filter((book) => book !== lost));
   await later();
-  expect(client.getQueryData(transfer)).toBeUndefined();
+  for (const queryKey of [transfer, pending]) expect(client.getQueryCache().find({ queryKey })).toBeUndefined();
+  expect(client.getQueryData(ofOthers)).toBeDefined();
   expect(client.getQueryData(lost === company ? ofPersonal : ofCompany)).toBe("read before");
 });
 

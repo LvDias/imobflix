@@ -6,7 +6,7 @@ import { http, HttpResponse } from "msw";
 import Link from "next/link";
 import { Activity } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
@@ -491,6 +491,29 @@ describe("photos of a property", () => {
     });
     rerender(page("visible"));
     expect(await screen.findByRole("textbox", { name: "Legenda" })).toHaveValue("Varanda");
+  });
+
+  it("asks nothing of an address that expired while the photos were kept, until they are read again", async () => {
+    photos = [photo("a")];
+    const { client, rerender } = renderSignedIn(<PhotosSection id="fotos" title="Fotos" property={flat} />, broker);
+    const image = async () => within(await card(1)).queryByRole("img")?.getAttribute("src") ?? null;
+    expect(await image()).toContain("signature=1");
+    rerender(<p>Outra página</p>);
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(at, async () => {
+        await held;
+        return album();
+      }),
+    );
+    vi.setSystemTime(Date.now() + 20 * 60_000);
+    onTestFinished(() => void vi.useRealTimers());
+    rerender(<PhotosSection id="fotos" title="Fotos" property={flat} />);
+    expect(await image()).toBeNull();
+    answer();
+    await waitFor(async () => expect(await image()).toContain("signature=2"));
+    expect(client.isFetching()).toBe(0);
   });
 
   it("closes the caption, and says that the text is gone, when the photos left the cache with the page hidden", async () => {

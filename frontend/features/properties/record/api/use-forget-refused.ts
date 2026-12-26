@@ -30,10 +30,12 @@ export function useForgetRefused(recordKey: string[], refusal: ReturnType<typeof
         (refusal === "forbidden" || query.queryKey.includes(id) || isListedIn(query, id)),
     });
     // One may have the name of an owner or of a file. They do not say of which record they are, so all go.
-    if ([record, overview].some((query) => query?.state.data !== undefined)) dropNoticesWithData();
+    // What only the overview shows was never lost.
+    const lost = [record, keepsOverview ? undefined : overview];
+    if (lost.some((query) => query?.state.data !== undefined)) dropNoticesWithData();
     // The data goes first: a page left behind keeps what it was showing even out of the cache. The two of the
     // page stay, with only their refusal, or a failure after it would show the last good reading again.
-    for (const query of [record, keepsOverview ? undefined : overview, ...refused]) {
+    for (const query of [...lost, ...refused]) {
       if (query?.state.data !== undefined) query.setState({ data: undefined, dataUpdatedAt: 0 });
     }
     for (const query of refused) cache.remove(query);

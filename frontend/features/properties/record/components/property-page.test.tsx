@@ -383,6 +383,24 @@ describe("in an agency", () => {
     expect(screen.getByText("Não deu para confirmar se foi salvo.")).toBeInTheDocument();
   });
 
+  it("keeps the notices when a property that only the overview shows is opened", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(`${at}/overview`, async () => {
+        await held;
+        return HttpResponse.json({ data: { ...flatOverview, listing } });
+      }),
+    );
+    openIn(teamListing, captors, true);
+    act(() => void leavesWithAccess(sayDoubt("owner", "Não deu para confirmar se o proprietário Bia Inventada foi removido do imóvel.")));
+    expect(await screen.findByText(/Bia Inventada foi removido/)).toBeInTheDocument();
+    answer();
+    expect(await screen.findByRole("heading", { level: 1, name: flat.title })).toBeInTheDocument();
+    const leaves = waitFor(() => expect(screen.queryByText(/Bia Inventada foi removido/)).not.toBeInTheDocument());
+    await expect(leaves).rejects.toThrow();
+  });
+
   it("does not say it of a property that was removed, when the whole record is refused before the overview", async () => {
     const { client } = openIn(captor, captors, true);
     const dialog = await edit("Preços");

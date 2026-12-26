@@ -134,7 +134,7 @@ export function useRefreshDeals() {
   return async () => {
     await Promise.all(
       // The first deal may come with the first customer: the next one starts from the search.
-      ["board", "deals", "has-no-contacts"].map((name) => queryClient.invalidateQueries({ queryKey: ["customers", name] })),
+      ["board", "deals", "has-no-contacts", "has-no-deals"].map((name) => queryClient.invalidateQueries({ queryKey: ["customers", name] })),
     );
   };
 }
