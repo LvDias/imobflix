@@ -136,6 +136,7 @@ function PropertyForm({
     <DealForm
       {...props}
       form={form}
+      recordId={deal.id}
       fieldNames={() => ({ value_cents: "value", fee: `fee_${getValues("fee_typed")}` })}
       save={(values) =>
         update(deal.version, {

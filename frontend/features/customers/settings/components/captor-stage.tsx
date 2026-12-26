@@ -15,6 +15,7 @@ const choices = (["in_contact", "visit", "proposal", "documentation"] as const).
 }));
 
 type Props = {
+  stageId: string;
   current: SimpleStage;
   onSave: (stage: SimpleStage) => Promise<unknown>;
   onGone: (error: ApiError) => void;
@@ -42,12 +43,12 @@ export function ChangeCaptorStage({
   );
 }
 
-function CaptorStageForm({ current, onSave, onGone, onClose }: Props & { onClose: () => void }) {
+function CaptorStageForm({ stageId, current, onSave, onGone, onClose }: Props & { onClose: () => void }) {
   const [opened] = useState(current);
   const [chosen, setChosen] = useState(current);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: stageId });
   const placeOf = useSheetPlace();
   const close = () => {
     if (placeOf() !== "closed") onClose();
@@ -59,10 +60,12 @@ function CaptorStageForm({ current, onSave, onGone, onClose }: Props & { onClose
     setFailure(undefined);
     try {
       await onSave(chosen);
+      saidLate.answered();
       toast.success("Etapa para o captador alterada.");
       close();
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
+        saidLate.answered();
         onGone(error);
         close();
       } else if (!saidLate(error) && error instanceof Error) setFailure(error);

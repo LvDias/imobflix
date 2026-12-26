@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isFocusAround } from "@/components/shared/focus-next";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { dropDoubt, sayDoubt } from "@/components/shared/lasting-notice";
+import { dropDoubt, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { staleVersion } from "@/components/shared/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -147,7 +147,7 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
         toast.error("O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite.");
       } else if (isUnconfirmed(failure)) {
         const next = "confira em Convites pendentes se a validade mudou e, antes de repetir, pergunte se o e-mail chegou";
-        sayDoubt(resendKey, maybeDone(failure, "o convite foi reenviado", next));
+        leavesWithAccess(sayDoubt(resendKey, maybeDone(failure, `o convite para ${invitation.email} foi reenviado`, next)));
       } else fail(failure, resendKey);
     }
   };
@@ -169,7 +169,7 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
       const next = "confira em Convites pendentes: se ele ainda estiver lá, cancele de novo";
       // It also leaves the list when it is accepted. The one to create an own account never opens this one.
       const joined = invitation.kind === "member" ? ". Se saiu, veja em Pessoas na conta se a pessoa entrou" : "";
-      sayDoubt(cancelKey, maybeDone(failure, "o convite foi cancelado", next + joined));
+      leavesWithAccess(sayDoubt(cancelKey, maybeDone(failure, `o convite para ${invitation.email} foi cancelado`, next + joined)));
     }
   };
 

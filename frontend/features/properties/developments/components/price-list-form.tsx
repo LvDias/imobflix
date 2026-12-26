@@ -296,6 +296,7 @@ function PriceListForm({
     <RecordForm
       {...props}
       form={form}
+      recordId={listId}
       keepsTyped
       savesOnlyOnButton
       isEarly={isEarly}

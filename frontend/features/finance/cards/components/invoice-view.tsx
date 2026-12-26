@@ -124,7 +124,14 @@ function Summary({ book, invoice, headingRef }: { book: Book; invoice: Invoice; 
         <p className="text-sm text-muted-foreground tabular-nums">{invoiceDays(summary)}</p>
       </div>
       <PaymentSheet key={closing_on} book={book} invoice={invoice} headingRef={headingRef} />
-      <Payments bookId={book.id} cardId={card.id} payments={payments} isPaid={status === "paid"} headingRef={headingRef} />
+      <Payments
+        bookId={book.id}
+        cardId={card.id}
+        invoiceText={`${invoiceName(summary)} (${card.name})`}
+        payments={payments}
+        isPaid={status === "paid"}
+        headingRef={headingRef}
+      />
       {status === "open" && pending > 0 && (
         <p className="text-sm">Você pode registrar o pagamento depois do fechamento, em {shownDate(closing_on)}.</p>
       )}

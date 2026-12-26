@@ -27,6 +27,9 @@ export function useChecklist(dealId: string) {
   const isGone = (id: string) =>
     queryClient.getQueryData<ChecklistItem[]>(queryKey)?.every((item) => item.id !== id) ?? false;
 
+  // As the list has it now.
+  const itemNow = (id: string) => read().find((item) => item.id === id);
+
   async function write(update: (items: ChecklistItem[]) => ChecklistItem[]) {
     await queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData<ChecklistItem[]>(queryKey, (items) => items && update(items));
@@ -98,5 +101,5 @@ export function useChecklist(dealId: string) {
     },
   });
 
-  return { query, isGone, change: change.mutateAsync, add: add.mutateAsync, remove: remove.mutateAsync };
+  return { query, isGone, itemNow, change: change.mutateAsync, add: add.mutateAsync, remove: remove.mutateAsync };
 }

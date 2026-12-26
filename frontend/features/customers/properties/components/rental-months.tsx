@@ -173,6 +173,7 @@ export function ControlSheet({
         <RentalControlForm
           {...props}
           start={toControlStart(start)}
+          recordId={rentalId}
           fieldNames={controlFields}
           save={(choices) => setControl(start, choices)}
           onSaved={() => onSaved(landing)}
@@ -216,6 +217,7 @@ function useMonthSheets(property: RentalProperty, rental: Rental, control: Docum
           <MonthAmountsForm
             {...props}
             readAgain={readAgain}
+            recordId={`${rental.id}-${chosen.month.month}`}
             fieldNames={amountFields}
             save={(amounts, confirmsLower, actionId, about) => changeAmounts(about, amounts, confirmsLower, actionId)}
             onSaved={() => onSaved(landing)}

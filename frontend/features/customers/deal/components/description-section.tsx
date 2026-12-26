@@ -110,7 +110,7 @@ function DescriptionForm({
   const [failure, setFailure] = useState<Error>();
   const [changed, setChanged] = useState<ChangedText>();
   const { update, reload } = useDealWrites(deal.id);
-  const saidLate = useLateFailure(undefined, { name: title, formRef });
+  const saidLate = useLateFailure(undefined, { name: title, formRef, recordId: deal.id });
   const rereadAfter = useRereadAfterDoubt(reload);
   const form = useForm({
     resolver: zodResolver(descriptionSchema),
@@ -139,6 +139,7 @@ function DescriptionForm({
       if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    saidLate.answered();
     toast.success("Dados salvos.");
     onClose();
   });

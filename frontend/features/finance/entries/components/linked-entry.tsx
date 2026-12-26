@@ -94,6 +94,7 @@ function LinkedForm({ book, entry, catalog, headingRef, onClose, onOpenTransfer 
   return (
     <RecordForm
       form={form}
+      recordId={entry.id}
       onSave={({ category, subcategory, note }) =>
         updateEntry(book.id, entry, {
           ...fieldsOf(entry),

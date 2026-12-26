@@ -523,7 +523,7 @@ describe("undoing a payment", () => {
     let isLost = true;
     server.use(http.delete(`${inBook}/cards/azul/invoice-payments/pago`, () => (isLost ? refuse(500, "internal") : refuse(404, "not_found"))));
     await confirm();
-    const doubt = "Não deu para confirmar se o pagamento foi desfeito. Confira na fatura antes de repetir.";
+    const doubt = "Não deu para confirmar se o pagamento da fatura de janeiro de 2026 (Cartão Azul) foi desfeito. Confira na fatura antes de repetir.";
     expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(screen.queryByText(/^Não foi possível concluir/)).not.toBeInTheDocument();
     isLost = false;
@@ -564,7 +564,7 @@ describe("moving an entry", () => {
       await delay(wait);
       return refuse(500, "internal");
     }));
-    const doubt = "Não deu para confirmar se o lançamento mudou de fatura. Confira a fatura dele antes de repetir.";
+    const doubt = "Não deu para confirmar se o lançamento mudou para a fatura de fevereiro de 2026. Confira a fatura dele antes de repetir.";
     await press("Compra a");
     await press("Mover para a próxima fatura");
     expect(await within(screen.getByRole("dialog")).findByText(doubt)).toBeInTheDocument();

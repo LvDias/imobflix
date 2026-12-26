@@ -254,6 +254,7 @@ function Fields({
   return (
     <RecordForm
       form={form}
+      recordId={charge?.id}
       onSave={(fields) =>
         charge ? updateCharge(charge, fields) : registerCharge(bookId, { ...fields, action_id: actionId(fields) })
       }

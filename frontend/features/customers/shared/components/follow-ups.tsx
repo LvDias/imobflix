@@ -214,6 +214,7 @@ export function FollowUpProvider({
             source={source}
             fixed={fixed}
             start={step.followUp}
+            recordId={step.followUp.id}
             keepsNobody={!step.followUp.assignee}
             startsInText={false}
             onSave={(values) => source.update(step.followUp.id, values, valuesOf(step.followUp))}

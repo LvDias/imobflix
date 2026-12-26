@@ -1,4 +1,5 @@
 import type { EntryGroup } from "../shared/amounts";
+import { shownDate } from "../shared/periods";
 
 const dayInMs = 86_400_000;
 
@@ -17,3 +18,5 @@ export const oneOf: Record<EntryGroup, string> = {
   contribution: "um aporte",
   withdrawal: "uma retirada",
 };
+
+export const unpairedText = ({ date }: { date: string }) => `o par do lançamento de ${shownDate(date)} foi desfeito`;

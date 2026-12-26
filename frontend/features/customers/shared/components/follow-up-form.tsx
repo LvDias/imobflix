@@ -56,6 +56,7 @@ export function FollowUpForm({
   keepsNobody = false,
   startsInText = true,
   unconfirmed,
+  recordId,
   onSave,
   onSaved,
   onKept,
@@ -69,6 +70,7 @@ export function FollowUpForm({
   startsInText?: boolean;
   // As in `useLateFailure`.
   unconfirmed?: string;
+  recordId?: string;
   onSave: (values: FollowUpValues) => Promise<unknown>;
   onSaved: (said: string) => void;
   // As in `CompletionForm`.
@@ -83,7 +85,7 @@ export function FollowUpForm({
   const [contact, setContact] = useState(start.contact);
   const [failure, setFailure] = useState<Error>();
   const [gone, setGone] = useState<unknown>();
-  const saidLate = useLateFailure(unconfirmed);
+  const saidLate = useLateFailure(unconfirmed, { recordId });
   const form = useForm({
     resolver: zodResolver(keepsNobody ? unassignedSchema : followUpSchema),
     defaultValues: {
@@ -135,10 +137,13 @@ export function FollowUpForm({
         if (saidLate(error)) return;
         if (isDirty) setGone(error);
         else setFailure(error);
-      } else if (onGone && isGone(error)) await onGone(error);
-      else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
+      } else if (onGone && isGone(error)) {
+        saidLate.answered();
+        await onGone(error);
+      } else if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    saidLate.answered();
     onSaved(savedText(values.due_on, Boolean(currentMemberId) && assignee_id === currentMemberId));
   }, (missing) => {
     if (membersArriving && Object.keys(missing).join() === "assignee_id") wait();
