@@ -115,8 +115,9 @@ function CancelRequest({ request }: Props) {
       await answered(key, doneOrThrow(cancel(request.id), (signal) => isCancelled(request, signal)));
       toast.success("Pedido cancelado. Nada foi apagado.");
     } catch (error) {
-      const what = `o pedido para apagar os dados${request.contact_name ? ` de ${request.contact_name}` : ""} foi cancelado`;
-      if (saidDoubt(error, key, what, "confira em Apagar dados antes de repetir", { hasName: true })) return setPending(false);
+      // Never the name: the system also cancels, when the data of the customer were already erased another way.
+      const what = `o pedido de ${day(request.created_at)} para apagar dados foi cancelado`;
+      if (saidDoubt(error, key, what, "confira em Pedidos para apagar dados antes de repetir")) return setPending(false);
       if (error instanceof Error) toast.error(failureText(error), lastingNotice);
     }
     setPending(false);
