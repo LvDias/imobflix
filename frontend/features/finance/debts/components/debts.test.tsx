@@ -652,7 +652,11 @@ describe("net worth", () => {
       "/financeiro/dividas?livro=empresa",
       "/financeiro/dividas?livro=empresa",
     ]);
-    expect(statement).toHaveTextContent("O saldo das contas bancárias e as faturas de cartão em aberto também não.");
+    expect(within(statement).getByText("Não entram o saldo das contas bancárias nem as faturas de cartão em aberto.")).toBeVisible();
+    const explained = within(statement).getByText(/Rendimentos não entram\.$/);
+    expect(explained).not.toBeVisible();
+    await press(/^Como os investimentos são contados/);
+    expect(explained).toBeVisible();
     expect(within(statement).queryByText(/^Suas dívidas são maiores/)).not.toBeInTheDocument();
   });
 
