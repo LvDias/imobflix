@@ -510,6 +510,8 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         .bind(row.workspace_id)
         .bind(departure_id)
         .bind(MAX_DEALS)
+        // A kept plan expects few deals, and in a departure with thousands it compares each one with all the others.
+        .persistent(false)
         .fetch_all(&self.pool)
         .await?;
         let deals = deals
