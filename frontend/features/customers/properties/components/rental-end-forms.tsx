@@ -39,6 +39,7 @@ export function RenewForm({ start: rental, propertyId, ...props }: PropertyFormP
     <PropertyForm
       {...props}
       form={form}
+      recordId={rental.id}
       notice={`Locação renovada até ${isValidDate(endsOn) ? formatDay(endsOn) : ""}.`}
       submitLabel="Renovar"
       unconfirmed={() => "Não deu para confirmar se a locação foi renovada. Confira antes de tentar de novo."}
@@ -104,6 +105,7 @@ export function EndRentalForm({
     <PropertyForm
       {...props}
       form={form}
+      recordId={rental.id}
       notice="Locação encerrada."
       submitLabel="Encerrar locação"
       pendingLabel="Encerrando…"

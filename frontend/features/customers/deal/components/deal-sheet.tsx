@@ -58,6 +58,7 @@ function Snapshot({
 export function DealForm<Input extends FieldValues, Output>({
   form,
   deal,
+  recordId,
   save,
   unconfirmed,
   fieldNames,
@@ -71,6 +72,8 @@ export function DealForm<Input extends FieldValues, Output>({
   children,
 }: DealFormProps & {
   form: UseFormReturn<Input, unknown, Output>;
+  // As in `useLateFailure`.
+  recordId?: string;
   save: (values: Output) => Promise<unknown>;
   // What to say when the answer of `save` was lost, in the form or, after the person left it, in a notice.
   unconfirmed?: (error: Error, hasLeft: boolean) => string | undefined;
@@ -85,7 +88,7 @@ export function DealForm<Input extends FieldValues, Output>({
   const { reload } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: recordId });
   const rereadAfter = useRereadAfterDoubt(reload);
   const { isDirty, isSubmitting } = form.formState;
 
@@ -106,6 +109,7 @@ export function DealForm<Input extends FieldValues, Output>({
       if (!saidLate(error, unconfirmed?.(error, true)) && !showFieldFailure(form, error, fieldNames?.())) setFailure(error);
       return;
     }
+    saidLate.answered();
     toast.success(done);
     onSaved();
   });

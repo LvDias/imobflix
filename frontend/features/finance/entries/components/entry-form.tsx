@@ -186,6 +186,7 @@ export function EntryForm({
     >
       <RecordForm
         form={form}
+        recordId={entry?.id}
         onSave={save}
         done={(saved) =>
           isElsewhere(saved) ? `Lançamento salvo em ${periodLabel(monthOf(saved))}.` : "Lançamento salvo."

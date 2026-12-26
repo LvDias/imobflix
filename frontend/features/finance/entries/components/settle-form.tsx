@@ -32,6 +32,7 @@ export function SettleForm({
   return (
     <RecordForm
       form={form}
+      recordId={entry.id}
       onSave={({ date }) => settleEntry(book.id, entry, date)}
       done="Lançamento efetivado."
       saveLabel="Marcar como efetivado"

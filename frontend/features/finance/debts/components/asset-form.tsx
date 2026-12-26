@@ -47,6 +47,7 @@ export function AssetForm({
   return (
     <RecordForm
       form={form}
+      recordId={opened?.id}
       onSave={(fields) => saveAsset(bookId, opened, fields, actionId(fields))}
       done="Bem salvo."
       removal={

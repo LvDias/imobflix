@@ -161,6 +161,7 @@ function TransferEditForm({ loaded, headingRef, onClose }: Props & { loaded: Tra
   return (
     <RecordForm
       form={form}
+      recordId={transfer.id}
       onSave={save}
       done={isPersonalMoney ? "Gasto e aporte salvos." : "Transferência salva."}
       fieldNames={transferFieldNames}

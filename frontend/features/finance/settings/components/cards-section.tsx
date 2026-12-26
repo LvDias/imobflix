@@ -95,6 +95,7 @@ function CardForm({
   return (
     <RecordForm
       form={form}
+      recordId={opened?.id}
       onSave={({ last_digits, ...values }) =>
         saveCard(book.id, opened, { ...values, last_digits: last_digits || null })
       }

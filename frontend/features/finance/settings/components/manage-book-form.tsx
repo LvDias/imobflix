@@ -45,6 +45,7 @@ function Fields({ book, members, headingRef, onClose }: Props & { members: Finan
   return (
     <RecordForm
       form={form}
+      recordId={opened.id}
       onSave={({ name, member_ids }) => saveBook(opened, { name, member_ids: stillThere(member_ids) })}
       done="Livro atualizado."
       removal={{

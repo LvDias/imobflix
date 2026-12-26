@@ -11,6 +11,7 @@ import { server } from "@/test/server";
 import type { Invitation, Member } from "../api/use-people";
 import { MembersPage } from "./members-page";
 import { PeopleWatch } from "./people-watch";
+import { dropNoticesWithData } from "@/components/shared/lasting-notice";
 import { createQueryClient } from "@/components/shared/providers";
 import { fail, renderPage, signedIn } from "./test-support";
 
@@ -442,7 +443,7 @@ describe("pending invitations", () => {
     const failing = vi.spyOn(toast, "error");
     await userEvent.click(resend);
     const doubt =
-      "Não deu para confirmar se o convite foi reenviado. Confira em Convites pendentes se a validade mudou e, antes de repetir, pergunte se o e-mail chegou.";
+      "Não deu para confirmar se o convite para davi@exemplo.com foi reenviado. Confira em Convites pendentes se a validade mudou e, antes de repetir, pergunte se o e-mail chegou.";
     expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(failing).toHaveBeenCalledExactlyOnceWith(doubt, expect.objectContaining({ duration: Infinity }));
     status = 200;
@@ -463,16 +464,30 @@ describe("pending invitations", () => {
     await userEvent.click(within(await invited()).getByRole("button", { name: "Cancelar convite para davi@exemplo.com" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar convite" }));
     const doubt =
-      "Não deu para confirmar se o convite foi cancelado. Verifique sua conexão e confira em Convites pendentes: se ele ainda estiver lá, cancele de novo. Se saiu, veja em Pessoas na conta se a pessoa entrou.";
+      "Não deu para confirmar se o convite para davi@exemplo.com foi cancelado. Verifique sua conexão e confira em Convites pendentes: se ele ainda estiver lá, cancele de novo. Se saiu, veja em Pessoas na conta se a pessoa entrou.";
     expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(failing).toHaveBeenCalledExactlyOnceWith(doubt, expect.objectContaining({ duration: Infinity }));
     await waitFor(() => expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Pessoas na conta" })).toHaveFocus());
   });
 
+  it("says which invitation each doubt is about, until the access changes", async () => {
+    invitations = [pending, financeInvitation];
+    server.use(http.delete("*/api/invitations/:id", () => fail(500, null, "x", "internal")));
+    renderPage(<MembersPage />);
+    for (const email of ["davi@exemplo.com", "eva@exemplo.com"]) {
+      await userEvent.click(within(await invited()).getByRole("button", { name: `Cancelar convite para ${email}` }));
+      await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar convite" }));
+      expect(await screen.findByText(new RegExp(`se o convite para ${email} foi cancelado`))).toBeInTheDocument();
+    }
+    expect(screen.getAllByText(/^Não deu para confirmar se o convite para/)).toHaveLength(2);
+    act(() => dropNoticesWithData());
+    await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
+  });
+
   it.each([
-    ["resending", "Reenviar convite para davi@exemplo.com", /^Não deu para confirmar se o convite foi reenviado\./],
-    ["cancelling", "Cancelar convite para davi@exemplo.com", /^Não deu para confirmar se o convite foi cancelado\./],
+    ["resending", "Reenviar convite para davi@exemplo.com", /^Não deu para confirmar se o convite para davi@exemplo\.com foi reenviado\./],
+    ["cancelling", "Cancelar convite para davi@exemplo.com", /^Não deu para confirmar se o convite para davi@exemplo\.com foi cancelado\./],
   ])("says that nobody knows about the %s also to whoever already left the page", async (action, name, doubt) => {
     invitations = [pending];
     const { release, fail: failed } = heldRequest();

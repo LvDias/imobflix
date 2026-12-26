@@ -325,7 +325,7 @@ The groups 4, 7 and 8 start closed (`aria-expanded`), with what they have in one
 | Adjustment, 30 days | "Reajuste em 15/01/2027" / "Reajuste era em 15/12/2026" |
 | Guarantee, 30 days | "Garantia termina em 15/01/2027" / "Garantia terminou em 15/12/2026" |
 | End, 60 days | "Prazo termina em 15/02/2027" / "Prazo terminou em 15/12/2026. Diga o que aconteceu." |
-| Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one, to the heading or, when the block leaves too, to the title of the page |
+| Renewal of comercial, 1 year | "O inquilino pode pedir a renovação na Justiça até 15/06/2027, se o contrato cumprir as condições da lei." **[confirmar]** + "Entendi" (name with the code), which removes the row and moves the focus to the next one, to the heading or, when the block leaves too, to the title of the page. Known limit: when its answer is lost and the reading after that takes the row away, the focus that was in it is lost |
 
 Without `customer:document`, only the ones of the end. "Diga o que aconteceu." and "Entendi" need it and `property:write`, also in an agency, where only who sees all of the property gets the notice. Loading and failing show nothing, as in the other notices.
 

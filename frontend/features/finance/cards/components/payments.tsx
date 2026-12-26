@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { dropDoubt } from "@/components/shared/lasting-notice";
+import { dropDoubt, leavesWithAccess } from "@/components/shared/lasting-notice";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatMoney } from "@/components/shared/money";
 import { Money } from "@/components/shared/money-text";
@@ -19,12 +19,15 @@ const undoText = (count: number) =>
 export function Payments({
   bookId,
   cardId,
+  invoiceText,
   payments,
   isPaid,
   headingRef,
 }: {
   bookId: string;
   cardId: string;
+  // Which one, for who is on another page.
+  invoiceText: string;
   payments: InvoicePayment[];
   isPaid: boolean;
   headingRef: HeadingRef;
@@ -40,7 +43,8 @@ export function Payments({
       focusHeadingIfLost(headingRef);
     },
     onError: async (error, id) => {
-      sayActionFailure(id, error, actionFailure(error), "o pagamento foi desfeito", "confira na fatura antes de repetir");
+      const what = `o pagamento da ${invoiceText} foi desfeito`;
+      leavesWithAccess(sayActionFailure(id, error, actionFailure(error), what, "confira na fatura antes de repetir"));
       await reload();
       focusHeadingIfLost(headingRef);
     },
