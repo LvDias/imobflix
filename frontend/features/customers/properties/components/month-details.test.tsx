@@ -275,7 +275,7 @@ it("undoes a dismissal and lands on the row of the month", async () => {
 });
 
 describe("a transfer above what there was", () => {
-  const redo = "Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele.";
+  const redo = "Se o proprietário devolver, remova o repasse. Se uma parte ficou com ele, registre de novo só essa parte.";
   const advanced = january({ advanced: 225_000, transferred: 225_000 });
 
   it("says how to put it right when the landlord gives it back", () => {

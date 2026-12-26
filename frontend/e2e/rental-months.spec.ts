@@ -776,7 +776,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     }
     await expect(row(page)).toContainText("Você adiantou R$ 1.350,00");
     await expect(
-      month(page).getByText("Se o proprietário devolver, remova o repasse e registre de novo só o que ficou com ele."),
+      month(page).getByText("Se o proprietário devolver, remova o repasse. Se uma parte ficou com ele, registre de novo só essa parte."),
     ).toBeVisible();
     await expectNothingLost(page, month(page).getByRole("button", { name: /^Remover este repasse/ }));
     const removal = month(page).getByRole("button", { name: /^Remover este recebimento/ });
