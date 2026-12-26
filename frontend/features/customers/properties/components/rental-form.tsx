@@ -15,16 +15,19 @@ import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { useHasRentalMonths, useMonthControl } from "../api/use-rental-months";
-import { useRentalWrites, type Rental, type RentalProperty } from "../api/use-rentals";
+import { payersOfApi } from "../api/month-answers";
+import { useHasRentalMonths, useMonthControl, useMonthMoves } from "../api/use-rental-months";
+import { useRentalWrites, type Rental, type RentalCorrection, type RentalProperty } from "../api/use-rentals";
 import type { PropertyOwners } from "../api/use-property";
-import { hasGuarantee, hasTerm, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
+import { feeOfNewCharges, hasGuarantee, hasNewMonths, hasOtherAmounts, hasOtherFee, hasTerm, isNewCharge, movesMonths, newRental, rentalSchema, savedRental, toRentalTerms, type RentalValues } from "../schemas/rental";
 import { ConfirmTick } from "./confirm-tick";
+import { FromMonth, MonthMoves, sawMoves } from "./month-moves";
+import { payerOptions, payerQuestions } from "./month-texts";
 import { useNewPersonOrigin, type NewPersonOrigin } from "./new-person-origin";
 import { PeopleField } from "./people-field";
 import { PropertyForm, type PropertyFormProps } from "./property-form";
 import { rentalSummaries as summaries } from "./rental-summaries";
-import { guaranteeTexts, kindTexts, receiverTexts, rentText } from "./rental-texts";
+import { guaranteeTexts, kindTexts, monthly, receiverTexts, rentText } from "./rental-texts";
 import { personId } from "./person-name";
 
 const optionsOf = (texts: Record<string, string>) => Object.entries(texts).map(([value, label]) => ({ value, label }));
@@ -33,7 +36,12 @@ const optionsOf = (texts: Record<string, string>) => Object.entries(texts).map((
 const contractNames = ["kind", "starts_on", "term", "ends_on"] as const;
 const peopleNames = ["landlord_ids", "tenant_ids"] as const;
 const valuesNames = ["rent_cents", "due_day"] as const;
-const chargesNames = ["condominium_fee_cents", "property_tax_cents"] as const;
+const chargesNames = [
+  "condominium_fee_cents",
+  "condominium_fee_payer",
+  "property_tax_cents",
+  "property_tax_payer",
+] as const;
 const managementNames = ["manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day"] as const;
 const brokerageNames = ["brokerage_cents"] as const;
 const guaranteeNames = ["guarantee", "guarantor_ids", "guarantee_ends_on"] as const;
@@ -69,7 +77,9 @@ export function RentalForm({
   const [start] = useState(() =>
     rental ? savedRental(rental) : newRental(property, landlords.map(personId)),
   );
-  const form = useForm<RentalValues>({ resolver: zodResolver(rentalSchema(rental)), defaultValues: start });
+  const months = useMonthControl(property.id, hasMonths ? rental?.id : undefined).data;
+  const isOn = months?.is_on;
+  const form = useForm<RentalValues>({ resolver: zodResolver(rentalSchema(rental, isOn)), defaultValues: start });
   const steps = useFormSteps(form, fieldsOfSteps);
   const { control, formState, register } = form;
   const { errors } = formState;
@@ -77,6 +87,25 @@ export function RentalForm({
     control,
     name: ["kind", "term", "landlord_ids", "guarantee", "manages", "rent_receiver", "fee_kind"],
   });
+
+  const typed = useWatch({ control }) as RentalValues;
+  const canChooseMonth = Boolean(isOn && hasNewMonths(typed));
+  const asksMonth =
+    canChooseMonth && Boolean(months?.months_to_change_from.length) && Boolean(rental && (hasOtherAmounts(rental, typed) || hasOtherFee(start, typed)));
+  const correctionOf = (saved: Rental, values: RentalValues): RentalCorrection => ({
+    version: saved.version,
+    terms: toRentalTerms(values),
+    ended_on: saved.ending ? values.ended_on : null,
+    confirms_new_ended_on: values.confirms_new_ended_on,
+    condominium_fee_payer: payerOf(saved, values, "condominium_fee"),
+    property_tax_payer: payerOf(saved, values, "property_tax"),
+    amounts_from: asksMonth ? values.amounts_from : null,
+  });
+  const isComplete = () => rentalSchema(rental, isOn).safeParse(typed).success;
+  const correction =
+    rental && canChooseMonth && movesMonths(start, typed) && isComplete() ? correctionOf(rental, typed) : undefined;
+  const moves = useMonthMoves(property.id, rental?.id ?? "", correction && { correction });
+  const movesRef = useRef<HTMLDivElement>(null);
 
   const contract = (
     <>
@@ -159,7 +188,10 @@ export function RentalForm({
     <>
       <p className="text-sm text-muted-foreground">Ficam guardados nesta locação. Mudar aqui não muda o imóvel.</p>
       <Money name="condominium_fee_cents" label="Condomínio por mês" />
+      {rental && <Payer charge="condominium_fee" rental={rental} isOn={isOn} />}
       <Money name="property_tax_cents" label="IPTU por mês" />
+      {rental && <Payer charge="property_tax" rental={rental} isOn={isOn} />}
+      {rental && <NewFee rental={rental} />}
     </>
   );
   const management = (
@@ -339,18 +371,10 @@ export function RentalForm({
             ? "Não deu para confirmar se a correção foi salva. Confira na locação antes de tentar de novo."
             : "Não deu para confirmar se a locação foi registrada. Confira no imóvel antes de registrar de novo."
         }
-        before={async () => true}
+        before={() => sawMoves(movesRef, moves, Boolean(correction))}
         save={async (values) => {
+          if (rental) return correct(rental.id, correctionOf(rental, values));
           const terms = toRentalTerms(values);
-          if (rental) {
-            const { confirms_new_ended_on, ended_on } = values;
-            return correct(rental.id, {
-              version: rental.version,
-              terms,
-              ended_on: rental.ending ? ended_on : null,
-              confirms_new_ended_on,
-            });
-          }
           onRegistered?.(await registerRental(actionIdOf(terms), property_version, terms));
         }}
       >
@@ -391,7 +415,16 @@ export function RentalForm({
             </Group>
             {guaranteeGroup}
             {adjustmentGroup}
-            {hasMonths && <MonthsThatStay propertyId={property.id} rentalId={rental.id} saved={start} />}
+            {months && asksMonth && (
+              <FromMonth
+                label="O valor novo conta a partir de qual mês?"
+                months={months.months_to_change_from}
+                error={errors.amounts_from?.message}
+                {...register("amounts_from")}
+              />
+            )}
+            <MonthMoves ref={movesRef} moves={moves} isAsked={Boolean(correction)} />
+            <MonthsThatStay isOn={isOn} saved={start} />
             {rental.ending && <EndedOn saved={rental.ending.ended_on} />}
           </>
         )}
@@ -400,11 +433,50 @@ export function RentalForm({
   );
 }
 
-const monthNames = ["due_day", "manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day"] as const;
+const payerOf = (rental: Rental, values: RentalValues, charge: "condominium_fee" | "property_tax") => {
+  const payer = values[`${charge}_payer`];
+  return payer && hasNewMonths(values) && isNewCharge(rental, `${charge}_cents`, values[`${charge}_cents`]) ? payersOfApi[payer] : null;
+};
+
+// Without a suggested answer. Also when only the API knew that the control is on.
+function Payer({ charge, rental, isOn }: { charge: "condominium_fee" | "property_tax"; rental: Rental; isOn: boolean | undefined }) {
+  const name = `${charge}_payer` as const;
+  const { control, formState } = useFormContext<RentalValues>();
+  const [typed, payer, receiver, kind, manages] = useWatch({
+    control,
+    name: [`${charge}_cents`, name, "rent_receiver", "kind", "manages"],
+  });
+  const isAsked = isOn || payer !== "" || formState.errors[name] !== undefined;
+  if (!isAsked || !hasNewMonths({ kind, manages }) || !isNewCharge(rental, `${charge}_cents`, typed)) return null;
+  return (
+    <Choice
+      name={name}
+      legend={charge === "condominium_fee" ? payerQuestions.condominium : payerQuestions.propertyTax}
+      options={payerOptions(receiver === "broker" ? "broker" : "landlord")}
+    />
+  );
+}
+
+// Always there, so that it is read when it fills.
+function NewFee({ rental }: { rental: Rental }) {
+  const { control, getValues } = useFormContext<RentalValues>();
+  useWatch({ control });
+  const fee = feeOfNewCharges(rental, getValues());
+  const before = rental.management?.monthly_fee_cents;
+  return (
+    <p role="status" className="text-sm empty:sr-only">
+      {fee !== undefined &&
+        `A sua taxa é calculada sobre aluguel, condomínio e IPTU. Ao salvar, ela ${
+          typeof before === "number" ? `passa de ${monthly(before)} para ${monthly(fee)}` : `fica em ${monthly(fee)}`
+        }, mesmo quando o inquilino paga direto.`}
+    </p>
+  );
+}
+
+const monthNames = [...chargesNames, "due_day", "manages", "rent_receiver", "fee_kind", "fee", "fee_base", "transfer_day"] as const;
 
 // What is corrected here changes only the months without a record.
-function MonthsThatStay({ propertyId, rentalId, saved }: { propertyId: string; rentalId: string; saved: RentalValues }) {
-  const isOn = useMonthControl(propertyId, rentalId).data?.is_on;
+function MonthsThatStay({ isOn, saved }: { isOn: boolean | undefined; saved: RentalValues }) {
   const { control } = useFormContext<RentalValues>();
   const values = useWatch({ control, name: monthNames });
   const hasChanged = monthNames.some((name, index) => String(values[index] ?? "") !== String(saved[name] ?? ""));
@@ -517,10 +589,10 @@ function Choice({
   name,
   ...texts
 }: {
-  name: "kind" | "term" | "manages" | "rent_receiver" | "fee_kind" | "fee_base";
+  name: "kind" | "term" | "manages" | "rent_receiver" | "fee_kind" | "fee_base" | "condominium_fee_payer" | "property_tax_payer";
   legend: string;
   help?: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; description?: string }[];
 }) {
   const { control } = useFormContext<RentalValues>();
   return (

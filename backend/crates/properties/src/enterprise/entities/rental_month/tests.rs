@@ -89,6 +89,7 @@ fn control(first_month: &str) -> MonthControl {
         charged_month: ChargedMonth::Previous,
         condominium_fee: None,
         property_tax: None,
+        earlier: vec![],
     }
 }
 
@@ -188,7 +189,7 @@ fn each_adjustment_counts_from_its_day_on() {
     assert_eq!(worth(&adjusted, "2028-02"), [262_050, 26_205]);
     let part = |days, rent_cents| MonthPart { days, rent_cents };
     assert_eq!(
-        month_parts(&adjusted, month("2028-01")),
+        month_parts(&adjusted, &control("2027-01"), month("2028-01")),
         [part(15, 250_000), part(16, 262_050)]
     );
 
@@ -241,6 +242,383 @@ fn the_charges_enter_the_month_and_the_base_of_the_fee_apart() {
     );
 }
 
+fn earlier(item: RentalItem, from: &str, cents: Option<i64>) -> EarlierAmount {
+    EarlierAmount {
+        item,
+        from: month(from),
+        before: Agreed {
+            amount_cents: cents,
+            ..Agreed::default()
+        },
+    }
+}
+
+fn paid_by(item: RentalItem, from: &str, payer: Option<ChargePayer>) -> EarlierAmount {
+    EarlierAmount {
+        before: Agreed {
+            payer,
+            ..Agreed::default()
+        },
+        ..earlier(item, from, None)
+    }
+}
+
+#[test]
+fn a_change_is_undone_in_the_months_before_the_one_it_counts_from() {
+    let rental = rental(ENTRY, |record| {
+        record.terms.condominium_fee_cents = Some(48_000);
+        with_the_fee(record, ten_percent(RentalFeeBase::RentAndCharges));
+    });
+    let worth = |payer, earlier| {
+        let control = MonthControl {
+            condominium_fee: Some(payer),
+            earlier,
+            ..control("2027-01")
+        };
+        ["2027-02", "2027-03", "2027-04"].map(|value| {
+            let amounts = MonthAmounts::by_contract(&rental, &control, month(value));
+            [amounts.total_cents(), amounts.fee_cents]
+        })
+    };
+    let (with_rent, tenant) = (ChargePayer::WithRent, ChargePayer::Tenant);
+    let (nothing, direct, all) = ([250_000, 25_000], [250_000, 29_800], [298_000, 29_800]);
+    let condominium = |from, cents| earlier(RentalItem::CondominiumFee, from, cents);
+    let absent = |from| condominium(from, None);
+    assert_eq!(
+        worth(with_rent, vec![absent("2027-03")]),
+        [nothing, all, all]
+    );
+    assert_eq!(
+        worth(tenant, vec![absent("2027-03")]),
+        [nothing, direct, direct]
+    );
+    // It was already in the base of the fee.
+    let unchosen = paid_by(RentalItem::CondominiumFeePayer, "2027-03", None);
+    assert_eq!(worth(with_rent, vec![unchosen]), [direct, all, all]);
+
+    let paid = |from| condominium(from, Some(20_000));
+    let less = [270_000, 27_000];
+    for (changes, expected) in [
+        (
+            vec![absent("2027-03"), paid("2027-04")],
+            [nothing, less, all],
+        ),
+        // Two in the same month: before it, what there was before the first.
+        (
+            vec![absent("2027-03"), paid("2027-03")],
+            [nothing, all, all],
+        ),
+        // The last one counts from an older month, and takes the place of the other from there on.
+        (
+            vec![absent("2027-04"), paid("2027-03")],
+            [nothing, all, all],
+        ),
+    ] {
+        assert_eq!(worth(with_rent, changes), expected);
+    }
+}
+
+#[test]
+fn an_adjustment_wins_over_the_rent_before_a_correction() {
+    let adjusted = rental(ENTRY, |record| {
+        record.adjustments = vec![adjustment(date!(2027 - 04 - 01), [250_000, 280_000])];
+    });
+    let control = MonthControl {
+        earlier: vec![earlier(RentalItem::Rent, "2027-06", Some(200_000))],
+        ..control("2027-01")
+    };
+    let rent = ["2027-01", "2027-03", "2027-04", "2027-06"]
+        .map(|value| MonthAmounts::by_contract(&adjusted, &control, month(value)).rent_cents);
+    // January has 16 of its 31 days.
+    assert_eq!(rent, [103_226, 200_000, 280_000, 280_000]);
+}
+
+#[test]
+fn each_change_keeps_what_was_before_from_the_chosen_month_on() {
+    let before = rental(ENTRY, |record| {
+        record.terms.condominium_fee_cents = Some(48_000);
+    });
+    let changed = rental(ENTRY, |record| {
+        record.terms.rent_cents = 260_000;
+        record.terms.property_tax_cents = Some(10_000);
+    });
+    let (with_rent, tenant) = (Some(ChargePayer::WithRent), Some(ChargePayer::Tenant));
+    let today = date!(2027 - 05 - 20);
+    let old = earlier(RentalItem::CondominiumFee, "2027-03", None);
+    let mut book = ledger(
+        MonthControl {
+            condominium_fee: with_rent,
+            earlier: vec![old],
+            ..control("2027-01")
+        },
+        vec![],
+    );
+    let correct = |book: &MonthLedger, after, payers, from| {
+        MonthControl::corrected(Some(book), [&before, after], payers, from, today)
+    };
+    let kept = |from| {
+        vec![
+            old,
+            earlier(RentalItem::Rent, from, Some(250_000)),
+            earlier(RentalItem::CondominiumFee, from, Some(48_000)),
+            paid_by(RentalItem::CondominiumFeePayer, from, with_rent),
+            earlier(RentalItem::PropertyTax, from, None),
+            // The one who pays what enters.
+            paid_by(RentalItem::PropertyTaxPayer, from, tenant),
+        ]
+    };
+    for (chosen, from) in [
+        (None, "2027-05"),
+        (Some("2027-02"), "2027-02"),
+        (Some("2027-06"), "2027-06"),
+    ] {
+        let corrected = correct(&book, &changed, [None, tenant], chosen.map(month));
+        assert_eq!(corrected.unwrap().unwrap().earlier, kept(from));
+    }
+    assert_eq!(correct(&book, &before, [None, None], None).unwrap(), None);
+
+    let adjusted = |payer, from| {
+        let control = MonthControl {
+            condominium_fee: payer,
+            ..control("2027-01")
+        };
+        control.adjusted(Some(&book), &before, from, today)
+    };
+    let direct = adjusted(tenant, Some(month("2027-04"))).unwrap();
+    let was = paid_by(RentalItem::CondominiumFeePayer, "2027-04", with_rent);
+    assert_eq!(direct.earlier, [old, was]);
+    assert_eq!(adjusted(with_rent, None).unwrap().earlier, [old]);
+
+    // Never a past month that is stored, nor one that the rental does not have.
+    let sheet = |value: usize| MonthSheet {
+        version: 1,
+        ..book.sheets(&before, today)[value].clone()
+    };
+    let stored = [1, 4].map(sheet).to_vec();
+    book.stored = stored;
+    let months = book
+        .control
+        .months_to_change_from(&before, &book.stored, today);
+    let shown: Vec<_> = months.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        shown,
+        ["2027-01", "2027-03", "2027-04", "2027-05", "2027-06"]
+    );
+    for refused in ["2026-12", "2027-02", "2027-07"] {
+        let refused = correct(&book, &changed, [None, tenant], Some(month(refused)));
+        let field = refused.unwrap_err().body().error.field;
+        assert_eq!(field.as_deref(), Some("amounts_from"));
+    }
+    let stopped = rental(ENTRY, |record| record.terms.management = None);
+    assert_eq!(book.control.months_to_change_from(&stopped, &[], today), []);
+}
+
+#[test]
+fn the_fee_changes_from_the_same_month_on() {
+    let over_all = ten_percent(RentalFeeBase::RentAndCharges);
+    let before = rental(ENTRY, |record| {
+        record.terms.condominium_fee_cents = Some(48_000);
+        with_the_fee(record, over_all);
+    });
+    let after = rental(ENTRY, |record| {
+        with_the_fee(record, RentalFee::Amount(20_000))
+    });
+    let book = ledger(
+        MonthControl {
+            condominium_fee: Some(ChargePayer::WithRent),
+            ..control("2027-01")
+        },
+        vec![],
+    );
+    let today = date!(2027 - 04 - 20);
+    let changed =
+        MonthControl::corrected(Some(&book), [&before, &after], [None, None], None, today);
+    let changed = changed.unwrap().unwrap();
+    let worth = |rental: &Rental, control: &MonthControl, value: &str| {
+        let amounts = MonthAmounts::by_contract(rental, control, month(value));
+        [amounts.total_cents(), amounts.fee_cents]
+    };
+    let old = [298_000, 29_800];
+    assert_eq!(worth(&after, &changed, "2027-03"), old);
+    assert_eq!(worth(&after, &changed, "2027-04"), [250_000, 20_000]);
+
+    let back = MonthLedger {
+        control: changed,
+        ..book
+    };
+    let payers = [Some(ChargePayer::WithRent), None];
+    let back = MonthControl::corrected(Some(&back), [&after, &before], payers, None, today);
+    let back = back.unwrap().unwrap();
+    for value in ["2027-02", "2027-03", "2027-04"] {
+        assert_eq!(worth(&before, &back, value), old);
+    }
+}
+
+/// Each step changes one thing, from a month on: the charge with who pays it when it enters, or only who pays.
+#[test]
+fn each_term_keeps_its_own_history() {
+    use ChargePayer::{Tenant, WithRent};
+    enum Step {
+        Contract(Option<i64>, Option<ChargePayer>, RentalFee),
+        Payer(ChargePayer),
+    }
+    use Step::{Contract, Payer};
+    let (over_rent, over_all) = (
+        ten_percent(RentalFeeBase::Rent),
+        ten_percent(RentalFeeBase::RentAndCharges),
+    );
+    let five = RentalFee::Percentage(Decimal::from(5), RentalFeeBase::Rent);
+    let amount = |cents| Contract(Some(cents), None, over_rent);
+    let today = date!(2027 - 04 - 20);
+    let (now, past, between) = ("2027-04", "2027-02", "2027-03");
+    let old = Some(48_000);
+    let (rent, charged) = ([250_000, 25_000], [298_000, 25_000]);
+    for (name, start, steps, expected) in [
+        (
+            "another amount now, and who pays from the past",
+            (old, Some(Tenant)),
+            vec![(now, amount(60_000)), (past, Payer(WithRent))],
+            [charged, charged, [310_000, 25_000]],
+        ),
+        (
+            "who pays now, and another amount from the past",
+            (old, Some(Tenant)),
+            vec![(now, Payer(WithRent)), (past, amount(50_000))],
+            [rent, rent, [300_000, 25_000]],
+        ),
+        (
+            "a contract without the choice",
+            (old, None),
+            vec![(now, amount(60_000)), (past, Payer(WithRent))],
+            [charged, charged, [310_000, 25_000]],
+        ),
+        (
+            "a charge that entered now, taken back to the past",
+            (None, None),
+            vec![
+                (now, Contract(old, Some(WithRent), over_rent)),
+                (past, amount(50_000)),
+            ],
+            [[300_000, 25_000]; 3],
+        ),
+        (
+            "a charge that left without the choice, and entered again with it",
+            (old, None),
+            vec![
+                (between, Contract(None, None, over_rent)),
+                (now, Contract(old, Some(WithRent), over_rent)),
+            ],
+            [rent, rent, charged],
+        ),
+        (
+            "a charge that left, and entered again from an older month with another payer",
+            (old, Some(WithRent)),
+            vec![
+                (now, Contract(None, None, over_rent)),
+                (between, Contract(old, Some(Tenant), over_rent)),
+            ],
+            [charged, rent, rent],
+        ),
+        (
+            "another percentage now, and another base from the past",
+            (old, Some(WithRent)),
+            vec![
+                (now, Contract(old, None, five)),
+                (
+                    past,
+                    Contract(
+                        old,
+                        None,
+                        RentalFee::Percentage(Decimal::from(5), RentalFeeBase::RentAndCharges),
+                    ),
+                ),
+            ],
+            [[298_000, 29_800], [298_000, 29_800], [298_000, 14_900]],
+        ),
+        (
+            "a fee that was an amount for a while",
+            (old, Some(WithRent)),
+            vec![
+                (between, Contract(old, None, RentalFee::Amount(20_000))),
+                (now, Contract(old, None, over_all)),
+            ],
+            [charged, [298_000, 20_000], [298_000, 29_800]],
+        ),
+    ] {
+        let with = |cents, fee| {
+            rental(ENTRY, |record| {
+                record.terms.condominium_fee_cents = cents;
+                with_the_fee(record, fee);
+            })
+        };
+        let mut contract = with(start.0, over_rent);
+        let mut book = ledger(
+            MonthControl {
+                condominium_fee: start.1,
+                ..control("2027-01")
+            },
+            vec![],
+        );
+        for (from, step) in steps {
+            let from = Some(month(from));
+            match step {
+                Contract(cents, payer, fee) => {
+                    let after = with(cents, fee);
+                    let changed = MonthControl::corrected(
+                        Some(&book),
+                        [&contract, &after],
+                        [payer, None],
+                        from,
+                        today,
+                    );
+                    book.control = changed.unwrap().unwrap();
+                    contract = after;
+                }
+                Payer(payer) => {
+                    let control = MonthControl {
+                        condominium_fee: Some(payer),
+                        ..book.control.clone()
+                    };
+                    book.control = control
+                        .adjusted(Some(&book), &contract, from, today)
+                        .unwrap();
+                }
+            }
+        }
+        let worth = [past, between, now].map(|value| {
+            let amounts = MonthAmounts::by_contract(&contract, &book.control, month(value));
+            [amounts.total_cents(), amounts.fee_cents]
+        });
+        assert_eq!(worth, expected, "{name}");
+    }
+}
+
+#[test]
+fn only_the_months_without_a_record_move() {
+    let [before, after] =
+        [250_000, 300_000].map(|cents| rental(ENTRY, |record| record.terms.rent_cents = cents));
+    let today = date!(2027 - 04 - 20);
+    let mut book = ledger(control("2027-01"), vec![]);
+    book.stored = vec![MonthSheet {
+        version: 1,
+        ..book.sheets(&before, today)[2].clone()
+    }];
+    let from = Some(month("2027-02"));
+    let changed =
+        MonthControl::corrected(Some(&book), [&before, &after], [None, None], from, today);
+    let moves = book.moves([&before, &after], &changed.unwrap().unwrap(), today);
+    let moves: Vec<_> = moves
+        .iter()
+        .map(|one| {
+            let [old, new] = [one.before, one.after].map(|one| [one.total_cents(), one.fee_cents]);
+            (one.month.to_string(), old, new)
+        })
+        .collect();
+    let new = [300_000, 30_000];
+    let moved = ["2027-02", "2027-04", "2027-05"].map(|month| (month.to_string(), WHOLE, new));
+    assert_eq!(moves, moved);
+}
+
 #[test]
 fn the_fee_to_propose_follows_the_amounts_of_the_month() {
     let rental = rental(ENTRY, |record| {
@@ -251,13 +629,16 @@ fn the_fee_to_propose_follows_the_amounts_of_the_month() {
         rent_cents: 240_000,
         ..amounts(&rental, "2027-02")
     };
-    assert_eq!(changed.fee_by_contract(&rental, month("2027-02")), 28_800);
+    assert_eq!(
+        changed.fee_by_contract(&rental, &control("2027-01"), month("2027-02")),
+        28_800
+    );
     let with_another_charge = MonthAmounts {
         condominium_fee_cents: Some(60_000),
         ..changed
     };
     assert_eq!(
-        with_another_charge.fee_by_contract(&rental, month("2027-02")),
+        with_another_charge.fee_by_contract(&rental, &control("2027-01"), month("2027-02")),
         30_000
     );
 }
@@ -588,7 +969,7 @@ fn the_first_month_goes_from_the_start_to_the_oldest_one_stored() {
     };
     assert_eq!(bounds(&one, None), ["2027-01", "2027-07"]);
     let chosen = control("2027-03");
-    let with_history = ledger(chosen, vec![stored(&one, &chosen, "2027-04")]);
+    let with_history = ledger(chosen.clone(), vec![stored(&one, &chosen, "2027-04")]);
     assert_eq!(bounds(&one, Some(&with_history)), ["2027-01", "2027-04"]);
 
     let over = rental(ENTRY, |record| record.ending = ended(date!(2027 - 05 - 31)));
@@ -622,7 +1003,7 @@ fn a_control_is_refused_for_each_reason_of_its_own() {
     for value in ["2026-12", "2027-08"] {
         let after = MonthControl {
             first_month: month(value),
-            ..good
+            ..good.clone()
         };
         assert_eq!(
             field(&one, after).as_deref(),
@@ -632,12 +1013,12 @@ fn a_control_is_refused_for_each_reason_of_its_own() {
     }
     let nobody_pays = MonthControl {
         condominium_fee: None,
-        ..good
+        ..good.clone()
     };
     assert_eq!(field(&one, nobody_pays).as_deref(), Some("condominium_fee"));
     let without_the_amount = MonthControl {
         property_tax: Some(ChargePayer::WithRent),
-        ..good
+        ..good.clone()
     };
     assert_eq!(
         field(&one, without_the_amount).as_deref(),
@@ -647,7 +1028,7 @@ fn a_control_is_refused_for_each_reason_of_its_own() {
         |record: &mut RentalRecord| record.terms.management = None,
         |record: &mut RentalRecord| record.terms.kind = RentalKind::Vacation,
     ] {
-        assert_eq!(field(&rental(ENTRY, change), good), None);
+        assert_eq!(field(&rental(ENTRY, change), good.clone()), None);
     }
 
     let charged_month = match good.charged_month {
@@ -656,9 +1037,9 @@ fn a_control_is_refused_for_each_reason_of_its_own() {
     };
     let moved = MonthControl {
         charged_month,
-        ..good
+        ..good.clone()
     };
-    let mut before = ledger(good, vec![]);
+    let mut before = ledger(good.clone(), vec![]);
     assert_eq!(
         check_control(&one, Some(&before), &moved, today).unwrap(),
         None
@@ -703,9 +1084,12 @@ fn a_month_worth_nothing_exists_only_when_it_was_stored() {
         let sheets = ledger.sheets(&over, date!(2027 - 06 - 20));
         sheets.iter().map(|sheet| sheet.month.to_string()).collect()
     };
-    assert_eq!(months(&ledger(control, vec![])), ["2027-01", "2027-02"]);
     assert_eq!(
-        months(&ledger(control, vec![kept])),
+        months(&ledger(control.clone(), vec![])),
+        ["2027-01", "2027-02"]
+    );
+    assert_eq!(
+        months(&ledger(control.clone(), vec![kept])),
         ["2027-01", "2027-02", "2027-03"]
     );
 }
@@ -723,7 +1107,7 @@ fn january(
     let mut sheet = stored(&rental, &control, "2027-01");
     sheet.account = account([250_000, 25_000], receipts);
     sheet.account.records.returned_cents = returned_cents;
-    (rental, ledger(control, vec![]), sheet)
+    (rental, ledger(control.clone(), vec![]), sheet)
 }
 
 fn field(
@@ -1210,7 +1594,7 @@ fn a_month_kept_whole_after_the_end_is_checked_and_never_hides_a_debt() {
     let read = |rental: &Rental, change: &dyn Fn(&mut MonthSheet)| {
         let mut kept = stored(&whole, &control, "2027-02");
         change(&mut kept);
-        let sheets = ledger(control, vec![kept]).sheets(rental, TODAY);
+        let sheets = ledger(control.clone(), vec![kept]).sheets(rental, TODAY);
         let mut found = sheets.into_iter();
         found.find(|sheet| sheet.month == month("2027-02")).unwrap()
     };

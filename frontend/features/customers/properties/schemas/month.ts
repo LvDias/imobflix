@@ -101,6 +101,8 @@ export type ControlChoices = {
   // Null when the contract has no such amount, or while nobody chose.
   condominium: "tenant" | "withRent" | null;
   propertyTax: "tenant" | "withRent" | null;
+  // From which another answer to who pays counts. Null while none changes.
+  payersFrom: string | null;
 };
 export type ControlStart = ControlChoices & {
   isOn: boolean;
@@ -112,6 +114,7 @@ export type ControlStart = ControlChoices & {
   hasPropertyTax: boolean;
   // While any record is there, the month that the due date charges is only text.
   isChargeFixed: boolean;
+  monthsToChangeFrom: string[];
 };
 
 export type MonthRental = { propertyId: string; title: string; code: string; month: MonthSummary };

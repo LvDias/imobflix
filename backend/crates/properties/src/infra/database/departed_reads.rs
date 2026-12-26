@@ -293,6 +293,7 @@ const DECIDED: [(&str, &[Decision]); 24] = [
     (
         "postgres_rental_month_repository.rs",
         &[
+            ("read_earlier", 1, DESK),
             ("read_ledger", 3, DESK),
             ("ACCOUNT_MONTHS", 2, LISTED),
             ("read_ledgers", 1, LISTED),
@@ -328,6 +329,7 @@ const DECIDED: [(&str, &[Decision]); 24] = [
             ("read", 1, LISTED),
             ("insert_parties", 1, HELD),
             ("save_adjustment", 2, HELD),
+            ("save_charges", 2, HELD),
             ("record_event", 1, HELD),
             ("list", 1, DESK),
             ("is_free", 2, DESK),

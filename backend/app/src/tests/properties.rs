@@ -356,7 +356,7 @@ async fn in_an_agency_a_tab_of_another_account_is_told_before_the_routes_do_not_
             assert_eq!(answer, (expected, &json!(code)), "{route} {shown:?}");
             answered += 1;
         }
-        assert_eq!(answered, 117);
+        assert_eq!(answered, 119);
     }
 }
 
@@ -453,7 +453,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 117);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 119);
     }
 }
 

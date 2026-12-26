@@ -235,7 +235,8 @@ async fn what_was_recorded_is_never_rewritten_nor_lost_with_the_rental(pool: PgP
     assert_eq!(removed.0, 204, "{}", removed.1);
     let left: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM properties.rental_controls) \
-         + (SELECT count(*) FROM properties.rental_months)",
+         + (SELECT count(*) FROM properties.rental_months) \
+         + (SELECT count(*) FROM properties.rental_earlier_amounts)",
     )
     .fetch_one(&app)
     .await

@@ -1,4 +1,4 @@
-mod dto;
+pub(super) mod dto;
 #[cfg(test)]
 mod tests;
 
@@ -21,14 +21,16 @@ use self::dto::{
     DismissPropertyRentalMonthBody, ListAccountRentalMonthsQuery,
     ListPropertyRentalMonthNoticesQuery, MonthIds, PropertyRentalMonthChangeListResponse,
     PropertyRentalMonthControlResponse, PropertyRentalMonthErrorBody,
-    PropertyRentalMonthListResponse, PropertyRentalMonthResponse, PropertyRentalMonthVersionsQuery,
-    RecordPropertyRentalMonthBody, SetPropertyRentalMonthControlBody,
-    UsePropertyRentalContractAmountsBody,
+    PropertyRentalMonthListResponse, PropertyRentalMonthMovesResponse, PropertyRentalMonthResponse,
+    PropertyRentalMonthVersionsQuery, RecordPropertyRentalMonthBody,
+    SetPropertyRentalMonthControlBody, UsePropertyRentalContractAmountsBody,
 };
 use super::property::dto::PropertyPageQuery;
 use super::property::page;
-use super::rental::{may_change, rental_desk, rental_ids};
+use super::rental::dto::CorrectPropertyRentalBody;
+use super::rental::{may_change, month_repository, rental_desk, rental_ids};
 use crate::application::usecases::property::require_documents;
+use crate::application::usecases::rental::preview_correction::PreviewRentalCorrectionUseCase;
 use crate::application::usecases::rental_month::MonthDesk;
 use crate::application::usecases::rental_month::change::{ChangeMonthRequest, ChangeMonthUseCase};
 use crate::application::usecases::rental_month::get::{GetMonthRequest, GetMonthUseCase};
@@ -42,16 +44,18 @@ use crate::application::usecases::rental_month::list_changes::{
 use crate::application::usecases::rental_month::list_of_account::{
     ListAccountMonthsRequest, ListAccountMonthsUseCase,
 };
+use crate::application::usecases::rental_month::preview_control::PreviewMonthControlUseCase;
 use crate::application::usecases::rental_month::set_control::SetMonthControlUseCase;
 use crate::application::usecases::rental_month::sum_account::SumAccountMonthsUseCase;
 use crate::context::PropertiesContext;
 use crate::enterprise::entities::{MonthChange, RentalMonth};
-use crate::infra::database::PostgresRentalMonthRepository;
 
 #[derive(OpenApi)]
 #[openapi(paths(
     get_property_rental_month_control,
     set_property_rental_month_control,
+    preview_property_rental_month_control,
+    preview_property_rental_correction,
     list_property_rental_months,
     get_property_rental_month,
     list_property_rental_month_changes,
@@ -71,6 +75,8 @@ pub struct ApiDoc;
 struct MonthRoutes {
     get_control: Arc<GetMonthControlUseCase>,
     set_control: Arc<SetMonthControlUseCase>,
+    preview_control: Arc<PreviewMonthControlUseCase>,
+    preview_correction: Arc<PreviewRentalCorrectionUseCase>,
     list: Arc<ListMonthsUseCase>,
     get: Arc<GetMonthUseCase>,
     change: Arc<ChangeMonthUseCase>,
@@ -103,11 +109,16 @@ impl MonthRoutes {
 pub fn router(context: &PropertiesContext) -> Router {
     let desk = MonthDesk {
         rental_desk: rental_desk(context),
-        month_repository: Arc::new(PostgresRentalMonthRepository::new(context.pool.clone())),
+        month_repository: month_repository(context),
     };
     let state = MonthRoutes {
         get_control: Arc::new(GetMonthControlUseCase::new(desk.clone())),
         set_control: Arc::new(SetMonthControlUseCase::new(desk.clone())),
+        preview_control: Arc::new(PreviewMonthControlUseCase::new(desk.clone())),
+        preview_correction: Arc::new(PreviewRentalCorrectionUseCase::new(
+            desk.rental_desk.clone(),
+            desk.month_repository.clone(),
+        )),
         list: Arc::new(ListMonthsUseCase::new(desk.clone())),
         get: Arc::new(GetMonthUseCase::new(desk.clone())),
         change: Arc::new(ChangeMonthUseCase::new(desk.clone())),
@@ -119,6 +130,14 @@ pub fn router(context: &PropertiesContext) -> Router {
         .route(
             "/properties/{id}/rentals/{rental_id}/month-control",
             get(get_property_rental_month_control).put(set_property_rental_month_control),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/month-control-previews",
+            post(preview_property_rental_month_control),
+        )
+        .route(
+            "/properties/{id}/rentals/{rental_id}/correction-previews",
+            post(preview_property_rental_correction),
         )
         .route(
             "/properties/{id}/rentals/{rental_id}/months",
@@ -230,7 +249,7 @@ async fn get_property_rental_month_control(
         (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
         (status = 409, description = "has_records: charged_month does not change while the rental has a record. month_changed: the rental changed after the page was read. person_erased. Without a reason and with the message to show: the person does not manage the rental, or it is a vacation", body = PropertyRentalMonthErrorBody),
-        (status = 422, description = "field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it", body = ErrorBody),
+        (status = 422, description = "field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it. payers_from: not one of months_to_change_from", body = ErrorBody),
     )
 )]
 async fn set_property_rental_month_control(
@@ -253,6 +272,70 @@ async fn set_property_rental_month_control(
     };
     let view = state.get_control.handle(&actor, request).await?;
     Ok(Json(PropertyRentalMonthControlResponse::from(view)).into_response())
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/rentals/{rental_id}/month-control-previews",
+    tag = "property rental month",
+    operation_id = "previewPropertyRentalMonthControl",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path)),
+    request_body = SetPropertyRentalMonthControlBody,
+    responses(
+        (status = 200, description = "What the months without a record would change, without saving anything", body = PropertyRentalMonthMovesResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read. refused, with the message to show", body = ErrorBody),
+        (status = 422, description = "The fields of the control", body = ErrorBody),
+    )
+)]
+async fn preview_property_rental_month_control(
+    actor: Actor,
+    State(state): State<MonthRoutes>,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    body: Result<Json<SetPropertyRentalMonthControlBody>, JsonRejection>,
+) -> Result<Json<PropertyRentalMonthMovesResponse>, UseCaseError> {
+    may_change(&actor)?;
+    let ids = rental_ids(ids)?;
+    let Json(body) = body?;
+    let moves = state
+        .preview_control
+        .handle(&actor, body.into_request(ids)?)
+        .await?;
+    Ok(Json(moves.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/{id}/rentals/{rental_id}/correction-previews",
+    tag = "property rental month",
+    operation_id = "previewPropertyRentalCorrection",
+    params(("id" = Uuid, Path), ("rental_id" = Uuid, Path)),
+    request_body = CorrectPropertyRentalBody,
+    responses(
+        (status = 200, description = "What the months without a record would change, without saving anything", body = PropertyRentalMonthMovesResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:write or customer:document, or not the web channel", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, the months of the rentals are turned off, or the account is an agency", body = ErrorBody),
+        (status = 409, description = "conflict: the rental changed after the page was read. refused, with the message to show", body = ErrorBody),
+        (status = 422, description = "The fields of the correction", body = ErrorBody),
+    )
+)]
+async fn preview_property_rental_correction(
+    actor: Actor,
+    State(state): State<MonthRoutes>,
+    ids: Result<Path<(Uuid, Uuid)>, PathRejection>,
+    body: Result<Json<CorrectPropertyRentalBody>, JsonRejection>,
+) -> Result<Json<PropertyRentalMonthMovesResponse>, UseCaseError> {
+    may_change(&actor)?;
+    let ids = rental_ids(ids)?;
+    let Json(body) = body?;
+    let moves = state
+        .preview_correction
+        .handle(&actor, body.into_request(ids)?)
+        .await?;
+    Ok(Json(moves.into()))
 }
 
 #[utoipa::path(

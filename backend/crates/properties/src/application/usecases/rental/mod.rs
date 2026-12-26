@@ -9,6 +9,7 @@ pub mod list;
 pub mod list_changes;
 pub mod list_notices;
 pub mod list_of_contact;
+pub mod preview_correction;
 pub mod preview_penalty;
 pub mod register;
 pub mod remove;

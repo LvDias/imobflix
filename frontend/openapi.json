@@ -27286,7 +27286,7 @@
             }
           },
           "422": {
-            "description": "The fields of the registration, ended_on or confirms_new_ended_on. Who is already in the rental may stay after leaving the property, and who the person does not see cannot be taken out",
+            "description": "The fields of the registration, ended_on, confirms_new_ended_on, condominium_fee_payer, property_tax_payer or amounts_from. Who is already in the rental may stay after leaving the property, and who the person does not see cannot be taken out",
             "content": {
               "application/json": {
                 "schema": {
@@ -27685,6 +27685,106 @@
           },
           "422": {
             "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/rentals/{rental_id}/correction-previews": {
+      "post": {
+        "tags": [
+          "property rental month"
+        ],
+        "operationId": "previewPropertyRentalCorrection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rental_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectPropertyRentalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the months without a record would change, without saving anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyRentalMonthMovesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write or customer:document, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, the months of the rentals are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the rental changed after the page was read. refused, with the message to show",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The fields of the correction",
             "content": {
               "application/json": {
                 "schema": {
@@ -28536,7 +28636,107 @@
             }
           },
           "422": {
-            "description": "field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it",
+            "description": "field is first_month: before the start, after the ending or the next month, more than 120 months before the current one, or after the oldest month already stored. The message says from which to which. condominium_fee or property_tax: missing with that amount in the contract, or sent without it. payers_from: not one of months_to_change_from",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/rentals/{rental_id}/month-control-previews": {
+      "post": {
+        "tags": [
+          "property rental month"
+        ],
+        "operationId": "previewPropertyRentalMonthControl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rental_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPropertyRentalMonthControlBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the months without a record would change, without saving anything",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyRentalMonthMovesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:write or customer:document, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, the months of the rentals are turned off, or the account is an agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the rental changed after the page was read. refused, with the message to show",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The fields of the control",
             "content": {
               "application/json": {
                 "schema": {
@@ -37035,12 +37235,29 @@
       },
       "CorrectPropertyRentalBody": {
         "type": "object",
-        "description": "rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later, or the last one of a rental that ended. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it",
+        "description": "rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later, or the last one of a rental that ended. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it. condominium_fee_payer and property_tax_payer say who pays each amount that enters the contract: required for each one that it did not have, while the control of the months is on, and refused otherwise. amounts_from, only while the control is on, is the month that a change in rent_cents, condominium_fee_cents, property_tax_cents or the fee counts from, one of months_to_change_from of the control, and the current one when empty: the months before it stay as they are. None of them changes a month already stored",
         "required": [
           "version",
           "terms"
         ],
         "properties": {
+          "amounts_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2027-02"
+          },
+          "condominium_fee_payer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyRentalChargePayerDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "confirms_new_ended_on": {
             "type": "boolean"
           },
@@ -37050,6 +37267,16 @@
               "null"
             ],
             "format": "date"
+          },
+          "property_tax_payer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertyRentalChargePayerDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "terms": {
             "$ref": "#/components/schemas/PropertyRentalTerms"
@@ -50303,6 +50530,7 @@
           "latest_month",
           "charged_month",
           "is_charged_month_fixed",
+          "months_to_change_from",
           "has_condominium_fee",
           "condominium_fee",
           "has_property_tax",
@@ -50369,6 +50597,17 @@
           "latest_month": {
             "type": "string",
             "example": "2027-01"
+          },
+          "months_to_change_from": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The ones that payers_from and, in the correction of the rental, amounts_from take, the oldest first.",
+            "example": [
+              "2027-01",
+              "2027-02"
+            ]
           },
           "property_tax": {
             "oneOf": [
@@ -50715,6 +50954,65 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "PropertyRentalMonthMoveDto": {
+        "type": "object",
+        "description": "Before and after: the total that the tenant owes, and the fee.",
+        "required": [
+          "month",
+          "old_total_cents",
+          "new_total_cents",
+          "old_fee_cents",
+          "new_fee_cents"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "example": "2027-01"
+          },
+          "new_fee_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "new_total_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "old_fee_cents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "old_total_cents": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PropertyRentalMonthMovesDto": {
+        "type": "object",
+        "required": [
+          "months"
+        ],
+        "properties": {
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyRentalMonthMoveDto"
+            },
+            "description": "The oldest first. Only months without a record, and only the ones that change."
+          }
+        }
+      },
+      "PropertyRentalMonthMovesResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PropertyRentalMonthMovesDto"
           }
         }
       },
@@ -54841,7 +55139,7 @@
       },
       "SetPropertyRentalMonthControlBody": {
         "type": "object",
-        "description": "Every choice, also the ones that do not change. first_month: never before the month of the start, at most 120 months before the current one, and never after the oldest month already stored. condominium_fee and property_tax are required when the contract has the amount, and refused without it",
+        "description": "Every choice, also the ones that do not change. first_month: never before the month of the start, at most 120 months before the current one, and never after the oldest month already stored. condominium_fee and property_tax are required when the contract has the amount, and refused without it. payers_from is the month that a change in them counts from, one of months_to_change_from, and the current one when empty: the months before it stay as they are",
         "required": [
           "rental_version",
           "first_month",
@@ -54864,6 +55162,13 @@
           "first_month": {
             "type": "string",
             "example": "2027-01"
+          },
+          "payers_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "2027-02"
           },
           "property_tax": {
             "oneOf": [

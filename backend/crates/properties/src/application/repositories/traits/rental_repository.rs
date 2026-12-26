@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::application::people::Entering;
 use crate::application::scope::{SeenBy, Writer};
-use crate::enterprise::entities::{Adjustment, Property, Rental};
+use crate::enterprise::entities::{Adjustment, MonthControl, Property, Rental};
 use crate::enterprise::value_objects::{RentalEventKind, RentalField};
 
 /// What a rental does to its property. Its version always moves, so that a page read before it
@@ -47,6 +47,8 @@ pub struct RentalUpdate<'a> {
     /// The ones who have to own the property now: who enters it, or every landlord when an ending is undone.
     pub added_landlords: &'a [Uuid],
     pub property: PropertyMove,
+    /// Of the months, only when who pays a charge was chosen with it.
+    pub control: Option<MonthControl>,
     /// Without one the history says nothing.
     pub event: Option<RentalEvent>,
     pub member_id: Uuid,

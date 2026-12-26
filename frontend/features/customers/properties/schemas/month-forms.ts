@@ -95,7 +95,11 @@ export type ControlValues = {
   charges: NonNullable<ControlChoices["charges"]> | "";
   condominium: NonNullable<ControlChoices["condominium"]> | "";
   propertyTax: NonNullable<ControlChoices["propertyTax"]> | "";
+  payersFrom: string;
 };
+
+export const hasOtherPayers = (start: ControlStart, values: Pick<ControlValues, "condominium" | "propertyTax">) =>
+  start.isOn && (values.condominium !== (start.condominium ?? "") || values.propertyTax !== (start.propertyTax ?? ""));
 
 export const controlSchema = ({ hasCondominium, hasPropertyTax }: ControlStart) =>
   z.custom<ControlValues>().superRefine((values, context) => {
@@ -108,11 +112,13 @@ export const controlSchema = ({ hasCondominium, hasPropertyTax }: ControlStart) 
     if (hasPropertyTax) require("propertyTax", "Escolha quem paga o IPTU.");
   });
 
-export function toControl({ hasCondominium, hasPropertyTax }: ControlStart, values: ControlValues): ControlChoices {
+export function toControl(start: ControlStart, values: ControlValues): ControlChoices {
+  const { hasCondominium, hasPropertyTax } = start;
   return {
     firstMonth: `${values.year}-${values.month}`,
     charges: values.charges || null,
     condominium: (hasCondominium && values.condominium) || null,
     propertyTax: (hasPropertyTax && values.propertyTax) || null,
+    payersFrom: hasOtherPayers(start, values) ? values.payersFrom : null,
   };
 }

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::application::ports::OwnerContact;
 use crate::application::repositories::traits::RentalChange;
 use crate::application::usecases::rental::RentalView;
+use crate::application::usecases::rental::correct::CorrectRentalRequest;
 use crate::application::usecases::rental::get_situation::RentalSituation;
 use crate::application::usecases::rental::list::ListRentalsResponse;
 use crate::application::usecases::rental::list_changes::ListRentalChangesResponse;
@@ -21,11 +22,13 @@ use crate::enterprise::value_objects::rental_math::{
 };
 use crate::infra::http::authorization::dto::date;
 use crate::infra::http::options::{
-    PropertyRentReceiverDto, PropertyRentalEventKindDto, PropertyRentalFeeBaseDto,
-    PropertyRentalFieldDto, PropertyRentalGuaranteeDto, PropertyRentalKindDto,
-    PropertyRentalNoticeKindDto, PropertyRentalRoleDto, PropertyRentalStateDto,
+    PropertyRentReceiverDto, PropertyRentalChargePayerDto, PropertyRentalEventKindDto,
+    PropertyRentalFeeBaseDto, PropertyRentalFieldDto, PropertyRentalGuaranteeDto,
+    PropertyRentalKindDto, PropertyRentalNoticeKindDto, PropertyRentalRoleDto,
+    PropertyRentalStateDto,
 };
 use crate::infra::http::property::dto::PropertyAuthorDto;
+use crate::infra::http::rental_month::dto::chosen_month;
 
 fn text(date: Option<Date>) -> Option<String> {
     date.map(|date| date.to_string())
@@ -183,7 +186,7 @@ pub struct RegisterPropertyRentalBody {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later, or the last one of a rental that ended. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it"
+    description = "rent_cents can only change before the first adjustment: after it, send the rent_cents that was read, which is the one of today, also when the adjustment only starts later, or the last one of a rental that ended. ended_on only for a rental that ended, and changing it needs confirms_new_ended_on, because the 5 years of its parties move with it. condominium_fee_payer and property_tax_payer say who pays each amount that enters the contract: required for each one that it did not have, while the control of the months is on, and refused otherwise. amounts_from, only while the control is on, is the month that a change in rent_cents, condominium_fee_cents, property_tax_cents or the fee counts from, one of months_to_change_from of the control, and the current one when empty: the months before it stay as they are. None of them changes a month already stored"
 )]
 pub struct CorrectPropertyRentalBody {
     pub version: i64,
@@ -192,6 +195,30 @@ pub struct CorrectPropertyRentalBody {
     pub ended_on: Option<String>,
     #[serde(default)]
     pub confirms_new_ended_on: bool,
+    pub condominium_fee_payer: Option<PropertyRentalChargePayerDto>,
+    pub property_tax_payer: Option<PropertyRentalChargePayerDto>,
+    #[schema(example = "2027-02")]
+    pub amounts_from: Option<String>,
+}
+
+impl CorrectPropertyRentalBody {
+    pub fn into_request(
+        self,
+        (property_id, id): (Uuid, Uuid),
+    ) -> Result<CorrectRentalRequest, UseCaseError> {
+        let ended_on = self.ended_on.map(|day| date("ended_on", &day));
+        Ok(CorrectRentalRequest {
+            property_id,
+            id,
+            version: self.version,
+            terms: self.terms.terms()?,
+            ended_on: ended_on.transpose()?,
+            confirms_new_ended_on: self.confirms_new_ended_on,
+            condominium_fee_payer: self.condominium_fee_payer.map(Into::into),
+            property_tax_payer: self.property_tax_payer.map(Into::into),
+            amounts_from: chosen_month("amounts_from", self.amounts_from)?,
+        })
+    }
 }
 
 #[derive(Deserialize, ToSchema)]

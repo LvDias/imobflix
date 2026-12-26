@@ -10,8 +10,8 @@ import { joinPages, pages } from "@/lib/api/pages";
 import { useCurrentUser } from "@/lib/session";
 import type { ControlChoices, MonthAmounts, MonthDetail, MonthRecord } from "../schemas/month";
 import type { NewRecord } from "../schemas/month-forms";
-import { fromAmounts, fromChoices, fromRecord, toChange, toDetail, toSummary, type MonthControl } from "./month-answers";
-import { rentalsKey } from "./use-rentals";
+import { fromAmounts, fromChoices, fromRecord, toChange, toDetail, toMove, toSummary, type MonthControl } from "./month-answers";
+import { rentalsKey, type RentalCorrection } from "./use-rentals";
 
 // Under the key of the rentals of the property: what changes a rental changes its months too.
 const monthsKey = (id: string, rental_id: string) => [...rentalsKey, id, "months", rental_id];
@@ -21,16 +21,60 @@ export function useHasRentalMonths() {
   return useCurrentUser().data?.rental_months_enabled === true && canRead;
 }
 
-export function useMonthControl(id: string, rental_id: string) {
+// Without a rental, it reads nothing.
+export function useMonthControl(id: string, rental_id = "") {
   return useQuery({
     queryKey: [...monthsKey(id, rental_id), "control"],
     queryFn: ({ signal }) =>
       answer(
         api.GET("/api/properties/{id}/rentals/{rental_id}/month-control", { params: { path: { id, rental_id } }, signal }),
       ),
+    enabled: rental_id !== "",
     ...keptForReturn,
   });
 }
+
+export type AskedMoves =
+  | { correction: RentalCorrection }
+  | { control: Pick<MonthControl, "rental_version">; choices: ControlChoices };
+
+// Not one request for each digit.
+async function settled(signal: AbortSignal) {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  signal.throwIfAborted();
+}
+
+// The months that saving would change. It saves nothing.
+export function useMonthMoves(id: string, rental_id: string, asked: AskedMoves | undefined) {
+  const params = { path: { id, rental_id } };
+  return useQuery({
+    queryKey: ["customers", "property-rental-moves", id, rental_id, asked],
+    queryFn: async ({ signal }) => {
+      await settled(signal);
+      const moves = await answer(
+        asked && "control" in asked
+          ? api.POST("/api/properties/{id}/rentals/{rental_id}/month-control-previews", {
+              params,
+              body: controlBody(asked.control, asked.choices),
+              signal,
+            })
+          : api.POST("/api/properties/{id}/rentals/{rental_id}/correction-previews", {
+              params,
+              body: asked!.correction,
+              signal,
+            }),
+      );
+      return moves.months.map(toMove);
+    },
+    enabled: Boolean(asked),
+    gcTime: 0,
+  });
+}
+
+const controlBody = ({ rental_version }: Pick<MonthControl, "rental_version">, choices: ControlChoices) => ({
+  rental_version,
+  ...fromChoices(choices),
+});
 
 // The list starts at the next month, at most, and goes back: these rows reach the month in one reading.
 export function monthsUpTo(month = "") {
@@ -113,12 +157,12 @@ export function useMonthWrites(id: string, rental_id: string) {
   }
 
   return {
-    setControl: ({ rental_version }: MonthControl, choices: ControlChoices) =>
+    setControl: (control: MonthControl, choices: ControlChoices) =>
       done(
         answer(
           api.PUT("/api/properties/{id}/rentals/{rental_id}/month-control", {
             params: { path: { id, rental_id } },
-            body: { rental_version, ...fromChoices(choices) },
+            body: controlBody(control, choices),
           }),
         ),
       ),

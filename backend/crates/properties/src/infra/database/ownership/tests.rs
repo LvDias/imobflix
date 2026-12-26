@@ -367,6 +367,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
             "price_lists: action_id created_at development_id ends_on id saved_by_member_id starts_on workspace_id",
             "rental_adjustments: created_at id new_rent_cents old_rent_cents percentage previous_adjustment_on rental_id starts_on undone_at workspace_id",
             "rental_controls: charged_month condominium_fee created_at first_month property_tax rental_id turned_on_by_member_id updated_at workspace_id",
+            "rental_earlier_amounts: amount_cents created_at fee_base fee_percentage from_month has_arrived item member_id payer position rental_id workspace_id",
             "rental_events: adjustment_id ended_on ends_on fields has_arrived id kind member_id occurred_at penalty_cents rental_id workspace_id",
             "rental_files: content_type created_at file_name id kind rental_id sent_by_member_id size_bytes storage_key workspace_id",
             "rental_month_events: action_id has_arrived id kind member_id month new_condominium_fee_cents new_fee_cents new_property_tax_cents new_rent_cents occurred_at old_condominium_fee_cents old_fee_cents old_property_tax_cents old_rent_cents rental_id workspace_id",

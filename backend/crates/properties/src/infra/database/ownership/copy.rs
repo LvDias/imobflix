@@ -278,6 +278,7 @@ async fn read_content(
     let with_id = " || jsonb_build_object('id', x.id)";
     let adjustments = of_rental("rental_adjustments", with_id, "x.created_at, x.id");
     let controls = of_rental("rental_controls", "", "x.created_at");
+    let earlier = of_rental("rental_earlier_amounts", "", "x.position");
     let events = of_rental("rental_events", "", "x.occurred_at, x.id");
     let months = of_rental("rental_months", "", "x.month");
     let records = of_rental("rental_month_records", with_id, "x.created_at, x.id");
@@ -285,7 +286,7 @@ async fn read_content(
     let rentals = list(format!(
         "({} - CASE WHEN {lost} THEN '{{adjustment_index,ending_reason}}'::text[] ELSE '{{}}'::text[] END) \
          || jsonb_build_object('id', r.id, 'anonymized_parties', r.anonymized_parties + {MISSING_PARTIES}, \
-         'adjustments', {adjustments}, 'controls', {controls}, 'events', {events}, 'months', {months}, \
+         'adjustments', {adjustments}, 'controls', {controls}, 'earlier_amounts', {earlier}, 'events', {events}, 'months', {months}, \
          'records', {records}, 'month_events', {month_events}) ORDER BY r.id) \
          FROM properties.rentals r WHERE r.workspace_id = p.workspace_id AND r.property_id = p.id",
         picked("rentals", "r"),

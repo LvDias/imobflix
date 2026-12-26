@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
+use rust_decimal::Decimal;
 use shared_kernel::{PageRequest, UseCaseError, clock, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::postgres_rental_repository::{
-    self, RentalRow, lock_property, lock_property_of_a_mistake,
+    self, RentalRow, lock_property, lock_property_of_a_mistake, save_charges,
 };
 use super::property_row::stored;
 use super::seen_by::{bind_seen, seen as seen_by};
@@ -17,11 +18,13 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{
-    MonthAccount, MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthRecords, MonthRefusal,
-    MonthSheet, Receipt, Rental, RentalMonth, RentalRecord, check_control, due_on,
+    Agreed, EarlierAmount, MonthAccount, MonthAmounts, MonthChange, MonthControl, MonthLedger,
+    MonthRecords, MonthRefusal, MonthSheet, Receipt, Rental, RentalItem, RentalMonth, RentalRecord,
+    check_control, due_on,
 };
 use crate::enterprise::value_objects::{
     ChargePayer, ChargedMonth, DeductionReason, MonthFeeKind, MonthRecordKind, RentReceiver,
+    RentalFeeBase,
 };
 
 pub struct PostgresRentalMonthRepository {
@@ -42,25 +45,70 @@ struct ControlRow {
     property_tax: Option<String>,
 }
 
+const CONTROL: &str = "first_month, charged_month, condominium_fee, property_tax";
+
+fn payer(column: &'static str, value: Option<String>) -> Result<Option<ChargePayer>, UseCaseError> {
+    let parsed = |value: String| stored(column, ChargePayer::parse(&value));
+    value.map(parsed).transpose()
+}
+
+#[derive(sqlx::FromRow)]
+struct EarlierRow {
+    rental_id: Uuid,
+    item: String,
+    from_month: Date,
+    amount_cents: Option<i64>,
+    payer: Option<String>,
+    fee_percentage: Option<Decimal>,
+    fee_base: Option<String>,
+}
+
+impl EarlierRow {
+    fn read(self) -> Result<EarlierAmount, UseCaseError> {
+        let base = self.fee_base.as_deref().map(RentalFeeBase::parse);
+        Ok(EarlierAmount {
+            item: stored("rental_earlier_amounts.item", RentalItem::parse(&self.item))?,
+            from: RentalMonth::of(self.from_month),
+            before: Agreed {
+                amount_cents: self.amount_cents,
+                payer: payer("rental_earlier_amounts.payer", self.payer)?,
+                fee_percentage: self.fee_percentage.map(|percentage| percentage.normalize()),
+                fee_base: base
+                    .map(|base| stored("rental_earlier_amounts.fee_base", base))
+                    .transpose()?,
+            },
+        })
+    }
+}
+
+async fn read_earlier(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    rental_ids: &[Uuid],
+) -> Result<Vec<EarlierRow>, UseCaseError> {
+    let rows = sqlx::query_as(
+        "SELECT rental_id, item, from_month, amount_cents, payer, fee_percentage, fee_base \
+         FROM properties.rental_earlier_amounts \
+         WHERE workspace_id = $1 AND rental_id = ANY ($2) ORDER BY position",
+    )
+    .bind(workspace_id)
+    .bind(rental_ids)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows)
+}
+
 impl ControlRow {
-    fn read(self) -> Result<MonthControl, UseCaseError> {
-        let payer = |value: Option<String>| {
-            let parsed = |value: String| {
-                stored(
-                    "rental_controls.condominium_fee or property_tax",
-                    ChargePayer::parse(&value),
-                )
-            };
-            value.map(parsed).transpose()
-        };
+    fn read(self, earlier: Vec<EarlierAmount>) -> Result<MonthControl, UseCaseError> {
         Ok(MonthControl {
             first_month: RentalMonth::of(self.first_month),
             charged_month: stored(
                 "rental_controls.charged_month",
                 ChargedMonth::parse(&self.charged_month),
             )?,
-            condominium_fee: payer(self.condominium_fee)?,
-            property_tax: payer(self.property_tax)?,
+            condominium_fee: payer("rental_controls.condominium_fee", self.condominium_fee)?,
+            property_tax: payer("rental_controls.property_tax", self.property_tax)?,
+            earlier,
         })
     }
 }
@@ -163,10 +211,9 @@ pub(super) async fn read_ledger(
     workspace_id: Uuid,
     rental_id: Uuid,
 ) -> Result<Option<MonthLedger>, UseCaseError> {
-    let control: Option<ControlRow> = sqlx::query_as(
-        "SELECT first_month, charged_month, condominium_fee, property_tax \
-         FROM properties.rental_controls WHERE workspace_id = $1 AND rental_id = $2",
-    )
+    let control: Option<ControlRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {CONTROL} FROM properties.rental_controls WHERE workspace_id = $1 AND rental_id = $2",
+    )))
     .bind(workspace_id)
     .bind(rental_id)
     .fetch_optional(&mut *conn)
@@ -174,6 +221,8 @@ pub(super) async fn read_ledger(
     let Some(control) = control else {
         return Ok(None);
     };
+    let earlier = read_earlier(&mut *conn, workspace_id, &[rental_id]).await?;
+    let earlier = earlier.into_iter().map(EarlierRow::read);
     let months: Vec<MonthRow> = sqlx::query_as(
         "SELECT * FROM properties.rental_months \
          WHERE workspace_id = $1 AND rental_id = $2 ORDER BY month",
@@ -200,7 +249,7 @@ pub(super) async fn read_ledger(
     };
     let brokerage = records.iter().filter(|record| record.is_brokerage());
     Ok(Some(MonthLedger {
-        control: control.read()?,
+        control: control.read(earlier.collect::<Result<_, _>>()?)?,
         stored: months.into_iter().map(sheet).collect::<Result<_, _>>()?,
         brokerage_paid_cents: brokerage.map(|record| record.amount_cents).sum(),
         has_records: !records.is_empty(),
@@ -294,10 +343,10 @@ async fn read_ledgers(
     workspace_id: Uuid,
     rental_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, MonthLedger>, UseCaseError> {
-    let controls: Vec<AccountControlRow> = sqlx::query_as(
-        "SELECT rental_id, first_month, charged_month, condominium_fee, property_tax \
-         FROM properties.rental_controls WHERE workspace_id = $1 AND rental_id = ANY ($2)",
-    )
+    let controls: Vec<AccountControlRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT rental_id, {CONTROL} FROM properties.rental_controls \
+         WHERE workspace_id = $1 AND rental_id = ANY ($2)",
+    )))
     .bind(workspace_id)
     .bind(rental_ids)
     .fetch_all(&mut *conn)
@@ -305,12 +354,17 @@ async fn read_ledgers(
     let mut ledgers = HashMap::new();
     for row in controls {
         let ledger = MonthLedger {
-            control: row.control.read()?,
+            control: row.control.read(vec![])?,
             stored: vec![],
             brokerage_paid_cents: 0,
             has_records: false,
         };
         ledgers.insert(row.rental_id, ledger);
+    }
+    for row in read_earlier(&mut *conn, workspace_id, rental_ids).await? {
+        if let Some(ledger) = ledgers.get_mut(&row.rental_id) {
+            ledger.control.earlier.push(row.read()?);
+        }
     }
     let months: Vec<AccountMonthRow> = sqlx::query_as(ACCOUNT_MONTHS)
         .bind(workspace_id)
@@ -720,22 +774,20 @@ impl RentalMonthRepository for PostgresRentalMonthRepository {
         }
         sqlx::query(
             "INSERT INTO properties.rental_controls (workspace_id, rental_id, first_month, \
-             charged_month, condominium_fee, property_tax, turned_on_by_member_id, created_at, \
-             updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) \
+             charged_month, turned_on_by_member_id, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $6) \
              ON CONFLICT (workspace_id, rental_id) DO UPDATE SET first_month = excluded.first_month, \
-             charged_month = excluded.charged_month, condominium_fee = excluded.condominium_fee, \
-             property_tax = excluded.property_tax, updated_at = excluded.updated_at",
+             charged_month = excluded.charged_month",
         )
         .bind(record.workspace_id)
         .bind(record.id)
         .bind(control.first_month.first_day())
         .bind(control.charged_month.as_str())
-        .bind(control.condominium_fee.map(ChargePayer::as_str))
-        .bind(control.property_tax.map(ChargePayer::as_str))
         .bind(update.member_id)
         .bind(now)
         .execute(&mut *tx)
         .await?;
+        save_charges(&mut tx, record, control, update.member_id).await?;
         if let Some(before) = &before
             && before.control.charged_month != control.charged_month
         {

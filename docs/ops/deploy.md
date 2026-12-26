@@ -263,7 +263,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 26 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 27 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -285,6 +285,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The day a deal is lost | `20261229150000` | `customers/migrations/20261229150000_customers_lost_on.sql` |
 | The dashboards that each person arranges | `20261229160000` | `dashboards/migrations/20261229160000_dashboards.sql` |
 | The links to recover a password | `20261229170000` | `auth/migrations/20261229170000_recovery_links.sql` |
+| What a rent, a condominium, an IPTU or a fee was before a change | `20261229180000` | `properties/migrations/20261229180000_properties_rental_earlier_amounts.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 
@@ -293,6 +294,8 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | a commit that has every migration already applied, these and any newer one | only the Git ref and **Deploy** | nothing |
 | a commit from `343ee25b` on that lacks any of them | the backup from before the update, with `backup.md` or `restore-after-changes.md` | what the guide used says. Without the ones of the files and the authorizations (`20261225140000` and `20261225140100`), also every file and signed authorization of a property. Without the one of Locação, also every rental, with its people, adjustments, history and files. Without the ones of Empreendimentos, also every development, with its floor plans, price lists and images, and the link of the deals to it. Without the one of the months of the rentals, also every month, with what was received, returned, deducted and transferred, the fees and the changed amounts: `backup.md` loses them, and **`restore-after-changes.md` stops with `ERROR` and applies nothing** if any month was recorded. Then choose a commit that has this migration. Without the ones of the properties of an agency, nothing more is lost while no agency has a property. If one has, `backup.md` loses whose each property is, who looks after it, the requests to change its side and which ones left with a broker, and **`restore-after-changes.md` stops with `ERROR` and applies nothing:** choose a commit that has them. Without the one of the suspended accounts, nothing more is lost while no account is suspended. If one is, it opens again with the site: `restore-after-changes.md` stops with `an account is suspended` and applies nothing, and `backup.md` says nothing. Follow "After a restore", in `suspend-account.md`. Without the one of the invitations to create an account, nothing more is lost: like any invitation sent after the backup, their links stop working. Without the one of the day a deal is lost, also that day, in every deal. Without the one of the dashboards, also every dashboard that a person arranged. Without the one of the links to recover a password, nothing more is lost: the ones already sent stop working, and the person asks for another |
 | a commit before `343ee25b` | never | |
+
+**A version without `20261229180000` does not know from which month an amount changed.** It shows the rent, the condominium, the IPTU and the fee of the contract, and who pays them, also in the past months without a record, so the total, what is late and the fee of those months go up or down. Months with a record do not change, and nothing is written. After updating again, the past months of those changes stay as that version showed them: "Mudar valores do mês" corrects them one by one.
 
 In a version without Locação nothing holds the data of who was in a rental. Both guides give the list of these people, from the copy that was put aside. **Anonymize none of the people on that list until a version with Locação is on the air and the rental is registered again.**
 
