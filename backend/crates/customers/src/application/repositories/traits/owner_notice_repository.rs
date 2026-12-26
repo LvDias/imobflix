@@ -12,12 +12,14 @@ pub struct NoticeReader {
     pub member_id: Uuid,
 }
 
-/// Requests of customers of who left, by their state: reading the notices changes neither.
+/// What who left still waits for, by its state: reading the notices changes nothing here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WaitingInDepartures {
     pub customer_requests: u64,
     /// More would leave of the properties than was confirmed.
     pub erasures_to_confirm: u64,
+    /// The sum of the one of `DepartureSummary`.
+    pub deals_to_answer: u64,
 }
 
 #[async_trait]

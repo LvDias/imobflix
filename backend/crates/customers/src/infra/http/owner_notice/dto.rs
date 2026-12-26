@@ -34,13 +34,15 @@ pub struct OwnerNoticeListResponse {
     waiting_in_departures: Option<WaitingInDeparturesDto>,
 }
 
-/// What still waits for an answer about customers of who left, of the whole account. Seeing the notices does not change it, and neither do unseen and the page.
+/// What still waits for the agency in the departures of the whole account. Seeing the notices does not change it, and neither do unseen and the page.
 #[derive(Serialize, ToSchema)]
 struct WaitingInDeparturesDto {
     /// The ones of listBrokerRequests.
     customer_requests: u64,
     /// The ones in data of listErasuresToConfirm.
     erasures_to_confirm: u64,
+    /// The sum of deals_to_answer of every row of listMemberDepartures.
+    deals_to_answer: u64,
 }
 
 impl From<WaitingInDepartures> for WaitingInDeparturesDto {
@@ -48,6 +50,7 @@ impl From<WaitingInDepartures> for WaitingInDeparturesDto {
         Self {
             customer_requests: waiting.customer_requests,
             erasures_to_confirm: waiting.erasures_to_confirm,
+            deals_to_answer: waiting.deals_to_answer,
         }
     }
 }

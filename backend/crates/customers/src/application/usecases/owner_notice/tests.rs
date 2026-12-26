@@ -61,6 +61,7 @@ async fn only_who_may_answer_reads_how_many_wait() {
     let waiting = WaitingInDepartures {
         customer_requests: 2,
         erasures_to_confirm: 1,
+        deals_to_answer: 3,
     };
     for (who, expected) in [
         (member(&both, Channel::Web), Some(waiting)),

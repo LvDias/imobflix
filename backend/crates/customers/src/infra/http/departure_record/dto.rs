@@ -161,6 +161,8 @@ struct MemberDepartureDto {
     held_deals: i64,
     contests_to_answer: i64,
     without_commission: i64,
+    /// Deals with a contest without an answer (of a hold that still runs, or that asks for a commission), or without a hold that runs and with no commission recorded, or one the broker disagreed with. Each deal once.
+    deals_to_answer: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -363,6 +365,7 @@ impl From<DepartureView> for MemberDepartureDto {
             held_deals: summary.held_deals,
             contests_to_answer: summary.contests_to_answer,
             without_commission: summary.without_commission,
+            deals_to_answer: summary.deals_to_answer,
         }
     }
 }

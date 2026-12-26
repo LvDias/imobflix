@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::contacts::STILL_STORED;
 use super::owner_notices::readable;
+use super::postgres_departure_record_repository::count_deals_to_answer;
 use super::scope::{sees_contact, sees_deal};
 use super::stored;
 use crate::application::repositories::traits::{
@@ -152,9 +153,11 @@ impl OwnerNoticeRepository for PostgresOwnerNoticeRepository {
         .bind(workspace_id)
         .fetch_one(&self.pool)
         .await?;
+        let deals_to_answer = count_deals_to_answer(&self.pool, workspace_id).await?;
         Ok(WaitingInDepartures {
             customer_requests: customer_requests as u64,
             erasures_to_confirm: erasures_to_confirm as u64,
+            deals_to_answer: deals_to_answer as u64,
         })
     }
 
