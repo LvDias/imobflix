@@ -22,6 +22,7 @@ export const stopSending = ({ many }: PhotoAlbum) => ({
 export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCount: number | undefined }) {
   const { each, help, inPlace, many, max, one } = album;
   const notSent = (count: number) => (count === 1 ? `1 ${one} não foi enviada` : `${count} ${many} não foram enviadas`);
+  const toCheck = (count: number) => (count === 1 ? `Confira se 1 ${one} foi enviada` : `Confira se ${count} ${many} foram enviadas`);
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -35,6 +36,8 @@ export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCou
   const room = max - (savedCount ?? max) - sending.length;
   const full = room <= 0;
   const failed = uploads.length - sending.length;
+  const unsure = uploads.filter(({ isUnsure, state }) => state === "failed" && isUnsure).length;
+  const lost = failed - unsure;
   const canTryAgain = uploads.filter(({ isFinal, state }) => state === "failed" && !isFinal);
   useLeaveGuard(sending.length > 0, setExit);
   useAskBeforeClosing(sending.length > 0);
@@ -53,10 +56,13 @@ export function PhotoUpload({ album, savedCount }: { album: PhotoAlbum; savedCou
   let status = "";
   if (sending.length > 0) status = `Enviando. ${sending.length === 1 ? `Falta 1 ${one}` : `Faltam ${sending.length} ${many}`}.`;
   else if (outcome === "cancelled") status = `Envio cancelado. As ${many} que já chegaram ficam.`;
-  else if (outcome === "finished") status = `Envio terminado.${failed > 0 ? ` ${notSent(failed)}.` : ""}`;
+  else if (outcome === "finished") {
+    status = `Envio terminado.${lost > 0 ? ` ${notSent(lost)}.` : ""}${unsure > 0 ? ` ${toCheck(unsure)}.` : ""}`;
+  }
 
   useRowNote(sending.length > 0 && `Enviando ${sending.length === 1 ? `1 ${one}` : `${sending.length} ${many}`}`, true);
-  useRowNote(failed + left > 0 && notSent(failed + left), true);
+  useRowNote(lost + left > 0 && notSent(lost + left), true);
+  useRowNote(unsure > 0 && toCheck(unsure), true);
 
   function choose(files: File[]) {
     if (files.length === 0) return;
