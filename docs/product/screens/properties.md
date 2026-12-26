@@ -64,7 +64,7 @@ The tab title is "Imóvel · {brand}", never the address or the owner. The addre
 | "Preço de", "até" | `de`, `ate` | `MoneyField`. With "Venda", the sale price; with "Locação", the rent without the other charges. With "Todas", off: "Escolha Venda ou Locação para filtrar por preço." |
 | "Quartos" | `quartos` | "Qualquer", "1 ou mais" … "5 ou mais" |
 
-- **The search never puts a CPF or CNPJ, whole or in part, in the address:** the rule of the customers' list, also in `PropertySearch`. Refused: "Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042." A search with only digits, as "0042", is refused too: it may be a part of a CPF.
+- **The search never puts a CPF or CNPJ, whole or in part, in the address:** the rule of the customers' list, also in `PropertySearch`. Refused: "Aqui não dá para buscar por CPF ou CNPJ. Pelo código, digite IM-0042. Por preço, use os Filtros." In `PropertySearch`, which has no filters: "Aqui não dá para buscar por CPF ou CNPJ. Busque por título, bairro ou código, como IM-0042." † A search with only digits, as "0042", is refused too: it may be a part of a CPF.
 - "Ordenar" (`ordem`): "Alterados por último" (default), "Menor preço", "Maior preço", "Maior área", "Menor área". The two of price only with a purpose chosen, for the same reason.
 - "Filtros (3)" opens the `Sheet` of the board, "Ver resultados" / "Limpar filtros". "Até" below "De": "O valor final não pode ser menor que o inicial."
 - Changing the purpose clears the price range: a sale price makes no sense as a rent.

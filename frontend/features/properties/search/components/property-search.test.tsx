@@ -12,7 +12,7 @@ const emptied = { ...flat, id: "anonimizado", code: "IM-0003", title: "Apartamen
 let asked: (string | null)[];
 let onPick: ReturnType<typeof vi.fn<(property: unknown) => void>>;
 
-const refusal = "Aqui não dá para buscar por CPF ou CNPJ. Para buscar pelo código, digite IM-0042.";
+const refusal = "Aqui não dá para buscar por CPF ou CNPJ. Busque por título, bairro ou código, como IM-0042.";
 const label = "Buscar imóvel por título, bairro ou código";
 const search = (text: string) => userEvent.type(screen.getByLabelText(label), text);
 
@@ -68,6 +68,14 @@ it("refuses a code without IM like the list does, and teaches it", async () => {
   expect(await screen.findByText(refusal)).toBeInTheDocument();
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(asked).toEqual([]);
+});
+
+it.each(["350.000", "Sobrados/casa 12"])("searches for a common text that has the look of a document: %s", async (text) => {
+  renderSignedIn(<PropertySearch onPick={onPick} />);
+  await search(text);
+  expect(await screen.findByText("3 imóveis encontrados.")).toBeInTheDocument();
+  expect(asked).toContain(text);
+  expect(screen.queryByText(refusal)).not.toBeInTheDocument();
 });
 
 it("never sends a CPF in the address", async () => {
