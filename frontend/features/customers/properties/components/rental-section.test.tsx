@@ -234,7 +234,7 @@ describe("without the documents any more", () => {
 });
 
 describe("a file on its way when its place leaves the screen", () => {
-  const notSent = "Um arquivo da locação não foi enviado.";
+  const notSure = "Confira se o arquivo da locação foi enviado.";
 
   async function sendAndHold() {
     let fail = () => {};
@@ -256,7 +256,7 @@ describe("a file on its way when its place leaves the screen", () => {
     return { client, fail };
   }
 
-  it("goes on with the files closed, says that it failed, and still says it when they open", async () => {
+  it("goes on with the files closed, says that it may have failed, and still says it when they open", async () => {
     const { fail } = await sendAndHold();
     await press(/^Arquivos/);
     expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
@@ -264,22 +264,22 @@ describe("a file on its way when its place leaves the screen", () => {
     expect(screen.getByRole("button", { name: "Cancelar envio" })).toBeInTheDocument();
     await press(/^Arquivos/);
     fail();
-    expect(await screen.findByText(notSent)).toBeInTheDocument();
-    await press(/^Arquivos/);
+    expect(await screen.findByText(notSure)).toBeInTheDocument();
+    await press(/^Arquivos.*Confira se o arquivo foi enviado · Falta o contrato assinado/);
     const files = within(screen.getByRole("group", { name: "Arquivos da locação" }));
-    expect(files.getByText("O envio falhou. Tente de novo.")).toBeInTheDocument();
+    expect(files.getByText("Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir.")).toBeInTheDocument();
   });
 
-  it("says that it failed also when the rental ended meanwhile", async () => {
+  it("says it also when the rental ended meanwhile", async () => {
     const { client, fail } = await sendAndHold();
     rentals = [{ ...rental, state: "ended" }];
     await act(() => client.invalidateQueries({ queryKey: ["customers", "property-rentals"] }));
     await screen.findByRole("button", { name: "Locações anteriores (1)" });
     fail();
-    expect(await screen.findByText(notSent)).toBeInTheDocument();
+    expect(await screen.findByText(notSure)).toBeInTheDocument();
     // It stays until the person closes it.
     await press("Fechar");
-    await waitFor(() => expect(screen.queryByText(notSent)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(notSure)).not.toBeInTheDocument());
   });
 });
 

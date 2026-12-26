@@ -2,9 +2,10 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { heicDocumentRefused, isHeic } from "@/components/shared/heic";
 import { OptionSelect } from "@/components/shared/option-select";
 import { useRowNote } from "@/components/shared/record-rows";
@@ -24,6 +25,8 @@ export type UploadDocument<Kind = DocumentKind> = (
 // For a closed line. Never the name nor the kind of the file: both may tell something of the person.
 export const fileOnItsWay = "Enviando 1 arquivo";
 export const fileNotSent = "1 arquivo não foi enviado";
+// Without an answer it may have arrived, and sent again there would be two.
+export const fileNote = (error: Error) => (isUnconfirmed(error) ? "Confira se o arquivo foi enviado" : fileNotSent);
 
 const maxDocuments = 50;
 const maxBytes = 20 * 1024 * 1024;
@@ -41,6 +44,7 @@ export function fileProblem(file: File) {
 }
 
 export function uploadFailure(error: Error) {
+  if (isUnconfirmed(error)) return maybeDone(error, "o arquivo foi enviado", "confira a lista antes de repetir");
   const known =
     error instanceof ApiError && ([403, 422, 429].includes(error.status) || ["refused", "server_full"].includes(error.detail?.code ?? ""));
   return known ? failureText(error) : "O envio falhou. Tente de novo.";
@@ -50,11 +54,14 @@ export function DocumentUpload<Kind extends string>({
   kinds,
   savedCount,
   upload,
+  onRefused,
   children,
 }: {
   kinds: Record<Kind, string>;
   savedCount: number;
   upload: UploadDocument<Kind>;
+  // Before it leaves the device: `upload` is not called.
+  onRefused?: () => void;
   children?: React.ReactNode;
 }) {
   const kindOptions = Object.entries<string>(kinds).map(([value, label]) => ({ value, label }));
@@ -84,7 +91,7 @@ export function DocumentUpload<Kind extends string>({
     ? "Já são 50 arquivos aqui. Remova algum antes de enviar outro."
     : (refused ?? (error && uploadFailure(error)));
 
-  useRowNote(isPending ? fileOnItsWay : (refused || error) && fileNotSent, true);
+  useRowNote(isPending ? fileOnItsWay : refused ? fileNotSent : error && fileNote(error), true);
 
   function start() {
     if (isPending || full) return;
@@ -102,7 +109,8 @@ export function DocumentUpload<Kind extends string>({
     setCancelled(false);
     setProgress(0);
     reset();
-    if (!problem) mutate({ file, kind });
+    if (problem) onRefused?.();
+    else mutate({ file, kind });
   }
 
   return (
