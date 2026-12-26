@@ -377,7 +377,7 @@ function DeadlineForm({
 }) {
   const [before] = useState(current);
   const placeOf = useSheetPlace();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: "agency-rule" });
   const { refetch } = useAgencyRule();
   const rereadAfter = useRereadAfterDoubt(refetch);
   const update = useUpdateHoldDays();
@@ -397,6 +397,7 @@ function DeadlineForm({
       if (!saidLate(failure) && showFieldFailure(form, failure)) update.reset();
       return;
     }
+    saidLate.answered();
     toast.success(before ? `Prazo alterado para ${formatDays(hold_days)}.` : `Prazo definido: ${formatDays(hold_days)}.`, {
       description: hasTeam ? "Avise a equipe: cada pessoa vê o novo prazo em Membros." : undefined,
     });

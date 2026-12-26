@@ -55,6 +55,7 @@ function Fields({ bookId, debt, headingRef, onClose, cards }: Props & { cards: C
   return (
     <RecordForm
       form={form}
+      recordId={opened?.id}
       onSave={(fields) => saveCardDebt(bookId, opened, fields, actionId(fields))}
       done="Dívida salva."
       removal={

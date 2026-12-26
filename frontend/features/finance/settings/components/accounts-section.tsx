@@ -96,6 +96,7 @@ function AccountForm({
   return (
     <RecordForm
       form={form}
+      recordId={opened?.id}
       onSave={({ name, bank, last_digits }) =>
         saveAccount(book.id, opened, { name, bank: bank || null, last_digits: last_digits || null })
       }

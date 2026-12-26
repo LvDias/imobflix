@@ -1,5 +1,5 @@
 import { Activity, useEffect, useState } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -245,8 +245,10 @@ describe("useLateFailure", () => {
     const { rerender } = render(<Page />);
     rerender(<Page isClosed />);
     act(() => sending.fail());
-    expect(await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.")).toBeInTheDocument();
+    const notice = await screen.findByText("O envio de “Contato” pode ter sido salvo. Confira antes de repetir.");
     expect(screen.queryByText("in the form")).not.toBeInTheDocument();
+    // It stays until the person closes it.
+    expect(within(notice.closest("li")!).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
   });
 
   it("takes the name of a form that is not in a sheet", async () => {

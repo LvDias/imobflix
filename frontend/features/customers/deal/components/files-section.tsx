@@ -145,6 +145,7 @@ function ContractForm({ onTyped, ...props }: DealFormProps & { onTyped: OnTyped 
     <DealForm
       {...props}
       form={form}
+      recordId={deal.id}
       save={({ contract_url }) => update(deal.version, { contract_url: contract_url || null })}
     >
       <FormField

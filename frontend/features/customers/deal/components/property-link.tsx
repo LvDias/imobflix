@@ -134,6 +134,7 @@ function LinkForm({
     <DealForm
       {...props}
       form={form}
+      recordId={deal.id}
       fieldNames={() => ({ property_id: "property", parties: "owners" })}
       done="Imóvel ligado ao negócio."
       saveLabel="Ligar imóvel"

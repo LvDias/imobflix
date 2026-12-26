@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1301,6 +1301,25 @@ describe("an ending whose answer was lost", () => {
     expect(await screen.findByText("Negócio marcado como perdido.")).toBeInTheDocument();
   });
 
+  it("cannot tell when the reading has no answer in ten seconds, and keeps what was typed", async () => {
+    const start = AbortSignal.timeout.bind(AbortSignal);
+    const limits: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => {
+      limits.push(limit);
+      return start(50);
+    });
+    onTestFinished(() => timeout.mockRestore());
+    answers.end = () => {
+      server.use(http.get("*/api/deals/:id", () => delay("infinite")));
+      return HttpResponse.error();
+    };
+    await send("lose");
+    expect(await screen.findByText(/^Não deu para confirmar se o negócio foi marcado como perdido/)).toBeInTheDocument();
+    expect(limits).toEqual([10_000]);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("radio", { name: "Preço" })).toBeChecked();
+  });
+
   it("does not say that it was not done when the second try meets a conflict after the sheet closed", async () => {
     answers.end = () => HttpResponse.error();
     await send("lose");
@@ -1755,7 +1774,8 @@ describe("on a page left behind", () => {
     await press(`Salvar dados de ${bia.name}`);
     await hidePage(true);
     release();
-    expect(await screen.findByText(/^Não deu para confirmar se os dados foram salvos/)).toBeInTheDocument();
+    const notice = await screen.findByText(/^Não deu para confirmar se os dados foram salvos/);
+    expect(within(notice.closest("li")!).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
     await hidePage(false);
     const form = within(screen.getByRole("form", { name: `Dados de ${bia.name}` }));
     expect(form.getByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();

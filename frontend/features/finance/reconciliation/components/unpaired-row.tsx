@@ -8,7 +8,7 @@ import type { Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
 import { shownDate } from "../../shared/periods";
 import { pairEntries, unpairTransfer, type Reconciled } from "../api/reconciliation";
-import { dayDifference } from "../texts";
+import { dayDifference, unpairedText } from "../texts";
 import { EntrySide } from "./entry-side";
 import { focusRow } from "./row-focus";
 import { useRowAction } from "./use-row-action";
@@ -42,7 +42,7 @@ export function UnpairedRow({
 
   const undo = (id: string, version: string) =>
     undoing.run(
-      id,
+      { name: id, key: `unpair-${id}`, what: unpairedText(entry) },
       async () => {
         await unpairTransfer(id, version);
         toast.success("Par desfeito.");
@@ -52,7 +52,7 @@ export function UnpairedRow({
 
   const pair = (other: Entry) =>
     pairing.run(
-      other.id,
+      { name: other.id, key: `pair-${entry.id}`, what: `o lançamento de ${shownDate(entry.date)} foi pareado` },
       async () => {
         const { id, version } = await pairEntries(company.id, entry, personal.id, other);
         toast.success("Lançamentos pareados.", {

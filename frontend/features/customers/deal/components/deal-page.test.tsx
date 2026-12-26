@@ -1525,7 +1525,7 @@ describe("checklist", () => {
     open();
     const field = await screen.findByLabelText("Novo item");
     await userEvent.type(field, "Laudo{Enter}");
-    const unsure = "Não deu para confirmar se o item foi adicionado. Verifique sua conexão e confira a lista antes de repetir.";
+    const unsure = "Não deu para confirmar se o item foi adicionado. Verifique sua conexão e confira o checklist do negócio antes de repetir.";
     expect(await screen.findByText(unsure)).toBeInTheDocument();
     expect(screen.queryAllByRole("checkbox", { name: "Laudo" })).toHaveLength(isSaved ? 1 : 0);
     expect(field).toHaveValue("Laudo");
@@ -1536,7 +1536,91 @@ describe("checklist", () => {
     open();
     await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Remover Vistoria" }));
     await userEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
-    expect(await screen.findByText("Não deu para confirmar se o item voltou. Confira a lista.")).toBeInTheDocument();
+    expect(await screen.findByText("Não deu para confirmar se o item “Vistoria” voltou. Confira o checklist do negócio.")).toBeInTheDocument();
+  });
+
+  const doubtOfChange = "Não deu para confirmar se a mudança em “Certidão” foi feita. Confira o checklist do negócio antes de repetir.";
+
+  it.each(["tick", "move", "rename", "remove"])("never says that it failed when the answer was lost to %s, until the same is answered", async (action) => {
+    const failing = vi.spyOn(toast, "error");
+    let isLost = true;
+    const lose = () => (isLost ? refuse(500) : undefined);
+    server.use(http.patch("*/api/deals/:id/checklist/:item", lose), http.delete("*/api/deals/:id/checklist/:item", lose));
+    open();
+    const doIt = async (item: string) => {
+      if (action === "tick") return userEvent.click(await screen.findByRole("checkbox", { name: item }));
+      if (action === "move") return press(`Subir ${item}`);
+      if (action === "remove") return press(`Remover ${item}`);
+      if (!screen.queryByLabelText("Texto do item")) await press(`Editar ${item}`);
+      await userEvent.type(await screen.findByLabelText("Texto do item"), "!{Enter}");
+    };
+    await doIt("Certidão");
+    expect(await screen.findByText(doubtOfChange)).toBeInTheDocument();
+    expect(failing).toHaveBeenCalledExactlyOnceWith(doubtOfChange, expect.objectContaining({ duration: Infinity }));
+    isLost = false;
+    await userEvent.type(screen.getByLabelText("Novo item"), "Laudo{Enter}");
+    expect(await screen.findByRole("checkbox", { name: "Laudo" })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByText(doubtOfChange)).toBeInTheDocument();
+    await doIt("Certidão");
+    await waitFor(() => expect(screen.queryByText(doubtOfChange)).not.toBeInTheDocument());
+  });
+
+  it.each(["tick", "rename"])("says nothing of a lost answer to %s when the list read again has the change", async (action) => {
+    server.use(
+      http.patch("*/api/deals/:id/checklist/:item", async ({ request, params }) => {
+        const { version, ...change } = (await request.json()) as Schemas["UpdateChecklistItemBody"];
+        items = items.map((item) => (item.id === params.item ? { ...item, ...change, version: version + 1 } as typeof item : item));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    if (action === "tick") {
+      await userEvent.click(await screen.findByRole("checkbox", { name: "Certidão" }));
+      await waitFor(() => expect(items.find(({ text }) => text === "Certidão")).toMatchObject({ done: true }));
+    } else {
+      await press("Editar Certidão");
+      await userEvent.type(await screen.findByLabelText("Texto do item"), " final{Enter}");
+      await waitFor(() => expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument());
+    }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    if (action === "tick") expect(screen.getByRole("checkbox", { name: "Certidão" })).toBeChecked();
+    else expect(screen.getByRole("checkbox", { name: "Certidão final" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+  });
+
+  it("offers to undo a removal without an answer when the list says that the item is gone", async () => {
+    server.use(
+      http.delete("*/api/deals/:id/checklist/:item", () => {
+        items = items.filter(({ text }) => text !== "Certidão");
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Remover Certidão");
+    expect(await screen.findByText("Item removido.")).toBeInTheDocument();
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+    await waitFor(async () => expect(await row("Vistoria")).toHaveFocus());
+    await press("Desfazer");
+    expect(await screen.findByRole("checkbox", { name: "Certidão" })).toBeInTheDocument();
+    expect(sent.at(-1)).toEqual({ text: "Certidão", done: false, position: 2 });
+  });
+
+  it("keeps the doubt of a new item after another change, until one is added", async () => {
+    let isLost = true;
+    server.use(http.post("*/api/deals/:id/checklist", () => (isLost ? refuse(500) : undefined)));
+    open();
+    const field = await screen.findByLabelText("Novo item");
+    await userEvent.type(field, "Laudo{Enter}");
+    const doubt = "Não deu para confirmar se o item foi adicionado. Confira o checklist do negócio antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    isLost = false;
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByText(doubt)).toBeInTheDocument();
+    await userEvent.type(field, "{Enter}");
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
   });
 
   it("moves, renames, removes and undoes in the same place", async () => {

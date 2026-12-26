@@ -1,7 +1,7 @@
 import { onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
@@ -19,24 +19,36 @@ const lost = "O envio de “Cobrança” pode ter sido salvo. Confira antes de r
 
 let access = "seen";
 
-function Form({ onSave }: { onSave: () => Promise<unknown> }) {
+type FormProps = { recordId?: string; onSave: () => Promise<unknown>; onRemove?: () => Promise<unknown> };
+
+function Form({ recordId, onSave, onRemove }: FormProps) {
   const form = useForm({ defaultValues: { name: "" } });
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
-    <RecordForm form={form} onSave={onSave} done="Salvo." headingRef={headingRef} onClose={() => {}}>
+    <RecordForm form={form} recordId={recordId} onSave={onSave} done="Salvo." headingRef={headingRef} onClose={() => {}} removal={onRemove && { ...removal, run: onRemove }}>
       <input aria-label="Nome" {...form.register("name")} />
     </RecordForm>
   );
 }
 
-function Page({ onSave }: { onSave: () => Promise<unknown> }) {
+const removal = {
+  label: "Excluir cobrança",
+  title: "Excluir a cobrança?",
+  description: "Ela sai da lista.",
+  confirmLabel: "Excluir cobrança",
+  done: "Cobrança excluída.",
+};
+
+function Page({ recordId, onSave, onRemove }: FormProps) {
+  const [isOpen, setOpen] = useState(true);
   const { data } = useQuery({ queryKey: book, queryFn: () => access, staleTime: Infinity });
   useLostText("empresa", true);
   if (data !== "seen") return <h1>Financeiro</h1>;
   return (
     <SheetPage value="empresa">
-      <FormSheet title="Cobrança" open onOpenChange={() => {}}>
-        <Form onSave={onSave} />
+      <button onClick={() => setOpen(true)}>Abrir</button>
+      <FormSheet title="Cobrança" open={isOpen} onOpenChange={setOpen}>
+        <Form recordId={recordId} onSave={onSave} onRemove={onRemove} />
       </FormSheet>
     </SheetPage>
   );
@@ -138,4 +150,74 @@ it("without network, fails at once and says why, and nothing goes by itself when
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
   expect(await screen.findByText("Salvo.")).toBeInTheDocument();
   expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+it.each(["open", "closed"])("never says that a removal failed when its answer was lost, with the sheet %s", async (sheet) => {
+  let fail = () => {};
+  const onRemove = () => new Promise((_resolve, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  const reading = vi.spyOn(client, "invalidateQueries");
+  render(
+    <QueryClientProvider client={client}>
+      <Page onSave={() => Promise.resolve()} onRemove={onRemove} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Excluir cobrança" }));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Excluir cobrança" }));
+  await screen.findByRole("button", { name: "Aguarde…" });
+  if (sheet === "closed") {
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  }
+  await act(async () => fail());
+  const doubt = "Não deu para confirmar se “Excluir cobrança” foi feito. Verifique sua conexão e confira antes de repetir.";
+  expect((await screen.findByText(doubt)).closest("[data-sonner-toast]") !== null).toBe(sheet === "closed");
+  expect(screen.queryByText(/falhou|Não foi possível/)).not.toBeInTheDocument();
+  expect(reading).toHaveBeenCalledWith({ queryKey: ["finance"] });
+  // What the form still waits for after the reading would speak in the next test.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+});
+
+it.each([
+  ["takes the doubt of a closed sheet away when the same record is saved, and not the one of its removal", "c1"],
+  ["keeps the doubt of a new record when another one is saved", undefined],
+])("%s", async (_, recordId) => {
+  const answers: { fail: () => void }[] = [];
+  const lose = () => new Promise((_resolve, reject) => answers.push({ fail: () => reject(new TypeError("Failed to fetch")) }));
+  const onSave = vi.fn<() => Promise<unknown>>().mockImplementationOnce(lose).mockResolvedValue(undefined);
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  render(
+    <QueryClientProvider client={client}>
+      <Page recordId={recordId} onSave={onSave} onRemove={lose} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  const leave = async () => {
+    await userEvent.keyboard("{Escape}");
+    const discard = screen.queryByRole("button", { name: "Descartar" });
+    if (discard) await userEvent.click(discard);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await act(async () => answers.at(-1)?.fail());
+  };
+  await userEvent.click(screen.getByRole("button", { name: "Excluir cobrança" }));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Excluir cobrança" }));
+  await screen.findByRole("button", { name: "Aguarde…" });
+  await leave();
+  const lostRemoval = /^Não deu para confirmar se “Excluir cobrança” foi feito\./;
+  expect(await screen.findByText(lostRemoval)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Abrir" }));
+  await userEvent.type(await screen.findByLabelText("Nome"), "Aluguel");
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  await leave();
+  expect(await screen.findByText(lost)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Abrir" }));
+  await userEvent.type(await screen.findByLabelText("Nome"), "Aluguel");
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  expect(await screen.findByText("Salvo.")).toBeInTheDocument();
+  if (recordId) await waitFor(() => expect(screen.queryByText(lost)).not.toBeInTheDocument());
+  else expect(screen.getByText(lost)).toBeInTheDocument();
+  expect(screen.getByText(lostRemoval)).toBeInTheDocument();
 });

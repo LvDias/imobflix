@@ -133,6 +133,7 @@ function EditBudgetForm({ book, month, use, headingRef, onClose }: Props & Closa
   return (
     <RecordForm
       form={form}
+      recordId={id}
       onSave={({ amount }) => updateBudget(book.id, id, { version, amount, ...opened.month })}
       done="Meta salva."
       removal={{

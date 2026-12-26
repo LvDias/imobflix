@@ -130,6 +130,7 @@ export function AuthorizationForm({
       {...props}
       form={form}
       fieldNames={{ file_name: "file" }}
+      recordId={authorization?.id}
       notice={authorization ? "Autorização corrigida." : "Autorização registrada."}
       pendingLabel={sending(progress)}
       unconfirmed={() =>
@@ -275,6 +276,7 @@ export function EndingForm({
     <PropertyForm
       {...props}
       form={form}
+      recordId={authorization.id}
       notice="Último dia da autorização salvo."
       before={async () => true}
       save={({ last_day }) => end(authorization, last_day)}
@@ -321,6 +323,7 @@ export function SignedFileForm({
       {...props}
       form={form}
       fieldNames={{ file_name: "file" }}
+      recordId={authorization.id}
       notice={current ? "Arquivo assinado trocado." : "Arquivo assinado enviado."}
       submitLabel={current ? "Trocar arquivo assinado" : "Enviar"}
       pendingLabel={sending(progress)}

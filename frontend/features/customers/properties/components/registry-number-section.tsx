@@ -123,6 +123,7 @@ function RegistryNumberForm({
     <PropertyForm
       {...props}
       form={form}
+      recordId={property.id}
       notice="Dados salvos."
       submitLabel={matches.length > 0 ? "Salvar mesmo assim" : undefined}
       before={({ registry_number }) => isNew(registry_number)}

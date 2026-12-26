@@ -84,7 +84,7 @@ export function PanelEditor({
   // While it is sent, a change would be lost without a word, and "Cancelar" would not be true.
   const isBusy = saving.isPending || removing.isPending;
   const lost = useRef<string[]>([]);
-  const lateFailure = useLateFailure(undefined, { name: "Painel" });
+  const lateFailure = useLateFailure(undefined, { name: "Painel", recordId: "panel" });
   const dirty = written(cards) !== written(start);
   // Only prepared: a formula is calculated in its own sheet, so that a heavy panel always opens to be changed.
   const { isRead, engine } = useMemo(() => {
@@ -216,6 +216,7 @@ export function PanelEditor({
       if (error instanceof Error && isUnconfirmed(error)) lost.current.push(written(cards));
       return void lateFailure(error);
     }
+    lateFailure.answered();
     toast.success("Painel salvo.");
     onEnd();
   }
@@ -235,6 +236,7 @@ export function PanelEditor({
     } catch (error) {
       return void lateFailure(error);
     }
+    lateFailure.answered();
     toast.success("O painel pronto voltou.");
     onEnd();
   }

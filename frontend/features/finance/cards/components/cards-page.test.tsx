@@ -517,6 +517,21 @@ describe("undoing a payment", () => {
     await waitFor(async () => expect(await title("janeiro de 2026")).toHaveFocus());
   });
 
+  it("never says that it failed when the answer was lost, until the next answer", async () => {
+    paid();
+    open(view);
+    let isLost = true;
+    server.use(http.delete(`${inBook}/cards/azul/invoice-payments/pago`, () => (isLost ? refuse(500, "internal") : refuse(404, "not_found"))));
+    await confirm();
+    const doubt = "Não deu para confirmar se o pagamento da fatura de janeiro de 2026 (Cartão Azul) foi desfeito. Confira na fatura antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(screen.queryByText(/^Não foi possível concluir/)).not.toBeInTheDocument();
+    isLost = false;
+    await waitFor(() => expect(screen.getByRole("button", { name: "Desfazer pagamento" })).toHaveAttribute("aria-disabled", "false"));
+    await confirm();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
   it("says why it was refused", async () => {
     paid();
     open(view);
@@ -540,6 +555,24 @@ describe("moving an entry", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(await screen.findByText("Este cartão foi excluído.")).toBeInTheDocument();
+  });
+
+  it("never says that it failed when the answer was lost, in the sheet and after it", async () => {
+    open(view);
+    let wait = 0;
+    server.use(http.put(`${inBook}/entries/a/invoice`, async () => {
+      await delay(wait);
+      return refuse(500, "internal");
+    }));
+    const doubt = "Não deu para confirmar se o lançamento mudou para a fatura de fevereiro de 2026. Confira a fatura dele antes de repetir.";
+    await press("Compra a");
+    await press("Mover para a próxima fatura");
+    expect(await within(screen.getByRole("dialog")).findByText(doubt)).toBeInTheDocument();
+    wait = 300;
+    await press("Mover para a próxima fatura");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
   });
 
   it("moves it to the next invoice and leaves the focus on the title", async () => {

@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isFocusAround } from "@/components/shared/focus-next";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { dropDoubt, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { staleVersion } from "@/components/shared/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -117,45 +118,59 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
 
   useEffect(() => () => focusAfterRemoval.current?.(), []);
 
-  const fail = (failure: Error) => {
+  // One doubt of each action: the other one answers nothing about it.
+  const resendKey = `resend-${invitation.id}`;
+  const cancelKey = `cancel-${invitation.id}`;
+
+  const fail = (failure: Error, key: string) => {
     if (isStale(failure)) {
+      dropDoubt(key);
       toast.error(staleVersion, { duration: 10_000, action: { label: "Recarregar", onClick: reload } });
     } else if (failure instanceof ApiError && failure.status === 404) {
+      dropDoubt(key);
       focusAfterRemoval.current = onGone;
       toast.error("Este convite já foi usado ou cancelado.");
     } else toast.error(failureText(failure));
   };
 
-  const resendInvitation = () => {
+  // With the promise, and not the callbacks of `mutate`, the answer is also said to whoever already left the page.
+  const resendInvitation = async () => {
     if (busy) return;
-    resend.mutate(undefined, {
-      onSuccess: () => toast.success("Convite reenviado. O link anterior não vale mais."),
-      onError: (failure) => {
-        if (isEmailNotSent(failure)) {
-          toast.error("O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite.");
-        } else if (isUnconfirmed(failure)) {
-          toast.error(maybeDone(failure, "o convite foi reenviado", "se ele não chegar, reenvie: só o último link vale"));
-        } else fail(failure);
-      },
-    });
+    try {
+      await resend.mutateAsync(undefined);
+      dropDoubt(resendKey);
+      toast.success("Convite reenviado. O link anterior não vale mais.");
+    } catch (failure) {
+      if (!(failure instanceof Error)) return;
+      if (isEmailNotSent(failure)) {
+        dropDoubt(resendKey);
+        toast.error("O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite.");
+      } else if (isUnconfirmed(failure)) {
+        const next = "confira em Convites pendentes se a validade mudou e, antes de repetir, pergunte se o e-mail chegou";
+        leavesWithAccess(sayDoubt(resendKey, maybeDone(failure, `o convite para ${invitation.email} foi reenviado`, next)));
+      } else fail(failure, resendKey);
+    }
   };
 
-  const cancelInvitation = () => {
+  const cancelInvitation = async () => {
     if (busy) return;
-    cancel.mutate(undefined, {
-      onSuccess: () => {
-        focusAfterRemoval.current = onGone;
-        toast.success("Convite cancelado.");
-      },
-      onError: (failure) => {
-        if (!isUnconfirmed(failure)) return fail(failure);
-        // If it was cancelled, the list that is read again takes the row away, with the focus in it.
-        focusAfterRemoval.current = () => {
-          if (isFocusAround(document.body)) onGone();
-        };
-        toast.error(maybeDone(failure, "o convite foi cancelado", "confira se ele ainda está na lista"));
-      },
-    });
+    try {
+      await cancel.mutateAsync(undefined);
+      focusAfterRemoval.current = onGone;
+      dropDoubt(cancelKey);
+      toast.success("Convite cancelado.");
+    } catch (failure) {
+      if (!(failure instanceof Error)) return;
+      if (!isUnconfirmed(failure)) return fail(failure, cancelKey);
+      // If it was cancelled, the list that is read again takes the row away, with the focus in it.
+      focusAfterRemoval.current = () => {
+        if (isFocusAround(document.body)) onGone();
+      };
+      const next = "confira em Convites pendentes: se ele ainda estiver lá, cancele de novo";
+      // It also leaves the list when it is accepted. The one to create an own account never opens this one.
+      const joined = invitation.kind === "member" ? ". Se saiu, veja em Pessoas na conta se a pessoa entrou" : "";
+      leavesWithAccess(sayDoubt(cancelKey, maybeDone(failure, `o convite para ${invitation.email} foi cancelado`, next + joined)));
+    }
   };
 
   return (
@@ -166,7 +181,7 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
           className={buttonClass}
           aria-disabled={busy}
           aria-label={`${resend.isPending ? "Reenviando…" : "Reenviar"} convite para ${invitation.email}`}
-          onClick={resendInvitation}
+          onClick={() => void resendInvitation()}
         >
           {resend.isPending ? "Reenviando…" : "Reenviar"}
         </Button>
@@ -186,7 +201,7 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
         description={`O link enviado para ${invitation.email} deixará de funcionar.`}
         confirmLabel="Cancelar convite"
         cancelLabel="Voltar"
-        onConfirm={cancelInvitation}
+        onConfirm={() => void cancelInvitation()}
         headingRef={headingRef}
       />
     </>

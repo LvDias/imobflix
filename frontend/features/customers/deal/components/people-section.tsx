@@ -74,6 +74,7 @@ function PeopleForm(props: DealFormProps) {
     <DealForm
       {...props}
       form={form}
+      recordId={deal.id}
       save={({ assignee_ids, due_on }) =>
         update(deal.version, {
           assignee_ids: dirtyFields.assignee_ids ? assignee_ids : undefined,

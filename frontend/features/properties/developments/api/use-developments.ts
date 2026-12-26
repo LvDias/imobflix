@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@t
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
-import { readAgain } from "@/components/shared/read-again";
+import { readAgain, thenReread } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components, operations } from "@/lib/api/schema";
@@ -179,13 +179,10 @@ export function useDevelopmentWrites() {
         });
       }
     },
-    async restore(id: string) {
-      try {
-        return await answer(api.POST("/api/developments/{id}/restoration", { params: { path: { id } } }));
-      } finally {
-        await queryClient.invalidateQueries({ queryKey: developmentsKey });
-      }
-    },
+    restore: (id: string) =>
+      thenReread(answer(api.POST("/api/developments/{id}/restoration", { params: { path: { id } } })), () =>
+        queryClient.invalidateQueries({ queryKey: developmentsKey }),
+      ),
     reload,
   };
 }

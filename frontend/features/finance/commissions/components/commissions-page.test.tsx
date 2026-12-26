@@ -403,6 +403,16 @@ describe("the steps of a row", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: name("b") }).closest("li")).toHaveFocus());
   });
 
+  it("never says that discarding failed when its answer was lost", async () => {
+    open();
+    answer = () => refuse(500, "internal");
+    await press(`Descartar ${name("a")}`);
+    await press("Descartar comissão");
+    const doubt = "Não deu para confirmar se a comissão do negócio fechado em 20/12/2026 foi descartada. Confira em Comissões antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(screen.queryByText(/^Não foi possível concluir/)).not.toBeInTheDocument();
+  });
+
   it("does not take the focus from the sheet opened while the answer was on the way", async () => {
     open();
     let arrive = () => {};

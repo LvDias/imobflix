@@ -1,4 +1,5 @@
 import { File as NodeFile } from "node:buffer";
+import { onlineManager } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -7,6 +8,7 @@ import { Activity } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { broker, flat, refuse, renderSignedIn } from "../../shared/test-support";
 import type { Photo, PhotosWaiting } from "../api/use-photos";
@@ -492,6 +494,47 @@ describe("photos of a property", () => {
     expect(await screen.findByText("O que você digitou não foi salvo.")).toBeInTheDocument();
     expect(await card(1)).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("says what became of a removal without waiting for the network to come back", async () => {
+    server.use(http.delete(`${at}/a`, () => HttpResponse.error()));
+    const { client } = open();
+    await press(1, "Remover");
+    const back = loseNetworkIn(client, at);
+    photos = photos.slice(1);
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover foto" }));
+    expect(await screen.findByText("Não deu para confirmar se a foto foi removida. Verifique sua conexão e confira as fotos antes de repetir.")).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    back();
+    expect(await card(1, 2)).toBeInTheDocument();
+  });
+
+  it("says that the order or the preparation may have changed, until another try has its answer", async () => {
+    photos = [photo("a"), waiting("b", "failed")];
+    let isLost = true;
+    server.use(
+      http.post(`${at}/b/preparation`, () => (isLost ? refuse(500) : HttpResponse.json({ data: photos[1] }))),
+      http.put(`${at}/order`, () => refuse(500)),
+    );
+    open();
+    await press(1, "Depois");
+    expect(await screen.findByText("Não deu para confirmar se a ordem das fotos mudou. Confira a ordem antes de repetir.")).toBeInTheDocument();
+    await press(2, "Tentar novamente");
+    const doubt = "Não deu para confirmar se a foto está sendo preparada. Se Tentar novamente ainda aparecer, toque nele.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    isLost = false;
+    await waitFor(async () => expect(within(await card(2)).getByRole("button", { name: /^Tentar novamente/ })).toHaveAttribute("aria-disabled", "false"));
+    await press(2, "Tentar novamente");
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("goes on to the next photo without waiting for the network to come back", async () => {
+    const { client } = open();
+    await card(1);
+    loseNetworkIn(client, at);
+    await add(file("um.jpg"), file("dois.jpg"));
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(onlineManager.isOnline()).toBe(false);
   });
 
   it("removes a photo only after asking, and goes to the next one", async () => {

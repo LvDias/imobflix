@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { thenReread } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components } from "@/lib/api/schema";
@@ -36,14 +37,12 @@ export function useRentalNotices() {
 
 export function useRenewalDismissal() {
   const queryClient = useQueryClient();
-  return async ({ property_id: id, rental_id, rental_version: version }: RentalNotice) => {
-    try {
-      const { error, response } = await api.POST("/api/properties/{id}/rentals/{rental_id}/renewal-dismissal", {
-        params: { path: { id, rental_id }, query: { version } },
-      });
-      if (!response.ok) throw new ApiError(response, error);
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: noticesKey });
-    }
-  };
+  async function send({ property_id: id, rental_id, rental_version: version }: RentalNotice) {
+    const { error, response } = await api.POST("/api/properties/{id}/rentals/{rental_id}/renewal-dismissal", {
+      params: { path: { id, rental_id }, query: { version } },
+    });
+    if (!response.ok) throw new ApiError(response, error);
+  }
+  return (notice: RentalNotice) =>
+    thenReread(send(notice), () => queryClient.invalidateQueries({ queryKey: noticesKey }));
 }

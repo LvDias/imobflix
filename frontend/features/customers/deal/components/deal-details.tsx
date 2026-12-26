@@ -81,6 +81,7 @@ function LabelsForm(props: DealFormProps) {
     <DealForm
       {...props}
       form={form}
+      recordId={deal.id}
       save={async ({ labels }) => {
         // Leaves out what was deleted meanwhile, but only a list that arrived can tell.
         const exists = (id: string) => !query.data || query.data.some((label) => label.id === id);

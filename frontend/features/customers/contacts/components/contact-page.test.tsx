@@ -1,7 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { File as NodeFile } from "node:buffer";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -139,6 +139,83 @@ describe("data", () => {
     await userEvent.keyboard("{Escape}");
     await press("Descartar");
     expect(await screen.findByRole("heading", { level: 1, name: "Bia Salva" })).toBeInTheDocument();
+  });
+
+  it("shows it by itself when the network comes back after the sheet went away", async () => {
+    onTestFinished(() => onlineManager.setOnline(true));
+    server.use(
+      http.patch("*/api/contacts/:id", () => {
+        contact = { ...contact, name: "Bia Salva", version: 4 };
+        onlineManager.setOnline(false);
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await edit("Contato");
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await within(dialog).findByText(/^Não deu para confirmar se foi salvo/);
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.queryByRole("heading", { level: 1, name: "Bia Salva" })).not.toBeInTheDocument();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Salva" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["at once", false],
+    ["on the second try, that the API refuses", true],
+  ])("takes a change whose answer was lost as saved when the record is as asked: %s", async (_, isUnread) => {
+    let isDown = isUnread;
+    server.use(
+      http.patch("*/api/contacts/:id", async ({ request }) => {
+        const { version, ...sent } = (await request.json()) as { version: number; name: string };
+        if (version !== contact.version) return refuse(409, "Mudou", null, "conflict");
+        contact = { ...contact, ...sent, version: 4 };
+        return HttpResponse.error();
+      }),
+      http.get("*/api/contacts/:id", () => (isDown ? HttpResponse.error() : HttpResponse.json({ data: contact }))),
+    );
+    isDown = false;
+    open();
+    const dialog = await edit("Contato");
+    isDown = isUnread;
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    if (isUnread) {
+      expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
+      isDown = false;
+      await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    }
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Inventada de Tal" })).toBeInTheDocument();
+    expect(screen.queryByText(/alterados em outro lugar/)).not.toBeInTheDocument();
+  });
+
+  it("says the doubt when the record does not answer in ten seconds either, and keeps what was typed", async () => {
+    const start = AbortSignal.timeout.bind(AbortSignal);
+    const limits: number[] = [];
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((limit) => {
+      limits.push(limit);
+      return start(50);
+    });
+    onTestFinished(() => timeout.mockRestore());
+    open();
+    const dialog = await edit("Contato");
+    server.use(
+      http.patch("*/api/contacts/:id", () => HttpResponse.error()),
+      http.get("*/api/contacts/:id", async () => {
+        await delay("infinite");
+        return HttpResponse.json({ data: contact });
+      }),
+    );
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
+    expect(limits).toEqual([10_000]);
+    expect(within(dialog).getByLabelText("Nome")).toHaveValue("Bia Inventada de Tal");
+    expect(within(dialog).getByRole("button", { name: "Salvar" })).toBeEnabled();
   });
 
   it("keeps a sheet opened again when the discarded save ends late", async () => {

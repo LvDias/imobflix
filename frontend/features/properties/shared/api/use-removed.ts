@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { thenReread } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -23,11 +24,8 @@ export function useRemovedProperties(page: number, perPage = removedPerPage) {
 
 export function useRestore() {
   const queryClient = useQueryClient();
-  return async (id: string) => {
-    try {
-      return await answer(api.POST("/api/properties/{id}/restoration", { params: { path: { id } } }));
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: propertiesKey });
-    }
-  };
+  return (id: string) =>
+    thenReread(answer(api.POST("/api/properties/{id}/restoration", { params: { path: { id } } })), () =>
+      queryClient.invalidateQueries({ queryKey: propertiesKey }),
+    );
 }

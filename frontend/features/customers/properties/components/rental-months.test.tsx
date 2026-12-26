@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -9,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { MonthControl } from "../api/month-answers";
 import type { Rental, RentalProperty } from "../api/use-rentals";
@@ -304,6 +306,19 @@ it("records what came in, with the versions that were on the screen, and goes ba
     },
   ]);
   await waitFor(() => expect(button).toHaveFocus());
+});
+
+it("says that a record may have been saved without waiting for the network to come back", async () => {
+  answerToWrite = () => HttpResponse.error();
+  const { client } = open();
+  await userEvent.click((await screen.findAllByRole("button", { name: /^Janeiro de 2027/ }))[0]!);
+  await userEvent.click(await screen.findByRole("button", { name: /^Registrar recebimento/ }));
+  const sheet = within(await screen.findByRole("dialog", { name: "Registrar recebimento" }));
+  loseNetworkIn(client, rentals);
+  await userEvent.click(sheet.getByRole("button", { name: "Salvar recebimento" }));
+  expect(await sheet.findByText(/^Não deu para confirmar se foi salvo\./)).toBeInTheDocument();
+  expect(onlineManager.isOnline()).toBe(false);
+  expect(sheet.getByRole("button", { name: "Salvar recebimento" })).toHaveAttribute("aria-disabled", "false");
 });
 
 it("shows what somebody else recorded meanwhile and sends the new version, with what was typed kept", async () => {

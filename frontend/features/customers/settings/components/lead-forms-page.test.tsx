@@ -246,7 +246,7 @@ it("keeps the form as it was when the notice is not saved", async () => {
   server.use(http.patch("*/api/lead-forms/:id", () => refuse(500, "error")));
   open();
   await addNotice();
-  await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Não foi possível concluir\./)));
+  await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Não deu para confirmar se o aviso foi incluído\./), expect.anything()));
   expect(await button("Incluir o aviso de privacidade Página inicial")).toBeInTheDocument();
 });
 
@@ -280,6 +280,85 @@ it("reads the list again when the answer of a new key is lost", async () => {
   await userEvent.click(await button("Trocar chave Página inicial"));
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
   expect(await screen.findByRole("heading", { name: "Nome atual" })).toBeInTheDocument();
+});
+
+const changeKey = async () => {
+  await openMore("Página inicial");
+  await userEvent.click(await button("Trocar chave Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Trocar chave" }));
+};
+
+it("opens the code of now when the answer of a new key is lost and the key is another", async () => {
+  const error = vi.spyOn(toast, "error");
+  const keys = vi.fn();
+  server.use(
+    http.put("*/api/lead-forms/:id/key", () => {
+      keys();
+      forms = [{ ...site, key: "0193e0a0-0000-7000-8000-0000000000fa", version: 3 }];
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await changeKey();
+  expect(await screen.findByText("A chave deste formulário mudou. Cole o código novo no seu site: o antigo parou de funcionar.")).toBeInTheDocument();
+  expect((await code()).value).toContain("0000000000fa");
+  expect(error).not.toHaveBeenCalled();
+  expect(keys).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["the key is the same", false, /^Não deu para confirmar se a chave de Página inicial foi trocada\. No momento, ela é a mesma\./],
+  ["nothing can be read", true, /foi trocada\. Se foi, o código do seu site parou de funcionar\./],
+])("says that nobody knows when the answer of a new key is lost and %s", async (_, isDown, text) => {
+  const error = vi.spyOn(toast, "error");
+  const keys = vi.fn();
+  open();
+  await openMore("Página inicial");
+  server.use(
+    http.put("*/api/lead-forms/:id/key", () => {
+      keys();
+      return refuse(500, "error");
+    }),
+  );
+  if (isDown) server.use(http.get("*/api/lead-forms", () => refuse(500, "error")));
+  await changeKey();
+  await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(text), expect.objectContaining({ duration: Infinity })));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(keys).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])("reads a form again when the answer of turning it off is lost, done: %s", async (isDone) => {
+  const error = vi.spyOn(toast, "error");
+  const success = vi.spyOn(toast, "success");
+  server.use(
+    http.patch("*/api/lead-forms/:id", () => {
+      if (isDone) forms = [{ ...site, is_active: false, version: 3 }];
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await openMore("Página inicial");
+  await userEvent.click(await button("Desligar Página inicial"));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desligar" }));
+  if (isDone) await waitFor(() => expect(success).toHaveBeenCalledWith("Formulário desligado."));
+  else {
+    const text = /^Não deu para confirmar se o formulário foi desligado\./;
+    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(text), expect.anything()));
+    expect(success).not.toHaveBeenCalled();
+  }
+});
+
+it("opens the new code when the answer of adding the notice is lost and it was added", async () => {
+  forms = [{ ...site, notice: null, is_notice_current: false }];
+  server.use(
+    http.patch("*/api/lead-forms/:id", () => {
+      forms = [{ ...site, consent_version: 2, version: 3 }];
+      return HttpResponse.error();
+    }),
+  );
+  open();
+  await addNotice();
+  expect((await code()).value).toContain(notice);
 });
 
 it("shows no code and closes the editor when the form left the list", async () => {

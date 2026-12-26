@@ -268,12 +268,13 @@ function RequestNotice({
               brokerId={broker}
               pending={Boolean(pending)}
               accepting={pending === "accept"}
-              readAgain={writes.readAgain}
+              readVersion={writes.readVersion}
               onQuestion={onQuestion}
               onAccept={(version, losesRecord) =>
                 void end("accept", () => writes.accept(request.id, version), { losesRecord })
               }
               onChanged={() => onFailure(changedWhileReading)}
+              onUnread={onFailure}
               headingRef={headingRef}
             />
           )}

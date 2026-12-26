@@ -163,6 +163,7 @@ function LeadForm({ lead, ...props }: DealFormProps & { lead: Lead }) {
     <DealForm
       {...props}
       form={form}
+      recordId={lead.id}
       fieldNames={() => ({ down_payment_cents: "down_payment", desired_installment_cents: "desired_installment" })}
       save={({ intent, source, campaign, property_of_interest, down_payment, desired_installment, message }) =>
         updateLead(lead, {
