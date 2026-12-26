@@ -319,6 +319,31 @@ describe("useLateFailure", () => {
       expect(screen.queryByText(changeNotSaved)).not.toBeInTheDocument();
     });
 
+    const forbidden = () => new ApiError(new Response(null, { status: 403 }), { error: { code: "forbidden", message: "Não." } });
+    const tooMany = () => new ApiError(new Response(null, { status: 429 }), { error: { code: "rate_limited", message: "Calma." } });
+    it.each([
+      ["for lack of permission", forbidden, "c1", /permissão/],
+      ["for too many tries", tooMany, "c1", /tentativas/],
+      ["for too many tries, in a form that creates", tooMany, undefined, /tentativas/],
+    ])("says why the next is refused %s, and that the first may have been saved, with the sheet closed", async (_, failure, recordId, why) => {
+      const { rerender } = render(page(false, recordId));
+      fail(lost());
+      rerender(page(true, recordId));
+      fail(failure());
+      expect(await screen.findByText(why)).toBeInTheDocument();
+      expect(await screen.findByText(mayBeSaved)).toBeInTheDocument();
+      expect(screen.queryByText(/falhou/)).not.toBeInTheDocument();
+    });
+
+    it("says only that the record is gone when it is", async () => {
+      const { rerender } = render(page(false, "c1"));
+      fail(lost());
+      rerender(page(true, "c1"));
+      fail(new ApiError(new Response(null, { status: 404 }), { error: { code: "not_found", message: "Não." } }));
+      expect(await screen.findByText(/falhou/)).toBeInTheDocument();
+      expect(screen.queryByText(mayBeSaved)).not.toBeInTheDocument();
+    });
+
     it.each([
       ["is lost too", lost],
       ["is refused", stale],
