@@ -161,7 +161,7 @@ describe("leaving", () => {
       "1 imóvel removido não vai. Para levar, restaure antes de sair.",
       "As anotações internas dos imóveis ficam na imobiliária.",
       /^1 cliente que você tinha removido fica na imobiliária/,
-      "Negócios fechados ficam na imobiliária. Você guarda só o imóvel e a data.",
+      "Negócios fechados ficam na imobiliária. Dos clientes que vão para você, você guarda só o imóvel e a data.",
       /Crie até o fim do dia 23\/03\/2027/,
     ]) {
       const line = screen.getByText(text);
