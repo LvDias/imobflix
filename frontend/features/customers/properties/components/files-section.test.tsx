@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { FilesSection } from "./files-section";
@@ -91,6 +92,23 @@ describe("the files of a property", () => {
     );
     expect(await screen.findByText("planta térrea.pdf", { selector: "p" })).toBeInTheDocument();
     expect(sent).toEqual([{ kind: "floor_plan", address: expect.not.stringContaining("planta"), name: "planta%20t%C3%A9rrea.pdf" }]);
+  });
+
+  it("says outside that the file was not sent when the property is gone too", async () => {
+    const gone = () => HttpResponse.json({ error: { code: "not_found", field: null, message: "Erro" } }, { status: 404 });
+    server.use(http.post(path, gone));
+    const { client } = open();
+    client.setQueryDefaults(["properties", "record", "imovel"], {
+      queryFn: () => Promise.reject(new ApiError(new Response(null, { status: 404 }), { error: { code: "not_found", field: null, message: "Erro" } })),
+    });
+    client.setQueryData(["properties", "record", "imovel"], {});
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Planta");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "planta.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    // Here nothing takes the section away, so it is said in both places.
+    await waitFor(() => expect(screen.getAllByText(/^O arquivo não foi enviado\. Não encontramos o registro/)).toHaveLength(2));
   });
 
   it("reads the property again when it takes no more files", async () => {

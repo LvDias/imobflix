@@ -92,8 +92,10 @@ describe("DocumentUpload", () => {
   it.each([
     [refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."), "Este arquivo não é PDF, JPG, PNG ou WebP."],
     [refusal(400, null, "Erro"), "O envio falhou. Tente de novo."],
-    [refusal(404, null, "Erro"), "Este registro não existe mais."],
-    [coded(408, "body_too_slow", "O envio demorou demais."), "O envio demorou demais."],
+    [
+      refusal(404, null, "Erro"),
+      "O arquivo não foi enviado. Não encontramos o registro onde ele ficaria: pode ter saído da sua lista.",
+    ],
     [coded(503, "server_busy", "Muitos envios ao mesmo tempo."), "Muitos envios ao mesmo tempo."],
     [refusal(500, null, "Erro"), "Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir."],
     [

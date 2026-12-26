@@ -465,6 +465,25 @@ describe("files", () => {
     expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument();
   });
 
+  it("finds out that the customer is gone when a file is refused, and says that it was not sent", async () => {
+    files = [];
+    server.use(
+      http.post("*/api/contact-documents", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(404, "Erro", null, "not_found")));
+        return refuse(404, "Erro", null, "not_found");
+      }),
+    );
+    open();
+    const list = within(await section("Arquivos"));
+    await userEvent.selectOptions(await list.findByLabelText("Tipo do documento"), "RG ou CNH");
+    await userEvent.upload(
+      list.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "rg.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
+    expect(await screen.findByText(/^O arquivo não foi enviado\. Não encontramos o registro/)).toBeInTheDocument();
+  });
+
   it("reloads the list after a cancelled upload", async () => {
     files = [];
     vi.stubGlobal(

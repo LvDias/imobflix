@@ -270,6 +270,24 @@ describe("a file on its way when its place leaves the screen", () => {
     expect(files.getByText("Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir.")).toBeInTheDocument();
   });
 
+  it("says that it was not sent when the rental is not there any more", async () => {
+    server.use(
+      http.post(`${path}/locacao/files`, () => {
+        rentals = [];
+        return HttpResponse.json({ error: { code: "not_found", field: null, message: "Erro" } }, { status: 404 });
+      }),
+    );
+    rentals = [rental];
+    open();
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "contrato.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
+    expect(await screen.findByText("Um arquivo da locação não foi enviado.")).toBeInTheDocument();
+  });
+
   it("says it also when the rental ended meanwhile", async () => {
     const { client, fail } = await sendAndHold();
     rentals = [{ ...rental, state: "ended" }];

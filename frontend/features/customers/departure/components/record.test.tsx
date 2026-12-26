@@ -603,6 +603,48 @@ describe("who left, for the agency", () => {
     await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
   });
 
+  it.each([
+    ["no answer", () => HttpResponse.error() as Response, "Verifique sua conexão e confira se ela aparece aqui antes de repetir."],
+    ["a 502", () => HttpResponse.json({}, { status: 502 }) as Response, "Confira se ela aparece aqui antes de repetir."],
+  ])("shows an answer that was recorded and then lost (%s)", async (_, lose, advice) => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    openTheirs();
+    await press("Recusar: Davi T.");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return lose();
+    };
+    await confirm("Recusar");
+    const others = await region("Outros negócios da imobiliária");
+    const alert = await within(others).findByText(`Não deu para confirmar se a resposta foi enviada. ${advice}`);
+    expect(alert).toBeVisible();
+    expect(within(others).getByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Recusar: Davi T." })).not.toBeInTheDocument();
+    expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("reads the page again when a contest was recorded and its answer was lost, with what was written still there", async () => {
+    openMine();
+    await press("Contestar a retenção: Bia I.");
+    await userEvent.type(screen.getByLabelText("Motivo"), "Eu levei a proposta.");
+    refuse = () => {
+      deals = [{ ...held, contest }];
+      return HttpResponse.error() as Response;
+    };
+    await press("Enviar contestação");
+    expect(
+      await screen.findByText("Não deu para confirmar se a contestação foi enviada. Verifique sua conexão e confira o negócio antes de repetir."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Motivo")).toHaveValue("Eu levei a proposta.");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Contestar a retenção: Bia I." })).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
   it("opens the group again when a deal is answered after the person closed it", async () => {
     const waits = waiting({ ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } });
     const other = { ...waits, deal_id: "outro", property_title: "Sítio Exemplo", customer_name: "Eva T." };

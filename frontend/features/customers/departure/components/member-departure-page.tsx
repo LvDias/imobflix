@@ -5,7 +5,8 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -344,8 +345,10 @@ function Contest({
       toast.success("Resposta enviada.");
     } catch (error) {
       onRefused();
-      if (error instanceof ApiError && [404, 409].includes(error.status)) await reload();
-      if (error instanceof Error) setFailure(error);
+      if (error instanceof Error) {
+        if (isUnconfirmed(error) || (error instanceof ApiError && [404, 409].includes(error.status))) await reload();
+        setFailure(error);
+      }
     }
     setPending(false);
   }
@@ -377,7 +380,13 @@ function Contest({
   const answers = { kept: "manteve a retenção", accepted: "aceitou a comissão", refused: "recusou" };
   return (
     <div className="space-y-2">
-      {failure && <SaveFailure error={failure} staleText={failureText(failure)} />}
+      {failure && (
+        <SaveFailure
+          error={failure}
+          staleText={failureText(failure)}
+          unconfirmed={maybeDone(failure, "a resposta foi enviada", "confira se ela aparece aqui antes de repetir")}
+        />
+      )}
       <p>
         {who} contestou em {formatDay(contested_on)}
         {asked && ` e pediu ${commissionText(asked)}`}.
