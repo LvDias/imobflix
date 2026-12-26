@@ -8,8 +8,9 @@ import { newAccounts, newAccountsFor, type AccountKind } from "@/components/shar
 import { DocumentField } from "@/components/shared/document-field";
 import { documentLabels, invalidDocument, isValidDocument } from "@/components/shared/document-number";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated, maybeDone, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
 import { RadioField } from "@/components/shared/radio-field";
@@ -248,6 +249,7 @@ function WorkspaceForm({
     if (kind === "") clearErrors();
   };
 
+  const submitLabel = fixedKind ? newAccounts[fixedKind].label : "Criar conta";
   const submit = handleSubmit(async ({ kind, ...values }) => {
     let created: Created;
     try {
@@ -275,7 +277,9 @@ function WorkspaceForm({
                 ? "Ainda não é possível criar conta de imobiliária."
                 : isConflict(error)
                   ? ownsIndividual
-                  : <SupportText text={failureText(error)} />}
+                  : isUnconfirmed(error)
+                    ? maybeDone(error, "a conta foi criada", `toque de novo em ${submitLabel}, sem mudar nada: ela não é criada duas vezes`)
+                    : <SupportText text={failureText(error)} />}
             </FormAlert>
           </div>
         )}
@@ -340,7 +344,7 @@ function WorkspaceForm({
           </>
         )}
         <SubmitButton pending={isPending || isSuccess} pendingLabel="Criando…">
-          {fixedKind ? newAccounts[fixedKind].label : "Criar conta"}
+          {submitLabel}
         </SubmitButton>
       </fieldset>
     </form>

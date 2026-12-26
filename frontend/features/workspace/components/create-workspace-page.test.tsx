@@ -157,7 +157,7 @@ describe("CreateWorkspacePage", () => {
   });
 
   it.each([
-    [fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
+    [fail(500), "Não deu para confirmar se a conta foi criada. Toque de novo em Criar conta, sem mudar nada: ela não é criada duas vezes."],
     [
       fail(429, null, "Você atingiu o limite de hoje. Tente de novo amanhã.", "daily_limit_reached", 3600),
       "Você atingiu o limite de hoje. Tente de novo amanhã.",
@@ -422,7 +422,7 @@ describe("another account", () => {
     expect(switchAccount).not.toHaveBeenCalled();
     vi.mocked(switchAccount).mockRejectedValueOnce(new Error("offline"));
     await userEvent.click(open);
-    expect((await screen.findByText("Não foi possível trocar de conta. Tente de novo.")).closest("[tabindex]")).toHaveFocus();
+    expect((await screen.findByText("Não deu para confirmar se a conta foi trocada. Verifique sua conexão e tente de novo.")).closest("[tabindex]")).toHaveFocus();
     await userEvent.click(open);
     await waitFor(() => expect(switchAccount).toHaveBeenLastCalledWith(agency.id, undefined));
     expect(switchAccount).toHaveBeenCalledTimes(2);

@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import { newAccounts, newAccountsFor } from "@/components/shared/account-kind";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount, isTermsOutdated, retryAdvice } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isTermsOutdated, maybeDone, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { SignOutButton } from "@/components/shared/sign-out";
 import { TermsRefusal } from "@/components/shared/terms-watch";
@@ -371,7 +372,9 @@ function Recipient({ invitation, onChanged, onUndone }: RecipientProps) {
         <FormAlert>
           {joined
             ? "Você já participa desta conta. Ela aparece na sua lista de contas."
-            : failureText(error)}
+            : accept.error && isUnconfirmed(accept.error)
+              ? maybeDone(error, "o convite foi aceito", "toque de novo em Aceitar convite: se já foi, avisamos aqui")
+              : failureText(error)}
         </FormAlert>
       )}
       {joined ? (

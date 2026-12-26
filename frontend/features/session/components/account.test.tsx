@@ -133,7 +133,8 @@ describe("switcher", () => {
   });
 
   it.each([
-    [500, "Não foi possível trocar de conta. Tente de novo."],
+    [500, "Não deu para confirmar se a conta foi trocada. Tente de novo."],
+    [403, "Não foi possível trocar de conta. Tente de novo."],
     [404, "Não foi possível abrir esta conta."],
   ])("says why it did not switch after %i, and can try again", async (refusal, text) => {
     status = refusal;

@@ -181,8 +181,8 @@ describe("SignUpPage", () => {
       "Você atingiu o limite de hoje. Tente de novo amanhã.",
     ],
     ["403", () => fail(403, "forbidden"), "Você não tem permissão para fazer isso."],
-    ["500", () => fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
-    ["no network", () => HttpResponse.error(), "Não foi possível concluir. Verifique sua conexão e tente de novo."],
+    ["500", () => fail(500), "Não deu para confirmar se o cadastro foi enviado. Toque de novo em Continuar; se chegar mais de um código, use os últimos."],
+    ["no network", () => HttpResponse.error(), "Não deu para confirmar se o cadastro foi enviado. Verifique sua conexão e toque de novo em Continuar; se chegar mais de um código, use os últimos."],
   ])("shows %s in the form alert, focused, and keeps the values", async (_, response, message) => {
     server.use(http.post(urls.signUps, response));
     await openForm();
