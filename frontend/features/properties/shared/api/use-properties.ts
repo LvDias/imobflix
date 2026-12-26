@@ -3,6 +3,7 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/lib/api/answer";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
@@ -154,24 +155,25 @@ export function usePropertyWrites() {
         ),
       ),
     async remove({ id, version }: Property) {
-      await change(
-        id,
-        api
-          .DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } })
-          .then(({ error, response }) => {
-            if (!response.ok) throw new ApiError(response, error);
-          }),
-      );
-      void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: propertiesKey,
-        predicate: ({ queryKey }) => !queryKey.includes(id),
-      });
+      const request = api
+        .DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } })
+        .then(({ error, response }) => {
+          if (!response.ok) throw new ApiError(response, error);
+        });
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        await change(id, request);
+      } finally {
+        void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: propertiesKey,
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
+      }
     },
     async reload(id: string) {
       const queryKey = propertyKey(id);
-      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
-      return queryClient.getQueryData<Property>(queryKey);
+      return readAgain<Property>(queryClient, queryKey);
     },
   };
 }

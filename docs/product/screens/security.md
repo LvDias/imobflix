@@ -28,6 +28,7 @@ Rows "E-mail" and "Celular" with the current value and the button "Alterar" (acc
 - "Senha atual" (`current-password`) and "Nova senha" (`new-password`, live rules from `access-shared.md`). Text: "Seu acesso continua aberto aqui e será encerrado nos outros aparelhos."
 - Button "Alterar senha" / "Alterando…". Success: toast "Senha alterada. As outras sessões foram encerradas."
 - Wrong current password, here and in every form of this page: on the field, "Senha incorreta." It must not sign the person out.
+- **Lost answer** (none, or an error of the server): "Não deu para confirmar se a senha foi alterada. Para conferir, saia e entre com a senha nova. Se não funcionar, use a de antes." † (without connection, "Verifique sua conexão." first). From then on it stays beside any other refusal, "Senha incorreta." included, also after "Cancelar", until a change works. The page never tries the new password by itself, and the sessions are read again.
 
 ## Verificação em duas etapas
 

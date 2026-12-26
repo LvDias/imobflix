@@ -1,4 +1,4 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { onlineManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -11,6 +11,7 @@ import { member, renderSignedIn, serveMembers } from "@/features/customers/share
 import type { components } from "@/lib/api/schema";
 import { heldRequest } from "@/test/late-failure";
 import { holdLeavingSheets } from "@/test/leaving-sheet";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
@@ -529,6 +530,18 @@ describe("accepting", () => {
     expect(screen.getByText(/É de um cliente que você abriu antes\. Veja qual em “Abrir ficha”\.$/)).toBeInTheDocument();
     await userEvent.click(screen.getByText("Abrir ficha"));
     expect(push).toHaveBeenCalledWith(`/clientes/${bia.id}`);
+  });
+
+  it("says that the answer was lost without waiting for the network to come back", async () => {
+    origin = { ...ofCaio, open_request: { ...open, can_answer: true } };
+    server.use(http.post("*/api/ownership-requests/:id/:action", () => HttpResponse.error()));
+    const { client } = openRecord();
+    await press("Recusar");
+    loseNetworkIn(client, "*/api/contacts/:id");
+    await confirm("Recusar pedido");
+    expect(await screen.findByText(/^Não deu para confirmar se o pedido foi recusado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Recusar" })).toHaveAttribute("aria-disabled", "false");
   });
 
   it.each([

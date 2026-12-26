@@ -249,6 +249,24 @@ describe("unsaved changes", () => {
     expect(api.bodies).toEqual([]);
   });
 
+  // Without `act`, which runs every effect before the test goes on: a browser may give the click first.
+  it("asks when the click comes right after the first letter", async () => {
+    serve(savedProfile);
+    renderPage("?etapa=creci");
+    const role = await screen.findByLabelText<HTMLInputElement>("Cargo");
+    const away = screen.getByRole("link", { name: "Fazer depois" });
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    try {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(role, "Gerente");
+      role.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      await Promise.resolve();
+      away.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+      expect(await screen.findByRole("alertdialog", { name: "Sair sem salvar?" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("asks before leaving the page, and does not ask when nothing changed", async () => {
     serve(savedProfile);
     const { push } = renderPage("?etapa=creci");

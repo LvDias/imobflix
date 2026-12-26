@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import type { DataBlock } from "@/features/customers/shared/api/use-ownership";
@@ -57,6 +57,7 @@ export function SectionForm<Input extends FieldValues, Output>({
   const [leavingFor, setLeavingFor] = useState<DataBlock>();
   const formRef = useRef<HTMLFormElement>(null);
   const saidLate = useLateFailure();
+  const rereadAfter = useRereadAfterDoubt(() => reload(contact.id));
   const { dirtyFields, isDirty, isSubmitting } = form.formState;
 
   const submit = form.handleSubmit(async (values) => {
@@ -68,6 +69,7 @@ export function SectionForm<Input extends FieldValues, Output>({
       await update(contact.id, contact.version, change);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) void reload(contact.id).catch(() => {});
+      rereadAfter(error);
       await onRefused?.(error);
       if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;

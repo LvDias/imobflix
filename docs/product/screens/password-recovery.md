@@ -29,9 +29,10 @@ States: invalid e-mail (same text as sign-up); 429 with the shared copy, identic
 
 - **Opening the page does not use up the link;** only saving does. E-mail scanners open links on their own.
 - The token leaves the address bar as soon as the page loads.
-- **Link expired, used, invalid or missing:** the form gives way to the title "Este link não vale mais", text "Ele pode ter expirado ou já ter sido usado.", button "Pedir novo link" → `/recuperar-senha`. One text for all four cases.
+- **Link expired, used, invalid or missing:** the form gives way to the title "Este link não vale mais", text "Ele pode ter expirado ou já ter sido usado.", button "Pedir novo link" → `/recuperar-senha`. One text for all four cases, but one: the same link refused after a lost answer may have worked the first time. Then the text is "A tentativa anterior pode ter dado certo. Tente entrar com a senha nova. Se não funcionar, peça um novo link." †, with "Entrar" before "Pedir novo link", and as the main button.
 - **Success:** `/entrar` with "Senha alterada. Entre com a nova senha." It does not sign in, and two-step verification is still asked.
-- **422 / 429 / network:** shared patterns. The link stays usable after a 422.
+- **422 / 429:** shared patterns. A notice above the form takes the focus, and comes into view; a refused password keeps it on its field. The link stays usable after a 422.
+- **Lost answer** (none, or an error of the server): "Não deu para confirmar se a senha foi alterada. Tente entrar com a senha nova." † (without connection, "Verifique sua conexão." first), with the button "Entrar". The form stays: if nothing arrived, the link still works.
 
 ## Layout
 

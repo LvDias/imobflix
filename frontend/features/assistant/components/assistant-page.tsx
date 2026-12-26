@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDateTime } from "@/components/shared/date-time";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { isFocusAround, useLandingAfterRow } from "@/components/shared/focus-next";
 import { Fold } from "@/components/shared/fold";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -213,7 +213,13 @@ function TurnOn({ turnedOnRef }: { turnedOnRef: React.RefObject<boolean> }) {
   if (!account) return null;
   return (
     <form noValidate method="post" onSubmit={(event) => void save(event)} className="space-y-4 border-t pt-4">
-      {choose.error && <SaveFailure key={choose.submittedAt} error={choose.error} />}
+      {choose.error && (
+        <SaveFailure
+          key={choose.submittedAt}
+          error={choose.error}
+          unconfirmed={maybeDone(choose.error, "a Ajuda com IA foi ligada", "toque de novo em Ligar para a conta")}
+        />
+      )}
       <CheckboxRow
         ref={boxRef}
         label={`Li e aceito, em nome da conta ${account.name}.`}

@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
-import { failureText, focusOnMount, isStale, isTermsOutdated } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, isStale, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
@@ -32,8 +32,8 @@ export function SaveFailure({
 }: {
   error: Error;
   staleText?: string;
-  // Takes the place of a failure that may have been done, as in `useLateFailure`.
-  unconfirmed?: string;
+  // What to say after a lost answer, as in `useLateFailure`. False when the form saves nothing.
+  unconfirmed?: string | false;
   // The form puts what was typed back over what it reads again. A sentence, when that is only a part.
   keepsTyped?: boolean | string;
   onReload?: () => Promise<unknown>;
@@ -48,8 +48,8 @@ export function SaveFailure({
       <FormAlert>
         {isStale(error) && onReload ? (
           <StaleVersion text={staleText} onReload={onReload} keepsTyped={keepsTyped} />
-        ) : unconfirmed && isUnconfirmed(error) ? (
-          unconfirmed
+        ) : unconfirmed !== false && isUnconfirmed(error) ? (
+          (unconfirmed ?? maybeDone(error, "foi salvo", "confira antes de repetir"))
         ) : (
           failureText(error)
         )}

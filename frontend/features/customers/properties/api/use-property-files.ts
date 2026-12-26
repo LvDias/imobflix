@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
+import { rereadAfterSending, rereadIfPlaceIsGone } from "@/features/customers/shared/api/use-files";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -37,10 +38,11 @@ export function usePropertyFiles(id: string) {
     } catch (error) {
       // The property was removed, or lost the data of its owner, after the page was read.
       if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries({ queryKey: ["properties"] });
+      await rereadIfPlaceIsGone(queryClient, ["properties", "record", id], error);
+      await rereadAfterSending(reload, error);
       throw error;
-    } finally {
-      await reload();
     }
+    await rereadAfterSending(reload);
   };
 
   return {

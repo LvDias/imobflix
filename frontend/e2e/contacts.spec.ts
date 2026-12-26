@@ -327,6 +327,8 @@ for (const width of [360, 1280]) {
     const sheet = page.getByRole("dialog", { name: "Editar Endereço" });
     await sheet.getByLabel("Bairro").fill("Setor Inventado");
     const save = sheet.getByRole("button", { name: "Salvar" });
+    // The sheet takes no press in its first half second, and the mouse, unlike a click on the button, does not wait for it.
+    await expect(save).toBeEnabled();
     // Once it has stopped coming in: measured before that, the press falls outside the sheet, which asks whether to discard.
     await settled(page);
     const place = await save.boundingBox();

@@ -1,8 +1,10 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { focusNext, useRemovalLanding } from "@/components/shared/focus-next";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { dropDoubt, sayDoubt } from "@/components/shared/lasting-notice";
 import { changeNotSaved } from "@/components/shared/messages";
 import {
   AlertDialog,
@@ -20,19 +22,26 @@ import { ApiError } from "@/lib/api/client";
 const isStale = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
-export function useReportedWrite() {
+// `recordId` is of the rental: the doubt about it stays on the screen until the next answer.
+export function useReportedWrite(recordId: string) {
   const [isPending, setIsPending] = useState(false);
   // Whether it was saved. The failure is said here, but the reason of a refusal that the caller shows.
   async function run(write: () => Promise<unknown>, notice: string, onRefused?: (reason: string) => void) {
     setIsPending(true);
     try {
       await write();
+      dropDoubt(recordId);
       toast.success(notice);
       return true;
     } catch (error) {
+      const isLost = error instanceof Error && isUnconfirmed(error);
+      if (isLost) sayDoubt(recordId, maybeDone(error, "a mudança foi feita", "confira na locação antes de repetir"));
+      else dropDoubt(recordId);
       if (onRefused && error instanceof ApiError && error.status === 409 && error.detail?.code === "refused") {
         onRefused(error.detail.message);
-      } else if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
+      } else if (error instanceof Error && !isLost) {
+        toast.error(isStale(error) ? changeNotSaved : failureText(error));
+      }
       return false;
     } finally {
       setIsPending(false);
@@ -58,6 +67,7 @@ export function WriteButton({ isPending, onClick, ...props }: React.ComponentPro
 
 // A button that asks first and saves at once, and that leaves the screen with what it changed.
 export function ConfirmedWrite({
+  recordId,
   label,
   about,
   pendingLabel,
@@ -68,6 +78,8 @@ export function ConfirmedWrite({
   isNext = false,
   ...dialog
 }: {
+  // As in `useReportedWrite`.
+  recordId: string;
   label: string;
   about?: string;
   // The next thing to do on the screen: only one button at a time.
@@ -87,7 +99,7 @@ export function ConfirmedWrite({
   const buttonRef = useRef<HTMLButtonElement>(null);
   // Refused because it was already done elsewhere, the button leaves too, and only when the list is drawn again.
   const landingRef = useRemovalLanding();
-  const { isPending, run } = useReportedWrite();
+  const { isPending, run } = useReportedWrite(recordId);
   const question = useWhenClosed();
 
   async function confirm() {
@@ -125,6 +137,7 @@ export function ConfirmedWrite({
 
 // A question that stays open until the answer: a refusal is said in it, with only a way out.
 export function ConfirmedRemoval({
+  recordId,
   label,
   about,
   title,
@@ -137,9 +150,9 @@ export function ConfirmedRemoval({
   children,
 }: Pick<
   React.ComponentProps<typeof ConfirmedWrite>,
-  "label" | "about" | "title" | "description" | "pendingLabel" | "write" | "notice" | "landing" | "headingRef" | "children"
+  "recordId" | "label" | "about" | "title" | "description" | "pendingLabel" | "write" | "notice" | "landing" | "headingRef" | "children"
 >) {
-  const { isPending, run } = useReportedWrite();
+  const { isPending, run } = useReportedWrite(recordId);
   const [isOpen, setIsOpen] = useState(false);
   const [refusal, setRefusal] = useState<string>();
   const buttonRef = useRef<HTMLButtonElement>(null);

@@ -7,10 +7,11 @@ import { toast } from "sonner";
 import { BackLink } from "@/components/shared/back-link";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { SheetPage, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
-import { pageForbidden } from "@/components/shared/messages";
+import { isUnconfirmed, SheetPage, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
+import { lastingNotice } from "@/components/shared/lasting-notice";
+import { notFoundText, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
@@ -242,6 +243,10 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
   );
 }
 
+const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
+const unsureRemoval = (error: Error) =>
+  isUnconfirmed(error) ? maybeDone(error, "o cliente foi removido", "confira o cliente antes de repetir") : undefined;
+
 function Privacy({
   contact,
   children,
@@ -255,7 +260,7 @@ function Privacy({
   const router = useRouter();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [failure, setFailure] = useState<Error>();
-  const { remove, forget } = useContactWrites();
+  const { reload, remove, forget } = useContactWrites();
   const isRemoved = useRef(false);
   const placeOf = useSheetPlace();
   const saidLate = useLateFailure(undefined, { name: "Remover cliente" });
@@ -270,16 +275,23 @@ function Privacy({
 
   async function confirmRemoval() {
     setFailure(undefined);
+    let wasThere = true;
     try {
       await remove(contact.id);
     } catch (error) {
-      if (!(error instanceof ApiError && error.status === 404)) {
-        if (!saidLate(error) && error instanceof Error) setFailure(error);
-        return;
+      if (!(error instanceof Error)) return;
+      wasThere = false;
+      if (!isNotFound(error)) {
+        const isGone = isUnconfirmed(error) && (await reload(contact.id).then(() => false, isNotFound));
+        if (!isGone) {
+          if (!saidLate(error, unsureRemoval(error))) setFailure(error);
+          return;
+        }
       }
     }
     isRemoved.current = true;
-    toast.success("Cliente removido.");
+    if (wasThere) toast.success("Cliente removido.");
+    else toast.warning(notFoundText("este cliente"), lastingNotice);
     // The page was already left: the address is of another one.
     if (placeOf() === "hidden") forget(contact.id);
     else router.replace("/clientes");
@@ -289,7 +301,7 @@ function Privacy({
     <RecordSection {...section} headingRef={headingRef}>
       {failure && (
         <div ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{failureText(failure)}</FormAlert>
+          <FormAlert>{unsureRemoval(failure) ?? failureText(failure)}</FormAlert>
         </div>
       )}
       {children}

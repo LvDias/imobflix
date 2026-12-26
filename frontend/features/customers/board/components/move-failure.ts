@@ -1,8 +1,9 @@
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { notFoundText } from "@/components/shared/messages";
 import { ApiError } from "@/lib/api/client";
 
-export const removedDeal = "Este negócio foi removido.";
+export const removedDeal = notFoundText("este negócio");
 export const movedElsewhere = "Este negócio mudou em outro lugar. O quadro já mostra a versão atual.";
 
 export function isRemoved(error: unknown) {

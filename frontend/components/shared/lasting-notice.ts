@@ -15,6 +15,12 @@ export const twoButtons = {
   content: "grow basis-[calc(100%-2rem)]!",
 };
 
+// Nobody knows whether it was done: it stays, for whoever already left the page. One per record, the newest.
+const doubtId = (recordId: string) => `doubt-${recordId}`;
+export const sayDoubt = (recordId: string, text: string) => toast.error(text, { ...lastingNotice, id: doubtId(recordId) });
+// Another try had its answer.
+export const dropDoubt = (recordId: string) => toast.dismiss(doubtId(recordId));
+
 const withData = new Set<string | number>();
 
 // For a notice with an amount, a name or an e-mail: it leaves the screen when the person loses a permission or changes role.

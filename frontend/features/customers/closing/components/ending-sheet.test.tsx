@@ -997,7 +997,7 @@ describe("a held deal", () => {
         warning: "Não encontramos este negócio. Ele pode já ter saído da imobiliária.",
       }),
     );
-    expect(screen.queryByText("Este negócio foi removido.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.")).not.toBeInTheDocument();
   });
 
   it("keeps the way to the commissions in the notice of the new page", async () => {
@@ -1755,10 +1755,10 @@ describe("on a page left behind", () => {
     await press(`Salvar dados de ${bia.name}`);
     await hidePage(true);
     release();
-    expect(await screen.findByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se os dados foram salvos/)).toBeInTheDocument();
     await hidePage(false);
     const form = within(screen.getByRole("form", { name: `Dados de ${bia.name}` }));
-    expect(form.getByText(/^Não foi possível concluir/)).toBeInTheDocument();
+    expect(form.getByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
     expect(form.getByLabelText("RG")).toHaveValue("1234567");
   });
 

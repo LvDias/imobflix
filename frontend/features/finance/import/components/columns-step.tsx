@@ -83,7 +83,7 @@ function ColumnsForm({
       <StepHeading name="Colunas" steps={4} headingRef={headingRef}>
         Diga o que há em cada coluna
       </StepHeading>
-      {upload.error && <SaveFailure error={upload.error} />}
+      {upload.error && <SaveFailure error={upload.error} unconfirmed={false} />}
       <SampleTable rows={rows} names={names} hasHeader={values.has_header} />
       <fieldset disabled={upload.pending} className="max-w-xl min-w-0 space-y-6">
         <div className="flex items-center gap-2">

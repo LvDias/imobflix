@@ -2,7 +2,7 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 195, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 196, from the one of PR 188 when 191 to 197 go in one Deploy, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
 
@@ -22,16 +22,28 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 195, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #195`, and PR 196 goes in alone:
+**From the version of PR 196, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #196`, and PR 197 goes in alone:
 
-- **When the answer to a sending is lost:** the screen no longer says that it failed. Closing, losing or reopening a deal reads it again, and shows the usual success when it was done. A photo and an image of a development say that they may have arrived, and that "Tentar novamente" does not send them twice. A form of the site and an item of the checklist ask to look at the list before repeating. PR 195 already did it for the files of a customer, a deal, a property and a rental; now a refused file also says when its place is gone or the server is busy.
-- **In an agency, only with `DEPARTURES_ENABLED`:** "Quem saiu" shows first who has a deal waiting for an answer. In the page of who left, a closed list opens on the first press in Safari too. With it off, nothing of this appears.
-- **The help with AI, only when it is on:** the same question sent again, because its answer was lost, does not count twice: it gets the answer already stored or, without one yet, a message to look in "Conversas" in a few minutes.
-- **The API:** `POST /api/assistant/messages` takes one more field, `action_id`, which is optional, and has one more refusal, `answer_in_progress`. A page left open goes on working. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy.
-- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
+- **Only screens change.** What PR 196 did for a sending now covers the rest: when an answer is lost, the screen says that it could not confirm, reads again when it can, and shows what is there. It covers removing a customer, a deal, a property or a development, the buttons of a deal and of a rental, and changing the password, by the link of the e-mail and in Segurança.
+- **A record that is not found:** the screen no longer says that it was removed. It may also have left the list of that person, and the API does not say which. A file sent to a record that is not found says that it was not sent.
+- **Something typed and not saved:** the page asks before leaving from the first letter on.
+- **In an agency, only with `DEPARTURES_ENABLED`:** a contest, its answer and the commission do the same when the answer is lost, and so does "Liberar". With it off, nothing of this appears.
+- **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former texts until it is reloaded.
+- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 195 as the Git ref and press **Deploy**. What was written stays.
+- **Going back needs no copy:** choose the commit of PR 196 as the Git ref and press **Deploy**. What was written stays.
+
+**From the version of PR 188, only if Luan decided to put PRs 191, 192, 194, 195, 196 and 197 in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only PR 197 is merged: it brings the others, and PR 190, inside it.
+
+- **The screens:** they show less at once, keep what was typed, and ask before throwing it away. When an answer is lost, they say that they could not confirm, instead of saying that it failed. The button that confirms a question waits half a second.
+- **Buttons with another name:** "Alterações", in a rental and in an authorization, is now "Histórico". The buttons of a photo and of a person of a deal are inside "Mais ações".
+- **The API:** the e-mails, the notices, the departures of an agency and the chat change. The last two stay off, as they are. No amount, permission or saved data changes.
+- **An e-mail may arrive twice, once:** a notice about a customer, a notice of the term of who left or an announcement of the terms that Resend accepted just before the Deploy, when its answer was lost.
+- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
+- **Leave the variables as they are in the panel,** the same ones of the list above, `SIGN_UP_OPEN` included: without it the Deploy stops.
+- In step 7 of part 1, start at "Two more conditions".
+- **Going back needs no copy:** choose the commit of PR 188 as the Git ref and press **Deploy**. All of them go back together. What was written stays, the dashboards included. The same e-mail may arrive twice here too.
 
 | Subject | What to do |
 |---|---|

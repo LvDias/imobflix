@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { readAgain } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
 import { joinPages, pages, type Page } from "@/features/customers/shared/api/pages";
 import { api, ApiError } from "@/lib/api/client";
@@ -52,8 +53,7 @@ export function useLeadFormWrites() {
     replaceKey: ({ id, version }: LeadForm) =>
       saved(answer(api.PUT("/api/lead-forms/{id}/key", { params: { path: { id } }, body: { version } }))),
     async reload(id: string) {
-      await queryClient.refetchQueries({ queryKey: leadFormsKey }, { throwOnError: true });
-      const data = queryClient.getQueryData<InfiniteData<Page<ListedLeadForm>>>(leadFormsKey);
+      const data = await readAgain<InfiniteData<Page<ListedLeadForm>>>(queryClient, leadFormsKey);
       return data && joinPages(data).rows.find((form) => form.id === id);
     },
   };

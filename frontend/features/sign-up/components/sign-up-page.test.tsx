@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { legalVersions, marketingConsentVersion, versionText } from "@/lib/legal";
 import { replaceDocument } from "@/lib/session";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { saveSignUpDraft } from "./sign-up-draft";
 import { SignUpPage } from "./sign-up-page";
@@ -387,6 +388,30 @@ describe("SignUpPage", () => {
     finish();
     await waitFor(() => expect(push).toHaveBeenCalledOnce());
     expect(calls).toBe(1);
+  });
+
+  it("leaves whoever already left the page where they are, and offers to continue on the way back", async () => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const asked = vi.fn();
+    server.use(
+      http.post(urls.signUps, async () => {
+        asked();
+        await held;
+        server.use(http.get(urls.current, () => ok(signUp())));
+        return ok(signUp(), 201);
+      }),
+    );
+    renderPage(<PageLeftBehind><SignUpPage /></PageLeftBehind>);
+    await screen.findByLabelText("Nome completo");
+    await fill();
+    await submit();
+    await waitFor(() => expect(asked).toHaveBeenCalledOnce());
+    await hidePage(true);
+    finish();
+    await hidePage(false);
+    expect(await screen.findByRole("link", { name: "Continuar de onde parei" })).toHaveAttribute("href", "/cadastro/verificacao");
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("offers to continue a sign-up in progress and keeps the form usable", async () => {

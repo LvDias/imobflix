@@ -145,6 +145,8 @@ Five `FormSheet`s with one shape: the title, a line with the code of the propert
 
 Repeating after a lost answer sends the same action, so nothing is recorded twice.
 
+The buttons that save at once, of a month and of a rental, have no sheet: after a lost answer the page is read again, and a notice that stays until "Fechar", or until the next answer about that rental, says "Não deu para confirmar se a mudança foi feita. Confira na locação antes de repetir." †
+
 **Limit:** if the receipt was saved and its answer was lost, whoever reads the month again and then saves with the penalty still typed records that penalty a second time, because the amounts changed and it is another action. The notice says to check, and the records of the month are on the screen.
 
 **After saving:** the sheet closes, the month stays open, the amounts and the badge change, and the focus goes to the button that opened it or, if it left, to the row of the month. The toast has no name, and no amount but the one below.

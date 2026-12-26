@@ -725,7 +725,7 @@ describe("a saved charge", () => {
     { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora.", isOutdated: false },
     { answer: "none", respond: () => HttpResponse.error(), said: `Não deu para confirmar se “Desativar” foi feito. Verifique sua conexão e ${check}`, isOutdated: false },
     { answer: "a stale one", respond: () => refuse(409, "conflict"), said: "Estes dados foram alterados em outro lugar.", isOutdated: true },
-    { answer: "a charge that is gone", respond: () => refuse(404, "not_found"), said: "Este registro não existe mais.", isOutdated: true },
+    { answer: "a charge that is gone", respond: () => refuse(404, "not_found"), said: "Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.", isOutdated: true },
   ])("keeps what was typed while the action was on its way: $answer", async ({ respond, said, isOutdated }) => {
     const { promise: held, resolve: release } = Promise.withResolvers<void>();
     server.use(
@@ -793,7 +793,7 @@ describe("a saved charge", () => {
     await press("Aluguel");
     await press("Encerrar");
     await confirm("Encerrar cobrança");
-    expect(await screen.findByText("Este registro não existe mais.")).toBeInTheDocument();
+    expect(await screen.findByText("Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 

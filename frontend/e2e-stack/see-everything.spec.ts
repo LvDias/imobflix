@@ -376,6 +376,8 @@ test("the script to see everything works step by step, on the computer and on th
     await button(page, "Remover negócio").click();
     await question.getByRole("button", { name: "Remover negócio" }).click();
     await said("Negócio removido.");
+    await expect(page).toHaveURL(/\/negocios(\?|$)/);
+    await expect(link(carla)).toHaveCount(0);
 
     await goTo("Imóveis");
     await parts.getByRole("link", { name: "Empreendimentos" }).click();

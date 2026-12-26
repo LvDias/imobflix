@@ -1,4 +1,5 @@
 import { File as NodeFile } from "node:buffer";
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -6,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { bia, renderSignedIn } from "@/features/customers/shared/components/test-support";
 import { currentUserKey } from "@/lib/session";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { MonthControl } from "../api/month-answers";
 import type { PropertyOwner } from "../api/use-property";
@@ -256,6 +258,22 @@ describe("a file on its way when its place leaves the screen", () => {
     return { client, fail };
   }
 
+  it("says that it may have been sent without waiting for the network to come back", async () => {
+    rentals = [rental];
+    const { client } = open();
+    server.use(http.post(`${path}/locacao/files`, () => HttpResponse.error()));
+    await screen.findByLabelText("Tipo do documento");
+    loseNetworkIn(client, `${path}/locacao/files`);
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "contrato.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo foi enviado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
+  });
+
   it("goes on with the files closed, says that it may have failed, and still says it when they open", async () => {
     const { fail } = await sendAndHold();
     await press(/^Arquivos/);
@@ -268,6 +286,24 @@ describe("a file on its way when its place leaves the screen", () => {
     await press(/^Arquivos.*Confira se o arquivo foi enviado · Falta o contrato assinado/);
     const files = within(screen.getByRole("group", { name: "Arquivos da locação" }));
     expect(files.getByText("Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir.")).toBeInTheDocument();
+  });
+
+  it("says that it was not sent when the rental is not there any more", async () => {
+    server.use(
+      http.post(`${path}/locacao/files`, () => {
+        rentals = [];
+        return HttpResponse.json({ error: { code: "not_found", field: null, message: "Erro" } }, { status: 404 });
+      }),
+    );
+    rentals = [rental];
+    open();
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "contrato.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText("Nenhuma locação registrada.")).toBeInTheDocument();
+    expect(await screen.findByText("Um arquivo da locação não foi enviado.")).toBeInTheDocument();
   });
 
   it("says it also when the rental ended meanwhile", async () => {

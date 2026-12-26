@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure, useLeavingSheet, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { shownElement } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,7 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
   const { assign, readAgain } = useOwnershipWrites();
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const rereadAfter = useRereadAfterDoubt(() => readAgain(contact.id));
   const leaving = useLeavingSheet();
   const stays = useRef(true);
   const [reading, setReading] = useState(false);
@@ -95,6 +96,7 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
       await assign(contact, assignee_id || null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) void readAgain(contact.id);
+      rereadAfter(error);
       if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }

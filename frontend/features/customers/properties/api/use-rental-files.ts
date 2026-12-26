@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
+import { rereadAfterSending } from "@/features/customers/shared/api/use-files";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -43,10 +45,16 @@ export function useRentalFiles(id: string, rental_id: string, enabled = true) {
       if (error instanceof ApiError && error.status === 409) {
         for (const queryKey of [["properties"], rentalsKey]) void queryClient.invalidateQueries({ queryKey });
       }
+      // The rental itself: without it on the page, whoever sends says it in a notice.
+      if (error instanceof ApiError && error.status === 404) {
+        await whileOnline(
+          Promise.all([["properties"], rentalsKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+        );
+      }
+      await rereadAfterSending(reload, error);
       throw error;
-    } finally {
-      await reload();
     }
+    await rereadAfterSending(reload);
   };
 
   return {

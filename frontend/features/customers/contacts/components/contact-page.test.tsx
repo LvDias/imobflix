@@ -14,6 +14,7 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { expectFailureAfterDiscarding, heldRequest } from "@/test/late-failure";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
@@ -119,6 +120,25 @@ describe("data", () => {
     const dialog = await edit("Contato");
     await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
     await expectFailureAfterDiscarding(dialog, { title: "Editar Contato", release });
+  });
+
+  it("shows what was saved after all once the sheet whose answer was lost goes away", async () => {
+    server.use(
+      http.patch("*/api/contacts/:id", () => {
+        contact = { ...contact, name: "Bia Salva", version: 4 };
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await edit("Contato");
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Nome")).toHaveValue("Bia Inventada de Tal");
+    expect(screen.queryByText("Bia Salva")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Salva" })).toBeInTheDocument();
   });
 
   it("keeps a sheet opened again when the discarded save ends late", async () => {
@@ -465,6 +485,48 @@ describe("files", () => {
     expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument();
   });
 
+  it("finds out that the customer is gone when a file is refused, and says that it was not sent", async () => {
+    files = [];
+    server.use(
+      http.post("*/api/contact-documents", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(404, "Erro", null, "not_found")));
+        return refuse(404, "Erro", null, "not_found");
+      }),
+    );
+    open();
+    const list = within(await section("Arquivos"));
+    await userEvent.selectOptions(await list.findByLabelText("Tipo do documento"), "RG ou CNH");
+    await userEvent.upload(
+      list.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "rg.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Não encontramos este cliente" })).toBeInTheDocument();
+    expect(await screen.findByText(/^O arquivo não foi enviado\. Não encontramos o registro/)).toBeInTheDocument();
+  });
+
+  it("says that a file may have been sent without waiting for the network to come back", async () => {
+    files = [];
+    server.use(
+      http.post("*/api/contact-documents", () => {
+        files = [file("chegou")];
+        return HttpResponse.error();
+      }),
+    );
+    const { client } = open();
+    await within(await section("Arquivos")).findByLabelText("Tipo do documento");
+    const back = loseNetworkIn(client, "*/api/contact-documents");
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Contrato");
+    await userEvent.upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new NodeFile(["%PDF"], "chegou.pdf", { type: "application/pdf" }) as unknown as File,
+    );
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo foi enviado\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.queryByRole("button", { name: "Cancelar envio" })).not.toBeInTheDocument();
+    back();
+    expect(await screen.findByText("chegou.pdf", { selector: "p" })).toBeInTheDocument();
+  });
+
   it("reloads the list after a cancelled upload", async () => {
     files = [];
     vi.stubGlobal(
@@ -789,6 +851,61 @@ describe("deals, timeline and removal", () => {
     await remove();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/clientes"));
   });
+
+  it("does not say that it was removed when a second try finds nothing, and leaves nothing of it", async () => {
+    server.use(http.delete("*/api/contacts/:id", () => HttpResponse.error(), { once: true }));
+    const { client, unmount } = open();
+    await section("Dados e privacidade");
+    const remove = async () => {
+      await press("Remover cliente");
+      await press("Remover");
+    };
+    await remove();
+    const doubt = "Não deu para confirmar se o cliente foi removido. Verifique sua conexão e confira o cliente antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    server.use(http.delete("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
+    await remove();
+    expect(await screen.findByText("Não encontramos este cliente. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Cliente removido.")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/clientes");
+    unmount();
+    expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+  });
+
+  it("tells whoever left the page that the customer may have been removed, once, and says the same on the way back", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    server.use(http.delete("*/api/contacts/:id", () => held.then(() => refuse(500, "x", null, "internal"))));
+    open();
+    await section("Dados e privacidade");
+    await press("Remover cliente");
+    await press("Remover");
+    await hidePage(true);
+    fail();
+    const doubt = "Não deu para confirmar se o cliente foi removido. Confira o cliente antes de repetir.";
+    await waitFor(() => expect(screen.getAllByText(doubt).filter((text) => text.closest("[data-sonner-toast]"))).toHaveLength(1));
+    expect(screen.queryByText(/falhou/)).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    await hidePage(false);
+    expect(within(await section("Dados e privacidade")).getByRole("alert")).toHaveTextContent(doubt);
+  });
+
+  it("finds out that the customer is gone when the answer of the removal is lost", async () => {
+    server.use(
+      http.delete("*/api/contacts/:id", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
+        return HttpResponse.error();
+      }),
+    );
+    const { client } = open();
+    await section("Dados e privacidade");
+    await press("Remover cliente");
+    await press("Remover");
+    expect(await screen.findByText("Não encontramos este cliente. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/clientes");
+    expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+  });
 });
 
 describe("privacy", () => {
@@ -1005,7 +1122,7 @@ describe("a record the API does not give any more", () => {
     await hidePage(false);
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
-    expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
+    expect(screen.queryAllByText(/ pode ter sido salvo\. /)).toHaveLength(failures);
   });
 
   it("shows nothing of a page left behind once the role changed, also when the reading fails", async () => {

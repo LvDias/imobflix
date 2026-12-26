@@ -1,4 +1,5 @@
 import { Activity } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -9,6 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import type { DepartedProperty, FoundCustomer, MemberDeparture, MyDeparture, SettledDeal } from "../api/use-record";
 import { MemberDeparturePage } from "./member-departure-page";
@@ -258,6 +260,42 @@ describe("the departures of the person", () => {
     expect(sent).toEqual([]);
   });
 
+  it("shows the answer to a commission that was recorded and then lost", async () => {
+    deals = [{ ...held, commission }];
+    openMine();
+    await press("Aceitar: comissão de Bia I.");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Aceitar");
+    const unsure = "Não deu para confirmar se a resposta foi enviada. Verifique sua conexão e confira se ela aparece aqui antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeVisible();
+    expect(screen.getByText("Você aceitou em 23/12/2026.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceitar: comissão de Bia I." })).not.toBeInTheDocument();
+    expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says that an answer may have been sent without waiting for the network, and then shows it", async () => {
+    deals = [{ ...held, commission }];
+    const { client } = openMine();
+    await press("Aceitar: comissão de Bia I.");
+    const back = loseNetworkIn(client, "*/api/departures/:id");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, answer: "accepted", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Aceitar");
+    const alert = (await screen.findByText(/^Não deu para confirmar se a resposta foi enviada\./)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Aceitar: comissão de Bia I." })).toHaveAttribute("aria-disabled", "false");
+    back();
+    expect(await screen.findByText("Você aceitou em 23/12/2026.")).toBeInTheDocument();
+    expect(alert).toHaveFocus();
+  });
+
   it("keeps the contest of another deal open when an answer is late", async () => {
     deals = [held, lost];
     const release = holdPost("contest");
@@ -491,6 +529,57 @@ describe("who left, for the agency", () => {
     ]);
   });
 
+  it.each([
+    ["recorded", true],
+    ["not recorded", false],
+  ])("says that a commission may have been recorded when the answer is lost, and which one is there (%s)", async (_, isRecorded) => {
+    const mine = { ...commission, id: "minha", value: { amount_cents: 10_000, percentage: null } };
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    refuse = () => {
+      if (isRecorded) deals = [{ ...held, commission: mine }];
+      return HttpResponse.error() as Response;
+    };
+    await press("Salvar");
+    const unsure = "Não deu para confirmar se a comissão foi registrada. Verifique sua conexão e confira o negócio antes de repetir.";
+    expect(await sheet.findByText(unsure)).toBeInTheDocument();
+    expect(sheet.getByText(`${isRecorded ? "R$ 100,00" : "R$ 9.100,00"} · esperando resposta`)).toBeInTheDocument();
+    expect(sheet.queryAllByText("Agora ela é R$ 100,00 · esperando resposta. Se você salvar, a sua entra no lugar.")).toHaveLength(isRecorded ? 1 : 0);
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
+    refuse = undefined;
+    await press("Salvar");
+    await waitFor(() => expect(sent.at(-1)?.body).toMatchObject({ replaces_id: isRecorded ? "minha" : "comissao" }));
+  });
+
+  it("does not show the commission of before as the current one when the network goes away with the answer", async () => {
+    deals = [{ ...held, commission }];
+    openTheirs();
+    await press("Alterar comissão: Bia I.");
+    const sheet = within(await screen.findByRole("dialog", { name: "Alterar comissão" }));
+    await userEvent.click(sheet.getByRole("radio", { name: "Valor" }));
+    await userEvent.type(sheet.getByLabelText("Valor em reais"), "100,00");
+    refuse = () => {
+      deals = [{ ...held, commission: { ...commission, id: "minha", value: { amount_cents: 10_000, percentage: null } } }];
+      onlineManager.setOnline(false);
+      return HttpResponse.error() as Response;
+    };
+    try {
+      await press("Salvar");
+      expect(await sheet.findByText("Não foi possível carregar a comissão atual.")).toBeInTheDocument();
+      expect(sheet.getByText(/^Não deu para confirmar se a comissão foi registrada\./)).toBeInTheDocument();
+      expect(sheet.queryByText("Comissão registrada")).not.toBeInTheDocument();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await press("Tentar novamente");
+    expect(await sheet.findByText("R$ 100,00 · esperando resposta")).toBeInTheDocument();
+    expect(sheet.getByLabelText("Valor em reais")).toHaveValue("100,00");
+  });
+
   it("does not promise to replace a commission that was accepted, and follows the first one in the title", async () => {
     openTheirs();
     await press("Registrar comissão: Bia I.");
@@ -515,7 +604,7 @@ describe("who left, for the agency", () => {
     refuse = () => refused("Outra pessoa mudou esta comissão. Confira antes de salvar.");
     server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 500 }), { once: true }));
     await press("Salvar");
-    expect(await sheet.findByText("Não foi possível carregar a comissão nova.")).toBeInTheDocument();
+    expect(await sheet.findByText("Não foi possível carregar a comissão atual.")).toBeInTheDocument();
     expect(sheet.queryByText("Comissão registrada")).not.toBeInTheDocument();
     deals = [{ ...held, commission: { ...commission, id: "outra", value: { amount_cents: 200_000, percentage: null } } }];
     await userEvent.click(sheet.getByRole("button", { name: "Tentar novamente" }));
@@ -601,6 +690,69 @@ describe("who left, for the agency", () => {
     const alert = await within(others).findByText("A retenção deste negócio já terminou.");
     expect(alert).toBeVisible();
     await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+  });
+
+  it.each([
+    ["no answer", () => HttpResponse.error() as Response, "Verifique sua conexão e confira se ela aparece aqui antes de repetir."],
+    ["a 502", () => HttpResponse.json({}, { status: 502 }) as Response, "Confira se ela aparece aqui antes de repetir."],
+  ])("shows an answer that was recorded and then lost (%s)", async (_, lose, advice) => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    openTheirs();
+    await press("Recusar: Davi T.");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return lose();
+    };
+    await confirm("Recusar");
+    const others = await region("Outros negócios da imobiliária");
+    const alert = await within(others).findByText(`Não deu para confirmar se a resposta foi enviada. ${advice}`);
+    expect(alert).toBeVisible();
+    expect(within(others).getByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Recusar: Davi T." })).not.toBeInTheDocument();
+    expect(screen.queryByText("Resposta enviada.")).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("says that an answer may have been sent without waiting for the network, and then shows it", async () => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    const { client } = openTheirs();
+    await press("Recusar: Davi T.");
+    const back = loseNetworkIn(client, "*/api/member-departures/:id");
+    refuse = () => {
+      deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+      return HttpResponse.error() as Response;
+    };
+    await confirm("Recusar");
+    const unsure = /^Não deu para confirmar se a resposta foi enviada\./;
+    const alert = (await screen.findByText(unsure)).closest("[tabindex='-1']");
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(screen.getByRole("button", { name: "Recusar: Davi T." })).toHaveAttribute("aria-disabled", "false");
+    back();
+    expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeVisible();
+    await waitFor(() => expect(screen.getByText(unsure).closest("[tabindex='-1']")).toHaveFocus());
+  });
+
+  it("reads the page again when a contest was recorded and its answer was lost, with what was written still there", async () => {
+    openMine();
+    await press("Contestar a retenção: Bia I.");
+    await userEvent.type(screen.getByLabelText("Motivo"), "Eu levei a proposta.");
+    refuse = () => {
+      deals = [{ ...held, contest }];
+      return HttpResponse.error() as Response;
+    };
+    await press("Enviar contestação");
+    expect(
+      await screen.findByText("Não deu para confirmar se a contestação foi enviada. Verifique sua conexão e confira o negócio antes de repetir."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Motivo")).toHaveValue("Eu levei a proposta.");
+    await press("Cancelar");
+    await press("Descartar");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Contestar a retenção: Bia I." })).not.toBeInTheDocument();
+    expect(sent).toHaveLength(1);
   });
 
   it("opens the group again when a deal is answered after the person closed it", async () => {

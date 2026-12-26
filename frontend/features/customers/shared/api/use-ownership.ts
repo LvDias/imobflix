@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { whileOnline } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
@@ -89,7 +90,7 @@ export function useOwnershipWrites() {
       queryKey: ["customers"],
       predicate: ({ queryKey }) => queryKey[1] !== "contact" || queryKey[2] !== id,
     });
-    await queryClient.invalidateQueries({ queryKey: contactKey(id) });
+    await whileOnline(queryClient.invalidateQueries({ queryKey: contactKey(id) }));
   }
 
   return {

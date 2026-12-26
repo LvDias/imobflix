@@ -125,7 +125,9 @@ function Unlink({ deal, headingRef }: { deal: Deal; headingRef: React.RefObject<
     try {
       await update(deal.version, { development_id: null, floor_plan_id: null });
     } catch (error) {
-      await report(error);
+      const current = await report(error);
+      // Read again without it, the button is gone.
+      if (current && !current.linked_development) headingRef.current?.focus();
       return;
     }
     toast.success("Empreendimento desligado.");

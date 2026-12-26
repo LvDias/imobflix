@@ -257,6 +257,27 @@ test("a customer that was removed does not take the person away from another pag
   await expect(value).toHaveValue("650.000,00");
 });
 
+for (const [what, reply, text] of [
+  ["was removed", { status: 204 }, "Imóvel removido."],
+  ["is not found", failure(404, "not_found"), "Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista."],
+] as const) {
+  test(`a property that ${what} does not take the person away from another page`, async ({ page }) => {
+    const { sent, answer } = await serve(page);
+    await page.goto(`/imoveis/${property.id}`);
+    await press(page, "Remover imóvel");
+    await page.getByRole("alertdialog").getByRole("button", { name: /^Remover/ }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    await go(page, "/negocios?novo=1");
+    const value = sheet(page, "Novo negócio").getByLabel("Valor em reais (opcional)");
+    await value.fill("650.000,00");
+    answer.resolve(reply);
+    await expect(page.getByText(text)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/negocios\?novo=1$/);
+    await expect(value).toHaveValue("650.000,00");
+  });
+}
+
 // The answer of a server failure says nothing about the entry: it may have been saved. A refusal says that it was not.
 const mayBeSaved = "O envio de “Novo lançamento” pode ter sido salvo. Confira antes de repetir.";
 
@@ -488,7 +509,7 @@ test("a book created in another tab stays in the address while the list is read 
   await expect(page).toHaveURL(/livro=novo$/);
 });
 
-test("a customer that could not be removed is said on another page, and on the record on the way back", async ({ page }) => {
+test("a customer that may not have been removed is said on another page, and on the record on the way back", async ({ page }) => {
   const { sent, answer } = await serve(page);
   await page.goto(`/clientes/${contact.id}`);
   await press(page, "Remover cliente");
@@ -497,7 +518,8 @@ test("a customer that could not be removed is said on another page, and on the r
   await go(page, "/clientes");
   await expect(page).toHaveURL(/\/clientes$/);
   answer.resolve(failure(500, "internal"));
-  await expect(page.getByText("O envio de “Remover cliente” falhou depois que você saiu da página.")).toHaveCount(1);
+  const doubt = "Não deu para confirmar se o cliente foi removido. Confira o cliente antes de repetir.";
+  await expect(page.locator("[data-sonner-toast]")).toContainText([doubt]);
   await page.goBack();
-  await expect(page.getByRole("main").getByRole("alert").filter({ visible: true })).toContainText("O problema é nosso");
+  await expect(page.getByRole("main").getByRole("alert").filter({ visible: true })).toContainText(doubt);
 });

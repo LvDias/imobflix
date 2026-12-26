@@ -6,7 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import type { AccountKind } from "@/components/shared/account-kind";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText, isTermsOutdated } from "@/components/shared/failure-text";
+import { failureText, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
 import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
@@ -140,6 +140,7 @@ function ManageForm({
       {error && !closingQuestion && (
         <ActionFailure
           error={error}
+          unconfirmed={maybeDone(error, "a mudança foi feita", "confira em Membros antes de repetir")}
           onReload={() => {
             reload();
             onClose();

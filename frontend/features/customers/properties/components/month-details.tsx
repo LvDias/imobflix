@@ -240,11 +240,12 @@ function ActionButton({
   isNext: boolean;
   onOpen: (action: SheetAction, opener: HTMLElement) => void;
 }) {
-  const { isPending, run } = useReportedWrite();
+  const { isPending, run } = useReportedWrite(month.rentalId);
   const name = monthText(month.month);
   if (action === "dismissal") {
     return (
       <ConfirmedWrite
+        recordId={month.rentalId}
         label="Dispensar o mês"
         about={`de ${name}`}
         pendingLabel="Salvando…"
@@ -304,6 +305,7 @@ function ContractChanged({ month, writes, headingRef }: { month: MonthDetail; wr
         ))}
         {month.actions.includes("useContract") && (
           <ConfirmedWrite
+            recordId={month.rentalId}
             label="Usar este valor"
             isNext={nextAction(month) === "useContract"}
             about={`em ${monthText(month.month)}`}
@@ -507,6 +509,7 @@ function RemoveRecord({
   const what = `${recordAmount(record)}, de ${formatDay(record.on)}`;
   return (
     <ConfirmedRemoval
+      recordId={month.rentalId}
       label="Remover"
       about={`${noun}, ${what}`}
       title={`Remover ${noun}?`}

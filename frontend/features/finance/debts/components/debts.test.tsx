@@ -590,7 +590,7 @@ describe("loans", () => {
     { answer: "a refusal", respond: () => refuse(409, "refused", "Recusado agora."), said: "Recusado agora.", why: failed, isOutdated: false },
     { answer: "none", respond: () => HttpResponse.error(), said: unsure, why: onScreen, isOutdated: false },
     { answer: "a stale one", respond: () => refuse(409, "conflict"), said: "Estes dados foram alterados em outro lugar.", why: failed, isOutdated: true },
-    { answer: "a loan that is gone", respond: () => refuse(404, "not_found"), said: "Este registro não existe mais.", why: failed, isOutdated: true },
+    { answer: "a loan that is gone", respond: () => refuse(404, "not_found"), said: "Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista.", why: failed, isOutdated: true },
   ])("keeps what was typed while the undoing was on its way: $answer", async ({ respond, said, why, isOutdated }) => {
     const { promise: held, resolve: release } = Promise.withResolvers<void>();
     server.use(

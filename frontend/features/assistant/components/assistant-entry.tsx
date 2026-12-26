@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { History, Sparkles, SquarePen } from "lucide-react";
 import { toast } from "sonner";
 import { moreItemClass, sidebarItemClass } from "@/components/shared/app-shell";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { SaveFailure } from "@/components/shared/save-failure";
 import { SettingsRow } from "@/components/shared/settings-list";
@@ -218,7 +218,13 @@ function FirstUse({ outdated, onSamePage }: { outdated: boolean; onSamePage: () 
       >
         Ler o texto completo
       </Link>
-      {accept.error && <SaveFailure key={accept.submittedAt} error={accept.error} />}
+      {accept.error && (
+        <SaveFailure
+          key={accept.submittedAt}
+          error={accept.error}
+          unconfirmed={maybeDone(accept.error, "o aceite foi registrado", "toque de novo em Continuar")}
+        />
+      )}
       <div className="grid grid-cols-2 gap-2 large-text:grid-cols-1">
         <SubmitButton pending={accept.isPending} pendingLabel="Continuando…">
           Continuar

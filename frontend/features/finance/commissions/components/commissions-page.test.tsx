@@ -429,7 +429,7 @@ describe("the steps of a row", () => {
   it.each([
     [409, "refused", "Esta comissão já foi revisada.", "Esta comissão já foi revisada."],
     [409, "conflict", "x", /^Sua alteração não foi salva/],
-    [404, "not_found", "x", "Este registro não existe mais."],
+    [404, "not_found", "x", "Não encontramos este registro. Ele pode já ter sido removido ou ter saído da sua lista."],
   ])("says what happened and reloads after %s %s", async (status, code, message, shown) => {
     open();
     answer = () => {

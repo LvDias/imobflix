@@ -9,7 +9,8 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { focusNext } from "@/components/shared/focus-next";
 import { SheetPage, SheetsClosed } from "@/components/shared/form-sheet";
-import { pageForbidden } from "@/components/shared/messages";
+import { dropDoubt, lastingNotice } from "@/components/shared/lasting-notice";
+import { notFoundText, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownElement, shownTitle } from "@/components/shared/shown-element";
 import { lossOf } from "@/components/shared/text-loss";
@@ -293,24 +294,35 @@ function OpenDeal({
 
 function RemovalSection({ deal, ...section }: { id: string; title: string; deal: Deal }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { remove } = useDealWrites(deal.id);
+  const { reload, remove, forget } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const { leave } = useBackToDeals();
   const [removing, setRemoving] = useState(false);
 
   async function confirmRemoval() {
+    const finish = (wasThere: boolean) => {
+      forget();
+      dropDoubt(deal.id);
+      if (wasThere) toast.success("Negócio removido.");
+      else toast.warning(notFoundText("este negócio"), lastingNotice);
+      leave();
+    };
     setRemoving(true);
     try {
       await remove();
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 404)) {
-        await report(error);
-        setRemoving(false);
+        let isGone = false;
+        await report(error, { what: "o negócio foi removido", saysIt: (read) => (isGone = read === "gone") });
+        if (isGone) finish(false);
+        else setRemoving(false);
         return;
       }
+      // The page finds out too, and keeps nothing of the deal for whoever comes back to it.
+      await reload().catch(() => {});
+      return finish(false);
     }
-    toast.success("Negócio removido.");
-    leave();
+    finish(true);
   }
 
   return (
