@@ -21,14 +21,14 @@ type DealDevelopment = {
 };
 
 function fixed({ developer, id, name, price_list: list }: DealDevelopment, plan?: Plan): FixedDevelopment {
+  const expired_on = (list?.state === "expired" && list.ends_on) || null;
   return {
     id,
     name,
     developer_name: developer.name,
     plan: plan ? { id: plan.id, name: plan.name } : null,
-    price: plan?.price
-      ? { price_cents: plan.price.price_cents, expired_on: (list?.state === "expired" && list.ends_on) || null }
-      : null,
+    price: plan?.price ? { price_cents: plan.price.price_cents, expired_on } : null,
+    list_expired_on: expired_on,
     is_unavailable: plan?.availability === "unavailable",
   };
 }

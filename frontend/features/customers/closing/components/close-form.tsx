@@ -22,7 +22,7 @@ import { usePropertyAccess } from "@/features/customers/shared/api/use-property-
 import { useRefusal } from "@/components/shared/use-refused-record";
 import { confirmsLeaving, isLeavingRefusal, leavingKey, LeavingWarning, takesData, useLeavingChanges } from "@/features/customers/shared/components/hold";
 import { capitalized, deliveredText, propertyLeavesText, whoLeaves } from "@/features/customers/shared/components/hold-texts";
-import { developmentPath, titleHelp } from "@/features/customers/shared/components/development-texts";
+import { developmentPath, priceOfToday, titleHelp } from "@/features/customers/shared/components/development-texts";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { closingForbidden } from "@/features/customers/shared/components/stage-rules";
 import { ValueAndFee } from "@/features/customers/shared/components/value-and-fee";
@@ -79,7 +79,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
   const router = useRouter();
   const client = useQueryClient();
   const { data: user } = useCurrentUser();
-  const { canRead } = usePropertyAccess();
+  const { canRead, canReadDevelopments } = usePropertyAccess();
   const query = useDealToEnd(deal.id);
   const loaded = query.data;
   const isRefused = Boolean(useRefusal(deal.id, query));
@@ -322,6 +322,7 @@ export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormPr
           <ValueAndFee
             label="Valor de venda em reais"
             withFee
+            valueHelp={canReadDevelopments && loaded && priceOfToday(loaded)}
             feeHelp="Use o que foi combinado. Se não houver honorários, informe zero."
           />
           <Controller

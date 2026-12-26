@@ -13,7 +13,7 @@ Title: "Fechar negócio de {cliente}".
 | Field | Label | Notes |
 |---|---|---|
 | property title | "Título do imóvel" | filled if known; the help of `phase-2-deal.md` |
-| sale value | "Valor de venda" | `MoneyField`, starts with the deal's value. Zero or empty: "Informe o valor de venda." |
+| sale value | "Valor de venda" | `MoneyField`, starts with the deal's value. In a deal with a floor plan, the price of today under it (`developments.md`, 4). Zero or empty: "Informe o valor de venda." |
 | fee | "Honorários em reais" and "Honorários em %" | below |
 | close date | "Data de fechamento" | today by default; closed again by who reopened it, in the same visit, the date of the closing that was undone, with "Esta data veio do fechamento anterior. Troque se mudou." † (kept only in memory, for up to an hour, and forgotten when the deal closes); future: "A data não pode ser futura." |
 
