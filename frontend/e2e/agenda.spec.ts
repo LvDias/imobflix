@@ -409,6 +409,29 @@ for (const isLarge of [false, true]) {
   });
 }
 
+test("today comes before the late ones, and their line takes there by keyboard at 360px", async ({ page }) => {
+  // With the one that is always there, six late.
+  await serve(page, { late: 5 });
+  await open(page, "/agenda", 360);
+  const visit = page.getByRole("button", { name: "Concluir: Enviar a proposta" });
+  await expect(visit).toBeInViewport({ ratio: 0.99 });
+  await page.getByRole("button", { name: "6 atrasados, ir para a lista" }).press("Enter");
+  const late = region(page, "Atrasados (6)");
+  await expect(late.getByRole("heading")).toBeFocused();
+  await expect(late.getByRole("heading")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(late.getByRole("listitem").first().locator(":focus")).toHaveCount(1);
+  await expectAccessible(page, 360);
+});
+
+test("the line of the late ones fits at 320px with the text at 200%", async ({ page }) => {
+  await largeText(page);
+  await serve(page, { late: 5 });
+  await open(page, "/agenda", 320);
+  await expect(page.getByRole("button", { name: "6 atrasados, ir para a lista" })).toBeVisible();
+  await expectNothingLost(page);
+});
+
 test("switching the view keeps the focus and the person, and more items take the focus", async ({ page }) => {
   await serve(page);
   await open(page, `/agenda?responsavel=${ana.id}`, 1280);

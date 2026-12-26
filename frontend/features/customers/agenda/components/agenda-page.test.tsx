@@ -99,6 +99,35 @@ describe("AgendaPage", () => {
     expect(link).toHaveAttribute("href", "tel:+5562999990000");
   });
 
+  it.each([
+    [1, "1 atrasado, ir para a lista"],
+    [45, "45 atrasados, ir para a lista"],
+  ])("shows today first, and a line that takes to the %i late", async (count, name) => {
+    rows = [...many(count, "velho", -2), followUp("amanha", 1)];
+    serveFollowUps(() => rows);
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    open("", manager, onUrlUpdate);
+    const late = await group(`Atrasados (${count})`);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "Hoje (0)",
+      `Atrasados (${count})`,
+      "Próximos (1)",
+    ]);
+    const line = screen.getByRole("button", { name });
+    expect(line.compareDocumentPosition(await group("Hoje (0)"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(line);
+    expect(within(late).getByRole("heading")).toHaveFocus();
+    expect(onUrlUpdate).not.toHaveBeenCalled();
+  });
+
+  it("has no line of late ones when nothing is late", async () => {
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    open();
+    await group("Hoje (1)");
+    expect(screen.queryByRole("button", { name: /atrasado/ })).not.toBeInTheDocument();
+  });
+
   it("brings today whole, however many", async () => {
     rows = many(101, "hoje", 0);
     serveFollowUps(() => rows);
@@ -461,6 +490,7 @@ describe("AgendaPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(completed).toHaveBeenCalledWith({ kind: "note", text: "Atendeu" });
     expect(screen.queryByRole("region", { name: /Atrasados/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /atrasado/ })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("region", { name: "Follow-ups" })).toHaveFocus());
     expect(screen.getAllByRole("status").every((status) => status.textContent === "")).toBe(true);
   });
