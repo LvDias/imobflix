@@ -39,8 +39,11 @@ server.events.on("response:mocked", ({ request, response }) => {
 });
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
-afterEach(() => {
+afterEach(async () => {
+  const isInDoubt = document.querySelector("[data-unconfirmed]") !== null;
   cleanup();
+  // A form in doubt that goes away says so a little later (RecordForm), which would be in the next test.
+  if (isInDoubt) await new Promise((resolve) => realSetTimeout(resolve, 300));
   // Or the next Toaster would show again the ones still active.
   toast.dismiss();
   server.resetHandlers();
