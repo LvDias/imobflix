@@ -1986,6 +1986,26 @@ describe("moving, ending and removing", () => {
     expect(replace).toHaveBeenCalledTimes(isRemoved ? 1 : 0);
   });
 
+  it("keeps the doubt on screen for whoever left the page, until another try is answered", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    server.use(http.delete("*/api/deals/:id", () => held.then(() => HttpResponse.error()), { once: true }));
+    open();
+    await press("Remover negócio");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    await hidePage(true);
+    fail();
+    const doubt = /^Não deu para confirmar se o negócio foi removido\./;
+    const notice = (await screen.findByText(doubt)).closest<HTMLElement>("[data-sonner-toast]")!;
+    expect(within(notice).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+    await hidePage(false);
+    server.use(http.delete("*/api/deals/:id", () => answerDeal()));
+    await press("Remover negócio");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    expect(await screen.findByText("Negócio removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
   it("shows that a participant left, although the answer was lost", async () => {
     server.use(
       http.patch("*/api/deals/:id", () => {

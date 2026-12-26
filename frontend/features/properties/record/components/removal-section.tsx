@@ -6,7 +6,7 @@ import { useBackToList } from "@/components/shared/back-to-list";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isUnconfirmed, useSheetPlace } from "@/components/shared/form-sheet";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { dropDoubt, lastingNotice, sayDoubt } from "@/components/shared/lasting-notice";
 import { changeNotSaved, notFoundText } from "@/components/shared/messages";
 import { RecordSection } from "@/components/shared/record-section";
 import { Button } from "@/components/ui/button";
@@ -57,14 +57,16 @@ export function RemovalSection({
         });
       }
       if (!isGone) {
-        const doubt = isLost && maybeDone(error, "o imóvel foi removido", "confira o imóvel antes de repetir");
-        toast.error(doubt || (status === 409 ? changeNotSaved : failureText(error)));
+        if (isLost) sayDoubt(property.id, maybeDone(error, "o imóvel foi removido", "confira o imóvel antes de repetir"));
+        else toast.error(status === 409 ? changeNotSaved : failureText(error));
         setRemoving(false);
         return;
       }
+      dropDoubt(property.id);
       toast.warning(notFoundText("este imóvel"), lastingNotice);
       return goBack();
     }
+    dropDoubt(property.id);
     toast.success("Imóvel removido.");
     goBack();
   }

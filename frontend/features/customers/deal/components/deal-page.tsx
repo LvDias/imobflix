@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ErrorState } from "@/components/shared/error-state";
 import { focusNext } from "@/components/shared/focus-next";
 import { SheetPage, SheetsClosed } from "@/components/shared/form-sheet";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { dropDoubt, lastingNotice } from "@/components/shared/lasting-notice";
 import { notFoundText, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownElement, shownTitle } from "@/components/shared/shown-element";
@@ -302,6 +302,7 @@ function RemovalSection({ deal, ...section }: { id: string; title: string; deal:
   async function confirmRemoval() {
     const finish = (wasThere: boolean) => {
       forget();
+      dropDoubt(deal.id);
       if (wasThere) toast.success("Negócio removido.");
       else toast.warning(notFoundText("este negócio"), lastingNotice);
       leave();

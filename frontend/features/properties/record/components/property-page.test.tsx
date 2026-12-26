@@ -1300,6 +1300,24 @@ describe("removing", () => {
     expect(replace).toHaveBeenCalledTimes(isGone ? 1 : 0);
   });
 
+  it("keeps the doubt on screen for whoever left the page, until another try is answered", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    server.use(http.delete(at, () => held.then(() => HttpResponse.error()), { once: true }));
+    open();
+    await confirm();
+    await hidePage(true);
+    fail();
+    const doubt = /^Não deu para confirmar se o imóvel foi removido\./;
+    const notice = (await screen.findByText(doubt)).closest<HTMLElement>("[data-sonner-toast]")!;
+    expect(within(notice).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
+    await hidePage(false);
+    server.use(http.delete(at, () => new HttpResponse(null, { status: 204 })));
+    await confirm();
+    expect(await screen.findByText("Imóvel removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
   it("stays when somebody else changed the property", async () => {
     server.use(http.delete(at, () => refuse(409, "Conflito", null, "conflict")));
     open();

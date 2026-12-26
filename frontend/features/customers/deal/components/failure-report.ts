@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { sayDoubt } from "@/components/shared/lasting-notice";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
 
@@ -34,7 +35,7 @@ export function useFailureReport(dealId: string) {
     if (read && saysIt?.(read)) return current;
     if (status === 409) toast.error((isRefused(error) && error.detail?.message) || changedElsewhere);
     // The page of a deal that is gone says so by itself.
-    else if (isLost && read !== "gone") toast.error(maybeDone(error, what, next));
+    else if (isLost && read !== "gone") sayDoubt(dealId, maybeDone(error, what, next));
     return current;
   };
 }
