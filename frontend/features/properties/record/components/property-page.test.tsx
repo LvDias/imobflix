@@ -871,6 +871,41 @@ describe("prices", () => {
     await waitFor(() => expect(within(dialog).getByLabelText("Preço de venda")).toHaveValue("700.000,00"));
   });
 
+  // The first try reaches the server after its answer was given up, and makes the second stale.
+  it.each(["closed", "open"])("does not say that nothing was saved after a lost answer when the next try is refused, with the sheet %s", async (sheet) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    let tries = 0;
+    server.use(
+      http.patch(at, async () => {
+        tries += 1;
+        if (tries === 1) return HttpResponse.error();
+        await held;
+        return refuse(409, "Conflito", null, "conflict");
+      }),
+    );
+    open();
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "987654");
+    await save(dialog);
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\./)).toBeInTheDocument();
+    await save(dialog);
+    await waitFor(() => expect(tries).toBe(2));
+    if (sheet === "closed") {
+      await userEvent.keyboard("{Escape}");
+      await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+    answer();
+    const doubt = "O envio de “Editar Preços” pode ter sido salvo. Confira antes de repetir.";
+    if (sheet === "closed") expect(await screen.findByText(doubt)).toBeInTheDocument();
+    else {
+      expect(await within(dialog).findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+      expect(screen.queryByText(doubt)).not.toBeInTheDocument();
+    }
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("reads the history of the prices by pages", async () => {
     const change = (day: number, from: number | null, to: number | null) => ({
       kind: "sale",
