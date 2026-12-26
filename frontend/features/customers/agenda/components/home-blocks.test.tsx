@@ -263,7 +263,7 @@ describe("Início", () => {
     individual.unmount();
     const none = home("agency");
     await screen.findByRole("region", { name: "Para hoje (2)" });
-    await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=1"]));
+    await waitFor(() => expect(asked).toEqual(["?unseen=true&per_page=100"]));
     expect(screen.queryByRole("region", { name: /Avisos/ })).not.toBeInTheDocument();
     none.unmount();
     total = 3;
@@ -272,6 +272,31 @@ describe("Início", () => {
     expect(block.queryByRole("listitem")).not.toBeInTheDocument();
     expect(block.queryByText(/Bia Inventada|Casa Inventada|Cadastro alterado/)).not.toBeInTheDocument();
     expect(block.getByRole("link", { name: "Ver avisos" })).toHaveAttribute("href", "/clientes/avisos");
+  });
+
+  it("keeps in sight, among the new notices, what waits in Quem saiu", async () => {
+    const notice = { actor_id: ana, left_deal: false, waits_in_departures: false, is_seen: false, about: null };
+    const at = (day: number) => `2026-12-${day}T17:32:00Z`;
+    server.use(
+      http.get("*/api/owner-notices", () =>
+        HttpResponse.json({
+          data: [
+            { ...notice, id: "1", kind: "contact_exported", occurred_at: at(23) },
+            { ...notice, id: "2", kind: "customer_request", occurred_at: at(22) },
+            { ...notice, id: "3", kind: "erasure_items", waits_in_departures: true, occurred_at: at(21) },
+            { ...notice, id: "4", kind: "erasure_items", occurred_at: at(20) },
+          ],
+          meta: { page: 1, per_page: 100, total: 4 },
+        }),
+      ),
+    );
+    renderSignedIn(<HomePage entries={entries} start={<NoticesBlock />} />, [permission], "agency");
+    const block = within(await screen.findByRole("region", { name: "Avisos novos (4)" }));
+    expect(block.getAllByRole("listitem")).toHaveLength(2);
+    expect(block.getByText("Pedido de cliente registrado por um corretor que saiu")).toBeInTheDocument();
+    for (const name of ["Ver pedidos de clientes", "Ver em Quem saiu"]) {
+      expect(block.getByRole("link", { name })).toHaveAttribute("href", "/configuracoes/membros/saidas");
+    }
   });
 
   it("puts what has a term running first by date, and asks nothing in an individual account", async () => {
