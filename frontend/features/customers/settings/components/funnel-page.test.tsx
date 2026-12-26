@@ -66,6 +66,21 @@ const button = (name: string) => screen.findByRole("button", { name });
 const confirm = async (name: string) =>
   userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name }));
 
+it("says that the name was lost when someone else removed the stage", async () => {
+  renderSignedIn(<><FunnelPage /><Toaster /></>, everything);
+  await userEvent.click(await button("Renomear Visita"));
+  await userEvent.type(await screen.findByLabelText("Nome da etapa"), " marcada");
+  server.use(
+    http.put("*/api/stages/order", () => {
+      stages = stages.filter(({ id }) => id !== "visita");
+      return refuse(409, "conflict", "x");
+    }),
+  );
+  await userEvent.click(await button("Descer Em contato"));
+  expect(await screen.findByText("Esta etapa já foi removida. O que você digitou não foi salvo.")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Nome da etapa")).not.toBeInTheDocument();
+});
+
 it("locks the fixed stages and the ends of the others", async () => {
   renderSignedIn(<FunnelPage />, everything);
   expect(await button("Subir Em contato")).toHaveAttribute("aria-disabled", "true");
