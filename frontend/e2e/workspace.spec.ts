@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
@@ -410,9 +410,17 @@ test("buttons and radio rows are 44px tall at 360px", async ({ page }) => {
   await mockPeople(page);
   await view(page, 360);
   await page.goto("/configuracoes/membros");
-  for (const name of ["Gerenciar Pessoa Exemplo 1", "Reenviar convite para davi@exemplo.com"]) {
-    expect(await visibleButton(page, name).boundingBox()).toMatchObject({ height: 44, width: 294 });
-  }
+  const topOf = async (element: Locator) => {
+    const box = (await element.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  const names = ["Gerenciar Pessoa Exemplo 1", "Reenviar convite para davi@exemplo.com", "Cancelar convite para davi@exemplo.com"];
+  for (const name of names) expect(await visibleButton(page, name).boundingBox()).toMatchObject({ height: 44 });
+  // Beside what they are about, and not one line more for each.
+  const [manage, resend, cancel] = names.map((name) => visibleButton(page, name));
+  const email = page.getByText(person(1).email!, { exact: true }).filter({ visible: true });
+  expect(Math.abs((await topOf(manage!)) - (await topOf(email)))).toBeLessThan(2);
+  expect(await topOf(resend!)).toBe(await topOf(cancel!));
   await page.getByRole("button", { name: "Convidar pessoa" }).click();
   for (const row of await page.getByRole("dialog").locator("label", { hasText: "Assistente" }).all()) {
     expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);

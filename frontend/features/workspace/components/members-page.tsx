@@ -84,8 +84,8 @@ export function MembersPage({ children }: { children?: React.ReactNode }) {
             </>
           )}
         </PeopleSection>
-        {children}
         {canManage && <PendingInvitations isOwner={isOwner} membersHeadingRef={headingRef} />}
+        {children}
       </div>
     </SheetPage>
   );

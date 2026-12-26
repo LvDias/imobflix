@@ -120,6 +120,18 @@ describe("lists", () => {
     expect(asked).toBe(false);
   });
 
+  it("shows the invitations right after the people, before the way out", async () => {
+    invitations = [pending];
+    renderPage(
+      <MembersPage>
+        <h2>Sair da imobiliária</h2>
+      </MembersPage>,
+    );
+    await invited();
+    const titles = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(titles).toEqual(["Pessoas na conta", "Convites pendentes", "Sair da imobiliária"]);
+  });
+
   it("invites the owner who is alone to bring help, with no invitations section", async () => {
     members = [ana];
     renderPage(<MembersPage />);

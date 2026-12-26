@@ -84,7 +84,9 @@ export function InvitationList({
                 {validity(invitation)}
                 <StaysNote invitation={invitation} />
               </p>
-              <InvitationActions invitation={invitation} {...shared} />
+              <div className="flex flex-wrap gap-2">
+                <InvitationActions invitation={invitation} {...shared} />
+              </div>
             </Card>
           </li>
         ))}
@@ -111,7 +113,7 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
   const cancel = useCancelInvitation(invitation.id);
   const busy = resend.isPending || cancel.isPending || cancel.isSuccess;
   const focusAfterRemoval = useRef<() => void>(undefined);
-  const buttonClass = "h-11 w-full md:h-9 md:w-auto";
+  const buttonClass = "h-11 md:h-9";
 
   useEffect(() => () => focusAfterRemoval.current?.(), []);
 
