@@ -25,10 +25,18 @@ pub trait TwoFactorRepository: Send + Sync {
         notice: &Notice,
     ) -> Result<bool, UseCaseError>;
 
+    /// The recovery codes that the sign-in attempt of this ticket already used.
+    async fn find_used_by_ticket(
+        &self,
+        id: Uuid,
+        ticket_hash: &str,
+    ) -> Result<Vec<RecoveryCode>, UseCaseError>;
+
     async fn consume(
         &self,
         id: Uuid,
         factor: SecondFactor,
+        ticket_hash: &str,
         now: OffsetDateTime,
         event: Option<&PersonEvent>,
     ) -> Result<Option<u64>, UseCaseError>;

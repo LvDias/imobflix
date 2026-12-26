@@ -115,7 +115,7 @@ Sources: `docs/delivery/decisions.md` ("Phase 1 GO"), which wins over the brief;
 ### 2FA
 
 34. 2FA is optional. Turning it on starts with the password, and the API creates the secret only after the password is right. It is on only after a valid TOTP code; abandoning the setup leaves it off, and the next attempt gets a new secret.
-35. Turning it on shows 10 recovery codes once. Each works once, and only their hashes are stored. Status and sign-in with a recovery code return how many remain.
+35. Turning it on shows 10 recovery codes once. Each works once, and only their hashes are stored. Repeating the sign-in attempt that used one, within its 10 minutes, still signs in: its answer may have been lost. Status and sign-in with a recovery code return how many remain.
 36. The TOTP secret is encrypted in the database, with a key from the environment. It is returned only during setup and never sent to an external service, including for the QR code.
 37. With 2FA on, a correct password alone gives no session: it opens a second step valid for 10 minutes. The same TOTP code is not accepted twice.
 38. Turning it off requires the password and a TOTP or recovery code. There is no self-service for someone who lost both: the screen points to support, and `docs/ops/` has the manual procedure.

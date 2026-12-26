@@ -245,7 +245,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 25 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 26 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -266,6 +266,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | An invitation only to create an account | `20261229140000` | `auth/migrations/20261229140000_invitations_to_create_an_account.sql` |
 | The day a deal is lost | `20261229150000` | `customers/migrations/20261229150000_customers_lost_on.sql` |
 | The dashboards that each person arranges | `20261229160000` | `dashboards/migrations/20261229160000_dashboards.sql` |
+| The sign-in attempt that used a recovery code | `20261229170000` | `auth/migrations/20261229170000_recovery_code_ticket.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 

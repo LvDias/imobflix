@@ -17,7 +17,7 @@ auth.password_recoveries: created_at email_normalized expires_at token_hash user
 auth.person_events: channel event id occurred_at session_id user_id
 auth.previous_emails: email replaced_at user_id
 auth.rate_limits: hits scope subject_hash
-auth.recovery_codes: code_hash created_at id two_factor_id used_at
+auth.recovery_codes: code_hash created_at id two_factor_id used_at used_ticket_hash
 auth.refresh_tokens: created_at replaced_at session_id token_hash
 auth.rule_acceptances: accepted_at hold_days id member_id text_version workspace_id workspace_name
 auth.sessions: active_workspace_id created_at device ended_at id last_used_at mobile user_id
