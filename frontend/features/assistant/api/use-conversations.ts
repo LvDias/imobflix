@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import { removedOrGone } from "@/components/shared/lost-write";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { readAssistant } from "./use-assistant";
 
 export type Conversation = components["schemas"]["ConversationDto"];
 export type Message = components["schemas"]["ConversationMessageDto"];
@@ -52,13 +53,14 @@ export function useEraseConversation() {
     networkMode: "always",
     mutationFn: async (id: string) => {
       const params = { path: { id } };
-      const request = api.DELETE("/api/assistant/conversations/{id}", { params }).then(({ error, response }) => {
+      const request = api.DELETE("/api/assistant/conversations/{id}", { params }).then(async ({ error, response }) => {
         // Already erased, in another tab for example: what the person asked for is done.
-        if (!response.ok && response.status !== 404) throw new ApiError(response, error);
+        if (!response.ok && !(response.status === 404 && (await readAssistant()))) throw new ApiError(response, error);
       });
       await removedOrGone(request, id, async (signal) => {
         const { error, response } = await api.GET("/api/assistant/conversations/{id}", { params, signal });
-        if (response.status === 404) return [];
+        // Not found also when the server has no chat for this account, with the conversation still there.
+        if (response.status === 404 && (await readAssistant(signal))) return [];
         if (!response.ok) throw new ApiError(response, error);
         return [{ id }];
       });

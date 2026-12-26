@@ -301,7 +301,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await button(page, "Encerrar todas").click();
     const notice = page.locator("[data-sonner-toast]");
     await expect(notice).toContainText(
-      "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas e encerre de novo se ainda houver outras.",
+      "Não deu para confirmar se as sessões foram encerradas. Verifique sua conexão e confira em Sessões ativas: se ainda houver outras, encerre de novo.",
     );
     // Longer than a notice that leaves by itself.
     await page.waitForTimeout(6_000);

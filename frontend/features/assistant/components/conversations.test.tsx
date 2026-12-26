@@ -241,6 +241,25 @@ it("counts as erased one whose answer was lost and that is not there any more", 
   expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
 });
 
+it.each([
+  ["the answer was lost", () => HttpResponse.error()],
+  ["it is answered as not found", () => fail(404)],
+])("does not say that a conversation was erased when the account has no chat any more and %s", async (_, answer) => {
+  server.use(
+    http.delete(`${url}/:id`, () => {
+      server.use(
+        http.get("*/api/assistant", () => fail(404)),
+        http.get(`${url}/:id`, () => fail(404)),
+      );
+      return answer();
+    }),
+  );
+  await openEntry();
+  await erase("Apagar conversa de 23/12/2026 14:05");
+  expect(await screen.findByText(/^(Não deu para confirmar|Não encontramos)/)).toBeInTheDocument();
+  expect(screen.queryByText("Conversa apagada.")).not.toBeInTheDocument();
+});
+
 it("loads 20 at a time and moves to the first new one", async () => {
   conversations = Array.from({ length: 21 }, (_, index) => conversation(String(index + 1).padStart(2, "0")));
   await openEntry();
