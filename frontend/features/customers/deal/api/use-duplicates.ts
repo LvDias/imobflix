@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { findMatches } from "@/features/customers/shared/api/contacts";
+import { dropDoubt } from "@/components/shared/lasting-notice";
 import { api, ApiError } from "@/lib/api/client";
 import type { DealParty } from "./use-deal";
 
@@ -23,6 +24,7 @@ export function useDismissDuplicate(dealId: string) {
       params: { path: { id: dealId } },
     });
     if (!response.ok) throw new ApiError(response, error);
+    dropDoubt(dealId);
     await queryClient.invalidateQueries({ queryKey: ["customers", "deal", dealId] });
     void queryClient.invalidateQueries({ queryKey: ["customers"] });
   };
