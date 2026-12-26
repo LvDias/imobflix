@@ -329,11 +329,10 @@ describe("loans", () => {
     openDebts();
     const section = await region("Empréstimos e financiamentos");
     expect(await within(section).findByRole("button", { name: "Carro" })).toBeInTheDocument();
-    const [car, works] = within(section).getAllByRole("listitem");
+    const [car] = within(section).getAllByRole("listitem");
     expect(car).toHaveTextContent(
-      "CarroSaldo devedor R$ 36.000,0012 de 48 parcelas pagasParcela de R$ 1.200,00Próxima em 10/01/2027Taxa 1,2% ao mêsRegistrar parcela paga",
+      "CarroSaldo devedor R$ 36.000,00Próxima: 10/01/2027 · R$ 1.200,00Registrar parcela paga",
     );
-    expect(works).toHaveTextContent("Sem taxa informada");
     expect(screen.getByText("48 de 48 parcelas pagas", { exact: false })).not.toBeVisible();
     await userEvent.click(screen.getByText("Quitados (1)"));
     expect(screen.getByText("48 de 48 parcelas pagas", { exact: false })).toBeVisible();
@@ -452,7 +451,7 @@ describe("loans", () => {
   it("moves to the next installment when someone has just recorded this one", async () => {
     server.use(
       http.post(`${inBook}/loans/:id/payments`, () => {
-        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35, next_due_on: "2027-02-10" })];
         return refuse(409, "refused", "Esta parcela já foi registrada.");
       }),
     );
@@ -487,7 +486,7 @@ describe("loans", () => {
     server.use(
       http.post(`${inBook}/loans/:id/payments`, () => {
         failed = true;
-        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35, next_due_on: "2027-02-10" })];
         return refuse(429, "rate_limited");
       }),
     );
@@ -495,7 +494,7 @@ describe("loans", () => {
     await press("Registrar parcela paga de Carro");
     await press("Registrar parcela 13");
     await waitFor(() => expect(failed).toBe(true));
-    await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^Próxima: 10\/02\/2027/)).toBeInTheDocument());
     expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
   });
 
@@ -504,7 +503,7 @@ describe("loans", () => {
     server.use(
       http.post(`${inBook}/loans/:id/payments`, async ({ request }) => {
         numbers.push(((await request.json()) as { number: number }).number);
-        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35 })];
+        loans = [loan("Carro", { version: 3, paid_installments: 13, remaining_installments: 35, next_due_on: "2027-02-10" })];
         return HttpResponse.error();
       }),
     );
@@ -512,7 +511,7 @@ describe("loans", () => {
     await press("Registrar parcela paga de Carro");
     await press("Registrar parcela 13");
     expect(await screen.findByText(saveUnanswered)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("13 de 48 parcelas pagas")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/^Próxima: 10\/02\/2027/)).toBeInTheDocument());
     expect(screen.getByText("Parcela 13 de 48")).toBeInTheDocument();
     await press("Registrar parcela 13");
     await waitFor(() => expect(numbers).toEqual([13, 13]));
