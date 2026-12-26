@@ -20,6 +20,10 @@ export function keepAddresses(photos: Photo[], last: Addresses = {}): Addresses 
   );
 }
 
+/** Whether one of them may not open any more. */
+export const hasExpired = (addresses: Addresses) =>
+  Object.values(addresses).some(({ signedAt }) => Date.now() - signedAt >= addressLasts);
+
 /** How long until the oldest address needs a new reading. */
 export function addressesWait(addresses: Addresses = {}) {
   const oldest = Math.min(Date.now(), ...Object.values(addresses).map(({ signedAt }) => signedAt));

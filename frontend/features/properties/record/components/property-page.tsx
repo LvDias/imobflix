@@ -154,6 +154,8 @@ export function PropertyPage({
     overviewQuery.fetchStatus !== "paused" &&
     Math.max(overviewQuery.dataUpdatedAt, overviewQuery.errorUpdatedAt) < recordQuery.errorUpdatedAt;
   const editorOf = useEditors(Boolean(property));
+  // Before the next one, which empties the record: the notices leave only when there was something read.
+  useForgetRefused(propertyKey(id), refusal ?? (hasOnlyOverview ? "gone" : undefined), hasOnlyOverview);
   useErasedRecord(
     propertyKey(id),
     Boolean(property),
@@ -161,7 +163,6 @@ export function PropertyPage({
     stoppedBeingCaptor ? "Você não é mais o captador deste imóvel." : undefined,
     isAskingWhy,
   );
-  useForgetRefused(propertyKey(id), refusal ?? (hasOnlyOverview ? "gone" : undefined), hasOnlyOverview);
   const { refetch: readOverview } = overviewQuery;
   const isBehind = inAgency && Boolean(recordRefusal);
   useEffect(() => {
