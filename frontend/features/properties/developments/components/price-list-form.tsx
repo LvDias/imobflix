@@ -6,6 +6,7 @@ import { Controller, useForm, useFormContext, useWatch, type UseFormReturn } fro
 import { DateField } from "@/components/shared/date-field";
 import { formatDay } from "@/components/shared/dates";
 import { FormField } from "@/components/shared/form-field";
+import { useEarlyStep } from "@/components/shared/form-steps";
 import { useAskBeforeClosing } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { LoadFailure } from "@/components/shared/load-failure";
@@ -219,6 +220,7 @@ function PriceListForm({
   const form = useForm<PriceListValues>({ resolver, defaultValues: before });
   const { isSubmitted } = form.formState;
   const isFilled = useRef(false);
+  const isEarly = useEarlyStep(true, !imported);
   const [way, setWay] = useState<Way>(imported?.way ?? "thousands");
   const importedPrices = imported?.byWay[way];
 
@@ -296,6 +298,7 @@ function PriceListForm({
       form={form}
       keepsTyped
       savesOnlyOnButton
+      isEarly={isEarly}
       onReload={readAgain}
       goneText="Esta tabela não existe mais. O que você digitou não foi salvo."
       onGone={() => void refresh(id)}

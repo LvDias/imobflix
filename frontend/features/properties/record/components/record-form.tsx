@@ -94,6 +94,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
   unconfirmed,
   goneText,
   savesOnlyOnButton = false,
+  isEarly,
   children,
 }: Omit<RecordFormProps<unknown>, "record"> & {
   form: UseFormReturn<Values>;
@@ -116,6 +117,8 @@ export function RecordForm<Values extends FieldValues, Saved>({
   goneText?: string;
   // Enter in a field would save a long form halfway.
   savesOnlyOnButton?: boolean;
+  // Of `useEarlyStep`, when the form is the last step of others.
+  isEarly?: boolean;
   children: React.ReactNode;
 }) {
   const [failure, setFailure] = useState<Error>();
@@ -192,7 +195,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
         )}
         {children}
         {notice}
-        <FormSheetFooter dirty={isDirty} pending={isSubmitting}>
+        <FormSheetFooter dirty={isDirty} pending={isSubmitting} disabled={isEarly}>
           {saveLabel}
         </FormSheetFooter>
       </form>
