@@ -19,10 +19,13 @@ import { shownDate } from "../../shared/periods";
 import { paymentSchema } from "../schemas/charge";
 import { LastPayments } from "./last-payments";
 
-const paid = ({ late_count, next_due_date }: Charge) =>
-  late_count > 0
+const paid = ({ late_count, next_due_date }: Charge) => {
+  // Ended before the try that got the answer.
+  if (!next_due_date) return "Pagamento registrado.";
+  return late_count > 0
     ? `Pagamento registrado. Ainda há ${late_count} em atraso.`
-    : `Pagamento registrado. Próximo vencimento: ${shownDate(next_due_date ?? "")}.`;
+    : `Pagamento registrado. Próximo vencimento: ${shownDate(next_due_date)}.`;
+};
 
 export function PaymentForm({
   charge,
