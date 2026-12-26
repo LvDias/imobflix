@@ -190,7 +190,7 @@ test("confirms in parts with the keyboard and gives the focus back to the list",
 for (const width of [320, 360, 1280]) {
   test(`asks whether the money is already in the book, and keeps the form on the way back at ${width}px`, async ({ page }) => {
     await visit(page, { width });
-    const income: Schemas["EntryDto"] = {
+    let income: Schemas["EntryDto"] = {
       id: id(70),
       version: 1,
       date: "2026-12-10",
@@ -205,15 +205,14 @@ for (const width of [320, 360, 1280]) {
       is_linked: false,
       has_hidden_side: false,
     };
-    let removed = false;
     await page.route(/\/api\/finance\/books\/empresa\/entries(\/.*)?(\?.*)?$/, (route) => {
-      if (route.request().method() === "DELETE") {
-        removed = true;
+      if (route.request().method() === "PUT") {
+        const { status } = route.request().postDataJSON() as Schemas["UpdateEntryBody"];
+        income = { ...income, status, version: income.version + 1 };
         return route.fulfill({ json: { data: income } });
       }
       const totals = { income: 0, expense: 0, investment: 0, redemption: 0, contribution: 0, withdrawal: 0 };
-      const data = removed ? [] : [income];
-      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length }, totals } });
+      return route.fulfill({ json: { data: [income], meta: { page: 1, per_page: 20, total: 1 }, totals } });
     });
     const bodies: Schemas["ConfirmCommissionBody"][] = [];
     await page.route("**/api/finance/commissions/*/confirmation", (route) => {
@@ -241,10 +240,11 @@ for (const width of [320, 360, 1280]) {
     await steps.getByRole("link", { name: "Ver receitas do mês" }).click();
     await expect(page).toHaveURL(/lancamentos\?livro=empresa&ano=2026&mes=12&grupo=receita/);
     await button(page, income.description).click();
-    await button(page, "Excluir").click();
-    await button(page, "Excluir lançamento").click();
-    await expect.poll(() => removed).toBe(true);
-    await expect(button(page, income.description)).toHaveCount(0);
+    const form = page.getByRole("dialog", { name: "Editar lançamento" });
+    await form.getByRole("radio", { name: "Cancelado" }).click();
+    await form.getByRole("button", { name: "Salvar", exact: true }).click();
+    await expect(form).toHaveCount(0);
+    expect(income.status).toBe("cancelled");
     await page.goBack();
     await expect(steps).toBeFocused();
     await expect(sheetOf(page).getByLabel("Receber em")).toHaveValue("2");
