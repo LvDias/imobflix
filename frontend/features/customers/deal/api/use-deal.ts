@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { dropDoubt } from "@/components/shared/lasting-notice";
 import { placeDeal, type DealPlace } from "@/features/customers/shared/api/place-deal";
 import { confirmsLeaving, takesData } from "@/features/customers/shared/components/hold";
 import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
@@ -32,6 +33,8 @@ export function useDealWrites(id: string) {
 
   async function saved<Data>(request: Promise<Data>) {
     const data = await request;
+    // The deal is read again below, and the page shows what came of the try before.
+    dropDoubt(id);
     void queryClient.invalidateQueries({ queryKey: ["customers"], predicate: ({ queryKey: [, area] }) => area !== "deal" });
     await queryClient.invalidateQueries({ queryKey });
     return data;
@@ -67,6 +70,7 @@ export function useDealWrites(id: string) {
       const body = { version, ...confirmsLeaving(hold) };
       const { error, response } = await api.POST("/api/deals/{id}/release", { params: { path: { id } }, body });
       if (!response.ok) throw new ApiError(response, error);
+      dropDoubt(id);
       // The whole page is about to be replaced, with everything it read.
       if (takesData(hold)) return;
       if (hold?.deal_leaves) forget();

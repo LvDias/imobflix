@@ -2023,6 +2023,28 @@ describe("moving, ending and removing", () => {
     expect(screen.queryByRole("button", { name: `Mais ações de ${caio.name}` })).not.toBeInTheDocument();
   });
 
+  it("takes the doubt away when another try works", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", () => refuse(503, "internal"), { once: true }),
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
+        return HttpResponse.json({ data: deal });
+      }),
+    );
+    open();
+    await press(`Mais ações de ${caio.name}`);
+    const remove = async () => {
+      await press(`Remover do negócio : ${caio.name}`);
+      await press("Remover");
+    };
+    await remove();
+    const doubt = "Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir.";
+    await screen.findByText(doubt);
+    await remove();
+    expect(await screen.findByText("Participante removido do negócio.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
   it.each([
     ["was removed", 204, "Negócio removido."],
     ["is not found", 404, "Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista."],
