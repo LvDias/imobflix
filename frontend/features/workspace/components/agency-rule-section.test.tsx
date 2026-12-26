@@ -7,6 +7,7 @@ import { server } from "@/test/server";
 import type { AgencyRule } from "../api/use-agency-rule";
 import { AgencyRuleSection } from "./agency-rule-section";
 import { MembersPage } from "./members-page";
+import type { Role } from "./roles";
 import { fail, renderPage, signedIn } from "./test-support";
 
 vi.mock("@/lib/api/send", async (original) => ({
@@ -40,6 +41,8 @@ afterEach(() => {
 
 const section = () => screen.findByRole("region", { name: "Regra da imobiliária" });
 const click = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+// Up to date, the section is one closed line.
+const openRule = async () => userEvent.click(await screen.findByRole("button", { name: /^Regra da imobiliária Prazo de/ }));
 const box = () => screen.getByRole("checkbox", { name: /^Li e aceito esta regra\./ });
 
 describe("who sees what", () => {
@@ -58,6 +61,30 @@ describe("who sees what", () => {
     expect(screen.queryAllByRole("button", { name: "Ler e aceitar" })).toHaveLength(isNew ? 1 : 0);
   });
 
+  it.each<[string, Role, AgencyRule, boolean]>([
+    ["the owner with a deadline", "owner", { current: terms(90) }, false],
+    ["the owner without a deadline", "owner", {}, true],
+    ["a broker up to date", "broker", { current: terms(90), accepted: accepted(90) }, false],
+    ["an admin up to date", "admin", { current: terms(90), accepted: accepted(90) }, false],
+    ["an admin without a deadline", "admin", { accepted: accepted(90) }, true],
+    ["a broker with a new deadline", "broker", { current: terms(30), accepted: accepted(90) }, true],
+    ["a broker with a new text", "broker", { current: terms(90, 2), accepted: accepted(90) }, true],
+    ["a broker who accepted nothing", "broker", { current: terms(90) }, true],
+  ])("closes only what asks for nothing: %s", async (_name, role, given, staysOpen) => {
+    rule = given;
+    renderPage(<AgencyRuleSection role={role} hasTeam />);
+    if (staysOpen) {
+      await waitFor(async () => expect(within(await section()).getAllByText(/prazo|regra desta/)[0]).toBeVisible());
+      expect(screen.queryByRole("button", { expanded: true })).not.toBeInTheDocument();
+      return;
+    }
+    const line = await screen.findByRole("button", { name: "Regra da imobiliária Prazo de 90\u00a0dias", expanded: false });
+    expect(screen.queryByRole("button", { name: "Ler a regra" })).not.toBeInTheDocument();
+    await userEvent.click(line);
+    expect(screen.getByRole("button", { name: "Regra da imobiliária", expanded: true })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Ler a regra" })).toBeVisible();
+  });
+
   it("asks only the owner to set a missing deadline, without suggesting one", async () => {
     rule = {};
     const { unmount } = renderPage(<AgencyRuleSection role="admin" hasTeam />);
@@ -66,7 +93,18 @@ describe("who sees what", () => {
     unmount();
     renderPage(<AgencyRuleSection role="owner" hasTeam={false} />);
     await click("Definir prazo");
-    expect(screen.getByLabelText("Prazo dos negócios retidos, em dias")).toHaveValue("");
+    const field = screen.getByLabelText("Prazo dos negócios retidos, em dias");
+    expect(field).toHaveValue("");
+    server.use(
+      save("put", () => {
+        rule = { current: terms(60) };
+        return ok();
+      }),
+    );
+    await userEvent.type(field, "60");
+    await click("Salvar");
+    // Now up to date, and still open: the focus comes back to the button that was used.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Alterar prazo" })).toHaveFocus());
   });
 
   it("shows nothing to a broker while there is neither a deadline nor an acceptance", async () => {
@@ -110,6 +148,7 @@ describe("the owner", () => {
       }),
     );
     renderPage(<AgencyRuleSection role="owner" hasTeam />);
+    await openRule();
     await click("Alterar prazo");
     const field = screen.getByLabelText("Prazo dos negócios retidos, em dias");
     expect(field).toHaveValue("90");
@@ -137,6 +176,7 @@ describe("the owner", () => {
       }),
     );
     renderPage(<AgencyRuleSection role="owner" hasTeam />);
+    await openRule();
     await click("Alterar prazo");
     await userEvent.type(screen.getByLabelText("Prazo dos negócios retidos, em dias"), "{Backspace}");
     await click("Salvar");
@@ -147,6 +187,7 @@ describe("the owner", () => {
 
   it("reads the rule and comes back to the button", async () => {
     renderPage(<AgencyRuleSection role="owner" hasTeam />);
+    await openRule();
     await click("Ler a regra");
     const sheet = await screen.findByRole("dialog", { name: "Regra da imobiliária" });
     expect(within(sheet).getByRole("heading", { level: 3, name: "Negócios retidos: até 90\u00a0dias" })).toBeInTheDocument();

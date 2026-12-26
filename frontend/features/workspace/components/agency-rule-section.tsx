@@ -1,8 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { cn } from "cn";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -38,15 +40,44 @@ type HeadingRef = React.RefObject<HTMLHeadingElement | null>;
 export function AgencyRuleSection({ role, hasTeam }: { role: Role; hasTeam: boolean }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { data: rule, isError, isFetching, refetch } = useAgencyRule();
+  const id = useId();
+  const upToDate = rule && upToDateRule(rule, role);
+  const [isOpen, setOpen] = useState(false);
+  // What was waiting for somebody stays open once it is done: the button that was used is in it.
+  if (rule && !upToDate && !isOpen) setOpen(true);
   if (rule && !rule.current && !rule.accepted && role !== "owner" && role !== "admin") return null;
   return (
     <section aria-labelledby="regra">
       <Card className="gap-3 p-4">
-        <h2 id="regra" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
-          Regra da imobiliária
-        </h2>
+        <div className="relative flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+            <h2 id="regra" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+              Regra da imobiliária
+            </h2>
+            {upToDate && (
+              <p id={`${id}-summary`} className="text-sm text-muted-foreground tabular-nums">
+                {!isOpen && `Prazo de ${formatDays(upToDate.hold_days)}`}
+              </p>
+            )}
+          </div>
+          {upToDate && (
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-controls={`${id}-content`}
+              aria-labelledby={`regra ${id}-summary`}
+              className="-my-2 -mr-3 flex size-11 shrink-0 items-center justify-center outline-none after:absolute after:-inset-2 focus-visible:after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+              onClick={() => setOpen(!isOpen)}
+            >
+              <ChevronDown className={cn("size-5 text-muted-foreground", isOpen && "rotate-180")} aria-hidden />
+            </button>
+          )}
+        </div>
         {rule ? (
-          <RuleContent rule={rule} role={role} hasTeam={hasTeam} headingRef={headingRef} />
+          // Only hidden: a sheet opened from here goes on, and gives the focus back.
+          <div id={`${id}-content`} hidden={!isOpen} className="space-y-3">
+            <RuleContent rule={rule} role={role} hasTeam={hasTeam} headingRef={headingRef} />
+          </div>
         ) : isError ? (
           <ErrorState
             description="Não foi possível carregar a regra."
@@ -60,7 +91,7 @@ export function AgencyRuleSection({ role, hasTeam }: { role: Role; hasTeam: bool
           <Delayed>
             <div aria-busy="true">
               <span className="sr-only">Carregando a regra…</span>
-              <Skeleton className="h-24 w-full md:h-16" />
+              <Skeleton className="h-5 w-40" />
             </div>
           </Delayed>
         )}
@@ -99,6 +130,13 @@ function changeOf({ current, accepted }: AgencyRule) {
     ),
     until: "Enquanto você não aceitar o novo, vale o que você aceitou.",
   };
+}
+
+// The rule that holds for this person, when nobody has anything to do about it.
+function upToDateRule(rule: AgencyRule, role: Role) {
+  if (role === "owner") return rule.current;
+  if (role === "admin" && !rule.current) return null;
+  return changeOf(rule) ? null : rule.accepted;
 }
 
 const actionClass = "h-11 w-full md:h-9 md:w-auto";
