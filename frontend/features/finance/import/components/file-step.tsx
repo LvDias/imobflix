@@ -95,7 +95,7 @@ function FileForm({ book, accounts, flow, headingRef }: Props) {
       <StepHeading name="Arquivo" steps={/\.ofx$/i.test(file?.name ?? "") ? 3 : 4} headingRef={headingRef}>
         Escolha o extrato
       </StepHeading>
-      {upload.error && <SaveFailure error={upload.error} />}
+      {upload.error && <SaveFailure error={upload.error} unconfirmed={false} />}
       <fieldset disabled={upload.pending} className="min-w-0">
         <SelectField
           form={form}

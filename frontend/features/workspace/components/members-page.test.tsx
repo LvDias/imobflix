@@ -396,8 +396,8 @@ describe("closing a sheet", () => {
 });
 
 describe("a request that fails after its sheet was discarded", () => {
-  it.each([
-    ["the e-mail did not go", () => fail(502, null, "x", "external_service_error"), undefined],
+  it.each<[string, (() => Response) | undefined, string | false]>([
+    ["the e-mail did not go", () => fail(502, null, "x", "external_service_error"), false],
     ["the invitation may have gone", undefined, "O envio de “Convidar pessoa” pode ter sido salvo. Confira nos convites pendentes antes de repetir."],
   ])("says that %s", async (_, answer, unconfirmed) => {
     const { held, release, fail: failed } = heldRequest();
@@ -409,7 +409,7 @@ describe("a request that fails after its sheet was discarded", () => {
     await expectFailureAfterDiscarding(sheet, { send: "Enviar convite", title: "Convidar pessoa", release, unconfirmed });
   });
 
-  it("says that the role was not changed", async () => {
+  it("says that the role may have been changed", async () => {
     const { release, fail } = heldRequest();
     server.use(http.patch("*/api/members/:id", fail));
     renderPage(<MembersPage />);

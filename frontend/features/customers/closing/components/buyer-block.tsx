@@ -5,8 +5,9 @@ import { useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "r
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { documentLabels, type DocumentType } from "@/components/shared/document-number";
+import { maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
-import { useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useSheetPlace, useSheetRefused } from "@/components/shared/form-sheet";
 import { staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -251,7 +252,10 @@ function BuyerForm({
       }
       const place = placeOf();
       if (place === "shown") refused();
-      if (place !== "shown" && error instanceof Error) toast.error(lateFailureText(error, staleVersion));
+      if (place !== "shown" && error instanceof Error) {
+        const unsure = maybeDone(error, "os dados foram salvos", "confira no negócio antes de repetir");
+        toast.error(isUnconfirmed(error) ? unsure : lateFailureText(error, staleVersion));
+      }
       if (place === "closed") return;
       await findOwner(error);
       if (!showFieldFailure(form, error) && error instanceof Error) setFailure(error);

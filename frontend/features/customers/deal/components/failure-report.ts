@@ -5,7 +5,7 @@ import { sayDoubt } from "@/components/shared/lasting-notice";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
 
-const changedElsewhere = "Este negócio mudou em outro lugar. A página já mostra a versão atual.";
+const changedElsewhere = "Este negócio mudou em outro lugar.";
 
 export const isRefused = (error: unknown): error is ApiError =>
   error instanceof ApiError && error.status === 409 && error.detail?.code === "refused";
@@ -33,7 +33,10 @@ export function useFailureReport(dealId: string) {
     );
     const current = read === "gone" ? undefined : read;
     if (read && saysIt?.(read)) return current;
-    if (status === 409) toast.error((isRefused(error) && error.detail?.message) || changedElsewhere);
+    if (status === 409) {
+      const now = current ? "A página já mostra a versão atual." : "Recarregue a página para ver a versão atual.";
+      toast.error((isRefused(error) && error.detail?.message) || `${changedElsewhere} ${now}`);
+    }
     // The page of a deal that is gone says so by itself.
     else if (isLost && read !== "gone") sayDoubt(dealId, maybeDone(error, what, next));
     return current;

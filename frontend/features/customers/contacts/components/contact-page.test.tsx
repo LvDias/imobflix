@@ -122,6 +122,25 @@ describe("data", () => {
     await expectFailureAfterDiscarding(dialog, { title: "Editar Contato", release });
   });
 
+  it("shows what was saved after all once the sheet whose answer was lost goes away", async () => {
+    server.use(
+      http.patch("*/api/contacts/:id", () => {
+        contact = { ...contact, name: "Bia Salva", version: 4 };
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const dialog = await edit("Contato");
+    await userEvent.type(within(dialog).getByLabelText("Nome"), " de Tal");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Nome")).toHaveValue("Bia Inventada de Tal");
+    expect(screen.queryByText("Bia Salva")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await press("Descartar");
+    expect(await screen.findByRole("heading", { level: 1, name: "Bia Salva" })).toBeInTheDocument();
+  });
+
   it("keeps a sheet opened again when the discarded save ends late", async () => {
     const { held, release } = heldRequest();
     server.use(
@@ -1103,7 +1122,7 @@ describe("a record the API does not give any more", () => {
     await hidePage(false);
     expect(await screen.findByRole("heading", { level: 1, name: bia.name })).toBeInTheDocument();
     expect(screen.queryAllByText(unsaved)).toHaveLength(losses);
-    expect(screen.queryAllByText(/^Não foi possível concluir/)).toHaveLength(failures);
+    expect(screen.queryAllByText(/ pode ter sido salvo\. /)).toHaveLength(failures);
   });
 
   it("shows nothing of a page left behind once the role changed, also when the reading fails", async () => {

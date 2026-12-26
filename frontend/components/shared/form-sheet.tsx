@@ -178,7 +178,30 @@ export const isUnconfirmed = (error: Error) => {
   // `server_busy` is answered before anything is read, and says by itself what to do.
   return !(error instanceof ApiError) || (error.status >= 500 && error.detail?.code !== "server_busy");
 };
-const ifUnconfirmed = (error: unknown, text: string) => (error instanceof Error && isUnconfirmed(error) ? text : undefined);
+const ifUnconfirmed = (error: unknown, text: string | undefined) => (error instanceof Error && isUnconfirmed(error) ? text : undefined);
+
+// After a lost answer, what is behind the form may be old: it is read again when the form goes away, and not before, because
+// under the open form it would take what was typed.
+export function useRereadAfterDoubt(reread: () => Promise<unknown>) {
+  const isUnsure = useRef(false);
+  const isGone = useRef(false);
+  const read = useEffectEvent(() => {
+    void reread().catch(() => {});
+  });
+  useEffect(() => {
+    isGone.current = false;
+    return () => {
+      isGone.current = true;
+      if (isUnsure.current) read();
+      isUnsure.current = false;
+    };
+  }, []);
+  return (error: unknown) => {
+    if (!(error instanceof Error) || !isUnconfirmed(error)) return;
+    if (isGone.current) void reread().catch(() => {});
+    else isUnsure.current = true;
+  };
+}
 
 const howLate = { shown: "", gone: "", closed: " depois que você fechou", hidden: " depois que você saiu da página" };
 
@@ -195,12 +218,13 @@ export function useUnconfirmedText() {
 
 // Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left
 // behind the form is still there, so it keeps the failure too, for whoever comes back.
-// `unconfirmed` takes the place of the failure when repeating the request blindly would be wrong. `outside` is for a form that
-// is not in a sheet.
+// After a lost answer nobody knows whether it failed: `unconfirmed` says what to check, and is false for an answer that says by
+// itself that nothing was done. `outside` is for a form that is not in a sheet.
 export function useLateFailure(
   unconfirmed?: string,
   outside?: { name: string; formRef?: React.RefObject<HTMLFormElement | null> },
 ) {
+  const { title } = useContext(SheetState);
   const describe = useLateDescription(outside?.name);
   const placeOf = useSheetPlace();
   const refused = useSheetRefused();
@@ -209,12 +233,12 @@ export function useLateFailure(
   useLayoutEffect(() => {
     form.current = outside?.formRef?.current ?? null;
   });
-  return (error: unknown, unconfirmedNow = unconfirmed) => {
+  return (error: unknown, unconfirmedNow: string | false | undefined = unconfirmed ?? mayBeSaved(outside?.name ?? title)) => {
     const place = placeOf();
     if (place === "shown" || place === "hidden") {
-      if (outside?.formRef) {
-        sheetWasRefused(form.current, ifUnconfirmed(error, unconfirmedNow ?? mayBeSaved(outside.name)));
-      } else refused(error, unconfirmedNow);
+      const said = unconfirmedNow || undefined;
+      if (outside?.formRef) sheetWasRefused(form.current, ifUnconfirmed(error, said));
+      else refused(error, said);
     }
     if (place === "shown") return false;
     if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow);

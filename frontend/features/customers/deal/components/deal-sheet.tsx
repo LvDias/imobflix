@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FormProvider, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
-import { FormSheet, FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
@@ -86,6 +86,7 @@ export function DealForm<Input extends FieldValues, Output>({
   const report = useFailureReport(deal.id);
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const rereadAfter = useRereadAfterDoubt(reload);
   const { isDirty, isSubmitting } = form.formState;
 
   const submit = form.handleSubmit(async (values) => {
@@ -101,6 +102,7 @@ export function DealForm<Input extends FieldValues, Output>({
       }
       if (error instanceof ApiError && error.status === 404) void reload().catch(() => {});
       if (!(error instanceof Error)) return;
+      rereadAfter(error);
       if (!saidLate(error, unconfirmed?.(error, true)) && !showFieldFailure(form, error, fieldNames?.())) setFailure(error);
       return;
     }

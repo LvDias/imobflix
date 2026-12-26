@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { focusOnMount } from "@/components/shared/failure-text";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { FormAlert } from "@/components/shared/form-alert";
 import { Button } from "@/components/ui/button";
 import { dealGone, forgetDelivered } from "@/features/customers/shared/api/erasure";
@@ -117,7 +118,7 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
           saysIt(read) {
             if (cleaning) return cleaning.isOver();
             if (read !== "gone") return false;
-            toast.warning(dealGone.warning);
+            toast.warning(dealGone.warning, lastingNotice);
             leave();
             return true;
           },

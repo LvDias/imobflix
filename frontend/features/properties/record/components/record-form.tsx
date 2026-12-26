@@ -5,7 +5,7 @@ import { FormProvider, type FieldValues, type Path, type UseFormReturn } from "r
 import { toast } from "sonner";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
-import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet } from "@/components/shared/form-sheet";
+import { beforeSending, FormSheet, FormSheetFooter, useLateFailure, useLeavingSheet, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { recordGone } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { ApiError } from "@/lib/api/client";
@@ -124,6 +124,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
   const [failure, setFailure] = useState<Error>();
   const [isGone, setIsGone] = useState(false);
   const saidLate = useLateFailure(unconfirmed);
+  const rereadAfter = useRereadAfterDoubt(onReload);
   const isLeaving = useLeavingSheet();
   const leaving = useRef(false);
   const { isDirty, isSubmitting } = form.formState;
@@ -156,6 +157,7 @@ export function RecordForm<Values extends FieldValues, Saved>({
       saved = await save(values);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) onGone();
+      rereadAfter(error);
       if (saidLate(error) || isHandled?.(error) || showFieldFailure(form, error, fieldNames)) return;
       if (error instanceof Error) setFailure(error);
       return;

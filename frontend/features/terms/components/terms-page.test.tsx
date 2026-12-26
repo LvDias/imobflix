@@ -177,7 +177,7 @@ it("keeps the acceptance on the screen when it fails, and sends nothing later", 
   open();
   await userEvent.click(await box());
   await save();
-  expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível concluir.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o aceite foi registrado.");
   expect(await box()).toBeChecked();
   expect(sent).toHaveLength(1);
 });

@@ -7,7 +7,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, useLateFailure, useRereadAfterDoubt } from "@/components/shared/form-sheet";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { TagField } from "@/components/shared/tag-field";
@@ -32,9 +32,10 @@ export function LeadFormEditor({
   onSaved: (saved: LeadForm) => void;
   onReload: () => Promise<unknown>;
 }) {
-  const { create, update } = useLeadFormWrites();
+  const { create, update, reload } = useLeadFormWrites();
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure();
+  const rereadAfter = useRereadAfterDoubt(async () => leadForm && reload(leadForm.id));
   const form = useForm<z.input<typeof leadFormSchema>, unknown, z.output<typeof leadFormSchema>>({
     resolver: zodResolver(leadFormSchema),
     defaultValues: {
@@ -54,6 +55,7 @@ export function LeadFormEditor({
     try {
       onSaved(await (leadForm ? update(leadForm, values) : create(values)));
     } catch (error) {
+      rereadAfter(error);
       if (!saidLate(error, leadForm ? undefined : unsure(error)) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
     }
   });

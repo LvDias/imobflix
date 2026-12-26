@@ -523,7 +523,7 @@ test("a refusal to create the account comes into view with the focus, in one ste
   }
 });
 
-test("a refusal to change or remove a person comes into view with the focus at 360px", async ({ page }) => {
+test("the doubt after an error of the server when a person is changed or removed comes into view with the focus at 360px", async ({ page }) => {
   await mockPeople(page);
   await page.route("**/api/members/*", (route) => refuse(route, 500));
   await page.setViewportSize({ width: 360, height: 640 });
@@ -536,14 +536,14 @@ test("a refusal to change or remove a person comes into view with the focus at 3
   await focus.clear();
   await page.keyboard.press("Enter");
   const notice = focusedNotice(page);
-  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toContainText("Não deu para confirmar se a mudança foi feita.");
   await expect(notice).toBeInViewport({ ratio: 1 });
   expect(await focus.read()).toEqual([await notice.textContent()]);
 
   await sheet.getByRole("button", { name: "Remover da conta" }).click();
   await page.getByRole("button", { name: "Remover membro" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(notice).toContainText("Não foi possível concluir.");
+  await expect(notice).toContainText("Não deu para confirmar se a mudança foi feita.");
   await expect(notice).toBeInViewport({ ratio: 1 });
 });
 

@@ -6,7 +6,7 @@ import { formatDay } from "@/components/shared/business-date";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { retryAdvice } from "@/components/shared/failure-text";
+import { maybeDone, retryAdvice } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -162,7 +162,13 @@ function AcceptForm({ terms: { version } }: { terms: PendingTerms }) {
       {changed ? (
         <FormAlert>Os textos mudaram de novo. Leia antes de aceitar.</FormAlert>
       ) : (
-        accept.error && <SaveFailure key={accept.submittedAt} error={accept.error} />
+        accept.error && (
+          <SaveFailure
+            key={accept.submittedAt}
+            error={accept.error}
+            unconfirmed={maybeDone(accept.error, "o aceite foi registrado", "toque de novo em Aceitar e continuar")}
+          />
+        )
       )}
       <CheckboxRow
         ref={boxRef}

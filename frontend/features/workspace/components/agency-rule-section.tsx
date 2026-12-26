@@ -14,7 +14,7 @@ import { ErrorState } from "@/components/shared/error-state";
 import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheet, FormSheetFooter, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
+import { FormSheet, FormSheetFooter, useLateFailure, useRereadAfterDoubt, useSheetPlace } from "@/components/shared/form-sheet";
 import type { Role } from "@/components/shared/role-labels";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
@@ -265,6 +265,7 @@ function AcceptForm({
   const placeOf = useSheetPlace();
   const saidLate = useLateFailure();
   const { refetch } = useAgencyRule();
+  const rereadAfter = useRereadAfterDoubt(refetch);
   const accept = useAcceptRule();
   const consent = useRuleConsent(current);
   // What was in force when the sheet opened: the new acceptance arrives before the sheet has closed.
@@ -281,6 +282,7 @@ function AcceptForm({
     try {
       await accept.mutateAsync(answer);
     } catch (failure) {
+      rereadAfter(failure);
       setChecking(true);
       const reread = ruleChanged(failure) || ruleConflict(failure) ? (await refetch()).data : undefined;
       // Two answers at once: the other one may have accepted this same rule.
@@ -377,6 +379,7 @@ function DeadlineForm({
   const placeOf = useSheetPlace();
   const saidLate = useLateFailure();
   const { refetch } = useAgencyRule();
+  const rereadAfter = useRereadAfterDoubt(refetch);
   const update = useUpdateHoldDays();
   const form = useForm({
     resolver: zodResolver(deadlineSchema),
@@ -390,6 +393,7 @@ function DeadlineForm({
     try {
       await update.mutateAsync(hold_days);
     } catch (failure) {
+      rereadAfter(failure);
       if (!saidLate(failure) && showFieldFailure(form, failure)) update.reset();
       return;
     }
