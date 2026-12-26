@@ -243,7 +243,8 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     expect(await waiting()).toEqual([]);
     expect(await pageOfWhoLeft()).toEqual(before);
     await page.goto("/");
-    await expect(region(page, /^Para hoje/)).toBeVisible();
+    // She has no customer of her own: "Para hoje" leaves once that is known, and this one stays.
+    await expect(region(page, "Comece pelo primeiro cliente")).toBeVisible();
     await expect(region(page, /^Esperam por você/)).toHaveCount(0);
   });
 
