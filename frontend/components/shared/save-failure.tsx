@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 import { failureText, focusOnMount, isStale, isTermsOutdated, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
@@ -22,6 +22,8 @@ export function showFieldFailure<Values extends FieldValues>(
   return true;
 }
 
+const told = new WeakSet<Error>();
+
 export function SaveFailure({
   error,
   staleText = staleVersion,
@@ -40,8 +42,19 @@ export function SaveFailure({
   children?: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  // Also when Next shows the page again, after it says where the focus goes.
-  useEffect(() => focusOnMount(ref.current), []);
+  const [wasTold] = useState(() => told.has(error));
+  // Also when Next shows the page again, after it says where the focus goes. Drawn in another place, as when a deal changes
+  // its group, it leaves the focus where the person is.
+  const isFocusLost = useRef(false);
+  // Before a sheet takes the focus that was on what this one replaces.
+  useLayoutEffect(() => {
+    isFocusLost.current = document.activeElement === document.body;
+  }, []);
+  const sayOnMount = useEffectEvent(() => {
+    told.add(error);
+    if (!wasTold || isFocusLost.current) focusOnMount(ref.current);
+  });
+  useEffect(() => sayOnMount(), []);
   if (isTermsOutdated(error)) return <TermsRefusal />;
   return (
     <div ref={ref} data-slot="save-failure" tabIndex={-1}>

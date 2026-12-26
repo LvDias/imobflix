@@ -50,7 +50,7 @@ it("restores a development, and leads to it", async () => {
   expect(await screen.findByText("Nenhum empreendimento removido")).toBeInTheDocument();
 });
 
-it("says that it failed without waiting for the network to come back", async () => {
+it("says that it may have been restored without waiting for the network to come back", async () => {
   const { id, name } = inventado;
   const removed = { id, name, developer_name: "Construtora Exemplo", district: "Setor Bueno", city: "Goiânia", removed_at: "2026-12-20T15:00:00Z", removed_by: null };
   server.use(
@@ -69,6 +69,6 @@ it("says that it failed without waiting for the network to come back", async () 
   const button = await screen.findByRole("button", { name: `Restaurar ${name}` });
   loseNetworkIn(client, "*/api/developments/removed");
   await userEvent.click(button);
-  expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+  expect(await screen.findByText("Não deu para confirmar se o empreendimento foi restaurado. Verifique sua conexão e confira em Empreendimentos antes de repetir.")).toBeInTheDocument();
   expect(onlineManager.isOnline()).toBe(false);
 });
