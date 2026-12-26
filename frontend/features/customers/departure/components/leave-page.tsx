@@ -80,7 +80,7 @@ export function LeavePage() {
           texts={{
             button: "Sair da imobiliária",
             title: `Sair de ${accountName}?`,
-            effect: leaveEffect(query.data, own ? undefined : query.data.documents_kept_until),
+            effect: leaveEffect(query.data, own ? undefined : (query.data.documents_kept_until ?? null)),
             submit: "Sair da imobiliária",
             pending: "Saindo…",
             notDone: `Você não saiu de ${accountName}.`,
@@ -101,6 +101,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
   const { goes, held, stays, held_until, held_deals, contestable_deals, removed_customers, properties } = preview;
   const { held_customers, held_customers_total, contestable_total, is_delivery_paused } = preview;
   const moreHeld = firstOnesText(held_deals.length, held.deals);
+  const leavesClosedDeals = goes.customers > 0 || held.customers > 0 || stays.deals > 0;
   return (
     <>
       <DepartureSummary
@@ -148,7 +149,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
       <Section title="O que acontece quando você sair">
         <WhatHappens preview={preview} />
       </Section>
-      {(goes.customers > 0 || removed_customers > 0 || properties.removed > 0 || properties.leaves_private_notes) && (
+      {(leavesClosedDeals || removed_customers > 0 || properties.removed > 0 || properties.leaves_private_notes) && (
         <Section title="O que não vai com você">
           <ul className="list-disc space-y-2 pl-5 text-sm wrap-anywhere">
             <PropertiesLeftBehind properties={properties} />
@@ -160,7 +161,7 @@ function Preview({ preview }: { preview: DeparturePreview }) {
                 para corrigir ou apagar os dados, você pode registrar o pedido na página da sua saída.
               </li>
             )}
-            {goes.customers > 0 && (
+            {leavesClosedDeals && (
               <li>Negócios fechados ficam na imobiliária. Você guarda só o imóvel e a data.</li>
             )}
           </ul>
@@ -185,13 +186,12 @@ function Preview({ preview }: { preview: DeparturePreview }) {
             summary={`${customersText(goes.customers)}. Veja o que vai e o que fica de cada um.`}
           />
         )}
-        {(stays.customers > 0 || stays.deals > 0) && (
+        {/* stays.deals also counts closed deals of customers that go, and this list has none of those. */}
+        {stays.customers > 0 && (
           <DepartingCustomers
             group="stays"
             title="Clientes que ficam"
-            summary={
-              stays.customers > 0 ? `${customersText(stays.customers)} que você atende.` : `${seenDealsText(stays.deals)}.`
-            }
+            summary={`${customersText(stays.customers)} que você atende.`}
           />
         )}
         <DepartingProperties properties={properties} />

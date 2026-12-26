@@ -154,7 +154,7 @@ describe("leaving", () => {
     const sheet = await ask();
     expect(sheet.getByRole("heading", { name: "Sair de Conta Exemplo?" })).toHaveFocus();
     expect(sheet.getByRole("button", { name: leaving })).toHaveAccessibleDescription(
-      "Você perde o acesso na hora. Vão com você 12 clientes e 8 negócios que você vê. Ficam retidos 2 negócios. Não dá para desfazer.",
+      "Você perde o acesso na hora. Vão com você 12 clientes e 8 negócios que você vê. Ficam retidos 2 negócios. Você não tem conta individual: os seus clientes esperam até você criar uma. Não dá para desfazer.",
     );
     expect(screen.queryByLabelText(/Código/)).not.toBeInTheDocument();
     await confirm();

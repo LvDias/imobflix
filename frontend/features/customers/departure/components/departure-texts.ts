@@ -50,7 +50,7 @@ type Leaving = Pick<DeparturePreview, "goes" | "held" | "properties">;
 const waitingText = ({ held }: Leaving["properties"]) =>
   held.total === 0 ? "" : ` ${held.total === 1 ? "Espera" : "Esperam"} a retenção acabar ${propertiesText(held.total)}.`;
 
-// `documentsUntil`: only for who has no individual account to receive them.
+// `documentsUntil`: only for who has no individual account to receive them. Null when the API gives no date.
 export function leaveEffect({ goes, held, properties }: Leaving, documentsUntil?: string | null) {
   const { customers, deals } = goes;
   const verb = customers + deals === 1 ? "Vai" : "Vão";
@@ -62,7 +62,9 @@ export function leaveEffect({ goes, held, properties }: Leaving, documentsUntil?
   const taken = total === 0 ? "" : ` ${total === 1 ? "Vai" : "Vão"} com você ${propertiesText(total)}.`;
   const documents = documentsUntil
     ? ` Você não tem conta individual: crie uma até o fim do dia ${formatDay(documentsUntil)}, ou os documentos e arquivos podem ser apagados.`
-    : "";
+    : documentsUntil === null && customers + held.customers > 0
+      ? " Você não tem conta individual: os seus clientes esperam até você criar uma."
+      : "";
   return `Você perde o acesso na hora. ${going}${taken}${heldText(held)}${waitingText(properties)}${documents}`;
 }
 
