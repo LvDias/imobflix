@@ -62,12 +62,13 @@ def problems(env):
     return found
 
 
-def email(subject, text):
+def email(subject, text, once=None):
+    """With `once`, Resend sends a single one for that word in 24 hours."""
     try:
         body = {"from": os.environ["EMAIL_FROM"], "to": [os.environ["ALERT_EMAIL"]], "subject": subject, "text": text}
         urllib.request.urlopen(urllib.request.Request(RESEND, json.dumps(body).encode(), {
             "Authorization": f"Bearer {os.environ['BACKUP_RESEND_KEY']}", "Content-Type": "application/json",
-            "User-Agent": "imobflix-backup"}), timeout=30).close()
+            "User-Agent": "imobflix-backup", **({"Idempotency-Key": once} if once else {})}), timeout=30).close()
     except Exception as error:
         say(f"o e-mail '{subject}' não saiu: {type(error).__name__} {error}")
 
@@ -236,10 +237,21 @@ def last_due(now):
 
 
 def what_to_do(now, copies, asked):
-    """Whether the copy of the day is missing, and whether the one that was asked for is."""
-    times = [time_of(copy) for copy in copies]
-    is_asked = bool(asked) and not any(f"now-{asked}" in (copy.get("tags") or []) for copy in copies)
-    return not times or max(times) < last_due(now), is_asked
+    """Whether the copy of the day is missing, and whether the one that was asked for is. One without a mark was cut before
+    anybody knew if it is whole: it does not count."""
+    checked = [copy for copy in copies if is_checked(copy)]
+    is_asked = bool(asked) and not any(f"now-{asked}" in copy["tags"] for copy in checked)
+    return not any(time_of(copy) >= last_due(now) for copy in checked), is_asked
+
+
+def is_checked(copy):
+    return bool({COMPLETE, INCOMPLETE} & set(copy.get("tags") or []))
+
+
+def unchecked(now, copies, asked):
+    """How many of the day have no mark; with a word, of those made for it, so a new word can always be tried."""
+    return sum(not is_checked(copy) and time_of(copy) >= last_due(now) and (not asked or f"now-{asked}" in (copy.get("tags") or []))
+               for copy in copies)
 
 
 def of_this_site(copies, now):
@@ -326,6 +338,13 @@ def run(now):
     is_missing, is_asked = what_to_do(now, copies, asked)
     if not is_missing and not is_asked:
         return say("a cópia do dia já existe")
+    # Each start reads the database and every file: a container that dies before the mark, always, would do it forever.
+    if (number := unchecked(now, copies, asked if is_asked else "")) >= TRIES:
+        say(f"ERRO: {number} cópias sem marca desde as 03:30: não faço outra até as próximas 03:30")
+        return email("Cópia não conferida", f"Hoje foram guardadas {TRIES} cópias ou mais, e nenhuma pôde ser conferida. A próxima tentativa é às "
+                     "03:30 de Brasília.\n\nVeja no painel o log de imobflix-backup.", f"imobflix-backup-unchecked-{last_due(now):%Y-%m-%d}")
+    if number:
+        say("a última cópia ficou sem marca: fazendo outra")
     done = copy_it("--host", "imobflix", "--group-by", "host", *(["--tag", f"now-{asked}"] if is_asked else []),
             "--stdin-filename", "imobflix.tar", "--stdin-from-command", "--", sys.executable, os.path.abspath(__file__), "stream")
     result = check(done)
