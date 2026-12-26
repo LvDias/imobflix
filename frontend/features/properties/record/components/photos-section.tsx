@@ -192,7 +192,7 @@ function PhotoCard({
   const { caption, id, is_cover, status } = photo;
   const rowRef = useRef<HTMLLIElement>(null);
   const landingRef = useRemovalLanding();
-  const { prepareAgain, reload, remove } = usePhotoWrites(album);
+  const { prepareAgain, readAgain, remove } = usePhotoWrites(album);
   const name = `${album.one} ${position}`;
   const [busy, setBusy] = useState(false);
   const [isOpen, setOpen] = useState(false);
@@ -317,7 +317,7 @@ function PhotoCard({
           <RecordSheet
             title={`Legenda da ${name}`}
             record={photo}
-            reload={async () => (await reload())?.data.find((other) => other.id === id)}
+            reload={async () => (await readAgain())?.data.find((other) => other.id === id)}
             editor={editor}
           >
             {(props) => <CaptionForm {...props} album={album} onTyped={onTyped} />}

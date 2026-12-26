@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { readAgain, thenReread, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -42,23 +43,19 @@ export function usePhotoWrites(album: PhotoAlbum) {
   const queryClient = useQueryClient();
   const reload = async () => {
     for (const shown of album.alsoShown) void queryClient.invalidateQueries(shown);
-    await queryClient.invalidateQueries({ queryKey: album.photosKey });
+    await whileOnline(queryClient.invalidateQueries({ queryKey: album.photosKey }));
     return queryClient.getQueryData<Loaded>(album.photosKey);
   };
   const route = routeOf(album);
   const photoRoute = `${route}/{photo_id}` as const;
   const photoPath = (photo_id: string) => ({ path: { ...album.path, photo_id } });
 
-  async function reloading<Result>(request: Promise<Result>) {
-    try {
-      return await request;
-    } finally {
-      await reload();
-    }
-  }
+  const reloading = <Result>(request: Promise<Result>) => thenReread(request, reload);
 
   return {
     reload,
+    // For a form that starts again from what is read.
+    readAgain: () => readAgain<Loaded>(queryClient, album.photosKey),
     readRecord: () => queryClient.invalidateQueries({ queryKey: album.recordKey, exact: true }),
     send: (file: File, query: PhotoKeys, options: { onProgress: (fraction: number) => void; signal: AbortSignal }) =>
       answer(

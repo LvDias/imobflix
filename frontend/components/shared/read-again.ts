@@ -1,5 +1,7 @@
 import { onlineManager, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { isUnconfirmed } from "./form-sheet";
 
+// Only after a write: the cache may still have what was there before.
 // Waits for a reading, but not for the network when that goes away meanwhile, also between two tries. The reading goes on
 // when it is back.
 export async function whileOnline(reading: Promise<unknown>) {
@@ -15,6 +17,26 @@ export async function whileOnline(reading: Promise<unknown>) {
   } finally {
     stop();
   }
+}
+
+// After a write. Without an answer the person is told at once, and nobody waits for a reading that may need a network that is
+// not there. With one, what it changed on the page comes first: a refusal may take the form away.
+export async function rereadAfter(reload: () => Promise<unknown>, error?: unknown) {
+  if (error instanceof Error && isUnconfirmed(error)) void reload();
+  else await whileOnline(reload());
+}
+
+// For a write whose lists are read again also after a failure.
+export async function thenReread<Result>(write: Promise<Result>, reload: () => Promise<unknown>) {
+  let result: Result;
+  try {
+    result = await write;
+  } catch (error) {
+    await rereadAfter(reload, error);
+    throw error;
+  }
+  await rereadAfter(reload);
+  return result;
 }
 
 // Reads one query again and gives what came, or fails. Without network React Query leaves a reading for later: the promise

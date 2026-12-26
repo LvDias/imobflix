@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { whileOnline } from "@/components/shared/read-again";
+import { rereadAfter, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
-import { rereadAfterSending } from "@/features/customers/shared/api/use-files";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -50,11 +49,13 @@ export function useRentalFiles(id: string, rental_id: string, enabled = true) {
         await whileOnline(
           Promise.all([["properties"], rentalsKey].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
         );
+        // What was read is drawn a moment later, as in the library.
+        await new Promise((drawn) => setTimeout(drawn));
       }
-      await rereadAfterSending(reload, error);
+      await rereadAfter(reload, error);
       throw error;
     }
-    await rereadAfterSending(reload);
+    await rereadAfter(reload);
   };
 
   return {

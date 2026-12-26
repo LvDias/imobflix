@@ -1,9 +1,11 @@
+import { onlineManager } from "@tanstack/react-query";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { broker, list, renderSignedIn } from "../../shared/test-support";
 import { inventado } from "../test-support";
@@ -46,4 +48,27 @@ it("restores a development, and leads to it", async () => {
   await userEvent.click(screen.getByRole("button", { name: `Restaurar ${name}` }));
   expect(await screen.findByText("Empreendimento restaurado.")).toBeInTheDocument();
   expect(await screen.findByText("Nenhum empreendimento removido")).toBeInTheDocument();
+});
+
+it("says that it failed without waiting for the network to come back", async () => {
+  const { id, name } = inventado;
+  const removed = { id, name, developer_name: "Construtora Exemplo", district: "Setor Bueno", city: "Goiânia", removed_at: "2026-12-20T15:00:00Z", removed_by: null };
+  server.use(
+    http.get("*/api/developments/removed", () => list([removed])),
+    http.post(`*/api/developments/${id}/restoration`, () => HttpResponse.error()),
+  );
+  const { client } = renderSignedIn(
+    <NuqsTestingAdapter hasMemory>
+      <RemovedDevelopmentsPage />
+      <Toaster />
+    </NuqsTestingAdapter>,
+    broker,
+    true,
+    true,
+  );
+  const button = await screen.findByRole("button", { name: `Restaurar ${name}` });
+  loseNetworkIn(client, "*/api/developments/removed");
+  await userEvent.click(button);
+  expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+  expect(onlineManager.isOnline()).toBe(false);
 });

@@ -13,6 +13,8 @@ import { useCaptorChange } from "@/features/customers/properties/api/use-propert
 import { useLabelWrites } from "@/features/customers/settings/api/use-label-writes";
 import { useLeadFormWrites } from "@/features/customers/settings/api/use-lead-forms";
 import { useDevelopmentWrites } from "@/features/properties/developments/api/use-developments";
+import { propertyAlbum } from "@/features/properties/record/api/photo-album";
+import { usePhotoWrites } from "@/features/properties/record/api/use-photos";
 import { usePropertyWrites } from "@/features/properties/shared/api/use-properties";
 
 afterEach(() => act(() => onlineManager.setOnline(true)));
@@ -72,6 +74,14 @@ const readings: [string, Reading][] = [
         const { reload } = useDevelopmentWrites();
         return () => reload("1");
       },
+    },
+  ],
+  [
+    "photos",
+    {
+      queryKey: ["properties", "record", "1", "photos"],
+      data: { data: [], meta: {} },
+      useReload: () => usePhotoWrites(propertyAlbum("1")).readAgain,
     },
   ],
   [
