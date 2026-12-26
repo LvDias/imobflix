@@ -232,7 +232,7 @@ The sheet of the property, with development and floor plan fixed at the top. "Va
 
 Without a floor plan, the sheet says in its place: "Planta não escolhida. Você pode escolher depois, no negócio." † There it is "Escolher planta". The lists and the deal keep only "Planta não escolhida". Without a price to show and with an expired list, under "Valor": "Tabela vencida em 31/01/2027. Confirme com a construtora."
 
-**Closing:** nothing asks about an owner. The toast has "Ver empreendimento" in the place of "Ver imóvel", and nothing is offered there: the availability is of the developer.
+**Closing:** under "Valor de venda", the price of today, as in the page of the deal: "Na última tabela: R$ 596.000,00, vencida em 31/01/2027." or "Na tabela atual: R$ 610.000,00." It only tells: the price may have been agreed before, and nothing stops the closing. Nothing asks about an owner. The toast has "Ver empreendimento" in the place of "Ver imóvel", and nothing is offered there: the availability is of the developer.
 
 ## 5. Início, Auditoria and privacy
 
