@@ -22,16 +22,15 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 197, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #197`, and PR 198 goes in alone:
+**From the version of PR 199, this is all that PR 200 brings, and the table below does not count.** The commit on the air says `Merge pull request #199`. If another PR goes in the same Deploy, read what it brings too:
 
-- **Only screens change.** What PR 197 did for the forms now covers more actions without a form: when an answer is lost, the screen says that it could not confirm, instead of saying that it failed. It covers the checklist of a deal, the invitations, removing or undoing something in Financeiro, importing a statement, joining two customers, a new key of a form, and turning the second step of the sign-in on or off. Not all of them: removing a follow-up or a label, for example, still says that it was not possible.
-- **The screen looks before doubting:** in a customer, in the price of a property and when a deal ends, it reads the record again, for ten seconds at most. When what was asked is there, it says that it was saved. In the photos, the months of a rental and the records brought back, it now says what happened first, and reads again after.
-- **The notice of a doubt stays** until it is closed or the action is done again, also for whoever already left the page.
-- **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former texts until it is reloaded.
-- **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
-- **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
+- **A recovery code works again in the same try.** Who signs in with a recovery code and gets no answer presses "Confirmar" again, with the same code, and enters. It is for that try only, within its 10 minutes, and uses no other code. In any other try a used code is still refused.
+- **One migration,** `20261229170000`, of the person: an empty column in the recovery codes. It changes no existing data. `imobflix-migrate` applies it alone.
+- **Back up before pressing Deploy,** as in part 1. With only test data, whoever deploys may skip it, knowing that then there is no way back.
+- **No new variable,** and nothing changes in the Compose. **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
+- **The API answers the same.** `imobflix-migrate` and `imobflix-api` are created again; `imobflix-web` may be too, with the same screens. Nobody has to sign in again.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 197 as the Git ref and press **Deploy**. What was written stays.
+- **Going back needs the copy.** The version of PR 199 refuses the database that has the new column. When nobody used the new version, restore the backup from before the Deploy (`backup.md`); when people did, follow `restore-after-changes.md`. A code used in the meantime stays used only with the second one.
 
 **From the version of PR 188, only if Luan decided to put the ones after it in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only the last PR of the group is merged: it brings the others inside it, from PR 190 on. This list serves whichever is the last, from PR 194 on, while nothing after PR 188 changes `deploy/`, a migration, a variable, a permission, or the API beyond what is said here. Whoever merges checks it in git; if something did change, this list does not serve.
 
