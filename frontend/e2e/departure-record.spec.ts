@@ -82,6 +82,8 @@ const items: Schemas["ErasureItemsDto"] = {
 async function serve(page: Page) {
   await asAgency(page);
   const list = (data: unknown[]) => ({ data, meta: { page: 1, per_page: 20, total: data.length } });
+  // Without them, the warning about the names arrives late and moves the list under the click.
+  await page.route("**/api/members?*", (route) => route.fulfill({ json: list([]) }));
   await page.route("**/api/departures?*", (route) => route.fulfill({ json: list([mine]) }));
   await page.route(`**/api/departures/${id}`, (route) => route.fulfill({ json: { data: mine, deals: [held, lost], properties } }));
   await page.route(`**/api/departures/${id}/requests`, (route) => route.fulfill({ json: { data: requests } }));
