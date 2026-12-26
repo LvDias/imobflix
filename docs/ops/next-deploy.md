@@ -26,7 +26,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 
 - **Only screens change,** most of them of Empreendimentos, and only with `DEVELOPMENTS_ENABLED`; that variable stays as it is too. "Criar negócio" is at the top of the page of a development. In a floor plan, "Conferi agora", "Editar", "Imagens" and "Remover" are inside "Mais ações". While a price list is typed, the count of what changed stays in sight.
 - **An expired price list** is said once in the page of the development, and now also in "Novo negócio", when the deal starts from there. "Fechar negócio" shows the price of the floor plan today, or the last one and the day it expired. None of them changes the value of the deal or stops anybody.
-- **A form that lost what was typed,** because the person was away for too long, closes and says that it was not saved, in every area.
+- **A form that lost what was typed,** because the person was away for too long, closes and says that it was not saved, in Financeiro and in Membros.
 - **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former texts until it is reloaded.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
