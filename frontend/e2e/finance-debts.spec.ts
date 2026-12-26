@@ -196,6 +196,8 @@ for (const width of [360, 1280]) {
       await open(page, netWorthPath, width, colorScheme);
       await expect(page).toHaveTitle(`Patrimônio · Financeiro · ${brandName}`);
       await expect(page.getByText("Suas dívidas são maiores que seus bens e investimentos.")).toBeVisible();
+      await page.getByRole("button", { name: /^Como os investimentos são contados/ }).press("Enter");
+      await expect(page.getByText(/Rendimentos não entram\.$/)).toBeVisible();
       await expect(button(page, "Carro")).toBeVisible();
       await expectAccessible(page, width);
       await button(page, "Carro").click();

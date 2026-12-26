@@ -17,7 +17,7 @@ See the twelve months of a year side by side and where the balance is heading.
 
 ## Layout
 
-- **360 px:** instead of the table, a list of 12 rows with the month, "Saldo do mês" and "Acumulado". Each row is a button (`aria-expanded`) that opens the other seven values under it. The current month starts open. Always shows Total and Efetivado in the open part, so the "Mostrar" choice changes only the closed row and the chart.
+- **360 px:** instead of the table, a list of 12 rows with the month, "Saldo do mês" and "Acumulado". Each row is a button (`aria-expanded`) that opens the other seven values under it. The current month starts open. The open part follows "Mostrar" too, so its values add up to the closed row: with "Total", each value has "Efetivado:" under it only when that one is different; with "Só efetivado", there is only that one.
 - **≥ md:** table inside its own `overflow-x-auto` container, focusable and named, with the month column fixed on the left.
 
 ## States

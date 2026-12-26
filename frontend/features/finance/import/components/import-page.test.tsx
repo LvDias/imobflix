@@ -389,10 +389,9 @@ test("the line says that the entry that looks the same still waits, to the scree
   expect(waits).toHaveAccessibleDescription(/^Parecida com Aluguel, .*, que ainda está em Aguardando\. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos/);
 });
 
-test("says what to leave out and how to choose the categories", async () => {
+test("says what to leave out", async () => {
   openPreview();
   await row(1);
-  expect(screen.getByText(/^Escolha a categoria das linhas diferentes\./)).toBeInTheDocument();
   const note = screen.getByRole("note");
   expect(note.textContent?.match(/duas vezes/g)).toHaveLength(1);
   expect(within(note).getByText(/^As Novas começam marcadas\./)).toBeVisible();
@@ -402,7 +401,7 @@ test("says what to leave out and how to choose the categories", async () => {
     ),
   ).toBeVisible();
   expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
-  await userEvent.click(within(note).getByText("Ver o que deixar de fora"));
+  await userEvent.click(within(note).getByText("O que deixar de fora"));
   expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
   const items = within(note).getAllByRole("listitem");
   expect(items).toHaveLength(3);
@@ -435,11 +434,14 @@ test("the lines to answer have a filter of their own, which the notice opens", a
   expect(screen.queryByRole("radiogroup", { name: /^O que fazer com/ })).not.toBeInTheDocument();
 });
 
-test("has no filter Confira without a line to answer, and shows every line to an address that asks for it", async () => {
+test("offers only the situations of this file, and shows every line to an address that asks for another", async () => {
+  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
   openPreview("&situacao=confira");
   await row(1);
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  for (const name of ["Todas 2", "Novas 1", "Já importadas 1"]) expect(screen.getByRole("radio", { name })).toBeInTheDocument();
   expect(screen.queryByRole("radio", { name: /^Confira/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("radio", { name: "Todas 5" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Todas 2" })).toBeChecked();
 });
 
 test("says that the rents of others are not of the person, only with the control of the months", async () => {
@@ -454,7 +456,7 @@ test("says that the rents of others are not of the person, only with the control
     "Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do aluguel, ela não tem linha própria no extrato: lance à mão.",
   );
   expect(folded).not.toBeVisible();
-  await userEvent.click(screen.getByText("Ver o que deixar de fora"));
+  await userEvent.click(screen.getByText("O que deixar de fora"));
   expect(folded).toBeVisible();
 });
 
@@ -663,6 +665,18 @@ test("a commission settled in another tab meanwhile is not imported as new, and 
   expect(await screen.findByText("1 linha mudou de situação. Confira e importe de novo.")).toBeInTheDocument();
   expect(screen.getByRole("radio", { name: "Mudaram 1" })).toBeChecked();
   expect(await row(3)).not.toBeChecked();
+});
+
+test("a long list of planned dates is folded, and what to do with them stays on sight", async () => {
+  scene.lines = [3, 5, 7, 9, 11, 13].map((number) => awaits(number));
+  openPreview();
+  for (const { number } of scene.lines) await answer(number, "É esta comissão");
+  await press("Efetivar 6 comissões");
+  await heading("Importação concluída");
+  expect(screen.getByText("Comissão parcela-3: 10/11/2026")).not.toBeVisible();
+  expect(screen.getByText(/^Se efetivou por engano, abra a comissão/)).toBeVisible();
+  await press("Datas previstas antes (6) Esta lista só aparece aqui.");
+  expect(screen.getByText("Comissão parcela-3: 10/11/2026")).toBeVisible();
 });
 
 test("an answer that may be of an earlier request says no planned date", async () => {
@@ -905,11 +919,18 @@ test.each([
   expect(shown).toEqual(links);
 });
 
-test("a single line has no shortcut to explain", async () => {
-  scene.lines = [line(1), line(4, { situation: "already_imported", date: "2026-12-01" })];
+test.each([
+  [[line(1)], "Vale para a linha selecionada, em todas as páginas."],
+  [
+    [line(1), line(2)],
+    "Vale para as 2 linhas selecionadas, em todas as páginas. Se uma delas é diferente, escolha a categoria na própria linha.",
+  ],
+])("the sheet of the category says what it is for", async (lines, text) => {
+  scene.lines = lines;
   openPreview();
   await row(1);
-  expect(screen.queryByText(/^Escolha a categoria das linhas diferentes\./)).not.toBeInTheDocument();
+  await press("Definir categoria");
+  expect(screen.getByRole("dialog", { name: "Definir categoria" })).toHaveAccessibleDescription(text);
 });
 
 test("a category for many lines spares the ones that already have it", async () => {

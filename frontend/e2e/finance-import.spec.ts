@@ -199,7 +199,7 @@ test("the notice opens the lines to answer and the folded rules, at 320 px with 
   await visit(page, { width: 320, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
   const note = page.getByRole("note");
   await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeHidden();
-  await note.getByText("Ver o que deixar de fora").click();
+  await note.getByText("O que deixar de fora").click();
   await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
   await expectNothingLost(page);
   await expectAccessible(page, 320);
@@ -245,7 +245,7 @@ for (const width of [1280, 1440]) {
   test(`the notice has lines short enough to read, in a box as wide as the page, at ${width}px`, async ({ page }) => {
     await visit(page, { width, search: inPreview });
     const note = page.getByRole("note").first();
-    await note.getByText("Ver o que deixar de fora").click();
+    await note.getByText("O que deixar de fora").click();
     const [box, ...texts] = await note.evaluate((alert) =>
       [alert, ...alert.querySelectorAll("p, li")].map((each) => each.getBoundingClientRect().width),
     );
@@ -286,7 +286,7 @@ for (const isLarge of [false, true]) {
     for (const text of inSight) await expect(note.getByText(text)).toBeVisible();
     console.log(`Height of the longest notice, ${isLarge ? "320 px and large text" : "360 px"}: ${Math.round((await note.boundingBox())!.height)} px`);
     if (isLarge) await expectNothingLost(page);
-    await note.getByText("Ver o que deixar de fora").click();
+    await note.getByText("O que deixar de fora").click();
     await expect(note.getByText(/^Desses aluguéis, entram no livro/)).toBeVisible();
     if (isLarge) await expectNothingLost(page);
     await expectAccessible(page, width);

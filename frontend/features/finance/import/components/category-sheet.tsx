@@ -30,7 +30,11 @@ export function CategorySheet({ headingRef, ...props }: Props & { headingRef: He
         </Button>
       }
       title="Definir categoria"
-      description={`Vale para ${length === 1 ? "a linha selecionada" : `as ${formatCount(length)} linhas selecionadas`}, em todas as páginas.`}
+      description={
+        length === 1
+          ? "Vale para a linha selecionada, em todas as páginas."
+          : `Vale para as ${formatCount(length)} linhas selecionadas, em todas as páginas. Se uma delas é diferente, escolha a categoria na própria linha.`
+      }
       headingRef={headingRef}
     >
       {(close) => <CategoryForm {...props} onClose={close} />}

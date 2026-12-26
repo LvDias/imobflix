@@ -308,10 +308,17 @@ describe("lists", () => {
     );
   });
 
-  it("says when only the 20 nearest suggestions are there", async () => {
+  it("starts with the 3 nearest suggestions, and says when only the 20 nearest are there", async () => {
     unpaired = [row("a", { suggestions: Array.from({ length: 20 }, (_, day) => personalEntry(`s${day}`, "2026-12-18")) })];
     open();
-    expect(await screen.findByText("Aqui aparecem só os 20 de data mais próxima.")).toBeInTheDocument();
+    await heading("a");
+    expect(screen.getAllByRole("button", { name: /^Parear com/ })).toHaveLength(3);
+    expect(screen.queryByText(/^Aqui aparecem só os 20/)).not.toBeInTheDocument();
+    await press("Ver mais 17 parecidos com Lançamento a, 18/12/2026");
+    expect(screen.getAllByRole("button", { name: /^Parear com/ })).toHaveLength(20);
+    expect(await button(/^Parear com Lançamento s3,/)).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^Ver mais/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Aqui aparecem só os 20 de data mais próxima.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "no livro pessoal" }).getAttribute("href")).toMatch(/livro=pessoal&.*mes=todos/);
     expect(screen.queryByText(/As datas são mantidas/)).not.toBeInTheDocument();
   });
