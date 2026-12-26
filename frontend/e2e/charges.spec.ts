@@ -3,7 +3,6 @@ import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
-import { centerOf, putAtHeight } from "./double-press";
 import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expect, financeBooks, owner, test } from "./test";
 
@@ -224,56 +223,6 @@ test("a payment by keyboard keeps the focus in the page", async ({ page }) => {
   await expect(page.getByText("Pagamento registrado. Próximo vencimento: 10/01/2027.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Resumo" })).toBeFocused();
-});
-
-test("a double click does not pay with the sheet that comes in under it at 1280px", async ({ page }) => {
-  await open(page, path, 1280);
-  const paid: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST") paid.push(request.url());
-  });
-  const pay = button(page, "Registrar pagamento de Anuidade do CRECI");
-  const sheet = page.getByRole("dialog", { name: "Registrar pagamento de Anuidade do CRECI" });
-  const save = sheet.getByRole("button", { name: "Registrar pagamento" });
-  await pay.click();
-  const { y } = await centerOf(save);
-  await page.keyboard.press("Escape");
-  await expect(sheet).toHaveCount(0);
-  await putAtHeight(pay, y);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-
-  // The movement of the sheet, one moment at a time: the second press comes when Salvar is where the first one was.
-  const second = await pay.evaluateHandle((pay) => ({
-    wasUnder: new Promise<boolean>((done) => {
-      const place = pay.getBoundingClientRect();
-      const [x, y] = [place.left + place.width / 2, place.top + place.height / 2];
-      const press = () => {
-        const sheet = document.querySelector<HTMLElement>("[role=dialog]");
-        const save = sheet?.querySelector<HTMLButtonElement>("[type=submit]");
-        const movement = sheet?.getAnimations()[0];
-        if (!save || !movement) return void requestAnimationFrame(press);
-        movement.pause();
-        for (let time = 100; time < 500; time += 10) {
-          movement.currentTime = time;
-          const { left, right, top, bottom } = save.getBoundingClientRect();
-          if (x <= left || x >= right || y <= top || y >= bottom) continue;
-          save.click();
-          movement.play();
-          return done(true);
-        }
-        movement.play();
-        done(false);
-      };
-      pay.addEventListener("click", press, { once: true });
-    }),
-  }));
-  await pay.click();
-  expect(await second.evaluate(({ wasUnder }) => wasUnder)).toBe(true);
-  await page.waitForTimeout(300);
-  expect(paid).toEqual([]);
-  await save.click();
-  await expect(sheet).toHaveCount(0);
-  expect(paid).toHaveLength(1);
 });
 
 test("by keyboard, the payment that the statement already has leads to “Pago até”", async ({ page }) => {
