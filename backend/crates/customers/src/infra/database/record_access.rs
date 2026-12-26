@@ -311,6 +311,9 @@ mod tests {
             let mut erasure = pool.begin().await.unwrap();
             let waits = run(&mut erasure, ANONYMIZE, merged);
             assert!(timeout(Duration::from_millis(300), waits).await.is_err());
+            // The update still waits in Postgres. Left behind, it would take the rows in the middle of the next part.
+            chat.rollback().await.unwrap();
+            erasure.rollback().await.unwrap();
         }
 
         for link in &links {
