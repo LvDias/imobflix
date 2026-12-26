@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Wallet } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -35,12 +35,15 @@ export function BooksSection({
   const { livro, setAddress } = useFinanceAddress();
   // A list from before may lack a book that was created in another tab.
   const { isFetching, isError } = useBooks();
+  const [removed, setRemoved] = useState<string>();
+  const isRemovedHere = livro !== null && livro === removed;
   const isGone = !isFetching && !isError && livro !== null && !books.some(({ id }) => id === livro);
   // Also on the way back to this page, when the book was removed after the person left it.
   useEffect(() => {
     // On the way back the page is not drawn again before this, and the reading has just started.
-    if (isGone && client.isFetching({ queryKey: booksKey }) === 0) void setAddress({ livro: null }, { history: "replace" });
-  }, [client, isGone, setAddress]);
+    if (!isRemovedHere && !(isGone && client.isFetching({ queryKey: booksKey }) === 0)) return;
+    void setAddress({ livro: null }, { history: "replace" });
+  }, [client, isGone, isRemovedHere, setAddress]);
   return (
     <div className="space-y-4">
       {managesBooks && (
@@ -82,7 +85,14 @@ export function BooksSection({
                   description={bookKinds[book.kind]}
                   headingRef={headingRef}
                 >
-                  {(close) => <ManageBookForm book={book} headingRef={headingRef} onClose={close} />}
+                  {(close) => (
+                    <ManageBookForm
+                      book={book}
+                      headingRef={headingRef}
+                      onRemoved={() => setRemoved(book.id)}
+                      onClose={close}
+                    />
+                  )}
                 </RecordSheet>
               )}
             </li>

@@ -19,7 +19,7 @@ import { RowsSkeleton } from "../../shared/components/rows";
 import { TextField } from "../../shared/components/text-field";
 
 type FinanceMember = NonNullable<ReturnType<typeof useFinanceMembers>["data"]>[number];
-type Props = { book: Book; headingRef: HeadingRef; onClose: () => void };
+type Props = { book: Book; headingRef: HeadingRef; onRemoved: () => void; onClose: () => void };
 
 export function ManageBookForm(props: Props) {
   return (
@@ -33,7 +33,7 @@ export function ManageBookForm(props: Props) {
   );
 }
 
-function Fields({ book, members, headingRef, onClose }: Props & { members: FinanceMember[] }) {
+function Fields({ book, members, headingRef, onRemoved, onClose }: Props & { members: FinanceMember[] }) {
   const client = useQueryClient();
   const [opened] = useState(book);
   const form = useForm({
@@ -57,6 +57,7 @@ function Fields({ book, members, headingRef, onClose }: Props & { members: Finan
           await removeBook(opened.id);
           // Until the list is read again, a page that looks for its first book must not find this one.
           client.setQueryData<Book[]>(booksKey, (books) => books?.filter(({ id }) => id !== opened.id));
+          onRemoved();
         },
       }}
       headingRef={headingRef}

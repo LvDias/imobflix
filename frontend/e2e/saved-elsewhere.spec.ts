@@ -418,8 +418,7 @@ for (const isSlow of [false, true]) {
     }
     removed.push("empresa");
     answer.resolve({ json: { data: null } });
-    if (!isSlow) await expect(page).toHaveURL((now) => !now.searchParams.has("livro"));
-    else await expect(page.getByRole("button", { name: "Gerenciar Pessoal" })).toHaveCount(1);
+    await expect(page).toHaveURL((now) => !now.searchParams.has("livro"));
     await go(page, "/financeiro/lancamentos");
     await expect(page).toHaveURL(/lancamentos/);
     await page.waitForTimeout(500);
