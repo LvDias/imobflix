@@ -506,7 +506,7 @@ test("large text loses nothing in Dívidas with the extra payment open", async (
   await expectNothingLost(page);
 });
 
-for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages["a ficha do negócio"], "Participantes"]]) {
+for (const [path, section] of [[pages["a ficha do negócio"], "Participantes"]]) {
   test(`large text keeps the links to write and to call in place in ${section}`, async ({ page }) => {
     await open(page, path);
     const area = page.getByRole("region", { name: section, exact: true });
@@ -746,6 +746,7 @@ for (const { path, route, opener, field, before, kept, record } of [
 ]) {
   test(`large text loses nothing when another device saved first: ${opener}`, async ({ page }) => {
     await open(page, `${path}${record.id}`);
+    if (route === "contacts") await openAll(page);
     await page.route(`**/api/${route}/${record.id}`, (request) =>
       request.request().method() === "GET"
         ? request.fulfill({ json: { data: record } })
@@ -1099,6 +1100,7 @@ const flows: [string, string | RegExp, typeof answers][] = [
 for (const [path, name, own] of flows) {
   test(`large text loses nothing in the sheet of ${name}`, async ({ page }) => {
     await open(page, path, own);
+    if (path === pages["a ficha do cliente"]) await openAll(page);
     await button(page, name).click();
     await expect(submitOf(page)).toBeEnabled();
     await expectNothingLost(page, submitOf(page));
@@ -1116,6 +1118,7 @@ async function chooseFile(page: Page, opener: Locator, file: ReturnType<typeof h
 
 test("large text loses nothing when a file of a customer is refused, and the refusal is in view", async ({ page }) => {
   await open(page, `/clientes/${id(30)}`);
+  await openAll(page);
   await page.getByLabel("Tipo do documento").selectOption("RG ou CNH");
   await chooseFile(page, button(page, "Escolher arquivo"), heic("IMG_0001.HEIC"));
   const refusal = page.getByRole("alert").filter({ hasText: "Fotos HEIC ainda não são aceitas. Envie o documento em PDF" });
@@ -1152,6 +1155,7 @@ test("large text loses nothing while a deal is moved to Perdido", async ({ page 
 
 test("large text loses nothing in the question before a customer is removed", async ({ page }) => {
   await open(page, `/clientes/${id(30)}`, ofPrivacy);
+  await openAll(page);
   await button(page, "Remover cliente").click();
   const question = page.getByRole("alertdialog", { name: `Remover ${longName}?` });
   await expect(question).toBeVisible();
@@ -1160,6 +1164,7 @@ test("large text loses nothing in the question before a customer is removed", as
 
 test("large text loses nothing while two records are merged", async ({ page }) => {
   await open(page, `/clientes/${id(30)}`, ofPrivacy);
+  await openAll(page);
   // A POST that only reads: `load` answers the GETs.
   await page.route("**/api/contacts/*/merge-comparison", (route) =>
     route.fulfill({ json: { data: { different: [] } } satisfies { data: Schemas["MergeComparisonDto"] } }),
@@ -1797,3 +1802,23 @@ for (const size of middleSizes) {
     await expectWholeMenu(page);
   });
 }
+
+test.describe("the record of a customer at 320 px with large text", () => {
+  test("starts with the number and the link to write, and loses nothing closed or open", async ({ page }) => {
+    await open(page, pages["a ficha do cliente"]);
+    const main = page.getByRole("main");
+    const write = main.getByRole("link", { name: `Escrever no WhatsApp: ${longName} (abre em nova aba)`, exact: true });
+    const call = main.getByRole("link", { name: `Ligar: ${longName}`, exact: true });
+    for (const [link, address] of [[write, "https://wa.me/5562999990000"], [call, "tel:+5562999990000"]] as const) {
+      await expect(link).toHaveAttribute("href", address);
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    const deal = main.getByRole("link", { name: "Novo negócio", exact: true }).first();
+    expect((await write.boundingBox())!.y).toBeLessThan((await deal.boundingBox())!.y);
+    await expectNothingLost(page);
+    await expectAccessible(page, 320);
+    await openAll(page);
+    await expectNothingLost(page);
+    await expectAccessible(page, 320);
+  });
+});

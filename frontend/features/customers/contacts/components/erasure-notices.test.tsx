@@ -6,7 +6,7 @@ import type { ErasureRequest } from "@/features/customers/shared/api/use-erasure
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
-import { bia, list, refuse, serveRecord } from "./test-support";
+import { bia, list, refuse, serveRecord, openRowsWhenShown } from "./test-support";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
@@ -53,7 +53,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const open = (kind: "agency" | "individual" = "agency") =>
-  renderSignedIn(<ContactPage id={bia.id} />, ["customer:read", "customer:write"], kind);
+  (openRowsWhenShown(), renderSignedIn(<ContactPage id={bia.id} />, ["customer:read", "customer:write"], kind));
 const notice = async (name: string) => {
   const heading = await screen.findByRole("heading", { level: 2, name });
   return heading.closest("[role=note]") as HTMLElement;

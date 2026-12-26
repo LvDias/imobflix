@@ -28,9 +28,11 @@ By name, 20 per page, shared pagination. Loading: 10 rows. Empty: icon `Users`, 
 
 ## Record (`/clientes/{id}`)
 
-**Header:** "← Clientes"; `h1` name; profiles and labels; "Novo negócio" (opens the board's sheet with the customer chosen) and "Registrar contato".
+**Top:** "← Clientes"; `h1` name; profiles and labels; then the notices that change what can be done with the contact (hold, arrival, erasure, repeated record); then the WhatsApp number with "Escrever no WhatsApp" (new tab) and "Ligar"; then "Novo negócio" (opens the board's sheet with the customer chosen) and "Registrar contato".
 
-**Layout.** 360 px: one column, "Ir para" as in the open card. ≥ lg: data on the left (`1fr`), and follow-ups, deals and files on the right (360 px); timeline below the data.
+**Layout.** Follow-ups, "Negócios" and "Linha do tempo" are open blocks. Then "Abrir tudo"/"Fechar tudo", and everything else in closed rows: "Imóveis", "Locações", "Arquivos", then the data and "Dados e privacidade". 360 px: one column in this order, with "Ir para". ≥ lg: the same order split in two, the data on the right (360 px). The button opens and closes both columns.
+
+**Closed rows.** Each says what it has, never a number of a document (not even its end), a street or the text of a note: "Contato" "Telefone e e-mail", "Telefone" or "Falta o WhatsApp"; "Documentos pessoais" "CPF guardado" (CNPJ, RG) or "Nada informado"; "Sobre a pessoa" "Informado" or "Nada informado"; "Endereço" the district and the city; "Perfil e origem" the source, and "tem anotações"; "Imóveis" and "Arquivos" the count, "Locações" also how many are in force. Loading, a row says nothing; failing, "Não carregou" or "Não atualizou". Warnings on the closed row: "Mudado por outra pessoa" † (in place of the usual words), "Pedido em aberto" †, "Autorização sem comprovante" † and the file on its way or refused. A failure of an action opens its row. Closing "Documentos pessoais" hides a shown number again. "Abrir tudo" shows no number. `#documentos`, `#atendimento` and "Ir para" open the row and take the focus to it.
 
 ### Who arrived from an agency
 
@@ -41,11 +43,11 @@ First card of the record, "Este cliente chegou de uma imobiliária" and "Em {dat
 - **Missing files:** their names with `customer:document`; the others read only "Um arquivo não foi encontrado." or "{n} arquivos não foram encontrados.".
 - Marking needs `customer:write`. Loading or failing shows nothing: for who did not arrive the record is the same as always. In an agency nothing is asked.
 
-### Data, one section per card, each with "Editar"
+### Data, one section per row, each with "Editar"
 
 | Section | Fields |
 |---|---|
-| "Contato" | name, WhatsApp, e-mail; "Escrever no WhatsApp" (new tab) and "Ligar" †, both with the name of the customer in the accessible name. Nothing is recorded by itself |
+| "Contato" | name, WhatsApp, e-mail. "Escrever no WhatsApp" and "Ligar" are at the top of the record, with the name of the customer in the accessible name. Nothing is recorded by itself |
 | "Documentos pessoais" | CPF or CNPJ, "RG", "Órgão emissor" |
 | "Sobre a pessoa" | "Nascimento" with age ("12/03/1985 · 41 anos"), "Estado civil", "Profissão". Not shown for a company |
 | "Endereço" | CEP, street, number, complement, district, city, UF (`StateField` and `CityField`, `phase-2-shared.md`) |
@@ -74,7 +76,7 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 
 ### Linha do tempo
 
-`Timeline` of the customer and of their deals; entries of a deal carry the link "{imóvel ou negócio}".
+`Timeline` of the customer and of their deals; entries of a deal carry the link "{imóvel ou negócio}". At first only the last three contacts registered by hand ("Nenhum contato registrado ainda." † when there is none); "Ver tudo" † shows the whole timeline in place, and "Ver só os últimos" † goes back.
 
 ### Arquivos (only with `customer:document`)
 
@@ -87,7 +89,7 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up".
 
 ### Dados e privacidade
 
-Last section, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" for owner and admin (`phase-2-privacy.md`), and "Remover cliente" for everyone who can edit.
+Last row, for everyone, with "Unir com outro cadastro", "Exportar dados" and "Anonimizar" for owner and admin (`phase-2-privacy.md`), and "Remover cliente" for everyone who can edit.
 
 **Remover cliente:** `ConfirmDialog` "Remover {nome}?", "O cadastro sai das listas, e não dá para trazer de volta por aqui. Os follow-ups deste cliente saem da Agenda. † Os dados continuam guardados. Quem tem negócios ou arquivos não pode ser removido.", then for owner and admin "Para apagar de vez, use Anonimizar, aqui na ficha ou depois em Clientes removidos." ("Pedir para apagar" in place of "Anonimizar" when another person brought the customer) and for the others "Só o titular e os administradores podem apagar de vez.". 409: the reason the API gives, such as "Este cliente tem negócios ou arquivos, e o cadastro precisa ficar. Se ele está repetido, o titular ou um administrador pode unir os cadastros." † or "Este cliente foi trazido por outra pessoa. Só ela pode remover." One text for both cases, so it does not tell someone without access that there are files.
 

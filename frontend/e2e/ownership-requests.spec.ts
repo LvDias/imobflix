@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { openContactRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openContactRows(context));
 
 type Schemas = components["schemas"];
 

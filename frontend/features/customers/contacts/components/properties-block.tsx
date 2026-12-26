@@ -5,6 +5,7 @@ import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { focusNext, useAfterRedraw } from "@/components/shared/focus-next";
 import { propertyPrices, propertyStatuses } from "@/components/shared/property-text";
+import { nothingYet } from "@/components/shared/record-rows";
 import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useRefusal } from "@/components/shared/use-refused-record";
@@ -55,9 +56,13 @@ export function PropertiesBlock(props: Section & { query: ReturnType<typeof useC
 }
 
 export function RentalsBlock(props: Section & { query: ReturnType<typeof useContactRentals> }) {
+  const { data } = props.query;
+  const inForce = data?.rows.filter(({ state }) => state === "in_force").length;
   return (
     <OwnBlock
       {...props}
+      // Said only with every rental read.
+      summary={inForce && data?.rows.length === data?.total ? `${inForce} em vigor` : undefined}
       what="as locações deste cliente"
       onlySome="Aqui aparecem só as locações dos imóveis que você pode ver."
       none="Nenhuma locação para mostrar."
@@ -73,8 +78,10 @@ function OwnBlock<Row extends { id: string }>({
   onlySome,
   none,
   draw,
+  summary,
   ...section
 }: Section & {
+  summary?: string;
   query: UseInfiniteQueryResult<{ rows: Row[]; total: number }>;
   what: string;
   onlySome: string;
@@ -95,7 +102,11 @@ function OwnBlock<Row extends { id: string }>({
     };
   }, [hadFocusRef]);
   return (
-    <RecordSection {...section} headingRef={headingRef}>
+    <RecordSection
+      {...section}
+      headingRef={headingRef}
+      summary={summary ?? (query.data && (query.data.total === 0 ? nothingYet : String(query.data.total)))}
+    >
       {seesOnlySome && <p className="text-sm text-muted-foreground">{onlySome}</p>}
       <RecordBlock query={query} headingRef={headingRef} what={what}>
         {({ rows, total }) => (
