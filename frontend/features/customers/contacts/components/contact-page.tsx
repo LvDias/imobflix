@@ -220,7 +220,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
               <OpenBlocks>
                 <FollowUpsBlock {...followUps} place={{ contact_id: contactId }} />
                 <DealsBlock {...deals} contactId={contactId} />
-                <TimelineBlock {...history} timeline={timeline} />
+                <TimelineBlock {...history} contactId={contactId} timeline={timeline} />
               </OpenBlocks>
               <OpenAllButton />
               <RowGroup>

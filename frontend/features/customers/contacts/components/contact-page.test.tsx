@@ -719,17 +719,19 @@ describe("deals, timeline and removal", () => {
   it("says that the timeline is not up to date when reading it again fails too, and tries again", async () => {
     let reads = 0;
     server.use(
-      http.get("*/api/contacts/:id/timeline", () => (++reads === 2 ? refuse(500) : list([]))),
+      http.get("*/api/contacts/:id/timeline", ({ request }) =>
+        new URL(request.url).searchParams.has("type") && ++reads === 2 ? refuse(500) : list([]),
+      ),
       http.post("*/api/activities", () => HttpResponse.error()),
     );
     open();
     const timeline = within(await section("Linha do tempo"));
-    await timeline.findByText("Nada registrado ainda");
+    await timeline.findByText("Nenhum contato registrado ainda.");
     await press("Registrar contato");
     await userEvent.type(await screen.findByLabelText("Detalhes (opcional)"), "Combinou");
     await press("Salvar");
     expect(await timeline.findByText("Não foi possível atualizar.")).toBeInTheDocument();
-    expect(timeline.getByText("Nada registrado ainda")).toBeInTheDocument();
+    expect(timeline.getByText("Nenhum contato registrado ainda.")).toBeInTheDocument();
     await userEvent.click(timeline.getByText("Tentar novamente"), { pointerEventsCheck: 0 });
     await waitFor(() => expect(timeline.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument());
     expect(reads).toBe(3);
@@ -1330,6 +1332,25 @@ it("shows that it is loading while the first reading waits for the network", asy
   open();
   expect(await screen.findByText("Carregando…")).toBeInTheDocument();
   expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
+});
+
+it("shows the last three contacts registered by hand, and the whole timeline when asked", async () => {
+  const asked: string[] = [];
+  server.use(
+    http.get("*/api/contacts/:id/timeline", ({ request }) => {
+      asked.push(new URL(request.url).search);
+      return list([]);
+    }),
+  );
+  open();
+
+  expect(await screen.findByText("Nenhum contato registrado ainda.")).toBeVisible();
+  expect(asked.some((search) => search.includes("per_page=3") && search.includes("type=record"))).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "Ver tudo" }));
+
+  expect(await screen.findByText("Nada registrado ainda")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ver só os últimos" })).toHaveFocus();
 });
 
 describe("closed rows", () => {
