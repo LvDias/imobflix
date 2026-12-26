@@ -29,7 +29,7 @@ const schema = z.object({
 });
 
 const unsureText =
-  "Não deu para confirmar se a senha foi alterada. Para conferir, saia e entre com a senha nova. Se ela não entrar, use a de antes.";
+  "Não deu para confirmar se a senha foi alterada. Para conferir, saia e entre com a senha nova. Se não funcionar, use a de antes.";
 
 export function PasswordCard({ forms }: { forms: Forms }) {
   const { triggerRef, headingRef, close } = useFormFocus(forms);

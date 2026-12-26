@@ -130,15 +130,28 @@ describe("ResetPage", () => {
     mockResets(answer);
     renderPage();
     await save();
-    expect(within(await screen.findByRole("alert")).getByText(text)).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(text)).toBeInTheDocument();
+    await waitFor(() => expect(alert.parentElement).toHaveFocus());
     expect(password()).toHaveValue("senhalonga1!");
     expect(replaceDocument).not.toHaveBeenCalled();
     expect(screen.queryAllByRole("link", { name: "Entrar" })).toHaveLength(_name === "429" ? 0 : 1);
   });
 
+  it("keeps the focus on the password refused after a lost answer, with the doubt still there", async () => {
+    mockResets(() => HttpResponse.error(), () => fail(422, "password", "Esta senha é muito comum. Escolha outra."));
+    renderPage();
+    await save();
+    await screen.findByRole("alert");
+    await save("password123!");
+    expect(await screen.findByText("Esta senha é muito comum. Escolha outra.")).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar/)).toBeInTheDocument();
+    expect(password()).toHaveFocus();
+  });
+
   it("says that the first try may have worked when the same link is refused after a lost answer, and only then", async () => {
     const mayHaveWorked =
-      "A tentativa anterior pode ter dado certo. Tente entrar com a senha nova. Se ela não entrar, peça um novo link.";
+      "A tentativa anterior pode ter dado certo. Tente entrar com a senha nova. Se não funcionar, peça um novo link.";
     const openLink = (token: string) => {
       window.history.replaceState(null, "", `/redefinir-senha#token=${token}`);
       fireEvent(window, new Event("hashchange"));
@@ -151,7 +164,8 @@ describe("ResetPage", () => {
     expect(await invalid()).toBeInTheDocument();
     expect(screen.getByText(mayHaveWorked)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("href", "/entrar");
-    expect(screen.getByRole("link", { name: "Pedir novo link" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Entrar" })).toHaveAttribute("data-variant", "default");
+    expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute("data-variant", "outline");
     openLink("novo");
     await waitFor(() => expect(password()).toBeEnabled());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -159,6 +173,7 @@ describe("ResetPage", () => {
     await save();
     expect(await invalid()).toBeInTheDocument();
     expect(screen.queryByText(mayHaveWorked)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute("data-variant", "default");
     expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
   });
 });
