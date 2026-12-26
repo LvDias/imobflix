@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -136,7 +137,8 @@ function SuggestedConsent({ onUse }: { onUse: () => void }) {
         aria-controls={id}
         onClick={() => setOpen(!open)}
       >
-        Ver o texto sugerido
+        Texto sugerido
+        <ChevronDown className={open ? "rotate-180" : undefined} aria-hidden />
       </Button>
       <div id={id} hidden={!open} className="space-y-2 rounded-md border p-3 text-sm">
         <p>{suggestedConsent}</p>
