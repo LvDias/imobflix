@@ -54,13 +54,13 @@ For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first c
 - `<ul>`: name (link to the record), role, WhatsApp, and what is missing: "Falta: CPF, endereço". The main customer has the `Badge` "Principal".
 - Under each number, "Escrever no WhatsApp" (new tab) and "Ligar" †, with the name of the person in the accessible name, also in a closed deal. The number of the main customer and its two buttons are at the top of the page, and not again here. Not for who left with a broker, was erased, or whose number the reader does not see.
 - "Adicionar participante" (`FormSheet`): `ContactSearch`, or a new customer with name and WhatsApp (`PossibleMatches` included); radios for the role. Someone already in the deal shows "Já participa" and cannot be picked. When the registration of the new customer fails, the next "Salvar" looks for a repeated one again, also after "cadastrar mesmo assim"; after a lost answer, with the sentence of "Novo cliente" (`phase-2-contacts.md`).
-- Each row: "Mudar" † (`aria-expanded`), which opens "Alterar papel" and "Remover do negócio" below it. With one participant only, "Alterar papel" is there without it. The removal asks first, in a `ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †. The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
+- Each row: "Mais ações" † (`aria-expanded`), which opens "Alterar papel" and "Remover do negócio" below it. With one participant only, "Alterar papel" is there without it. The removal asks first, in a `ConfirmDialog`: "Remover {nome} deste negócio?", "O cadastro do cliente continua."; for who left with a broker or was erased, "Só este negócio muda." †. The last participant has no "Remover": "O negócio precisa de pelo menos uma pessoa.".
 - When the main customer changes, polite: "{nome} agora é o cliente principal.".
 - 20 in the same role: "Este papel já tem o máximo de pessoas.".
 
 ### Dados do interesse
 
-One block per interest, newest first: "Quer" ("Comprar" / "Vender"), "Origem", "Campanha", "Imóvel de interesse", "Entrada disponível", "Parcela desejada", "Mensagem", "Recebido em". UTM fields behind "Ver dados da campanha". Empty fields are left out here. "Editar" for those created by a person; one that came from the site shows its data as received, with only "Origem" locked as "Site". `external_reference`, when filled: "Referência importada".
+One block per interest, newest first: "Quer" ("Comprar" / "Vender"), "Origem", "Campanha", "Imóvel de interesse", "Entrada disponível", "Parcela desejada", "Mensagem", "Recebido em". UTM fields behind "Dados da campanha" †. Empty fields are left out here. "Editar" for those created by a person; one that came from the site shows its data as received, with only "Origem" locked as "Site". `external_reference`, when filled: "Referência importada".
 
 ### Descrição
 

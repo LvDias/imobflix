@@ -20,7 +20,7 @@ Below them, and also when there is no charge: "O que você lançou como Aguardan
 2. "Avisar", next due first
 3. "Em dia"
 4. "Desativadas", with "Não geram avisos, mas continuam somando atraso. Para parar a soma, encerre a cobrança."
-5. "Encerradas", closed by default behind "Mostrar encerradas ({N})", each with the late amount it had: "Encerrada em 22/12/2026 · R$ 450,00 em atraso"
+5. "Encerradas ({N})" †, closed by default: the title itself opens it, with an arrow. Each with the late amount it had: "Encerrada em 22/12/2026 · R$ 450,00 em atraso"
 
 A charge whose person in charge lost access to the book shows `CircleAlert` "Sem responsável" and "Os avisos vão para o titular." (criterion 50). One with notices off shows `BellOff` "Sem aviso" and stays in the normal total.
 

@@ -59,7 +59,7 @@ const card = (position: number, count = photos.length) =>
   screen.findByRole("listitem", { name: `Foto ${position} de ${count}` });
 const press = async (position: number, name: string) => {
   const inCard = within(await card(position));
-  const more = inCard.getByRole("button", { name: `Mudar foto ${position}` });
+  const more = inCard.getByRole("button", { name: `Mais ações da foto ${position}` });
   if (name !== "Tentar novamente" && more.getAttribute("aria-expanded") === "false") await userEvent.click(more);
   await userEvent.click(inCard.getByRole("button", { name: `${name} foto ${position}` }));
 };
@@ -131,10 +131,10 @@ describe("photos of a property", () => {
     await userEvent.click(within(question).getByRole("button", { name: "Cancelar" }));
     const failed = within(await card(1));
     expect(failed.getByRole("button", { name: "Remover foto 1" })).toHaveFocus();
-    await userEvent.click(failed.getByRole("button", { name: "Mudar foto 1" }));
+    await userEvent.click(failed.getByRole("button", { name: "Mais ações da foto 1" }));
     expect(failed.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
       "Tentar novamente foto 1",
-      "Mudar foto 1",
+      "Mais ações da foto 1",
       "Remover foto 1",
     ]);
   }, 10_000);
@@ -290,21 +290,21 @@ describe("photos of a property", () => {
     open();
     const names = async (position: number) =>
       within(await card(position)).getAllByRole("button").map((button) => button.getAttribute("aria-label"));
-    expect(await names(1)).toEqual(["Mudar foto 1"]);
-    expect(await names(2)).toEqual(["Tentar novamente foto 2", "Mudar foto 2", "Remover foto 2"]);
-    const more = within(await card(3)).getByRole("button", { name: "Mudar foto 3" });
+    expect(await names(1)).toEqual(["Mais ações da foto 1"]);
+    expect(await names(2)).toEqual(["Tentar novamente foto 2", "Mais ações da foto 2", "Remover foto 2"]);
+    const more = within(await card(3)).getByRole("button", { name: "Mais ações da foto 3" });
     more.focus();
     await userEvent.keyboard("{Enter}");
     expect(more).toHaveFocus();
     expect(await names(3)).toEqual(
-      ["Mudar", "Tornar capa", "Antes", "Depois", "Legenda da", "Remover"].map((name) => `${name} foto 3`),
+      ["Mais ações da", "Tornar capa", "Antes", "Depois", "Legenda da", "Remover"].map((name) => `${name} foto 3`),
     );
-    expect(await names(1)).toEqual(["Mudar foto 1"]);
-    await userEvent.click(within(await card(1)).getByRole("button", { name: "Mudar foto 1" }));
+    expect(await names(1)).toEqual(["Mais ações da foto 1"]);
+    await userEvent.click(within(await card(1)).getByRole("button", { name: "Mais ações da foto 1" }));
     // The first one is the cover already.
     expect(await names(1)).not.toContain("Tornar capa foto 1");
     await userEvent.click(more);
-    expect(await names(3)).toEqual(["Mudar foto 3"]);
+    expect(await names(3)).toEqual(["Mais ações da foto 3"]);
   });
 
   it("asks before leaving while it sends, also when closing the tab", async () => {

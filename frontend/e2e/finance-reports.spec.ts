@@ -250,6 +250,11 @@ test("the months open with the keyboard on the phone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(july).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("link", { name: "Ver resumo de julho" })).toBeVisible();
+  await page.getByRole("radio", { name: "Só efetivado" }).click();
+  await expect(page).toHaveURL(/valores=efetivado/);
+  await expect(july).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText(/^Efetivado:/)).toHaveCount(0);
+  await expectAccessible(page, 360);
 });
 
 test("on the phone the fixed button of the summary covers neither the focus nor the end of the page", async ({ page }) => {

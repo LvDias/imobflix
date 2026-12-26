@@ -29,7 +29,7 @@ Show what is owed, which card debt to clear first and how much an extra payment 
 
 `h2` "Empréstimos e financiamentos". Button "Novo empréstimo".
 
-**Each:** name, "Saldo devedor R$ 36.000,00", "12 de 48 parcelas pagas", "Parcela de R$ 1.200,00", "Próxima em 10/01/2027", "Taxa 1,2% ao mês" or "Sem taxa informada". Help once under the heading: "Com taxa, o saldo é o valor de hoje das parcelas que faltam; o banco pode cobrar outro para quitar. Sem taxa, é a soma delas."
+**Each:** name, "Saldo devedor R$ 36.000,00", "Próxima: 10/01/2027 · R$ 1.200,00" † and "Registrar parcela paga". How many were paid, the total and the rate are in the sheet that the name opens. Help once under the heading: "Com taxa, o saldo é o valor de hoje das parcelas que faltam; o banco pode cobrar outro para quitar. Sem taxa, é a soma delas."
 
 **Sheet:** "Nome", "Valor da parcela", "Total de parcelas", "Parcelas já pagas" (starts at 0), "Vencimento da próxima parcela", "Taxa de juros ao mês (%) (opcional)". More paid than total: "Não pode passar do total de parcelas." When the date is the last day of a month with fewer than 31 days, "Dia do vencimento" appears below it, required: "Dia 28" to "Dia 31", from the day typed on, with nothing chosen in a new loan and the saved day in an existing one. Help: "É o dia nos outros meses. Nos mais curtos, vale o último dia." Error: "Escolha o dia do vencimento." A new date that no longer fits the day goes back to "Escolha", and a hidden field sends nothing.
 

@@ -97,7 +97,7 @@ test("a file and a signed authorization are sent with their progress, and open i
     await expect(section.getByText(corrected.name)).toBeVisible();
     await expect.poll(() => statuses(page.request, [old])).toEqual([404]);
     await expectOpens(page, section.getByRole("button", { name: /^Abrir arquivo/ }), corrected);
-    await section.getByRole("button", { name: /^Alterações/ }).click();
+    await section.getByRole("button", { name: /^Histórico/ }).click();
     await expect(section.getByText("Arquivo assinado trocado")).toBeVisible();
   });
 });

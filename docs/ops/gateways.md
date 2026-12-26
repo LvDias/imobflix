@@ -135,6 +135,7 @@ No line has an address, phone, code or key. A line of a request has its `method`
 | `the code panicked` | error | a defect of the code: send `file`, `line` and, inside a request, its `route` to whoever fixes it |
 | `Resend accepted the e-mail` | info | not proof that it arrived. Search its `id` in the panel of Resend: a full mailbox, a wrong address and spam are only there |
 | `Resend refused the e-mail` | error | read `status` and `name` (section 2.3): key, domain or quota |
+| `Resend already knows the key of this e-mail` | warn | nothing if isolated: a first text most likely went, and it counts as sent. If the person says that it did not arrive, search the panel of Resend |
 | `Resend failed for now` | warn | nothing if isolated; the API tries up to 3 times with the same key |
 | `Evolution did not answer` | error | check that Evolution is up. `not_sent=false` means the message may have gone out |
 | `WhatsApp message not sent`, `Refused` or `Unknown` | error | read `status` and `meta_code` (section 1.6): key, instance, template, payment or number restricted |

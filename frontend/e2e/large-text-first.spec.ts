@@ -5,7 +5,7 @@ import type { components } from "../lib/api/schema";
 import { legalVersions } from "../lib/legal";
 import { expectAccessible } from "./axe";
 import { dealCounts } from "./deal-counts";
-import { expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText } from "./large-text";
 import { expectInPlace, expectWholeMenu, middleSizes } from "./middle-sizes";
 import { asAgency, expect, owner, test } from "./test";
 import { openAll } from "./record-rows";
@@ -508,6 +508,12 @@ for (const [path, section] of [[pages["a ficha do cliente"], "Contato"], [pages[
       await expect(link).toHaveAttribute("href", address);
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    await expectNothingLost(page);
+    if (section !== "Participantes") return;
+    const more = area.getByRole("button", { name: /^Mais ações de / }).first();
+    await expectInReach(more);
+    await more.click();
+    await expect(area.getByRole("button", { name: /^Remover do negócio/ }).first()).toBeVisible();
     await expectNothingLost(page);
   });
 }

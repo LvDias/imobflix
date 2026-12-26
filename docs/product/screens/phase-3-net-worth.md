@@ -20,7 +20,7 @@ Show what the person or company owns, minus what it owes, today.
 | "Empréstimos" | − | `/financeiro/dividas` |
 | **"Patrimônio líquido"** | | bold, top border |
 
-   Help: "Os investimentos são o que você investiu menos o que resgatou, efetivado até hoje neste livro. Rendimentos não entram. Faturas de cartão em aberto também não." The accumulated of each risk never goes below zero, before the risks are added up (criterion 95). Negative: minus and `text-destructive`, with "Suas dívidas são maiores que seus bens e investimentos."
+   Help, always on sight: "Não entram o saldo das contas bancárias nem as faturas de cartão em aberto." † Folded behind "Como os investimentos são contados" †, which says "O investido menos o resgatado." † while closed: "Os investimentos são o que você investiu menos o que resgatou, efetivado até hoje neste livro. Rendimentos não entram." The accumulated of each risk never goes below zero, before the risks are added up (criterion 95). Negative: minus and `text-destructive`, with "Suas dívidas são maiores que seus bens e investimentos."
 2. **`h2` "Bens"**, button "Novo bem". List, highest value first: name, type, value, "Avaliado em 10/12/2026". ≥ md: table.
 
 **Sheet:** "Nome do bem", "Tipo" (Imóvel, Veículo, Equipamento, Outro), "Valor estimado", "Data da avaliação", "Observação (opcional)". Help on the value: "Quanto você acha que vale hoje." If the asset has a loan: "Cadastre o financiamento em Dívidas. Aqui entra o valor cheio do bem." "Excluir bem": `ConfirmDialog` "Excluir o bem?", "Ele sai do patrimônio. Os lançamentos não mudam.", "Excluir bem".

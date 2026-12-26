@@ -5,6 +5,8 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::ports::PropertyName;
+use crate::application::repositories::traits::WaitingInDepartures;
+use crate::application::usecases::owner_notice::list::ListOwnerNoticesResponse;
 use crate::enterprise::entities::{NoticeAbout, OwnerNotice, PreviousContact};
 use crate::infra::http::activity::DealLinkDto;
 use crate::infra::http::options::OwnerNoticeKindDto;
@@ -28,6 +30,26 @@ pub struct MarkOwnerNoticesSeenBody {
 pub struct OwnerNoticeListResponse {
     data: Vec<OwnerNoticeDto>,
     meta: PageMeta,
+    /// null: the reader may not answer them. Only owner and admin of an agency do, on the web channel.
+    waiting_in_departures: Option<WaitingInDeparturesDto>,
+}
+
+/// What still waits for an answer about customers of who left, of the whole account. Seeing the notices does not change it, and neither do unseen and the page.
+#[derive(Serialize, ToSchema)]
+struct WaitingInDeparturesDto {
+    /// The ones of listBrokerRequests.
+    customer_requests: u64,
+    /// The ones in data of listErasuresToConfirm.
+    erasures_to_confirm: u64,
+}
+
+impl From<WaitingInDepartures> for WaitingInDeparturesDto {
+    fn from(waiting: WaitingInDepartures) -> Self {
+        Self {
+            customer_requests: waiting.customer_requests,
+            erasures_to_confirm: waiting.erasures_to_confirm,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -158,11 +180,12 @@ impl From<(OwnerNotice, Option<PropertyName>)> for OwnerNoticeDto {
     }
 }
 
-impl OwnerNoticeListResponse {
-    pub fn new(notices: Vec<(OwnerNotice, Option<PropertyName>)>, meta: PageMeta) -> Self {
+impl From<ListOwnerNoticesResponse> for OwnerNoticeListResponse {
+    fn from(listed: ListOwnerNoticesResponse) -> Self {
         Self {
-            data: notices.into_iter().map(Into::into).collect(),
-            meta,
+            data: listed.data.into_iter().map(Into::into).collect(),
+            meta: listed.meta,
+            waiting_in_departures: listed.waiting_in_departures.map(Into::into),
         }
     }
 }

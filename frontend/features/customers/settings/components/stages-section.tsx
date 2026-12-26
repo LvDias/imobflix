@@ -21,10 +21,12 @@ import { ChangeCaptorStage } from "./captor-stage";
 import { changedElsewhere } from "./changed-elsewhere";
 import { usePermissions } from "./page-frame";
 
+const removed = "Esta etapa já foi removida.";
+
 function reportFailure(error: unknown) {
   if (!(error instanceof Error)) return;
   const status = error instanceof ApiError ? error.status : undefined;
-  if (status === 404) toast.error("Esta etapa já foi removida.");
+  if (status === 404) toast.error(removed);
   else if (status === 409) toast.error(changedElsewhere);
   else toast.error(failureText(error));
 }
@@ -166,6 +168,8 @@ function StageRow({
           label="Nome da etapa"
           schema={stageSchema}
           text={name}
+          removed={removed}
+          changed={changedElsewhere}
           onSave={onRename}
           onFailure={reportFailure}
           onClose={() => setEditing(false)}

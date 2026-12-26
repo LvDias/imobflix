@@ -19,7 +19,7 @@ After "Membros", in this order:
 
 - `<ol>` with every stage. Novo, Fechado and Perdido have `Lock` + "Etapa fixa" and no buttons. The others: "Subir", "Descer", "Renomear", "Remover", each with the stage in its accessible name. No dragging: at most 20 items, and buttons serve everyone.
 - "Subir" is `aria-disabled` right after Novo; "Descer", right before Fechado. Each click saves; the list goes back if it fails. Announces "{etapa}, posição 3 de 7.", and focus stays on the button.
-- "Renomear" turns the row into an input with "Salvar" and "Cancelar". Errors: "Dê um nome à etapa.", "Use até 40 caracteres.", "Já existe uma etapa com este nome.".
+- "Renomear" turns the row into an input with "Salvar" and "Cancelar". Errors: "Dê um nome à etapa.", "Use até 40 caracteres.", "Já existe uma etapa com este nome.". Changed or removed elsewhere meanwhile: the input closes, and a notice that stays says it, with "O que você digitou não foi salvo."
 - "Nova etapa" at the end: input + "Adicionar"; it enters right before Fechado. At 20: "O funil chegou a 20 etapas.".
 - "Remover": `ConfirmDialog` "Remover a etapa {nome}?", "Ela sai do quadro.". 409: "Esta etapa tem 4 negócios. Mova-os para outra etapa antes de remover." with "Ver negócios" → `/negocios?ver=lista&etapa=…`.
 - The stage with the internal mark of Documentação shows "A partir daqui, o cartão destaca o que falta para fechar.", whatever its name; removing it adds "O destaque do que falta para fechar passará a aparecer em todas as etapas.".
@@ -54,7 +54,7 @@ Colors and their contrast are in `design-system.md`, "Label colors": Cinza, Verm
 | "Texto de autorização" | textarea with the suggestion below; help: "Diga quem vai usar os dados e para quê. Confira o texto com quem cuida da parte jurídica." It does not save while the words in brackets of the suggestion are there: "Troque [seu nome ou imobiliária] e [seu contato] pelos seus dados." |
 | "Link da sua política de privacidade (opcional)" | `type="url"`, up to 500, only `https://`; help: "Aparece no formulário, para quem for preencher." Error: "Use um endereço que comece com https://." |
 
-When editing, if the text is not the suggested one: "Ver o texto sugerido" (`aria-expanded`), then the text and "Usar este texto". It never changes alone.
+When editing, if the text is not the suggested one: "Texto sugerido" † (`aria-expanded`), then the text and "Usar este texto". It never changes alone.
 
 Suggested text **[confirmar]** with whoever writes the legal texts: "Autorizo [seu nome ou imobiliária] a guardar os dados deste formulário, inclusive no sistema Imobflix, para falar comigo sobre imóveis por WhatsApp, telefone ou e-mail. Posso pedir a exclusão a qualquer momento por [seu contato]."
 

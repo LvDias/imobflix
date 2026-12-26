@@ -46022,6 +46022,17 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          },
+          "waiting_in_departures": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WaitingInDeparturesDto",
+                "description": "null: the reader may not answer them. Only owner and admin of an agency do, on the web channel."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -58153,6 +58164,28 @@
           "rental_version": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "WaitingInDeparturesDto": {
+        "type": "object",
+        "description": "What still waits for an answer about customers of who left, of the whole account. Seeing the notices does not change it, and neither do unseen and the page.",
+        "required": [
+          "customer_requests",
+          "erasures_to_confirm"
+        ],
+        "properties": {
+          "customer_requests": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones of listBrokerRequests.",
+            "minimum": 0
+          },
+          "erasures_to_confirm": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ones in data of listErasuresToConfirm.",
+            "minimum": 0
           }
         }
       },

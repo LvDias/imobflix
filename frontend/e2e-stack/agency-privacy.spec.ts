@@ -231,7 +231,10 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
 
   await test.step("the notice leads to the list, where both are read and confirmed", async () => {
     await page.goto("/clientes/avisos");
-    await page.getByRole("link", { name: "Ver em Quem saiu" }).click();
+    await expect(page.getByRole("link", { name: "Ver em Quem saiu" })).toBeVisible();
+    await expect.poll(async () => (await noticesOf(ana)).map(({ is_seen }) => is_seen)).toEqual([true]);
+    await page.goto("/");
+    await region(page, "Esperam por você em Quem saiu (1)").getByRole("link", { name: "Ver em Quem saiu" }).click();
     await expect(page).toHaveURL(`${webUrl}/configuracoes/membros/saidas`);
     const list = region(page, "Esperam a sua conferência");
     await list.getByRole("button", { name: new RegExp(`^Conferir: ${owner.name}, que saiu com ${broker.name}`) }).click();
@@ -239,6 +242,9 @@ test("the copy of who left with a broker waits in Quem saiu until what leaves is
     await expect(list).toHaveCount(0);
     expect(await waiting()).toEqual([]);
     expect(await pageOfWhoLeft()).toEqual(before);
+    await page.goto("/");
+    await expect(region(page, /^Para hoje/)).toBeVisible();
+    await expect(region(page, /^Esperam por você/)).toHaveCount(0);
   });
 
   await test.step("then the copy of the agency goes, with the two properties", async () => {

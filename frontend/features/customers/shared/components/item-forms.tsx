@@ -1,12 +1,15 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useRef } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
+import { toast } from "sonner";
 import type { z } from "zod";
 import { focusNext } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { TermsChanged } from "@/components/shared/terms-watch";
+import { textLost } from "@/components/shared/text-loss";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
@@ -78,24 +81,43 @@ export function NewItemForm({
 
 export function EditItemForm({
   text,
+  removed,
+  changed,
   onSave,
   onClose,
   ...item
-}: Item & { text: string; onSave: (text: string) => Promise<unknown>; onClose: () => void }) {
+}: Item & {
+  text: string;
+  removed: string;
+  changed: string;
+  onSave: (text: string) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  // One notice, whether the save or the list finds it first.
+  const notice = useId();
+  const warn = (reason: string) => toast.warning(`${reason} ${textLost}`, { ...lastingNotice, id: notice });
   const { form, dirty, pending, onSubmit } = useItemForm(item, text, async (typed) => {
     try {
       if (typed !== text) await onSave(typed);
     } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return warn(removed);
       if (!(error instanceof ApiError && error.status === 409)) throw error;
-      item.onFailure(error);
+      warn(changed);
     }
     onClose();
   });
   const formRef = useRef<HTMLFormElement>(null);
+  // Leaving the page takes the section too, and says nothing.
+  const warnIfRemoved = useEffectEvent((row: Element, section: Element | null) => {
+    if (!row.isConnected && section?.isConnected && form.getValues("text").trim() !== text) warn(removed);
+  });
   useEffect(() => {
     const row = formRef.current?.closest("li");
+    const section = row?.closest("section") ?? null;
     return () => {
-      if (row) focusNext(null, row.querySelector<HTMLElement>("[data-edit]"));
+      if (!row) return;
+      focusNext(null, row.querySelector<HTMLElement>("[data-edit]"));
+      warnIfRemoved(row, section);
     };
   }, []);
   return (

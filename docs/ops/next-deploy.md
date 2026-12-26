@@ -25,7 +25,7 @@ Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations:
 **From the version of PR 191, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #191`, and PR 192 goes in alone:
 
 - **The screens:** they keep what was typed when the page reads again, ask before throwing it away, and put first what waits for an answer.
-- **The API, only in the e-mails:** when the address changes between two tries, the next one goes to the new address as a new e-mail. And an e-mail that Resend had already accepted with another text counts as sent, and is not tried again. No amount, permission or saved data changes.
+- **The API, only in the e-mails:** when the address changes between two tries, the next one goes to the new address as a new e-mail. And an e-mail whose key Resend already knows with another text counts as sent, and is not tried again; the known limit is in `decisions.md`. No amount, permission or saved data changes.
 - **An e-mail may arrive twice, once:** a notice about a customer, a notice of the term of who left or an announcement of the terms that Resend accepted just before the Deploy, when its answer was lost.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-migrate`, `imobflix-api` and `imobflix-web` are created again.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.

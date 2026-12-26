@@ -76,6 +76,16 @@ for (const width of [360, 1280]) {
       await expect(page.getByText("Como posso ajudar?")).toBeVisible();
       await expectAccessible(page, width);
       expect(api.sent).toEqual([{ enabled: true, text_version: 1 }, { text_version: 1 }]);
+
+      await page.goto(path);
+      const accepted = page.getByRole("button", { name: /^O que você precisa saber ?Aceito para a conta/ });
+      await expect(accepted).toHaveAttribute("aria-expanded", "false");
+      await expect(button(page, "Desligar")).toBeInViewport({ ratio: 1 });
+      await expectAccessible(page, width);
+      await shot(page, `aceita-${at}`);
+      await accepted.press("Enter");
+      await expect(page.getByText(/A Ajuda com IA usa o Claude/)).toBeVisible();
+      await expectAccessible(page, width);
     });
   }
 }

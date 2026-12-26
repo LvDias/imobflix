@@ -188,7 +188,7 @@ describe("a possible duplicate", () => {
     show(owner, "agency");
     const parties = await section("Participantes");
     const { name } = deal.parties.find(({ is_main }) => !is_main)!;
-    await userEvent.click(within(parties).getByRole("button", { name: `Mudar ${name}` }));
+    await userEvent.click(within(parties).getByRole("button", { name: `Mais ações de ${name}` }));
     await userEvent.click(within(parties).getByRole("button", { name: `Remover do negócio : ${name}` }));
     expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(text);
   });
@@ -283,7 +283,7 @@ describe("the open card", () => {
     expect(interest.getByText("Quero visitar no sábado.")).toBeInTheDocument();
     expect(interest.getByText("Anúncio")).toBeInTheDocument();
     expect(interest.getByText("rede-social")).not.toBeVisible();
-    await userEvent.click(interest.getByRole("button", { name: "Ver dados da campanha" }));
+    await userEvent.click(interest.getByRole("button", { name: "Dados da campanha" }));
     expect(interest.getByText("rede-social")).toBeVisible();
     expect(interest.queryByText("Parcela desejada")).not.toBeInTheDocument();
     const [main, seller] = within(await section("Participantes")).getAllByRole("listitem");
@@ -1219,7 +1219,7 @@ describe("parties", () => {
       }),
     );
     open();
-    await press(`Mudar ${bia.name}`);
+    await press(`Mais ações de ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));
@@ -1238,7 +1238,7 @@ describe("parties", () => {
     }));
     deal = { ...openDeal, parties: [...buyers, openDeal.parties[1]!] };
     open();
-    await press(`Mudar ${caio.name}`);
+    await press(`Mais ações de ${caio.name}`);
     await press(`Alterar papel de ${caio.name}`);
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Comprador" }));
@@ -1256,7 +1256,7 @@ describe("parties", () => {
       }),
     );
     open();
-    await press(`Mudar ${caio.name}`);
+    await press(`Mais ações de ${caio.name}`);
     await press(`Remover do negócio : ${caio.name}`);
     expect(await screen.findByText(`Remover ${caio.name} deste negócio?`)).toBeInTheDocument();
     await press("Remover");
@@ -1289,7 +1289,7 @@ describe("parties", () => {
         </NuqsTestingAdapter>,
         owner,
       );
-      await press(`Mudar ${caio.name}`);
+      await press(`Mais ações de ${caio.name}`);
       await press(`Remover do negócio : ${caio.name}`);
       await press("Remover");
       await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -1489,6 +1489,8 @@ describe("checklist", () => {
     expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, text: "Certidão nova" }]);
   });
 
+  const lost = "Este item já foi removido. O que você digitou não foi salvo.";
+
   it.each(["tick", "move", "rename", "remove"])("goes on when someone else had already removed the item to %s", async (action) => {
     const gone = () => {
       items = items.filter(({ text }) => text !== "Certidão");
@@ -1503,8 +1505,50 @@ describe("checklist", () => {
       await press("Editar Certidão");
       await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
     }
-    expect(await screen.findByText("Este item já foi removido.")).toBeInTheDocument();
+    expect(await screen.findByText(action === "rename" ? lost : "Este item já foi removido.")).toBeInTheDocument();
     await waitFor(async () => expect(await row("Vistoria")).toHaveFocus());
+  });
+
+  it.each(["list reloads", "text is saved"])("says that the text was lost when the item is found removed as the %s", async (when) => {
+    open();
+    await press("Editar Certidão");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " nova");
+    items = items.filter(({ text }) => text !== "Certidão");
+    if (when === "text is saved") {
+      server.use(http.patch("*/api/deals/:id/checklist/:item", () => refuse(404, "not_found")));
+      await userEvent.keyboard("{Enter}");
+    } else await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getAllByText(/^Este item já foi removido/)).toHaveLength(1);
+  });
+
+  it("says that the text was lost, in a notice that stays, when the item changed elsewhere", async () => {
+    const warning = vi.spyOn(toast, "warning");
+    server.use(http.patch("*/api/deals/:id/checklist/:item", () => refuse(409, "conflict")));
+    open();
+    await press("Editar Certidão");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
+    const text = "Este item mudou em outro lugar. A lista já mostra a versão atual. O que você digitou não foi salvo.";
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(warning).toHaveBeenCalledExactlyOnceWith(text, expect.objectContaining({ duration: Infinity }));
+    expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument();
+  });
+
+  it("says nothing of a removed item when nothing was typed, nor when the page is left", async () => {
+    const { unmount } = open();
+    await press("Editar Certidão");
+    await screen.findByLabelText("Texto do item");
+    items = items.filter(({ text }) => text !== "Certidão");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    await waitFor(() => expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument());
+    expect(screen.queryByText(/não foi salvo/)).not.toBeInTheDocument();
+    const warning = vi.spyOn(toast, "warning");
+    await press("Editar Vistoria");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " final");
+    unmount();
+    expect(warning).not.toHaveBeenCalled();
   });
 
   it("goes to the title when the item someone else removed was the last", async () => {
@@ -1878,7 +1922,7 @@ describe("a record the API does not give any more", () => {
   ])("does not leave the name of the participant in the notice, when $then", async ({ chosen, more }) => {
     server.use(http.patch("*/api/deals/:id", () => refuse(500, "internal")));
     const { client } = open();
-    await press(`Mudar ${bia.name}`);
+    await press(`Mais ações de ${bia.name}`);
     await press(`Alterar papel de ${bia.name}`);
     const dialog = await screen.findByRole("dialog", { name: `Papel de ${bia.name}` });
     await userEvent.click(within(dialog).getByRole("radio", { name: "Outro comprador" }));

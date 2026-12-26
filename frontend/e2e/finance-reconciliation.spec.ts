@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { expectNothingLost, largeText } from "./large-text";
 import { expect, financeBooks, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -156,6 +157,33 @@ for (const width of [360, 768, 1024, 1280]) {
       );
       expect(outside).toEqual([]);
     }
+  });
+}
+
+for (const isLarge of [false, true]) {
+  test(`the nearest pairs come first and the keyboard opens the others at ${isLarge ? "320px with large text" : "360px"}`, async ({ page }) => {
+    const width = isLarge ? 320 : 360;
+    if (isLarge) await largeText(page);
+    const suggestions = Array.from({ length: 5 }, (_, index) => received(`p${index}`, { description: index ? `Pix ${index}` : longText }));
+    await visit(page, fromImport, width);
+    await page.route("**/api/finance/reconciliation?*", (route) =>
+      route.fulfill({
+        json: {
+          data: [{ entry: first.entry, suggestions }],
+          totals: { withdrawal: { total: most, paired: 0, unpaired: most }, contribution: { total: 0, paired: 0, unpaired: 0 }, paired_count: 0, unpaired_count: 1 },
+          meta: { page: 1, per_page: 20, total: 1 },
+        } satisfies Schemas["ReconciliationResponse"],
+      }),
+    );
+    await page.reload();
+    const pairs = button(page, /^Parear com/);
+    await expect(pairs).toHaveCount(3);
+    await expectAccessible(page, width);
+    await button(page, /^Ver mais 2 parecidos com/).press("Enter");
+    await expect(pairs).toHaveCount(5);
+    await expect(button(page, /^Parear com Pix 3/)).toBeFocused();
+    if (isLarge) await expectNothingLost(page);
+    await expectAccessible(page, width);
   });
 }
 

@@ -119,7 +119,7 @@ for (const width of [360, 1280]) {
       await open(page, path, width, colorScheme);
       await expect(page).toHaveTitle(`Cobranças · Financeiro · ${brandName}`);
       await expect(page.getByRole("heading", { name: "Atrasado (2)" })).toBeVisible();
-      await button(page, "Mostrar encerradas (1)").click();
+      await button(page, "Encerradas (1)").click();
       await expect(page.getByText("Encerrada em 20/12/2026 · R$ 450,00 em atraso")).toBeVisible();
       await expectAccessible(page, width);
     });

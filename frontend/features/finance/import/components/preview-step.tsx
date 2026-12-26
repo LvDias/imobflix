@@ -96,7 +96,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
   };
   const awaited = countOf(askedFilter);
   const similar = countOf("repetidas");
-  const filters = situationFilters.filter(({ value }) => value !== askedFilter || awaited > 0);
+  const filters = situationFilters.filter(({ value }) => value === "todas" || countOf(value) > 0);
   const known = filters.find(({ value }) => value === flow.filter);
   const special = picked && picked.filter === flow.filter ? picked : undefined;
   const filter = special?.filter ?? known?.value ?? "todas";
@@ -198,7 +198,7 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
             </AlertDescription>
             <details className="group col-start-2 max-w-xl text-muted-foreground">
               <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-md font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:min-h-9 [&::-webkit-details-marker]:hidden">
-                Ver o que deixar de fora
+                O que deixar de fora
                 <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
               </summary>
               <ul className="list-disc space-y-1 pl-4">
@@ -253,12 +253,6 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
             ...(picked ? [{ value: picked.filter, label: `${picked.label} ${formatCount(picked.numbers.size)}` }] : []),
           ]}
         />
-        {rows.filter((row) => row.selectable).length > 1 && (
-          <p className="text-sm">
-            Escolha a categoria das linhas diferentes. Para as outras, toque em Definir categoria: ela preenche de uma vez
-            as selecionadas que estão sem.
-          </p>
-        )}
         {canImport && (
           <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
             {selectable.length > 0 && (

@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
+import { Fold } from "@/components/shared/fold";
 import { Button } from "@/components/ui/button";
 import { entryGroups } from "../../shared/amounts";
 import type { HeadingRef } from "../../shared/components/record-sheet";
@@ -9,6 +11,9 @@ import { shownDate, wholeYear } from "../../shared/periods";
 import { counted, differenceText, doneText } from "../lines";
 import { StepHeading } from "./step-heading";
 import type { ImportResult } from "./use-import-flow";
+
+// More than these and the list is folded.
+const mostPlanned = 5;
 
 function leftOutText({ alreadyImported, notSelected, withError }: ImportResult) {
   const total = alreadyImported + notSelected + withError;
@@ -57,6 +62,16 @@ export function ResultStep({
   const { awaited } = result;
   const areCommissions = awaited.every(({ kind }) => kind === "awaited_commission");
   const years = awaitedByYear(awaited.map(({ date }) => date), areCommissions ? entryGroups.income.slug : null);
+  const [isPlannedOpen, setPlannedOpen] = useState(false);
+  const planned = (
+    <ul className="list-disc pl-4">
+      {result.planned.map(({ description, date }, index) => (
+        <li key={index}>
+          {description}: {shownDate(date)}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="max-w-xl space-y-6">
       <StepHeading name="Resultado" steps={result.steps} headingRef={headingRef}>
@@ -83,14 +98,21 @@ export function ResultStep({
         )}
         {result.planned.length > 0 && (
           <div className="tabular-nums">
-            <p>Data prevista antes:</p>
-            <ul className="list-disc pl-4">
-              {result.planned.map(({ description, date }, index) => (
-                <li key={index}>
-                  {description}: {shownDate(date)}
-                </li>
-              ))}
-            </ul>
+            {result.planned.length > mostPlanned ? (
+              <Fold
+                title={`Datas previstas antes (${result.planned.length})`}
+                summary="Esta lista só aparece aqui."
+                isOpen={isPlannedOpen}
+                onToggle={() => setPlannedOpen(!isPlannedOpen)}
+              >
+                {planned}
+              </Fold>
+            ) : (
+              <>
+                <p>Data prevista antes:</p>
+                {planned}
+              </>
+            )}
             <p className="text-muted-foreground">
               Se efetivou por engano, abra {result.areCommissions ? "a comissão" : "cada um"} em Lançamentos, volte para Aguardando e use a data prevista.
             </p>

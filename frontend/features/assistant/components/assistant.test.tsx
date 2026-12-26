@@ -372,6 +372,31 @@ describe("the page", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it.each<[string, Partial<Assistant>, string]>([
+    ["the owner", { enabled_at: "2026-12-23T17:05:00Z" }, "Aceito para a conta em 23/12/2026 14:05 · Versão 1"],
+    ["who does not manage it", { can_manage: false }, "Aceito para a conta pelo titular · Versão 1"],
+  ])("folds the text already accepted, by the account and by the person: %s", async (_name, given, summary) => {
+    assistant = { ...off, status: "on", accepted: true, ...given };
+    show(<AssistantPage />);
+    const line = await button(`O que você precisa saber ${summary}`);
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText(/A Ajuda com IA usa o Claude/)).not.toBeVisible();
+    await userEvent.click(line);
+    expect(screen.getByText(/A Ajuda com IA usa o Claude/)).toBeVisible();
+  });
+
+  it.each<[string, Partial<Assistant>]>([
+    ["off", { accepted: true }],
+    ["with a new text", { status: "new_text", accepted: false }],
+    ["on, for who did not accept it yet", { status: "on", can_manage: false, accepted: false }],
+  ])("keeps the whole text on sight while it is %s", async (_name, given) => {
+    assistant = { ...off, ...given };
+    show(<AssistantPage />);
+    expect(await screen.findByText(/A Ajuda com IA usa o Claude/)).toBeVisible();
+    expect(screen.getByRole("heading", { name: "O que você precisa saber" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^O que você precisa saber/ })).not.toBeInTheDocument();
+  });
+
   it("asks the owner to accept a new text", async () => {
     assistant = { ...off, status: "new_text" };
     show(<AssistantPage />);

@@ -174,7 +174,7 @@ describe("books", () => {
     expect(screen.getByLabelText("Nome do livro")).toHaveValue("Pessoal");
     await userEvent.click(screen.getByRole("radio", { name: /^Empresa \(PJ\)/ }));
     expect(screen.getByLabelText("Nome do livro")).toHaveValue("Empresa");
-    await press("Ver as 2 categorias");
+    await press("Categorias (2)");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
     await submit();
     expect(await screen.findByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
@@ -259,7 +259,7 @@ describe("books", () => {
     const dialog = await sheet("Criar livro");
     const submit = () => userEvent.click(within(dialog).getByRole("button", { name: "Criar livro" }));
     await userEvent.click(within(dialog).getByRole("radio", { name: /^Empresa \(PJ\)/ }));
-    await press("Ver as 2 categorias");
+    await press("Categorias (2)");
     await userEvent.click(screen.getByRole("checkbox", { name: "Marketing" }));
     await submit();
     expect(await screen.findByText(problem)).toBeInTheDocument();

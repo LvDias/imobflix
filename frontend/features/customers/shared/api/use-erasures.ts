@@ -109,6 +109,8 @@ export function useErasureWrites() {
   const readAgain = () => {
     // Its rows say whether a request is open.
     void queryClient.invalidateQueries({ queryKey: ["customers", "removed"] });
+    // They count what waits in Quem saiu.
+    void queryClient.invalidateQueries({ queryKey: ["customers", "owner-notices"] });
     return Promise.all([erasuresKey, erasuresToConfirmKey].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   };
 
