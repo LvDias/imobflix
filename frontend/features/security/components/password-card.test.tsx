@@ -81,7 +81,7 @@ describe("password", () => {
   });
 
   it("keeps the doubt of a lost answer beside every later refusal, also after closing the form, until it works", async () => {
-    const doubt = /Se ela não entrar, use a de antes\.$/;
+    const doubt = /Se não funcionar, use a de antes\.$/;
     const answers = [
       () => HttpResponse.error(),
       wrongPassword,

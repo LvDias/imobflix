@@ -1249,6 +1249,18 @@ test("large text loses nothing while the cell phone is changed", async ({ page }
   await expectNothingLost(page, button(page, "Confirmar"));
 });
 
+test("large text loses nothing while nobody knows whether the password was changed", async ({ page }) => {
+  await open(page, "/configuracoes/seguranca");
+  await page.route("**/api/password", (route) => route.abort("connectionreset"));
+  await button(page, "Alterar senha").click();
+  await page.getByLabel("Senha atual").fill("senha");
+  await page.getByLabel("Nova senha").fill("senhalonga1!");
+  await button(page, "Alterar senha").click();
+  const doubt = page.getByText(/^Verifique sua conexão\. Não deu para confirmar se a senha foi alterada\./);
+  await expect(doubt).toBeInViewport({ ratio: 0.99 });
+  await expectNothingLost(page, button(page, "Alterar senha"));
+});
+
 test("large text loses nothing while the second step is turned on", async ({ page }) => {
   await open(page, "/configuracoes/seguranca");
   const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
@@ -1369,6 +1381,11 @@ test("large text loses nothing in Redefinir senha", async ({ page }) => {
   await open(page, "/redefinir-senha#token=valido", ofAccess);
   await expect(page.getByLabel("Nova senha")).toBeEnabled();
   await expectNothingLost(page, button(page, "Salvar nova senha"));
+  await page.route("**/api/password-resets", (route) => route.abort("connectionreset"));
+  await page.getByLabel("Nova senha").fill("senhalonga1!");
+  await button(page, "Salvar nova senha").click();
+  await expect(page.getByText(/^Verifique sua conexão\. Não deu para confirmar se a senha foi alterada\./)).toBeInViewport({ ratio: 0.99 });
+  await expectNothingLost(page, page.getByRole("link", { name: "Entrar", exact: true }));
 });
 
 const invitation: Schemas["OpenedInvitationDto"] = {

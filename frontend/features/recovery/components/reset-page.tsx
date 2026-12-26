@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
@@ -58,12 +58,12 @@ export function ResetPage() {
           title="Este link não vale mais"
           description={
             mayHaveWorked
-              ? "A tentativa anterior pode ter dado certo. Tente entrar com a senha nova. Se ela não entrar, peça um novo link."
+              ? "A tentativa anterior pode ter dado certo. Tente entrar com a senha nova. Se não funcionar, peça um novo link."
               : "Ele pode ter expirado ou já ter sido usado."
           }
         />
-        {mayHaveWorked && <SignInButton />}
-        <Button asChild className="h-11 w-full">
+        {mayHaveWorked && <SignInButton variant="default" />}
+        <Button asChild variant={mayHaveWorked ? "outline" : "default"} className="h-11 w-full">
           <Link href="/recuperar-senha">Pedir novo link</Link>
         </Button>
       </div>
@@ -86,9 +86,9 @@ export function ResetPage() {
   );
 }
 
-function SignInButton() {
+function SignInButton({ variant }: { variant: "default" | "outline" }) {
   return (
-    <Button asChild variant="outline" className="h-11 w-full">
+    <Button asChild variant={variant} className="h-11 w-full">
       <Link href={signInPath({})}>Entrar</Link>
     </Button>
   );
@@ -113,6 +113,7 @@ function ResetForm({
   const password = useWatch({ control, name: "password" });
 
   const refusedPassword = error instanceof ApiError && error.detail?.field === "password";
+  const isRefused = error !== null && !refusedPassword && !isUnconfirmed(error);
 
   const submit = handleSubmit(async (values) => {
     if (isPending || isSuccess) return;
@@ -132,13 +133,18 @@ function ResetForm({
   return (
     <form noValidate method="post" onSubmit={submit}>
       <fieldset disabled={!token} className="space-y-6">
-        {isUnsure && !isPending && (
-          <FormAlert>
-            {error && !(error instanceof ApiError) && "Verifique sua conexão. "}
-            Não deu para confirmar se a senha foi alterada. Tente entrar com a senha nova.
-          </FormAlert>
+        {!isPending && (isUnsure || isRefused) && (
+          // Above what was pressed. A refused password keeps the focus on its field.
+          <div ref={refusedPassword ? undefined : focusOnMount} tabIndex={-1} className="space-y-3">
+            {isUnsure && (
+              <FormAlert>
+                {error && !(error instanceof ApiError) && "Verifique sua conexão. "}
+                Não deu para confirmar se a senha foi alterada. Tente entrar com a senha nova.
+              </FormAlert>
+            )}
+            {isRefused && <FormAlert>{failureText(error)}</FormAlert>}
+          </div>
         )}
-        {error && !refusedPassword && !isUnconfirmed(error) && <FormAlert>{failureText(error)}</FormAlert>}
         <FormField label="Nova senha" error={formState.errors.password?.message}>
           {(field) => (
             <PasswordField
@@ -153,7 +159,7 @@ function ResetForm({
         <SubmitButton pending={isPending || isSuccess} pendingLabel="Salvando…">
           Salvar nova senha
         </SubmitButton>
-        {isUnsure && <SignInButton />}
+        {isUnsure && <SignInButton variant="outline" />}
       </fieldset>
     </form>
   );
