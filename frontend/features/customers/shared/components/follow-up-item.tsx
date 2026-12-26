@@ -44,9 +44,8 @@ export function FollowUpItem({
   }
 
   async function confirmRemoval() {
-    const row = rowRef.current;
-    if (!row) return;
-    landingRef.current = rowAfter(row) ?? headingRef.current;
+    // The list may have been read again behind the sheet, and this row be gone: then the sheet gives the focus back.
+    if (rowRef.current) landingRef.current = rowAfter(rowRef.current) ?? headingRef.current;
     try {
       await remove(followUp);
     } catch (error) {

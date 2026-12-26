@@ -408,6 +408,18 @@ describe("AgendaPage", () => {
     expect(await screen.findByRole("combobox", { name: "De quem" })).toHaveValue("meus");
   });
 
+  it("asks whose they are when what was left without anybody cannot be counted", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    serveFollowUps(() => rows);
+    server.use(
+      http.get("*/api/follow-ups", ({ request }) =>
+        new URL(request.url).searchParams.get("assignee") === "nobody" ? HttpResponse.json({}, { status: 500 }) : undefined,
+      ),
+    );
+    open();
+    expect(await screen.findByRole("option", { name: "Sem responsável" })).toBeInTheDocument();
+  });
+
   it("keeps the field that brought who works alone back to the own ones", async () => {
     serveMembers([member(ana, "Ana Exemplo", true)]);
     rows = [followUp("hoje", 0)];
@@ -469,6 +481,31 @@ describe("AgendaPage", () => {
     await group("Hoje (1)");
     await remove("Ação hoje");
     await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
+  });
+
+  it("removes also when the list was read again, and the row changed place, behind the sheet", async () => {
+    rows = [followUp("ontem", -1)];
+    serveFollowUps(() => rows);
+    const removed = vi.fn();
+    server.use(
+      http.delete("*/api/follow-ups/:id", ({ params }) => {
+        removed(params.id);
+        drop(params.id);
+        return HttpResponse.json({ data: followUp("ontem", 3) });
+      }),
+    );
+    const { client } = open();
+    await group("Atrasados (1)");
+    await press("Editar: Ação ontem");
+    await screen.findByRole("button", { name: "Remover follow-up" });
+    rows = [followUp("ontem", 3)];
+    await client.invalidateQueries();
+    await waitFor(() => expect(screen.queryByText("Atrasado")).not.toBeInTheDocument());
+    await press("Remover follow-up");
+    await press("Remover");
+    expect(await screen.findByText("Follow-up removido.")).toBeInTheDocument();
+    expect(removed).toHaveBeenCalledWith("ontem");
+    await waitFor(() => expect(screen.getByRole("region", { name: "Follow-ups" })).toHaveFocus());
   });
 
   it("offers a new one, not to clear filters, when nobody has any", async () => {
