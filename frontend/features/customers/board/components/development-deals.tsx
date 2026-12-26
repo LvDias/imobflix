@@ -33,8 +33,13 @@ function fixed({ developer, id, name, price_list: list }: DealDevelopment, plan?
   };
 }
 
-export function CreatePlanDeal({ development, plan }: { development: DealDevelopment; plan: Plan }) {
-  return useCanCreateDeals() && <CreateButton development={fixed(development, plan)} of={plan.name} variant="outline" />;
+// Without a plan it is the main action of the page: the plan may be chosen later, in the deal.
+export function CreateDevelopmentDeal({ development, plan }: { development: DealDevelopment; plan?: Plan }) {
+  return (
+    useCanCreateDeals() && (
+      <CreateButton development={fixed(development, plan)} of={plan?.name} variant={plan && "outline"} />
+    )
+  );
 }
 
 export function DevelopmentDeals({

@@ -64,6 +64,7 @@ export function DevelopmentPage({ id, deals }: { id: string; deals?: Development
   const query = useDevelopment(id);
   const refusal = useRefusal(id, query);
   const development = refusal ? undefined : query.data;
+  const CreateDeal = deals?.Create;
   useErasedRecord(developmentKey(id), Boolean(development), refusal);
   useForgetRefused(developmentKey(id), refusal);
   const refused = refusal && {
@@ -85,6 +86,7 @@ export function DevelopmentPage({ id, deals }: { id: string; deals?: Development
           description={refused?.description}
           before={<BackLink href="/imoveis/empreendimentos">Empreendimentos</BackLink>}
           details={development && <Details development={development} />}
+          actions={development && CreateDeal && <CreateDeal development={development} />}
         />
         {refused && (
           <Button asChild className="h-11 md:h-9">

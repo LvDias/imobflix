@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
-import { CreatePlanDeal, DevelopmentDeals } from "./development-deals";
+import { CreateDevelopmentDeal, DevelopmentDeals } from "./development-deals";
 
 type Card = components["schemas"]["DealCardDto"];
 
@@ -95,8 +95,17 @@ it("offers the first deal, still without a floor plan", async () => {
   );
 });
 
+it("offers it in the header too, without a floor plan and without a value", async () => {
+  open(<CreateDevelopmentDeal development={palms} />);
+  await userEvent.click(screen.getByRole("button", { name: "Criar negócio" }));
+  const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
+  expect(dialog).toHaveTextContent(palms.name);
+  expect(dialog).toHaveTextContent("Planta não escolhida");
+  expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("");
+});
+
 it("creates a deal of a floor plan with its price in force", async () => {
-  open(<CreatePlanDeal development={palms} plan={plan} />);
+  open(<CreateDevelopmentDeal development={palms} plan={plan} />);
   await userEvent.click(screen.getByRole("button", { name: `Criar negócio ${plan.name}` }));
   const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
   expect(dialog).toHaveTextContent(palms.name);
@@ -112,7 +121,7 @@ it("creates a deal of a floor plan with its price in force", async () => {
 
 it("leaves the value of an expired list to who types it, and warns of an unavailable floor plan", async () => {
   const expired = { ...palms, price_list: { state: "expired", ends_on: "2027-01-31" } };
-  open(<CreatePlanDeal development={expired} plan={{ ...plan, availability: "unavailable" }} />);
+  open(<CreateDevelopmentDeal development={expired} plan={{ ...plan, availability: "unavailable" }} />);
   await userEvent.click(screen.getByRole("button", { name: /^Criar negócio/ }));
   const value = await screen.findByLabelText("Valor em reais (opcional)");
   expect(value).toHaveValue("");

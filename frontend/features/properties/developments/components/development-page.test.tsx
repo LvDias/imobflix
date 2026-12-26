@@ -78,6 +78,15 @@ describe("record", () => {
     await waitFor(() => expect(within(dialog).getByLabelText("Entrega prevista")).toHaveFocus());
   });
 
+  it("offers a deal without a floor plan in the header, once the development is read", async () => {
+    saved = inventado;
+    const Create = ({ plan }: { plan?: { name: string } }) => <button type="button">Criar negócio {plan?.name}</button>;
+    renderSignedIn(<DevelopmentPage id={inventado.id} deals={{ Section: () => null, Create }} />, broker, true, true);
+    expect(screen.queryByRole("button", { name: "Criar negócio" })).not.toBeInTheDocument();
+    const offer = await screen.findByRole("button", { name: "Criar negócio" });
+    expect(offer.closest("header")).toContainElement(screen.getByRole("heading", { level: 1, name: inventado.name }));
+  });
+
   it("leaves the notes and every change out for who only reads", async () => {
     open({ can_manage: false, missing: ["registration"] }, ["property:read"]);
     await screen.findByRole("heading", { level: 2, name: "Descrição" });
