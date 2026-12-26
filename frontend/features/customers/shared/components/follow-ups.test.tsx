@@ -470,6 +470,24 @@ describe("follow-ups", () => {
     );
   });
 
+  it("says that a time of today has passed, without calling it late", async () => {
+    renderSignedIn(<Example items={[]} />);
+    await press("Novo follow-up");
+    const sheet = within(await screen.findByRole("dialog"));
+    const time = sheet.getByLabelText("Horário (opcional)");
+    expect(time).toHaveAccessibleDescription("Só fica atrasado no dia seguinte.");
+    await userEvent.click(sheet.getByRole("button", { name: "Hoje" }));
+    // It is 12:00 in São Paulo.
+    fireEvent.change(time, { target: { value: "12:00" } });
+    expect(time).toHaveAccessibleDescription("Só fica atrasado no dia seguinte.");
+    fireEvent.change(time, { target: { value: "11:59" } });
+    expect(time).toHaveAccessibleDescription("Este horário já passou. O follow-up fica em Hoje.");
+    expect(sheet.queryByText(/vai aparecer como atrasado/)).not.toBeInTheDocument();
+    fireEvent.change(sheet.getByLabelText("Data"), { target: { value: businessDate(-1) } });
+    expect(sheet.getByText("Esta data já passou. O follow-up vai aparecer como atrasado.")).toBeInTheDocument();
+    expect(time).toHaveAccessibleDescription("Só fica atrasado no dia seguinte.");
+  });
+
   it.each([
     ["deal", 0],
     ["full", 1],
@@ -508,10 +526,10 @@ describe("follow-ups", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("warns that a time that already passed today is late", async () => {
+  it("warns that the time of one of today already passed", async () => {
     renderSignedIn(<Example items={[{ ...next, due_on: businessDate(), due_time: "00:00" }]} />);
     await press(`Editar: ${next.action}`);
-    expect(await screen.findByText(/^Esta data já passou/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Este horário já passou/)).toBeInTheDocument();
   });
 
   it("edits with what was saved", async () => {

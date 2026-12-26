@@ -40,7 +40,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 - **Possible matches:** on submit, `if (await isNew(person)) save()`, inside the `try` that shows the form alert. Call `clear()` when name, WhatsApp or e-mail changes. "Cadastrar mesmo assim" saves without checking.
 - **Documents:** `null` in `document` or `rg` means "keep": leave the field out of the request. `""` erases. Start with `null` when there is a saved value and `""` when there is none. `recordId` is the contact id. A company has no RG. In the record of W1, where the whole address is optional, put above `AddressFields`: "Preencha só o que você tiver. Nada aqui é obrigatório.". Requiring the fields to close a deal belongs to the schema of W4; `AddressFields` takes `fields` to show only what is missing, and `TaxDocumentField` takes `error` for "já está em outro cadastro" with its link.
 - **Follow-ups:** put one `FollowUpProvider` per page, above every list, never inside a block that disappears when it is empty. `headingRef` must be a heading that stays when the list empties.
-- **Dates:** `components/dates.ts` has "Hoje", "Amanhã", late and the conversion to an instant, in `America/Sao_Paulo`.
+- **Dates:** `components/dates.ts` has "Hoje", "Amanhã", late, passed today and the conversion to an instant, in `America/Sao_Paulo`.
 
 ## Contacts (W1)
 

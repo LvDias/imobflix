@@ -74,9 +74,7 @@ pub struct NextAction {
 
 impl NextAction {
     fn is_late(&self, now: OffsetDateTime) -> bool {
-        let now = clock::business_time(now).truncate_to_minute();
-        self.due_on < now.date()
-            || (self.due_on == now.date() && self.due_time.is_some_and(|time| time < now.time()))
+        self.due_on < clock::business_date(now)
     }
 }
 
@@ -302,8 +300,8 @@ mod tests {
             (Some(today), next(today, None), false),
             (Some(yesterday), None, true),
             (None, next(yesterday, None), true),
-            (None, next(today, Some(time!(11:59))), true),
-            (None, next(today, Some(time!(12:00))), false),
+            (None, next(yesterday, Some(time!(23:59))), true),
+            (None, next(today, Some(time!(11:59))), false),
         ] {
             let open = DealCard {
                 due_on,

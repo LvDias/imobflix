@@ -287,6 +287,7 @@ test("the script to see everything works step by step, on the computer and on th
     await plans.getByRole("button", { name: "Criar negócio 2 quartos" }).click();
     const deal = sheet("Novo negócio");
     await newCustomer(deal, carla, "62 90000-0003");
+    await deal.getByRole("radio", { name: "Comprar" }).click();
     await expect(deal.getByLabel("Valor em reais (opcional)")).toHaveValue("400.000,00");
     await deal.getByRole("button", { name: "Salvar" }).click();
     await expect(page).toHaveURL(/\/negocios\/[0-9a-f-]{36}$/);

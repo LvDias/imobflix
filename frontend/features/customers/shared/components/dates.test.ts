@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dueText, isLate, localDateTime, nearDay, toInstant } from "./dates";
+import { dueText, hasPassedToday, isLate, localDateTime, nearDay, toInstant } from "./dates";
 
 describe("dates in America/Sao_Paulo", () => {
   beforeEach(() => vi.useFakeTimers({ now: new Date("2026-12-23T01:30:00Z") }));
@@ -17,13 +17,23 @@ describe("dates in America/Sao_Paulo", () => {
   });
 
   it.each([
-    ["2026-12-21", null, true],
-    ["2026-12-22", null, false],
-    ["2026-12-22", "22:29:00", true],
-    ["2026-12-22", "22:30:00", false],
-    ["2026-12-23", "08:00:00", false],
-  ])("%s %s late: %s", (due_on, due_time, late) => {
+    ["2026-12-21", null, true, false],
+    ["2026-12-21", "23:59:00", true, false],
+    ["2026-12-22", null, false, false],
+    ["2026-12-22", "22:29:00", false, true],
+    ["2026-12-22", "22:30:00", false, false],
+    ["2026-12-23", "08:00:00", false, false],
+  ])("%s %s late: %s, passed today: %s", (due_on, due_time, late, passed) => {
     expect(isLate({ due_on, due_time })).toBe(late);
+    expect(hasPassedToday({ due_on, due_time })).toBe(passed);
+  });
+
+  it("calls the one of today late only when the day turns in São Paulo", () => {
+    const due = { due_on: "2026-12-22", due_time: "22:00:00" };
+    vi.setSystemTime(new Date("2026-12-23T02:59:59Z"));
+    expect([isLate(due), hasPassedToday(due)]).toEqual([false, true]);
+    vi.setSystemTime(new Date("2026-12-23T03:00:00Z"));
+    expect([isLate(due), hasPassedToday(due)]).toEqual([true, false]);
   });
 
   it("turns a local time into an instant, also in a past summer time", () => {

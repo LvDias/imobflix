@@ -39,6 +39,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     const form = dialog("Novo negócio");
     await form.getByLabel("Nome", { exact: true }).fill(customer);
     await form.getByLabel("WhatsApp", { exact: true }).fill(newPhone());
+    await form.getByRole("radio", { name: "Comprar" }).click();
     await form.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Negócio criado.").first()).toBeVisible();
     await expect(form).toBeHidden();

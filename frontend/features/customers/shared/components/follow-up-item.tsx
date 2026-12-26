@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleAlert } from "lucide-react";
+import { Circle, CircleAlert, Clock } from "lucide-react";
 import Link from "next/link";
 import { useRef } from "react";
 import { toast } from "sonner";
@@ -9,7 +9,7 @@ import { WhatsappLink } from "@/components/shared/whatsapp-link";
 import { Button } from "@/components/ui/button";
 import { useCurrentMember } from "../api/use-members";
 import { DealLink } from "./deal-link";
-import { dueText, isLate } from "./dates";
+import { dueText, hasPassedToday, isLate } from "./dates";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 import { useFollowUps, type FollowUp } from "./follow-ups";
 import { CallLink } from "./reach-links";
@@ -64,6 +64,12 @@ export function FollowUpItem({
               <span className="inline-flex items-center gap-1 font-semibold text-destructive">
                 <CircleAlert className="size-4" aria-hidden />
                 Atrasado
+              </span>
+            )}
+            {hasPassedToday(followUp) && (
+              <span className="inline-flex items-center gap-1 font-semibold text-warning">
+                <Clock className="size-4" aria-hidden />
+                Passou da hora
               </span>
             )}
             <time dateTime={due_on} className="tabular-nums">

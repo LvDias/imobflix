@@ -114,6 +114,7 @@ for (const width of [360, 1280]) {
     const sheet = page.getByRole("dialog", { name: "Novo negócio" });
     await sheet.getByLabel("Nome").fill(bia.name);
     await sheet.getByLabel("WhatsApp").fill("62999990000");
+    await sheet.getByRole("radio", { name: "Comprar" }).click();
     await sheet.getByRole("button", { name: "Salvar" }).click();
 
     await expect(page).toHaveURL(`/negocios/${deal.id}`);

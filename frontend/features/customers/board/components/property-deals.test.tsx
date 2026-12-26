@@ -153,6 +153,10 @@ it("creates a deal of the property, with its price, and opens it", async () => {
   expect(within(dialog).getByLabelText("Valor em reais (opcional)")).toHaveValue("650.000,00");
   await userEvent.type(within(dialog).getByRole("searchbox"), "Bia");
   await userEvent.click(await within(dialog).findByRole("button", { name: /Bia Inventada/ }));
+  const wants = within(dialog).getByRole("radiogroup", { name: "O cliente quer" });
+  await waitFor(() => expect(wants.contains(document.activeElement)).toBe(true));
+  expect(within(wants).queryByRole("radio", { checked: true })).not.toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole("radio", { name: "Comprar" }));
   expect(await within(dialog).findByText("Bia Inventada é proprietário deste imóvel.")).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole("radio", { name: "Vender" }));
   expect(within(dialog).queryByText(/é proprietário/)).not.toBeInTheDocument();
@@ -212,6 +216,7 @@ it("creates a deal of a property of the agency, without asking for the owners th
   const dialog = await screen.findByRole("dialog", { name: "Novo negócio" });
   await userEvent.type(within(dialog).getByRole("searchbox"), "Bia");
   await userEvent.click(await within(dialog).findByRole("button", { name: /Bia Inventada/ }));
+  await userEvent.click(within(dialog).getByRole("radio", { name: "Comprar" }));
   await userEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
   await waitFor(() => expect(created).toEqual([expect.objectContaining({ contact_id: "bia", property_id: flat.id })]));
   expect(asked).not.toHaveBeenCalled();

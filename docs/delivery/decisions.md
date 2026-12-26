@@ -585,7 +585,7 @@ Taken by the developer of the task; all reversible.
 Taken by the developer of the task; all reversible. Contract in `docs/conventions/customers-activities.md`.
 
 - **The action of a follow-up has up to 200 characters,** in one line.
-- **A follow-up with a time is late once that minute passes,** on the board, in the agenda and on the screen alike.
+- **A follow-up with a time is late once that minute passes,** on the board, in the agenda and on the screen alike. No longer so: see "Late is only of the days before".
 - **A removed deal takes its follow-ups and its timeline off the screens.** The rows stay in the database.
 - **The contact of a follow-up must take part in its deal,** so that the next action on a card is always about someone in it.
 - **Everyone with `customer:read` sees the follow-ups left by who is gone, without a person in charge,** in the list of all and in the record. Only owner and admin have the "Sem responsável" filter.
@@ -1224,4 +1224,15 @@ Decided by the Maestro; the product owner may review it:
 ## 2026-12-26 — Today before the late ones in Agenda
 
 - **Agenda lists "Hoje" first, as Início does,** with a line at the top that says how many are late and takes there.
-- **What counts as late did not change:** a follow-up of today whose time has passed is still among the late ones in Agenda.
+- **What counts as late did not change** here: see "Late is only of the days before".
+
+## 2026-12-26 — Late is only of the days before
+
+- **A follow-up is late from the next day on, with or without a time.** Luan. One of today whose time has passed stays in "Hoje" with "Passou da hora", in the agenda, on Início, in the records and on the board. The day turns at midnight in São Paulo for everyone.
+- **A deal is not late on the day of its next action:** it loses the red border and "Atrasado" on that day, and its card says "Passou da hora" after the time.
+- **The assistant follows it,** in `list_follow_ups` and in `is_late` of the deals. No field, value or route changed.
+
+## 2026-12-26 — A new deal asks whether the customer buys or sells
+
+- **"O cliente quer" starts with nothing chosen in "Novo negócio",** and the person has to choose. Luan. It is the same form from a customer, a property or a development, so it is so there too. Taken by the developer of the task.
+- **Quick creation in a column still assumes "Comprar",** because it has only name and WhatsApp.

@@ -96,6 +96,7 @@ test("a deal created from the property is closed on the screen, and the property
     await button(page, "Criar negócio").first().click();
     await sheet.getByRole("searchbox").fill("Bia");
     await sheet.getByRole("button", { name: /^Bia Inventada/ }).click();
+    await sheet.getByRole("radio", { name: "Comprar" }).click();
     await expect(sheet.getByLabel("Valor em reais (opcional)")).toHaveValue("650.000,00");
     await sheet.getByRole("button", { name: "Salvar" }).click();
     await expect(page).toHaveURL(/\/negocios\/[0-9a-f-]{36}$/);

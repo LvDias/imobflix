@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
+use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::postgres::{PgArguments, PgQueryResult};
 use sqlx::{Arguments, PgConnection, PgPool, Postgres, QueryBuilder};
 use time::{Date, OffsetDateTime, Time};
@@ -16,7 +16,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::scope::Scope;
 use crate::application::usecases::follow_up::{assignee_without_access, changed_elsewhere};
-use crate::enterprise::entities::{Activity, FollowUp, FollowUpData, business_minute};
+use crate::enterprise::entities::{Activity, FollowUp, FollowUpData};
 
 /// `member` is the parameter with `scope.only_member()`. The number is of who the person may write to now: a
 /// customer still registered whose record they see, or who still takes part in this same deal.
@@ -172,33 +172,15 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Foll
         )
         .push_bind(scope.workspace_id());
     push_sees_target(query, scope);
-    let (today, minute) = business_minute(filter.now);
-    match filter.when {
-        None => {}
-        Some(FollowUpWhen::Next) => {
-            query.push(" AND t.due_on > ").push_bind(today);
-        }
-        Some(FollowUpWhen::UntilToday) => {
-            query.push(" AND t.due_on <= ").push_bind(today);
-        }
-        Some(FollowUpWhen::Late) => {
-            query
-                .push(" AND (t.due_on < ")
-                .push_bind(today)
-                .push(" OR (t.due_on = ")
-                .push_bind(today)
-                .push(" AND t.due_time < ")
-                .push_bind(minute)
-                .push("))");
-        }
-        Some(FollowUpWhen::Today) => {
-            query
-                .push(" AND t.due_on = ")
-                .push_bind(today)
-                .push(" AND (t.due_time IS NULL OR t.due_time >= ")
-                .push_bind(minute)
-                .push(")");
-        }
+    if let Some(when) = filter.when {
+        query
+            .push(match when {
+                FollowUpWhen::Late => " AND t.due_on < ",
+                FollowUpWhen::Today => " AND t.due_on = ",
+                FollowUpWhen::UntilToday => " AND t.due_on <= ",
+                FollowUpWhen::Next => " AND t.due_on > ",
+            })
+            .push_bind(clock::business_date(filter.now));
     }
     match &filter.assignee {
         None => {}

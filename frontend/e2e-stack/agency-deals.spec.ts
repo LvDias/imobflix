@@ -118,6 +118,7 @@ test("a broker sells the property of a colleague without learning of the request
     await button(ofCaio, "Criar negócio").first().click();
     await sheet.getByRole("searchbox").fill("Bia");
     await sheet.getByRole("button", { name: /^Bia Inventada/ }).click();
+    await sheet.getByRole("radio", { name: "Comprar" }).click();
     await sheet.getByRole("button", { name: "Salvar" }).click();
     await expect(ofCaio).toHaveURL(/\/negocios\/[0-9a-f-]{36}$/);
     await expect(heading(ofCaio, buyer.name)).toBeVisible();

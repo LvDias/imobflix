@@ -63,7 +63,7 @@ function DealForm() {
       <DateField
         label="Data"
         shortcuts
-        time={{ label: "Horário (opcional)", help: "Sem horário, só fica atrasado no dia seguinte." }}
+        time={{ label: "Horário (opcional)", help: "Só fica atrasado no dia seguinte." }}
         value={date}
         onChange={setDate}
         error={checked && !isValidDate(date) ? invalidDate : undefined}

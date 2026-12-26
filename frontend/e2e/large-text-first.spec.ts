@@ -696,6 +696,7 @@ for (const [path, name, route, doubt] of [
     if (route === "deals") await register.click();
     await sheet.getByLabel("Nome", { exact: true }).fill(longName);
     await sheet.getByLabel("WhatsApp", { exact: true }).fill("62999990000");
+    if (route === "deals") await sheet.getByRole("radio", { name: "Comprar" }).click();
     const save = sheet.locator("[data-slot=form-sheet-footer] button[type=submit]");
     await save.click();
     const notice = sheet.getByRole("alert");

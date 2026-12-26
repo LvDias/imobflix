@@ -84,7 +84,7 @@ export function NewDealForm({
   const takesTitle = Boolean(property ?? development);
   const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
   const nobody = useStartsWithNobody();
-  const form = useForm<z.input<typeof newDealSchema>>({
+  const form = useForm<z.input<typeof newDealSchema>, unknown, z.output<typeof newDealSchema>>({
     resolver: zodResolver(newDealSchema),
     defaultValues: {
       contact: customer,
@@ -92,7 +92,7 @@ export function NewDealForm({
       name: "",
       whatsapp: "",
       ownership: noOwnership,
-      intent: "buy",
+      intent: "",
       source: "",
       property_title: "",
       value: price ? formatMoney(price) : "",
@@ -232,7 +232,8 @@ export function NewDealForm({
               error={errors.contact?.message}
               onPick={({ id, name }) => {
                 choose({ contact: { id, name }, registering: false });
-                requestAnimationFrame(() => setFocus(takesTitle ? "value" : "property_title"));
+                const next = takesTitle ? "value" : "property_title";
+                requestAnimationFrame(() => setFocus(getValues("intent") ? next : "intent"));
               }}
               onCreate={(typed) => {
                 choose({ contact: null, registering: true });
@@ -293,6 +294,7 @@ export function NewDealForm({
                 : undefined
             }
             options={intents}
+            error={errors.intent?.message}
             onValueChange={onChange}
             className="gap-0"
           />

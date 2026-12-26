@@ -170,6 +170,7 @@ test("a deal is linked to a development, changes its floor plan, is unlinked and
     await button(page, `Criar negócio ${two}`).click();
     await sheet.getByRole("searchbox").fill("Bia");
     await sheet.getByRole("button", { name: /^Bia Inventada/ }).click();
+    await sheet.getByRole("radio", { name: "Comprar" }).click();
     const field = sheet.getByLabel("Valor em reais (opcional)");
     await expect(field).toHaveValue(value);
     if (!value) {

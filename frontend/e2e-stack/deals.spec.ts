@@ -209,6 +209,7 @@ test("a deal is worked, closed, reopened, lost and brought back", async ({ page,
     await expect(heading(page, bia.name)).toBeVisible();
     await page.getByRole("link", { name: "Novo negócio" }).first().click();
     await expect(dialog.getByText(bia.name)).toBeVisible();
+    await dialog.getByRole("radio", { name: "Comprar" }).click();
     await dialog.getByLabel("Imóvel (opcional)").fill("Casa Inventada");
     await dialog.getByLabel("Valor em reais (opcional)").fill("300.000,00");
     await dialog.getByRole("button", { name: "Salvar" }).click();

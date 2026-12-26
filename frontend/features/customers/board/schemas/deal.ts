@@ -18,7 +18,7 @@ export const newDealSchema = z
     name: z.string().trim(),
     whatsapp: z.string(),
     ownership,
-    intent: z.enum(["buy", "sell"]),
+    intent: z.enum(["", "buy", "sell"]).refine((intent) => intent !== "", "Escolha uma opção."),
     source: z.custom<LeadSource | "">(),
     property_title: text(200),
     value: z.string().refine((value) => !value.trim() || parseMoney(value) !== undefined, invalidMoney),

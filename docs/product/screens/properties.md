@@ -418,7 +418,7 @@ Refusals: 422 of a rent-only property, the sentence of item 1; 404, "Este imóve
 
 ### "Criar negócio" on the property
 
-The `FormSheet` "Novo negócio" of the board, with the property fixed at the top (title and code, no field) and "Valor" filled with the sale price, which can be changed. "O cliente quer" starts at "Comprar", with the way of a rental (`phase-2-board.md`) unless the property is only for sale. The owners are not offered here: they are offered when opening the deal, where the button "Incluir proprietário" stays in "Participantes" while no seller is there. Success: the new deal. An owner chosen as the buyer: field warning, does not block: "{nome} é proprietário deste imóvel."
+The `FormSheet` "Novo negócio" of the board, with the property fixed at the top (title and code, no field) and "Valor" filled with the sale price, which can be changed. "O cliente quer" starts with nothing chosen, with the way of a rental (`phase-2-board.md`) unless the property is only for sale. The owners are not offered here: they are offered when opening the deal, where the button "Incluir proprietário" stays in "Participantes" while no seller is there. Success: the new deal. An owner chosen as the buyer: field warning, does not block: "{nome} é proprietário deste imóvel."
 
 ### Elsewhere
 

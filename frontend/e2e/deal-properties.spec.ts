@@ -366,8 +366,10 @@ test("a deal is created from the property and opens", async ({ page }) => {
   const sheet = page.getByRole("dialog", { name: "Novo negócio" });
   await sheet.getByRole("searchbox").fill("bia");
   await sheet.getByRole("button", { name: /^Bia Inventada/ }).press("Enter");
-  await expect(sheet.getByLabel("Valor em reais (opcional)")).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(sheet.getByRole("radio", { name: "Comprar" })).toBeFocused();
+  await expect(sheet.getByRole("radio", { checked: true })).toHaveCount(0);
+  await page.keyboard.press("Space");
+  await sheet.getByLabel("Valor em reais (opcional)").press("Enter");
   await expect(page).toHaveURL("/negocios/negocio");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Bia Inventada");
 });

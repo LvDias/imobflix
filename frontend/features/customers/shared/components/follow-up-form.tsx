@@ -21,7 +21,7 @@ import { usePropertyAccess } from "../api/use-property-access";
 import { followUpSchema, unassignedSchema } from "../schemas/follow-up";
 import { isValidTime } from "../schemas/text";
 import { ContactSearch } from "./contact-search";
-import { isLate, type DueDate } from "./dates";
+import { hasPassedToday, isLate, type DueDate } from "./dates";
 import type { DealRef } from "./deal-link";
 import type { FollowUpSource } from "./follow-ups";
 import { GoneAlert, isChanged, isGone } from "./is-gone";
@@ -102,7 +102,7 @@ export function FollowUpForm({
   const dueOn = useWatch({ control, name: "due_on" });
   const chooseSelf = start.assignee === undefined;
   const dueTime = useWatch({ control, name: "due_time" });
-  const past = isValidDate(dueOn) && isLate({ due_on: dueOn, due_time: isValidTime(dueTime) ? dueTime : null });
+  const due = isValidDate(dueOn) && { due_on: dueOn, due_time: isValidTime(dueTime) ? dueTime : null };
 
   useEffect(() => {
     if (chooseSelf && currentMemberId && !getValues("assignee_id")) {
@@ -178,11 +178,14 @@ export function FollowUpForm({
                 {...date}
                 label="Data"
                 shortcuts
-                help={past ? "Esta data já passou. O follow-up vai aparecer como atrasado." : undefined}
+                help={due && isLate(due) ? "Esta data já passou. O follow-up vai aparecer como atrasado." : undefined}
                 error={errors.due_on?.message}
                 time={{
                   label: "Horário (opcional)",
-                  help: "Sem horário, só fica atrasado no dia seguinte.",
+                  help:
+                    due && hasPassedToday(due)
+                      ? "Este horário já passou. O follow-up fica em Hoje."
+                      : "Só fica atrasado no dia seguinte.",
                   error: errors.due_time?.message,
                   ref: time.ref,
                   ...timeInput(time.value, time.onChange),
