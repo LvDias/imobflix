@@ -141,3 +141,23 @@ it("asks to erase a file that only its sender may remove", async () => {
   await send();
   expect(sent[0]).toMatch(/name="document_id"\s+arquivo/);
 });
+
+it("opens the closed row of the files for a removal that is refused", async () => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  server.use(
+    http.delete("*/api/contact-documents/:id", async () => {
+      await held;
+      return refuse(409, "Só essa pessoa pode remover.", null, "refused");
+    }),
+  );
+  show();
+  await press("Remover contrato.pdf");
+  await press("Remover");
+  const row = screen.getByRole("button", { name: /^Arquivos/ });
+  await userEvent.click(row);
+  answer();
+
+  expect(await screen.findByText("Só essa pessoa pode remover.")).toBeVisible();
+  expect(row).toHaveAttribute("aria-expanded", "true");
+});
