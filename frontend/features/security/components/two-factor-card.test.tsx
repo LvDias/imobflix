@@ -312,6 +312,16 @@ describe("two-step verification", () => {
     expect(screen.getByText(/^Restam poucos códigos\./)).toBeInTheDocument();
   });
 
+  it.each([
+    [1, /Se perdeu o celular, use este último código agora para desativar: sem ele, não dá para desativar nem entrar de novo\.$/],
+    [0, /Se não tem, não saia desta conta e fale com o suporte\.$/],
+  ])("says what to do without the phone when %i codes are left", async (left, text) => {
+    state.twoFactor = { enabled: true, recovery_codes_left: left };
+    renderPage();
+    const first = await screen.findByText(/^Se ainda tem o aplicativo, desative e ative de novo para gerar outros\./);
+    expect(first).toHaveTextContent(text);
+  });
+
   it.each([true, false])("after turning off lands on its title, unless a dialog is over the page: %s", async (covered) => {
     state.twoFactor = { enabled: true, recovery_codes_left: 9 };
     let answer = () => {};

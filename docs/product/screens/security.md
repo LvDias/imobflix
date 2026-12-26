@@ -50,7 +50,7 @@ Rows "E-mail" and "Celular" with the current value and the button "Alterar" (acc
 
 Leaving in steps 1 to 3 keeps it off, and the next attempt starts with a new key.
 
-**On:** `ShieldCheck` "Ativada" · "Restam {N} de 10 códigos de recuperação". With 3 or fewer, in `text-warning` with an icon: "Restam poucos códigos. Para gerar outros, desative e ative de novo." Button "Desativar".
+**On:** `ShieldCheck` "Ativada" · "Restam {N} de 10 códigos de recuperação". With 3 or fewer, in `text-warning` with an icon: "Restam poucos códigos. Para gerar outros, desative e ative de novo." With 1: "Se ainda tem o aplicativo, desative e ative de novo para gerar outros. Se perdeu o celular, use este último código agora para desativar: sem ele, não dá para desativar nem entrar de novo." † With 0: "Se ainda tem o aplicativo, desative e ative de novo para gerar outros. Se não tem, não saia desta conta e fale com o suporte." † Button "Desativar".
 
 **Turning off:** "Senha atual" and "Código do aplicativo", with "Usar um código de recuperação". Text: "Sua conta ficará protegida só pela senha." Destructive button "Desativar verificação". Wrong password or code: "Senha ou código incorretos." Success: toast "Verificação em duas etapas desativada."
 

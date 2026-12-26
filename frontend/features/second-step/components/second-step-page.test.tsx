@@ -70,12 +70,19 @@ describe("SecondStepPage", () => {
 
   it.each([
     [9, "Você usou um código de recuperação. Restam 9."],
-    [1, "Você usou um código de recuperação. Resta 1."],
+    [2, "Você usou um código de recuperação. Restam 2."],
+    [
+      1,
+      {
+        warning:
+          "Você usou um código de recuperação. Resta 1. Se você perdeu o celular, use este último agora em Segurança para desativar a verificação: sem ele, não dá para desativar nem entrar de novo.",
+      },
+    ],
     [
       0,
       {
         warning:
-          "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.",
+          "Você usou seu último código de recuperação. Se ainda tem o aplicativo, desative e ative a verificação em Segurança para gerar outros. Se não tem, não saia desta conta e fale com o suporte.",
       },
     ],
   ])("signs in with a recovery code and says that %i are left", async (left, notice) => {
