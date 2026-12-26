@@ -550,6 +550,22 @@ pub struct RemovedContact {
     pub has_open_request: bool,
 }
 
+/// What comes back with a removed customer, to show before restoring.
+#[derive(Default)]
+pub struct RestorationPreview {
+    /// The open ones, which go back to the agenda.
+    pub follow_ups: u64,
+    /// Among them, the ones of the days before.
+    pub late_follow_ups: u64,
+    /// The ones in the lists with the same WhatsApp. They do not stop it.
+    pub same_whatsapp: Vec<SameWhatsApp>,
+}
+
+pub struct SameWhatsApp {
+    pub id: Uuid,
+    pub name: String,
+}
+
 /// Where the departure of this person knows a customer who arrived in their individual account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArrivedFrom {
@@ -587,6 +603,22 @@ pub trait PrivacyRepository: Send + Sync {
         text: Option<&str>,
         page: PageRequest,
     ) -> Result<(Vec<RemovedContact>, u64), UseCaseError>;
+
+    async fn preview_restoration(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<RestorationPreview, UseCaseError>;
+
+    /// `NotFound` for one that is not removed, or no longer stored. `Refused`, with the reason, while something stops it.
+    async fn restore(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        now: OffsetDateTime,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 
     /// Then erasing takes a request, with time to contest.
     async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError>;

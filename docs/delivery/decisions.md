@@ -430,7 +430,7 @@ Taken by the developer of the task; all reversible.
 6. **The export includes what was removed and is still in the database,** marked `is_removed`: it is a copy of what exists.
 7. **Activities have a version,** sent back on every edit, so a form opened before the erasure cannot write the text back.
 8. **Audit records written before keep their masked values.** The record of the erasure has only ids, never the old name. The contact keeps its id, so the masked values can still be linked to the record. [confirmar]
-9. **A contact removed with "Remover" (criterion 11) keeps its data in the database** until an owner or admin anonymizes it, and the text of "Remover" says so. They find it in a list of removed customers, and export or anonymize it with the same rules. Nothing is erased by itself or by date, and nothing brings the record back. Approved by the Maestro on 2026-12-23; until then, whoever was removed could not be anonymized.
+9. **A contact removed with "Remover" (criterion 11) keeps its data in the database** until an owner or admin anonymizes it, and the text of "Remover" says so. They find it in a list of removed customers, and export or anonymize it with the same rules. Nothing is erased by itself or by date. Since 2026-12-26 they can also restore it, by the decision of that day. Approved by the Maestro on 2026-12-23; until then, whoever was removed could not be anonymized.
 
 Taken by the developer of the task; all reversible, except for what was already merged or erased:
 
@@ -1236,3 +1236,14 @@ Decided by the Maestro; the product owner may review it:
 
 - **"O cliente quer" starts with nothing chosen in "Novo negócio",** and the person has to choose. Luan. It is the same form from a customer, a property or a development, so it is so there too. Taken by the developer of the task.
 - **Quick creation in a column still assumes "Comprar",** because it has only name and WhatsApp.
+
+## 2026-12-26 — A removed customer can be restored
+
+- **The owner and the admins restore, in Clientes removidos.** Whoever sees that list, and only on the screen: never the assistant nor another channel. It changes item 9 of "Phase 2, privacy (C8)", where nothing brought the record back.
+- **The question asks whether the person asked to leave** ("Só faça isto se a pessoa não pediu para sair."). The data stays until somebody erases it, and nothing in the record says why it was removed. [to confirm with the lawyer]
+- **No limit in days, for now.** Nothing is erased by date today. If removed customers are one day erased by term, the same term applies here.
+- **It comes back as it was,** because removing only marks it: data, labels, source, who attends, consent, history and follow-ups. What the removal cancelled, a request about whose customer it is, stays cancelled.
+- **Refused with the reason:** while a request to erase is open, also one that waits for the 5 years of a closed deal, and when another record has the CPF or CNPJ, with the same reach as on registering. The sentence does not say whose the other record is. The same WhatsApp only warns.
+- **A request to erase the whole customer that ended without the document also refuses,** even when another one was cancelled later. The screen says that there was a request, which who restores already sees in the list of requests. After one that was cancelled, the customer can be restored. Decided by the Maestro. [to confirm with the lawyer]
+- **What a request for one item already erased stays erased.** Restoring brings back only what is still stored, and such a request does not refuse it after it ends.
+- **In an agency it goes back to the same broker,** who is told with the notice "Cadastro alterado". A notice of its own takes a migration, and was left for later. When that broker left the agency, it is not restored.

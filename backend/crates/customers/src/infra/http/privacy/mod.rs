@@ -18,7 +18,7 @@ use self::dto::{
     AnonymizationPreviewResponse, AnonymizeContactBody, AnonymizeContactErrorBody,
     ContactExportResponse, ListRemovedContactsQuery, MergeComparisonDto, MergeComparisonResponse,
     MergeContactsBody, MergeContactsErrorBody, MergedContactDto, MergedContactResponse,
-    RemovedContactListResponse,
+    RemovedContactListResponse, RestorationPreviewResponse,
 };
 use super::activity::dto::DealLinkDto;
 use super::contact::contact_id;
@@ -37,6 +37,12 @@ use crate::application::usecases::privacy::merge::{
 use crate::application::usecases::privacy::preview_anonymization::{
     PreviewAnonymizationRequest, PreviewAnonymizationUseCase,
 };
+use crate::application::usecases::privacy::preview_restoration::{
+    PreviewRestorationRequest, PreviewRestorationUseCase,
+};
+use crate::application::usecases::privacy::restore::{
+    RestoreContactRequest, RestoreContactUseCase,
+};
 use crate::context::CustomersContext;
 use crate::infra::database::PostgresPrivacyRepository;
 
@@ -47,7 +53,9 @@ use crate::infra::database::PostgresPrivacyRepository;
     export_contact,
     preview_anonymization,
     anonymize_contact,
-    list_removed_contacts
+    list_removed_contacts,
+    preview_restoration,
+    restore_contact
 ))]
 pub struct ApiDoc;
 
@@ -59,6 +67,8 @@ struct PrivacyState {
     preview: Arc<PreviewAnonymizationUseCase>,
     anonymize: Arc<AnonymizeContactUseCase>,
     list_removed: Arc<ListRemovedContactsUseCase>,
+    preview_restoration: Arc<PreviewRestorationUseCase>,
+    restore: Arc<RestoreContactUseCase>,
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -76,6 +86,10 @@ pub fn router(context: &CustomersContext) -> Router {
             "/contacts/{id}/anonymize",
             get(preview_anonymization).post(anonymize_contact),
         )
+        .route(
+            "/contacts/{id}/restoration",
+            get(preview_restoration).post(restore_contact),
+        )
         .with_state(PrivacyState {
             compare: Arc::new(CompareContactsUseCase::new(privacy.clone())),
             merge: Arc::new(MergeContactsUseCase::new(privacy.clone())),
@@ -84,6 +98,8 @@ pub fn router(context: &CustomersContext) -> Router {
                 context.limits.clone(),
             )),
             list_removed: Arc::new(ListRemovedContactsUseCase::new(privacy.clone())),
+            preview_restoration: Arc::new(PreviewRestorationUseCase::new(privacy.clone())),
+            restore: Arc::new(RestoreContactUseCase::new(privacy.clone())),
             preview: Arc::new(PreviewAnonymizationUseCase::new(privacy.clone())),
             anonymize: Arc::new(AnonymizeContactUseCase::new(
                 privacy,
@@ -303,4 +319,55 @@ async fn list_removed_contacts(
     };
     let response = state.list_removed.handle(&actor, request).await?;
     Ok(Json(response.into()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/contacts/{id}/restoration",
+    tag = "contact",
+    operation_id = "previewRestoration",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 200, description = "What to show before restoring a removed customer: the follow-ups that go back to the agenda, and who has the same WhatsApp", body = RestorationPreviewResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not removed, anonymized, merged or not in this workspace", body = ErrorBody),
+    )
+)]
+async fn preview_restoration(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<RestorationPreviewResponse>, UseCaseError> {
+    let request = PreviewRestorationRequest {
+        id: contact_id(id)?,
+    };
+    let response = state.preview_restoration.handle(&actor, request).await?;
+    Ok(Json(response.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/contacts/{id}/restoration",
+    tag = "contact",
+    operation_id = "restoreContact",
+    params(("id" = Uuid, Path)),
+    responses(
+        (status = 204, description = "Back in the lists as it was. In an agency, who brought the customer is told"),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No customer:manage or no workspace yet", body = ErrorBody),
+        (status = 404, description = "Not removed, also when it was already restored, anonymized, merged or not in this workspace", body = ErrorBody),
+        (status = 409, description = "refused, with the message to show: a request to erase is open, one to erase the whole customer ended without the document, another record has the same CPF or CNPJ, or who brought the customer left the agency. conflict: it changed meanwhile, try again", body = ErrorBody),
+    )
+)]
+async fn restore_contact(
+    State(state): State<PrivacyState>,
+    actor: Actor,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<StatusCode, UseCaseError> {
+    let request = RestoreContactRequest {
+        id: contact_id(id)?,
+    };
+    state.restore.handle(&actor, request).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

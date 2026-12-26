@@ -4,12 +4,14 @@ use shared_kernel::{Actor, InMemoryStorage, Storage};
 use time::Duration;
 
 use super::super::erasure::refuse_open_erasure;
-use super::super::{PostgresContactRepository, contacts};
+use super::super::{PostgresContactRepository, PostgresPrivacyRepository, contacts};
 use super::*;
-use crate::application::audit::{erasure_document_opened, erasure_request_event, erasure_settled};
+use crate::application::audit::{
+    contact_restored, erasure_document_opened, erasure_request_event, erasure_settled,
+};
 use crate::application::ports::fakes::{FakePasswordCheck, InMemoryMemberDirectory, PASSWORD};
 use crate::application::repositories::traits::{
-    ContactRepository, ErasureAttachment, RefusalDetail,
+    ContactRepository, ErasureAttachment, PrivacyRepository, RefusalDetail,
 };
 use crate::application::usecases::erasure::answer::{
     AnswerErasureRequest, AnswerErasureUseCase, ErasureReply,
@@ -914,4 +916,115 @@ async fn the_item_falls_when_a_closed_deal_holds_the_customer(pool: PgPool) {
     assert_eq!(scene.told_of("erasure_fallen").await, scene.both_sides());
     assert_eq!(scene.told_of("erasure_applied").await, Vec::<Uuid>::new());
     assert_eq!(scene.count(ERASED).await, 0);
+}
+
+impl Scene {
+    async fn remove_and_restore(&self) -> Result<(), String> {
+        self.run("UPDATE customers.contacts SET deleted_at = now()")
+            .await;
+        self.restore().await
+    }
+
+    async fn restore(&self) -> Result<(), String> {
+        let privacy = PostgresPrivacyRepository::new(
+            self.pool.clone(),
+            encryption(),
+            crate::test_support::no_properties(),
+        );
+        let audit = contact_restored(&self.ana, self.contact_id).unwrap();
+        let restored = privacy.restore((&self.ana).into(), self.contact_id, clock::now(), audit);
+        restored.await.map_err(told)
+    }
+
+    /// Contested, and the written request never came.
+    async fn fall(&self, target: ErasureTarget, now: OffsetDateTime) {
+        let id = self.open(&self.ana, target, None, now).await.unwrap();
+        self.answer(&self.bia, id, contest(), now).await.unwrap();
+        let until = ErasureTerms::starting(now, false).contested(now);
+        let days = until.attach_until.unwrap() - clock::business_date(now);
+        let settled = self.settle(id, now + days + Duration::DAY).await.unwrap();
+        assert_eq!(settled.status, ErasureStatus::Fallen);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_cancelled_request_does_not_keep_the_customer_removed(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let whole = ErasureTarget::Contact;
+    let id = scene.open(ana, whole, None, now).await.unwrap();
+    assert_eq!(
+        scene.remove_and_restore().await.unwrap_err(),
+        "Há um pedido aberto para apagar dados deste cliente. Espere o fim dele."
+    );
+    scene
+        .answer(ana, id, ErasureAnswer::Cancel, now)
+        .await
+        .unwrap();
+    assert_eq!(scene.restore().await, Ok(()));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_request_for_the_whole_customer_that_ended_without_the_document_keeps_them_removed(
+    pool: PgPool,
+) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let whole = ErasureTarget::Contact;
+    scene.fall(whole, now).await;
+    let refused = Err("Houve um pedido para apagar todos os dados deste cliente, encerrado sem o documento da pessoa. \
+                       Não dá para restaurar."
+        .to_string());
+    assert_eq!(scene.remove_and_restore().await, refused);
+
+    let id = scene.open(ana, whole, Some(file()), now).await.unwrap();
+    scene
+        .answer(ana, id, ErasureAnswer::Cancel, now)
+        .await
+        .unwrap();
+    assert_eq!(scene.restore().await, refused, "another one was cancelled");
+    let live = "SELECT count(*) FROM customers.contacts WHERE deleted_at IS NULL";
+    assert_eq!(scene.count(live).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_request_for_one_item_that_ended_without_the_document_does_not_keep_them_removed(
+    pool: PgPool,
+) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let rg = ErasureTarget::Block(DataBlock::Rg);
+    scene.fall(rg, clock::now()).await;
+    assert_eq!(scene.remove_and_restore().await, Ok(()));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn what_a_request_erased_of_the_customer_stays_erased_after_a_restoration(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let (ana, now) = (&scene.ana, clock::now());
+    let sent = scene.sent_file("contact-documents/a.pdf").await;
+    let erase = async |target| {
+        let id = scene.open(ana, target, None, now).await.unwrap();
+        let settled = scene.settle(id, Scene::after_contest(now)).await.unwrap();
+        assert_eq!(settled.status, ErasureStatus::Applied);
+    };
+    erase(ErasureTarget::Block(DataBlock::Document)).await;
+    erase(ErasureTarget::File(sent)).await;
+    scene
+        .run("UPDATE customers.contacts SET deleted_at = now()")
+        .await;
+    // Asked when the customer was already out of the lists.
+    erase(ErasureTarget::Block(DataBlock::Rg)).await;
+    assert_eq!(scene.restore().await, Ok(()));
+
+    let row: (bool, bool, bool, bool) = sqlx::query_as(
+        "SELECT deleted_at IS NULL, document IS NULL AND document_type IS NULL, \
+         rg IS NULL AND rg_issuer IS NULL, profession IS NOT NULL FROM customers.contacts",
+    )
+    .fetch_one(&scene.pool)
+    .await
+    .unwrap();
+    assert_eq!(row, (true, true, true, true));
+    let kept = "SELECT (SELECT count(*) FROM customers.contact_documents WHERE deleted_at IS NULL OR file_name <> '') \
+         + (SELECT count(*) FROM customers.contact_data_facts WHERE block IN ('document', 'rg'))";
+    assert_eq!(scene.count(kept).await, 0);
 }

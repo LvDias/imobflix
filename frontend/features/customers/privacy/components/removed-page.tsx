@@ -8,7 +8,7 @@ import { parseAsInteger, useQueryState } from "nuqs";
 import { useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { focusNext, useLandingAfterRow } from "@/components/shared/focus-next";
+import { focusNext, rowAfter, useLandingAfterRow } from "@/components/shared/focus-next";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -30,6 +30,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { removedKey, removedPerPage, useRemovedContacts, type RemovedContact } from "../api/use-privacy";
 import { AnonymizeSheet } from "./anonymize-sheet";
 import { ExportSheet } from "./export-sheet";
+import { RestoreSheet } from "./restore-sheet";
 import { removedCustomers } from "./use-final-write";
 import { WhatIsErased } from "./what-is-erased";
 
@@ -55,6 +56,8 @@ export function RemovedPage({ children }: { children?: React.ReactNode }) {
   const exporting = useSheet(headingRef);
   const anonymizing = useSheet(headingRef);
   const asking = useSheet(headingRef);
+  const restoring = useSheet(headingRef);
+  const nextRowRef = useRef<HTMLElement>(null);
   // Half a CPF looks like the end of a phone, and would go in the address of the request.
   const refused = staysOutOfAddress(search);
   const page = Math.max(1, pagina);
@@ -84,6 +87,13 @@ export function RemovedPage({ children }: { children?: React.ReactNode }) {
     void query.refetch();
   }
 
+  function finishRestoring() {
+    restoring.landOn(() => (nextRowRef.current?.isConnected ? nextRowRef.current : null));
+    restoring.sheet.onOpenChange(false);
+    // The only one of its page: the page goes with it.
+    if (page > 1 && people.length === 1) void setPagina(page === 2 ? null : page - 1);
+  }
+
   const rows = {
     people,
     onExport: canExport
@@ -92,6 +102,12 @@ export function RemovedPage({ children }: { children?: React.ReactNode }) {
           exporting.show(opener);
         }
       : undefined,
+    onRestore(chosen: RemovedContact, opener: HTMLElement) {
+      setPerson(chosen);
+      const row = opener.closest<HTMLElement>("tr, li");
+      nextRowRef.current = row && rowAfter(row);
+      restoring.show(opener);
+    },
     onErase(chosen: RemovedContact, opener: HTMLElement) {
       setPerson(chosen);
       openerRef.current = opener;
@@ -231,6 +247,7 @@ export function RemovedPage({ children }: { children?: React.ReactNode }) {
         </>
       )}
       {person && canExport && <ExportSheet contact={person} list={removedCustomers} sheet={readingAgain(exporting)} />}
+      {person && <RestoreSheet contact={person} sheet={readingAgain(restoring)} onRestored={finishRestoring} />}
       {person && !person.takes_a_request && (
         <AnonymizeSheet
           contact={person}
@@ -262,7 +279,7 @@ export function RemovedPage({ children }: { children?: React.ReactNode }) {
 }
 
 type Act = (person: RemovedContact, opener: HTMLElement) => void;
-type PeopleProps = { people: RemovedContact[]; onExport?: Act; onErase: Act };
+type PeopleProps = { people: RemovedContact[]; onExport?: Act; onRestore: Act; onErase: Act };
 type RowProps = Omit<PeopleProps, "people"> & { person: RemovedContact };
 
 const removedDay = ({ removed_at }: RemovedContact) => formatDay(localDateTime(removed_at).date);
@@ -281,7 +298,7 @@ function staysOnRow(button: HTMLButtonElement) {
   };
 }
 
-function Actions({ person, onExport, onErase, className }: RowProps & { className: string }) {
+function Actions({ person, onExport, onRestore, onErase, className }: RowProps & { className: string }) {
   const { name, whatsapp_last_digits, takes_a_request, has_open_request } = person;
   // Someone else brought the customer, and may contest.
   const erase = takes_a_request ? "Pedir para apagar" : "Anonimizar";
@@ -301,15 +318,26 @@ function Actions({ person, onExport, onErase, className }: RowProps & { classNam
       {takes_a_request && has_open_request ? (
         <p className="flex items-center text-sm">Pedido em aberto</p>
       ) : (
-        <Button
-          ref={staysOnRow}
-          variant="outline"
-          className={cn(className, "text-destructive")}
-          aria-label={`${erase} ${takes_a_request ? "dados de " : ""}${who}`}
-          onClick={(event) => onErase(person, event.currentTarget)}
-        >
-          {erase}
-        </Button>
+        <>
+          <Button
+            ref={staysOnRow}
+            variant="outline"
+            className={className}
+            aria-label={`Restaurar ${who}`}
+            onClick={(event) => onRestore(person, event.currentTarget)}
+          >
+            Restaurar
+          </Button>
+          <Button
+            ref={staysOnRow}
+            variant="outline"
+            className={cn(className, "text-destructive")}
+            aria-label={`${erase} ${takes_a_request ? "dados de " : ""}${who}`}
+            onClick={(event) => onErase(person, event.currentTarget)}
+          >
+            {erase}
+          </Button>
+        </>
       )}
     </>
   );
@@ -358,7 +386,7 @@ function PersonRow(props: RowProps) {
         <time dateTime={person.removed_at}>{removedDay(person)}</time>
       </TableCell>
       <TableCell>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Actions {...props} className="h-8" />
         </div>
       </TableCell>

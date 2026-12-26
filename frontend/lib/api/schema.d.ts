@@ -692,6 +692,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/restoration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewRestoration"];
+        put?: never;
+        post: operations["restoreContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/restore-data": {
         parameters: {
             query?: never;
@@ -10941,6 +10957,23 @@ export interface components {
             password?: string;
             token?: string;
         };
+        RestorationPreviewDto: {
+            /**
+             * Format: int64
+             * @description Open follow-ups that go back to the agenda with the customer.
+             */
+            follow_ups: number;
+            /**
+             * Format: int64
+             * @description Among them, the ones of the days before.
+             */
+            late_follow_ups: number;
+            /** @description Customers in the lists with the same WhatsApp, at most 20. They do not stop it. */
+            same_whatsapp: components["schemas"]["SameWhatsAppDto"][];
+        };
+        RestorationPreviewResponse: {
+            data: components["schemas"]["RestorationPreviewDto"];
+        };
         RestoreContactDataBody: {
             block: components["schemas"]["DataBlockDto"];
             /** Format: int64 */
@@ -11028,6 +11061,11 @@ export interface components {
             id: string;
             /** @description It has no page: it is in the list of the removed ones. */
             is_removed: boolean;
+            name: string;
+        };
+        SameWhatsAppDto: {
+            /** Format: uuid */
+            id: string;
             name: string;
         };
         /** @description Saved whole or not at all. action_id is made once per form: a repetition by the same person answers the first list. catalog_version is the one of the development on the screen. A floor plan left out has no price. At least one price is required */
@@ -15264,6 +15302,111 @@ export interface operations {
             };
             /** @description Not found, or a contact of the agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewRestoration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to show before restoring a removed customer: the follow-ups that go back to the agenda, and who has the same WhatsApp */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestorationPreviewResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:manage or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not removed, anonymized, merged or not in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back in the lists as it was. In an agency, who brought the customer is told */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No customer:manage or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not removed, also when it was already restored, anonymized, merged or not in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused, with the message to show: a request to erase is open, one to erase the whole customer ended without the document, another record has the same CPF or CNPJ, or who brought the customer left the agency. conflict: it changed meanwhile, try again */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

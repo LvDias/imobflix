@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, Erased, ErasureAudit, MergeResult,
-    OwnedProperty, PersonRental, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson,
-    SharedDeal, ShownToErase,
+    OwnedProperty, PersonRental, PrivacyRepository, PropertiesPreview, RemovedContact,
+    RestorationPreview, SamePerson, SharedDeal, ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::Contact;
@@ -133,6 +133,32 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             .collect();
         let total = removed.len() as u64;
         Ok((removed, total))
+    }
+
+    async fn preview_restoration(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        _now: OffsetDateTime,
+    ) -> Result<RestorationPreview, UseCaseError> {
+        self.require(scope.workspace_id(), id)?;
+        Ok(RestorationPreview::default())
+    }
+
+    async fn restore(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        _now: OffsetDateTime,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        self.require(scope.workspace_id(), id)?;
+        self.events.lock().unwrap().push(audit);
+        self.contacts
+            .lock()
+            .unwrap()
+            .retain(|contact| contact.id() != id);
+        Ok(())
     }
 
     async fn takes_a_request(&self, _: Scope, _: Uuid) -> Result<bool, UseCaseError> {

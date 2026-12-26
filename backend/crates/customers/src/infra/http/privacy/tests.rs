@@ -9,9 +9,11 @@ use tower::ServiceExt;
 use super::*;
 use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
 use crate::enterprise::entities::{Contact, ContactData};
-use crate::enterprise::value_objects::Rg;
+use crate::enterprise::value_objects::{Rg, WhatsApp};
 use crate::infra::database::contacts;
-use crate::test_support::{actor, encryption, full_contact_data, insert_contact, insert_deal};
+use crate::test_support::{
+    actor, broker, encryption, full_contact_data, insert_contact, insert_deal,
+};
 
 const MANAGER: &[&str] = &[
     "customer:read",
@@ -541,6 +543,9 @@ async fn one_request_never_holds_two_connections(pool: PgPool) {
     let name = json!({ "name": ana.data().name });
     for (method, uri, body, expected) in [
         ("DELETE", uri(""), json!({}), 200),
+        ("GET", uri("/restoration"), json!({}), 200),
+        ("POST", uri("/restoration"), json!({}), 204),
+        ("DELETE", uri(""), json!({}), 200),
         ("GET", "/contacts/removed".to_string(), json!({}), 200),
         ("GET", uri("/anonymize"), json!({}), 200),
         ("POST", uri("/exports"), json!({}), 200),
@@ -548,5 +553,353 @@ async fn one_request_never_holds_two_connections(pool: PgPool) {
     ] {
         let (status, answer) = send(&app, &manager, method, &uri, body).await;
         assert_eq!(status, expected, "{method} {uri} {answer}");
+    }
+}
+
+async fn remove(app: &Router, who: &Actor, contact: &Contact) {
+    let uri = format!("/contacts/{}", contact.id());
+    let (status, answer) = send(app, who, "DELETE", &uri, json!({})).await;
+    assert_eq!(status, 200, "{answer}");
+}
+
+async fn restore(app: &Router, who: &Actor, contact: &Contact) -> (u16, Value) {
+    let uri = format!("/contacts/{}/restoration", contact.id());
+    send(app, who, "POST", &uri, json!({})).await
+}
+
+async fn bring(pool: &PgPool, contact: &Contact, owner: Uuid) {
+    sqlx::query(
+        "UPDATE customers.contacts SET ownership = 'broker', owner_member_id = $2 WHERE id = $1",
+    )
+    .bind(contact.id())
+    .bind(owner)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_removed_customer_comes_back_whole_and_only_once(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    sqlx::query(
+        "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, due_on, \
+         due_time, completed_at, deleted_at, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, $2, deal_id, $1, 'Ligar', due_on::date, '00:00', completed_at, deleted_at, now(), now() \
+         FROM (VALUES (NULL::uuid, '2020-01-10', NULL::timestamptz, NULL::timestamptz), (NULL, '2999-01-10', NULL, NULL), \
+         (NULL, $4, NULL, NULL), (NULL, '2020-01-10', now(), NULL), (NULL, '2020-01-10', NULL, now()), \
+         ($3, '2020-01-10', NULL, NULL)) AS f (deal_id, due_on, completed_at, deleted_at)",
+    )
+    .bind(workspace_id)
+    .bind(ana.id())
+    .bind(deal.id())
+    .bind(clock::business_date(clock::now()).to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    // A customer with a deal is not removed.
+    sqlx::query("UPDATE customers.deals SET deleted_at = now()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let uri = format!("/contacts/{}", ana.id());
+    let restoration = format!("{uri}/restoration");
+    let (_, before) = send(&app, &manager, "GET", &uri, json!({})).await;
+    assert_eq!(restore(&app, &manager, &ana).await.0, 404, "not removed");
+    let (status, _) = send(&app, &manager, "GET", &restoration, json!({})).await;
+    assert_eq!(status, 404, "not removed");
+    remove(&app, &manager, &ana).await;
+    let mut twin = full_contact_data();
+    twin.document = None;
+    twin.name = "Ana do mesmo número".into();
+    let twin = Contact::new(workspace_id, twin, clock::now()).unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    contacts::insert(&mut conn, &encryption(), &twin, None)
+        .await
+        .unwrap();
+    let mut bia = full_contact_data();
+    bia.document = None;
+    bia.whatsapp = WhatsApp::parse("62911112222").unwrap();
+    let bia = Contact::new(workspace_id, bia, clock::now()).unwrap();
+    contacts::insert(&mut conn, &encryption(), &bia, None)
+        .await
+        .unwrap();
+    drop(conn);
+
+    let writer = actor(workspace_id, &["customer:read", "customer:write"]);
+    let stranger = actor(Uuid::now_v7(), MANAGER);
+    for (who, expected) in [(&writer, 403), (&stranger, 404)] {
+        let (status, _) = send(&app, who, "GET", &restoration, json!({})).await;
+        assert_eq!(status, expected);
+        assert_eq!(restore(&app, who, &ana).await.0, expected);
+    }
+    let (status, preview) = send(&app, &manager, "GET", &restoration, json!({})).await;
+    assert_eq!(status, 200, "{preview}");
+    let same = json!([{ "id": twin.id(), "name": "Ana do mesmo número" }]);
+    let expected = json!({ "follow_ups": 3, "late_follow_ups": 1, "same_whatsapp": same });
+    assert_eq!(preview["data"], expected);
+
+    let (one, other) = tokio::join!(restore(&app, &manager, &ana), restore(&app, &manager, &ana));
+    let answers = [one.0, other.0];
+    assert!(answers.contains(&204), "{answers:?}");
+    assert!(
+        answers.contains(&404) || answers.contains(&409),
+        "{answers:?}"
+    );
+    assert_eq!(restore(&app, &manager, &ana).await.0, 404);
+
+    let (status, mut after) = send(&app, &manager, "GET", &uri, json!({})).await;
+    assert_eq!(status, 200, "{after}");
+    let mut before = before;
+    for contact in [&mut before, &mut after] {
+        let data = contact["data"].as_object_mut().unwrap();
+        data.remove("version");
+        data.remove("updated_at");
+    }
+    assert_eq!(after, before);
+    let (_, list) = send(&app, &manager, "GET", "/contacts/removed", json!({})).await;
+    assert_eq!(list["meta"]["total"], 0);
+    let audits: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM kernel.outbox WHERE payload->'changes' ? 'restored'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audits.len(), 1, "{audits:?}");
+    assert_eq!(audits[0]["changes"], json!({ "restored": true }));
+    assert_eq!(audits[0]["actor_id"], json!(manager.user_id()));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_removed_customer_whose_data_was_erased_is_not_found_to_restore(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER);
+    let ana = insert_full(&pool, workspace_id).await;
+    remove(&app, &manager, &ana).await;
+    let uri = |action: &str| format!("/contacts/{}/{action}", ana.id());
+    let (status, _) = send(&app, &manager, "GET", &uri("restoration"), json!({})).await;
+    assert_eq!(status, 200);
+
+    let name = json!({ "name": ana.data().name });
+    let (status, answer) = send(&app, &manager, "POST", &uri("anonymize"), name).await;
+    assert_eq!(status, 204, "{answer}");
+    let (status, _) = send(&app, &manager, "GET", &uri("restoration"), json!({})).await;
+    assert_eq!(status, 404);
+    assert_eq!(restore(&app, &manager, &ana).await.0, 404);
+    let is_removed: bool =
+        sqlx::query_scalar("SELECT deleted_at IS NOT NULL FROM customers.contacts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(is_removed);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_customer_goes_back_to_the_same_broker_who_is_told_unless_they_left(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER).in_agency(Uuid::now_v7());
+    let bia = broker(workspace_id);
+    let member_id = bia.agency_member_id().unwrap();
+    let ana = insert_full(&pool, workspace_id).await;
+    bring(&pool, &ana, member_id).await;
+    remove(&app, &bia, &ana).await;
+    assert_eq!(restore(&app, &bia, &ana).await.0, 403);
+
+    let (status, answer) = restore(&app, &manager, &ana).await;
+    assert_eq!(status, 204, "{answer}");
+    let uri = format!("/contacts/{}", ana.id());
+    assert_eq!(send(&app, &bia, "GET", &uri, json!({})).await.0, 200);
+    let told: Vec<(Uuid, String, Uuid)> =
+        sqlx::query_as("SELECT member_id, kind, actor_member_id FROM customers.owner_notices")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let by = manager.agency_member_id().unwrap();
+    assert_eq!(told, [(member_id, "contact_edited".to_string(), by)]);
+
+    remove(&app, &bia, &ana).await;
+    sqlx::query(
+        "INSERT INTO customers.departures (id, workspace_id, member_id, user_id, ended_by_member_id, left_at) \
+         VALUES ($1, $2, $3, $4, $5, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(bia.user_id())
+    .bind(by)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, answer) = restore(&app, &manager, &ana).await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+    assert_eq!(
+        answer["error"]["message"],
+        "Quem trouxe este cliente saiu da imobiliária. Não dá para restaurar."
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn an_open_erasure_also_a_retained_one_and_a_repeated_document_keep_it_removed(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let workspace_id = Uuid::now_v7();
+    let manager = actor(workspace_id, MANAGER).in_agency(Uuid::now_v7());
+    let bia = broker(workspace_id);
+    let member_id = bia.agency_member_id().unwrap();
+    let ana = insert_full(&pool, workspace_id).await;
+    bring(&pool, &ana, member_id).await;
+    remove(&app, &bia, &ana).await;
+    let refused = async |message: &str| {
+        let (status, answer) = restore(&app, &manager, &ana).await;
+        assert_eq!((status, &answer["error"]["code"]), (409, &json!("refused")));
+        assert_eq!(answer["error"]["message"], message);
+    };
+    sqlx::query(
+        "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, \
+         requested_by_member_id, requested_by_user_id, reason, created_at, contest_until) \
+         VALUES (gen_random_uuid(), $1, $2, 'contact', $3, $4, $5, 'Pediu', now(), current_date)",
+    )
+    .bind(workspace_id)
+    .bind(ana.id())
+    .bind(member_id)
+    .bind(manager.agency_member_id())
+    .bind(manager.user_id())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let open = "Há um pedido aberto para apagar dados deste cliente. Espere o fim dele.";
+    refused(open).await;
+    for sql in [
+        "UPDATE customers.erasure_requests SET retained_until = '2031-12-01'",
+        "UPDATE customers.erasure_requests SET status = 'cancelled', closed_at = now(), retained_until = NULL",
+    ] {
+        if sql.contains("cancelled") {
+            refused(open).await;
+        }
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+
+    let twin = insert_full(&pool, workspace_id).await;
+    bring(&pool, &twin, member_id).await;
+    refused("Outro cadastro já tem o CPF ou CNPJ deste cliente.").await;
+    let of_another = Uuid::now_v7();
+    bring(&pool, &twin, of_another).await;
+    let (status, answer) = restore(&app, &manager, &ana).await;
+    assert_eq!(status, 204, "the same reach as on registering: {answer}");
+}
+
+/// Each one holds the customer, or the document, while the restoration waits, and is the first to end.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_restoration_waits_for_what_came_first_and_answers_by_it(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    let hold = "SELECT FROM customers.contacts WHERE workspace_id = $1 AND id = $2 FOR UPDATE";
+    for (name, write, expected) in [
+        (
+            "anonymize",
+            "UPDATE customers.contacts SET anonymized_at = now(), version = version + 1 WHERE workspace_id = $1 AND id = $2",
+            (404, "not_found"),
+        ),
+        (
+            "merge",
+            "UPDATE customers.contacts SET version = version + 1, merged_into_id = \
+             (SELECT id FROM customers.contacts WHERE workspace_id = $1 AND id <> $2) \
+             WHERE workspace_id = $1 AND id = $2",
+            (404, "not_found"),
+        ),
+        (
+            "erasure request",
+            "INSERT INTO customers.erasure_requests (id, workspace_id, contact_id, target, broker_member_id, \
+             requested_by_member_id, requested_by_user_id, reason, created_at, contest_until) \
+             VALUES (gen_random_uuid(), $1, $2, 'contact', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), \
+             'Pediu', now(), current_date)",
+            (409, "refused"),
+        ),
+        ("same document", "", (409, "refused")),
+    ] {
+        let workspace_id = Uuid::now_v7();
+        let manager = actor(workspace_id, MANAGER);
+        let ana = insert_full(&pool, workspace_id).await;
+        insert_contact(&pool, workspace_id, "Bia Inventada").await;
+        remove(&app, &manager, &ana).await;
+        let mut first = pool.begin().await.unwrap();
+        if write.is_empty() {
+            let twin = Contact::new(workspace_id, full_contact_data(), clock::now()).unwrap();
+            contacts::insert(&mut first, &encryption(), &twin, None)
+                .await
+                .unwrap();
+        } else {
+            for sql in [hold, write] {
+                let write = sqlx::query(sql).bind(workspace_id).bind(ana.id());
+                write.execute(&mut *first).await.unwrap();
+            }
+        }
+        let restoring = tokio::spawn({
+            let (app, manager, ana) = (app.clone(), manager.clone(), ana.clone());
+            async move { restore(&app, &manager, &ana).await }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(!restoring.is_finished(), "{name} is not waited for");
+        first.commit().await.unwrap();
+        let (status, answer) = restoring.await.unwrap();
+        let code = answer["error"]["code"].as_str().unwrap();
+        assert_eq!((status, code), expected, "{name} {answer}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn restoring_erasing_merging_and_registering_at_once_leave_one_answer(pool: PgPool) {
+    let app = app(&pool, Arc::new(InMemoryStorage::default())).await;
+    for round in 0..8 {
+        let workspace_id = Uuid::now_v7();
+        let manager = actor(workspace_id, MANAGER);
+        let ana = insert_full(&pool, workspace_id).await;
+        let kept = insert_contact(&pool, workspace_id, "Bia Inventada").await;
+        remove(&app, &manager, &ana).await;
+        let (uri, body) = match round % 4 {
+            0 | 1 => (
+                format!("/contacts/{}/anonymize", ana.id()),
+                json!({ "name": ana.data().name }),
+            ),
+            2 => (
+                format!("/contacts/{}/merge", kept.id()),
+                json!({ "version": 1, "other_id": ana.id(), "other_version": 3 }),
+            ),
+            _ => (
+                "/contacts".to_string(),
+                json!({ "name": "Ana de novo", "whatsapp": "62900000009", "document_type": "cpf", "document": "52998224725" }),
+            ),
+        };
+        let (restored, (status, answer)) = tokio::join!(
+            restore(&app, &manager, &ana),
+            send(&app, &manager, "POST", &uri, body)
+        );
+        let (is_live, is_erased, is_merged): (bool, bool, bool) = sqlx::query_as(
+            "SELECT deleted_at IS NULL, anonymized_at IS NOT NULL, merged_into_id IS NOT NULL \
+             FROM customers.contacts WHERE id = $1",
+        )
+        .bind(ana.id())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        match round % 4 {
+            0 | 1 => {
+                assert_eq!(status, 204, "{answer}");
+                assert!(is_erased && !is_live);
+                assert!([204, 404, 409].contains(&restored.0), "{}", restored.1);
+            }
+            2 => {
+                assert_eq!(restored.0, 204, "{}", restored.1);
+                assert_eq!(is_merged, status == 200, "{answer}");
+                assert!(is_live != is_merged);
+            }
+            _ => {
+                assert_eq!(is_live, restored.0 == 204, "{}", restored.1);
+                assert!((status == 201) != is_live, "{status} {answer}");
+            }
+        }
     }
 }

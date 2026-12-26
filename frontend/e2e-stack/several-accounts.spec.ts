@@ -681,6 +681,8 @@ const ofAnArrival = "/api/properties/{id}/arrival";
 
 function statusOf(template: string, { kind }: Account) {
   if (ofTheChat.includes(template)) return 404;
+  // The customers of this scene were not removed.
+  if (template === "/api/contacts/{id}/restoration") return 404;
   // Only a property of an agency has a captor who follows its deals.
   if (kind === "individual" && template === "/api/properties/{id}/followed-deals") return 404;
   if (kind === "agency" ? closedToAgencies.test(template) || template === ofAnArrival : template === ofTheTeam) return 404;

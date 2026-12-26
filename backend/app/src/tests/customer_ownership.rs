@@ -353,6 +353,18 @@ fn cases(ids: Ids, own: Uuid, me: Uuid, stage: &Value) -> Vec<Case> {
         ),
         (
             "GET",
+            "/api/contacts/{id}/restoration",
+            at("/api/contacts/{id}/restoration", contact),
+            none.clone(),
+        ),
+        (
+            "POST",
+            "/api/contacts/{id}/restoration",
+            at("/api/contacts/{id}/restoration", contact),
+            none.clone(),
+        ),
+        (
+            "GET",
             "/api/contacts/{id}/consents",
             at("/api/contacts/{id}/consents", contact),
             none.clone(),
@@ -789,7 +801,13 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
         let is_refused = match (answer.0, method) {
             (200, "GET") => answer.1["data"] == json!([]),
             (403, _) => {
-                let ends = ["/anonymize", "/exports", "/assignee", "/ownership-review"];
+                let ends = [
+                    "/anonymize",
+                    "/restoration",
+                    "/exports",
+                    "/assignee",
+                    "/ownership-review",
+                ];
                 let manager_only = [
                     "/erasure-requests",
                     "/erasure-items",
@@ -943,7 +961,8 @@ async fn an_individual_account_keeps_everything_open_and_records_no_ownership(po
     let (_, stages) = get_as(&router, &session, "/api/stages").await;
     let me = member_of(&pool, &ana).await;
     let mut reads = cases(ids, contact, me, &stages["data"][0]["id"]);
-    reads.retain(|case| case.0 == "GET");
+    // This customer was not removed: there is nothing to restore.
+    reads.retain(|case| case.0 == "GET" && !case.1.ends_with("/restoration"));
     assert!(reads.len() >= 10, "{}", reads.len());
     for role in ["owner", "admin", "assistant", "finance", "broker"] {
         sqlx::query("UPDATE auth.members SET role = $1 WHERE user_id = $2")
