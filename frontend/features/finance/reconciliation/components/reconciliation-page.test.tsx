@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { dayDifference } from "../texts";
 import { ReconciliationPage } from "./reconciliation-page";
@@ -131,7 +132,7 @@ const write = async ({ request }: { request: Request }) => {
     if (item) paired = [...paired, pairOf(item, personalEntry("p1", "2026-12-20"))];
     unpaired = unpaired.filter((one) => one !== item);
   }
-  return HttpResponse.json({ data: { id: "t1", version: "v1" } });
+  return HttpResponse.json({ data: { id: "t1", version: "v1" } }, { status: successOf(request) });
 };
 
 let client: ReturnType<typeof createQueryClient>;

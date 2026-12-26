@@ -11,12 +11,16 @@ export function ProfileBadges({ profiles }: Pick<ContactSummary, "profiles">) {
   ));
 }
 
-export function ContactTags({ profiles, labels }: Pick<ContactSummary, "profiles" | "labels">) {
+export function ContactTags({
+  profiles,
+  labels,
+  maxLabels,
+}: Pick<ContactSummary, "profiles" | "labels"> & { maxLabels?: number }) {
   if (profiles.length + labels.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <ProfileBadges profiles={profiles} />
-      <LabelBadges labels={labels} />
+      <LabelBadges labels={labels} max={maxLabels} />
     </div>
   );
 }

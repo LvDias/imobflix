@@ -436,6 +436,13 @@ describe("reviewing who brought", () => {
       kind,
     );
 
+  it("says under the list that the names failed", async () => {
+    server.use(http.get("*/api/members", () => refuse(500)));
+    openReviews();
+    const failure = await screen.findByText("Não foi possível carregar os nomes.");
+    expect((await screen.findByText("Cliente dois")).compareDocumentPosition(failure)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("marks each one with what was shown, and moves the focus on", async () => {
     openReviews();
     expect(await screen.findByText("Parece repetido")).toBeInTheDocument();

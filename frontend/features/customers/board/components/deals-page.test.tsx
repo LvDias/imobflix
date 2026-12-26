@@ -132,6 +132,31 @@ describe("DealsPage", () => {
     expect(screen.getByRole("link", { name: "Agenda" })).toHaveAttribute("href", "/agenda");
   });
 
+  it.each(["", "?ver=lista"])("says nothing of a property that is not there, nor of the only person in charge, at %o", async (address) => {
+    const me = { id: "pessoa-ana", name: "Ana Exemplo" };
+    const cards = (assignees: { id: string; name: string }[]) =>
+      columns.map((shown) => ({ ...shown, deals: shown.deals.map((card) => ({ ...card, assignees })) }));
+    columns = cards([me]);
+    const { unmount } = open(address);
+    const card = async () => {
+      await screen.findAllByRole("link", { name: "Cliente a" });
+      return within(document.querySelector<HTMLElement>('li[data-deal="a"]')!);
+    };
+    const alone = await card();
+    await waitFor(() => expect(alone.queryByText(/^Responsável:/)).not.toBeInTheDocument());
+    expect(alone.getByText("Sem próxima ação")).toBeInTheDocument();
+    expect(alone.queryByText("Imóvel não informado")).not.toBeInTheDocument();
+    unmount();
+    // One deal of somebody else, and every card says whose it is.
+    columns[1]!.deals[0]!.assignees = [{ id: "caio", name: "Caio Teste" }];
+    const { unmount: leave } = open(address);
+    expect((await card()).getByText("Responsável: Ana Exemplo")).toBeInTheDocument();
+    leave();
+    columns = cards([]);
+    open(address);
+    expect((await card()).getByText("Sem responsável")).toBeInTheDocument();
+  });
+
   it.each(["", "?ver=lista"])("marks a card that may be repeated, in words, at %o", async (address) => {
     columns[0]!.deals[0] = deal("a", "novo", { possible_duplicate: true });
     open(address);

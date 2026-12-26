@@ -40,6 +40,8 @@ const box = (page: Page) => page.getByRole("checkbox", { name: /^Li e aceito est
 const deadlineIn = (scope: Page | ReturnType<Page["getByRole"]>, days: string) =>
   scope.getByRole("heading", { name: `Negócios retidos: até ${days}`, exact: true });
 const section = (page: Page) => region(page, "Regra da imobiliária");
+// Up to date, it is one closed line.
+const openSection = (page: Page) => section(page).getByRole("button", { name: /^Regra da imobiliária Prazo de/ }).click();
 const comeBack = (page: Page) =>
   page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
 
@@ -122,6 +124,7 @@ test("a deadline changed with the invitation open is shown, unticked, and accept
   await test.step("the owner changes it on the screen", async () => {
     await box(page).check();
     await owner.goto(members);
+    await openSection(owner);
     await button(owner, "Alterar prazo").click();
     const sheet = owner.getByRole("dialog", { name: "Alterar prazo" });
     const days = sheet.getByLabel("Prazo dos negócios retidos, em dias");
@@ -235,9 +238,10 @@ test("only the owner changes the deadline, and only who is not the owner accepts
     expect((await ruleOf(member)).accepted, role).toMatchObject({ text_version: 1, hold_days: 90 });
     const page = await member.newPage();
     await page.goto(members);
-    await expect(section(page)).toContainText(/^Regra da imobiliáriaVocê aceitou em /);
+    await openSection(page);
+    await expect(section(page).getByText(/^Você aceitou em /)).toBeVisible();
     await expect(button(page, "Ler a regra")).toBeVisible();
-    await expect(button(page, /prazo/i)).toHaveCount(0);
+    await expect(button(page, /(Alterar|Definir) prazo/)).toHaveCount(0);
   }
   expect((await call(context, "POST", "/agency-rule/acceptances", answer)).status).toBe(403);
   for (const hold_days of [0, 181, -1]) {

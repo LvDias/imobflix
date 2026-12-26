@@ -97,6 +97,17 @@ describe("list", () => {
     expect(screen.getByRole("button", { name: "Filtros (2)" })).toBeInTheDocument();
   });
 
+  it("shows three labels in the card, and says how many are left", async () => {
+    const labels = [1, 2, 3, 4, 5].map((n) => ({ ...launch, id: `${n}`, name: `Etiqueta ${n}` }));
+    server.use(http.get("*/api/contacts", () => list([{ ...summary("bia", "Bia Inventada"), labels }])));
+    open();
+    const table = within(await screen.findByRole("table"));
+    expect(table.getAllByText(/^Etiqueta \d$/)).toHaveLength(5);
+    const card = within(screen.getAllByRole("listitem").find((item) => within(item).queryByText("Bia Inventada"))!);
+    expect(card.getAllByText(/^Etiqueta \d$/)).toHaveLength(3);
+    expect(card.getByText("e mais 2 etiquetas")).toBeInTheDocument();
+  });
+
   it("filters by label, and ignores one that is gone", async () => {
     const { unmount } = open(`?etiqueta=${vip.id}`);
     await screen.findByRole("table");

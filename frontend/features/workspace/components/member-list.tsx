@@ -80,10 +80,12 @@ export function MemberList({
                 </p>
                 <Badge variant="secondary">{roles[member.role].label}</Badge>
               </div>
-              {canManage && member.email && (
-                <p className="text-sm break-all text-muted-foreground">{member.email}</p>
+              {canManage && (
+                <div className="flex items-center justify-between gap-2 large-text:flex-wrap">
+                  <p className="min-w-0 text-sm break-all text-muted-foreground">{member.email}</p>
+                  {manage(member)}
+                </div>
               )}
-              {manage(member)}
             </Card>
           </li>
         ))}

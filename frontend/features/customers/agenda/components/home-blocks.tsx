@@ -21,7 +21,6 @@ import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
-import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -193,6 +192,7 @@ export function ArrivalsBlock() {
   );
 }
 
+// Only how many: they tell what already happened, and are above the work of the day.
 export function NoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useUnseenNotices();
@@ -207,15 +207,7 @@ export function NoticesBlock() {
       headingRef={headingRef}
       action={<BlockLink href="/clientes/avisos">Ver avisos</BlockLink>}
     >
-      <ul className="divide-y">
-        {query.data.data.map((notice) => (
-          <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
-            <p className="font-semibold">{noticeTitle(notice)}</p>
-            <p><NoticeSubject notice={notice} /></p>
-            <p className="text-muted-foreground">{noticeMoment(notice)}</p>
-          </li>
-        ))}
-      </ul>
+      {null}
     </HomeBlock>
   );
 }

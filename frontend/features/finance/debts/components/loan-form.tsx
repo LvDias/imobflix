@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useFormState, useWatch } from "react-hook-form";
 import { DateField } from "@/components/shared/date-field";
@@ -31,6 +31,8 @@ export function LoanForm({
 }) {
   const [opened] = useState(loan);
   const actionId = useActionId();
+  const outdatedId = useId();
+  const [isOutdated, setOutdated] = useState(false);
   const form = useForm({
     resolver: zodResolver(loanSchema),
     defaultValues: {
@@ -61,6 +63,7 @@ export function LoanForm({
           run: () => removeLoan(bookId, opened),
         }
       }
+      blockedBy={isOutdated ? outdatedId : undefined}
       headingRef={headingRef}
       onClose={onClose}
     >
@@ -102,12 +105,16 @@ export function LoanForm({
         />
       )}
       <RateField form={form} name="monthly_rate" label="Taxa de juros ao mês (%) (opcional)" />
-      {opened && isDirty && (
-        <p className="border-t pt-6 text-sm text-muted-foreground">
-          Salve ou cancele as mudanças para desfazer uma parcela registrada.
-        </p>
+      {opened && (
+        <LastInstallments
+          bookId={bookId}
+          loan={opened}
+          unsaved={isDirty}
+          outdatedId={outdatedId}
+          onOutdated={() => setOutdated(true)}
+          onClose={onClose}
+        />
       )}
-      {opened && !isDirty && <LastInstallments bookId={bookId} loan={opened} onClose={onClose} />}
       <ExternalReference text={opened?.external_reference} />
     </RecordForm>
   );

@@ -6,6 +6,8 @@ use customers::{ErasureEmail, OwnerNoticeEmail, OwnerNoticeMailer};
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
 
+use crate::waiting_mailer::id_of;
+
 pub struct EmailOwnerNoticeMailer {
     pub pool: PgPool,
     pub email_gateway: Arc<dyn EmailGateway>,
@@ -35,7 +37,7 @@ impl EmailOwnerNoticeMailer {
         .ok_or(UseCaseError::NotFound("member"))?;
         let link = format!("{}{path}?conta={}", self.web_url, email.workspace_id);
         let message = EmailMessage {
-            id: email.id,
+            id: id_of(&format!("{} {to}", email.id)),
             takes_replies: true,
             to,
             subject: subject.into(),

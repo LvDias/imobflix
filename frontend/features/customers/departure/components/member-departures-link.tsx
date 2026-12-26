@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemberDepartures } from "../api/use-record";
+import { searchHash } from "./departed-customer-search";
 import { useSeesDepartures } from "./member-departures-page";
 
 // Only when somebody left. A failed read shows nothing: the way in is not worth a warning in Membros.
@@ -24,7 +25,7 @@ export function WhoLeftHint() {
   return (
     <p className="text-center text-sm">
       Se ele saiu com um corretor, procure em{" "}
-      <Link href="/configuracoes/membros/saidas" className="text-primary underline">
+      <Link href={`/configuracoes/membros/saidas${searchHash}`} className="text-primary underline">
         Quem saiu
       </Link>
       .

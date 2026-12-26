@@ -42,7 +42,7 @@ impl AnnounceTermsUseCase {
             day.year()
         );
         EmailMessage {
-            id: claimed.id,
+            id: claimed.email_id,
             takes_replies: true,
             to: claimed.to,
             subject: format!("Novos Termos a partir de {day}"),
@@ -80,6 +80,7 @@ mod tests {
         };
         let claimed = ClaimedTermsEmail {
             id: Uuid::now_v7(),
+            email_id: Uuid::now_v7(),
             to: "ana@example.com".into(),
         };
         let due = || repository.due.lock().unwrap().push(claimed.clone());
@@ -104,7 +105,7 @@ mod tests {
         assert!(sent[0].takes_replies);
         assert_eq!(
             (sent[0].id, sent[0].to.as_str()),
-            (claimed.id, "ana@example.com")
+            (claimed.email_id, "ana@example.com")
         );
         assert_eq!(sent[0].subject, "Novos Termos a partir de 15/01/2999");
         for text in ["termos", "privacidade"] {

@@ -130,11 +130,14 @@ it("only says which ones wait for the copy of a property, with nothing to confir
   copies = [bia, { ...gone, broker_name: null }];
   open();
   const shown = within(await screen.findByRole("region", { name: "Esperam a cópia de um imóvel" }));
+  const line = shown.getByRole("button", { name: "Esperam a cópia de um imóvel 2 clientes. Você não precisa fazer nada.", expanded: false });
+  expect(shown.queryByRole("listitem")).not.toBeInTheDocument();
+  await userEvent.click(line);
   expect(shown.getByText(/Pode demorar se o imóvel tiver uma locação em vigor\. Você não precisa fazer nada\.$/)).toBeInTheDocument();
   expect(shown.getAllByRole("listitem").map(({ textContent }) => textContent)).toEqual([
     "Apagar os dados de Bia Inventadasaiu com Caio Teste em 20/12/2026.",
     "Apagar os dados de um clientesaiu com um corretor em 20/12/2026.O cadastro dele já foi apagado, porque o prazo acabou.",
   ]);
-  expect(shown.queryByRole("button")).not.toBeInTheDocument();
+  expect(shown.getAllByRole("button")).toEqual([line]);
   expect(screen.queryByRole("region", { name: "Esperam a sua conferência" })).not.toBeInTheDocument();
 });

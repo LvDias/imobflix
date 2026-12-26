@@ -106,7 +106,6 @@ export function ReviewsPage() {
           <p className="text-sm">
             Marcar como revisado só tira o cliente desta lista. O cadastro e quem trouxe não mudam.
           </p>
-          <MemberNamesFailure focusTitle={focusTitle} />
           <Rows rows={rows} />
           {total > reviewsPerPage && (
             <Pagination
@@ -119,6 +118,8 @@ export function ReviewsPage() {
               }}
             />
           )}
+          {/* Last: it may arrive late, and must not move what is being pressed. */}
+          <MemberNamesFailure focusTitle={focusTitle} />
         </div>
       )}
     </div>

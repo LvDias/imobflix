@@ -973,7 +973,7 @@ Luan gave the Phase 1 GO and accepted every recommendation in the Phase 1 questi
 - **Gateways (G1), all reversible.** backend-dev.
   - `EMAIL_GATEWAY` and `WHATSAPP_GATEWAY` choose the implementation. Outside development only `resend`, `cloud_api` and `baileys` start.
   - Development sends through Mailpit's HTTP API, not SMTP, so no SMTP library is needed.
-  - Resend is retried up to 3 times with the same idempotency key. WhatsApp is retried once, only when Meta answers with a temporary error; with an unknown outcome the user asks for a new code.
+  - Resend is retried up to 3 times with the same idempotency key. `invalid_idempotent_request` counts as sent: Resend keeps a key for 24 hours only when it accepted the e-mail. So one id never carries news that the first text did not have, and in the queues that try for longer (Terms, requests to erase, who left) the id also has the address: who changes it meanwhile is told at the new one. The reminder of charges keeps one id a day, because the next day has another. WhatsApp is retried once, only when Meta answers with a temporary error; with an unknown outcome the user asks for a new code.
   - Delivery statuses are logged, not stored: no screen shows them and they never verify a phone. The log has a hash of the Meta message id, because the id itself contains the phone number.
   - `cargo deny` checks only the Linux and macOS targets we build. It keeps the CDLA-licensed certificate bundle, used by `reqwest` on other systems, out of the policy.
 - **Sessions (A2), all reversible.** backend-dev.

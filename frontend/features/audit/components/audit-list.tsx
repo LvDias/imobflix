@@ -90,9 +90,6 @@ export function AuditList({ records, caption }: { records: AuditRecord[]; captio
                 <p className="text-sm text-muted-foreground">
                   <RecordDate iso={r.occurred_at} /> · <Author record={r} />
                 </p>
-                <p className="text-xs">
-                  ID <ShortId id={r.entity_id} />
-                </p>
                 <ChangesToggle
                   record={r}
                   open={open}
@@ -100,7 +97,14 @@ export function AuditList({ records, caption }: { records: AuditRecord[]; captio
                   onToggle={() => toggle(r.id)}
                   className="h-11 w-full"
                 />
-                {open && <ChangesPanel id={panelId} changes={r.changes} />}
+                {open && (
+                  <div id={panelId} className="space-y-2">
+                    <p className="text-xs">
+                      ID <ShortId id={r.entity_id} />
+                    </p>
+                    <ChangesPanel changes={r.changes} />
+                  </div>
+                )}
               </Card>
             </li>
           );
@@ -164,7 +168,7 @@ function ChangesToggle({
   );
 }
 
-function ChangesPanel({ id, changes }: { id: string; changes: unknown }) {
+function ChangesPanel({ id, changes }: { id?: string; changes: unknown }) {
   return (
     <pre id={id} className="rounded-md bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">
       {JSON.stringify(changes, null, 2)}

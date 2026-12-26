@@ -9,7 +9,6 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
 import type { SearchedCustomer } from "../api/use-record";
-import { Section } from "./held-deals";
 import { RecordRequestSheet, type RecordRequestProps } from "./record-request-sheet";
 import { titleRef } from "./title-ref";
 
@@ -18,7 +17,6 @@ const buttonClass = "h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto";
 type RequestOf = Omit<RecordRequestProps, "contactId" | "onDone">;
 
 type Props<Found> = {
-  title: string;
   intro: string;
   nobody: string;
   // Always the same words, whatever happened to the customer.
@@ -36,9 +34,8 @@ type Props<Found> = {
   requestOf: (customer: Found, searched: SearchedCustomer) => RequestOf;
 };
 
-// A customer by a whole number, to record what they asked for.
+// A customer by a whole number, to record what they asked for. Inside a section, which has the title.
 export function CustomerSearch<Found extends { contact_id: string }>({
-  title,
   intro,
   nobody,
   recordedText,
@@ -89,7 +86,7 @@ export function CustomerSearch<Found extends { contact_id: string }>({
   }
 
   return (
-    <Section title={title}>
+    <>
       <p className="text-sm">{intro}</p>
       <p ref={recordedRef} role="status" tabIndex={-1} className="text-sm font-medium wrap-anywhere empty:sr-only">
         {recorded && (recorded === "erasure" ? erasureRecordedText : recordedText)}
@@ -183,6 +180,6 @@ export function CustomerSearch<Found extends { contact_id: string }>({
           }}
         />
       )}
-    </Section>
+    </>
   );
 }
