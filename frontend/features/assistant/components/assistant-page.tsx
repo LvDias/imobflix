@@ -11,6 +11,7 @@ import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { isFocusAround, useLandingAfterRow } from "@/components/shared/focus-next";
+import { Fold } from "@/components/shared/fold";
 import { FormAlert } from "@/components/shared/form-alert";
 import { PageHeader } from "@/components/shared/page-header";
 import { SaveFailure } from "@/components/shared/save-failure";
@@ -72,6 +73,7 @@ function Content({ assistant }: { assistant: Assistant }) {
   }, []);
   const isOn = assistant.status === "on";
   const outdated = assistant.text_version !== assistantTextVersion;
+  const [isReading, setReading] = useState(false);
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader
@@ -87,24 +89,6 @@ function Content({ assistant }: { assistant: Assistant }) {
           </AlertDescription>
         </Alert>
       )}
-      <Card className="gap-4 p-4">
-        <h2 ref={textRef} tabIndex={-1} className="text-base font-semibold">
-          O que você precisa saber
-        </h2>
-        {outdated ? (
-          <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>
-              <TextToReload />
-            </FormAlert>
-          </div>
-        ) : (
-          <>
-            <AccountText />
-            {!isOn && <TurnOn turnedOnRef={turnedOnRef} />}
-            <p className="text-sm text-muted-foreground">Versão {assistantTextVersion}</p>
-          </>
-        )}
-      </Card>
       {isOn && (
         <Card className="gap-3 p-4">
           <h2 ref={landing} tabIndex={-1} className="text-base font-semibold">
@@ -112,6 +96,35 @@ function Content({ assistant }: { assistant: Assistant }) {
           </h2>
           <p className="text-sm">{sinceText(assistant)}</p>
           {assistant.can_manage && <TurnOff textRef={textRef} />}
+        </Card>
+      )}
+      {isOn && assistant.accepted && !outdated ? (
+        <Fold
+          title="O que você precisa saber"
+          summary={acceptedText(assistant)}
+          isOpen={isReading}
+          onToggle={() => setReading(!isReading)}
+        >
+          <AccountText />
+        </Fold>
+      ) : (
+        <Card className="gap-4 p-4">
+          <h2 ref={textRef} tabIndex={-1} className="text-base font-semibold">
+            O que você precisa saber
+          </h2>
+          {outdated ? (
+            <div ref={focusOnMount} tabIndex={-1}>
+              <FormAlert>
+                <TextToReload />
+              </FormAlert>
+            </div>
+          ) : (
+            <>
+              <AccountText />
+              {!isOn && <TurnOn turnedOnRef={turnedOnRef} />}
+              <p className="text-sm text-muted-foreground">Versão {assistantTextVersion}</p>
+            </>
+          )}
         </Card>
       )}
       {choosesPersonalBooks(assistant) && <PersonalBooks enabled={Boolean(assistant.personal_books?.enabled)} />}
@@ -123,6 +136,12 @@ function Content({ assistant }: { assistant: Assistant }) {
 function sinceText({ enabled_at, enabled_by_name }: Assistant) {
   if (!enabled_at) return "Ligada.";
   return `Ligada em ${formatDateTime(enabled_at)}${enabled_by_name ? ` por ${enabled_by_name}` : ""}.`;
+}
+
+// Turning it on is what accepts the text for the account. Only who manages it is told when.
+function acceptedText({ enabled_at }: Assistant) {
+  const when = enabled_at ? `Aceito para a conta em ${formatDateTime(enabled_at)}` : "Aceito para a conta pelo titular";
+  return `${when} · Versão ${assistantTextVersion}`;
 }
 
 function PersonalBooks({ enabled }: { enabled: boolean }) {
