@@ -662,6 +662,69 @@ describe("releasing a held deal", () => {
     );
   });
 
+  const unsure = "Não deu para confirmar se o negócio foi liberado. Verifique sua conexão e confira em Negócios antes de repetir.";
+  const released = "Este negócio não está mais retido. Os dados que saíram não aparecem mais aqui.";
+  const lost = () => HttpResponse.error();
+
+  it.each([
+    ["a customer", { customer_leaves: true, property_leaves: false }, lost],
+    ["a property", { customer_leaves: false, property_leaves: true }, lost],
+    ["a customer, and the second try is refused", { customer_leaves: true, property_leaves: false }, () => refuse(409, "conflict")],
+  ])("without an answer, takes away what left when the deal stays: %s", async (_, leaves, answer) => {
+    deal = { ...openDeal, hold: { ...hold, ...leaves, deal_leaves: false } };
+    answers.push(() => {
+      deal = { ...openDeal, version: 5 };
+      return answer();
+    });
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    await waitFor(() =>
+      expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(`/negocios/${openDeal.id}`, { warning: released }),
+    );
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the deal stays", `/negocios/${openDeal.id}`, released, () => HttpResponse.json({ data: { ...openDeal, version: 5 } })],
+    ["the deal is gone", "/negocios", "Não encontramos este negócio. Ele pode já ter saído da imobiliária.", () => refuse(404, "not_found")],
+  ])("takes it away at the first reading that works, when the one after the lost answer fails too: %s", async (_, path, warning, read) => {
+    answers.push(lost);
+    const { client } = open();
+    const pressed = await button();
+    server.use(http.get("*/api/deals/:id", lost));
+    await userEvent.click(pressed);
+    await confirm();
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+    server.use(http.get("*/api/deals/:id", read));
+    await act(() => client.refetchQueries({ queryKey: ["customers", "deal", openDeal.id] }));
+    expect(replaceDocument).toHaveBeenCalledExactlyOnceWith(path, { warning });
+  });
+
+  it("stays, with the doubt, when the deal is read again and is still held", async () => {
+    answers.push(lost);
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(replaceDocument).not.toHaveBeenCalled();
+    expect(await button()).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("goes back to the board when only the deal left, without an answer", async () => {
+    deal = { ...openDeal, hold: { ...hold, customer_leaves: false } };
+    answers.push(() => {
+      server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+      return HttpResponse.error();
+    });
+    open();
+    await userEvent.click(await button());
+    await confirm();
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/negocios"));
+    expect(replaceDocument).not.toHaveBeenCalled();
+  });
+
   it("is only for who manages the account", async () => {
     open(assistant);
     expect(await screen.findByText(/^Retido até o fim/)).toBeInTheDocument();
@@ -1329,7 +1392,7 @@ describe("parties", () => {
     ])("forgets the removal that failed with %i when the person is still there", async (status, code) => {
       const { client, release } = await removeCaio(() => refuse(status, code));
       release();
-      await screen.findByText(status === 409 ? /mudou em outro lugar/ : /^Não foi possível/);
+      await screen.findByText(status === 409 ? /mudou em outro lugar/ : /^Não deu para confirmar/);
       screen.getByRole("main").focus();
       await readAgainWith(client, openDeal.parties.slice(0, 1));
       await isGone();
@@ -1902,6 +1965,41 @@ describe("moving, ending and removing", () => {
     finish();
     expect(await screen.findByText("Negócio removido.")).toBeInTheDocument();
     expect(replace).toHaveBeenCalledWith("/negocios");
+  });
+
+  it.each([
+    ["was removed", true],
+    ["is still there", false],
+  ])("reads the deal again when the answer of the removal is lost: it %s", async (_, isRemoved) => {
+    server.use(
+      http.delete("*/api/deals/:id", () => {
+        if (isRemoved) server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press("Remover negócio");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    const doubt = "Não deu para confirmar se o negócio foi removido. Verifique sua conexão e confira o negócio antes de repetir.";
+    expect(await screen.findByText(isRemoved ? "Negócio removido." : doubt)).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledTimes(isRemoved ? 1 : 0);
+  });
+
+  it("shows that a participant left, although the answer was lost", async () => {
+    server.use(
+      http.patch("*/api/deals/:id", () => {
+        deal = { ...openDeal, version: 5, parties: openDeal.parties.slice(0, 1) };
+        return refuse(503, "internal");
+      }),
+    );
+    open();
+    await press(`Mais ações de ${caio.name}`);
+    await press(`Remover do negócio : ${caio.name}`);
+    await press("Remover");
+    expect(
+      await screen.findByText("Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Mais ações de ${caio.name}` })).not.toBeInTheDocument();
   });
 });
 

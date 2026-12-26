@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { focusNext, useRemovalLanding } from "@/components/shared/focus-next";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { changeNotSaved } from "@/components/shared/messages";
 import {
   AlertDialog,
@@ -32,7 +33,10 @@ export function useReportedWrite() {
     } catch (error) {
       if (onRefused && error instanceof ApiError && error.status === 409 && error.detail?.code === "refused") {
         onRefused(error.detail.message);
-      } else if (error instanceof Error) toast.error(isStale(error) ? changeNotSaved : failureText(error));
+      } else if (error instanceof Error) {
+        const lost = isUnconfirmed(error) && maybeDone(error, "a mudança foi feita", "confira nesta página antes de repetir");
+        toast.error(lost || (isStale(error) ? changeNotSaved : failureText(error)));
+      }
       return false;
     } finally {
       setIsPending(false);

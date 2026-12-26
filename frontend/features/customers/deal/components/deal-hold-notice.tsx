@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -12,6 +13,7 @@ import { capitalized, deliveredText, departureText, whoLeaves } from "@/features
 import { useCanManagePrivacy } from "@/features/customers/shared/components/identity-fields";
 import { ApiError } from "@/lib/api/client";
 import { useDealWrites, type Deal } from "../api/use-deal";
+import { watchRelease } from "../api/watch-release";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
 import type { AskFirst } from "./description-section";
 import { useFailureReport } from "./failure-report";
@@ -56,6 +58,7 @@ const titleRef = {
 };
 
 function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
+  const queryClient = useQueryClient();
   const { release, reload } = useDealWrites(deal.id);
   const report = useFailureReport(deal.id);
   const { leave } = useBackToDeals();
@@ -105,7 +108,22 @@ function Release({ deal, askFirst }: { deal: HeldDeal; askFirst: AskFirst }) {
         const isRead = await reload().then(() => true, () => false);
         if (isRead) setChanges((turn) => turn + 1);
         else await report(error);
-      } else await report(error);
+      } else {
+        // Of the hold that was sent: the one read again may not say any more who left.
+        const cleaning = takesData(deal.hold) ? watchRelease(queryClient, deal, deal.hold) : undefined;
+        await report(error, {
+          what: "o negócio foi liberado",
+          next: "confira em Negócios antes de repetir",
+          saysIt(read) {
+            if (cleaning) return cleaning.isOver();
+            if (read !== "gone") return false;
+            toast.warning(dealGone.warning);
+            leave();
+            return true;
+          },
+        });
+        if (cleaning?.isOver()) return;
+      }
     }
     pending.current = false;
     setPending(false);
