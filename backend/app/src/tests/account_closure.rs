@@ -64,7 +64,7 @@ async fn step(pool: &PgPool, step: &str, person: &Person) -> Result<usize, Strin
     run(pool, script(step, person, "now")).await
 }
 
-async fn change(pool: &PgPool, sql: &str) {
+pub(super) async fn change(pool: &PgPool, sql: &str) {
     sqlx::raw_sql(sqlx::AssertSqlSafe(sql.to_string()))
         .execute(pool)
         .await
@@ -783,7 +783,7 @@ fn only(tables: &Tables, keep: impl Fn(&str, &Value) -> bool) -> Tables {
 }
 
 /// The filler writes any text in any column.
-async fn without_checks(pool: &PgPool) {
+pub(super) async fn without_checks(pool: &PgPool) {
     change(
         pool,
         "DO $$ DECLARE c record; BEGIN \
@@ -795,7 +795,7 @@ async fn without_checks(pool: &PgPool) {
 }
 
 /// One row in every table, of this person in this account.
-async fn fill(pool: &PgPool, account: Uuid, person: &Person) {
+pub(super) async fn fill(pool: &PgPool, account: Uuid, person: &Person) {
     let person = person.user_id;
     let sql = format!(
         "BEGIN; CREATE TEMP TABLE filling ON COMMIT DROP AS \

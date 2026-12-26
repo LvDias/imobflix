@@ -318,7 +318,11 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 ### With a copy of the backup service
 
-1. **Keep the current state, if the site still answers.** In EasyPanel, empty `BACKUP_KEEP_DAYS`, or that copy may delete the one you need, write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`, with that word.
+1. **Keep the current state, if the site still answers.** In EasyPanel, empty `BACKUP_KEEP_DAYS`, or that copy may delete the one you need, **and write down the day:** until the number is back, no old copy expires. Write a new word in `BACKUP_NOW`, press **Deploy**, and wait for the copy to end, with one of these:
+   - `backup finished`, with that word: go on.
+   - `ERRO: cópia incompleta`: go on too. The storage lost some files, but this copy has the whole database, so it keeps the current state.
+   - `ERRO: cópia guardada, mas não conferida`: the copy was made, with the whole database, and nobody knows whether it misses files. Write another new word and press **Deploy** once more. If it says the same, go on.
+   - `ERRO: a cópia de segurança não foi feita`: there is no copy of now. The reason is in the log: repair it and repeat, or ask for help. Go on without it only if the site no longer answers.
 2. **Stop the service before anything else.** It would copy half a database, or hold the exchange. Empty `COMPOSE_PROFILES` in EasyPanel, **without pressing Deploy**, so that no Deploy of the restore starts it. This stops it, and keeps what opens the copies in a file that only root reads:
 
    ```
@@ -336,6 +340,10 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    ```
    docker run --rm --env-file service.env --network <project>_backup imobflix-restore python3 /opt/restore.py copies
    ```
+
+   **Take one with the mark `complete`.** One with `incomplete` misses files, and one without either was not checked: with them, `get` ends with `ATENÇÃO`. `latest` may be one of these.
+
+   **If the day you need has only one of these, it can be used:** its database is whole. `complete` first, then `incomplete`, and one without a mark last. The files that it misses are looked for in the other copies afterwards, in item 5.
 
    In the place of the first command of step 1 of "Restore", get it. It needs free disk for one more copy of everything. It ends with `cópia inteira`: anything else changed nothing, and is repeated.
 
@@ -367,7 +375,62 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    rm /opt/imobflix-backup/service.env && docker rmi imobflix-restore
    ```
 
-   Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back.
+   Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back. With `não conferida`, write another new word and press **Deploy** again.
+
+   With `ERRO: cópia incompleta`, the restored database mentions files that somebody **erased** after the copy that you restored. **Put none back yet:** among them may be the documents of who asked to be erased. In this order:
+
+   1. Repeat every erasure and removal of step 8 of "Restore", or of the lists of `restore-after-changes.md` if you followed that one. A request that still waits for an answer or for its term is not done yet: wait for it to end. Each day has its copy, `incomplete`, and its e-mail. **Wait at most 14 days from the day you wrote down,** because the old copies, which do not expire meanwhile, also have what people asked to erase, and a customer held by a closed deal may wait for years. After that, ask for help to take the files of these people out of the list and put the others back.
+   2. Write another new word in `BACKUP_NOW`, press **Deploy**, and wait for the copy to end.
+   3. If it still misses files, follow "Files that the storage lost", below, from item 2 on, with the list of **this** copy, never of one before it. In item 4, start with the copy that you restored, also when it is `incomplete`, and then the others.
+   4. Tell each account of the list that a file removed after the copy is back, with its content, and has to be removed again. The log shows only the first 50 files: `cut -d/ -f1 restored/wanted.txt | sort -u`, in the folder of that part, shows all the accounts, by their ids. One that is not an account is the departure of a broker.
+
+### Files that the storage lost
+
+For the e-mail "Cópia incompleta: faltam arquivos", with the site on the air. The paths have only ids.
+
+**After a restore, first do items 1 and 2 of the end of "With a copy of the backup service", above.** Files that somebody erased are missing too, and this would bring them back.
+
+**All the commands are on the server, as root, in the same folder,** because the files go back through the network of the site. What is done in EasyPanel is in a browser. The service stays on. It needs free disk for two more copies of everything.
+
+1. **Make a copy now, for a list of now.** With an older list, a file of somebody who was erased since then would come back. In EasyPanel, write a new word in `BACKUP_NOW`, press **Deploy**, and wait for the copy to end:
+   - `ERRO: cópia incompleta`: go on, the same day.
+   - `backup finished`: nothing is missing any more. Stop here.
+   - `ERRO: cópia guardada, mas não conferida`: it has no list. Write another new word and press **Deploy** again. If it says the same, ask for help.
+   - `ERRO: a cópia de segurança não foi feita`: there is no new list. The reason is in the log: repair it and repeat, or ask for help.
+2. On the server, prepare the folder, and see the copies:
+
+   ```
+   umask 077 && mkdir -p /opt/imobflix-backup/lost && cd /opt/imobflix-backup/lost
+   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <backup container> | grep '^BACKUP_' > service.env
+   docker tag "$(docker inspect -f '{{.Image}}' <backup container>)" imobflix-restore
+   docker run --rm --env-file service.env imobflix-restore python3 /opt/restore.py copies
+   ```
+
+3. Get the copy that you just made, the newest one, which is `incomplete`. It ends with `ATENÇÃO: faltam … arquivos`. **Keep its list with another name, once:**
+
+   ```
+   docker run --rm --env-file service.env -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get <newest id>
+   cp restored/missing.txt restored/wanted.txt
+   ```
+
+   **From here on use only `wanted.txt`, never `missing.txt`.** Each `get` of a copy that misses files writes the list of **that** copy over `missing.txt`. A file that is in that copy is not on its list: it would not come back, and nothing would say so.
+4. Get the last copy with the mark `complete`, and put back only the files of the list:
+
+   ```
+   docker run --rm --env-file service.env -v "$PWD:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py get <id>
+   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' <api container> | grep '^S3_' |
+     docker run --rm --env-file /dev/stdin --network <project>_backup -v "$PWD/restored:/work" -w /work -u 0 imobflix-restore python3 /opt/restore.py put wanted.txt
+   ```
+
+   `não está na cópia` names what this copy does not have. **It is not lost yet:** a file sent after that copy may be in one of the days in between. Repeat the two commands of this item, with the same `wanted.txt`, for each copy between that one and the newest, also `incomplete` or without a mark. Without any `complete` copy, do it for all of them. Putting the same file back twice changes nothing. Stop when every file of the list came back in one of them.
+
+   **If the day ends before this item is over, or somebody was erased meanwhile, make the list again from item 1 before the next `put`.**
+5. **Only a file that every copy named with `não está na cópia` is lost.** With the ids of the log, tell the account which customer or property it is: they send it again and remove the old one.
+6. Write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. While a lost file was not removed by the account, it is still `ERRO: cópia incompleta`, with only those. Then delete the folder and the image, it is personal data:
+
+   ```
+   cd / && rm -r /opt/imobflix-backup/lost && docker rmi imobflix-restore
+   ```
 
 ### Files that left the bucket
 
@@ -560,17 +623,19 @@ Count on it not coming back. Delete by date, never to take one person out: a cop
 
 **Not proven yet: it needs an account in B2, which is Luan's.** Do it in a test bucket, with invented data, before real data. Create the bucket and the first key as in "Turn it on", and a folder on your computer with `backup.sh` and a `backup.env` for that bucket.
 
-1. Two copies, then delete one. No command may answer with an error:
+1. Two copies, then delete one and mark the other, as the backup service does. No command may answer with an error, and the last one shows **one** copy, with the mark `complete`:
 
    ```
    ./backup.sh init
    ./backup.sh backup /work/backup.sh
    date > new.txt && ./backup.sh backup /work/new.txt
    ./backup.sh forget latest --prune --max-unused 0
+   ./backup.sh tag --add complete latest
    ./backup.sh check
+   ./backup.sh snapshots
    ```
 
-2. With the key of the account, `b2 ls --recursive --versions b2://<bucket>` shows what was deleted, still there and hidden.
+2. With the key of the account, `b2 ls --recursive --versions b2://<bucket>` shows what was deleted, still there and hidden: under `snapshots/`, two hidden files, the copy that was deleted and the one that was marked, because the mark writes it again with another ID.
 3. With the key of the server, `b2 rm --recursive --versions b2://<bucket>` **must be refused**, and the list of step 2 stays the same. So must changing the 14 days:
 
    ```

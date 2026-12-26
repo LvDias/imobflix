@@ -378,7 +378,7 @@ Our services and both databases run with a read-only disk, no Linux capability a
 
 **Not in use yet:** the backup of today is the script of `backup.md`, and this service was only rehearsed with an invented storage, never with B2 itself. Leave its variables out until this section says otherwise.
 
-`imobflix-backup` copies the database and the files, encrypted, every day at 03:30 of Brasília. If it starts and the copy of the day is missing, it makes it right away. Its log, in EasyPanel, says `cópia: desligada`, `cópia: ligada`, `backup finished` or `ERRO`, with the name of what is missing. A backup that is badly set never stops the site.
+`imobflix-backup` copies the database and the files, encrypted, every day at 03:30 of Brasília. If it starts and the copy of the day is missing, it makes it right away. Its log, in EasyPanel, says `cópia: desligada`, `cópia: ligada`, `backup finished` or `ERRO`, with the name of what is missing. **`backup finished` is only for a copy with every file that the database mentions.** The mark `complete` says the same: each of those files was read whole. It does not say that the content is the right one: a file changed or damaged in the storage, and still delivered, passes. A backup that is badly set never stops the site.
 
 | Variable | Value |
 |---|---|
@@ -388,15 +388,18 @@ Our services and both databases run with a read-only disk, no Linux capability a
 | `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET` | the key that writes and does not erase: password manager first, panel after |
 | `BACKUP_FILES_SECRET` | a new secret: the key that only reads the files of the site, created by the Deploy |
 | `BACKUP_RESEND_KEY` | a key of Resend only for this. The e-mails go from `EMAIL_FROM` to `ALERT_EMAIL` |
-| `BACKUP_KEEP_DAYS` | optional: 7 or more. Empty deletes nothing |
+| `BACKUP_KEEP_DAYS` | optional: 7 or more. Empty deletes nothing. The last complete copy stays 14 days more while the new ones miss files |
 | `BACKUP_NOW` | optional: any new word asks for one more copy, now. See "A copy before a new version", below |
 
 - **To turn it on,** fill in `COMPOSE_PROFILES` and the six variables, and press **Deploy**. **It is only on when `imobflix-backup` shows up in EasyPanel and its log says `backup finished`.** Without `COMPOSE_PROFILES`, or with another word in it, the service does not exist and nothing warns you. From then on, a Monday without the e-mail "Resumo semanal do backup" means that the backup stopped.
 - **A copy before a new version: ask for it before the PR enters `main`.** A Deploy takes the newest `main`, and the copy waits for the migration: asked for after the merge, it comes out already in the new version, and does not take you back.
   1. Before the merge, write a new word in `BACKUP_NOW` and press **Deploy**.
-  2. Wait for `backup finished`, with that word, in the log.
+  2. Wait for `backup finished`, with that word, in the log. With `ERRO`, do not merge. A word that made an incomplete copy is used up: after the repair, write another one.
   3. Only then merge the PR, and press **Deploy** again. Publish soon after the copy: what is saved in between is not in it.
+- **After a copy that was cut,** by a Deploy, a restart or a server that went down, the next `backup finished` may take some 45 minutes, and the log repeats `repository is already locked`. The copy itself is made before that: what waits is its mark, and the clean-up. **Do not press Deploy meanwhile:** the copy would stay without the mark, as one that was not checked, and another one is made when the service starts. After three without the mark since 03:30, no other is made until the next 03:30, and the e-mail "Cópia não conferida" says so. A new word in `BACKUP_NOW` tries again before that. **What nothing warns about on the same day:** a service that dies and does not come back. Only the missing summary of Monday tells it.
 - **One that fails is tried three times,** 3 minutes apart, before the e-mail. If the e-mail says that only the clean-up failed, the copy was made.
+- **"Cópia incompleta: faltam arquivos":** the copy was made, with the whole database, and the storage of the site lost some files. It comes every day until it is solved, and says until when the last complete copy stays. **Solve it before that day.** Each line `falta:` in the log has the kind of file and the ids of who mentions it, never a name; from 50 on, only the total. Whoever has the terminal gets the lost files back with "Files that the storage lost", in `backup.md`.
+- **"Cópia não conferida":** the copy was made, but nobody knows whether it misses a file, because the database did not answer or the check itself failed. The reason is in the log, after `não deu para conferir`. If the next day says the same, ask for help.
 - **To turn it off,** empty `BACKUP_REPOSITORY` and `BACKUP_PASSWORD` and the other four, press **Deploy**, and see `cópia: desligada`. Only then take `COMPOSE_PROFILES` out: without it first, the Deploy leaves the old container running, still copying. **With the backup on, do all of this before going back to an older version only by the Git ref. If a copy comes back too, do not:** it empties what opens the copies, so start with "With a copy of the backup service", in `backup.md`. With neither, the container stays running, no longer finds the database, and sends "O backup falhou" every day, without any copy.
 - **It needs a database created with `POSTGRES_BACKUP_PASSWORD`.** In an older one it ends with `ERRO` and says why.
 - **Nothing is written in the clear:** the database and the files go in one stream to restic. A copy that stops halfway does not exist.
