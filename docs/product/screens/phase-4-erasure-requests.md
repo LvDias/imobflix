@@ -120,7 +120,7 @@ First line, always: "{quem pediu} pediu em 23/12/2026." Then the situation below
 1. "Pedido: apagar {o que} de {cliente}." Whole customer: "Pedido: apagar todos os dados do cliente, {cliente}."
 2. Without the document: "Depois da contestação, a imobiliária tem um prazo para anexar o pedido escrito da pessoa. **Se anexar, os dados são apagados.** Se não anexar, nada é apagado."
    With it (B): "**O pedido escrito da pessoa já foi anexado. A sua contestação fica registrada, mas não impede que os dados sejam apagados** depois de {contest_until}."
-   This one is an `Alert` in the warning tone, right above the field, and part of the description of "Enviar contestação". Opening the sheet reads the request again before the button is available; if the document arrives with the sheet open and the page learns of it, the text changes, is announced, and what was typed stays.
+   This one is an `Alert` in the warning tone, right above the field, and part of the description of "Enviar contestação". Opening the sheet, and the one that answers about a closed deal, reads the request again before the button is available, also waiting for the network when there is none; if the document arrives with the sheet open and the page learns of it, the text changes, is announced, and what was typed stays.
 3. "Não dá para retirar nem mudar a contestação."
 4. `Textarea` "Motivo da contestação", required, up to 500. Help: "O titular e os administradores leem o motivo. Não escreva CPF, telefone ou renda do cliente. O motivo também sai na exportação dos dados do cliente." Error when empty: "Diga por que você contesta."
 

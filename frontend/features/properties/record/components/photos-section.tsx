@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { focusNext, rowAfter, useAfterRedraw, useRemovalLanding } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
 import { RecordBlock } from "@/components/shared/record-block";
 import { nothingYet, useRowNote } from "@/components/shared/record-rows";
 import { RecordSection } from "@/components/shared/record-section";
@@ -90,6 +91,7 @@ export function AlbumPhotos({
     focusNext(row, button ?? row ?? headingRef.current);
   }
 
+  const orderKey = album.photosKey.join();
   async function move(id: string, label: string, to: number) {
     if (!query.data || moving) return;
     const ids = photos.map((photo) => photo.id).filter((other) => other !== id);
@@ -98,8 +100,10 @@ export function AlbumPhotos({
     setMoved("");
     try {
       await reorder(query.data.meta.version, ids);
+      dropDoubt(orderKey);
       setMoved(`${capitalized(album.one)} movida para a posição ${to + 1} de ${ids.length}.`);
     } catch (error) {
+      if (saidDoubt(error, orderKey, `a ordem das ${album.many} mudou`, "confira a ordem antes de repetir")) return;
       const changed = error instanceof ApiError && (error.detail?.code === "conflict" || error.status === 422);
       toast.error(changed ? `As ${album.many} ${album.ofPlace} mudaram em outro lugar. Confira a ordem e tente de novo.` : photoFailure(error));
     } finally {
@@ -198,12 +202,15 @@ function PhotoCard({
   const [isOpen, setOpen] = useState(false);
   const actionsId = useId();
 
-  async function act(action: () => Promise<unknown>, done?: string) {
+  // `what`: "a foto foi removida".
+  async function act(what: string, action: () => Promise<unknown>, done?: string) {
     setBusy(true);
     try {
       await action();
+      dropDoubt(id);
       if (done) toast.success(done);
     } catch (error) {
+      if (saidDoubt(error, id, what, `confira as ${album.many} antes de repetir`)) return;
       if (!(error instanceof ApiError && error.status === 404)) toast.error(photoFailure(error));
     } finally {
       setBusy(false);
@@ -213,7 +220,7 @@ function PhotoCard({
   function confirmRemoval() {
     const row = rowRef.current;
     landingRef.current = (row && rowAfter(row)) ?? headingRef.current;
-    void act(() => remove(id), `${capitalized(album.one)} removida.`);
+    void act(`a ${album.one} foi removida`, () => remove(id), `${capitalized(album.one)} removida.`);
   }
 
   const mover = (label: string, to: number) => {
@@ -255,7 +262,7 @@ function PhotoCard({
           aria-label={`Tentar novamente ${name}`}
           aria-disabled={busy}
           onClick={() => {
-            if (!busy) void act(() => prepareAgain(id));
+            if (!busy) void act(`o preparo da ${album.one} recomeçou`, () => prepareAgain(id));
           }}
         >
           Tentar novamente

@@ -24,6 +24,12 @@ export async function readBefore<Data>(queryClient: QueryClient, queryKey: Query
   return queryClient.getQueryCache().find<Data>({ queryKey })?.fetch(undefined, { cancelRefetch: true });
 }
 
+// The same for every list on the screen under a key. A reading that fails is not told: the API refuses what changed.
+export async function listsReadBefore(queryClient: QueryClient, queryKey: QueryKey) {
+  const shown = queryClient.getQueryCache().findAll({ queryKey, type: "active" }).filter((query) => !query.isDisabled());
+  await Promise.allSettled(shown.map((query) => query.fetch(undefined, { cancelRefetch: true })));
+}
+
 // After a write. Without an answer the person is told at once, and nobody waits for a reading that may need a network that is
 // not there. With one, what it changed on the page comes first: a refusal may take the form away.
 export async function rereadAfter(reload: () => Promise<unknown>, error?: unknown) {

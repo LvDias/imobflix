@@ -75,14 +75,14 @@ describe("rentals to follow, on Início", () => {
     await waitFor(() => expect(screen.getByRole("listitem")).toHaveFocus());
   });
 
-  it("says that it failed without waiting for the network to come back", async () => {
+  it("says that it may have been done without waiting for the network to come back", async () => {
     notices = [renewal];
     server.use(http.post("*/api/properties/a/rentals/:id/renewal-dismissal", () => HttpResponse.error()));
     const { client } = renderSignedIn(<><RentalNoticesBlock /><Toaster /></>, both);
     const button = await screen.findByRole("button", { name: /^Entendi/ });
     loseNetworkIn(client, "*/api/properties/rental-notices");
     await userEvent.click(button);
-    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    expect(await screen.findByText("Não deu para confirmar se o aviso foi dispensado. Verifique sua conexão e confira em Início antes de repetir.")).toBeInTheDocument();
     expect(onlineManager.isOnline()).toBe(false);
     expect(button).toHaveAttribute("aria-disabled", "false");
   });
