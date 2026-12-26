@@ -1524,6 +1524,18 @@ describe("checklist", () => {
     expect(screen.getAllByText(/^Este item já foi removido/)).toHaveLength(1);
   });
 
+  it("says that the text was lost, in a notice that stays, when the item changed elsewhere", async () => {
+    const warning = vi.spyOn(toast, "warning");
+    server.use(http.patch("*/api/deals/:id/checklist/:item", () => refuse(409, "conflict")));
+    open();
+    await press("Editar Certidão");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
+    const text = "Este item mudou em outro lugar. A lista já mostra a versão atual. O que você digitou não foi salvo.";
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(warning).toHaveBeenCalledExactlyOnceWith(text, expect.objectContaining({ duration: Infinity }));
+    expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument();
+  });
+
   it("says nothing of a removed item when nothing was typed, nor when the page is left", async () => {
     const { unmount } = open();
     await press("Editar Certidão");

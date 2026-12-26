@@ -81,6 +81,19 @@ it("says that the name was lost when someone else removed the stage", async () =
   expect(screen.queryByLabelText("Nome da etapa")).not.toBeInTheDocument();
 });
 
+it("says that the name was lost, in a notice that stays, when the stage changed elsewhere", async () => {
+  const warning = vi.spyOn(toast, "warning");
+  server.use(http.patch("*/api/stages/:id", () => refuse(409, "conflict", "x")));
+  renderSignedIn(<FunnelPage />, everything);
+  await userEvent.click(await button("Renomear Visita"));
+  await userEvent.type(await screen.findByLabelText("Nome da etapa"), " marcada{Enter}");
+  await waitFor(() => expect(screen.queryByLabelText("Nome da etapa")).not.toBeInTheDocument());
+  expect(warning).toHaveBeenCalledExactlyOnceWith(
+    "Estes dados foram alterados em outro lugar. A lista já mostra a versão atual. O que você digitou não foi salvo.",
+    expect.objectContaining({ duration: Infinity }),
+  );
+});
+
 it("locks the fixed stages and the ends of the others", async () => {
   renderSignedIn(<FunnelPage />, everything);
   expect(await button("Subir Em contato")).toHaveAttribute("aria-disabled", "true");

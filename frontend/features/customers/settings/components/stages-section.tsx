@@ -169,6 +169,7 @@ function StageRow({
           schema={stageSchema}
           text={name}
           removed={removed}
+          changed={changedElsewhere}
           onSave={onRename}
           onFailure={reportFailure}
           onClose={() => setEditing(false)}
