@@ -260,7 +260,7 @@ fn audit_fields(charge: &RecurringCharge) -> Vec<AuditField> {
     let date = |date: Option<Date>| Value::from(date.map(|date| date.to_string()));
     vec![
         AuditField::shown("book_id", charge.book_id().to_string()),
-        AuditField::shown("name", data.name.as_str()),
+        AuditField::private("name", data.name.as_str()),
         AuditField::shown("payment_method", data.payment_method.as_str()),
         AuditField::shown("card_id", id(data.card_id)),
         AuditField::shown("amount_cents", data.amount.cents()),
@@ -275,7 +275,7 @@ fn audit_fields(charge: &RecurringCharge) -> Vec<AuditField> {
         AuditField::shown("notify", data.notify),
         AuditField::shown("paid_until", date(data.paid_until)),
         AuditField::shown("ended_on", date(data.ended_on)),
-        AuditField::shown("external_reference", data.external_reference.clone()),
+        AuditField::private("external_reference", data.external_reference.clone()),
     ]
 }
 

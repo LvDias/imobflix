@@ -132,6 +132,8 @@ fn created_events<D: CatalogData>(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use crate::application::book_access::ACCESS_PERMISSION;
     use crate::application::ports::InMemoryFinanceMembers;
@@ -179,7 +181,12 @@ mod tests {
             subcategories[0].data().category_id,
             people.map(Category::id)
         );
-        assert_eq!(books.events().len(), 1 + 19 + 1);
+        let events = books.events();
+        assert_eq!(events.len(), 1 + 19 + 1);
+        for event in events {
+            let name = &event.payload["changes"]["name"];
+            assert_eq!(name, &json!({ "changed": true }));
+        }
     }
 
     #[tokio::test]

@@ -18,7 +18,7 @@ fn require_owner(actor: &Actor) -> Result<(), UseCaseError> {
 
 fn audit_fields(book: &Book) -> Vec<AuditField> {
     vec![
-        AuditField::shown("name", book.name()),
+        AuditField::private("name", book.name()),
         AuditField::shown("kind", book.kind().as_str()),
     ]
 }

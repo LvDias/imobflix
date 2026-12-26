@@ -30,12 +30,12 @@ impl PositionData for CardDebtData {
     fn audit_fields(&self) -> Vec<AuditField> {
         let card_id = Value::from(self.card_id.map(|id| id.to_string()));
         vec![
-            AuditField::shown("name", self.name.as_str()),
+            AuditField::private("name", self.name.as_str()),
             AuditField::shown("balance_cents", self.balance.cents()),
             AuditField::shown("monthly_rate", self.monthly_rate.to_string()),
             AuditField::shown("monthly_payment_cents", self.monthly_payment.cents()),
             AuditField::shown("card_id", card_id),
-            AuditField::shown("external_reference", self.external_reference.clone()),
+            AuditField::private("external_reference", self.external_reference.clone()),
         ]
     }
 
@@ -58,14 +58,14 @@ impl PositionData for LoanData {
     fn audit_fields(&self) -> Vec<AuditField> {
         let monthly_rate = self.monthly_rate.map(|rate| rate.to_string());
         vec![
-            AuditField::shown("name", self.name.as_str()),
+            AuditField::private("name", self.name.as_str()),
             AuditField::shown("installment_cents", self.installment.cents()),
             AuditField::shown("total_installments", self.total_installments),
             AuditField::shown("paid_installments", self.paid_installments),
             AuditField::shown("next_due_on", self.next_due_on.to_string()),
             AuditField::shown("due_day", self.due_day().get()),
             AuditField::shown("monthly_rate", monthly_rate),
-            AuditField::shown("external_reference", self.external_reference.clone()),
+            AuditField::private("external_reference", self.external_reference.clone()),
         ]
     }
 
@@ -87,12 +87,12 @@ impl PositionData for AssetData {
 
     fn audit_fields(&self) -> Vec<AuditField> {
         vec![
-            AuditField::shown("name", self.name.as_str()),
+            AuditField::private("name", self.name.as_str()),
             AuditField::shown("kind", self.kind.as_str()),
             AuditField::shown("value_cents", self.value.cents()),
             AuditField::shown("valued_on", self.valued_on.to_string()),
             AuditField::private("note", self.note.clone()),
-            AuditField::shown("external_reference", self.external_reference.clone()),
+            AuditField::private("external_reference", self.external_reference.clone()),
         ]
     }
 
