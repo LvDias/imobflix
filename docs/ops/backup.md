@@ -318,7 +318,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
 ### With a copy of the backup service
 
-1. **Keep the current state, if the site still answers.** In EasyPanel, empty `BACKUP_KEEP_DAYS`, or that copy may delete the one you need, write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`, with that word.
+1. **Keep the current state, if the site still answers.** In EasyPanel, empty `BACKUP_KEEP_DAYS`, or that copy may delete the one you need, **and write down the day:** until the number is back, no old copy expires. Write a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`, with that word.
 2. **Stop the service before anything else.** It would copy half a database, or hold the exchange. Empty `COMPOSE_PROFILES` in EasyPanel, **without pressing Deploy**, so that no Deploy of the restore starts it. This stops it, and keeps what opens the copies in a file that only root reads:
 
    ```
@@ -373,10 +373,10 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
 
    With `ERRO: cópia incompleta`, the restored database mentions files that somebody **erased** after the copy that you restored. **Put none back yet:** among them may be the documents of who asked to be erased. In this order:
 
-   1. Repeat every erasure and removal of step 8 of "Restore", or of the lists of `restore-after-changes.md` if you followed that one. A request that still waits for an answer or for its term is not done yet: wait for it to end. Each day has its copy, `incomplete`, and its e-mail.
+   1. Repeat every erasure and removal of step 8 of "Restore", or of the lists of `restore-after-changes.md` if you followed that one. A request that still waits for an answer or for its term is not done yet: wait for it to end. Each day has its copy, `incomplete`, and its e-mail. **Wait at most 14 days from the day you wrote down,** because the old copies, which do not expire meanwhile, also have what people asked to erase, and a customer held by a closed deal may wait for years. After that, ask for help to take the files of these people out of the list and put the others back.
    2. Write another new word in `BACKUP_NOW`, press **Deploy**, and wait for the copy to end.
    3. If it still misses files, follow "Files that the storage lost", below, with the `missing.txt` of **this** copy, never of one before it. In the place of the `complete` one, use the copy that you restored.
-   4. Tell each account in the lines `falta:` of the log that a file removed after the copy is back, with its content, and has to be removed again.
+   4. Tell each account of the list that a file removed after the copy is back, with its content, and has to be removed again. The log shows only the first 50 files: `cut -d/ -f1 missing.txt | sort -u` shows all the accounts, by their ids. One that is not an account is the departure of a broker.
 
 ### Files that the storage lost
 
