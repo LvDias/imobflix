@@ -6,7 +6,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { dropDoubt, giveFocusBack, sayDoubt } from "@/components/shared/lasting-notice";
+import { dropDoubt, giveFocusBack, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { focusNext, rowAfter, useLandingAfterRow } from "@/components/shared/focus-next";
@@ -24,20 +24,22 @@ const removed = "Este item já foi removido.";
 const changed = "Este item mudou em outro lugar. A lista já mostra a versão atual.";
 
 // The notice goes with the person to other pages: it says which list. `key` is of one action on one item, because another
-// one that works answers nothing about it.
+// one that works answers nothing about it. An item is what somebody wrote, perhaps with a name.
 function reportFailure(
   error: unknown,
   key: string,
-  what = "a mudança foi feita",
+  what: string,
   next = "confira o checklist do negócio antes de repetir",
 ) {
   if (!(error instanceof Error)) return;
-  if (isUnconfirmed(error)) return void sayDoubt(key, maybeDone(error, what, next));
+  if (isUnconfirmed(error)) return leavesWithAccess(sayDoubt(key, maybeDone(error, what, next)));
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) toast.error(removed);
   else if (status === 409) toast.error(changed);
   else toast.error(failureText(error));
 }
+
+const changeOf = ({ text }: { text: string }) => `a mudança em “${text}” foi feita`;
 
 // An answer to the same action on the same item takes its doubt away, also when it says that the item is gone or changed.
 async function answered<Saved>(key: string, write: Promise<Saved>) {
@@ -55,7 +57,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
   const addKey = `add-to-${dealId}`;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState("");
-  const { query, isGone, change, add, remove } = useChecklist(dealId);
+  const { query, isGone, itemNow, change, add, remove } = useChecklist(dealId);
   const items = query.data;
   const done = items?.filter((item) => item.done).length;
 
@@ -68,7 +70,19 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
         focusNext(null, button);
       });
     } catch (error) {
-      reportFailure(error, key);
+      reportFailure(error, key, changeOf(item));
+    }
+  }
+
+  // The list was read again before a lost answer arrives here: with what was asked in it, the change was made.
+  async function set(item: ChecklistItem, key: string, asked: { done: boolean } | { text: string; seen: ChecklistItem }) {
+    try {
+      await answered(key, change({ id: item.id, ...asked }));
+    } catch (error) {
+      const now = itemNow(item.id);
+      const isMade = "text" in asked ? now?.text === asked.text : now?.done === asked.done;
+      if (!isMade || !(error instanceof Error) || !isUnconfirmed(error)) throw error;
+      dropDoubt(key);
     }
   }
 
@@ -80,7 +94,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
         onClick: () => {
           giveFocusBack();
           void add(removed).catch((error: unknown) => {
-            reportFailure(error, `back-${id}`, "o item voltou", "confira o checklist do negócio");
+            reportFailure(error, `back-${id}`, `o item “${removed.text}” voltou`, "confira o checklist do negócio");
           });
         },
       },
@@ -99,7 +113,7 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
       if (error instanceof Error && isUnconfirmed(error) && isGone(item.id)) {
         dropDoubt(key);
         sayRemoved(item.id, { text: item.text, done: item.done, position });
-      } else reportFailure(error, key);
+      } else reportFailure(error, key, changeOf(item));
     }
   }
 
@@ -130,9 +144,9 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
                     isLast={index === items.length - 1}
                     onTick={(done) => {
                       const key = `tick-${item.id}`;
-                      answered(key, change({ id: item.id, done })).catch((error: unknown) => reportFailure(error, key));
+                      set(item, key, { done }).catch((error: unknown) => reportFailure(error, key, changeOf(item)));
                     }}
-                    onRename={(text, seen) => answered(`rename-${item.id}`, change({ id: item.id, text, seen }))}
+                    onRename={(text, seen) => set(item, `rename-${item.id}`, { text, seen })}
                     onMove={(by, button) => void move(item, by, button)}
                     onRemove={(row) => void removeItem(item, index + 1, row)}
                   />
@@ -199,7 +213,7 @@ function ItemRow({
           removed={removed}
           changed={changed}
           onSave={(typed) => onRename(typed, editing)}
-          onFailure={(error) => reportFailure(error, `rename-${item.id}`)}
+          onFailure={(error) => reportFailure(error, `rename-${item.id}`, changeOf(editing))}
           onClose={() => setEditing(undefined)}
         />
       </li>

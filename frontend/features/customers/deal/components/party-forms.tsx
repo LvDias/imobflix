@@ -37,6 +37,7 @@ export function PartyRoleForm({ contactId, ...props }: DealFormProps & { contact
     <DealForm
       {...props}
       form={form}
+      recordId={`${deal.id}-${contactId}`}
       fieldNames={() => ({ parties: "role" })}
       save={({ role }) =>
         update(deal.version, {

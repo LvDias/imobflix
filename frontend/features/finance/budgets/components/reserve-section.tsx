@@ -136,6 +136,7 @@ function ReserveForm({ book, reserve, headingRef, onClose }: Props & { onClose: 
   return (
     <RecordForm
       form={form}
+      recordId={book.id}
       onSave={({ months }) => setReserveGoal(book.id, { months, version: opened.version ?? null })}
       done="Meta da reserva salva."
       headingRef={headingRef}

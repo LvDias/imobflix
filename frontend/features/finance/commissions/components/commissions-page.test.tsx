@@ -408,7 +408,7 @@ describe("the steps of a row", () => {
     answer = () => refuse(500, "internal");
     await press(`Descartar ${name("a")}`);
     await press("Descartar comissão");
-    const doubt = "Não deu para confirmar se a mudança foi feita. Confira em Comissões antes de repetir.";
+    const doubt = "Não deu para confirmar se a comissão do negócio fechado em 20/12/2026 foi descartada. Confira em Comissões antes de repetir.";
     expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(screen.queryByText(/^Não foi possível concluir/)).not.toBeInTheDocument();
   });

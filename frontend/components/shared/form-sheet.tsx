@@ -28,7 +28,7 @@ import { ApiError } from "@/lib/api/client";
 import { useJustOpened } from "@/lib/use-just-opened";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { failureText, isStale, isTermsOutdated } from "./failure-text";
-import { lastingNotice } from "./lasting-notice";
+import { dropDoubt, lastingNotice, sayDoubt } from "./lasting-notice";
 import { LeaveDialog } from "./leave-dialog";
 import { changeNotSaved } from "./messages";
 import { SubmitButton } from "./submit-button";
@@ -220,32 +220,43 @@ export function useUnconfirmedText() {
 // Says in a notice that a request failed when nobody can see it in the form. True when the form is not there any more. On a page left
 // behind the form is still there, so it keeps the failure too, for whoever comes back.
 // After a lost answer nobody knows whether it failed: `unconfirmed` says what to check, and is false for an answer that says by
-// itself that nothing was done; its notice stays, because who closed the form is not looking. `outside` is for a form that is not in a sheet.
+// itself that nothing was done; its notice stays, because who closed the form is not looking. `name` and `formRef` are for a form that is
+// not in a sheet. `recordId` is of what the form edits: the next answer about it takes the notice away, and the form calls `answered` when
+// it saves. What creates has none, because another creation answers nothing about the first.
 export function useLateFailure(
   unconfirmed?: string,
-  outside?: { name: string; formRef?: React.RefObject<HTMLFormElement | null> },
+  { name, formRef, recordId }: { name?: string; formRef?: React.RefObject<HTMLFormElement | null>; recordId?: string } = {},
 ) {
   const { title } = useContext(SheetState);
-  const describe = useLateDescription(outside?.name);
+  const describe = useLateDescription(name);
   const placeOf = useSheetPlace();
   const refused = useSheetRefused();
   // React lets go of the ref when the page is left behind, with the form still in the document.
   const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
-    form.current = outside?.formRef?.current ?? null;
+    form.current = formRef?.current ?? null;
   });
-  return (error: unknown, unconfirmedNow: string | false | undefined = unconfirmed ?? mayBeSaved(outside?.name ?? title)) => {
+  const key = recordId && `${recordId}-${name ?? title}`;
+  const answered = () => {
+    if (key) dropDoubt(key);
+  };
+  const say = (error: unknown, unconfirmedNow: string | false | undefined = unconfirmed ?? mayBeSaved(name ?? title)) => {
+    if (error instanceof ApiError && [404, 409].includes(error.status)) answered();
     const place = placeOf();
     if (place === "shown" || place === "hidden") {
       const said = unconfirmedNow || undefined;
-      if (outside?.formRef) sheetWasRefused(form.current, ifUnconfirmed(error, said));
+      if (formRef) sheetWasRefused(form.current, ifUnconfirmed(error, said));
       else refused(error, said);
     }
     if (place === "shown") return false;
-    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) toast.error(unconfirmedNow, lastingNotice);
-    else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
+    if (error instanceof Error && unconfirmedNow && isUnconfirmed(error)) {
+      if (key) sayDoubt(key, unconfirmedNow);
+      else toast.error(unconfirmedNow, lastingNotice);
+    } else if (error instanceof Error) toast.error(lateText(error), { description: describe(place) });
     return place !== "hidden";
   };
+  say.answered = answered;
+  return say;
 }
 
 export function FormSheet({

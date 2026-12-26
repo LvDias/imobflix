@@ -56,7 +56,7 @@ export function SectionForm<Input extends FieldValues, Output>({
   const [emptied, setEmptied] = useState<DataBlock[]>([]);
   const [leavingFor, setLeavingFor] = useState<DataBlock>();
   const formRef = useRef<HTMLFormElement>(null);
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: contact.id });
   const rereadAfter = useRereadAfterDoubt(() => reload(contact.id));
   const { dirtyFields, isDirty, isSubmitting } = form.formState;
 
@@ -74,6 +74,7 @@ export function SectionForm<Input extends FieldValues, Output>({
       if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    saidLate.answered();
     toast.success("Dados salvos.");
     onSaved();
   });

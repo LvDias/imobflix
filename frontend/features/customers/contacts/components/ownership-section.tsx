@@ -72,7 +72,7 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
   const { data: members } = useAllMembers();
   const { assign, readAgain } = useOwnershipWrites();
   const [failure, setFailure] = useState<Error>();
-  const saidLate = useLateFailure();
+  const saidLate = useLateFailure(undefined, { recordId: contact.id });
   const rereadAfter = useRereadAfterDoubt(() => readAgain(contact.id));
   const leaving = useLeavingSheet();
   const stays = useRef(true);
@@ -100,6 +100,7 @@ function AssigneeForm({ contact, onSaved, onReload, onShowRepeated }: SectionFor
       if (!saidLate(error) && !showFieldFailure(form, error) && error instanceof Error) setFailure(error);
       return;
     }
+    saidLate.answered();
     toast.success("Responsável alterado.");
     onSaved();
   });
