@@ -278,7 +278,7 @@ it("gives the question back when it was not sent, and tries again", async () => 
 });
 
 it.each([
-  ["no answer", () => HttpResponse.error(), "A resposta não chegou. Verifique sua conexão e tente de novo: a mesma pergunta não conta duas vezes."],
+  ["no answer", () => HttpResponse.error(), "A resposta não chegou. Verifique sua conexão e toque em Tentar novamente: isso não conta outra pergunta."],
   ["an error of the server", () => refuse(502, "x"), "A ajuda com IA não respondeu. Tente de novo em instantes."],
 ])("repeats the same id after %s, until the question is known to be stored", async (_what, failed, text) => {
   await openChat();
@@ -349,7 +349,7 @@ it("sends to the conversations a question that arrived and has no answer yet, an
   answer = () => HttpResponse.error();
   await askSomething();
   await button("Tentar novamente");
-  const text = "A pergunta já chegou, mas a resposta ainda não está pronta. Veja em Conversas daqui a pouco.";
+  const text = "A pergunta já chegou, mas ainda não tem resposta. Veja em Conversas em alguns minutos. Se a resposta não aparecer, pergunte de novo: vai contar como outra pergunta.";
   server.use(
     http.get("*/api/assistant/conversations", () => {
       listed();
