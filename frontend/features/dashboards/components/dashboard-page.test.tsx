@@ -508,6 +508,31 @@ describe("the editing", () => {
     expect(titles()).toEqual(["Receitas"]);
   });
 
+  it.each([false, true])("made again, leaves nothing of the erased one behind it, with the answer lost: %s", async (isLost) => {
+    panels = [{ ...panelOf([]), id: "apagado" }];
+    server.use(http.put("*/api/dashboards/apagado", () => HttpResponse.json({ error: { code: "not_found", message: "Não encontrado" } }, { status: 404 })));
+    await edit();
+    await press("Pôr cartão");
+    await press("Pôr: Clientes novos");
+    panels = [];
+    if (isLost) {
+      refusal = () => {
+        refusal = undefined;
+        panels = [panelOf(saved[0].body.cards)];
+        return HttpResponse.error();
+      };
+      await press("Pronto");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel foi salvo.");
+    }
+    await press("Pronto");
+    await userEvent.click(await screen.findByRole("button", { name: "Editar painel" }));
+    expect(saved.map(({ method }) => method)).toEqual(["POST"]);
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
   it("sent again after a lost answer, makes no second panel", async () => {
     await edit();
     await press("Tirar Gastos");
@@ -580,6 +605,15 @@ describe("the editing", () => {
     await press("Apagar o meu e voltar");
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para confirmar se o painel pronto voltou.");
     removal = () => HttpResponse.json({ error: { code: "not_found", message: "Não existe" } }, { status: 404 });
+    await press("Voltar ao painel pronto");
+    await press("Apagar o meu e voltar");
+    expect(await card("Receitas")).toBeInTheDocument();
+    expect(titles()).toHaveLength(8);
+  });
+
+  it("goes back to the ready panel in one try", async () => {
+    panels = [panelOf([])];
+    await edit();
     await press("Voltar ao painel pronto");
     await press("Apagar o meu e voltar");
     expect(await card("Receitas")).toBeInTheDocument();

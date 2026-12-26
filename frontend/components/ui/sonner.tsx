@@ -17,34 +17,51 @@ const sizes =
   "large-text:[&_[data-sonner-toast]]:flex-wrap! large-text:[&_[data-content]]:grow! large-text:[&_[data-content]]:basis-[calc(100%-2rem)]! " +
   "large-text:[&_[data-content]]:max-h-[calc(100dvh-16rem)] large-text:[&_[data-content]]:overflow-y-auto large-text:[&_[data-content]]:touch-pan-y"
 
+// While a finger holds a notice the library stops the clock of all of them, and it only knows a touch that ends well.
+// When the browser takes the touch to scroll, this ends it, from where it began: a notice is not thrown away for that.
+function endTouch({ target }: React.PointerEvent) {
+  const notice = (target as Element).closest<HTMLElement>("[data-sonner-toast]")
+  if (!notice) return
+  for (const side of ["x", "y"]) notice.style.setProperty(`--swipe-amount-${side}`, "0px")
+  target.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }))
+}
+
+// After a touch the browser moves a mouse to it that never leaves, and the clock of the other notices would stay stopped.
+function leaveButton({ target, nativeEvent }: React.MouseEvent) {
+  if (!(target as Element).closest("[data-button]") || (nativeEvent as PointerEvent).pointerType === "mouse") return
+  target.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }))
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
   return (
-    <Sonner
-      theme={theme as ToasterProps["theme"]}
-      // An open sheet turns the pointer off for the page. Only the button of a notice gets it back: the rest may cover the sheet.
-      // The size needs "!" because the styles of the library stand outside the layers of Tailwind.
-      className={`toaster group [&_[data-button]]:h-11! md:[&_[data-button]]:h-9! [&_[data-visible=true]_[data-button]]:pointer-events-auto ${sizes}`}
-      icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
-      }}
-      style={
-        {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
-          // 356 px of the library, and never wider than the screen.
-          "--width": "min(22.25rem, calc(100vw - 2rem))",
-        } as React.CSSProperties
-      }
-      {...props}
-    />
+    <div className="contents" onPointerCancel={endTouch} onClick={leaveButton}>
+      <Sonner
+        theme={theme as ToasterProps["theme"]}
+        // An open sheet turns the pointer off for the page. Only the button of a notice gets it back: the rest may cover the sheet.
+        // The size needs "!" because the styles of the library stand outside the layers of Tailwind.
+        className={`toaster group [&_[data-button]]:h-11! md:[&_[data-button]]:h-9! [&_[data-visible=true]_[data-button]]:pointer-events-auto ${sizes}`}
+        icons={{
+          success: <CircleCheckIcon className="size-4" />,
+          info: <InfoIcon className="size-4" />,
+          warning: <TriangleAlertIcon className="size-4" />,
+          error: <OctagonXIcon className="size-4" />,
+          loading: <Loader2Icon className="size-4 animate-spin" />,
+        }}
+        style={
+          {
+            "--normal-bg": "var(--popover)",
+            "--normal-text": "var(--popover-foreground)",
+            "--normal-border": "var(--border)",
+            "--border-radius": "var(--radius)",
+            // 356 px of the library, and never wider than the screen.
+            "--width": "min(22.25rem, calc(100vw - 2rem))",
+          } as React.CSSProperties
+        }
+        {...props}
+      />
+    </div>
   )
 }
 
