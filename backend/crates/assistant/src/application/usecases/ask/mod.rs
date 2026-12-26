@@ -161,7 +161,7 @@ impl AskUseCase {
         // Before the conversation: what is charged by now is already stored there, unless it was erased.
         let charged = self
             .spend_repository
-            .charged_for(writer.workspace_id, actor.user_id(), question.id, yesterday)
+            .charged_for(actor.user_id(), question.id, yesterday)
             .await?;
         let repeated = self.repeated(actor, writer, request, question, events);
         if let Some(answered) = repeated.await? {
