@@ -306,6 +306,19 @@ for (const [what, reply, text] of [
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
     await expect(page.getByText(/falhou/)).toHaveCount(what === "was refused" ? 1 : 0);
     await expect(transfer.getByLabel("Valor em reais")).toHaveValue("70,00");
+    if (what !== "may have been saved") return;
+    // It stays until "Fechar", and may not hide the buttons of the open sheet, which stand at the bottom of the screen.
+    const [notice, footer] = [page.locator("[data-sonner-toast]"), transfer.locator("[data-slot=form-sheet-footer]")];
+    for (const viewport of [{ width: 1280, height: 600 }, { width: 360, height: 640 }]) {
+      await page.setViewportSize(viewport);
+      const bottomOf = async (part: Locator) => {
+        const box = (await part.boundingBox())!;
+        return box.y + box.height;
+      };
+      await expect.poll(() => bottomOf(footer)).toBeGreaterThan(viewport.height - 24);
+      await expect(notice.getByRole("button", { name: "Fechar" })).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => (await footer.boundingBox())!.y - (await bottomOf(notice))).toBeGreaterThanOrEqual(0);
+    }
   });
 }
 
