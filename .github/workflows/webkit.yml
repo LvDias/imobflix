@@ -1,10 +1,10 @@
-name: E2E in WebKit
+name: Double press
 
 # Apart from the CI, so it never holds a pull request. It is WebKit for Linux, close to Safari but not the same.
 # The manual run only shows up once this file is in main: until then, push a branch named <anything>/webkit.
 on:
   push:
-    branches: ["*/webkit"]
+    branches: ["ci/double-press"]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [771930ec8d5586b8008f258c49d69645cf691ba0, 94d9c8c65bedd740c3c9bfa7b4edbb8b7248e8ed]
     defaults:
       run:
         working-directory: frontend
@@ -30,6 +30,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ matrix.part }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: frontend/package.json
@@ -40,10 +42,10 @@ jobs:
       - run: pnpm build
         env:
           E2E_FIXTURES: "1"
-      - run: pnpm exec playwright install --with-deps webkit
+      - run: pnpm exec playwright install --with-deps chromium
       - name: E2E against the production build
         # It stops before the job does, to still list what failed.
-        run: make -C .. e2e-run E2E_ARGS="-c playwright.webkit.config.ts --global-timeout 2100000 --shard=$PART/$PARTS"
+        run: make -C .. e2e-run E2E_ARGS="e2e/charges.spec.ts e2e/finance-cards.spec.ts"
         env:
           PART: ${{ matrix.part }}
           PARTS: ${{ strategy.job-total }}
