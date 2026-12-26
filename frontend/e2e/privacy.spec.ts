@@ -74,6 +74,7 @@ const file = {
 async function serve(context: BrowserContext, { retained = false, limited = false } = {}) {
   const people = new Map([bia, other].map((contact) => [contact.id, contact]));
   const merges: unknown[] = [];
+  const restored = new Set<string>();
   await context.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -88,7 +89,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
     if (path === "contacts/removed") {
       return list(
         [bia, { ...other, name: longName, whatsapp: "" }]
-          .filter(({ id }) => !people.get(id)?.anonymized_on)
+          .filter(({ id }) => !people.get(id)?.anonymized_on && !restored.has(id))
           .map(({ id, name, whatsapp }) => ({
             id,
             name,
@@ -118,6 +119,14 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
       merges.push([id, body]);
       people.delete(body.other_id);
       return route.fulfill({ json: { data: { id, version: 9 } } });
+    }
+    if (action === "restoration" && method === "GET") {
+      const same_whatsapp = [{ id: other.id, name: longName }];
+      return route.fulfill({ json: { data: { follow_ups: 3, late_follow_ups: 2, same_whatsapp } } });
+    }
+    if (action === "restoration") {
+      restored.add(id);
+      return route.fulfill({ status: 204 });
     }
     if (action === "exports") {
       if (limited) return refuse(429, { code: "rate_limited" }, { "Retry-After": "600" });
@@ -802,4 +811,35 @@ for (const [what, channel, message] of [
     expect(await page.evaluate(() => sessionStorage.getItem("posted"))).toBe("yes");
     expect(await page.content()).not.toContain(longName);
   });
+}
+
+for (const width of [320, 360, 768, 1024, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`restores a removed customer after the question at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      await serve(context);
+      await open(page, "/clientes/removidos", width, colorScheme);
+      const restore = page.getByRole("button", { name: `Restaurar ${longName}, WhatsApp final 0000` });
+      await expect(restore).toBeVisible();
+      await expect(page.getByRole("button", { name: `Anonimizar ${longName}, WhatsApp final 0000` })).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await restore.press("Enter");
+      const dialog = page.getByRole("dialog", { name: `Restaurar ${longName}?` });
+      await expect(dialog.getByRole("heading", { name: `Restaurar ${longName}?` })).toBeFocused();
+      await expect(dialog.getByText("Só faça isto se a pessoa não pediu para sair.")).toBeVisible();
+      await expect(dialog.getByText("3 follow-ups abertos voltam para a Agenda, 2 já atrasados.")).toBeVisible();
+      await expect(dialog.getByRole("link", { name: longName })).toBeVisible();
+      await expectNothingCut(page);
+      await expectAccessible(page, width);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/restaurar-${width}-${colorScheme}.png` });
+      await dialog.getByRole("button", { name: "Cancelar" }).press("Enter");
+      await expect(restore).toBeFocused();
+      await restore.press("Enter");
+      await dialog.getByRole("button", { name: "Restaurar", exact: true }).press("Enter");
+      await expect(page.getByText("Cliente restaurado.")).toBeVisible();
+      await expect(restore).toHaveCount(0);
+      const next = page.getByRole(width < 768 ? "listitem" : "row").filter({ hasText: longName });
+      await expect(next).toBeFocused();
+      await expect(next.getByRole("button", { name: /^Restaurar .* removido em 23\/12\/2026$/ })).toBeVisible();
+    });
+  }
 }

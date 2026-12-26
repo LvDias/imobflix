@@ -1449,8 +1449,7 @@ async fn the_last_person_who_can_answer_never_leaves_before_the_answer(pool: PgP
     let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
     let promote = async |member: Uuid| {
         let uri = format!("/api/members/{member}");
-        let (status, answer) =
-            call(&router, &of_ana, "PATCH", &uri, json!({ "role": "admin" })).await;
+        let (status, answer) = call(&router, &of_ana, "PATCH", &uri, new_role("admin")).await;
         assert_eq!(status, 200, "{answer}");
     };
     promote(caio_id).await;
@@ -1577,7 +1576,7 @@ async fn who_leaves_has_their_pending_invitations_cancelled_and_nobody_elses(poo
     let bia_id = member_of(&pool, &bia).await;
     let of_ana = ana.sign_in(&router).await;
     let uri = format!("/api/members/{bia_id}");
-    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, json!({ "role": "admin" })).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, new_role("admin")).await;
     assert_eq!(status, 200, "{answer}");
     let of_bia = bia.sign_in(&router).await;
     let davi = "davi@example.com";

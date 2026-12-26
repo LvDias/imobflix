@@ -59,6 +59,11 @@ beforeEach(() => {
     http.get("*/api/contacts/:id/anonymize", () => HttpResponse.json({ data: { rentals: [], erased_rental_files: [], deals_with_other_people: [], properties: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [], arrived_from: [] } })),
     http.get("*/api/contacts/:id/erasure-items", () => HttpResponse.json({ data: { properties: [], erased_rental_files: [], kept_property_files: [], kept_property_photos: [], erased_property_authorizations: [], kept_property_authorizations: [] } })),
     http.post("*/api/contacts/:id/anonymize", () => new HttpResponse(null, { status: 204 })),
+    http.get("*/api/contacts/:id/restoration", () => HttpResponse.json({ data: { follow_ups: 0, late_follow_ups: 0, same_whatsapp: [] } })),
+    http.post("*/api/contacts/:id/restoration", ({ params }) => {
+      people = people.filter(({ id }) => id !== params.id);
+      return new HttpResponse(null, { status: 204 });
+    }),
   );
 });
 
@@ -361,4 +366,125 @@ it.each([
   act(() => void window.dispatchEvent(new Event("visibilitychange")));
   expect(await screen.findByRole("heading", { name: title })).toHaveFocus();
   expect(screen.queryByLabelText("Motivo")).not.toBeInTheDocument();
+});
+
+const restoreBia = "Restaurar Bia Inventada, WhatsApp final 1234";
+const restoration = (data: object) => http.get("*/api/contacts/:id/restoration", () => HttpResponse.json({ data }));
+
+it("asks before restoring, and goes to the next row", async () => {
+  onTestFinished(() => void toast.dismiss());
+  render(<Toaster />);
+  open();
+  await press(restoreBia);
+  const sheet = within(await screen.findByRole("dialog", { name: "Restaurar Bia Inventada?" }));
+  expect(await sheet.findByText("Só faça isto se a pessoa não pediu para sair.")).toBeInTheDocument();
+  expect(sheet.queryByText(/Agenda|WhatsApp|quem trouxe/)).not.toBeInTheDocument();
+  await press("Cancelar");
+  await waitFor(() => expect(screen.getByRole("button", { name: restoreBia })).toHaveFocus());
+  expect(people).toHaveLength(2);
+  await press(restoreBia);
+  await press("Restaurar");
+  expect(await screen.findByText("Cliente restaurado.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Abrir ficha" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("row", { name: /Caio Exemplo/ })).toHaveFocus());
+});
+
+it("goes to the title, and to the page before, after the only one of the page", async () => {
+  people = [bia];
+  open("?pagina=2");
+  await press(restoreBia);
+  await press("Restaurar");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
+  expect(onUrlUpdate.mock.lastCall?.[0].queryString).toBe("");
+});
+
+it.each([
+  [1, 0, "1 follow-up aberto volta para a Agenda."],
+  [1, 1, "1 follow-up aberto volta para a Agenda, já atrasado."],
+  [3, 0, "3 follow-ups abertos voltam para a Agenda."],
+  [3, 1, "3 follow-ups abertos voltam para a Agenda, 1 já atrasado."],
+  [3, 2, "3 follow-ups abertos voltam para a Agenda, 2 já atrasados."],
+  [3, 3, "3 follow-ups abertos voltam para a Agenda, todos já atrasados."],
+])("says how many follow-ups come back, %i with %i late", async (follow_ups, late_follow_ups, text) => {
+  server.use(restoration({ follow_ups, late_follow_ups, same_whatsapp: [] }));
+  open();
+  await press(restoreBia);
+  expect(await screen.findByText(text)).toBeInTheDocument();
+});
+
+it("shows who has the same WhatsApp, and that the broker is told", async () => {
+  people = [{ ...bia, takes_a_request: true }, { ...caio, takes_a_request: true, has_open_request: true }];
+  server.use(restoration({ follow_ups: 0, late_follow_ups: 0, same_whatsapp: [{ id: "outra", name: "Bia Repetida" }] }));
+  open();
+  await press(restoreBia);
+  expect(await screen.findByText(/Já existe outro cadastro com o mesmo WhatsApp\. Restaurar mesmo assim\?/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Bia Repetida" })).toHaveAttribute("href", "/clientes/outra");
+  expect(screen.getByText("Ele volta para quem trouxe o cliente, que recebe um aviso.")).toBeInTheDocument();
+  await press("Cancelar");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.queryByRole("button", { name: /^Restaurar Caio/ })).not.toBeInTheDocument();
+});
+
+const refusal = "Outro cadastro já tem o CPF ou CNPJ deste cliente.";
+const askedToErase =
+  "Houve um pedido para apagar todos os dados deste cliente, encerrado sem o documento da pessoa. Não dá para restaurar.";
+it.each([
+  ["refused", () => HttpResponse.json({ error: { code: "refused", field: null, message: refusal } }, { status: 409 }), refusal],
+  [
+    "asked to erase before",
+    () => HttpResponse.json({ error: { code: "refused", field: null, message: askedToErase } }, { status: 409 }),
+    askedToErase,
+  ],
+  [
+    "changed meanwhile",
+    () => HttpResponse.json({ error: { code: "conflict", field: null, message: "x" } }, { status: 409 }),
+    "O cadastro mudou agora, e nada foi restaurado. Toque de novo em Restaurar.",
+  ],
+  [
+    "lost",
+    () => HttpResponse.error(),
+    "Não deu para confirmar se o cliente foi restaurado. Confira em Clientes antes de tentar de novo.",
+  ],
+])("says in the sheet why it was not restored: %s", async (_, answer, text) => {
+  server.use(http.post("*/api/contacts/:id/restoration", answer));
+  open();
+  await press(restoreBia);
+  await press("Restaurar");
+  const said = await screen.findByText(text);
+  expect(said.closest("[tabindex='-1']")).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Restaurar" })).toBeInTheDocument();
+});
+
+it.each(["GET", "POST"] as const)("says that it is not there any more when the %s finds nobody", async (method) => {
+  server.use(http[method === "GET" ? "get" : "post"]("*/api/contacts/:id/restoration", () => refuse(404)));
+  open();
+  await press(restoreBia);
+  if (method === "POST") await press("Restaurar");
+  expect(await screen.findByRole("heading", { name: "Não encontramos este cliente" })).toHaveFocus();
+  people = [caio];
+  await press("Entendi");
+  await waitFor(() => expect(screen.queryByText("Bia Inventada")).not.toBeInTheDocument());
+});
+
+it("says it without the name when the answer arrives after the sheet was closed", async () => {
+  onTestFinished(() => void toast.dismiss());
+  const { held, release } = heldRequest();
+  server.use(
+    http.post("*/api/contacts/:id/restoration", async () => {
+      await held;
+      return HttpResponse.json({ error: { code: "refused", field: null, message: refusal } }, { status: 409 });
+    }),
+  );
+  render(<Toaster />);
+  open();
+  await press(restoreBia);
+  await press("Restaurar");
+  expect(await screen.findByRole("button", { name: "Restaurando…" })).toBeInTheDocument();
+  await press("Cancelar");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  release();
+  expect(await screen.findByText(refusal)).toBeInTheDocument();
+  expect(screen.getByText("O envio de “Restaurar cliente” falhou depois que você fechou.")).toBeInTheDocument();
 });

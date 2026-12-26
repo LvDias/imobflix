@@ -364,6 +364,7 @@ impl InvitationRepository for InMemoryAccountStore {
         &self,
         before: &Invitation,
         after: &Invitation,
+        _author: Uuid,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut state = self.state();
@@ -378,6 +379,7 @@ impl InvitationRepository for InMemoryAccountStore {
     async fn remove(
         &self,
         invitation: &Invitation,
+        _author: Uuid,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut state = self.state();

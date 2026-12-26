@@ -78,7 +78,7 @@ impl ResendInvitationUseCase {
             .await?;
         if !self
             .invitation_repository
-            .renew(&before, &after, &event)
+            .renew(&before, &after, actor.user_id(), &event)
             .await?
         {
             self.rate_limiter.release(reservation).await?;

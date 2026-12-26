@@ -4025,6 +4025,129 @@
         }
       }
     },
+    "/api/contacts/{id}/restoration": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "previewRestoration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What to show before restoring a removed customer: the follow-ups that go back to the agenda, and who has the same WhatsApp",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestorationPreviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:manage or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not removed, anonymized, merged or not in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "restoreContact",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Back in the lists as it was. In an agency, who brought the customer is told"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No customer:manage or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not removed, also when it was already restored, anonymized, merged or not in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused, with the message to show: a request to erase is open, one to erase the whole customer ended without the document, the same of a customer who arrived from an agency (there it is open until who left answers it), another record has the same CPF or CNPJ, or who brought the customer left the agency. conflict: it changed meanwhile, try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/{id}/restore-data": {
       "post": {
         "tags": [
@@ -20960,7 +21083,7 @@
             }
           },
           "409": {
-            "description": "Changed by someone else meanwhile, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes",
+            "description": "The member is no longer as shown, or, in an agency, the person was saving something for more than 5 seconds. refused, with the message to show: the last one who can answer a request, or who still captures a property of their own and would take a role that captures none. Nothing changes",
             "content": {
               "application/json": {
                 "schema": {
@@ -20970,7 +21093,7 @@
             }
           },
           "422": {
-            "description": "Invalid role or finance_granted",
+            "description": "Invalid role or finance_granted, or page_outdated: without shown",
             "content": {
               "application/json": {
                 "schema": {
@@ -53922,6 +54045,46 @@
           }
         }
       },
+      "RestorationPreviewDto": {
+        "type": "object",
+        "required": [
+          "follow_ups",
+          "late_follow_ups",
+          "same_whatsapp"
+        ],
+        "properties": {
+          "follow_ups": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open follow-ups that go back to the agenda with the customer.",
+            "minimum": 0
+          },
+          "late_follow_ups": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Among them, the ones of the days before.",
+            "minimum": 0
+          },
+          "same_whatsapp": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SameWhatsAppDto"
+            },
+            "description": "Customers in the lists with the same WhatsApp, at most 20. They do not stop it."
+          }
+        }
+      },
+      "RestorationPreviewResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RestorationPreviewDto"
+          }
+        }
+      },
       "RestoreContactDataBody": {
         "type": "object",
         "required": [
@@ -54186,6 +54349,22 @@
           "is_removed": {
             "type": "boolean",
             "description": "It has no page: it is in the list of the removed ones."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SameWhatsAppDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
           "name": {
             "type": "string"
@@ -54910,6 +55089,22 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ShownMemberBody": {
+        "type": "object",
+        "description": "The role and the finance access that the person had on the screen",
+        "required": [
+          "role",
+          "finance_granted"
+        ],
+        "properties": {
+          "finance_granted": {
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/RoleDto"
           }
         }
       },
@@ -57731,6 +57926,9 @@
       },
       "UpdateMemberBody": {
         "type": "object",
+        "required": [
+          "shown"
+        ],
         "properties": {
           "finance_granted": {
             "type": [
@@ -57740,6 +57938,9 @@
           },
           "role": {
             "$ref": "#/components/schemas/RoleDto"
+          },
+          "shown": {
+            "$ref": "#/components/schemas/ShownMemberBody"
           }
         }
       },

@@ -36,6 +36,13 @@ pub fn contact_revealed(
         .into_event(actor.workspace_id())
 }
 
+/// Neither the name nor a number: only that it came back.
+pub fn contact_restored(actor: &Actor, contact_id: Uuid) -> Result<OutboxEvent, UseCaseError> {
+    let changes = AuditChanges::new().value("restored", true);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
 pub fn contact_assigned(
     actor: &Actor,
     contact_id: Uuid,

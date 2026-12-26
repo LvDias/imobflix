@@ -122,3 +122,18 @@ export async function anonymizeContact(
   }
   throw new ApiError(response, error);
 }
+
+export type RestorationPreview = Schemas["RestorationPreviewDto"];
+
+export function useRestorationPreview(id: string) {
+  return useQuery({
+    queryKey: ["customers", "restoration", id],
+    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}/restoration", { params: { path: { id } }, signal })),
+    gcTime: 0,
+  });
+}
+
+export async function restoreContact(id: string) {
+  const { error, response } = await api.POST("/api/contacts/{id}/restoration", { params: { path: { id } } });
+  if (!response.ok) throw new ApiError(response, error);
+}

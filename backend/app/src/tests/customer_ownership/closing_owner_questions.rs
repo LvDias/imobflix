@@ -149,7 +149,7 @@ async fn a_closing_keeps_the_data_of_an_owner_only_after_somebody_confirms(pool:
 async fn only_who_may_answer_reads_the_request_of_an_owner_before_closing(pool: PgPool) {
     let team = Team::new(&pool).await;
     let promoted = format!("/api/members/{}", team.caio_id);
-    let role = json!({ "role": "admin" });
+    let role = new_role("admin");
     let promoted = team.call(&team.of_ana, "PATCH", &promoted, role).await;
     assert_eq!(promoted.0, 200, "{}", promoted.1);
     let buyer = complete(&team.router, &team.of_bia, "52998224725").await;

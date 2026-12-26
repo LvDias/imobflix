@@ -15,6 +15,7 @@ use crate::application::repositories::traits::{
 };
 use crate::application::usecases::privacy::list_removed::ListRemovedContactsResponse;
 use crate::application::usecases::privacy::preview_anonymization::PreviewAnonymizationResponse;
+use crate::application::usecases::privacy::preview_restoration::PreviewRestorationResponse;
 use crate::enterprise::entities::{Contact, DealEnding, ErasureTarget};
 use crate::infra::http::activity::dto::DealLinkDto;
 use crate::infra::http::contact::dto::{ContactDocumentTypeDto, LabelTagDto, RevealableFieldDto};
@@ -1365,6 +1366,48 @@ impl From<ListRemovedContactsResponse> for RemovedContactListResponse {
         Self {
             data,
             meta: listed.meta,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+struct SameWhatsAppDto {
+    id: Uuid,
+    name: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RestorationPreviewDto {
+    /// Open follow-ups that go back to the agenda with the customer.
+    follow_ups: u64,
+    /// Among them, the ones of the days before.
+    late_follow_ups: u64,
+    /// Customers in the lists with the same WhatsApp, at most 20. They do not stop it.
+    same_whatsapp: Vec<SameWhatsAppDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct RestorationPreviewResponse {
+    data: RestorationPreviewDto,
+}
+
+impl From<PreviewRestorationResponse> for RestorationPreviewResponse {
+    fn from(preview: PreviewRestorationResponse) -> Self {
+        let preview = preview.data;
+        let same_whatsapp = preview
+            .same_whatsapp
+            .into_iter()
+            .map(|other| SameWhatsAppDto {
+                id: other.id,
+                name: other.name,
+            })
+            .collect();
+        Self {
+            data: RestorationPreviewDto {
+                follow_ups: preview.follow_ups,
+                late_follow_ups: preview.late_follow_ups,
+                same_whatsapp,
+            },
         }
     }
 }

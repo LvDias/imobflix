@@ -170,6 +170,12 @@ impl Person {
     }
 }
 
+/// The body of a change made from a screen that shows a broker, or an admin who goes back to broker.
+fn new_role(role: &str) -> Value {
+    let shown = if role == "broker" { "admin" } else { "broker" };
+    json!({ "role": role, "shown": { "role": shown, "finance_granted": false } })
+}
+
 fn router(pool: PgPool) -> Router {
     router_with(
         pool,

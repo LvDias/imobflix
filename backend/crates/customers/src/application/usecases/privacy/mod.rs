@@ -5,6 +5,8 @@ pub mod export;
 pub mod list_removed;
 pub mod merge;
 pub mod preview_anonymization;
+pub mod preview_restoration;
+pub mod restore;
 
 use shared_kernel::{Actor, Channel, UseCaseError};
 

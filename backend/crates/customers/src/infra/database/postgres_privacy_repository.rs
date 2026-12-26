@@ -10,6 +10,7 @@ use uuid::Uuid;
 use super::contacts::{LEFT_BEHIND, STILL_STORED};
 use super::departure::refuse_held;
 use super::departure_package::request::kept_by_rental;
+use super::departure_requests::asked_before_arriving;
 use super::erasure::{
     Cause, Closings, ONLY_PERSON, Reach, came_from, deals_of, erase, last_closing, lock_deals,
     refuse_open_erasure, rented,
@@ -30,8 +31,8 @@ use super::{
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
     ExportedActivity, ExportedDeal, ExportedFollowUp, LabelTag, MergeResult, OwnedProperty,
-    PersonRental, PrivacyRepository, PropertiesPreview, RemovedContact, SamePerson, SharedDeal,
-    ShownToErase,
+    PersonRental, PrivacyRepository, PropertiesPreview, RemovedContact, RestorationPreview,
+    SamePerson, SameWhatsApp, SharedDeal, ShownToErase,
 };
 use crate::application::scope::Scope;
 use crate::enterprise::entities::{Contact, ContactDocument, HistoryChange, OwnerNoticeKind};
@@ -41,6 +42,20 @@ use crate::enterprise::value_objects::retention;
 const HIDDEN_REASON: &str = "Não dá para unir estes cadastros. Fale com quem administra a conta.";
 
 const NEEDS_A_REQUEST: &str = "Este cliente foi trazido por outra pessoa. Para apagar, abra um pedido: ela tem alguns dias para contestar.";
+
+const BROKER_LEFT: &str = "Quem trouxe este cliente saiu da imobiliária. Não dá para restaurar.";
+
+/// [to confirm with the lawyer] Who restores sees that request in the list of requests, so it tells nothing new.
+const ASKED_TO_ERASE: &str = "Houve um pedido para apagar todos os dados deste cliente, encerrado sem o documento da pessoa. Não dá para restaurar.";
+
+/// The page of the departure shows this request to who left.
+const WAITS_FOR_WHO_LEFT: &str = "Há um pedido para apagar dados deste cliente, feito na imobiliária de onde ele veio, sem resposta. Quem trouxe o cliente responde na página da saída.";
+
+/// [to confirm with the lawyer] Not how it ended: the page of the departure does not say it either.
+const ASKED_IN_THE_AGENCY: &str = "Houve um pedido para apagar os dados deste cliente na imobiliária de onde ele veio. Não dá para restaurar.";
+
+/// It does not say whose record it is.
+const DOCUMENT_ELSEWHERE: &str = "Outro cadastro já tem o CPF ou CNPJ deste cliente.";
 
 pub struct PostgresPrivacyRepository {
     pool: PgPool,
@@ -618,6 +633,138 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             )
             .collect();
         Ok((removed, total.unsigned_abs()))
+    }
+
+    async fn preview_restoration(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<RestorationPreview, UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let sees = sees_contact("contacts", 3);
+        let mut conn = self.pool.acquire().await?;
+        let whatsapp: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT whatsapp FROM customers.contacts WHERE workspace_id = $1 AND id = $2 \
+             AND deleted_at IS NOT NULL AND {STILL_STORED} AND {sees}"
+        )))
+        .bind(workspace_id)
+        .bind(id)
+        .bind(scope.only_member())
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or(UseCaseError::NotFound("contact"))?;
+        // The ones of a deal follow the deal, and not the customer.
+        let (follow_ups, late_follow_ups): (i64, i64) = sqlx::query_as(
+            "SELECT count(*), count(*) FILTER (WHERE due_on < $3) \
+             FROM customers.follow_ups WHERE workspace_id = $1 AND contact_id = $2 \
+             AND deal_id IS NULL AND completed_at IS NULL AND deleted_at IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .bind(clock::business_date(now))
+        .fetch_one(&mut *conn)
+        .await?;
+        let same_whatsapp: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT id, name FROM customers.contacts WHERE workspace_id = $1 AND whatsapp = $2 AND whatsapp <> '' \
+             AND deleted_at IS NULL AND {STILL_STORED} AND {sees} ORDER BY created_at, id LIMIT 20"
+        )))
+        .bind(workspace_id)
+        .bind(whatsapp)
+        .bind(scope.only_member())
+        .fetch_all(&mut *conn)
+        .await?;
+        Ok(RestorationPreview {
+            follow_ups: follow_ups.unsigned_abs(),
+            late_follow_ups: late_follow_ups.unsigned_abs(),
+            same_whatsapp: same_whatsapp
+                .into_iter()
+                .map(|(id, name)| SameWhatsApp { id, name })
+                .collect(),
+        })
+    }
+
+    async fn restore(
+        &self,
+        scope: Scope,
+        id: Uuid,
+        now: OffsetDateTime,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let workspace_id = scope.workspace_id();
+        let sees = sees_contact("contacts", 3);
+        let removed = format!(
+            "FROM customers.contacts WHERE workspace_id = $1 AND id = $2 \
+             AND deleted_at IS NOT NULL AND {STILL_STORED} AND {sees}"
+        );
+        // Read before the locks, to know whose memberships to hold. The version tells below whether it still holds.
+        let (seen, owner, assignee, has_owner_left): (i64, Option<Uuid>, Option<Uuid>, bool) =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT version, owner_member_id, assignee_member_id, \
+                 EXISTS (SELECT FROM customers.departures gone WHERE gone.workspace_id = contacts.workspace_id \
+                 AND gone.member_id = contacts.owner_member_id) {removed}"
+            )))
+            .bind(workspace_id)
+            .bind(id)
+            .bind(scope.only_member())
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(UseCaseError::NotFound("contact"))?;
+        if has_owner_left {
+            return Err(UseCaseError::Refused(BROKER_LEFT.into()));
+        }
+        let receivers: Vec<Uuid> = [owner, assignee].into_iter().flatten().collect();
+        let mut tx = membership::begin(&self.pool, scope, &receivers).await?;
+        let version: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT version {removed} FOR UPDATE"
+        )))
+        .bind(workspace_id)
+        .bind(id)
+        .bind(scope.only_member())
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(UseCaseError::NotFound("contact"))?;
+        if version != seen {
+            return Err(UseCaseError::Conflict("contact".into()));
+        }
+        refuse_open_erasure(&mut tx, workspace_id, &[id], true).await?;
+        // Another one cancelled later does not undo it.
+        let was_asked_to_erase: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM customers.erasure_requests \
+             WHERE workspace_id = $1 AND contact_id = $2 AND target = 'contact' AND status = 'fallen')",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if was_asked_to_erase {
+            return Err(UseCaseError::Refused(ASKED_TO_ERASE.into()));
+        }
+        let asked = asked_before_arriving(&mut tx, workspace_id, id).await?;
+        if asked.is_open {
+            return Err(UseCaseError::Refused(WAITS_FOR_WHO_LEFT.into()));
+        }
+        if asked.has_fallen {
+            return Err(UseCaseError::Refused(ASKED_IN_THE_AGENCY.into()));
+        }
+        sqlx::query(
+            "UPDATE customers.contacts SET deleted_at = NULL, updated_at = $3, version = version + 1 \
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| match contacts::document_taken(error) {
+            UseCaseError::Validation { .. } => UseCaseError::Refused(DOCUMENT_ELSEWHERE.into()),
+            error => error,
+        })?;
+        let kind = OwnerNoticeKind::ContactEdited;
+        owner_notices::tell_owner(&mut tx, scope, id, kind, Notice::default(), now).await?;
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn takes_a_request(&self, scope: Scope, id: Uuid) -> Result<bool, UseCaseError> {

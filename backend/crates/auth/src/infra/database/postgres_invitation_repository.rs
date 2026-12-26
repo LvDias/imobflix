@@ -203,9 +203,11 @@ impl InvitationRepository for PostgresInvitationRepository {
         &self,
         before: &Invitation,
         after: &Invitation,
+        author: Uuid,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        ensure_still_invites(&mut tx, before.workspace_id(), author).await?;
         let renewed = sqlx::query(
             "UPDATE auth.invitations SET token_hash = $4, expires_at = $5, updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND token_hash = $3 \
@@ -229,9 +231,11 @@ impl InvitationRepository for PostgresInvitationRepository {
     async fn remove(
         &self,
         invitation: &Invitation,
+        author: Uuid,
         event: &OutboxEvent,
     ) -> Result<bool, UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        ensure_still_invites(&mut tx, invitation.workspace_id(), author).await?;
         let removed = sqlx::query(
             "UPDATE auth.invitations SET deleted_at = now(), updated_at = now() \
              WHERE workspace_id = $1 AND id = $2 AND token_hash = $3 \
@@ -313,6 +317,7 @@ mod tests {
         let other = insert_workspace(&pool, "11144477735").await;
         let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
         insert_member(&pool, workspace_id, bia, Role::Admin).await;
+        insert_member(&pool, other, bia, Role::Admin).await;
         let now = clock::now();
         let session_id = Uuid::now_v7();
         let id = Uuid::now_v7();
@@ -344,8 +349,13 @@ mod tests {
 
         assert!(repository.find_pending(other, id).await.unwrap().is_none());
         for stale in [version(other, "current"), version(workspace_id, "old")] {
-            assert!(!repository.renew(&stale, &stored, &event).await.unwrap());
-            assert!(!repository.remove(&stale, &event).await.unwrap());
+            assert!(
+                !repository
+                    .renew(&stale, &stored, bia, &event)
+                    .await
+                    .unwrap()
+            );
+            assert!(!repository.remove(&stale, bia, &event).await.unwrap());
             let accepted = repository
                 .accept(&stale, &member, None, session_id, now, &event)
                 .await;
@@ -364,7 +374,7 @@ mod tests {
             .accept(&stored, &member, None, session_id, now, &event)
             .await;
         assert_eq!(accepted.unwrap(), Acceptance::Accepted);
-        assert!(!repository.remove(&stored, &event).await.unwrap());
+        assert!(!repository.remove(&stored, bia, &event).await.unwrap());
     }
 
     #[sqlx::test(migrations = "./migrations")]

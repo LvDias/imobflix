@@ -6,6 +6,7 @@ import {
   address,
   button,
   call,
+  changeMember,
   expect,
   get,
   heading,
@@ -290,7 +291,7 @@ test("each broker sees only their own customers, in lists, counts, searches and 
     expect((await call(caio.context, "GET", "/finance/commissions?view=to_review")).status).toBe(403);
     const book = await createBook(ana.context, "Empresa da Ana", "business");
     for (const { id } of [bruno, caio]) {
-      await send(ana.context, "PATCH", `/members/${id}`, { role: "broker", finance_granted: true });
+      await changeMember(ana.context, id, { role: "broker", finance_granted: true });
     }
     const [{ name, version: bookVersion }] = await get<Schemas["BookDto"][]>(ana.context, "/finance/books");
     const opened = { name, version: bookVersion, member_ids: [bruno.id, caio.id] };

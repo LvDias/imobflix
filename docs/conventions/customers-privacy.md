@@ -14,11 +14,14 @@ All need `customer:manage` (owner and admin) and the web channel. In an agency, 
 | `GET /contacts/{id}/anonymize` | none | `deals_with_other_people` (`id`, `property_title`, `is_removed`, `has_left`), `properties` (`id`, `code`, `title`, `is_removed`, `has_left`, `has_other_owners`) and `arrived_from`, to show before confirming |
 | `POST /contacts/{id}/anonymize` | `name`, typed to confirm | 204 |
 | `GET /contacts/removed` | query `text` (name or WhatsApp), `page`, `per_page` | `id`, `name`, `whatsapp_last_digits`, `removed_at`, `takes_a_request` (another person brought the customer), `has_open_request` (one about the whole customer is open); the last removed first |
+| `GET /contacts/{id}/restoration` | none | `follow_ups`, `late_follow_ups` and `same_whatsapp` (`id`, `name`, at most 20), to show before restoring a removed customer |
+| `POST /contacts/{id}/restoration` | none | 204 |
 
 - **Merge:** 409 `conflict` when one of them changed after the comparison; 422 on `document` when the CPF or CNPJ differ; 422 `opposite_sides`, with `error.deal`, when one buys and the other sells in the same deal.
 - **Anonymize:** 422 on `name` when it is another name (case, accents and spaces do not matter); 409 `retention_period`, with `closed_on` and `allowed_on`, when the person is in a deal closed less than 5 years ago. The date is checked before the name. A reopened deal has no close date anymore, so its 5 years count from the day of its last closing in the history (`deal_closed`): the day it was registered, never earlier than the real one. Who left the deal after a closing (`party_removed`) is held by that closing too. So is who owned the property of the deal when it closed, even without being in the deal, after leaving the property and after the deal is reopened; then `as_owner` is true.
 - After anonymizing, `GET /contacts/{id}` answers `Pessoa removida` with `anonymized_on`, and every other route of the contact answers 404. After a merge, the old link answers 404.
-- **Removed from the list:** "Remover" only hides a customer. Export and both routes of anonymizing accept a removed one, with every rule above, and `POST /contacts/{id}/erasure-requests` too; every other route answers 404, and nothing brings it back. The list has only what is needed to find the person, without the anonymized and the merged ones: a merged record goes with the one that stayed. `files_of_removed_deals` in the export counts the files that are still stored but that no route opens.
+- **Removed from the list:** "Remover" only hides a customer. Export and both routes of anonymizing accept a removed one, with every rule above, and `POST /contacts/{id}/erasure-requests` too; the two of the restoration bring it back, and every other route answers 404. The list has only what is needed to find the person, without the anonymized and the merged ones: a merged record goes with the one that stayed. `files_of_removed_deals` in the export counts the files that are still stored but that no route opens.
+- **Restore:** only for who sees the list, on the web. It clears the mark of the removal and raises the version; everything else is as it was, and what a request for one item erased stays erased. 404 when the customer is not removed, also when it was already restored, or was anonymized, merged, transferred in a departure or is out of sight. 409 `refused`, with the message to show, while a request to erase is open (also one waiting for the 5 years), when one for the whole customer is `fallen`, even with another one cancelled later, when another record has the CPF or CNPJ (the unique indexes decide, with the same reach as on registering) and when who brought the customer left the agency. 409 `conflict` when it changed meanwhile: trying again is enough. The lock on the contact puts it in line with anonymizing, merging and asking to erase. Who brought the customer gets the notice `contact_edited`, without fields.
 
 ## Every table of `customers` with data of the person
 
@@ -96,7 +99,7 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 - **`contacts::hold_parties`** lets an anonymized person stay in a deal being edited, never enter one.
 - **Chain:** merging repoints `merged_into_id` of the older ones to the one that stays, so it is always one step.
 - **Never automatic:** nothing anonymizes by date or in a migration.
-- Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed`; anonymizing writes `deleted` with `anonymized` and the ids.
+- Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed`; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
 
 ## Known limits
 

@@ -235,7 +235,7 @@ async fn the_last_person_who_can_answer_keeps_the_role_until_the_answer(pool: Pg
     let [bia_id, caio_id] = [member_of(&pool, &bia).await, member_of(&pool, &caio).await];
     let role = async |member: Uuid, role: &str| {
         let uri = format!("/api/members/{member}");
-        let (status, answer) = call(&router, &of_ana, "PATCH", &uri, json!({ "role": role })).await;
+        let (status, answer) = call(&router, &of_ana, "PATCH", &uri, new_role(role)).await;
         (status, answer["error"]["code"].clone())
     };
     assert_eq!(role(caio_id, "admin").await.0, 200);
@@ -432,7 +432,7 @@ async fn the_last_person_who_can_answer_is_never_demoted_before_the_answer(pool:
     let of_ana = ana.sign_in(&router).await;
     let caio_uri = format!("/api/members/{}", member_of(&pool, &caio).await);
     let role = async |role: &str| {
-        let body = json!({ "role": role });
+        let body = new_role(role);
         call(&router, &of_ana, "PATCH", &caio_uri, body).await.0
     };
     assert_eq!(role("admin").await, 200);

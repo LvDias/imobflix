@@ -2,7 +2,7 @@ import type { BrowserContext } from "@playwright/test";
 import { accountOf, ask, readChat, turn, withTheKey } from "./assistant";
 import { createBook } from "./finance";
 import { linkConversation, storeConversation } from "./stack";
-import { auditRecords, expect, get, joinAccount, send, signUpAgency, signUpOwner, test, type Schemas } from "./test";
+import { auditRecords, changeMember, expect, get, joinAccount, send, signUpAgency, signUpOwner, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
 
@@ -66,7 +66,7 @@ for (const { kind, signUpWith } of [
 
     // Davi opens both books on the screen, and still the chat of Davi never reads the personal one.
     const daviId = await memberOf(davi);
-    await send(context, "PATCH", `/members/${daviId}`, { role: "admin", finance_granted: true });
+    await changeMember(context, daviId, { role: "admin", finance_granted: true });
     const books = await get<Schemas["BookDto"][]>(context, "/finance/books");
     for (const { id, name, version } of books) {
       await send(context, "PUT", `/finance/books/${id}`, { name, version, member_ids: [daviId] });

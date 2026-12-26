@@ -13,11 +13,20 @@ async fn an_invitation_stops_working_when_who_sent_it_is_demoted_or_removed(pool
     let change = |method, body| api.call(method, &path, Some(owner_b), None, body);
     api.invite(owner_b, "da-dona@example.com", "broker").await;
 
+    let as_broker = json!({ "role": "broker", "finance_granted": false });
+    let as_admin = json!({ "role": "admin", "finance_granted": false });
     for (method, body) in [
-        (Method::PATCH, json!({ "role": "broker" })),
+        (
+            Method::PATCH,
+            json!({ "role": "broker", "shown": as_admin }),
+        ),
         (Method::DELETE, Value::Null),
     ] {
-        let promoted = change(Method::PATCH, json!({ "role": "admin" })).await;
+        let promoted = change(
+            Method::PATCH,
+            json!({ "role": "admin", "shown": as_broker }),
+        )
+        .await;
         assert_eq!(promoted.status, StatusCode::OK);
         let sent = api.invite(broker_b, "nova@example.com", "admin").await;
         assert_eq!(sent.status, StatusCode::CREATED);
