@@ -1,12 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { focusField } from "@/components/shared/focus-field";
 import { heicRefused, isHeic } from "@/components/shared/heic";
+import { lastingNotice } from "@/components/shared/lasting-notice";
 import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { auditedNote, revealFailure } from "@/components/shared/sensitive-field";
 import { Button } from "@/components/ui/button";
@@ -22,14 +24,48 @@ function fileProblem(file: File) {
   if (file.size > maxBytes) return "A foto passa de 10 MB. Envie uma versão menor ou um print dela.";
 }
 
+const isKnown = (error: Error) =>
+  error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "server_full");
+// The storage refused the file, and the profile only takes one that is stored.
+const isRefused = (error: Error) => error instanceof ApiError && error.detail?.code === "external_service_error";
+const isUnsure = (error: Error) => !isKnown(error) && isUnconfirmed(error) && !isRefused(error);
+
 function uploadFailure(error: Error) {
-  const known = error instanceof ApiError && ([403, 422, 429].includes(error.status) || error.detail?.code === "server_full");
-  if (known) return failureText(error);
-  // The storage refused the file, and the profile only takes one that is stored.
-  const isRefused = error instanceof ApiError && error.detail?.code === "external_service_error";
-  return isUnconfirmed(error) && !isRefused
+  if (isKnown(error)) return failureText(error);
+  return isUnsure(error)
     ? maybeDone(error, "a foto foi salva", "confira a foto aqui antes de enviar de novo")
     : "O envio falhou. Tente de novo.";
+}
+
+const placeOf: Record<FileKind, string> = { photo: "Perfil, etapa Identificação", "creci-card": "Perfil, etapa CRECI" };
+const nameOf: Record<FileKind, string> = { photo: "foto de perfil", "creci-card": "foto da carteira" };
+
+// For who already left the step: the field that would say it is gone.
+function lateFailure(error: Error, kind: FileKind, fileName: string) {
+  const place = placeOf[kind];
+  if (isUnsure(error)) return maybeDone(error, `a foto “${fileName}” foi salva`, `confira em ${place}, antes de enviar de novo`);
+  const reason = isKnown(error) && failureText(error);
+  return [`A foto “${fileName}” não foi enviada.`, reason, `Para tentar de novo, abra ${place}.`].filter(Boolean).join(" ");
+}
+
+function lateRemovalFailure(error: Error, kind: FileKind) {
+  const place = placeOf[kind];
+  if (isUnconfirmed(error)) return maybeDone(error, `a ${nameOf[kind]} foi removida`, `veja se ela ainda aparece em ${place}, antes de repetir`);
+  return `A ${nameOf[kind]} não foi removida. ${failureText(error)} Para tentar de novo, abra ${place}.`;
+}
+
+// Each failure told late has its own notice: with one for all, an old upload that ends well would take away the newer failure.
+type Write = { kind: FileKind; order: number; isUpload: boolean };
+let writes = 0;
+const lateNotices = new Map<string, Write>();
+
+// What ended well makes old only the failures of what the person asked for before it.
+function dropLateNotices(done: Write) {
+  for (const [id, { kind, order, isUpload }] of lateNotices) {
+    if (kind !== done.kind || order > done.order || (isUpload && !done.isUpload)) continue;
+    toast.dismiss(id);
+    lateNotices.delete(id);
+  }
 }
 
 const removalFailure = (error: Error) =>
@@ -60,9 +96,39 @@ export function PhotoField({
   const [tries, setTries] = useState(0);
   const upload = useUploadFile(kind);
   const removal = useRemoveFile(kind);
+  // Also when Next only hides the page.
+  const isOnScreen = useRef(false);
+  useEffect(() => {
+    isOnScreen.current = true;
+    return () => {
+      isOnScreen.current = false;
+    };
+  }, []);
   const busy = upload.isPending || removal.isPending;
   const problem =
     refused ?? (upload.error ? uploadFailure(upload.error) : removal.error && removalFailure(removal.error));
+
+  async function follow(sending: Promise<unknown>, isUpload: boolean, textOf: (error: Error) => string) {
+    const write = { kind, order: ++writes, isUpload };
+    try {
+      await sending;
+      dropLateNotices(write);
+    } catch (error) {
+      if (isOnScreen.current || !(error instanceof Error)) return;
+      const id = `late-${kind}-${write.order}`;
+      lateNotices.set(id, write);
+      toast.error(textOf(error), { ...lastingNotice, id });
+    }
+  }
+
+  const send = (file: File) =>
+    follow(upload.mutateAsync({ file, onProgress: setProgress }), true, (error) => lateFailure(error, kind, file.name));
+
+  // Who left the step keeps the focus where it is: the callback of this call goes away with the field.
+  const remove = (form: HTMLFormElement | null) =>
+    follow(removal.mutateAsync(undefined, { onSuccess: () => focusField(form, name) }), false, (error) =>
+      lateRemovalFailure(error, kind),
+    );
 
   function choose(file: File | undefined) {
     if (!file) return;
@@ -72,7 +138,7 @@ export function PhotoField({
     setProgress(0);
     upload.reset();
     removal.reset();
-    if (!problem) upload.mutate({ file, onProgress: setProgress });
+    if (!problem) void send(file);
   }
 
   return (
@@ -120,7 +186,7 @@ export function PhotoField({
               const { form } = event.currentTarget;
               setRefused(undefined);
               upload.reset();
-              removal.mutate(undefined, { onSuccess: () => focusField(form, name) });
+              void remove(form);
             }}
           >
             {removal.isPending ? "Removendo…" : "Remover"}

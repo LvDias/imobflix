@@ -1,8 +1,9 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 import type { Profile } from "../features/profile/api/use-profile";
 import { newProfile, savedProfile } from "../features/profile/components/test-support";
 import { brandName } from "../lib/brand";
 import { expectAccessible } from "./axe";
+import { expectInReach } from "./large-text";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
@@ -419,3 +420,130 @@ for (const width of [360, 1280]) {
     });
   });
 }
+
+for (const width of [320, 1280]) {
+  for (const { file, way } of [
+    { file: "foto.png", way: "next step" },
+    { file: `${"a".repeat(180)}.png`, way: "another page" },
+  ] as const) {
+    test(`a photo that fails after the person went to ${way} says so, and does not stop them, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await mockProfile(page, withPhoto(null));
+      let refuse = () => {};
+      const refused = new Promise<void>((resolve) => (refuse = resolve));
+      await page.route("**/api/profile/photo", async (route) => {
+        await refused;
+        await route.fulfill({ status: 422, json: { error: { code: "validation_error", field: "photo", message: "Foto recusada." } } });
+      });
+      await page.goto("/configuracoes/perfil?etapa=identificacao");
+      await page.getByLabel("Foto de perfil", { exact: true }).and(page.locator("input")).setInputFiles({ name: file, mimeType: "image/png", buffer: pixel });
+      await expect(page.getByText(/^Enviando… \d+%$/)).toBeVisible();
+      if (way === "next step") {
+        await page.getByRole("button", { name: "Salvar e continuar" }).click();
+        await expect(stepHeading(page, "Etapa 2 de 6: CRECI")).toBeFocused();
+      } else {
+        await page.getByRole("link", { name: "Fazer depois" }).click();
+        await expect(page).toHaveURL(/\/$/);
+      }
+      refuse();
+      const notice = page.getByRole("listitem").filter({
+        hasText: `A foto “${file}” não foi enviada. Foto recusada. Para tentar de novo, abra Perfil, etapa Identificação.`,
+      });
+      await expect(notice).toBeVisible();
+      const box = (await notice.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(await notice.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+      await expectAccessible(page, width);
+      const close = notice.getByRole("button", { name: "Fechar" });
+      await expectInReach(close);
+      await close.click();
+      await expect(notice).toHaveCount(0);
+    });
+  }
+}
+
+for (const width of [320, 1280]) {
+  test(`a removal that fails after the person went on says so in a notice that stays, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockProfile(page, withPhoto(`${bucket}/foto?1`));
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/profile/photo", async (route) => {
+      await answered;
+      await route.fulfill({ status: 500, json: { error: { code: "internal_error", field: null, message: "Falhou" } } });
+    });
+    await page.goto("/configuracoes/perfil?etapa=identificacao");
+    await page.getByRole("button", { name: "Remover Foto de perfil" }).click();
+    await page.getByRole("button", { name: "Salvar e continuar" }).click();
+    await expect(stepHeading(page, "Etapa 2 de 6: CRECI")).toBeFocused();
+    answer();
+    const notice = page.getByRole("listitem").filter({
+      hasText: "Não deu para confirmar se a foto de perfil foi removida. Veja se ela ainda aparece em Perfil, etapa Identificação, antes de repetir.",
+    });
+    await expect(notice).toBeVisible();
+    await expect(stepHeading(page, "Etapa 2 de 6: CRECI")).toBeFocused();
+    await expectAccessible(page, width);
+    await notice.getByRole("button", { name: "Fechar" }).click();
+    await expect(notice).toHaveCount(0);
+  });
+}
+
+test.describe("two uploads at the same time", () => {
+  async function twoUploads(page: Page) {
+    await mockProfile(page, withPhoto(null));
+    const held: Route[] = [];
+    await page.route("**/api/profile/photo", (route) => void held.push(route));
+    await page.goto("/configuracoes/perfil?etapa=identificacao");
+    for (const name of ["antiga.png", "nova.png"]) {
+      await expect(stepHeading(page, "Etapa 1 de 6: Identificação")).toBeVisible();
+      const input = page.getByLabel("Foto de perfil", { exact: true }).and(page.locator("input"));
+      await input.setInputFiles({ name, mimeType: "image/png", buffer: pixel });
+      await expect.poll(() => held.length).toBe(name === "nova.png" ? 2 : 1);
+      await page.getByRole("button", { name: "Salvar e continuar" }).click();
+      await expect(stepHeading(page, "Etapa 2 de 6: CRECI")).toBeVisible();
+      if (name === "antiga.png") await page.getByRole("link", { name: "Voltar", exact: true }).click();
+    }
+    const [old, recent] = held;
+    return {
+      old,
+      recent,
+      save: async (route: Route) => {
+        const read = page.waitForResponse("**/api/profile");
+        await route.fulfill({ json: { data: withPhoto(null) } });
+        await read;
+      },
+      refuse: (route: Route) =>
+        route.fulfill({ status: 422, json: { error: { code: "validation_error", field: "photo", message: "Foto recusada." } } }),
+      notice: (name: string) => page.getByRole("listitem").filter({ hasText: `A foto “${name}” não foi enviada.` }),
+    };
+  }
+
+  test("the older one ends well, and the failure of the newer one stays told", async ({ page }) => {
+    const { old, recent, save, refuse, notice } = await twoUploads(page);
+    await refuse(recent);
+    await expect(notice("nova.png")).toBeVisible();
+    await save(old);
+    // Longer than a notice takes to leave.
+    await page.waitForTimeout(500);
+    await expect(notice("nova.png")).toBeVisible();
+  });
+
+  for (const before of ["the newer one ends well", "the person closes the other notice"]) {
+    test(`one fails just after ${before}, and is told`, async ({ page }) => {
+      const { old, recent, save, refuse, notice } = await twoUploads(page);
+      if (before === "the newer one ends well") {
+        await save(recent);
+        await refuse(old);
+      } else {
+        await refuse(recent);
+        await notice("nova.png").getByRole("button", { name: "Fechar" }).click();
+        await refuse(old);
+      }
+      await expect(notice("antiga.png")).toBeVisible();
+      await page.waitForTimeout(500);
+      await expect(notice("antiga.png")).toBeVisible();
+      await expect(notice("nova.png")).toHaveCount(0);
+    });
+  }
+});
