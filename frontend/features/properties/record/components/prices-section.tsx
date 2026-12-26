@@ -90,7 +90,7 @@ export function PriceValuesOf({ property }: { property: Property | PropertyOverv
 function PricesForm(props: PropertyFormProps) {
   const { property } = props;
   const { purpose } = property;
-  const { update } = usePropertyWrites();
+  const { updatePrices } = usePropertyWrites();
   const form = useForm<PriceValues>({ resolver: zodResolver(pricesSchema), defaultValues: toPrices(property) });
   const { control, formState, register } = form;
   const { errors } = formState;
@@ -105,7 +105,7 @@ function PricesForm(props: PropertyFormProps) {
       {...props}
       form={form}
       fieldNames={fieldNames}
-      save={(values) => update(property, toPriceChange(values, purpose))}
+      save={(values) => updatePrices(property, toPriceChange(values, purpose))}
     >
       {hasSale(purpose) && moneyField("sale_price", "Preço de venda")}
       {hasRent(purpose) && moneyField("rent", "Aluguel por mês")}

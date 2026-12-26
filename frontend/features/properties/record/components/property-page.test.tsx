@@ -486,13 +486,30 @@ describe("in an agency", () => {
       }),
     );
     const dialog = await edit("Preços");
-    await retype(within(dialog).getByLabelText("Preço de venda"), "987654");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "123456");
     await save(dialog);
     expect(await within(dialog).findByText(/^Não deu para confirmar se foi salvo\. Verifique sua conexão/)).toBeInTheDocument();
     expect(screen.queryAllByText(/987\.654,00/)).toHaveLength(0);
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     expect((await screen.findAllByText(/987\.654,00/)).length).toBeGreaterThan(0);
+  });
+
+  it("takes a price whose answer was lost as saved when the property has it", async () => {
+    openIn(captor);
+    server.use(
+      http.patch(at, async ({ request }) => {
+        const { version, ...sent } = (await request.json()) as { version: number };
+        saved = { ...saved, ...sent, version: version + 1 };
+        return HttpResponse.error();
+      }),
+    );
+    const dialog = await edit("Preços");
+    await retype(within(dialog).getByLabelText("Preço de venda"), "987654");
+    await save(dialog);
+    expect(await screen.findByText("Dados salvos.")).toBeInTheDocument();
+    expect((await screen.findAllByText(/987\.654,00/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument();
   });
 
   it("leaves it to the form when the overview says it while the change is still being sent", async () => {

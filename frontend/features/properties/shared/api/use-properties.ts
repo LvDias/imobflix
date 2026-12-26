@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAsAsked } from "@/components/shared/as-asked";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
@@ -115,6 +116,7 @@ export const findMatches = (address: Address, exceptId: string) =>
 
 export function usePropertyWrites() {
   const queryClient = useQueryClient();
+  const orAsAsked = useAsAsked();
 
   async function keep(property: Property) {
     const queryKey = propertyKey(property.id);
@@ -147,6 +149,11 @@ export function usePropertyWrites() {
           answer(api.PATCH("/api/properties/{id}", { params: { path: { id } }, body: { ...values, version } })),
         ),
       ),
+    updatePrices: async ({ id, version }: Property, values: PropertyChange) => {
+      const params = { path: { id } };
+      const request = answer(api.PATCH("/api/properties/{id}", { params, body: { ...values, version } }));
+      return keep(await change(id, orAsAsked(request, values, () => answer(api.GET("/api/properties/{id}", { params })))));
+    },
     setStatus: async ({ id, version }: Property, status: Property["status"]) =>
       keep(
         await change(

@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAsAsked } from "@/components/shared/as-asked";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { readAgain } from "@/components/shared/read-again";
@@ -59,7 +60,7 @@ export function useContact(id: string) {
   return useQuery({
     ...keptForReturn,
     queryKey: contactKey(id),
-    queryFn: ({ signal }) => answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal })),
+    queryFn: ({ signal }) => readContact(id, signal),
   });
 }
 
@@ -77,8 +78,12 @@ export function revealField(id: string, field: Schemas["RevealableFieldDto"]) {
   };
 }
 
+const readContact = (id: string, signal?: AbortSignal) =>
+  answer(api.GET("/api/contacts/{id}", { params: { path: { id } }, signal }));
+
 export function useContactWrites() {
   const queryClient = useQueryClient();
+  const orAsAsked = useAsAsked();
 
   async function keep(contact: Contact) {
     const queryKey = contactKey(contact.id);
@@ -99,7 +104,8 @@ export function useContactWrites() {
     },
     async update(id: string, version: number, change: ContactChange) {
       const body = { ...change, version };
-      await keep(await answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body })));
+      const request = answer(api.PATCH("/api/contacts/{id}", { params: { path: { id } }, body }));
+      await keep(await orAsAsked(request, change, () => readContact(id)));
     },
     async changeLabels(id: string, change: { add: string[]; remove: string[] }) {
       const queryKey = contactKey(id);
