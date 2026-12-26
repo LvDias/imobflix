@@ -439,10 +439,15 @@ describe("pending invitations", () => {
     expect(await screen.findByText(/^O e-mail não foi enviado e o link anterior não vale mais\./)).toBeInTheDocument();
     // A 502 of the way there says nothing about the e-mail.
     code = "error";
+    const failing = vi.spyOn(toast, "error");
     await userEvent.click(resend);
-    expect(
-      await screen.findByText("Não deu para confirmar se o convite foi reenviado. Se ele não chegar, reenvie: só o último link vale."),
-    ).toBeInTheDocument();
+    const doubt =
+      "Não deu para confirmar se o convite foi reenviado. Confira em Convites pendentes se a validade mudou e, antes de repetir, pergunte se o e-mail chegou.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(failing).toHaveBeenCalledExactlyOnceWith(doubt, expect.objectContaining({ duration: Infinity }));
+    status = 200;
+    await userEvent.click(resend);
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
   });
 
   it("says that a cancelling without an answer may have been done, and keeps the focus when the row leaves", async () => {
@@ -453,14 +458,14 @@ describe("pending invitations", () => {
         return HttpResponse.error();
       }),
     );
+    const failing = vi.spyOn(toast, "error");
     renderPage(<MembersPage />);
     await userEvent.click(within(await invited()).getByRole("button", { name: "Cancelar convite para davi@exemplo.com" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancelar convite" }));
-    expect(
-      await screen.findByText(
-        "Não deu para confirmar se o convite foi cancelado. Verifique sua conexão e confira se ele ainda está na lista.",
-      ),
-    ).toBeInTheDocument();
+    const doubt =
+      "Não deu para confirmar se o convite foi cancelado. Verifique sua conexão e confira em Convites pendentes: se ele ainda estiver lá, cancele de novo.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(failing).toHaveBeenCalledExactlyOnceWith(doubt, expect.objectContaining({ duration: Infinity }));
     await waitFor(() => expect(screen.queryByText("Convites pendentes")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Pessoas na conta" })).toHaveFocus());
   });

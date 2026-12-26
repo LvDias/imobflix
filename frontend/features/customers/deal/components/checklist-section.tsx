@@ -6,7 +6,7 @@ import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { giveFocusBack } from "@/components/shared/lasting-notice";
+import { dropDoubt, giveFocusBack, sayDoubt } from "@/components/shared/lasting-notice";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { focusNext, rowAfter, useLandingAfterRow } from "@/components/shared/focus-next";
@@ -23,54 +23,83 @@ const maxItems = 50;
 const removed = "Este item já foi removido.";
 const changed = "Este item mudou em outro lugar. A lista já mostra a versão atual.";
 
-function reportFailure(error: unknown) {
+// The notice goes with the person to other pages: it says which list. `key` is of one action on one item, because another
+// one that works answers nothing about it.
+function reportFailure(
+  error: unknown,
+  key: string,
+  what = "a mudança foi feita",
+  next = "confira o checklist do negócio antes de repetir",
+) {
   if (!(error instanceof Error)) return;
+  if (isUnconfirmed(error)) return void sayDoubt(key, maybeDone(error, what, next));
   const status = error instanceof ApiError ? error.status : undefined;
   if (status === 404) toast.error(removed);
   else if (status === 409) toast.error(changed);
   else toast.error(failureText(error));
 }
 
-// Adding has no code against repeating. The list is read again before this is said.
-const reportAdding = (what: string, next: string) => (error: unknown) =>
-  error instanceof Error && isUnconfirmed(error) ? void toast.error(maybeDone(error, what, next)) : reportFailure(error);
+// An answer to the same action on the same item takes its doubt away, also when it says that the item is gone or changed.
+async function answered<Saved>(key: string, write: Promise<Saved>) {
+  try {
+    const saved = await write;
+    dropDoubt(key);
+    return saved;
+  } catch (error) {
+    if (error instanceof ApiError && [404, 409].includes(error.status)) dropDoubt(key);
+    throw error;
+  }
+}
 
 export function ChecklistSection({ dealId, ...section }: { id: string; title: string; dealId: string }) {
+  const addKey = `add-to-${dealId}`;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [message, setMessage] = useState("");
-  const { query, change, add, remove } = useChecklist(dealId);
+  const { query, isGone, change, add, remove } = useChecklist(dealId);
   const items = query.data;
   const done = items?.filter((item) => item.done).length;
 
   async function move(item: ChecklistItem, by: 1 | -1, button: HTMLElement) {
+    const key = `move-${item.id}`;
     try {
-      const { position, total } = await change({ id: item.id, by });
+      const { position, total } = await answered(key, change({ id: item.id, by }));
       setMessage(`${item.text}, posição ${position} de ${total}.`);
       requestAnimationFrame(() => {
         focusNext(null, button);
       });
     } catch (error) {
-      reportFailure(error);
+      reportFailure(error, key);
     }
   }
 
-  async function removeItem(item: ChecklistItem, row: HTMLElement) {
+  function sayRemoved(id: string, removed: Parameters<typeof add>[0]) {
+    toast.success("Item removido.", {
+      duration: 10_000,
+      action: {
+        label: "Desfazer",
+        onClick: () => {
+          giveFocusBack();
+          void add(removed).catch((error: unknown) => {
+            reportFailure(error, `back-${id}`, "o item voltou", "confira o checklist do negócio");
+          });
+        },
+      },
+    });
+  }
+
+  async function removeItem(item: ChecklistItem, position: number, row: HTMLElement) {
+    const key = `remove-${item.id}`;
     const target = rowAfter(row) ?? headingRef.current;
     try {
-      const removed = await remove(item.id);
+      const removed = await answered(key, remove(item.id));
       focusNext(row, target);
-      toast.success("Item removido.", {
-        duration: 10_000,
-        action: {
-          label: "Desfazer",
-          onClick: () => {
-            giveFocusBack();
-            void add(removed).catch(reportAdding("o item voltou", "confira a lista"));
-          },
-        },
-      });
+      sayRemoved(item.id, removed);
     } catch (error) {
-      reportFailure(error);
+      // The list was read again before this: without the item, it answers the doubt.
+      if (error instanceof Error && isUnconfirmed(error) && isGone(item.id)) {
+        dropDoubt(key);
+        sayRemoved(item.id, { text: item.text, done: item.done, position });
+      } else reportFailure(error, key);
     }
   }
 
@@ -99,10 +128,13 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
                     headingRef={headingRef}
                     isFirst={index === 0}
                     isLast={index === items.length - 1}
-                    onTick={(done) => void change({ id: item.id, done }).catch(reportFailure)}
-                    onRename={(text, seen) => change({ id: item.id, text, seen })}
+                    onTick={(done) => {
+                      const key = `tick-${item.id}`;
+                      answered(key, change({ id: item.id, done })).catch((error: unknown) => reportFailure(error, key));
+                    }}
+                    onRename={(text, seen) => answered(`rename-${item.id}`, change({ id: item.id, text, seen }))}
                     onMove={(by, button) => void move(item, by, button)}
-                    onRemove={(row) => void removeItem(item, row)}
+                    onRemove={(row) => void removeItem(item, index + 1, row)}
                   />
                 ))}
               </ul>
@@ -115,8 +147,8 @@ export function ChecklistSection({ dealId, ...section }: { id: string; title: st
                 label="Novo item"
                 noun="item"
                 schema={itemSchema}
-                onFailure={reportAdding("o item foi adicionado", "confira a lista antes de repetir")}
-                onAdd={(text) => add({ text })}
+                onFailure={(error) => reportFailure(error, addKey, "o item foi adicionado")}
+                onAdd={(text) => answered(addKey, add({ text }))}
                 onAdded={() => {
                   if (items.length + 1 >= maxItems) headingRef.current?.focus();
                 }}
@@ -167,7 +199,7 @@ function ItemRow({
           removed={removed}
           changed={changed}
           onSave={(typed) => onRename(typed, editing)}
-          onFailure={reportFailure}
+          onFailure={(error) => reportFailure(error, `rename-${item.id}`)}
           onClose={() => setEditing(undefined)}
         />
       </li>

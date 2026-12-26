@@ -6,6 +6,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { isFocusAround } from "@/components/shared/focus-next";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { dropDoubt, sayDoubt } from "@/components/shared/lasting-notice";
 import { staleVersion } from "@/components/shared/messages";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -117,10 +118,16 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
 
   useEffect(() => () => focusAfterRemoval.current?.(), []);
 
-  const fail = (failure: Error) => {
+  // One doubt of each action: the other one answers nothing about it.
+  const resendKey = `resend-${invitation.id}`;
+  const cancelKey = `cancel-${invitation.id}`;
+
+  const fail = (failure: Error, key: string) => {
     if (isStale(failure)) {
+      dropDoubt(key);
       toast.error(staleVersion, { duration: 10_000, action: { label: "Recarregar", onClick: reload } });
     } else if (failure instanceof ApiError && failure.status === 404) {
+      dropDoubt(key);
       focusAfterRemoval.current = onGone;
       toast.error("Este convite já foi usado ou cancelado.");
     } else toast.error(failureText(failure));
@@ -129,13 +136,18 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
   const resendInvitation = () => {
     if (busy) return;
     resend.mutate(undefined, {
-      onSuccess: () => toast.success("Convite reenviado. O link anterior não vale mais."),
+      onSuccess: () => {
+        dropDoubt(resendKey);
+        toast.success("Convite reenviado. O link anterior não vale mais.");
+      },
       onError: (failure) => {
         if (isEmailNotSent(failure)) {
+          dropDoubt(resendKey);
           toast.error("O e-mail não foi enviado e o link anterior não vale mais. Reenvie o convite.");
         } else if (isUnconfirmed(failure)) {
-          toast.error(maybeDone(failure, "o convite foi reenviado", "se ele não chegar, reenvie: só o último link vale"));
-        } else fail(failure);
+          const next = "confira em Convites pendentes se a validade mudou e, antes de repetir, pergunte se o e-mail chegou";
+          sayDoubt(resendKey, maybeDone(failure, "o convite foi reenviado", next));
+        } else fail(failure, resendKey);
       },
     });
   };
@@ -145,15 +157,17 @@ function InvitationActions({ invitation, isOwner, headingRef, onGone }: Shared &
     cancel.mutate(undefined, {
       onSuccess: () => {
         focusAfterRemoval.current = onGone;
+        dropDoubt(cancelKey);
         toast.success("Convite cancelado.");
       },
       onError: (failure) => {
-        if (!isUnconfirmed(failure)) return fail(failure);
+        if (!isUnconfirmed(failure)) return fail(failure, cancelKey);
         // If it was cancelled, the list that is read again takes the row away, with the focus in it.
         focusAfterRemoval.current = () => {
           if (isFocusAround(document.body)) onGone();
         };
-        toast.error(maybeDone(failure, "o convite foi cancelado", "confira se ele ainda está na lista"));
+        const next = "confira em Convites pendentes: se ele ainda estiver lá, cancele de novo";
+        sayDoubt(cancelKey, maybeDone(failure, "o convite foi cancelado", next));
       },
     });
   };
