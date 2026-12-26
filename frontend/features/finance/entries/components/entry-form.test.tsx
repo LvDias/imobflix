@@ -390,7 +390,7 @@ describe("editing", () => {
     expect(dialog).toHaveAccessibleDescription(end);
   });
 
-  const toAnotherBook = "Para mudar de livro, lance de novo no outro livro e depois exclua este.";
+  const toAnotherBook = "Para mudar de livro, lance de novo no outro livro e depois mude a situação deste para Cancelado.";
 
   it("says how to put it in another book", async () => {
     scene.entries = [entryOf("a")];
@@ -400,11 +400,12 @@ describe("editing", () => {
   });
 
   it.each([
-    ["there is only one book", 1, "manual"],
-    ["it came from a commission", 2, "commission"],
-  ] as const)("does not when %s", async (_, books, origin) => {
+    ["there is only one book", 1, {}],
+    ["it came from a commission", 2, { origin: "commission" }],
+    ["it is already cancelled", 2, { status: "cancelled" }],
+  ] as const)("does not when %s", async (_, books, more) => {
     scene.books = scene.books.slice(0, books);
-    scene.entries = [entryOf("a", { origin })];
+    scene.entries = [entryOf("a", more)];
     openEntries();
     await press("Lançamento a");
     expect(await screen.findByRole("button", { name: "Excluir" })).toBeInTheDocument();

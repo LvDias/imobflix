@@ -46,7 +46,7 @@ Live line above the button: "Próximo vencimento: 10/01/2027. Aviso a partir de 
 
 **New:** the fields up to "Categoria" are in sight. "Subcategoria", "Forma", the card, "Responsável", "Pago até" and "Avisar" wait in "Mais detalhes", whose line says what is filled: "Pix · Ana Exemplo · Avisar por e-mail" † ("Sem aviso", and "Pago até 10/10/2026" when filled). A closed line never has the name of a customer, an owner or a tenant; the responsible is somebody of the team, and may be there. The live line stays outside it. Below it, while "Pago até" is empty, the link-like button "Já pagou este vencimento? Informe em “Pago até”." † opens the group with the focus on the field.
 
-**Saved:** every field waits in "Dados da cobrança" †, whose closed line says "Pago até 10/10/2026 · Mensal", or "Mudanças não salvas" †, and also which category, card or responsible is not there any more. In both, an error in a field opens its group and takes the focus to it.
+**Saved:** every field waits in "Dados da cobrança" †, whose closed line says "Pago até 10/10/2026 · Mensal", or "Mudanças não salvas" †, and also which category, card or responsible is not there any more. In both, an error in a field opens its group and takes the focus to it. When the due day is changed to a later one and the month of "Pago até", already paid with the day before, would be due again, below the next due date: "Dezembro já foi pago com o dia 10. Para não pagar duas vezes, mude “Pago até” para 20/12/2026." † Also in a yearly charge, and not when it changes between monthly and yearly.
 
 ## Record a payment (sheet)
 

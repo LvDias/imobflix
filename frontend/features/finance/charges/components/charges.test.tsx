@@ -368,6 +368,53 @@ describe("the charge form", () => {
     expect(screen.queryByRole("button", { name: /^Desfazer/ })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["monthly", {}, /^Dezembro já foi pago com o dia 10\. Para não pagar duas vezes, mude “Pago até” para 20\/12\/2026\.$/],
+    ["yearly", { frequency: "yearly", month: 12, next_due_date: "2027-12-10" }, /^Dezembro já foi pago com o dia 10\./],
+  ] as const)("says that a later day brings back the month already paid of a %s charge", async (_, changes, text) => {
+    charges = [charge("Aluguel", changes)];
+    openPage();
+    await press("Aluguel");
+    await openData();
+    const again = /já foi pago com o dia/;
+    await screen.findByLabelText("Pago até (opcional)");
+    expect(screen.queryByText(again)).not.toBeInTheDocument();
+    await type("Dia do vencimento", "20");
+    expect(screen.getByText(/^Ao salvar, próximo vencimento: 20\/12\/2026\./)).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    await type("Pago até (opcional)", "2026-12-20");
+    expect(screen.queryByText(again)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["an earlier day", {}, "5", "2026-12-10"],
+    ["a month that was not paid with the day of before", {}, "20", "2026-12-05"],
+    ["no paid date", {}, "20", ""],
+    ["a yearly charge that was not paid this year", { frequency: "yearly", month: 12, next_due_date: "2026-12-10" }, "20", "2025-12-31"],
+  ] as const)("does not say that the month was already paid with %s", async (_, changes, day, paidUntil) => {
+    charges = [charge("Aluguel", changes)];
+    openPage();
+    await press("Aluguel");
+    await openData();
+    await type("Pago até (opcional)", paidUntil);
+    await type("Dia do vencimento", day);
+    expect(screen.getByText(/^Ao salvar, próximo vencimento/)).toBeInTheDocument();
+    expect(screen.queryByText(/já foi pago com o dia/)).not.toBeInTheDocument();
+  });
+
+  it("does not say that the month was already paid when a monthly charge becomes yearly", async () => {
+    charges = [charge("Aluguel")];
+    openPage();
+    await press("Aluguel");
+    await openData();
+    await type("Dia do vencimento", "20");
+    expect(screen.getByText(/^Dezembro já foi pago/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Anual" }));
+    await userEvent.selectOptions(screen.getByLabelText("Mês"), "12");
+    expect(screen.getByText(/^Ao salvar, próximo vencimento: 20\/12\/2026\./)).toBeInTheDocument();
+    expect(screen.queryByText(/já foi pago com o dia/)).not.toBeInTheDocument();
+  });
+
   it("says that a charge without a paid date counts from its registration", async () => {
     charges = [charge("Aluguel", { ...late, paid_until: null })];
     openPage();

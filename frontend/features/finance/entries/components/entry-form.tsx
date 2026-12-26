@@ -288,9 +288,10 @@ export function EntryForm({
           <InvoiceOfEntry bookId={book.id} entry={entry} headingRef={headingRef} onMoved={onClose} unsaved={isDirty} folded />
         )}
         <ExternalReference text={entry?.external_reference} />
-        {/* Not of a commission: it would leave the list of the confirmed ones, and not come back to be reviewed. */}
-        {entry && seesAnotherBook && entry.origin !== "commission" && (
-          <p className="text-sm text-muted-foreground">Para mudar de livro, lance de novo no outro livro e depois exclua este.</p>
+        {/* Never by removing it: the next statement would offer its line again. Not of a commission, which would leave the
+            list of the confirmed ones and not come back to be reviewed. */}
+        {entry && seesAnotherBook && entry.origin !== "commission" && entry.status !== "cancelled" && (
+          <p className="text-sm text-muted-foreground">Para mudar de livro, lance de novo no outro livro e depois mude a situação deste para Cancelado.</p>
         )}
         {!entry && (
           <Button
