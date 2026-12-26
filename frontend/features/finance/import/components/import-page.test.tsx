@@ -993,7 +993,8 @@ test("trying again after a lost answer shows the first one", async () => {
   await categorize();
   scene.confirm = () => HttpResponse.error();
   await press("Importar 2 lançamentos");
-  expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+  const doubt = "Não deu para confirmar se o extrato foi importado. Verifique sua conexão e tente de novo: nada entra duas vezes.";
+  expect(await screen.findByText(doubt)).toBeInTheDocument();
   await userEvent.click(await row(1));
   scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, other_amounts: [], newest_on: "2026-12-10" } });
   await press("Importar 1 lançamento");

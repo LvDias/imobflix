@@ -1,7 +1,7 @@
 import { onlineManager, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { afterEach, expect, it, vi } from "vitest";
@@ -19,24 +19,35 @@ const lost = "O envio de “Cobrança” pode ter sido salvo. Confira antes de r
 
 let access = "seen";
 
-function Form({ onSave }: { onSave: () => Promise<unknown> }) {
+type FormProps = { onSave: () => Promise<unknown>; onRemove?: () => Promise<unknown> };
+
+function Form({ onSave, onRemove }: FormProps) {
   const form = useForm({ defaultValues: { name: "" } });
   const headingRef = useRef<HTMLHeadingElement>(null);
   return (
-    <RecordForm form={form} onSave={onSave} done="Salvo." headingRef={headingRef} onClose={() => {}}>
+    <RecordForm form={form} onSave={onSave} done="Salvo." headingRef={headingRef} onClose={() => {}} removal={onRemove && { ...removal, run: onRemove }}>
       <input aria-label="Nome" {...form.register("name")} />
     </RecordForm>
   );
 }
 
-function Page({ onSave }: { onSave: () => Promise<unknown> }) {
+const removal = {
+  label: "Excluir cobrança",
+  title: "Excluir a cobrança?",
+  description: "Ela sai da lista.",
+  confirmLabel: "Excluir cobrança",
+  done: "Cobrança excluída.",
+};
+
+function Page({ onSave, onRemove }: FormProps) {
+  const [isOpen, setOpen] = useState(true);
   const { data } = useQuery({ queryKey: book, queryFn: () => access, staleTime: Infinity });
   useLostText("empresa", true);
   if (data !== "seen") return <h1>Financeiro</h1>;
   return (
     <SheetPage value="empresa">
-      <FormSheet title="Cobrança" open onOpenChange={() => {}}>
-        <Form onSave={onSave} />
+      <FormSheet title="Cobrança" open={isOpen} onOpenChange={setOpen}>
+        <Form onSave={onSave} onRemove={onRemove} />
       </FormSheet>
     </SheetPage>
   );
@@ -138,4 +149,30 @@ it("without network, fails at once and says why, and nothing goes by itself when
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
   expect(await screen.findByText("Salvo.")).toBeInTheDocument();
   expect(onSave).toHaveBeenCalledTimes(2);
+});
+
+it.each(["open", "closed"])("never says that a removal failed when its answer was lost, with the sheet %s", async (sheet) => {
+  let fail = () => {};
+  const onRemove = () => new Promise((_resolve, reject) => (fail = () => reject(new TypeError("Failed to fetch"))));
+  const client = createQueryClient();
+  client.setQueryData(book, "seen");
+  const reading = vi.spyOn(client, "invalidateQueries");
+  render(
+    <QueryClientProvider client={client}>
+      <Page onSave={() => Promise.resolve()} onRemove={onRemove} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Excluir cobrança" }));
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Excluir cobrança" }));
+  await screen.findByRole("button", { name: "Aguarde…" });
+  if (sheet === "closed") {
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  }
+  await act(async () => fail());
+  const doubt = "Não deu para confirmar se “Excluir cobrança” foi feito. Verifique sua conexão e confira antes de repetir.";
+  expect((await screen.findByText(doubt)).closest("[data-sonner-toast]") !== null).toBe(sheet === "closed");
+  expect(screen.queryByText(/falhou|Não foi possível/)).not.toBeInTheDocument();
+  expect(reading).toHaveBeenCalledWith({ queryKey: ["finance"] });
 });
