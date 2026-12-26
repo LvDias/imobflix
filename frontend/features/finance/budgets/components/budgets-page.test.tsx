@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { BudgetsPage } from "./budgets-page";
 import { averageMonthsText, coveredText, percentageText, validityText } from "./texts";
@@ -102,7 +103,7 @@ const answer = (method: "post" | "put" | "delete", path: string, then: () => voi
       const text = await request.text();
       const url = new URL(request.url);
       sent.push({ method, path: url.pathname.split("/empresa/")[1] + url.search, body: text ? JSON.parse(text) : null });
-      return then() ?? HttpResponse.json({ data: {} });
+      return then() ?? HttpResponse.json({ data: {} }, { status: successOf(request) });
     }),
   );
 
