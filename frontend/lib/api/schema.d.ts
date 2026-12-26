@@ -6808,6 +6808,8 @@ export interface components {
             /** @description Link to the deal only when true. */
             can_open: boolean;
             has_assignee: boolean;
+            /** @description Whether it is one of deals_to_answer. */
+            waits_for_agency: boolean;
         };
         DealLinkDto: {
             /** Format: uuid */
@@ -8463,6 +8465,11 @@ export interface components {
         MemberDepartureDto: {
             /** Format: int64 */
             contests_to_answer: number;
+            /**
+             * Format: int64
+             * @description Deals with a contest without an answer (of a hold that still runs, or that asks for a commission), or without a hold that runs and with no commission recorded, or one the broker disagreed with. Each deal once.
+             */
+            deals_to_answer: number;
             /** @description Who removed them. Null when they left by themselves. */
             ended_by_name?: string | null;
             /** Format: int64 */
@@ -8484,7 +8491,7 @@ export interface components {
         };
         MemberDepartureResponse: {
             data: components["schemas"]["MemberDepartureDto"];
-            /** @description The held ones first. At most 500. */
+            /** @description The ones that wait for the agency first, then the held ones. At most 500. */
             deals: components["schemas"]["SettledDealDto"][];
             /** @description Of the broker, by code. Nothing else is said of them. */
             properties: components["schemas"]["DepartedPropertyDto"][];
@@ -12028,13 +12035,18 @@ export interface components {
             /** Format: int64 */
             rental_version: number;
         };
-        /** @description What still waits for an answer about customers of who left, of the whole account. Seeing the notices does not change it, and neither do unseen and the page. */
+        /** @description What still waits for the agency in the departures of the whole account. Seeing the notices does not change it, and neither do unseen and the page. */
         WaitingInDeparturesDto: {
             /**
              * Format: int64
              * @description The ones of listBrokerRequests.
              */
             customer_requests: number;
+            /**
+             * Format: int64
+             * @description The sum of deals_to_answer of every row of listMemberDepartures.
+             */
+            deals_to_answer: number;
             /**
              * Format: int64
              * @description The ones in data of listErasuresToConfirm.
