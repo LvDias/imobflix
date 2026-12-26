@@ -74,7 +74,7 @@ Plain text with line breaks. "Editar" turns into a textarea in place, with "Salv
 - Each item: checkbox with its text as label; buttons "Editar {item}", "Subir {item}", "Descer {item}", "Remover {item}". At 360 px the four sit behind "Opções de {item}", which opens them below the item. No dragging.
 - "Novo item": input + "Adicionar"; Enter adds and keeps the focus. At 50: "A lista chegou a 50 itens.", input hidden.
 - Ticking saves at once and goes back on failure. Moving announces "{item}, posição 2 de 7.". Removing has no confirmation; the toast has "Desfazer", which adds the item again in its place.
-- Adding without an answer: the list is read again and a toast says "Não deu para confirmar se o item foi adicionado. Confira a lista antes de repetir." † (without connection, "Verifique sua conexão e confira…"). What was typed stays. After "Desfazer": "Não deu para confirmar se o item voltou. Confira a lista." †
+- **Without an answer** (none, or an error of the server): the list is read again and a notice stays until "Fechar", also on other pages. Adding: "Não deu para confirmar se o item foi adicionado. Confira o checklist do negócio antes de repetir." † (without connection, "Verifique sua conexão e confira…"); what was typed stays. After "Desfazer": "Não deu para confirmar se o item voltou. Confira o checklist do negócio." † Ticking, renaming, moving and removing: "Não deu para confirmar se a mudança foi feita. Confira o checklist do negócio antes de repetir." † Each notice is of one action on one item, and only an answer to the same one takes it away; for a new item, the next one that is added. A removed item that the list read again no longer has was removed: "Item removido.", with "Desfazer".
 
 ### Comentários e histórico
 
