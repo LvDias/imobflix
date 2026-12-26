@@ -3789,6 +3789,62 @@ async fn a_deal_waits_for_the_agency_until_it_does_what_is_missing(pool: PgPool)
     assert_eq!(notices["waiting_in_departures"]["deals_to_answer"], 0);
 }
 
+/// Each departure settles its own commission, also of a deal that two people attended.
+#[sqlx::test(migrations = false)]
+async fn a_deal_of_two_departures_waits_once_in_each(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let (workspace_id, people) = agency(&pool).await;
+    let [ana, bia, caio] = &people;
+    let of_ana = ana.sign_in(&router).await;
+    let [bia_id, caio_id] = [member_of(&pool, bia).await, member_of(&pool, caio).await];
+    let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
+    let sale = closing_questions::sale_of(&router, &of_ana, agencys).await;
+    let uri = format!("/api/deals/{sale}");
+    let share = json!({ "assignee_ids": [bia_id, caio_id] });
+    let share = with_version(&router, &of_ana, &uri, share).await;
+    let (status, answer) = call(&router, &of_ana, "PATCH", &uri, share).await;
+    assert_eq!(status, 200, "{answer}");
+    for (person, member_id) in [(bia, bia_id), (caio, caio_id)] {
+        let session = person.sign_in(&router).await;
+        let mine = preview(&router, &session, "").await;
+        leave(&app, workspace_id, person, member_id, version(&mine))
+            .await
+            .unwrap();
+    }
+
+    // The newest departure first: Caio, and then Bia.
+    let (_, listed) = get_as(&router, &of_ana, "/api/member-departures").await;
+    let [of_caio, of_bia] = [0, 1].map(|row| listed["data"][row]["id"].as_str().unwrap());
+    let mut settling = Settling {
+        of_bia: bia.sign_in(&router).await,
+        mine: format!("/api/departures/{of_bia}"),
+        theirs: format!("/api/member-departures/{of_bia}"),
+        sales: vec![sale],
+        app,
+        router,
+        of_ana,
+        people,
+    };
+    let waits = async |settling: &Settling, expected: [i64; 2]| {
+        assert_eq!(settling.deals_waiting().await, expected.iter().sum::<i64>());
+        let uri = "/api/member-departures";
+        let (_, listed) = get_as(&settling.router, &settling.of_ana, uri).await;
+        let rows = [0, 1].map(|row| listed["data"][row]["deals_to_answer"].as_i64().unwrap());
+        assert_eq!(rows, expected);
+    };
+    let done = |(status, answer): (u16, Value)| assert_eq!(status, 204, "{answer}");
+    waits(&settling, [1, 1]).await;
+    done(settling.record(sale, 100, &Value::Null).await);
+    waits(&settling, [1, 0]).await;
+    done(settling.disagree(sale).await);
+    waits(&settling, [1, 1]).await;
+
+    settling.theirs = format!("/api/member-departures/{of_caio}");
+    done(settling.record(sale, 300, &Value::Null).await);
+    waits(&settling, [0, 1]).await;
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_release_in_progress_makes_a_contest_wait_and_be_refused(pool: PgPool) {
     let settling = settling(&pool, &["Cliente Um"]).await;
