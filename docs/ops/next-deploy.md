@@ -2,7 +2,7 @@
 
 For Luan, in the order to run. Part 1 updates the environment that is on the air, whatever its version. Part 2 is for when real data comes in. The details of each step are in `deploy.md`.
 
-**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 196, from the one of PR 188 when 191 to 197 go in one Deploy, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
+**Before anything else, write down the commit that is on the air:** in EasyPanel, the Compose service, the Git source and its last deploy. **Never go back to a commit before `343ee25b`:** it would connect the former volumes again (`deploy.md`, section 7). This page covers updating from the version of PR 197, from the one of PR 188 when the ones after it go in one Deploy, and from three older ones: `22e0d4ad`, the `main` before this version, `343ee25b`, and `07fa991c`, from the branch `deploy/varias-contas`.
 
 **Without a backup there is no way back.** Once `imobflix-migrate` applies the new migrations, the previous version refuses the database. With real data the backup of part 1 is mandatory. With only test data, whoever deploys may skip it, knowing that then the only ways out are a new version or starting from zero.
 
@@ -22,19 +22,18 @@ docker ps --format '{{.Names}}  {{.Label "com.docker.compose.project"}}' | grep 
 
 Compared with `343ee25b`. From `22e0d4ad` it is the same, with fewer migrations: how many is in that row. What starts with **From `07fa991c`** is only for when that is the commit you wrote down. From an older version there is more: read the PRs in between.
 
-**From the version of PR 196, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #196`, and PR 197 goes in alone:
+**From the version of PR 197, the publication before this one, this is all there is, and the table below does not count.** The commit on the air says `Merge pull request #197`, and PR 198 goes in alone:
 
-- **Only screens change.** What PR 196 did for a sending now covers the rest: when an answer is lost, the screen says that it could not confirm, reads again when it can, and shows what is there. It covers the forms that save, removing a customer, a deal, a property or a development, the buttons of a deal and of a rental, and changing the password, by the link of the e-mail and in Segurança. Without a network, it says so before reading again.
-- **A record that is not found:** the screen no longer says that it was removed. It may also have left the list of that person, and the API does not say which. A file sent to a record that is not found says that it was not sent.
-- **Something typed and not saved:** the page asks before leaving from the first letter on. And whoever left the sign-up page before its answer stays on the page where they are.
-- **In an agency, only with `DEPARTURES_ENABLED`:** a contest, its answer and the commission do the same when the answer is lost, and so does "Liberar". With it off, nothing of this appears.
+- **Only screens change.** What PR 197 did for the forms now covers the actions without a form: when an answer is lost, the screen says that it could not confirm, instead of saying that it failed. It covers the checklist of a deal, the invitations, removing or undoing something in Financeiro, and importing a statement.
+- **The screen looks before doubting:** in a customer, in the price of a property and when a deal ends, it reads the record again, for ten seconds at most. When what was asked is there, it says that it was saved. In the photos, the months of a rental and the records brought back, it now says what happened first, and reads again after.
+- **The notice of a doubt stays** until it is closed or the action is done again, also for whoever already left the page.
 - **The API is the same,** and so is what it answers. No amount, permission or saved data changes, and no e-mail goes out because of the Deploy. A page left open goes on working, with the former texts until it is reloaded.
 - **No migration,** no new variable, and nothing changes in the Compose. `imobflix-web` is created again; `imobflix-migrate` and `imobflix-api` may be too, with the same code.
 - **Leave the variables as they are in the panel.** If Imóveis is on, `PROPERTIES_ENABLED`, `API_MEMORY_LIMIT` and `PROPERTY_PHOTOS_TOTAL_GB` stay: without the first one it goes off. `SIGN_UP_OPEN` stays too: without it the Deploy stops. If the service of the backup is on, its variables stay as well.
 - In step 7 of part 1, start at "Two more conditions".
-- **Going back needs no copy:** choose the commit of PR 196 as the Git ref and press **Deploy**. What was written stays.
+- **Going back needs no copy:** choose the commit of PR 197 as the Git ref and press **Deploy**. What was written stays.
 
-**From the version of PR 188, only if Luan decided to put PRs 191, 192, 194, 195, 196 and 197 in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only PR 197 is merged: it brings the others, and PR 190, inside it.
+**From the version of PR 188, only if Luan decided to put the ones after it in one Deploy, this is all there is, and neither the list above nor the table below counts.** The commit on the air says `Merge pull request #188`. Only the last PR of the group is merged: it brings the others inside it, from PR 190 on. This list serves whichever is the last, from PR 194 on, while nothing after PR 188 changes `deploy/`, a migration, a variable, a permission, or the API beyond what is said here. Whoever merges checks it in git; if something did change, this list does not serve.
 
 - **The screens:** they show less at once, keep what was typed, and ask before throwing it away. When an answer is lost, they say that they could not confirm, instead of saying that it failed. The button that confirms a question waits half a second.
 - **Buttons with another name:** "Alterações", in a rental and in an authorization, is now "Histórico". The buttons of a photo and of a person of a deal are inside "Mais ações".
