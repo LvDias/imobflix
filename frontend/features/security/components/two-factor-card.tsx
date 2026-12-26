@@ -1,17 +1,21 @@
 "use client";
 
 import { ShieldCheck, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { flushSync } from "react-dom";
+import { readSoon } from "@/components/shared/as-asked";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirmTwoFactor, useTwoFactor, type TwoFactor } from "../api/use-two-factor";
+import { buttonClass } from "./inline-form";
 import { OpenFormButton } from "./open-form-button";
 import { RecoveryCodes } from "./recovery-codes";
 import type { Forms } from "./security-page";
+import { unsureText, type Asked } from "./two-factor-doubt";
 import { TwoFactorDisable } from "./two-factor-disable";
 import { TwoFactorSetup } from "./two-factor-setup";
 import { useFormFocus } from "./use-form-focus";
@@ -25,22 +29,52 @@ export function TwoFactorCard({
   codes: string[] | null;
   onCodes: (codes: string[] | null) => void;
 }) {
-  const { data: status, isFetching, refetch } = useTwoFactor();
+  const { data: status, dataUpdatedAt, isFetching, refetch } = useTwoFactor();
   const { triggerRef, headingRef, close, focusHeading } = useFormFocus(forms);
   const confirm = useConfirmTwoFactor(onCodes);
   const [codesMissed, setCodesMissed] = useState(false);
   const open = forms.open === "two-factor";
 
-  const isOnNow = async () => (await refetch()).data?.enabled === true;
+  // The last thing asked without an answer. `readAt`: of the data of that moment, so that any later reading ends the doubt.
+  const [lost, setLost] = useState<{ asked: Asked; readAt: number; isKnown: boolean }>();
+  const doubt = lost && !lost.isKnown && lost.readAt === dataUpdatedAt ? lost.asked : undefined;
+  const [checking, setChecking] = useState(false);
+
+  // Only what was read now says how it is: a failed reading still gives the old data. Undefined when nobody knows.
+  const isOnNow = async (asked: Asked) => {
+    const read = await readSoon(() => refetch()).catch(() => undefined);
+    const now = read?.isSuccess ? read.data.enabled : undefined;
+    setLost({ asked, readAt: read?.dataUpdatedAt ?? dataUpdatedAt, isKnown: now !== undefined });
+    return now;
+  };
   const finish = (missed = false) => {
     flushSync(() => {
       confirm.reset();
       onCodes(null);
       setCodesMissed(missed);
+      setLost(undefined);
       forms.show(null);
     });
     focusHeading();
   };
+
+  const cancel = () => {
+    close();
+    if (doubt) void isOnNow(doubt);
+  };
+
+  // The page is also read when the person comes back to it, from the authenticator app for instance: then the form that is
+  // open would be the one of the other state.
+  const isDoneMeanwhile =
+    open && !codes && lost !== undefined && lost.readAt !== dataUpdatedAt && status?.enabled === (lost.asked === "on");
+  const endOpen = useEffectEvent(() => {
+    if (lost) finish(lost.asked === "on");
+  });
+  useEffect(() => {
+    if (!isDoneMeanwhile) return;
+    const timer = setTimeout(endOpen);
+    return () => clearTimeout(timer);
+  }, [isDoneMeanwhile]);
 
   function content() {
     if (codes) return <RecoveryCodes codes={codes} onDone={() => finish()} />;
@@ -56,28 +90,54 @@ export function TwoFactorCard({
         />
       );
     }
-    if (open && status.enabled) return <TwoFactorDisable isOnNow={isOnNow} onOff={() => finish()} onCancel={close} />;
+    if (open && status.enabled) return <TwoFactorDisable isOnNow={isOnNow} onOff={() => finish()} onCancel={cancel} />;
     if (open) {
       return (
         <TwoFactorSetup
           forms={forms}
           confirm={confirm}
           isOnNow={isOnNow}
-          onAlreadyOn={() => finish()}
+          // After a doubt, it may be the one of this page, whose codes nobody saw.
+          onAlreadyOn={() => finish(lost?.asked === "on")}
           onCodesMissed={() => finish(true)}
-          onCancel={close}
+          onCancel={cancel}
         />
+      );
+    }
+    if (doubt) {
+      return (
+        <>
+          <Alert role="status">
+            <TriangleAlert aria-hidden />
+            <AlertDescription>{unsureText[doubt]}</AlertDescription>
+          </Alert>
+          <Button
+            variant="outline"
+            className={`${buttonClass} md:self-start`}
+            aria-disabled={checking}
+            onClick={async () => {
+              if (checking) return;
+              setChecking(true);
+              const now = await isOnNow(doubt);
+              setChecking(false);
+              if (now !== undefined) focusHeading();
+            }}
+          >
+            {checking ? "Conferindo…" : "Conferir de novo"}
+          </Button>
+        </>
       );
     }
     return (
       <>
         <Status status={status} />
-        {status.enabled && codesMissed && (
+        {status.enabled && (codesMissed || lost?.asked === "on") && (
           <Alert role="status">
             <TriangleAlert aria-hidden />
             <AlertDescription>
-              A verificação está ativada, mas os códigos de recuperação não chegaram a esta página. Se você não os
-              guardou, desative e ative de novo para gerar outros.
+              A verificação está ativada, mas os códigos de recuperação não chegaram a esta página. Não apague o Imobflix do
+              aplicativo autenticador. Se você não guardou os códigos, desative e ative de novo para gerar outros. Antes,
+              espere o aplicativo mostrar o próximo código.
             </AlertDescription>
           </Alert>
         )}

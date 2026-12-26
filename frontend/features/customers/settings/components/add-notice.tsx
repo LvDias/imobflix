@@ -2,8 +2,11 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { readSoon } from "@/components/shared/as-asked";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { dropDoubt, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { Button } from "@/components/ui/button";
 import { isGone } from "@/features/customers/shared/components/is-gone";
 import { useLeadFormWrites, type LeadForm } from "../api/use-lead-forms";
@@ -21,21 +24,32 @@ export function AddNotice({
   onAdded: (saved: LeadForm) => void;
   onGone?: () => Promise<void> | void;
 }) {
-  const { update } = useLeadFormWrites();
+  const { update, reload } = useLeadFormWrites();
   const [busy, setBusy] = useState(false);
   const dialogClosed = useRef(() => {});
 
   async function add() {
     setBusy(true);
+    const doubt = `notice-${form.id}`;
     const closed = new Promise<void>((resolve) => (dialogClosed.current = resolve));
-    try {
-      const saved = await update(form, { update_notice: true });
+    const show = async (saved: LeadForm) => {
       await closed;
+      dropDoubt(doubt);
       onAdded(saved);
+    };
+    try {
+      await show(await update(form, { update_notice: true }));
     } catch (error) {
       if (isGone(error)) {
         await closed;
         await onGone();
+      } else if (error instanceof Error && isUnconfirmed(error)) {
+        const current = await readSoon(() => reload(form.id)).catch(() => undefined);
+        if (current?.is_notice_current) await show(current);
+        else {
+          const next = `confira em Formulários do site se ${form.name} ainda pede o aviso antes de repetir`;
+          leavesWithAccess(sayDoubt(doubt, maybeDone(error, "o aviso foi incluído", next)));
+        }
       } else if (error instanceof Error) toast.error(failureText(error));
     } finally {
       setBusy(false);

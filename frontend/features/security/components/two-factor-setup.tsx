@@ -7,6 +7,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
 import { failureText } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { PasswordField } from "@/components/shared/password-field";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,8 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { codeSchema, currentPasswordSchema, refusedField } from "./fields";
 import { buttonClass, InlineForm } from "./inline-form";
 import type { Forms } from "./security-page";
+import { CheckAgain } from "./check-again";
+import { stillText, unsureText, type IsOnNow } from "./two-factor-doubt";
 import { focusOnPage, isUnderDialog, useWaitsFor } from "./use-form-focus";
 
 export function TwoFactorSetup({
@@ -28,7 +31,7 @@ export function TwoFactorSetup({
 }: {
   forms: Forms;
   confirm: ReturnType<typeof useConfirmTwoFactor>;
-  isOnNow: () => Promise<boolean>;
+  isOnNow: IsOnNow;
   onAlreadyOn: () => void;
   onCodesMissed: () => void;
   onCancel: () => void;
@@ -73,12 +76,13 @@ function PasswordStep({
   onCancel,
 }: {
   expired: boolean;
-  isOnNow: () => Promise<boolean>;
+  isOnNow: IsOnNow;
   onAlreadyOn: () => void;
   onStarted: (setup: Setup) => void;
   onCancel: () => void;
 }) {
   const [sending, setSending] = useState(false);
+  const [unsure, setUnsure] = useState(false);
   const { mutateAsync, error } = useStartTwoFactor();
   const { control, formState, handleSubmit, register, setError } = useForm({
     resolver: zodResolver(z.object({ current_password: currentPasswordSchema })),
@@ -86,14 +90,21 @@ function PasswordStep({
   });
   const password = useWatch({ control, name: "current_password" });
 
+  async function check() {
+    const isOn = await isOnNow("on");
+    if (isOn) onAlreadyOn();
+    setUnsure(isOn === undefined);
+  }
+
   const submit = handleSubmit(async ({ current_password }) => {
     setSending(true);
+    setUnsure(false);
     try {
       onStarted(await mutateAsync(current_password));
     } catch (failure) {
       const refused = refusedField(failure);
       if (refused) setError("current_password", { message: refused.message }, { shouldFocus: !isUnderDialog() });
-      if (failure instanceof ApiError && failure.status === 409 && (await isOnNow())) onAlreadyOn();
+      if (failure instanceof ApiError && failure.status === 409) await check();
     } finally {
       setSending(false);
     }
@@ -102,10 +113,11 @@ function PasswordStep({
   const earlier = expired && !formState.isSubmitted && !error && "Esta ativação não vale mais. Comece de novo.";
   return (
     <InlineForm
-      alert={earlier || (error && !refusedField(error) && failureText(error))}
+      alert={unsure ? unsureText.on : earlier || (error && !refusedField(error) && failureText(error))}
       pending={sending}
       submitLabel="Continuar"
       pendingLabel="Conferindo…"
+      secondary={unsure && <CheckAgain pending={sending} onPending={setSending} check={check} />}
       onSubmit={submit}
       onCancel={onCancel}
     >
@@ -178,7 +190,7 @@ function CodeStep({
   onCancel,
 }: {
   confirm: ReturnType<typeof useConfirmTwoFactor>;
-  isOnNow: () => Promise<boolean>;
+  isOnNow: IsOnNow;
   onCodesMissed: () => void;
   onExpired: () => void;
   onCancel: () => void;
@@ -189,6 +201,14 @@ function CodeStep({
     resolver: zodResolver(z.object({ code: codeSchema })),
     defaultValues: { code: "" },
   });
+
+  // `ifOff`: what to do when it was read now, and is off.
+  async function check(ifOff = () => setAlert(stillText.on)) {
+    const isOn = await isOnNow("on");
+    if (isOn) onCodesMissed();
+    else if (isOn === undefined) setAlert(unsureText.on);
+    else ifOff();
+  }
 
   const submit = handleSubmit(async ({ code }) => {
     setAlert(undefined);
@@ -202,10 +222,8 @@ function CodeStep({
         if (!isUnderDialog()) setFocus("code", { shouldSelect: true });
         return;
       }
-      const status = failure instanceof ApiError ? failure.status : 0;
-      const outcomeUnknown = status === 0 || status === 409 || status >= 500;
-      if (outcomeUnknown && (await isOnNow())) onCodesMissed();
-      else if (status === 409) onExpired();
+      if (isUnconfirmed(failure)) await check();
+      else if (failure instanceof ApiError && failure.status === 409) await check(onExpired);
       else setAlert(failureText(failure));
     } finally {
       setSending(false);
@@ -215,9 +233,10 @@ function CodeStep({
   return (
     <InlineForm
       alert={alert}
+      secondary={alert === unsureText.on && <CheckAgain pending={sending} onPending={setSending} check={() => check()} />}
       pending={sending}
       submitLabel="Ativar verificação"
-      pendingLabel="Ativando…"
+      pendingLabel={alert === unsureText.on ? "Conferindo…" : "Ativando…"}
       focusOnOpen={false}
       onSubmit={submit}
       onCancel={onCancel}
