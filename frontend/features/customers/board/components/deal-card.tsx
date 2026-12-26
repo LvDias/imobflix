@@ -26,12 +26,12 @@ export function MoveButton({ deal, onMove }: { deal: Deal; onMove: (deal: Deal) 
   );
 }
 
-export function CardPreview({ deal, ended }: { deal: Deal; ended: boolean }) {
+export function CardPreview({ deal, ...details }: { deal: Deal; ended: boolean; hidesAssignees: boolean }) {
   return (
     <Card className={cn("gap-2 p-3 shadow-lg motion-safe:rotate-2", highlightBorder(deal))}>
       <Highlights deal={deal} />
       <p className="line-clamp-2 font-semibold wrap-anywhere">{deal.customer.name}</p>
-      <DealDetails deal={deal} ended={ended} />
+      <DealDetails deal={deal} {...details} />
     </Card>
   );
 }
@@ -39,6 +39,7 @@ export function CardPreview({ deal, ended }: { deal: Deal; ended: boolean }) {
 export function DealCard({
   deal,
   ended,
+  hidesAssignees,
   badge,
   handle,
   held = false,
@@ -47,6 +48,7 @@ export function DealCard({
 }: Omit<React.ComponentProps<"li">, "children"> & {
   deal: Deal;
   ended: boolean;
+  hidesAssignees: boolean;
   badge?: React.ReactNode;
   handle?: React.ComponentProps<"button">;
   held?: boolean;
@@ -80,6 +82,7 @@ export function DealCard({
         <DealDetails
           deal={deal}
           ended={ended}
+          hidesAssignees={hidesAssignees}
           actions={
             <div className="ml-auto flex gap-2">
               {handle && (

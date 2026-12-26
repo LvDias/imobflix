@@ -13,11 +13,13 @@ import { localDateTime } from "@/features/customers/shared/components/dates";
 import { LoadFailure } from "@/features/customers/shared/components/load-failure";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { isOpenStage, type Ending, type Passage } from "@/features/customers/shared/components/stage-rules";
+import { useCurrentUser } from "@/lib/session";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useBoard, useBoardCache, useRefreshDeals, type Column, type DealCard } from "../api/use-deals";
 import { BoardColumn } from "./board-column";
 import { LoadingBoard } from "./board-loading";
 import { CardPreview } from "./deal-card";
+import { areAllOf } from "./deal-details";
 import { focusDeal, stageHeadingId } from "./focus-deal";
 import { isRemoved, isStale, moveFailureText } from "./move-failure";
 import { findSpot, moveCard, othersIn, sameSpot, toPlace, type Spot } from "./moves";
@@ -66,6 +68,10 @@ export function Board({
   const quiet = drag === null && !dialogOpen && saving.length === 0;
   const query = useBoard(filters, { held: !quiet });
   const columns = query.data ?? [];
+  const hidesAssignees = areAllOf(
+    useCurrentUser().data?.id,
+    columns.flatMap(({ deals }) => deals),
+  );
   const total = columns.reduce((sum, column) => sum + column.total, 0);
 
   function stageOf(id: string) {
@@ -273,6 +279,7 @@ export function Board({
                 refused={drag !== null && passageTo(column.stage.id, drag.from).kind === "refused"}
                 firstUse={nothing && !filtered}
                 cardProps={(deal) => ({
+                  hidesAssignees,
                   held: drag?.deal.id === deal.id,
                   onMove: () => {
                     if (isFree(deal)) onMove(deal);
@@ -311,7 +318,11 @@ export function Board({
           className="pointer-events-none fixed z-50"
           style={{ left: drag.overlay.left, top: drag.overlay.top, width: drag.overlay.width }}
         >
-          <CardPreview deal={drag.deal} ended={!isOpenStage(stageOf(drag.from.stageId) ?? { kind: "open" })} />
+          <CardPreview
+            deal={drag.deal}
+            ended={!isOpenStage(stageOf(drag.from.stageId) ?? { kind: "open" })}
+            hidesAssignees={hidesAssignees}
+          />
         </div>
       )}
     </section>

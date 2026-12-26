@@ -40,11 +40,11 @@ See every deal by stage, move it, and find what is late or stopped.
 `Card`, `p-3`, `gap-2`, one column:
 
 1. Customer name, `font-semibold`, the link to `/negocios/{id}`. The whole card is clickable by pointer, but there is one link.
-2. Property, `text-sm`, 2 lines at most. None: "Imóvel não informado".
+2. Property, `text-sm`, 2 lines at most. None: no line.
 3. Value, `tabular-nums`, when there is one.
 4. Labels: up to 3, then "+2" with hidden text "e mais 2 etiquetas".
 5. Next action: `CalendarClock` + action + date. None: "Sem próxima ação".
-6. Footer: checklist "3/7" (`ListChecks`, read as "3 de 7 itens feitos"), people in charge as initials with full names for screen readers ("Sem responsável" in text), and the actions.
+6. Footer: checklist "3/7" (`ListChecks`, read as "3 de 7 itens feitos"), people in charge as initials with full names for screen readers ("Sem responsável" in text), and the actions. When every deal on the screen has the person who reads it as the only one in charge, the people are left out, as in the table of the list.
 
 **Highlights**, at the top of the card, icon + text + a 3 px left border:
 

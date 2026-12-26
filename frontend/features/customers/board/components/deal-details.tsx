@@ -1,4 +1,3 @@
-import { cn } from "cn";
 import { CalendarClock, CircleAlert, Hourglass, ListChecks, Users } from "lucide-react";
 import { formatMoney } from "@/components/shared/money";
 import { dueText, formatDay } from "@/features/customers/shared/components/dates";
@@ -81,6 +80,10 @@ function initials(name: string) {
   return [first, last].map((word) => (word ? [...word][0] : "")).join("").toUpperCase();
 }
 
+// Who works alone would read the own name in every deal.
+export const areAllOf = (me: string | undefined, deals: DealCard[]) =>
+  deals.every(({ assignees }) => assignees.length === 1 && assignees[0]?.id === me);
+
 export function People({ people }: { people: DealCard["assignees"] }) {
   if (people.length === 0) return <span className="text-muted-foreground">Sem responsável</span>;
   const names = people.map(({ name }) => name).join(", ");
@@ -106,14 +109,22 @@ export function People({ people }: { people: DealCard["assignees"] }) {
   );
 }
 
-export function DealDetails({ deal, ended, actions }: { deal: DealCard; ended: boolean; actions?: React.ReactNode }) {
+export function DealDetails({
+  deal,
+  ended,
+  hidesAssignees,
+  actions,
+}: {
+  deal: DealCard;
+  ended: boolean;
+  hidesAssignees: boolean;
+  actions?: React.ReactNode;
+}) {
   const { property_title, value_cents, labels, checklist } = deal;
   const hidden = labels.length - maxLabels;
   return (
     <>
-      <p className={cn("line-clamp-2 text-sm wrap-anywhere", !property_title && "text-muted-foreground")}>
-        {property_title || "Imóvel não informado"}
-      </p>
+      {property_title && <p className="line-clamp-2 text-sm wrap-anywhere">{property_title}</p>}
       {typeof value_cents === "number" && <p className="text-sm tabular-nums">{shortMoney(value_cents)}</p>}
       {labels.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
@@ -143,7 +154,7 @@ export function DealDetails({ deal, ended, actions }: { deal: DealCard; ended: b
             </span>
           </span>
         )}
-        <People people={deal.assignees} />
+        {!hidesAssignees && <People people={deal.assignees} />}
         {actions}
       </div>
     </>
