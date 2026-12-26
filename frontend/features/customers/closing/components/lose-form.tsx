@@ -53,7 +53,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
   const held = loaded && hold ? { ...loaded, hold } : undefined;
   const leaving = held && departureText(held, "na hora");
   const rootRef = useRef<HTMLFormElement>(null);
-  const { failure, attempt, finish, isFinished } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
+  const { failure, unconfirmed, attempt, finish, isFinished } = useEnding({ dealId: deal.id, undone: "O negócio não foi marcado como perdido", rootRef, onFinished });
   const form = useForm<z.input<typeof lossSchema>, unknown, z.output<typeof lossSchema>>({
     resolver: zodResolver(lossSchema),
     defaultValues: { reason: "", text: "" },
@@ -105,6 +105,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         return isRefused || showFieldFailure(form, error);
       },
       hold,
+      "o negócio foi marcado como perdido",
     );
     if (isRefused) {
       setWasRefused(true);
@@ -129,7 +130,7 @@ export function LoseForm({ deal, onFinished, onReload }: EndingFormProps) {
         void submit();
       }}
     >
-      {failure && <SaveFailure error={failure} staleText={changedElsewhere} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} unconfirmed={unconfirmed} onReload={onReload} />}
       <ChangedOnReturn change={change} />
       <Controller
         control={control}

@@ -1416,6 +1416,34 @@ describe("checklist", () => {
     expect(sent).toEqual([{ text: "Laudo" }]);
   });
 
+  it.each([
+    ["was saved", true],
+    ["was not saved", false],
+  ])("asks to check the list when the answer of a new item was lost and it %s", async (_what, isSaved) => {
+    server.use(
+      http.post("*/api/deals/:id/checklist", async ({ request }) => {
+        const { text } = (await request.json()) as Schemas["RegisterChecklistItemBody"];
+        if (isSaved) items = [...items, { ...items[0]!, id: "novo", text }];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    const field = await screen.findByLabelText("Novo item");
+    await userEvent.type(field, "Laudo{Enter}");
+    const unsure = "Não deu para confirmar se o item foi adicionado. Verifique sua conexão e confira a lista antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.queryAllByRole("checkbox", { name: "Laudo" })).toHaveLength(isSaved ? 1 : 0);
+    expect(field).toHaveValue("Laudo");
+  });
+
+  it("asks to check the list when the answer of the undoing was lost", async () => {
+    server.use(http.post("*/api/deals/:id/checklist", () => refuse(500)));
+    open();
+    await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Remover Vistoria" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+    expect(await screen.findByText("Não deu para confirmar se o item voltou. Confira a lista.")).toBeInTheDocument();
+  });
+
   it("moves, renames, removes and undoes in the same place", async () => {
     open();
     await userEvent.click(within(await row("Vistoria")).getByRole("button", { name: "Subir Vistoria" }));

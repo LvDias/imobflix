@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { heicRefused, isHeic } from "@/components/shared/heic";
 import { ApiError } from "@/lib/api/client";
 import { capitalized, type PhotoAlbum } from "./photo-album";
@@ -12,6 +13,8 @@ export type Upload = PhotoKeys & {
   problem?: string;
   // Sending the same file again would give the same answer.
   isFinal?: boolean;
+  // The answer was lost: it may have arrived.
+  isUnsure?: boolean;
 };
 
 const maxBytes = 20 * 1024 * 1024;
@@ -59,7 +62,11 @@ export function usePhotoUploads(album: PhotoAlbum) {
       queue.current = [];
       running.current.abort();
       setUploads((all) =>
-        all.map((upload) => (upload.state === "failed" ? upload : { ...upload, state: "failed", problem: leftThePage })),
+        all.map((upload) =>
+          upload.state === "failed"
+            ? upload
+            : { ...upload, state: "failed", problem: leftThePage, isUnsure: upload.isUnsure || upload.state === "sending" },
+        ),
       );
     };
   }, []);
@@ -74,7 +81,7 @@ export function usePhotoUploads(album: PhotoAlbum) {
       const { action_id, batch_id, file, place } = upload;
       const controller = new AbortController();
       running.current = controller;
-      change(action_id, { state: "sending", progress: 0, problem: undefined });
+      change(action_id, { state: "sending", progress: 0, problem: undefined, isUnsure: false });
       try {
         await send(file, { action_id, batch_id, place }, {
           onProgress: (progress) => change(action_id, { progress }),
@@ -84,8 +91,13 @@ export function usePhotoUploads(album: PhotoAlbum) {
         drop(action_id);
       } catch (error) {
         if (controller.signal.aborted) continue;
-        const failed = { state: "failed" as const, problem: photoFailure(error), isFinal: isRefused(error) };
+        const isUnsure = error instanceof Error && isUnconfirmed(error);
+        const problem = isUnsure
+          ? maybeDone(error, `a ${album.one} foi enviada`, `confira as ${album.many} antes de repetir`)
+          : photoFailure(error);
+        const failed = { state: "failed" as const, problem, isFinal: isRefused(error), isUnsure };
         change(action_id, failed);
+        if (isUnsure) void reload();
         if (stopsTheOthers(error)) {
           for (const { action_id } of queue.current.splice(0)) change(action_id, failed);
         }

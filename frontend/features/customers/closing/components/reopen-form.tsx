@@ -27,7 +27,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
   const warningId = useId();
   // The card of the board does not say who left.
   const mainLeft = "parties" in deal && hasMainLeft(deal.parties);
-  const { failure, attempt, finish, isFinished } = useEnding({
+  const { failure, unconfirmed, attempt, finish, isFinished } = useEnding({
     dealId: deal.id,
     forbidden: reopeningForbidden,
     undone: "O negócio não foi reaberto",
@@ -45,13 +45,15 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
     const saved = await attempt(
       () => reopen({ ...values, version: deal.version }, deal.closed_on),
       (error) => showFieldFailure(form, error),
+      undefined,
+      "o negócio foi reaberto",
     );
     if (saved) await finish("Negócio reaberto.");
   });
 
   return (
     <form ref={rootRef} noValidate className="space-y-6" onSubmit={submit}>
-      {failure && <SaveFailure error={failure} staleText={changedElsewhere} onReload={onReload} />}
+      {failure && <SaveFailure error={failure} staleText={changedElsewhere} unconfirmed={unconfirmed} onReload={onReload} />}
       <FormField label="Motivo" error={errors.reason?.message}>
         {(field) => <Textarea {...field} {...register("reason")} />}
       </FormField>
