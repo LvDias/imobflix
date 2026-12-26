@@ -1774,7 +1774,8 @@ describe("on a page left behind", () => {
     await press(`Salvar dados de ${bia.name}`);
     await hidePage(true);
     release();
-    expect(await screen.findByText(/^Não deu para confirmar se os dados foram salvos/)).toBeInTheDocument();
+    const notice = await screen.findByText(/^Não deu para confirmar se os dados foram salvos/);
+    expect(within(notice.closest("li")!).getByRole("button", { name: "Fechar" })).toBeInTheDocument();
     await hidePage(false);
     const form = within(screen.getByRole("form", { name: `Dados de ${bia.name}` }));
     expect(form.getByText(/^Não deu para confirmar se foi salvo/)).toBeInTheDocument();
