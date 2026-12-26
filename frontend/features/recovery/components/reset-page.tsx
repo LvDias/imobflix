@@ -8,6 +8,7 @@ import { z } from "zod";
 import { failureText } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
@@ -32,9 +33,15 @@ function takeTokenFromUrl() {
 
 export function ResetPage() {
   const [token, setToken] = useState<string | null>();
+  // The link whose last answer was lost, and the one that the API refused: only the same one may have worked before.
+  const [unsureToken, setUnsureToken] = useState<string>();
+  const [refusedToken, setRefusedToken] = useState<string>();
 
   useEffect(() => {
-    const takeToken = () => setToken(takeTokenFromUrl());
+    const takeToken = () => {
+      setRefusedToken(undefined);
+      setToken(takeTokenFromUrl());
+    };
     const afterRouterStarts = setTimeout(takeToken);
     window.addEventListener("hashchange", takeToken);
     return () => {
@@ -44,9 +51,18 @@ export function ResetPage() {
   }, []);
 
   if (token === null) {
+    const mayHaveWorked = refusedToken !== undefined && refusedToken === unsureToken;
     return (
       <div key="invalid" className="space-y-6">
-        <PageHeader title="Este link não vale mais" description="Ele pode ter expirado ou já ter sido usado." />
+        <PageHeader
+          title="Este link não vale mais"
+          description={
+            mayHaveWorked
+              ? "A tentativa anterior pode ter dado certo. Tente entrar com a senha nova. Se ela não entrar, peça um novo link."
+              : "Ele pode ter expirado ou já ter sido usado."
+          }
+        />
+        {mayHaveWorked && <SignInButton />}
         <Button asChild className="h-11 w-full">
           <Link href="/recuperar-senha">Pedir novo link</Link>
         </Button>
@@ -56,12 +72,39 @@ export function ResetPage() {
   return (
     <div key="form" className="space-y-6">
       <PageHeader title="Criar nova senha" description="Ao salvar, você sairá de todos os aparelhos." />
-      <ResetForm key={token} token={token} onInvalid={() => setToken((current) => (current === token ? null : current))} />
+      <ResetForm
+        key={token}
+        token={token}
+        isUnsure={token !== undefined && token === unsureToken}
+        onUnsure={() => setUnsureToken(token)}
+        onInvalid={() => {
+          setRefusedToken(token);
+          setToken((current) => (current === token ? null : current));
+        }}
+      />
     </div>
   );
 }
 
-function ResetForm({ token, onInvalid }: { token: string | undefined; onInvalid: () => void }) {
+function SignInButton() {
+  return (
+    <Button asChild variant="outline" className="h-11 w-full">
+      <Link href={signInPath({})}>Entrar</Link>
+    </Button>
+  );
+}
+
+function ResetForm({
+  token,
+  isUnsure,
+  onUnsure,
+  onInvalid,
+}: {
+  token: string | undefined;
+  isUnsure: boolean;
+  onUnsure: () => void;
+  onInvalid: () => void;
+}) {
   const { mutateAsync, isPending, isSuccess, error } = useResetPassword();
   const { control, formState, handleSubmit, register, setError } = useForm({
     resolver: zodResolver(schema),
@@ -77,6 +120,7 @@ function ResetForm({ token, onInvalid }: { token: string | undefined; onInvalid:
       await mutateAsync({ token, password: values.password });
       replaceDocument(signInPath({ notice: "senha-alterada" }));
     } catch (failure) {
+      if (failure instanceof Error && isUnconfirmed(failure)) onUnsure();
       if (!(failure instanceof ApiError)) return;
       if (failure.status === 404) onInvalid();
       if (failure.detail?.field === "password") {
@@ -88,7 +132,13 @@ function ResetForm({ token, onInvalid }: { token: string | undefined; onInvalid:
   return (
     <form noValidate method="post" onSubmit={submit}>
       <fieldset disabled={!token} className="space-y-6">
-        {error && !refusedPassword && <FormAlert>{failureText(error)}</FormAlert>}
+        {isUnsure && !isPending && (
+          <FormAlert>
+            {error && !(error instanceof ApiError) && "Verifique sua conexão. "}
+            Não deu para confirmar se a senha foi alterada. Tente entrar com a senha nova.
+          </FormAlert>
+        )}
+        {error && !refusedPassword && !isUnconfirmed(error) && <FormAlert>{failureText(error)}</FormAlert>}
         <FormField label="Nova senha" error={formState.errors.password?.message}>
           {(field) => (
             <PasswordField
@@ -103,6 +153,7 @@ function ResetForm({ token, onInvalid }: { token: string | undefined; onInvalid:
         <SubmitButton pending={isPending || isSuccess} pendingLabel="Salvando…">
           Salvar nova senha
         </SubmitButton>
+        {isUnsure && <SignInButton />}
       </fieldset>
     </form>
   );

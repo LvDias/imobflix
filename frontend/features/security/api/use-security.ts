@@ -19,7 +19,8 @@ export function useChangePassword() {
       const { error, response } = await api.PUT("/api/password", { body });
       if (!response.ok) throw new ApiError(response, error);
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: sessionsKey }),
+    // Also without an answer: the other sessions may have ended.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: sessionsKey }),
   });
 }
 
