@@ -128,27 +128,27 @@ describe("two-step verification", () => {
       }),
     );
     await toCode();
-    expect(await screen.findByText(/os códigos de recuperação não chegaram a esta página/)).toBeInTheDocument();
-    expect(screen.getByText(/Não apague o Imobflix do aplicativo autenticador\./)).toBeInTheDocument();
+    expect(await screen.findByText(/os códigos de recuperação não apareceram aqui/)).toBeInTheDocument();
+    expect(screen.getByText(/^Não apague o Imobflix do aplicativo autenticador: você precisa dele/)).toBeInTheDocument();
     expect(await button("Desativar")).toBeInTheDocument();
   });
 
   const isDown = () => server.use(http.get("*/api/two-factor", () => fail(500)));
   const isUp = () => server.use(http.get("*/api/two-factor", () => ok(state.twoFactor)));
-  const unsureOn = /^Não deu para confirmar se a verificação foi ativada\. Não apague o Imobflix do aplicativo autenticador/;
-  const unsureOff = /^Não deu para confirmar se a verificação foi desativada\. Até conferir, considere que só a senha protege/;
+  const unsureOn = /^Não apague o Imobflix do aplicativo autenticador: ele pode ser necessário para entrar/;
+  const unsureOff = /^Não apague ainda o Imobflix do aplicativo autenticador: .* só a senha pode estar protegendo sua conta\.$/;
 
   it("asks for another try when the answer was lost and it reads as off", async () => {
     server.use(http.post("*/api/two-factor/confirm", () => fail(500)));
     await toCode();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Não deu para confirmar. No momento, a verificação aparece desativada. Toque de novo em Ativar verificação.",
+      "Toque de novo em Ativar verificação, com o código que o aplicativo mostra agora. A verificação ainda aparece desativada.",
     );
     // The first one was only late.
     state.twoFactor = { enabled: true, recovery_codes_left: 10 };
     server.use(http.post("*/api/two-factor/confirm", () => fail(409, "conflict")));
     await click("Ativar verificação");
-    expect(await screen.findByText(/os códigos de recuperação não chegaram a esta página/)).toBeInTheDocument();
+    expect(await screen.findByText(/os códigos de recuperação não apareceram aqui/)).toBeInTheDocument();
   });
 
   it.each([500, 409])("never says that it is off when that cannot be read, after a %s", async (status) => {
@@ -167,21 +167,21 @@ describe("two-step verification", () => {
     state.twoFactor = { enabled: true, recovery_codes_left: 10 };
     isUp();
     await click("Conferir de novo");
-    expect(await screen.findByText(/os códigos de recuperação não chegaram a esta página/)).toBeInTheDocument();
+    expect(await screen.findByText(/os códigos de recuperação não apareceram aqui/)).toBeInTheDocument();
     expect(screen.queryByText(unsureOn)).not.toBeInTheDocument();
   });
 
   it("warns about the codes when a new start after the doubt finds it on", async () => {
     server.use(http.post("*/api/two-factor/confirm", () => fail(500)));
     await toCode();
-    await screen.findByText(/^Não deu para confirmar\. No momento/);
+    await screen.findByText(/^Toque de novo em Ativar verificação, com o código/);
     await click("Cancelar");
     await click("Ativar");
     state.twoFactor = { enabled: true, recovery_codes_left: 10 };
     server.use(http.post("*/api/two-factor", () => fail(409, "conflict")));
     await type("Senha atual", "senha");
     await click("Continuar");
-    expect(await screen.findByText(/os códigos de recuperação não chegaram a esta página/)).toBeInTheDocument();
+    expect(await screen.findByText(/os códigos de recuperação não apareceram aqui/)).toBeInTheDocument();
   });
 
   // Back from the authenticator app.
@@ -248,7 +248,7 @@ describe("two-step verification", () => {
   it("shows the codes of another try after a doubt", async () => {
     server.use(http.post("*/api/two-factor/confirm", () => fail(500)));
     await toCode();
-    await screen.findByText(/^Não deu para confirmar\. No momento/);
+    await screen.findByText(/^Toque de novo em Ativar verificação, com o código/);
     server.use(http.post("*/api/two-factor/confirm", () => ok({ recovery_codes: recoveryCodes })));
     await click("Ativar verificação");
     expect(await screen.findByText(recoveryCodes[0])).toBeInTheDocument();
@@ -277,7 +277,7 @@ describe("two-step verification", () => {
     );
     renderPage();
     await turnOff();
-    if (isOn) expect(await screen.findByRole("alert")).toHaveTextContent("No momento, ela aparece ativada. Tente de novo.");
+    if (isOn) expect(await screen.findByRole("alert")).toHaveTextContent("Tente de novo. Se usou o aplicativo, digite o código que ele mostra agora. A verificação ainda aparece ativada.");
     else expect(await screen.findByText("Desativada")).toBeInTheDocument();
   });
 

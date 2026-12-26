@@ -140,9 +140,9 @@ export function TwoFactorCard({
           <Alert role="status">
             <TriangleAlert aria-hidden />
             <AlertDescription>
-              A verificação está ativada, mas os códigos de recuperação não chegaram a esta página. Não apague o Imobflix do
-              aplicativo autenticador. Se você não guardou os códigos, desative e ative de novo para gerar outros. Antes,
-              espere o aplicativo mostrar o próximo código.
+              Não apague o Imobflix do aplicativo autenticador: você precisa dele para entrar. A verificação está ativada, mas
+              os códigos de recuperação não apareceram aqui. Se você não os guardou, espere o aplicativo mostrar um código
+              novo, desative a verificação e ative de novo: outros códigos vão aparecer.
             </AlertDescription>
           </Alert>
         )}

@@ -82,7 +82,7 @@ describe("rentals to follow, on Início", () => {
     const button = await screen.findByRole("button", { name: /^Entendi/ });
     loseNetworkIn(client, "*/api/properties/rental-notices");
     await userEvent.click(button);
-    expect(await screen.findByText("Não deu para confirmar se o aviso foi dispensado. Verifique sua conexão e confira em Início antes de repetir.")).toBeInTheDocument();
+    expect(await screen.findByText("Não deu para confirmar se o aviso foi dispensado. Verifique sua conexão e confira no Início antes de repetir.")).toBeInTheDocument();
     expect(onlineManager.isOnline()).toBe(false);
     expect(button).toHaveAttribute("aria-disabled", "false");
   });
