@@ -81,7 +81,7 @@ export function MemberDeparturePage({ id }: { id: string }) {
         />
       )}
       {data && (
-        <>
+        <Deals departureId={id} deals={data.deals} who={who}>
           <Section title={`Clientes que ${who} trouxe`}>
             <p className="text-sm">Entregues ao corretor em {formatDay(data.data.left_on)}.</p>
           </Section>
@@ -119,8 +119,7 @@ export function MemberDeparturePage({ id }: { id: string }) {
               </Link>
             </Section>
           )}
-          <Deals departureId={id} deals={data.deals} who={who} />
-        </>
+        </Deals>
       )}
     </div>
   );
@@ -131,7 +130,18 @@ function leftText({ left_on, was_removed, ended_by_name }: MemberDeparture) {
   return `Saiu em ${formatDay(left_on)}. ${by}.`;
 }
 
-function Deals({ departureId, deals, who }: { departureId: string; deals: SettledDeal[]; who: string }) {
+// What waits for the agency comes before everything else of the page, which is in `children`.
+function Deals({
+  departureId,
+  deals,
+  who,
+  children,
+}: {
+  departureId: string;
+  deals: SettledDeal[];
+  who: string;
+  children: React.ReactNode;
+}) {
   const items = useRef(new Map<string, HTMLElement>());
   const [chosen, setChosen] = useState<SettledDeal>();
   // Kept here because a read can take the deal to another group, which mounts its row again.
@@ -165,78 +175,82 @@ function Deals({ departureId, deals, who }: { departureId: string; deals: Settle
   // Each deal in one group only.
   const rest = deals.filter((deal) => !waitsForAgency(deal));
   const groups = [
-    { title: "Esperam você", deals: deals.filter(waitsForAgency) },
+    { title: "Esperam por você", isFirst: true, deals: deals.filter(waitsForAgency) },
     { title: "Negócios retidos", deals: rest.filter(isHeld) },
     { title: "Outros negócios da imobiliária", isOver: true, deals: rest.filter((deal) => !isHeld(deal) && !deal.has_left) },
     { title: "Negócios que saíram com o corretor", isOver: true, deals: rest.filter((deal) => !isHeld(deal) && deal.has_left) },
   ].filter((group) => group.deals.length > 0);
 
+  const showGroup = (group: (typeof groups)[number]) => (
+    <DealGroup
+      key={group.title}
+      {...group}
+      isOpen={toggled[group.title] ?? group.deals.some(({ deal_id }) => touched.includes(deal_id))}
+      onToggle={(isOpen) => setToggled((all) => ({ ...all, [group.title]: isOpen }))}
+    >
+      <Card className="py-0">
+        <ul className="divide-y px-4">
+          {group.deals.map((deal) => (
+            <li key={deal.deal_id} className="space-y-3 py-4 text-sm wrap-anywhere">
+              <div className="space-y-1">
+                <h3
+                  ref={(element) => {
+                    if (element) items.current.set(deal.deal_id, element);
+                    else items.current.delete(deal.deal_id);
+                  }}
+                  tabIndex={-1}
+                  className="font-semibold"
+                >
+                  {dealName(deal.property_title)}
+                </h3>
+                {deal.customer_name && <p>{deal.customer_name}</p>}
+                {deal.hold && isHeld(deal) && <p>Retido até o fim do dia {formatDay(deal.hold.until)}</p>}
+                {lacksAssignee(deal) && <p>Sem responsável</p>}
+                {deal.in_agency?.can_open && (
+                  <Link
+                    href={`/negocios/${deal.deal_id}`}
+                    aria-label={`Ver negócio de ${nameOf(deal)}`}
+                    className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
+                  >
+                    Ver negócio
+                  </Link>
+                )}
+              </div>
+              <Commission
+                deal={deal}
+                who={who}
+                onRecord={(button) => {
+                  touch(deal.deal_id);
+                  setChosen(deal);
+                  show(button);
+                }}
+              />
+              <Contest
+                departureId={departureId}
+                deal={deal}
+                who={who}
+                itemRef={itemRef(deal.deal_id)}
+                onSend={() => {
+                  touch(deal.deal_id);
+                  setAnswering(deal.deal_id);
+                  waitForAnswer(true);
+                }}
+                // Not the wait of another deal, answered after this one.
+                onRefused={() => setAnswering((current) => (current === deal.deal_id ? undefined : current))}
+                {...failureOf(deal.deal_id)}
+              />
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </DealGroup>
+  );
+
   return (
     <>
-      {groups.map((group) => (
-        <DealGroup
-          key={group.title}
-          {...group}
-          isOpen={toggled[group.title] ?? group.deals.some(({ deal_id }) => touched.includes(deal_id))}
-          onToggle={(isOpen) => setToggled((all) => ({ ...all, [group.title]: isOpen }))}
-        >
-          <Card className="py-0">
-            <ul className="divide-y px-4">
-              {group.deals.map((deal) => (
-                <li key={deal.deal_id} className="space-y-3 py-4 text-sm wrap-anywhere">
-                  <div className="space-y-1">
-                    <h3
-                      ref={(element) => {
-                        if (element) items.current.set(deal.deal_id, element);
-                        else items.current.delete(deal.deal_id);
-                      }}
-                      tabIndex={-1}
-                      className="font-semibold"
-                    >
-                      {dealName(deal.property_title)}
-                    </h3>
-                    {deal.customer_name && <p>{deal.customer_name}</p>}
-                    {deal.hold && isHeld(deal) && <p>Retido até o fim do dia {formatDay(deal.hold.until)}</p>}
-                    {lacksAssignee(deal) && <p>Sem responsável</p>}
-                    {deal.in_agency?.can_open && (
-                      <Link
-                        href={`/negocios/${deal.deal_id}`}
-                        aria-label={`Ver negócio de ${nameOf(deal)}`}
-                        className="inline-flex min-h-11 items-center text-primary underline md:min-h-0"
-                      >
-                        Ver negócio
-                      </Link>
-                    )}
-                  </div>
-                  <Commission
-                    deal={deal}
-                    who={who}
-                    onRecord={(button) => {
-                      touch(deal.deal_id);
-                      setChosen(deal);
-                      show(button);
-                    }}
-                  />
-                  <Contest
-                    departureId={departureId}
-                    deal={deal}
-                    who={who}
-                    itemRef={itemRef(deal.deal_id)}
-                    onSend={() => {
-                      touch(deal.deal_id);
-                      setAnswering(deal.deal_id);
-                      waitForAnswer(true);
-                    }}
-                    // Not the wait of another deal, answered after this one.
-                    onRefused={() => setAnswering((current) => (current === deal.deal_id ? undefined : current))}
-                    {...failureOf(deal.deal_id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </DealGroup>
-      ))}
+      {groups.filter(({ isFirst }) => isFirst).map(showGroup)}
+      {children}
+      {groups.filter(({ isFirst }) => !isFirst).map(showGroup)}
       {chosen && (
         <CommissionSheet
           key={chosen.deal_id}

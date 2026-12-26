@@ -329,7 +329,7 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByText("Contestação para responder")).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("link", { name: /^Ver saída de/ }).click();
-        const waits = page.getByRole("region", { name: "Esperam você" });
+        const waits = page.getByRole("region", { name: "Esperam por você" });
         await expect(waits).toContainText("O texto não foi guardado");
         await expectAccessible(page, width);
         // Answered, the last one goes to a closed group: it opens, and the focus follows.

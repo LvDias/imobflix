@@ -400,9 +400,11 @@ describe("who left, for the agency", () => {
     expect(await screen.findByText("Saiu em 20/12/2026. Removido por Ana Exemplo.")).toBeInTheDocument();
     expect(await region("Negócios retidos")).toHaveTextContent("Sem responsável");
     expect(screen.getByRole("link", { name: "Ver negócios sem responsável" })).toHaveAttribute("href", "/negocios?responsavel=ninguem");
-    expect(within(await region("Esperam você")).getAllByRole("heading", { level: 3 }).map((title) => title.textContent)).toEqual(["Sala Exemplo"]);
-    expect(screen.getAllByRole("heading", { level: 2 }).slice(-4).map((title) => title.textContent)).toEqual([
-      "Esperam você",
+    expect(within(await region("Esperam por você")).getAllByRole("heading", { level: 3 }).map((title) => title.textContent)).toEqual(["Sala Exemplo"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual([
+      "Esperam por você",
+      "Clientes que Caio Teste trouxe",
+      "Sem responsável",
       "Negócios retidos",
       "Outros negócios da imobiliária 2 negócios · 1 sem responsável",
       "Negócios que saíram com o corretor 1 negócio",
@@ -437,7 +439,7 @@ describe("who left, for the agency", () => {
     await press("Manter retido: Bia I.");
     await confirm("Manter retido");
     await waitFor(() => expect(sent).toEqual([{ path: "member-departures/retido/contest-answer", body: { answer: "kept" } }]));
-    const contested = await region("Esperam você");
+    const contested = await region("Esperam por você");
     expect(contested).toHaveTextContent("Caio Teste contestou em 22/12/2026 e pediu 2,5% dos honorários.");
     expect(contested).toHaveTextContent("O texto não foi guardado");
     await press("Recusar: Davi T.");
@@ -608,7 +610,7 @@ describe("who left, for the agency", () => {
     deals = [answered(waits), answered(other)];
     await confirm("Recusar");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sítio Exemplo" })).toHaveFocus());
-    expect(screen.queryByRole("region", { name: "Esperam você" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Esperam por você" })).not.toBeInTheDocument();
   });
 
   it("is in Membros only when somebody left and that could be read", async () => {
