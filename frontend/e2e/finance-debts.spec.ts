@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { staysTyped, type Typed } from "./left-page";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -276,3 +277,19 @@ test("the last installment undone with the page left behind: another page stays,
   await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
   expect(undone).toHaveLength(1);
 });
+
+const kept: Typed[] = [
+  { start: "/financeiro/dividas", press: ["Nova dívida"], field: "Nome da dívida", text: "Texto digitado" },
+  { start: "/financeiro/dividas", press: ["Novo empréstimo"], field: "Nome", text: "Texto digitado" },
+  { start: "/financeiro/dividas", press: ["Carro"], field: "Nome", text: "Texto digitado" },
+  { start: "/financeiro/dividas", press: ["Registrar parcela paga de Carro"], field: "Valor pago em reais", text: "123,00" },
+  { start: "/financeiro/patrimonio", press: ["Novo bem"], field: "Nome do bem", text: "Texto digitado" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await open(page, start, 1280);
+    await staysTyped(page, typed);
+  });
+}

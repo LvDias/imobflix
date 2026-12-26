@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { joinPages, pages } from "@/features/customers/shared/api/pages";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import type { SaveActivity } from "@/features/customers/shared/components/activity-sheet";

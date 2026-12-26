@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { answered } from "../../shared/api/answered";
 import { financeKey } from "../../shared/api/use-books";
 
@@ -9,6 +10,7 @@ export type OpeningBalance = components["schemas"]["OpeningBalanceDto"];
 export function useOpeningBalances(bookId: string) {
   return useQuery({
     queryKey: [...financeKey(bookId), "opening-balances"],
+    ...keptForReturn,
     queryFn: () =>
       answered(
         api.GET("/api/finance/books/{book_id}/opening-balances", { params: { path: { book_id: bookId } } }),

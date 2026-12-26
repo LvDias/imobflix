@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { answered } from "./answered";
 import { financeKey } from "./use-books";
 
@@ -15,6 +16,7 @@ export type Card = Schemas["CardDto"];
 export const catalogQuery = (bookId: string) =>
   queryOptions({
     queryKey: [...financeKey(bookId), "catalog"],
+    ...keptForReturn,
     queryFn: () => answered(api.GET("/api/finance/books/{book_id}/catalog", { params: { path: { book_id: bookId } } })),
   });
 

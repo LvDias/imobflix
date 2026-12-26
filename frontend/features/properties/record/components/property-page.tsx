@@ -4,10 +4,10 @@ import { cn } from "cn";
 import { Info } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { AreaPage } from "@/components/shared/area-watch";
 import { BackLink } from "@/components/shared/back-link";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ErrorState } from "@/components/shared/error-state";
-import { SheetPage } from "@/components/shared/form-sheet";
 import { LoadFailure } from "@/components/shared/load-failure";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { pageForbidden } from "@/components/shared/messages";
@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { SectionJump } from "@/components/shared/record-section";
 import { shownTitle } from "@/components/shared/shown-element";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { useErasedSections } from "@/components/shared/use-erased-sections";
 import { useErasedRecord, useRefusal } from "@/components/shared/use-refused-record";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,7 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
   const refusal = useRefusal(id, query);
   const property = refusal ? undefined : query.data;
   useErasedRecord(propertyKey(id), Boolean(property), refusal);
+  useErasedSections(propertyKey(id), Boolean(property?.anonymized_at));
   const refused = refusal && {
     title: refusal === "gone" ? "Não encontramos este imóvel" : pageForbidden.title,
     description: refusal === "gone" ? "Ele pode ter sido removido." : "Você não tem permissão para ver este imóvel.",
@@ -103,7 +105,7 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
   }
 
   return (
-    <SheetPage value={id}>
+    <AreaPage area="properties" record={id}>
       <div className="space-y-6">
         <PageHeader
           title={refused ? refused.title : (property?.title ?? "Imóvel")}
@@ -149,7 +151,7 @@ export function PropertyPage({ id, extra = [], deals }: { id: string; extra?: Ex
         {property && canWrite && deals && <SoldNotice property={property} Deals={deals.Counts} />}
         {property && <Sections property={property} extra={extra} Deals={deals?.Counts} editorOf={editorOf} />}
       </div>
-    </SheetPage>
+    </AreaPage>
   );
 }
 

@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Scale } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { EmptyState } from "@/components/shared/empty-state";
+import { useScope } from "@/components/shared/area-watch";
 import { ErrorState } from "@/components/shared/error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,6 +45,8 @@ export function ReconciliationPage() {
   const { period, yearValid } = readPeriod("year", ano, null);
   const { companies, personals, company, personal } = choose(query.data ?? [], livro, pessoal);
   const paired = ver === "pareados";
+  useScope(company?.id);
+  useScope(personal?.id);
 
   const bothIds = company && personal && `${company.id} ${personal.id}`;
   const companyToOpen = company?.id === livro ? undefined : company?.id;

@@ -3,6 +3,7 @@ import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { clickLeavingTheField } from "./click-leaving-the-field";
+import { staysTyped, type Typed } from "./left-page";
 import { expect, financeBooks, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -238,5 +239,19 @@ for (const { width, height } of [
     await page.keyboard.type("10");
     await clickLeavingTheField(page, sheet.getByRole("button", { name: "Salvar" }));
     await expect(sheet.getByLabel("Pago até (opcional)")).toHaveAttribute("aria-invalid", "true");
+  });
+}
+
+const kept: Typed[] = [
+  { start: "/financeiro/avisos", press: ["Nova cobrança"], field: "Cobrança", text: "Texto digitado" },
+  { start: "/financeiro/avisos", press: ["Aluguel"], field: "Cobrança", text: "Texto digitado" },
+  { start: "/financeiro/avisos", press: ["Registrar pagamento de Aluguel"], field: "Valor pago em reais", text: "123,00" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await open(page, start, 1280);
+    await staysTyped(page, typed);
   });
 }

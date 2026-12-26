@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/shared/app-shell";
+import { AreaWatch } from "@/components/shared/area-watch";
 import { PagePermission } from "@/components/shared/page-permission";
 import { TermsPageNotice, TermsWatch } from "@/components/shared/terms-watch";
 import { AssistantEntry, AssistantProvider } from "@/features/assistant/components/assistant-entry";
@@ -20,6 +21,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         >
           <TermsPageNotice />
           <SessionGuard>
+            <AreaWatch />
             <PagePermission>
               <ErasureWatch>{children}</ErasureWatch>
             </PagePermission>

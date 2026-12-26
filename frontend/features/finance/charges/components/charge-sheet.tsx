@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { useOnUnmount } from "@/components/shared/use-on-unmount";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
 import type { Charge } from "../api/charges";
 import { ChargeForm } from "./charge-form";
@@ -42,7 +43,7 @@ export function ChargeSheet({
   book: { id: string; label: string };
   headingRef: HeadingRef;
 }) {
-  useEffect(() => () => setOpen(false), [setOpen]);
+  useOnUnmount(() => setOpen(false));
 
   if (!shown) return null;
   const { mode, charge, opening } = shown;

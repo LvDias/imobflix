@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { answer } from "@/features/customers/shared/api/answer";
-import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 

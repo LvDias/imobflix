@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { useScope } from "@/components/shared/area-watch";
 import { financeKey, type Book } from "../api/use-books";
 import { ReportLostBook } from "./finance-block";
 import { useFinanceAddress } from "./use-finance-address";
@@ -11,6 +12,7 @@ export function useOpenBook(books: Book[] | undefined) {
   const { livro } = useFinanceAddress();
   const [lostId, setLostId] = useState<string>();
   const listed = livro === null ? books?.[0] : books?.find(({ id }) => id === livro);
+  useScope(listed?.id);
   const leave = () => {
     if (lostId) client.removeQueries({ queryKey: financeKey(lostId) });
     setLostId(undefined);

@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { answered } from "../../shared/api/answered";
 import { financeKey } from "../../shared/api/use-books";
 import { keepWithinBook } from "../../shared/components/finance-block";
@@ -17,6 +18,7 @@ export const cardUsageKey = (bookId: string) => [...financeKey(bookId), "card-us
 export function useCardUsage(bookId: string) {
   return useQuery({
     queryKey: cardUsageKey(bookId),
+    ...keptForReturn,
     queryFn: () => answered(api.GET("/api/finance/books/{book_id}/cards", { params: { path: { book_id: bookId } } })),
   });
 }
@@ -28,6 +30,7 @@ const invoicePath = (book_id: string, id: string, closing_on: string) => ({
 export const invoiceQuery = (bookId: string, cardId: string, closingOn: string) =>
   queryOptions({
     queryKey: [...financeKey(bookId), "invoice", cardId, closingOn],
+    ...keptForReturn,
     queryFn: () =>
       answered(
         api.GET("/api/finance/books/{book_id}/cards/{id}/invoices/{closing_on}", invoicePath(bookId, cardId, closingOn)),

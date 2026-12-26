@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "@/lib/api/schema";
+import { forgetMember } from "@/components/shared/area-watch";
 import { letBrowserGo } from "@/components/shared/hold-browser";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
@@ -138,5 +139,6 @@ export function dropPersonalData(queryClient: QueryClient, reason: Erasure["reas
     dropLeftBehind(queryClient, queryKey);
     void queryClient.invalidateQueries({ queryKey });
   }
+  if (reason === "departed") forgetMember(queryClient);
   if (reason !== "merged") void queryClient.resetQueries({ queryKey: commissions });
 }

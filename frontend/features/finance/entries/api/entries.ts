@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { answered, answeredBody } from "../../shared/api/answered";
 import type { Entry } from "../../shared/api/entry-invoice";
 import { financeKey } from "../../shared/api/use-books";
@@ -20,6 +21,7 @@ export const entriesPerPage = 20;
 export function useEntries(bookId: string, query: EntryQuery) {
   return useQuery({
     queryKey: [...financeKey(bookId), "entries", query],
+    ...keptForReturn,
     queryFn: () =>
       answeredBody(
         api.GET("/api/finance/books/{book_id}/entries", {

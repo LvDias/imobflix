@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { go, staysTyped, type, type Typed } from "./left-page";
 import { expect, owner, test } from "./test";
 import { isUncovered } from "./uncovered";
 
@@ -459,8 +460,6 @@ for (const place of ["in sight", "left behind"]) {
       const code = status === 403 ? "forbidden" : "internal";
       return route.fulfill({ status, json: { error: { code, field: null, message: "Erro" } } });
     });
-    const push = (url: string) =>
-      page.evaluate((url) => (window as unknown as { next: { router: { push: (url: string) => void } } }).next.router.push(url), url);
     await open(page, `/imoveis/${id(1)}`, 320);
     const shown = page.getByRole("heading", { level: 1, name: "Acesso não permitido" });
     await page.getByRole("button", { name: "Editar Descrição" }).click();
@@ -468,7 +467,7 @@ for (const place of ["in sight", "left behind"]) {
     status = 403;
     if (place === "in sight") await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
     else {
-      await push("/configuracoes/perfil");
+      await go(page, "/configuracoes/perfil");
       await expect(page).toHaveURL(/perfil$/);
       await page.goBack();
     }
@@ -519,3 +518,53 @@ test("the pages kept hidden behind a record never take its focus", async ({ page
   await sheet(page, "Editar Descrição").getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Não encontramos este imóvel" })).toBeFocused();
 });
+
+for (const { name, place, press } of [
+  { name: "a section that leaves", place: "in sight", press: "Editar Descrição" },
+  { name: "a section that leaves", place: "left behind", press: "Editar Descrição" },
+  { name: "a section that stays without its sheet", place: "in sight", press: "Editar Preços" },
+]) {
+  test(`the data of the property erased with its page ${place}, and text in ${name}`, async ({ page }) => {
+    await serve(page);
+    let isErased = false;
+    await page.route(new RegExp(`/api/properties/${id(1)}$`), (route) =>
+      isErased
+        ? route.fulfill({ json: { data: { ...record, version: 2, anonymized_at: "2026-12-24T15:00:00Z" } } })
+        : route.fallback(),
+    );
+    await open(page, `/imoveis/${id(1)}`, 320);
+    const isPrice = press === "Editar Preços";
+    await type(page, { press: [press], field: isPrice ? /^Preço de venda/ : "Descrição", text: isPrice ? "123,00" : "Texto digitado" });
+    isErased = true;
+    if (place === "in sight") await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+    else {
+      await go(page, "/configuracoes/perfil");
+      await expect(page).toHaveURL(/perfil$/);
+      await page.goBack();
+    }
+    await expect(page.getByText(/apagados/).filter({ visible: true }).first()).toBeAttached();
+    await expect(page.getByText("O que você digitou não foi salvo.")).toHaveCount(1);
+    await expect(page.getByRole("dialog").filter({ visible: true })).toHaveCount(0);
+    const heading = isPrice ? page.getByRole("heading", { level: 2, name: "Preços" }) : page.getByRole("heading", { level: 1 });
+    await expect(heading.filter({ visible: true })).toBeFocused();
+  });
+}
+
+const kept: Typed[] = [
+  { start: "", press: ["Editar Finalidade e título"], field: /^Título/, text: "Texto digitado" },
+  { start: "", press: ["Editar Preços"], field: /^Preço de venda/, text: "123.000,00" },
+  { start: "", press: ["Editar Características"], field: "Quartos", text: "9" },
+  { start: "", press: ["Editar Localização"], field: "Bairro", text: "Centro" },
+  { start: "", press: ["Editar Descrição"], field: "Descrição", text: "Texto digitado" },
+  { start: "", press: ["Editar Anotações internas"], field: "Anotações internas", text: "Texto digitado" },
+  { start: "?novo=1", press: [], field: "Bairro", text: "Centro" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await serve(page);
+    await open(page, start ? `/imoveis${start}` : `/imoveis/${id(1)}`, 1280);
+    await staysTyped(page, typed);
+  });
+}

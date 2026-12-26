@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { staysTyped, type Typed } from "./left-page";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -202,5 +203,17 @@ for (const [width, height] of [[320, 44], [360, 44], [1280, 36]]) {
     expect(text.x + text.width).toBeLessThanOrEqual(button.x);
     expect(button.x + button.width).toBeLessThanOrEqual(outer.x + outer.width);
     expect(button.y + button.height).toBeLessThanOrEqual(outer.y + outer.height);
+  });
+}
+
+const kept: Typed[] = [
+  { start: "?livro=empresa&cartao=azul&fatura=2026-01-05", press: ["Registrar pagamento"], field: "Data do pagamento", text: "2026-01-03" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await visit(page, start, 1280);
+    await staysTyped(page, typed);
   });
 }

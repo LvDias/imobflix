@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { staysTyped, type Typed } from "./left-page";
 import { expect, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -149,3 +150,16 @@ test("the keyboard defines a goal, removes it and keeps the focus", async ({ pag
   await expect(edit).toHaveCount(0);
   await expect(heading).toBeFocused();
 });
+
+const kept: Typed[] = [
+  { start: "", press: [/^Editar meta de/], field: "Limite por mês, em reais", text: "123,00" },
+  { start: "", press: ["Alterar meta"], field: /^Meses de gastos/, text: "7" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await visit(page, 1280, "light");
+    await staysTyped(page, typed);
+  });
+}

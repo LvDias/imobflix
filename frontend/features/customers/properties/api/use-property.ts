@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { answer } from "@/features/customers/shared/api/answer";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 
 type Schemas = components["schemas"];
 
@@ -20,6 +21,7 @@ const registryNumberKey = (id: string) => ["customers", "property-registry-numbe
 export function usePropertyOwners({ id, version }: Property) {
   return useQuery({
     queryKey: [...ownersKey(id), version],
+    ...keptForReturn,
     queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}/owners", { params: { path: { id } }, signal })),
     placeholderData: keepPreviousData,
   });

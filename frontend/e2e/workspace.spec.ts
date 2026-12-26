@@ -1,6 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { staysTyped, type Typed } from "./left-page";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -506,3 +507,17 @@ test("a refusal to invite a person comes into view with the focus at 360px", asy
   await expect(notice).toContainText("Não foi possível concluir.");
   await expect(notice).toBeInViewport({ ratio: 1 });
 });
+
+const kept: Typed[] = [
+  { start: "/configuracoes/membros", press: ["Convidar pessoa"], field: /^E-mail/, text: "bia@exemplo.com" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await mockPeople(page);
+    await view(page, 1280);
+    await page.goto(start);
+    await staysTyped(page, typed);
+  });
+}

@@ -1,12 +1,13 @@
 "use client";
 
 import { cn } from "cn";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, FileUp, Wallet, type LucideIcon } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import { businessDate } from "@/components/shared/business-date";
 import { FormSheet } from "@/components/shared/form-sheet";
+import { useOnUnmount } from "@/components/shared/use-on-unmount";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Entry } from "../../shared/api/entry-invoice";
 import type { Book } from "../../shared/api/use-books";
@@ -118,7 +119,7 @@ export function EntrySheets({
   period: Period;
   headingRef: HeadingRef;
 }) {
-  useEffect(() => () => setOpened(false), [setOpened]);
+  useOnUnmount(() => setOpened(false));
 
   const catalog = useCatalog(book.id);
   const { origem } = useEntryFilters().filters;

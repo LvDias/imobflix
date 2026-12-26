@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { answer } from "@/features/customers/shared/api/answer";
-import { keptForReturn } from "@/features/customers/shared/api/kept-for-return";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { refusalOf } from "@/components/shared/use-refused-record";
 import { rememberOwnParticipants } from "@/features/customers/shared/api/use-lost-participants";
 import { api, ApiError } from "@/lib/api/client";

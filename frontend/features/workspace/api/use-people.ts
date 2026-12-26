@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { announceMemberRemoval, forgetMember } from "@/components/shared/area-watch";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 
 export type Member = components["schemas"]["MemberDto"];
 export type Invitation = components["schemas"]["InvitationDto"];
@@ -12,6 +14,7 @@ const peopleKey = ["workspace-people"];
 export function useMembers(page: number) {
   return useQuery({
     queryKey: [...peopleKey, "members", page],
+    ...keptForReturn,
     queryFn: async () => {
       const { data, error, response } = await api.GET("/api/members", {
         params: { query: { page, per_page: peoplePerPage } },
@@ -64,9 +67,12 @@ export function useUpdateMember(id: string) {
 }
 
 export function useRemoveMember(id: string) {
+  const client = useQueryClient();
   return usePeopleMutation(async () => {
     const { data, error, response } = await api.DELETE("/api/members/{id}", { params: { path: { id } } });
     if (!data) throw new ApiError(response, error);
+    forgetMember(client);
+    announceMemberRemoval();
   });
 }
 

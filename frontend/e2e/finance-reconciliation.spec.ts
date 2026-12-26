@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { staysTyped, type Typed } from "./left-page";
 import { expect, financeBooks, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -230,3 +231,15 @@ test("the link of the import opens the pairs of the same company book and the ye
   await expect(page).toHaveURL(/pessoal=pessoal/);
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ livro: "empresa", ano: "2025" });
 });
+
+const kept: Typed[] = [
+  { start: "?livro=empresa&ano=2026", press: [/^Criar o lado que falta de PIX/], field: "Descrição", text: "Texto digitado" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await visit(page, start, 1280);
+    await staysTyped(page, typed);
+  });
+}

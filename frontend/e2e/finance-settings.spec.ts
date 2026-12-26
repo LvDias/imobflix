@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
+import { staysTyped, type Typed } from "./left-page";
 import { expect, financeBooks, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -166,3 +167,23 @@ test("the keyboard opens a sheet, gets its focus back and announces another book
   await expect(page.getByRole("status").filter({ hasText: "Mostrando o livro Pessoal." })).toHaveCount(1);
   await expect(picker).toBeFocused();
 });
+
+const kept: Typed[] = [
+  { start: "?secao=contas", press: ["Conta Exemplo"], field: "Nome da conta bancária", text: "Texto digitado" },
+  { start: "?secao=contas", press: ["Nova conta bancária"], field: "Nome da conta bancária", text: "Texto digitado" },
+  { start: "?secao=cartoes", press: ["Novo cartão"], field: /^Nome do cartão/, text: "Texto digitado" },
+  { start: "?secao=categorias", press: ["Nova categoria"], field: "Nome", text: "Texto digitado" },
+  { start: "?secao=categorias", press: ["Nova subcategoria"], field: "Nome", text: "Texto digitado" },
+  { start: "?secao=categorias", press: ["Aluguel"], field: "Nome", text: "Texto digitado" },
+  { start: "?secao=saldo-inicial", press: ["Alterar saldo inicial de 2025"], field: "Valor em reais", text: "123,00" },
+  { start: "?secao=livros&novo=1", press: [], field: "Nome do livro", text: "Texto digitado" },
+  { start: "?secao=livros", press: [/^Gerenciar /], field: "Nome do livro", text: "Texto digitado" },
+];
+for (const typed of kept) {
+  const { start, press, field } = typed;
+  test(`what was typed is there after 6 minutes on another page: ${[start, ...press, field].join(" ")}`, async ({ page }) => {
+    await page.clock.install();
+    await open(page, start, 1280);
+    await staysTyped(page, typed);
+  });
+}

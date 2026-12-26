@@ -1,6 +1,7 @@
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { answered, answeredBody } from "../../shared/api/answered";
 import { financeKey } from "../../shared/api/use-books";
 
@@ -24,6 +25,7 @@ const versionOf = (book_id: string, { id, version }: { id: string; version: numb
 export function useCardDebts(bookId: string) {
   return useQuery({
     queryKey: [...financeKey(bookId), "card-debts"],
+    ...keptForReturn,
     queryFn: () => answeredBody(api.GET("/api/finance/books/{book_id}/card-debts", inBook(bookId))),
   });
 }
@@ -63,6 +65,7 @@ export const removeCardDebt = (bookId: string, debt: CardDebt) =>
 export const loansQuery = (bookId: string) =>
   queryOptions({
     queryKey: [...financeKey(bookId), "loans"],
+    ...keptForReturn,
     queryFn: () => answeredBody(api.GET("/api/finance/books/{book_id}/loans", inBook(bookId))),
   });
 

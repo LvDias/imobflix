@@ -5,6 +5,7 @@ import Link from "next/link";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { useScope } from "@/components/shared/area-watch";
 import { CheckboxList } from "@/components/shared/checkbox-list";
 import { FieldProblem } from "@/components/shared/field-problem";
 import { roleLabels } from "@/components/shared/role-labels";
@@ -22,6 +23,7 @@ type FinanceMember = NonNullable<ReturnType<typeof useFinanceMembers>["data"]>[n
 type Props = { book: Book; headingRef: HeadingRef; onRemoved: () => void; onClose: () => void };
 
 export function ManageBookForm(props: Props) {
+  useScope("members");
   return (
     <FinanceBlock
       query={useFinanceMembers()}

@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
+import { keptForReturn } from "@/lib/kept-for-return";
 import { useCurrentUser } from "@/lib/session";
 
 type Schemas = components["schemas"];
@@ -50,6 +51,7 @@ export function useProperties({
 export function usePlaces() {
   return useQuery({
     queryKey: [...propertiesKey, "places"],
+    ...keptForReturn,
     queryFn: ({ signal }) => answer(api.GET("/api/properties/places", { signal })),
   });
 }
@@ -57,6 +59,7 @@ export function usePlaces() {
 export function useProperty(id: string) {
   return useQuery({
     queryKey: propertyKey(id),
+    ...keptForReturn,
     queryFn: ({ signal }) => answer(api.GET("/api/properties/{id}", { params: { path: { id } }, signal })),
   });
 }
