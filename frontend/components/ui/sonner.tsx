@@ -32,11 +32,18 @@ function leaveButton({ target, nativeEvent }: React.MouseEvent) {
   target.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }))
 }
 
+// A notice stays for a moment after its button is pressed, and the library would take a second press as another one.
+function pressOnce(event: React.MouseEvent) {
+  if (!(event.target as Element).closest("[data-removed=true]")) return
+  leaveButton(event)
+  event.stopPropagation()
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
   return (
-    <div className="contents" onPointerCancel={endTouch} onClick={leaveButton}>
+    <div className="contents" onPointerCancel={endTouch} onClickCapture={pressOnce} onClick={leaveButton}>
       <Sonner
         theme={theme as ToasterProps["theme"]}
         // An open sheet turns the pointer off for the page. Only the button of a notice gets it back: the rest may cover the sheet.
