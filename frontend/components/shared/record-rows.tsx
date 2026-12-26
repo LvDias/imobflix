@@ -9,16 +9,21 @@ import { cn } from "cn";
 export const nothingYet = "Nada ainda";
 
 type Note = { text: string; isWarning: boolean | "first" };
-type Rows = { isOpen: (id: string) => boolean; toggle: (id: string, open: boolean) => void };
+type Rows = {
+  isOpen: (id: string) => boolean;
+  toggle: (id: string, open: boolean) => void;
+  opensAll: boolean;
+  toggleAll: () => void;
+};
 
 const RowsContext = createContext<Rows | null>(null);
 const NoteContext = createContext<((key: string, note: Note | null) => void) | null>(null);
 
 // Inside it, every RecordSection is a closed row that says what it has. Closed, its content is only hidden: what is
 // being sent, read or typed there goes on.
-export function RecordRows({ children }: { children: React.ReactNode }) {
-  const [opensAll, setOpensAll] = useState(false);
-  const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
+export function RecordRows({ children, placesButton }: { children: React.ReactNode; placesButton?: boolean }) {
+  // One state: an answer that arrives late opens its row also after "Abrir tudo" or "Fechar tudo".
+  const [{ opensAll, changed }, setRows] = useState({ opensAll: false, changed: new Set<string>() });
   const listRef = useRef<HTMLDivElement>(null);
 
   // The address leads to a block, also when the person comes back to this page by it.
@@ -31,41 +36,53 @@ export function RecordRows({ children }: { children: React.ReactNode }) {
   const rows: Rows = {
     isOpen: (id) => changed.has(id) !== opensAll,
     toggle: (id, open) =>
-      setChanged((before) => {
-        const after = new Set(before);
-        if (open === opensAll) after.delete(id);
+      setRows((before) => {
+        const after = new Set(before.changed);
+        if (open === before.opensAll) after.delete(id);
         else after.add(id);
-        return after;
+        return { opensAll: before.opensAll, changed: after };
       }),
+    opensAll,
+    toggleAll: () => setRows((before) => ({ opensAll: !before.opensAll, changed: new Set() })),
   };
 
   return (
-    <div ref={listRef} className="space-y-6">
-      <div className="flex justify-end">
-        <Button
-          variant="outline"
-          className="h-11 md:h-9"
-          onClick={() => {
-            setOpensAll(!opensAll);
-            setChanged(new Set());
-          }}
-        >
-          {opensAll ? "Fechar tudo" : "Abrir tudo"}
-        </Button>
+    <RowsContext value={rows}>
+      <div ref={listRef} className="space-y-6">
+        {!placesButton && <OpenAllButton />}
+        {children}
       </div>
-      <RowsContext value={rows}>{children}</RowsContext>
+    </RowsContext>
+  );
+}
+
+// With `placesButton`, the page puts it where it wants inside RecordRows.
+export function OpenAllButton() {
+  const { opensAll, toggleAll } = useContext(RowsContext)!;
+  return (
+    <div className="flex justify-end">
+      <Button variant="outline" className="h-11 md:h-9" onClick={toggleAll}>
+        {opensAll ? "Fechar tudo" : "Abrir tudo"}
+      </Button>
     </div>
   );
 }
 
-export function RowGroup({ title, children }: { title: string; children: React.ReactNode }) {
+// Inside RecordRows, what stays an open block.
+export function OpenBlocks({ children }: { children: React.ReactNode }) {
+  return <RowsContext value={null}>{children}</RowsContext>;
+}
+
+export function RowGroup({ title, children }: { title?: string; children: React.ReactNode }) {
   const id = useId();
+  const card = <div className="overflow-hidden rounded-xl border bg-card empty:hidden">{children}</div>;
+  if (!title) return card;
   return (
     <div role="group" aria-labelledby={id} className="space-y-2">
       <p id={id} className="text-sm font-semibold text-muted-foreground">
         {title}
       </p>
-      <div className="overflow-hidden rounded-xl border bg-card">{children}</div>
+      {card}
     </div>
   );
 }
