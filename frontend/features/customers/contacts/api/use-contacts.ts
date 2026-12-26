@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
+import { readAgain } from "@/components/shared/read-again";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 
@@ -125,8 +126,7 @@ export function useContactWrites() {
       }),
     async reload(id: string) {
       const queryKey = contactKey(id);
-      await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
-      return queryClient.getQueryData<Contact>(queryKey);
+      return readAgain<Contact>(queryClient, queryKey);
     },
   };
 }

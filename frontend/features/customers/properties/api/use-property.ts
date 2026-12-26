@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/features/customers/shared/api/answer";
+import { readAgain } from "@/components/shared/read-again";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { rentalsKey } from "./use-rentals";
@@ -64,10 +65,7 @@ export function useCaptorChange(id: string) {
       void queryClient.invalidateQueries({ queryKey: ["properties"] });
       return saved;
     },
-    async readAgain() {
-      await queryClient.refetchQueries({ queryKey: recordKey, exact: true }, { throwOnError: true });
-      return queryClient.getQueryData<Property>(recordKey);
-    },
+    readAgain: () => readAgain<Property>(queryClient, recordKey),
   };
 }
 
