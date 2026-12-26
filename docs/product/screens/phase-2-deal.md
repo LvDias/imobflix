@@ -9,7 +9,8 @@ Everything about one deal, on a page of its own (not a modal: it has an address,
 ## Layout
 
 - **360 px:** one column, in the order below. Below the header, "Ir para" (`native-select`) jumps to a section.
-- **≥ lg:** two columns: main (`1fr`) and side (320 px, 400 px from 1280 px on).
+- **≥ lg:** two columns: main (`1fr`) with what is missing, next action and comments; side (320 px, 400 px from 1280 px on) with the closed rows.
+- Order: header, "Falta para fechar", "Próxima ação", "Comentários e histórico", "Abrir tudo", then "Imóvel e valores", "Participantes", "Checklist", "Arquivos", and "Descrição", "Responsáveis e data", "Dados do interesse", "Remover negócio".
 - "Falta para fechar", "Próxima ação" and "Comentários e histórico" are open blocks. The rest are closed rows with "Abrir tudo"/"Fechar tudo".
 - DOM order is the same at every width, and focus follows it.
 

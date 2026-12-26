@@ -12,7 +12,7 @@ import { SheetPage, SheetsClosed } from "@/components/shared/form-sheet";
 import { dropDoubt, lastingNotice } from "@/components/shared/lasting-notice";
 import { notFoundText, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
-import { OpenBlocks, RecordRows, RowGroup } from "@/components/shared/record-rows";
+import { OpenAllButton, OpenBlocks, RecordRows, RowGroup } from "@/components/shared/record-rows";
 import { shownTitle } from "@/components/shared/shown-element";
 import { lossOf } from "@/components/shared/text-loss";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -216,14 +216,14 @@ function OpenDeal({
   const sections = {
     missing: { id: "falta-para-fechar", title: "Falta para fechar" },
     followUps: { id: "proxima-acao", title: "Próxima ação" },
-    people: { id: "responsaveis", title: "Responsáveis e data" },
+    timeline: { id: "historico", title: "Comentários e histórico" },
     property: { id: "imovel", title: "Imóvel e valores" },
     parties: { id: "participantes", title: "Participantes" },
-    leads: { id: "interesse", title: "Dados do interesse" },
+    checklist: { id: "checklist", title: "Checklist" },
     files: { id: "arquivos", title: "Arquivos" },
     description: { id: "descricao", title: "Descrição" },
-    checklist: { id: "checklist", title: "Checklist" },
-    timeline: { id: "historico", title: "Comentários e histórico" },
+    people: { id: "responsaveis", title: "Responsáveis e data" },
+    leads: { id: "interesse", title: "Dados do interesse" },
     removal: { id: "remover", title: "Remover negócio" },
   };
   const shown = Object.entries(sections).filter(
@@ -248,10 +248,10 @@ function OpenDeal({
         <DuplicateNotice dealId={id} customer={{ ...main, whatsapp: main.whatsapp }} MergeSheet={MergeSheet} />
       )}
       <SectionJump sections={shown.map(([, section]) => section)} />
-      <RecordRows>
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:items-start">
-          {missing && (
-            <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+      <RecordRows placesButton>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+          <div className="min-w-0 space-y-6">
+            {missing && (
               <MissingSection
                 {...sections.missing}
                 missing={missing}
@@ -263,30 +263,29 @@ function OpenDeal({
                   else if (field !== "closed_on") editProperty(opener, field === "value_cents" ? "value" : field);
                 }}
               />
-            </div>
-          )}
-          <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            )}
             <OpenBlocks>
               <FollowUpsBlock {...sections.followUps} place={{ deal_id: id }} />
+              <TimelineSection {...sections.timeline} dealId={id} />
             </OpenBlocks>
+          </div>
+          <div className="min-w-0 space-y-6">
+            <OpenAllButton />
             <RowGroup>
-              <PeopleSection {...sections.people} deal={deal} />
-            <PropertySection
-              {...sections.property}
-              deal={deal}
-              control={propertySheet}
-              first={first}
-              headingRef={propertyRef}
-              slots={property}
-              developmentSlots={development}
-              onEdit={editProperty}
-            />
+              <PropertySection
+                {...sections.property}
+                deal={deal}
+                control={propertySheet}
+                first={first}
+                headingRef={propertyRef}
+                slots={property}
+                developmentSlots={development}
+                onEdit={editProperty}
+              />
               <PartiesSection {...sections.parties} deal={deal} adding={newParty} headingRef={partiesRef} />
-              <LeadsSection {...sections.leads} deal={deal} />
+              <ChecklistSection {...sections.checklist} dealId={id} />
               <FilesSection {...sections.files} deal={deal} />
             </RowGroup>
-          </div>
-          <div className="min-w-0 space-y-6 lg:col-start-1">
             <RowGroup>
               <DescriptionSection
                 key={erasedDescriptions}
@@ -295,12 +294,8 @@ function OpenDeal({
                 askFirst={askFirst}
                 formRef={descriptionRef}
               />
-              <ChecklistSection {...sections.checklist} dealId={id} />
-            </RowGroup>
-            <OpenBlocks>
-              <TimelineSection {...sections.timeline} dealId={id} />
-            </OpenBlocks>
-            <RowGroup>
+              <PeopleSection {...sections.people} deal={deal} />
+              <LeadsSection {...sections.leads} deal={deal} />
               <RemovalSection {...sections.removal} deal={deal} />
             </RowGroup>
           </div>
