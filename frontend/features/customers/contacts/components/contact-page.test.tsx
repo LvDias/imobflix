@@ -830,6 +830,24 @@ describe("deals, timeline and removal", () => {
     expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
   });
 
+  it("tells whoever left the page that the customer may have been removed, once, and says the same on the way back", async () => {
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    server.use(http.delete("*/api/contacts/:id", () => held.then(() => refuse(500, "x", null, "internal"))));
+    open();
+    await section("Dados e privacidade");
+    await press("Remover cliente");
+    await press("Remover");
+    await hidePage(true);
+    fail();
+    const doubt = "Não deu para confirmar se o cliente foi removido. Confira o cliente antes de repetir.";
+    await waitFor(() => expect(screen.getAllByText(doubt).filter((text) => text.closest("[data-sonner-toast]"))).toHaveLength(1));
+    expect(screen.queryByText(/falhou/)).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    await hidePage(false);
+    expect(within(await section("Dados e privacidade")).getByRole("alert")).toHaveTextContent(doubt);
+  });
+
   it("finds out that the customer is gone when the answer of the removal is lost", async () => {
     server.use(
       http.delete("*/api/contacts/:id", () => {

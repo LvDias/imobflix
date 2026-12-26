@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { overviewKey, propertyKey, type Property, type PropertyListing } from "../../shared/api/use-properties";
 import { PropertiesWatch } from "../../shared/components/properties-watch";
@@ -26,7 +27,9 @@ function open(property: Partial<Property> = {}, permissions = broker, extra?: Ex
   saved = { ...flat, ...property };
   return renderSignedIn(
     <>
-      <PropertyPage id={flat.id} extra={extra} Send={Send} />
+      <PageLeftBehind>
+        <PropertyPage id={flat.id} extra={extra} Send={Send} />
+      </PageLeftBehind>
       <Toaster />
     </>,
     permissions,
@@ -1248,6 +1251,23 @@ describe("removing", () => {
     expect(await screen.findByText("Imóvel removido.")).toBeInTheDocument();
     expect(sent).toEqual([{ method: "DELETE", path: "?version=3", body: {} }]);
     expect(replace).toHaveBeenCalledExactlyOnceWith("/imoveis");
+  });
+
+  it.each([
+    ["was removed", 204, "Imóvel removido."],
+    ["is not found", 404, "Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista."],
+  ])("leaves whoever already left the page where they are when it %s", async (_, status, said) => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const answer = () => (status === 204 ? new HttpResponse(null, { status }) : refuse(404, "Não encontrado", null, "not_found"));
+    server.use(http.delete(at, () => held.then(answer)));
+    open();
+    await confirm();
+    await hidePage(true);
+    if (status === 404) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+    finish();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {

@@ -2003,6 +2003,24 @@ describe("moving, ending and removing", () => {
     expect(screen.queryByRole("button", { name: `Mais ações de ${caio.name}` })).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["was removed", 204, "Negócio removido."],
+    ["is not found", 404, "Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista."],
+  ])("leaves whoever already left the page where they are when it %s", async (_, status, said) => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    const answer = () => (status === 204 ? answerDeal() : refuse(404, "not_found"));
+    server.use(http.delete("*/api/deals/:id", () => held.then(answer)));
+    open();
+    await press("Remover negócio");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    await hidePage(true);
+    if (status === 404) server.use(http.get("*/api/deals/:id", () => refuse(404, "not_found")));
+    finish();
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
     const { client } = open();
     await press("Remover negócio");

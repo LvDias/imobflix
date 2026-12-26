@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useBackToList } from "@/components/shared/back-to-list";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText, maybeDone } from "@/components/shared/failure-text";
-import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useSheetPlace } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { changeNotSaved, notFoundText } from "@/components/shared/messages";
 import { RecordSection } from "@/components/shared/record-section";
@@ -24,7 +24,11 @@ export function RemovalSection({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { reload, remove } = useDevelopmentWrites();
   const { leave } = useBackToList("/imoveis/empreendimentos");
+  const placeOf = useSheetPlace();
   const [removing, setRemoving] = useState(false);
+
+  // Not when the page was already left: the address is of another one.
+  const goBack = () => void (placeOf() !== "hidden" && leave());
 
   async function confirmRemoval() {
     setRemoving(true);
@@ -48,10 +52,10 @@ export function RemovalSection({
         return;
       }
       toast.warning(notFoundText("este empreendimento"), lastingNotice);
-      return leave();
+      return goBack();
     }
     toast.success("Empreendimento removido.");
-    leave();
+    goBack();
   }
 
   return (

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import { broker, list, places, refuse, renderSignedIn } from "../../shared/test-support";
 import { developmentKey, developmentsKey, type Development } from "../api/use-developments";
@@ -20,7 +21,9 @@ function open(development: Partial<Development> = {}, permissions = broker) {
   saved = { ...inventado, ...development };
   return renderSignedIn(
     <>
-      <DevelopmentPage id={inventado.id} />
+      <PageLeftBehind>
+        <DevelopmentPage id={inventado.id} />
+      </PageLeftBehind>
       <Toaster />
     </>,
     permissions,
@@ -332,4 +335,22 @@ it.each([
   const gone = "Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista.";
   expect(await screen.findByText(isGone ? gone : doubt)).toBeInTheDocument();
   expect(replace).toHaveBeenCalledTimes(isGone ? 1 : 0);
+});
+
+it.each([
+  ["was removed", 204, "Empreendimento removido."],
+  ["is not found", 404, "Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista."],
+])("leaves whoever already left the page where they are when it %s", async (_, status, said) => {
+  let finish = () => {};
+  const held = new Promise<void>((resolve) => (finish = resolve));
+  const answer = () => (status === 204 ? new HttpResponse(null, { status }) : refuse(404, "Não encontrado", null, "not_found"));
+  server.use(http.delete(at, () => held.then(answer)));
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+  await hidePage(true);
+  if (status === 404) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+  finish();
+  expect(await screen.findByText(said)).toBeInTheDocument();
+  expect(replace).not.toHaveBeenCalled();
 });
