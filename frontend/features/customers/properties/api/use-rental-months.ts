@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { thenReread } from "@/components/shared/read-again";
 import { businessDate } from "@/components/shared/business-date";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { useActionId } from "@/components/shared/use-action-id";
@@ -108,11 +109,7 @@ export function useMonthWrites(id: string, rental_id: string) {
 
   // Also after a refusal: it often means that something changed meanwhile.
   async function done(request: Promise<unknown>) {
-    try {
-      await request;
-    } finally {
-      await queryClient.invalidateQueries({ queryKey: rentalsKey });
-    }
+    await thenReread(request, () => queryClient.invalidateQueries({ queryKey: rentalsKey }));
   }
 
   return {

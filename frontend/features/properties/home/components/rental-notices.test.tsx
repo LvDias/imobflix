@@ -1,7 +1,10 @@
+import { onlineManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
+import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { renderSignedIn } from "../../shared/test-support";
 import type { RentalNotice } from "../api/use-rental-notices";
@@ -70,6 +73,18 @@ describe("rentals to follow, on Início", () => {
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
     expect(dismissed).toEqual(["d?version=4"]);
     await waitFor(() => expect(screen.getByRole("listitem")).toHaveFocus());
+  });
+
+  it("says that it failed without waiting for the network to come back", async () => {
+    notices = [renewal];
+    server.use(http.post("*/api/properties/a/rentals/:id/renewal-dismissal", () => HttpResponse.error()));
+    const { client } = renderSignedIn(<><RentalNoticesBlock /><Toaster /></>, both);
+    const button = await screen.findByRole("button", { name: /^Entendi/ });
+    loseNetworkIn(client, "*/api/properties/rental-notices");
+    await userEvent.click(button);
+    expect(await screen.findByText(/^Não foi possível concluir\./)).toBeInTheDocument();
+    expect(onlineManager.isOnline()).toBe(false);
+    expect(button).toHaveAttribute("aria-disabled", "false");
   });
 
   it("goes to the title of the page when the only notice leaves with its block", async () => {

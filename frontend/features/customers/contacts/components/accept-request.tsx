@@ -28,10 +28,11 @@ export function AcceptRequest({
   brokerId,
   pending,
   accepting,
-  readAgain,
+  readVersion,
   onQuestion,
   onAccept,
   onChanged,
+  onUnread,
   headingRef,
 }: {
   contact: Contact;
@@ -39,10 +40,11 @@ export function AcceptRequest({
   brokerId: string | undefined;
   pending: boolean;
   accepting: boolean;
-  readAgain: () => Promise<number | undefined>;
+  readVersion: () => Promise<number | undefined>;
   onQuestion: (open: boolean) => void;
   onAccept: (version: number, losesRecord: boolean) => void;
   onChanged: () => void;
+  onUnread: (failure: Error) => void;
   headingRef: React.RefObject<HTMLElement | null>;
 }) {
   const { data: members } = useAllMembers();
@@ -51,6 +53,8 @@ export function AcceptRequest({
   const [open, setOpen] = useState(false);
   // The version read on opening: what is accepted is what this dialog says about it.
   const [read, setRead] = useState<number>();
+  // Changes when the question opens or closes, so that a late reading does nothing to another one.
+  const turn = useRef(0);
   const broker = members?.find(({ id }) => id === brokerId);
   const ready = broker !== undefined && read === contact.version;
 
@@ -59,7 +63,16 @@ export function AcceptRequest({
     onQuestion(true);
     setRead(undefined);
     setOpen(true);
-    setRead(await readAgain());
+    const own = ++turn.current;
+    try {
+      const version = await readVersion();
+      if (own === turn.current) setRead(version);
+    } catch (error) {
+      if (own !== turn.current || !(error instanceof Error)) return;
+      setOpen(false);
+      onQuestion(false);
+      onUnread(error);
+    }
   }
 
   const changed = open && read !== undefined && contact.version > read;
@@ -84,6 +97,7 @@ export function AcceptRequest({
       <AlertDialog
         open={open && !changed}
         onOpenChange={(next) => {
+          turn.current++;
           setOpen(next);
           onQuestion(next);
         }}

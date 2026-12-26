@@ -1,11 +1,11 @@
 import { onlineManager, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { useState } from "react";
 import { toast } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
@@ -422,6 +422,39 @@ describe("accepting", () => {
     held.release();
     expect((await box.findAllByRole("listitem")).length).toBeGreaterThan(1);
     expect(live).toContainElement(box.getAllByRole("listitem")[0]);
+  });
+
+  it("waits for the network to say what happens to the customer, and accepts nothing before", async () => {
+    team("caio");
+    origin = { ...ofCaio, open_request: toAnswer };
+    openRecord(broker);
+    await screen.findByRole("button", { name: "Aceitar" });
+    origin = { ...origin, assignee_id: "davi" };
+    version = 4;
+    onTestFinished(() => act(() => onlineManager.setOnline(true)));
+    act(() => onlineManager.setOnline(false));
+    const box = await dialog(false);
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    const accept = box.getByRole("button", { name: "Aceitar pedido" });
+    expect(accept).toHaveAttribute("aria-disabled", "true");
+    expect(box.queryByRole("listitem")).not.toBeInTheDocument();
+    await userEvent.click(accept);
+    expect(sent).toEqual([]);
+    act(() => onlineManager.setOnline(true));
+    expect(await box.findByText("Você deixa de ver este cliente na hora.")).toBeInTheDocument();
+    expect(accept).toHaveAttribute("aria-disabled", "false");
+  });
+
+  it("closes and says why when the customer could not be read", async () => {
+    origin = { ...ofCaio, open_request: { ...toAnswer, requested_by_id: "caio" } };
+    openRecord();
+    await screen.findByRole("button", { name: "Aceitar" });
+    server.use(http.get("*/api/contacts/:id", () => refuse(500)));
+    await press("Aceitar");
+    const alert = await screen.findByText(/^Não foi possível concluir\./);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+    expect(sent).toEqual([]);
   });
 
   it("closes and says so when the customer changes with the question open", async () => {
