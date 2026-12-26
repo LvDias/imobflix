@@ -6,7 +6,8 @@ const ready = (page: Page) =>
 
 /**
  * For half a second a question or a sheet that opens takes no press. A click waits for that, because the button is not
- * enabled; a key does not, so here Enter and Space wait too.
+ * enabled; a key does not, so here Enter and Space wait too. `page.keyboard` does not know where the key goes: wait for the
+ * field or for the focus before it.
  */
 export function waitsForWhatOpens(context: BrowserContext) {
   context.on("page", (page) => {
@@ -21,8 +22,12 @@ export function waitsForWhatOpens(context: BrowserContext) {
     if (kind.waitsForWhatOpens) return;
     kind.waitsForWhatOpens = true;
     const pressIn = kind.press;
-    kind.press = async function (this: ReturnType<Page["locator"]>, key: string, options?: object) {
-      if (acts(key)) await ready(this.page());
+    kind.press = async function (this: ReturnType<Page["locator"]>, key: string, options?: { timeout?: number }) {
+      if (acts(key)) {
+        // First it has to be there: a sheet may read something before it shows the field and its button.
+        await this.waitFor({ state: "attached", timeout: options?.timeout });
+        await ready(this.page());
+      }
       return pressIn.call(this, key, options);
     };
   });
