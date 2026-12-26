@@ -1,5 +1,5 @@
 """Turns the backup service on over the Compose of production, on a machine that is thrown away:
-backup_service_rehearsal.py <folder of the version before the service> during|publish|limits|cut|away, as root. Each scene
+backup_service_rehearsal.py <folder of the version before the service> during|publish|limits|cut|away|lost, as root. Each scene
 starts from nothing, so they run at the same time. All the data is invented and nothing leaves the machine.
 
 `during`: people send and erase files while it copies. Nobody waits, and every file that the copied database mentions is in the copy.
@@ -10,7 +10,8 @@ copy asked for before a new version takes the site back to the version of before
 A copy that lost its mark is made again when the service starts.
 `cut`: killed halfway, replaced halfway, and two at the same time.
 `away`: the storage, the database and the password fail, and a file fails once. One e-mail each, none for the file, and it goes on.
-Then the storage loses a document: the copy is kept, says whose it is, and the guide brings the document back.
+`lost`: a file is damaged in the middle, and two lose their content. Each copy is kept and says whose they are, and the guide
+brings back the one of the complete copy and the one of a day in between. The third is in no copy: the account sends it again.
 
 NOT PROVED here: B2 itself, how EasyPanel shows the log and passes COMPOSE_PROFILES, taking COMPOSE_PROFILES out with the service running, that Resend delivers, the hour of 03:30 and
 the Mondays (backup_service_test.py does it, with a clock of its own), three years of photos, and the way back into production:
@@ -27,16 +28,16 @@ import sys
 import tarfile
 import threading
 import time
+from types import SimpleNamespace
 
 import backup_offsite_rehearsal as offsite
 import publish_rehearsal as publish
 import restore_rehearsal as rehearsal
 import start_from_zero_rehearsal as zero
 from backup_offsite_rehearsal import BUCKET, KEYS, OFFSITE, production_key, s3, versions
-from restore_rehearsal import FILES, ROOT, SITE, WORK, Person, container, expect, expect_that, new_cpf, pdf, psql, send, shell
+from restore_rehearsal import FILES, LOST, ROOT, SITE, WORK, Person, container, expect, expect_that, new_cpf, pdf, psql, send, shell
 
 SERVICE, NETWORK = "imobflix-backup", "imobflix_backup"
-LOST = "Files that the storage lost"
 MINE = f"{ROOT}/.github/scripts/backup_service.compose.yml"
 UP = ("up", "-d", "--no-build", "--wait", "--quiet-pull", "imobflix-caddy", "mailpit", SERVICE)
 ENDED = r"^(?:backup finished: .*|ERRO: .*|a cópia do dia já existe)$"
@@ -607,57 +608,114 @@ def away():
     expect_that(wait_for_the_end(before=2).endswith("(late)"), "the second try makes the copy that was asked for")
     expect([message["subject"] for message in zero.MESSAGES if "falhou" in message["subject"]], [], "and nobody is told of a failure")
 
-    print("\n=== The storage lost the content of a file, and still lists it", flush=True)
-    ana = account()
-    customer, content = ana.customer("Lia Inventada"), pdf("rg") + os.urandom(3_000_000)
-    document = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", "rg.pdf", content)["id"]
-    copy_now("whole")
-    path = psql(f"SELECT workspace_id || '/' || storage_key FROM customers.contact_documents WHERE id = '{document}'")
-    zero.MESSAGES.clear()
-    # In the disk, behind the back of the storage: the list stays, and the parts of the file go.
-    lose = (f"found=$(find /data -path '*imobflix-private/{path}/*' -type f -name 'part.*'); echo \"$found\"; "
-            "[ -n \"$found\" ] && rm $found")
-    print(shell("docker", "run", "--rm", "--volumes-from", storage, "--user", "0", "--entrypoint", "sh",
-                shell("docker", "inspect", "-f", "{{.Image}}", container("imobflix-postgres")).strip(), "-c", lose), flush=True)
-    had = len(copies())
-    set_and_deploy(BACKUP_NOW="lost")
-    said = wait_for_the_end(minutes=15)
-    listed = s3(container("imobflix-rustfs"), production_key(), "list-objects-v2", "--bucket", "imobflix-private")["Contents"]
-    # What the storage answers for it, also a 500, is in the log of the service.
-    print("MEASURED: " + "\nMEASURED: ".join(re.findall(".*o armazenamento.*|.*listados e não entregues.*", log())), flush=True)
-    print(f"MEASURED: the storage {'still lists' if path in {one['Key'] for one in listed} else 'no longer lists'} the file that it lost", flush=True)
-    expect_failure(said, "cópia incompleta, faltam 1 de 1 arquivos")
-    expect_one_email("Cópia incompleta: faltam arquivos")
-    expect(len(copies()), had + 1, "the copy without it is kept")
-    expect(sorted(newest()["tags"]), ["incomplete", "now-lost"], "and says that it misses a file")
-    expect_that(re.search(f"falta: documento de cliente; conta [0-9a-f-]{{36}}; cliente {customer}$", log(), re.M), "the log says whose file it is, by the ids")
-    expect_that(document not in log() and "rg.pdf" not in log(), "and not the name of the file")
-
-    print("\n=== The file comes back, as the guide says", flush=True)
-    terminal = rehearsal.Terminal()
-    terminal.folder = f"{WORK}/lost"
-    os.mkdir(terminal.folder, 0o700)
-    with open(f"{terminal.folder}/service.env", "w", encoding="utf-8") as file:
-        file.write(f"BACKUP_REPOSITORY=s3:{offsite.address(OFFSITE)}/{BUCKET}\nBACKUP_PASSWORD={VALUES['BACKUP_PASSWORD']}\n"
-                   f"BACKUP_KEY_ID={KEYS['reader'][0]}\nBACKUP_KEY_SECRET={KEYS['reader'][1]}\n")
-    shell("docker", "build", "-q", "-t", "imobflix-restore", f"{ROOT}/deploy/backup")
-    [complete] = [one["short_id"] for one in copies() if "now-whole" in one["tags"]]
-    answer = terminal.run(rehearsal.PLAIN, LOST, "get <newest id>", newest_id=newest()["short_id"])
-    expect_that("faltam 1 arquivos nesta cópia" in answer, "the newest copy says what it misses")
-    expect_that("ATENÇÃO" not in terminal.run(rehearsal.PLAIN, LOST, "get <complete id>", complete_id=complete), "the complete one misses nothing")
-    expect_that("arquivos de volta: 1;" in terminal.run(rehearsal.PLAIN, LOST, "put missing.txt"), "the file is back")
-    ana.sign_in()  # the session lasts 15 minutes
-    opened = rehearsal.digest(ana.ok("POST", f"/contact-documents/{document}/reveals")["url"])
-    expect(opened, hashlib.sha256(content).hexdigest(), "and opens, the same")
-    copy_now("back")
-    had = len(copies())
-
     print("\n=== Another password", flush=True)
     zero.MESSAGES.clear()
+    had = len(copies())
     set_and_deploy(BACKUP_PASSWORD=secrets.token_hex(32), BACKUP_NOW="wrong")
     expect_failure(wait_for_the_end(), "restic snapshots: 12")
     expect_one_email()
     expect(len(copies()), had, "the copy of before is still there")
+    expect_no_secret()
+
+
+def in_the_disk(path, change):
+    """Behind the back of the storage: the list stays, and the content of the file changes or goes."""
+    find = f"found=$(find /data -path '*imobflix-private/{path}/*' -type f -name 'part.*'); ls -l $found; [ \"$(echo \"$found\" | grep -c .)\" = 1 ] && "
+    print(shell("docker", "run", "--rm", "--volumes-from", container("imobflix-rustfs"), "--user", "0", "--entrypoint", "sh",
+                shell("docker", "inspect", "-f", "{{.Image}}", container("imobflix-postgres")).strip(), "-c", find + change), flush=True)
+
+
+def what_the_storage_answers(path):
+    code = ("import hashlib, sys; sys.path.insert(0, '/opt'); import backup\n"
+            "try:\n"
+            "    answer = backup.get('/imobflix-private/' + sys.argv[1])\n"
+            "    print(answer.status, 'with', answer.headers['Content-Length'], 'bytes announced', end=': ')\n"
+            "    print('whole,', hashlib.sha256(answer.read()).hexdigest())\n"
+            "except Exception as error:\n"
+            "    print(type(error).__name__, error)")
+    return shell("docker", "exec", container(SERVICE), "python3", "-c", code, path).strip()
+
+
+def lost():
+    start()
+    fill_the_storage(small=20, large=2)
+    ana = account()
+    sent = {}
+
+    def send_document(who):
+        customer, content = ana.customer(f"{who} Inventada"), pdf("rg") + os.urandom(5_000_000)
+        id = ana.upload(f"/contact-documents?kind=identity&contact_id={customer}", "rg.pdf", content)["id"]
+        path = psql(f"SELECT workspace_id || '/' || storage_key FROM customers.contact_documents WHERE id = '{id}'")
+        sent[who] = SimpleNamespace(id=id, customer=customer, path=path, digest=hashlib.sha256(content).hexdigest())
+
+    def expect_incomplete(word, whose, cited):
+        """A copy asked for in the panel. It is kept, and says whose files it misses."""
+        had = len(copies())
+        zero.MESSAGES.clear()
+        set_and_deploy(BACKUP_NOW=word)
+        said = wait_for_the_end()
+        print("MEASURED: " + "\nMEASURED: ".join(re.findall(".*o armazenamento.*|.*listados e não entregues.*", log())), flush=True)
+        expect_failure(said, f"cópia incompleta, faltam {len(whose)} de {cited} arquivos")
+        expect_one_email("Cópia incompleta: faltam arquivos")
+        expect((len(copies()), sorted(newest()["tags"])), (had + 1, ["incomplete", f"now-{word}"]), "the copy is kept, and says that it misses files")
+        expect(sorted(re.findall(r"^falta: documento de cliente; conta [0-9a-f-]{36}; cliente ([0-9a-f-]{36})$", log(), re.M)),
+               sorted(sent[who].customer for who in whose), "the log says whose they are, by the ids")
+        expect([one.path for one in sent.values() if one.path in log() or one.id in log()], [], "and not the name of any file")
+
+    send_document("Lia")
+    copy_now("whole", COMPOSE_PROFILES="backup", **VALUES)
+    send_document("Rui")
+
+    print("\n=== A file damaged in the second block", flush=True)
+    in_the_disk(sent["Lia"].path, "dd if=/dev/urandom of=$found bs=1 seek=1500000 count=64 conv=notrunc")
+    print(f"MEASURED: for the damaged file the storage answers {what_the_storage_answers(sent['Lia'].path)}", flush=True)
+    expect_incomplete("middle", ["Lia"], 2)
+
+    print("\n=== Two more lose their content, and one of them was never in a copy", flush=True)
+    ana.sign_in()  # the session lasts 15 minutes
+    send_document("Eva")
+    for who in ("Rui", "Eva"):
+        in_the_disk(sent[who].path, "rm $found")
+        print(f"MEASURED: for a file without its content the storage answers {what_the_storage_answers(sent[who].path)}", flush=True)
+    listed = {one["Key"] for one in s3(container("imobflix-rustfs"), production_key(), "list-objects-v2", "--bucket", "imobflix-private")["Contents"]}
+    print(f"MEASURED: it still lists {len({one.path for one in sent.values()} & listed)} of the 3", flush=True)
+
+    print("\n=== The way back, by the guide", flush=True)
+    expect_incomplete("list", ["Lia", "Rui", "Eva"], 3)
+    ids = {tag: one["short_id"] for one in copies() for tag in one["tags"] if tag.startswith("now-")}
+    terminal, everything = rehearsal.Terminal(), {one.path for one in sent.values()}
+    # Outside the rehearsal the storage of the copies has a public address.
+    address = f"s3:{offsite.address(OFFSITE)}/{BUCKET}"
+    terminal.run(rehearsal.PLAIN, LOST, "mkdir -p /opt/imobflix-backup/lost",
+                 instead={"> service.env": f"| sed 's#^BACKUP_REPOSITORY=.*#BACKUP_REPOSITORY={address}#' > service.env"})
+
+    def paths_in(name):
+        with open(f"{terminal.folder}/restored/{name}", encoding="utf-8") as file:
+            return set(file.read().split())
+
+    answer = terminal.run(rehearsal.PLAIN, LOST, "get <newest id>", newest_id=ids["now-list"])
+    expect_that("ATENÇÃO: faltam 3 arquivos nesta cópia" in answer, "the newest copy says what it misses")
+    expect(paths_in("wanted.txt"), everything, "the list has the three")
+    for word, who in (("whole", "Lia"), ("middle", "Rui")):
+        answer = terminal.run(rehearsal.PLAIN, LOST, "get <id>", id=ids[f"now-{word}"])
+        expect_that("arquivos de volta: 1;" in answer, f"the copy `{word}` brings one file back, and no piece of another")
+        expect(set(re.findall("^não está na cópia: (.*)$", answer, re.M)), everything - {sent[who].path}, "and names the other two")
+    expect((paths_in("missing.txt"), paths_in("wanted.txt")), ({sent["Lia"].path}, everything), "the list of the last copy took the place of the first, and `wanted.txt` stays")
+    ana.sign_in()
+    for who in ("Lia", "Rui"):
+        opened = rehearsal.digest(ana.ok("POST", f"/contact-documents/{sent[who].id}/reveals")["url"])
+        expect(opened, sent[who].digest, f"the file of {who} opens, the same")
+
+    print("\n=== The one that no copy has", flush=True)
+    expect_incomplete("after", ["Eva"], 3)
+    ana.sign_in()
+    again = ana.upload(f"/contact-documents?kind=identity&contact_id={sent['Eva'].customer}", "rg.pdf", pdf("rg"))["id"]
+    expect(ana.call("DELETE", f"/contact-documents/{sent['Eva'].id}")[0] in (200, 204), True, "the account sends it again and removes the lost one")
+    copy_now("back")
+    expect(sorted(newest()["tags"]), ["complete", "now-back"], "nothing is missing any more")
+    expect(psql(f"SELECT count(*) FROM customers.contact_documents WHERE deleted_at IS NULL AND id IN ('{again}', '{sent['Eva'].id}')"), "1", "and only the new one is there")
+    terminal.run(rehearsal.PLAIN, LOST, "docker rmi imobflix-restore")
+    expect(os.path.exists("/opt/imobflix-backup/lost"), False, "the folder with the copies left the disk")
     expect_no_secret()
 
 
@@ -673,7 +731,7 @@ def expect_one_email(subject="O backup falhou"):
 def main():
     [before, scene] = sys.argv[1:]
     rehearsal.prepare([])
-    {"during": during, "publish": lambda: off_and_on(before), "limits": limits, "cut": cut, "away": away}[scene]()
+    {"during": during, "publish": lambda: off_and_on(before), "limits": limits, "cut": cut, "away": away, "lost": lost}[scene]()
     print(f"\nThe scene {scene} is over: all of it as expected.")
 
 
