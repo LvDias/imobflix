@@ -826,15 +826,18 @@ it.each([
   onTestFinished(() => channel.close());
   const told = vi.fn();
   channel.onmessage = ({ data }) => told(data);
+  const client = createQueryClient();
   server.use(http.delete("*/api/members/m-bia", answer));
-  renderPage(<MembersPage />);
+  renderPage(<MembersPage />, "", client);
   await userEvent.click(within(await manage("Bia Exemplo")).getByRole("button", { name: "Remover da conta" }));
   await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remover membro" }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
   if (isTold) await waitFor(() => expect(told).toHaveBeenCalledWith({ id: "", reason: "departed" }));
+  // A reading without an answer is tried again for some seconds: the last word is only then, and not in the next test.
+  await waitFor(() => expect(client.isFetching()).toBe(0), { timeout: 15_000 });
   await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
   expect(told).toHaveBeenCalledTimes(isTold ? 1 : 0);
-});
+}, 20_000);
 
 it("without network, tells every tab only when it is back and the member left the list", async () => {
   const channel = new BroadcastChannel("customer-erasure");
