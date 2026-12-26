@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { dropDoubt } from "@/components/shared/lasting-notice";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatMoney } from "@/components/shared/money";
 import { Money } from "@/components/shared/money-text";
 import { Button } from "@/components/ui/button";
 import { focusHeadingIfLost, type HeadingRef } from "../../shared/components/record-sheet";
+import { sayActionFailure } from "../../shared/action-doubt";
 import { undoPayment, type InvoicePayment } from "../api/invoices";
 import { actionFailure } from "../../shared/invoice-texts";
 import { shownDate } from "../../shared/periods";
@@ -31,13 +33,14 @@ export function Payments({
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
   const undo = useMutation({
     mutationFn: (paymentId: string) => undoPayment(bookId, cardId, paymentId),
-    onSuccess: async () => {
+    onSuccess: async (_, id) => {
+      dropDoubt(id);
       await reload();
       toast.success("Pagamento desfeito.");
       focusHeadingIfLost(headingRef);
     },
-    onError: async (error) => {
-      toast.error(actionFailure(error));
+    onError: async (error, id) => {
+      sayActionFailure(id, error, actionFailure(error), "o pagamento foi desfeito", "confira na fatura antes de repetir");
       await reload();
       focusHeadingIfLost(headingRef);
     },

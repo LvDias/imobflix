@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useFormState, type FieldErrors, type FieldPath, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import {
   FormSheetFooter,
@@ -17,7 +17,7 @@ import {
   useUnconfirmedText,
 } from "@/components/shared/form-sheet";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
-import { leavesWithAccess } from "@/components/shared/lasting-notice";
+import { lastingNotice, leavesWithAccess } from "@/components/shared/lasting-notice";
 import { useLateSubmit } from "@/components/shared/late-submit";
 import { changeNotSaved, serverFailed, staleVersion } from "@/components/shared/messages";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -105,6 +105,10 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
   const mayBeSaved = useUnconfirmedText();
   const refused = useSheetRefused();
 
+  // A label, because not every removal excludes: "Voltar ao calculado".
+  const removalLost = (failure: Error) =>
+    maybeDone(failure, `“${removal?.confirmLabel}” foi feito`, "confira antes de repetir");
+
   // `sent`: the failure again, when what failed was saving what is typed.
   const settleFailure = async (failure: unknown, conflict: { inList: string; elsewhere: string }, sent?: unknown) => {
     sending.current = false;
@@ -112,11 +116,15 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     const place = placeOf();
     if (place === "shown" || place === "hidden") refused(sent);
     // Without an answer the lists are read too: whoever goes to check must see what was saved.
-    const unsure = sent instanceof Error && isUnconfirmed(sent);
+    const unsure = failure instanceof Error && isUnconfirmed(failure);
+    const sayUnsure = () => {
+      if (sent) toast.error(mayBeSaved);
+      else if (unsure) toast.error(removalLost(failure), lastingNotice);
+    };
     const late = place === "shown" ? undefined : { description: describe(place) };
     const conflictText = place === "hidden" ? conflict.elsewhere : conflict.inList;
     if (gone) toast.error(recordGone, late);
-    else if (late && unsure) toast.error(mayBeSaved);
+    else if (late && unsure) sayUnsure();
     else if (late && failure instanceof Error) toast.error(isStale(failure) ? conflictText : failureMessage(failure), late);
     const needsReading = unsure || (failure instanceof ApiError && !isStale(failure));
     if ((place === "shown" || place === "hidden") && !needsReading) return;
@@ -133,7 +141,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     if (gone || late || placeNow === "shown" || !(failure instanceof Error)) return;
     if (!unsure) toast.error(failureMessage(failure), { description: describe(placeNow) });
     // Another try may have been sent during the reading, and says by itself what came of it.
-    else if (placeNow === "gone" && !lossWasSaid && !sending.current) toast.error(mayBeSaved);
+    else if (placeNow === "gone" && !lossWasSaid && !sending.current) sayUnsure();
   };
 
   const send = async (values: Output) => {
@@ -188,7 +196,7 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
       {error && (
         <WriteFailure
           error={error}
-          unconfirmed={save.error ? (save.error instanceof ApiError ? saveUnconfirmed : saveUnanswered) : undefined}
+          unconfirmed={save.error ? (save.error instanceof ApiError ? saveUnconfirmed : saveUnanswered) : removalLost(error)}
           typed={isDirty}
           onReload={() => {
             void reload();

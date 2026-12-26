@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ErrorState } from "@/components/shared/error-state";
-import { focusOnMount } from "@/components/shared/failure-text";
+import { focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { Fold } from "@/components/shared/fold";
 import { FormAlert } from "@/components/shared/form-alert";
-import { useAfterSuccess } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useAfterSuccess } from "@/components/shared/form-sheet";
+import { dropDoubt } from "@/components/shared/lasting-notice";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { sayActionFailure } from "../action-doubt";
 import { moveEntry, useEntryInvoice, type Entry, type InvoicePeriod } from "../api/entry-invoice";
 import { invoiceDays, invoiceName } from "@/components/shared/invoice";
 import { actionFailure } from "../invoice-texts";
@@ -45,9 +47,11 @@ export function InvoiceOfEntry({
   const [isOpen, setOpen] = useState(false);
   const afterSuccess = useAfterSuccess();
   const reload = () => client.invalidateQueries({ queryKey: ["finance"] });
+  const lost = ["o lançamento mudou de fatura", "confira a fatura dele antes de repetir"] as const;
   const move = useMutation({
     mutationFn: ({ closing_on }: InvoicePeriod) => moveEntry(bookId, entry.id, closing_on),
     onSuccess: async (_, target) => {
+      dropDoubt(entry.id);
       toast.success(`Movido para a ${invoiceName(target)}.`);
       afterSuccess(onMoved, onMoved);
       await reload();
@@ -55,7 +59,7 @@ export function InvoiceOfEntry({
     },
     onError: async (error) => {
       const closed = !element.current || element.current.closest("[data-state=closed]") !== null;
-      if (closed) toast.error(actionFailure(error));
+      if (closed) sayActionFailure(entry.id, error, actionFailure(error), ...lost);
       await reload();
     },
   });
@@ -107,7 +111,7 @@ export function InvoiceOfEntry({
     <>
       {move.error && (
         <div key={move.submittedAt} ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{actionFailure(move.error)}</FormAlert>
+          <FormAlert>{isUnconfirmed(move.error) ? maybeDone(move.error, ...lost) : actionFailure(move.error)}</FormAlert>
         </div>
       )}
       {!unsaved && button(previous, "Mover para a fatura anterior")}

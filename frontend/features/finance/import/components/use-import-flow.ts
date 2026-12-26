@@ -3,8 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { parseAsString, useQueryStates } from "nuqs";
 import { toast } from "sonner";
 import { z } from "zod";
-import { failureText } from "@/components/shared/failure-text";
-import { submitFailed } from "@/components/shared/messages";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { ApiError } from "@/lib/api/client";
 import { financeKey, type Book } from "../../shared/api/use-books";
 import { useCatalog, type Category } from "../../shared/api/use-catalog";
@@ -130,7 +130,11 @@ export function useImportFlow(book: Book) {
       toast.error(failureAway(failure));
       return client.invalidateQueries({ queryKey: query.queryKey });
     }
-    if (!(failure instanceof ApiError)) return change({ failure: submitFailed });
+    if (!(failure instanceof Error)) return;
+    if (isUnconfirmed(failure)) {
+      return change({ failure: maybeDone(failure, "o extrato foi importado", "tente de novo: nada entra duas vezes") });
+    }
+    if (!(failure instanceof ApiError)) return change({ failure: failureText(failure) });
     if (failure.status === 404) return drop(expired);
     if (failure.status === 422) {
       if (failure.detail?.field === "account") {

@@ -449,6 +449,20 @@ describe("pairing", () => {
     await waitFor(() => expect(reads).toHaveLength(2));
   });
 
+  it("never says that a pairing failed when its answer was lost, until it works", async () => {
+    open();
+    await heading("a");
+    refusal = { status: 500, code: "internal", message: "x" };
+    await press(/^Parear com Lançamento p1/);
+    const doubt = "Não deu para confirmar se a mudança foi feita. Confira na Conciliação antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    refusal = undefined;
+    await waitFor(async () => expect(await button(/^Parear com Lançamento p1/)).toHaveAttribute("aria-disabled", "false"));
+    await press(/^Parear com Lançamento p1/);
+    expect(await screen.findByText("Lançamentos pareados.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
   it("undoes a pair after asking", async () => {
     paired = [pairOf(row("c"), personalEntry("p1", "2026-12-20"))];
     open("?livro=empresa&ver=pareados");
