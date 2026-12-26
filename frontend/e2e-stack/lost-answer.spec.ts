@@ -1,14 +1,32 @@
-import type { Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import type { BrowserContext, Page } from "@playwright/test";
+import { openAll } from "../e2e/record-rows";
 import { webUrl } from "./stack";
-import { button, call, expect, get, heading, newPhone, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
+import {
+  button,
+  call,
+  expect,
+  get,
+  heading,
+  joinAccount,
+  newPhone,
+  region,
+  send,
+  shownAccount,
+  signUpAgency,
+  signUpOwner,
+  test,
+  type Schemas,
+} from "./test";
 
 type Customer = Schemas["ContactDto"];
+type CustomerFile = Schemas["ContactDocumentDto"];
 const doubt = "Não deu para confirmar se foi salvo. Verifique sua conexão e confira antes de repetir.";
 
 /** The next request like this one runs `meanwhile`, which may send it to the API, and the page gets no answer. */
 async function loseNextAnswer(
   page: Page,
-  method: "PATCH" | "DELETE",
+  method: "PATCH" | "PUT" | "DELETE",
   path: string,
   meanwhile: (sendIt: () => Promise<void>) => Promise<void>,
 ) {
@@ -24,6 +42,14 @@ async function loseNextAnswer(
       await route.abort();
     },
   );
+}
+
+async function sendContract(by: BrowserContext, target: { contact_id: string; deal_id?: string }) {
+  const sent = await by.request.post(`${webUrl}/api/contact-documents?${new URLSearchParams({ kind: "contract", ...target })}`, {
+    headers: { Origin: webUrl, ...(await shownAccount(by)), "X-File-Name": "contrato.pdf", "Content-Type": "application/octet-stream" },
+    data: Buffer.from("%PDF-1.7 contrato"),
+  });
+  expect(sent.status(), await sent.text()).toBe(201);
 }
 
 test("a customer whose save had no answer is said to be saved only when the record is as asked", async ({
@@ -109,12 +135,8 @@ test("what was removed without an answer is said to be removed only when it is n
   const { id } = await send<Customer>(context, "POST", "/contacts", { name: "Bia Inventada", whatsapp: newPhone() });
   const followUp = { action: "Ligar", due_on: "2030-01-02", assignee_id: me!.id, contact_id: id };
   await send(context, "POST", "/follow-ups", followUp);
-  const file = await context.request.post(`${webUrl}/api/contact-documents?kind=contract&contact_id=${id}`, {
-    headers: { Origin: webUrl, ...(await shownAccount(context)), "X-File-Name": "contrato.pdf", "Content-Type": "application/octet-stream" },
-    data: Buffer.from("%PDF-1.7 contrato"),
-  });
-  expect(file.status()).toBe(201);
-  const files = () => get<Schemas["ContactDocumentDto"][]>(context, `/contact-documents?contact_id=${id}`);
+  await sendContract(context, { contact_id: id });
+  const files = () => get<CustomerFile[]>(context, `/contact-documents?contact_id=${id}`);
   const followUps = () => get<Schemas["FollowUpDto"][]>(context, `/follow-ups?contact_id=${id}`);
   const confirm = () => page.getByRole("alertdialog").getByRole("button", { name: "Remover", exact: true }).click();
   await page.goto(`/clientes/${id}`);
@@ -186,5 +208,91 @@ test("sessions that ended without an answer are said to have ended, or lead to t
     await expect(page.getByText(/^Não (deu|foi)/)).toHaveCount(0);
     expect(await isSignedIn(context)).toBe(false);
     expect(await isSignedIn(phone)).toBe(false);
+  });
+});
+
+test("what somebody stops seeing while its removal is lost is never said to be removed", async ({ context, newContext }) => {
+  test.setTimeout(180_000);
+  const [bruno, caio] = [await newContext(), await newContext()];
+  await signUpAgency(context, "Ana");
+  const names = [await joinAccount(context, bruno, "Bruno", "broker"), await joinAccount(context, caio, "Caio", "broker")];
+  const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
+  const [brunoId, caioId] = names.map(({ name }) => members.find((member) => member.name === name)!.id);
+  const page = await caio.newPage();
+
+  await test.step("the file of a deal that is not of this broker any more, whose customer still is", async () => {
+    const { id: contact_id } = await send<Customer>(caio, "POST", "/contacts", { name: "Bia Inventada", whatsapp: newPhone(), ownership: "me" });
+    const { id: deal_id } = await send<{ id: string }>(caio, "POST", "/deals", { contact_id, intent: "buy" });
+    const share = async (assignee_ids: string[]) => {
+      const { version } = await get<Schemas["DealDto"]>(context, `/deals/${deal_id}`);
+      await send(context, "PATCH", `/deals/${deal_id}`, { version, assignee_ids });
+    };
+    await share([brunoId!, caioId!]);
+    await sendContract(caio, { contact_id, deal_id });
+    const files = (by: BrowserContext) => get<CustomerFile[]>(by, `/contact-documents?deal_id=${deal_id}`);
+    const [saved] = await files(caio);
+
+    await page.goto(`/clientes/${contact_id}`);
+    await loseNextAnswer(page, "DELETE", `/contact-documents/${saved!.id}`, () => share([brunoId!]));
+    await button(page, "Remover contrato.pdf").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remover", exact: true }).click();
+    await expect(
+      page.getByText(
+        "Não deu para confirmar se o arquivo “contrato.pdf” foi removido. Verifique sua conexão e confira a lista de arquivos antes de repetir.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("Arquivo removido.", { exact: true })).toHaveCount(0);
+
+    // Only the deal was lost, and the file is still there for who has it.
+    expect((await call(caio, "GET", `/contacts/${contact_id}`)).status).toBe(200);
+    expect((await call(caio, "GET", `/deals/${deal_id}`)).status).toBe(404);
+    expect(await files(caio)).toEqual([]);
+    expect((await files(bruno)).map(({ id }) => id)).toEqual([saved!.id]);
+  });
+
+  await test.step("the owner of a property who passed to another broker", async () => {
+    const name = "Berta Inventada";
+    const owner = await send<Customer>(context, "POST", "/contacts", { name, whatsapp: newPhone(), ownership: "agency" });
+    const passTo = async (assignee_id: string) => {
+      const { version } = await get<Customer>(context, `/contacts/${owner.id}`);
+      await send(context, "PUT", `/contacts/${owner.id}/assignee`, { version, assignee_id });
+    };
+    await passTo(caioId!);
+    const property = await send<Schemas["PropertyDto"]>(caio, "POST", "/properties", {
+      action_id: randomUUID(),
+      belongs_to: "agency",
+      title: "Casa Inventada",
+      purpose: "sale",
+      category: "house",
+      state: "GO",
+      city: "Goiânia",
+      district: "Setor Inventado",
+    } satisfies Schemas["RegisterPropertyBody"]);
+    const at = `/properties/${property.id}/owners`;
+    await send(caio, "PUT", at, { version: property.version, contact_ids: [owner.id] });
+    const owners = async (by: BrowserContext) => (await get<Schemas["PropertyOwnersDto"]>(by, at)).owners.map(({ contact_id }) => contact_id ?? null);
+
+    await page.goto(`/imoveis/${property.id}`);
+    await expect(heading(page, "Casa Inventada")).toBeVisible();
+    await openAll(page);
+    const section = region(page, "Proprietários");
+    const takeOut = section.getByRole("button", { name: /^Tirar deste imóvel\s*: Berta Inventada$/ });
+    await loseNextAnswer(page, "PUT", at, () => passTo(brunoId!));
+    await takeOut.click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Tirar", exact: true }).click();
+    await expect(
+      page.getByText(
+        `Não deu para confirmar se o proprietário ${name} foi removido do imóvel. Verifique sua conexão e confira os proprietários do imóvel antes de repetir.`,
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("Proprietário removido do imóvel.", { exact: true })).toHaveCount(0);
+
+    // The property still has the owner: this broker has the row without the customer, and who manages has all of it.
+    await expect(takeOut).toHaveCount(0);
+    expect((await call(caio, "GET", `/contacts/${owner.id}`)).status).toBe(404);
+    expect(await owners(caio)).toEqual([null]);
+    expect(await owners(context)).toEqual([owner.id]);
   });
 });
