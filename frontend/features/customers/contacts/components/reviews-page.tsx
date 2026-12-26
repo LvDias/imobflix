@@ -7,9 +7,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
-import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { dropDoubt, leavesWithAccess, sayDoubt } from "@/components/shared/lasting-notice";
 import { pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -162,6 +163,7 @@ function ReviewButton({ row }: { row: OwnershipReview }) {
   const landingRef = useRemovalLanding();
   const { review } = useOwnershipWrites();
   const [pending, setPending] = useState(false);
+  const doubt = `review-${row.contact_id}`;
 
   async function mark(button: HTMLElement) {
     const line = button.closest<HTMLElement>("li, tr");
@@ -169,14 +171,14 @@ function ReviewButton({ row }: { row: OwnershipReview }) {
     setPending(true);
     try {
       const isReviewed = await review(row);
-      dropDoubt(row.contact_id);
+      dropDoubt(doubt);
       if (isReviewed) toast.success("Marcado como revisado.");
       else toast.info("Este cliente não está mais na lista.");
     } catch (error) {
       const next = "veja a lista: se ele ainda estiver nela, marque de novo";
-      if (!saidDoubt(error, row.contact_id, "o cliente foi marcado como revisado", next) && error instanceof Error) {
-        toast.error(failureText(error));
-      }
+      if (error instanceof Error && isUnconfirmed(error)) {
+        leavesWithAccess(sayDoubt(doubt, maybeDone(error, `o cliente ${row.name} foi marcado como revisado`, next)));
+      } else if (error instanceof Error) toast.error(failureText(error));
       setPending(false);
     }
   }

@@ -45,14 +45,21 @@ const kinds = {
 
 const subscribeNever = () => () => {};
 
+// Turning it off also takes a code: without the phone, the last one is the only way.
 function recoveryNotice(left: number) {
   if (left === 0) {
     return {
       warning:
-        "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.",
+        "Você usou seu último código de recuperação. Se ainda tem o aplicativo, desative e ative a verificação em Segurança para gerar outros. Se não tem, não saia desta conta e fale com o suporte.",
     };
   }
-  return `Você usou um código de recuperação. ${left === 1 ? "Resta" : "Restam"} ${left}.`;
+  if (left === 1) {
+    return {
+      warning:
+        "Você usou um código de recuperação. Resta 1. Se você perdeu o celular, use este último agora em Segurança para desativar a verificação: sem ele, não dá para desativar nem entrar de novo.",
+    };
+  }
+  return `Você usou um código de recuperação. Restam ${left}.`;
 }
 
 export function SecondStepPage({ returnTo }: { returnTo: string }) {

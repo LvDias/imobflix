@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { PrivacyActions } from "@/features/customers/privacy/components/privacy-actions";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
+import { dropNoticesWithData } from "@/components/shared/lasting-notice";
 import type { components } from "@/lib/api/schema";
 import { heldRequest } from "@/test/late-failure";
 import { server } from "@/test/server";
@@ -480,15 +481,17 @@ describe("reviewing who brought", () => {
     );
     openReviews();
     await press("Marcar como revisado: Cliente um");
-    expect(await screen.findByText(/^Não deu para confirmar se o cliente foi marcado como revisado/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o cliente Cliente um foi marcado como revisado/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Cliente um")).not.toBeInTheDocument());
+    act(() => dropNoticesWithData());
+    await waitFor(() => expect(screen.queryByText(/^Não deu para confirmar/)).not.toBeInTheDocument());
   });
 
   it("says when it is no longer in the list, and keeps the row when refused", async () => {
     server.use(http.post("*/api/contacts/:id/ownership-review", () => refuse(500), { once: true }));
     openReviews();
     await press("Marcar como revisado: Cliente um");
-    expect(await screen.findByText(/^Não deu para confirmar se o cliente foi marcado como revisado\. Veja a lista/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Não deu para confirmar se o cliente Cliente um foi marcado como revisado\. Veja a lista/)).toBeInTheDocument();
     expect(screen.getByText("Cliente um")).toBeInTheDocument();
     server.use(
       http.post("*/api/contacts/:id/ownership-review", () => {

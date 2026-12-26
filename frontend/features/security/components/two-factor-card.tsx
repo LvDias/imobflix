@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { readSoon } from "@/components/shared/as-asked";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
+import { SupportContact } from "@/components/shared/support-contact";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -187,10 +188,26 @@ function Status({ status: { enabled, recovery_codes_left: left } }: { status: Tw
       {few && (
         <p className="flex items-start gap-1.5 text-sm text-warning">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Restam poucos códigos. Para gerar outros, desative e ative de novo.
+          <span>
+            <FewCodes left={left} />
+          </span>
         </p>
       )}
     </div>
+  );
+}
+
+// Turning it off also takes a code: of the app, or one of these.
+function FewCodes({ left }: { left: number }) {
+  if (left > 1) return "Restam poucos códigos. Para gerar outros, desative e ative de novo.";
+  const withApp = "Se ainda tem o aplicativo, desative e ative de novo para gerar outros.";
+  if (left === 1) {
+    return `${withApp} Se perdeu o celular, use este último código agora para desativar: sem ele, não dá para desativar nem entrar de novo.`;
+  }
+  return (
+    <>
+      {withApp} Se não tem, não saia desta conta e <SupportContact inSentence />
+    </>
   );
 }
 
