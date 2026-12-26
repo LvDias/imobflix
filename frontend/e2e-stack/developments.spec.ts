@@ -132,6 +132,7 @@ test("a development goes from the registration to a price list, removed and rest
     checkedLongAgo((await read()).floor_plans[0].id);
     await page.reload();
     await expect(plans).toContainText(`Conferido em ${formatDay(businessDate(-30))}`);
+    await button(page, `Mais ações ${plan}`).click();
     await button(page, `Conferi agora ${plan}`).click();
     await said("Conferência de hoje anotada.");
     await expect(plans).toContainText(`Conferido em ${formatDay(businessDate())}`);
