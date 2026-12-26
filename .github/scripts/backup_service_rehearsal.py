@@ -582,12 +582,32 @@ def away():
     expect_that(wait_for_the_end(before=2).endswith("(late)"), "the second try makes the copy that was asked for")
     expect([message["subject"] for message in zero.MESSAGES if "falhou" in message["subject"]], [], "and nobody is told of a failure")
 
+    print("\n=== The storage lost the content of a file, and still lists it", flush=True)
+    zero.MESSAGES.clear()
+    fill_the_storage(small=1, large=1)
+    # In the disk, behind the back of the storage: the list stays, and the parts of the large file go.
+    lose = ("found=$(find /data -path '*imobflix-private/invented/large/0.bin/*' -type f -name 'part.*'); echo \"$found\"; "
+            "[ -n \"$found\" ] && rm $found")
+    print(shell("docker", "run", "--rm", "--volumes-from", storage, "--user", "0", "--entrypoint", "sh",
+                shell("docker", "inspect", "-f", "{{.Image}}", container("imobflix-postgres")).strip(), "-c", lose), flush=True)
+    had = len(copies())
+    set_and_deploy(BACKUP_NOW="lost")
+    said = wait_for_the_end(minutes=15)
+    listed = s3(container("imobflix-rustfs"), production_key(), "list-objects-v2", "--bucket", "imobflix-private")["Contents"]
+    # What the storage answers for it, also a 500, is in the log of the service.
+    print("MEASURED: " + "\nMEASURED: ".join(re.findall(".*o armazenamento.*", log())), flush=True)
+    expect_that("invented/large/0.bin" in {one["Key"] for one in listed}, "the storage still lists the file that it lost")
+    expect_failure(said, "restic backup: 1")
+    expect_one_failure()
+    expect(len(copies()), had, "and there is no copy without it")
+    expect_that("0.bin" not in log(), "the log does not have the name of the file")
+
     print("\n=== Another password", flush=True)
     zero.MESSAGES.clear()
     set_and_deploy(BACKUP_PASSWORD=secrets.token_hex(32), BACKUP_NOW="wrong")
     expect_failure(wait_for_the_end(), "restic snapshots: 12")
     expect_one_failure()
-    expect(len(copies()), 1, "the copy of before is still there")
+    expect(len(copies()), had, "the copy of before is still there")
     expect_no_secret()
 
 
