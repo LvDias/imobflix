@@ -218,6 +218,27 @@ test("a floor plan is added and removed with the keyboard alone", async ({ page 
   await expect(page.getByRole("heading", { level: 2, name: "Plantas e preços" })).toBeFocused();
 });
 
+for (const height of [800, 500]) {
+  test(`what changed in the prices stays in sight from the first field to the last, at 360x${height}`, async ({ page }) => {
+    await serve(page);
+    await page.setViewportSize({ width: 360, height });
+    await page.goto(`/imoveis/empreendimentos/${record.id}`);
+    await page.getByRole("region", { name: "Plantas e preços" }).getByRole("button", { name: "Nova tabela" }).click();
+    const sheet = page.getByRole("dialog", { name: "Nova tabela" });
+    const prices = sheet.getByRole("textbox", { name: /^Preço/ });
+    const footer = sheet.locator("[data-slot=form-sheet-footer]");
+    await prices.first().fill("610000");
+    const count = sheet.getByText("Mudou 1 preço. 1 planta sem preço.");
+    for (const field of [sheet.getByLabel("Vale a partir de"), prices.first(), sheet.getByLabel("Parcela por mês (opcional)").last()]) {
+      await field.focus();
+      await expect(count).toBeInViewport({ ratio: 1 });
+      const [text, under, focused] = [await count.boundingBox(), await footer.boundingBox(), await field.boundingBox()];
+      expect(text!.y + text!.height).toBeLessThanOrEqual(under!.y + 1);
+      expect(focused!.y + focused!.height).toBeLessThanOrEqual(text!.y + 1);
+    }
+  });
+}
+
 test("the new price list fits beside the page at 768 px", async ({ page }) => {
   await serve(page);
   await page.setViewportSize({ width: 768, height: 800 });

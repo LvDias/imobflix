@@ -120,7 +120,7 @@ One `FormSheet`, wider from lg.
 1. "Vale a partir de" (required, empty) and "Vale até (opcional)", help "O último dia ainda vale."
 2. One `fieldset` for each floor plan, with its name and features in the legend: "Preço", "Entrada (opcional)", "Parcela por mês (opcional)". One below the other, side by side from lg. "Indisponível" is said in the legend.
 3. A new list starts with the values of the last one, and says which: "Os valores vieram da tabela de 01/01/2027. Mude o que mudou." With another one waiting, they come from the one that waits: "Os valores vieram da tabela que começa em 01/02/2027. Mude o que mudou." A changed price says under it "Antes: R$ 596.000,00", tied to the field by `aria-describedby`, as its error is.
-4. Above the button, always visible: "Mudaram 3 preços. 1 planta sem preço.", "Mudou 1 preço. 2 plantas sem preço." or "Nenhum preço mudou.", the part of the plans only when there is any, and "Os negócios já criados não mudam."
+4. Above the button, always visible: "Mudaram 3 preços. 1 planta sem preço.", "Mudou 1 preço. 2 plantas sem preço." or "Nenhum preço mudou.", the part of the plans only when there is any. With the text of the browser at 200% on a phone it is only at the end of the form, because the two buttons already take much of the screen. At the end of the form, "Os negócios já criados não mudam."
 
 | Problem | Text |
 |---|---|
