@@ -1,0 +1,17 @@
+# On top of restore_rehearsal.compose.yml, only for go_back_rehearsal.py: the site is the real one, as in production, and the
+# e-mails go to the Resend of the rehearsal, which nothing leaves.
+services:
+  imobflix-api:
+    environment:
+      EMAIL_GATEWAY: resend
+      SSL_CERT_FILE: /rehearsal/ca.pem
+    volumes:
+      - /opt/imobflix-rehearsal/ca.pem:/rehearsal/ca.pem:ro
+    extra_hosts: ["api.resend.com:host-gateway"]
+  imobflix-web:
+    image: ${WEB_IMAGE:?}
+    command: !reset null
+    cap_add: !reset []
+    tmpfs: !reset []
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

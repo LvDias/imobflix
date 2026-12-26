@@ -1,5 +1,5 @@
 """Goes back to the version before only by the Git ref, without a copy, on a machine that is thrown away:
-go_back_rehearsal.py <folder of the version before> <folder of the new one> <every-day | question | other-amount>, as root. With
+go_back_rehearsal.py <folder of the version before> <folder of the new one> <every-day | site | question | other-amount>, as root. With
 --check in the place of the scene it only says whether the two versions can do it, without Docker images and without root.
 
 People use the new version by the API, also for what only it knows how to write. Then the version before is deployed over
@@ -7,31 +7,95 @@ the same database: it must start, read everything, change those same accounts, a
 without end. At the end the new version is deployed again, and everything must still be there. All the data is invented.
 
 `every-day`: for any two versions. A commission is confirmed, and the statement brings its money.
+`site`: the same, with a dashboard, an agency and the e-mails. For two versions that have dashboards.
 `question`: from PR 180 to PR 176. A commission confirmed after the question about an income of the same amount.
 `other-amount`: from PR 182 to PR 181. A statement that settles two commissions, one of them with another amount, and a preview left open.
 
 Limits: only between versions with the same migrations and the same volumes, which it checks: with others, going back needs the copy.
-What only the new version writes needs a scene of its own: `every-day` does not know about it. The pages are not opened, only the API. It runs
-as development, for the codes to go to Mailpit, and with the properties, the developments and the months of the rentals
+What only the new version writes needs a scene of its own: `every-day` does not know about it. Of the site, each page and its scripts must be
+answered, but no browser runs them. Resend is of the rehearsal: it sends an id only once, as its documentation says. It runs
+as development, for the codes of the phone to go to Mailpit, and with the properties, the developments and the months of the rentals
 on, which stay off on the air until they are allowed. The routines are only what runs when the API starts, and not what waits for an hour or a day.
 The versions of deploy/ are used, but EasyPanel is not.
 """
+import collections
 import hashlib
+import json
+import os
 import pathlib
 import re
 import subprocess
 import sys
+import threading
 import time
+import uuid
 
 import publish_rehearsal as publish
 import restore_rehearsal as rehearsal
+import start_from_zero_rehearsal as zero
 import volume_owners
-from publish_rehearsal import SITE_FOLDER, columns, expect_same_rows, fill_ana, lost, read, rows_at_rest, use_version
-from restore_rehearsal import Account, container, expect, expect_that, key, psql, shell
+from publish_rehearsal import SITE_FOLDER, columns, expect_same_rows, fill_agency, fill_ana, lost, read, rows_at_rest, use_version
+from restore_rehearsal import ROOT, SITE, Account, Person, container, expect, expect_that, form, key, psql, send, shell
 
-BEFORE, NEW = "imobflix-api:before", "imobflix-api:new"
+BEFORE, NEW = "before", "new"
 FAILS = re.compile(r"ERROR|panicked|will (?:re)?try|will run again|gave up")
 LATE = "2026-11-30"
+PAGES = ("/entrar", "/cadastro", "/termos", "/privacidade", "/", "/painel", "/clientes", "/negocios", "/agenda", "/financeiro",
+         "/financeiro/lancamentos", "/financeiro/cartoes", "/imoveis", "/configuracoes/membros")
+ASSET = re.compile(r"/_next/static/[\w./~%-]+\.(?:js|css)")
+# What each kind of e-mail has as its id is written here. Between two versions that differ in it, one may arrive twice.
+WRITES_THE_ID = {"terms": "backend/crates/auth/src/infra/database/postgres_terms_email_repository.rs",
+                 "erasure": "backend/app/src/owner_notice_mailer.rs"}
+SUBJECTS = {"terms": "Novos Termos a partir de", "erasure": "Conteste até"}
+OPERATION = "operation@example.com"
+OVERLAY = f"{ROOT}/.github/scripts/go_back_rehearsal.compose.yml"
+SENT, ACCEPTED, ONE_AT_A_TIME = [], {}, threading.Lock()
+
+compose_command = rehearsal.compose_command
+rehearsal.compose_command = lambda *arguments, folder=ROOT: compose_command("-f", OVERLAY, *arguments, folder=folder)
+mail_in_mailpit = rehearsal.mail_sent
+
+
+class Resend(zero.Outside):
+    """An id that it already accepted is not sent again, and with another text it is refused."""
+
+    def do_POST(self):
+        if self.path != "/emails":
+            return super().do_POST()
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        with ONE_AT_A_TIME:
+            id = self.headers["Idempotency-Key"]
+            is_new = id not in ACCEPTED
+            if ACCEPTED.setdefault(id, body) != body:
+                return self.refuse()
+            if is_new:
+                SENT.append(body)
+        self.answer({"id": str(uuid.uuid4())})
+
+    def refuse(self):
+        content = b'{"statusCode": 409, "name": "invalid_idempotent_request", "message": "invented"}'
+        self.send_response(409)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+
+def mail_sent(to, subject, pattern):
+    """The codes of the phone stay in Mailpit."""
+    if to.endswith("@whatsapp.localhost"):
+        return mail_in_mailpit(to, subject, pattern)
+    for _ in range(120):
+        for message in reversed(SENT):
+            if message["to"] == [to] and subject in message["subject"]:
+                return re.search(pattern, message["text"])[0]
+        time.sleep(0.5)
+    sys.exit(f"no message arrived with the subject {subject}")
+
+
+def sent_to_people():
+    """The alerts of the operation depend on the machine, as the one of the disk."""
+    return [f"{message['subject']} -> {message['to'][0]}" for message in SENT if message["to"] != [OPERATION]]
 
 
 def check_versions(before, new):
@@ -55,14 +119,33 @@ def migrations():
     return {table: psql(f"SELECT version, encode(checksum, 'hex'), success FROM {table} ORDER BY 1") for table in tables}
 
 
-def put_on_the_air(folder, image):
+def put_on_the_air(folder, version):
     """What changing the Git ref and pressing Deploy does."""
-    use_version(folder, image)
+    use_version(folder, f"imobflix-api:{version}")
+    os.environ["WEB_IMAGE"] = f"imobflix-web:{version}"
     rehearsal.deploy(SITE_FOLDER)
-    running = shell("docker", "inspect", "-f", "{{.Image}}", container("imobflix-api")).strip()
-    expect(running, shell("docker", "image", "inspect", "-f", "{{.Id}}", image).strip(), f"the API on the air is {image}")
+    for service in ("api", "web"):
+        running = shell("docker", "inspect", "-f", "{{.Image}}", container(f"imobflix-{service}")).strip()
+        image = shell("docker", "image", "inspect", "-f", "{{.Id}}", f"imobflix-{service}:{version}").strip()
+        expect(running, image, f"on the air, imobflix-{service} is the one of the version {version}")
     code = shell("docker", "inspect", "-f", "{{.State.ExitCode}}", container("imobflix-migrate")).strip()
-    expect(code, "0", f"the migration of {image} accepts the database")
+    expect(code, "0", f"the migration of the version {version} accepts the database")
+    expect_the_site(version)
+
+
+def expect_the_site(version):
+    """As a browser asks for it, but nothing runs."""
+    expect(send(f"{SITE}/api/health")[0], 200, "the API answers")
+    assets = set()
+    for page in PAGES:
+        status, _, content = send(f"{SITE}{page}")
+        content = content.decode()
+        title = re.search(r"<title>([^<]+)", content)
+        if status != 200 or not title or "não encontrada" in title[1]:
+            sys.exit(f"NOT AS EXPECTED: {page} of the version {version}: {status} {title and title[1]}")
+        assets |= set(ASSET.findall(content))
+    expect_that(assets, f"the {len(PAGES)} pages are answered, with their titles")
+    expect([asset for asset in sorted(assets) if send(f"{SITE}{asset}")[0] != 200], [], f"and so are their {len(assets)} scripts and styles")
 
 
 def expect_no_routine_fails(when):
@@ -169,6 +252,47 @@ class EveryDay(Books):
     def write_again(self):
         expect([self.situation(code) for code in ("D1", "D2")], ["already_imported"] * 2, "the new version knows both")
         self.settle(530_000, "D3", "in the new version again")
+
+
+class Site(EveryDay):
+    """A dashboard, which each version changes."""
+
+    CARDS = [{"id": "lost", "kind": "numbers", "title": "Perdidos", "width": 3, "height": 3, "chart": "number",
+              "source": "lost_deals", "measures": ["count"], "period": "this_month"},
+             {"id": "goal", "kind": "formula", "title": "Meta", "width": 3, "height": 3, "text": "={lost}*2", "format": "number"}]
+
+    def lose(self, title):
+        deal = publish.deal(self.ana, self.lia, title)
+        self.ana.ok("POST", f"/deals/{deal}/lose", {"version": self.ana.ok("GET", f"/deals/{deal}")["version"], "reason": "price"})
+
+    def expect_the_dashboard(self, name, lost_deals, when):
+        [saved] = self.ana.ok("GET", "/dashboards")
+        expect((saved["name"], saved["cards"]), (name, self.CARDS), f"{when}, the dashboard has its name, its cards and its formula")
+        asked = {field: self.CARDS[0][field] for field in ("id", "source", "measures", "period")}
+        [numbers] = self.ana.ok("POST", "/dashboard-numbers", {"cards": [asked]})
+        expect((numbers["state"], numbers["columns"][0]["total"]), ("ok", lost_deals), f"{when}, and its number is right")
+        return saved
+
+    def rename(self, saved, name):
+        self.ana.ok("PUT", f"/dashboards/{saved['id']}", {"version": saved["version"], "name": name, "cards": saved["cards"]})
+
+    def write(self):
+        super().write()
+        self.lose("Loja Inventada")
+        self.ana.ok("POST", "/dashboards", {"name": "Da versão nova", "cards": self.CARDS})
+        self.expect_the_dashboard("Da versão nova", 1, "in the new version")
+        self.ana.pages.append("/dashboards")
+
+    def change_before(self):
+        super().change_before()
+        self.rename(self.expect_the_dashboard("Da versão nova", 1, "in the version before"), "Da anterior")
+        self.lose("Chácara Inventada")
+        self.expect_the_dashboard("Da anterior", 2, "after it was changed there")
+
+    def write_again(self):
+        super().write_again()
+        self.rename(self.expect_the_dashboard("Da anterior", 2, "in the new version again"), "Da nova outra vez")
+        self.expect_the_dashboard("Da nova outra vez", 2, "after it was changed there")
 
 
 class Question(Books):
@@ -286,6 +410,74 @@ class Work:
         self.owner.expect_months([(0, 225_000), (150_000, 90_000)], f"{when}, after the payment of February")
 
 
+class Mail:
+    """The e-mails that are tried for more than a day, when Resend accepts one and its answer is lost."""
+
+    MARKS = {"terms": "auth.terms_emails", "erasure": "customers.erasure_request_emails"}
+
+    def __init__(self, folders):
+        self.dora, self.caio = fill_agency()
+        files = {kind: [pathlib.Path(folder, file).read_bytes() for folder in folders] for kind, file in WRITES_THE_ID.items()}
+        self.again = {kind: int(before != new) for kind, (before, new) in files.items()}
+        self.wanted = collections.Counter()
+
+    def ask_to_erase(self, name):
+        """A customer of Caio. The e-mail goes to Caio."""
+        contact = self.caio.customer(name, ownership="me")
+        sent = form(("reason", "A pessoa pediu"), ("current_password", self.dora.password))
+        self.dora.ok("POST", f"/contacts/{contact}/erasure-requests", **sent)
+
+    def deploy(self):
+        shell("docker", "stop", container("imobflix-api"))
+        rehearsal.deploy(SITE_FOLDER)
+
+    def expect_all_sent(self):
+        for table in self.MARKS.values():
+            for _ in range(120):
+                if psql(f"SELECT count(*) FROM {table} WHERE sent_at IS NULL") == "0":
+                    break
+                time.sleep(1)
+            expect(psql(f"SELECT count(*) FROM {table} WHERE sent_at IS NULL"), "0", f"no e-mail waits in {table}")
+
+    def found(self):
+        return collections.Counter({kind: sum(subject in message["subject"] for message in SENT) for kind, subject in SUBJECTS.items()})
+
+    def send_the_new_ones(self, terms, erasure, when):
+        """The routine of the requests waits 5 minutes, but for when the API starts."""
+        for _ in range(90):
+            if psql("SELECT count(*) FROM auth.terms_emails") == psql("SELECT count(*) FROM auth.users"):
+                break
+            time.sleep(1)
+        self.deploy()
+        self.expect_all_sent()
+        self.wanted.update(terms=terms, erasure=erasure)
+        expect(self.found(), self.wanted, f"{when}, each e-mail arrived once")
+
+    def lose_the_answers(self, deploy, terms, erasure, when):
+        """Every e-mail is as if Resend had not answered. `terms` and `erasure` are how many the version of now has never sent."""
+        shell("docker", "stop", container("imobflix-api"))
+        for table in self.MARKS.values():
+            psql(f"UPDATE {table} SET sent_at = NULL, next_attempt_at = now() - interval '1 minute'")
+        deploy()
+        self.expect_all_sent()
+        self.wanted.update(terms=terms * self.again["terms"], erasure=erasure * self.again["erasure"])
+        expect(self.found(), self.wanted, f"{when}, {sum(self.wanted.values())} e-mails arrived in all")
+
+    def rehearse(self, before, new):
+        """The answers are lost at the worst moment: right before each Deploy."""
+        print(f"\n=== The answers of Resend are lost. The id of an e-mail changes between the two versions: {self.again}", flush=True)
+        self.lose_the_answers(lambda: put_on_the_air(before, BEFORE), 4, 1, "after going back")
+        self.lose_the_answers(self.deploy, 0, 0, "lost once more in the version before, nothing arrives again:")
+        Person().sign_up("Eva")
+        self.dora.sign_in()
+        self.caio.sign_in()
+        self.ask_to_erase("Nilo Inventado")
+        self.send_the_new_ones(1, 1, "with two more in the version before")
+        self.lose_the_answers(lambda: put_on_the_air(new, NEW), 1, 1, "after the new version is published")
+        self.lose_the_answers(self.deploy, 0, 0, "lost once more in the new version, nothing arrives again:")
+        expect_no_routine_fails("after the answers were lost")
+
+
 def go_on_signed_in(people):
     for name, person in people.items():
         expect(person.call("POST", "/sessions/refresh")[0], 204, f"the session of {name} goes on after the Deploy")
@@ -303,27 +495,38 @@ def main():
     check_versions(before, new)
     if scene == "--check":
         return
-    rehearsal.prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED"])
+    rehearsal.prepare(["PROPERTIES_ENABLED", "DEVELOPMENTS_ENABLED", "RENTAL_MONTHS_ENABLED", "AGENCY_CREATION_ENABLED"])
+    if scene == "site":
+        # Far away: it is announced to everybody, and asks for nothing.
+        rehearsal.turn("TERMS_VERSIONS", "1.0@2999-01-15")
+    rehearsal.mail_sent, zero.Outside = mail_sent, Resend
+    zero.start_the_outside()
     print("\n=== The new version", flush=True)
     put_on_the_air(new, NEW)
     ran = migrations()
     ana, _, _ = fill_ana()
     owner = Account()
     owner.fill()
-    books = {"every-day": EveryDay, "question": Question, "other-amount": OtherAmount}[scene](ana)
+    books = {"every-day": EveryDay, "site": Site, "question": Question, "other-amount": OtherAmount}[scene](ana)
     books.write()
     work = Work(ana, owner)
     people = {"Ana": ana, "the owner of the rental": owner.ana}
+    if scene == "site":
+        mail = Mail((before, new))
+        people |= {"Dora": mail.dora, "Caio": mail.caio}
+        mail.ask_to_erase("Zeca Inventado")
+        mail.send_the_new_ones(4, 1, "in the new version")
     tables = columns()
     rows_at_rest(tables)
     expect_no_routine_fails("in the new version")
     pages, opened = {name: read(person) for name, person in people.items()}, work.opened()
-    rows = rows_at_rest(tables)
+    rows, told = rows_at_rest(tables), sent_to_people()
 
     print("\n=== The version before, without a copy", flush=True)
     put_on_the_air(before, BEFORE)
     expect(migrations(), ran, "the two versions have the same migrations")
     expect_same_rows(rows, rows_at_rest(tables), "no row changed by itself", publish.ROUTINES)
+    expect(sent_to_people(), told, f"and none of the {len(told)} e-mails that were sent goes out again")
     expect_no_routine_fails("in the version before")
     go_on_signed_in(people)
     expect_older_reads(people, pages)
@@ -336,10 +539,12 @@ def main():
     rows_at_rest(tables)
     expect_no_routine_fails("after people used the version before")
     pages, rows = {name: read(person) for name, person in people.items()}, rows_at_rest(tables)
+    told = sent_to_people()
 
     print("\n=== The new version again", flush=True)
     put_on_the_air(new, NEW)
     expect_same_rows(rows, rows_at_rest(tables), "no row changed by itself", publish.ROUTINES)
+    expect(sent_to_people(), told, f"and none of the {len(told)} e-mails that were sent goes out again")
     go_on_signed_in(people)
     for name, person in people.items():
         publish.expect_same_pages(name, person, pages[name])
@@ -348,6 +553,10 @@ def main():
     books.write_again()
     rows_at_rest(tables)
     expect_no_routine_fails("in the new version again")
+    if scene == "site":
+        mail.rehearse(before, new)
+        ana.sign_in()
+        books.expect_the_dashboard("Da nova outra vez", 2, "after going back and forward once more")
     expect_that(migrations() == ran, "no migration ran in the whole way")
     print("\nGoing back by the Git ref, and forward again, lost nothing of what was written.")
 

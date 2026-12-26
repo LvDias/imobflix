@@ -14,7 +14,7 @@ on:
       scene:
         description: What people do in the new version
         type: choice
-        options: [every-day, question, other-amount]
+        options: [every-day, site, question, other-amount]
         default: every-day
   push:
     branches: ["go-back/**"]
@@ -26,7 +26,7 @@ concurrency:
 jobs:
   rehearse:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
@@ -36,7 +36,7 @@ jobs:
         env:
           PAIR: ${{ github.event_name == 'push' && github.ref_name || format('go-back/{0}/{1}/{2}', inputs.before, inputs.new, inputs.scene) }}
         run: |
-          if ! [[ "$PAIR" =~ ^go-back/([0-9a-f]{40})/([0-9a-f]{40})(/(every-day|question|other-amount))?$ ]]; then
+          if ! [[ "$PAIR" =~ ^go-back/([0-9a-f]{40})/([0-9a-f]{40})(/(every-day|site|question|other-amount))?$ ]]; then
             echo "::error::$PAIR is not go-back/<40 letters of the commit before>/<40 of the new one>/<scene>"
             exit 1
           fi
@@ -64,32 +64,38 @@ jobs:
           driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
       - name: Load the development values for the image build
         run: cp .env.example .env
-      - name: Build the image of the new version
+      - name: Build the images of the new version
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           source: .
           files: |
             deploy/compose.dev.yml
             deploy/compose.e2e.yml
-          targets: api
+          targets: api,web
           load: true
           set: |
             api.context=new/backend
             api.tags=imobflix-api:new
             api.cache-from=type=gha,scope=e2e-api
-      - name: Build the image of the version before
+            web.context=new/frontend
+            web.tags=imobflix-web:new
+            web.cache-from=type=gha,scope=e2e-web
+      - name: Build the images of the version before
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         with:
           source: .
           files: |
             deploy/compose.dev.yml
             deploy/compose.e2e.yml
-          targets: api
+          targets: api,web
           load: true
           set: |
             api.context=before/backend
             api.tags=imobflix-api:before
             api.cache-from=type=gha,scope=e2e-api
+            web.context=before/frontend
+            web.tags=imobflix-web:before
+            web.cache-from=type=gha,scope=e2e-web
       - run: sudo python3 -u .github/scripts/go_back_rehearsal.py before new "$SCENE"
         env:
           SCENE: ${{ steps.pair.outputs.scene }}
