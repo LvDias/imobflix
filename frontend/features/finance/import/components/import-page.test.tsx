@@ -685,7 +685,7 @@ test("an answer that may be of an earlier request says no planned date", async (
   await answer(3, "É esta comissão");
   scene.confirm = () => HttpResponse.error();
   await press("Efetivar 1 comissão");
-  expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+  expect(await screen.findByText(/Verifique sua conexão e toque de novo em Efetivar, sem enviar o arquivo outra vez/)).toBeInTheDocument();
   scene.confirm = undefined;
   await press("Efetivar 1 comissão");
   expect(await screen.findByText("1 comissão efetivada em Banco Exemplo.")).toBeInTheDocument();
@@ -993,7 +993,7 @@ test("trying again after a lost answer shows the first one", async () => {
   await categorize();
   scene.confirm = () => HttpResponse.error();
   await press("Importar 2 lançamentos");
-  const doubt = "Não deu para confirmar se o extrato foi importado. Verifique sua conexão e tente de novo: nada entra duas vezes.";
+  const doubt = "Não deu para confirmar se o extrato foi importado. Verifique sua conexão e toque de novo em Importar, sem enviar o arquivo outra vez: nada entra duas vezes.";
   expect(await screen.findByText(doubt)).toBeInTheDocument();
   await userEvent.click(await row(1));
   scene.confirm = () => HttpResponse.json({ data: { entries: 2, settled_entries: 0, other_amounts: [], newest_on: "2026-12-10" } });

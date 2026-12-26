@@ -132,7 +132,10 @@ export function useImportFlow(book: Book) {
     }
     if (!(failure instanceof Error)) return;
     if (isUnconfirmed(failure)) {
-      return change({ failure: maybeDone(failure, "o extrato foi importado", "tente de novo: nada entra duas vezes") });
+      // The name of the button. Sending the file again would be another import, that nothing ties to this one.
+      const button = rows.every((row) => settledBy(row)) ? "Efetivar" : "Importar";
+      const next = `toque de novo em ${button}, sem enviar o arquivo outra vez: nada entra duas vezes`;
+      return change({ failure: maybeDone(failure, "o extrato foi importado", next) });
     }
     if (!(failure instanceof ApiError)) return change({ failure: failureText(failure) });
     if (failure.status === 404) return drop(expired);
