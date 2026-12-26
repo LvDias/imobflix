@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useBackToList } from "@/components/shared/back-to-list";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { changeNotSaved, notFoundText } from "@/components/shared/messages";
 import { RecordSection } from "@/components/shared/record-section";
@@ -30,15 +31,22 @@ export function RemovalSection({
     try {
       await remove(development);
     } catch (error) {
+      if (!(error instanceof Error)) return setRemoving(false);
       const status = error instanceof ApiError ? error.status : undefined;
-      if (status !== 404) {
-        if (status === 409) await reload(development.id).catch(() => {});
-        if (error instanceof Error) toast.error(status === 409 ? changeNotSaved : failureText(error));
+      const isLost = isUnconfirmed(error);
+      let isGone = status === 404;
+      // The page finds out too, and keeps nothing of one that is gone for whoever comes back.
+      if (isGone || isLost || status === 409) {
+        await reload(development.id).catch((failure: unknown) => {
+          isGone ||= failure instanceof ApiError && failure.status === 404;
+        });
+      }
+      if (!isGone) {
+        const doubt = isLost && maybeDone(error, "o empreendimento foi removido", "confira o empreendimento antes de repetir");
+        toast.error(doubt || (status === 409 ? changeNotSaved : failureText(error)));
         setRemoving(false);
         return;
       }
-      // The page finds out too, and keeps nothing of it for whoever comes back.
-      await reload(development.id).catch(() => {});
       toast.warning(notFoundText("este empreendimento"), lastingNotice);
       return leave();
     }

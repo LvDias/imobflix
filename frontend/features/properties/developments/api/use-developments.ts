@@ -3,7 +3,6 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
-import { removing } from "@/lib/api/removal";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components, operations } from "@/lib/api/schema";
 import { coversWait, keepCovers, type WithAddresses } from "../../shared/api/photo-addresses";
@@ -166,18 +165,19 @@ export function useDevelopmentWrites() {
       }
     },
     async remove({ id, version }: Development) {
-      const request = api
-        .DELETE("/api/developments/{id}", { params: { path: { id }, query: { version } } })
-        .then(({ error, response }) => {
-          if (!response.ok) throw new ApiError(response, error);
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        const { error, response } = await api.DELETE("/api/developments/{id}", {
+          params: { path: { id }, query: { version } },
         });
-      await removing(request, () => {
+        if (!response.ok) throw new ApiError(response, error);
+      } finally {
         void queryClient.invalidateQueries({ queryKey: developmentKey(id), refetchType: "none" });
         void queryClient.invalidateQueries({
           queryKey: developmentsKey,
           predicate: ({ queryKey }) => !queryKey.includes(id),
         });
-      });
+      }
     },
     async restore(id: string) {
       try {

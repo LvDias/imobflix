@@ -4,7 +4,6 @@ import { keptForReturn } from "@/components/shared/kept-for-return";
 import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
-import { removing } from "@/lib/api/removal";
 import type { components, operations } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
 import { coversWait, keepCovers, type WithAddresses } from "./photo-addresses";
@@ -160,13 +159,16 @@ export function usePropertyWrites() {
         .then(({ error, response }) => {
           if (!response.ok) throw new ApiError(response, error);
         });
-      await removing(change(id, request), () => {
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        await change(id, request);
+      } finally {
         void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
         void queryClient.invalidateQueries({
           queryKey: propertiesKey,
           predicate: ({ queryKey }) => !queryKey.includes(id),
         });
-      });
+      }
     },
     async reload(id: string) {
       const queryKey = propertyKey(id);

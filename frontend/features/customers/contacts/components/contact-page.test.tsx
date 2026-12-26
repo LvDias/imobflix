@@ -818,7 +818,8 @@ describe("deals, timeline and removal", () => {
       await press("Remover");
     };
     await remove();
-    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    const doubt = "Não deu para confirmar se o cliente foi removido. Verifique sua conexão e confira o cliente antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
     expect(replace).not.toHaveBeenCalled();
     server.use(http.delete("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
     await remove();
@@ -826,6 +827,22 @@ describe("deals, timeline and removal", () => {
     expect(screen.queryByText("Cliente removido.")).not.toBeInTheDocument();
     expect(replace).toHaveBeenCalledWith("/clientes");
     unmount();
+    expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+  });
+
+  it("finds out that the customer is gone when the answer of the removal is lost", async () => {
+    server.use(
+      http.delete("*/api/contacts/:id", () => {
+        server.use(http.get("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
+        return HttpResponse.error();
+      }),
+    );
+    const { client } = open();
+    await section("Dados e privacidade");
+    await press("Remover cliente");
+    await press("Remover");
+    expect(await screen.findByText("Não encontramos este cliente. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/clientes");
     expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
   });
 });

@@ -2,7 +2,6 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { api, ApiError } from "@/lib/api/client";
-import { removing } from "@/lib/api/removal";
 import type { components, operations } from "@/lib/api/schema";
 
 type Schemas = components["schemas"];
@@ -112,13 +111,16 @@ export function useContactWrites() {
       }
     },
     async remove(id: string) {
-      await removing(answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } })), () => {
+      // The lists are read again after a failure too: the record may be gone, or removed without an answer.
+      try {
+        await answer(api.DELETE("/api/contacts/{id}", { params: { path: { id } } }));
+      } finally {
         void queryClient.invalidateQueries({ queryKey: contactKey(id), refetchType: "none" });
         void queryClient.invalidateQueries({
           queryKey: ["customers"],
           predicate: ({ queryKey }) => !queryKey.includes(id),
         });
-      });
+      }
     },
     forget: (id: string) =>
       queryClient.removeQueries({

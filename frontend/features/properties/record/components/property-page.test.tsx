@@ -1262,6 +1262,24 @@ describe("removing", () => {
     expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined();
   });
 
+  it.each([
+    ["is gone", true],
+    ["is still there", false],
+  ])("reads it again when the answer of the removal is lost: it %s", async (_, isGone) => {
+    server.use(
+      http.delete(at, () => {
+        if (isGone) server.use(http.get(at, () => refuse(404, "Não encontrado", null, "not_found")));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await confirm();
+    const doubt = "Não deu para confirmar se o imóvel foi removido. Verifique sua conexão e confira o imóvel antes de repetir.";
+    const gone = "Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista.";
+    expect(await screen.findByText(isGone ? gone : doubt)).toBeInTheDocument();
+    expect(replace).toHaveBeenCalledTimes(isGone ? 1 : 0);
+  });
+
   it("stays when somebody else changed the property", async () => {
     server.use(http.delete(at, () => refuse(409, "Conflito", null, "conflict")));
     open();
