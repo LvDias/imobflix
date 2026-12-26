@@ -429,8 +429,13 @@ impl DepartureRecordRepository for PostgresDepartureRecordRepository {
         page: PageRequest,
     ) -> Result<(Vec<DepartureSummary>, u64), UseCaseError> {
         let (is_theirs, id) = is_of(side);
+        // Or one that waits could be on a page that nobody opens.
+        let waits_first = match side {
+            DepartureSide::Agency(_) => "counted.deals_to_answer = 0,",
+            DepartureSide::Person(_) => "",
+        };
         let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "{} ORDER BY e.left_at DESC, e.id DESC LIMIT $2 OFFSET $3",
+            "{} ORDER BY {waits_first} e.left_at DESC, e.id DESC LIMIT $2 OFFSET $3",
             summary_of(is_theirs)
         )))
         .bind(id)
