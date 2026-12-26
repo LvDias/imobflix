@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
+import { DeparturesBlock } from "@/features/customers/agenda/components/home-blocks";
 import { freezePage } from "@/components/shared/freeze-page";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
@@ -50,6 +51,7 @@ const theirs: MemberDeparture = {
   held_deals: 1,
   without_commission: 1,
   contests_to_answer: 1,
+  deals_to_answer: 2,
 };
 const held: SettledDeal = {
   deal_id: "retido",
@@ -59,7 +61,7 @@ const held: SettledDeal = {
   has_left: false,
   takes_commission: true,
   hold: { state: "in_progress", until: "2027-03-20", ended_on: null, reasons: ["proposal"] },
-  in_agency: { can_open: true, has_assignee: false },
+  in_agency: { can_open: true, has_assignee: false, waits_for_agency: false },
   commission: null,
   contest: null,
   contestable: null,
@@ -80,6 +82,7 @@ const lost: SettledDeal = {
   hold: null,
   contestable: { reason: "lost", on: "2026-12-10" },
 };
+const waiting = (deal: SettledDeal) => ({ ...deal, in_agency: { ...deal.in_agency!, waits_for_agency: true } });
 const contest = { contested_on: "2026-12-22", reason: "Eu levei a proposta.", asked: null, answer: null, answered_on: null };
 
 let deals: SettledDeal[];
@@ -385,16 +388,16 @@ describe("who left, for the agency", () => {
     unmount();
     renderSignedIn(<MemberDeparturesPage />, admin, "agency");
     const row = (await screen.findByText("Caio Teste")).closest("li")!;
-    for (const text of ["Saiu em 20/12/2026", "1 negócio retido", "Comissão pendente", "Contestação para responder"]) {
+    for (const text of ["Saiu em 20/12/2026", "1 negócio retido", "Esperam por você: 2", "Comissão pendente", "Contestação para responder"]) {
       expect(row).toHaveTextContent(text);
     }
   });
 
   it("puts each deal in its group, with a link only to what can be opened", async () => {
-    const gone = { ...held, deal_id: "foi", property_title: null, customer_name: null, hold: null, has_left: true, in_agency: null };
-    const stays = { ...held, deal_id: "fica", property_title: "Sala Exemplo", customer_name: "Eva T.", hold: null, in_agency: { can_open: true, has_assignee: true } };
-    const alone = { ...stays, deal_id: "sozinho", customer_name: "Rui T.", takes_commission: false, in_agency: { can_open: true, has_assignee: false } };
-    const settledOne = { ...stays, deal_id: "certo", commission: { ...commission, answer: "accepted" as const } };
+    const gone = { ...held, deal_id: "foi", property_title: null, customer_name: null, hold: null, has_left: true, in_agency: { can_open: false, has_assignee: true, waits_for_agency: false } };
+    const stays = { ...held, deal_id: "fica", property_title: "Sala Exemplo", customer_name: "Eva T.", hold: null, in_agency: { can_open: true, has_assignee: true, waits_for_agency: true } };
+    const alone = { ...stays, deal_id: "sozinho", customer_name: "Rui T.", takes_commission: false, in_agency: { can_open: true, has_assignee: false, waits_for_agency: false } };
+    const settledOne = { ...stays, deal_id: "certo", commission: { ...commission, answer: "accepted" as const }, in_agency: { can_open: true, has_assignee: true, waits_for_agency: false } };
     deals = [settledOne, alone, held, stays, { ...gone, takes_commission: false }];
     openTheirs();
     expect(await screen.findByText("Saiu em 20/12/2026. Removido por Ana Exemplo.")).toBeInTheDocument();
@@ -432,8 +435,8 @@ describe("who left, for the agency", () => {
 
   it("keeps a hold after a contest, and answers a commission asked for", async () => {
     deals = [
-      { ...held, contest },
-      { ...lost, contest: { ...contest, reason: null, asked: { amount_cents: null, percentage: "2.5000" } } },
+      waiting({ ...held, contest }),
+      waiting({ ...lost, contest: { ...contest, reason: null, asked: { amount_cents: null, percentage: "2.5000" } } }),
     ];
     openTheirs();
     await press("Manter retido: Bia I.");
@@ -443,7 +446,7 @@ describe("who left, for the agency", () => {
     expect(contested).toHaveTextContent("Caio Teste contestou em 22/12/2026 e pediu 2,5% dos honorários.");
     expect(contested).toHaveTextContent("O texto não foi guardado");
     await press("Recusar: Davi T.");
-    deals = [deals[0]!, { ...deals[1]!, contest: { ...deals[1]!.contest!, answer: "refused", answered_on: "2026-12-23" } }];
+    deals = [deals[0]!, { ...deals[1]!, in_agency: lost.in_agency, contest: { ...deals[1]!.contest!, answer: "refused", answered_on: "2026-12-23" } }];
     await confirm("Recusar");
     expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeInTheDocument();
     // It is over, in a group that was closed: open now, with the focus on it.
@@ -542,7 +545,7 @@ describe("who left, for the agency", () => {
   });
 
   it("does not take the focus from who went on while the answer was sent", async () => {
-    deals = [{ ...held, contest }];
+    deals = [waiting({ ...held, contest })];
     openTheirs();
     await press("Manter retido: Bia I.");
     const release = holdPost("contest-answer");
@@ -582,7 +585,7 @@ describe("who left, for the agency", () => {
   });
 
   it("says why an answer was refused also when the deal went to another group", async () => {
-    deals = [{ ...held, contest }];
+    deals = [waiting({ ...held, contest })];
     openTheirs();
     await press("Manter retido: Bia I.");
     refuse = () => refused("A retenção deste negócio já terminou.");
@@ -595,9 +598,9 @@ describe("who left, for the agency", () => {
   });
 
   it("opens the group again when a deal is answered after the person closed it", async () => {
-    const waits = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    const waits = waiting({ ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } });
     const other = { ...waits, deal_id: "outro", property_title: "Sítio Exemplo", customer_name: "Eva T." };
-    const answered = (deal: SettledDeal) => ({ ...deal, contest: { ...deal.contest!, answer: "refused" as const, answered_on: "2026-12-23" } });
+    const answered = (deal: SettledDeal) => ({ ...deal, in_agency: lost.in_agency, contest: { ...deal.contest!, answer: "refused" as const, answered_on: "2026-12-23" } });
     deals = [waits, other];
     openTheirs();
     await press("Recusar: Davi T.");
@@ -611,6 +614,46 @@ describe("who left, for the agency", () => {
     await confirm("Recusar");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sítio Exemplo" })).toHaveFocus());
     expect(screen.queryByRole("region", { name: "Esperam por você" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the focus on the button when the answer went but the page could not be read again, and moves it afterwards", async () => {
+    const asked = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    deals = [waiting(asked)];
+    const { client } = openTheirs();
+    await press("Recusar: Davi T.");
+    server.use(http.get("*/api/member-departures/:id", () => HttpResponse.json({}, { status: 422 }), { once: true }));
+    deals = [{ ...asked, contest: { ...asked.contest, answer: "refused", answered_on: "2026-12-23" } }];
+    await confirm("Recusar");
+    expect(await screen.findByText("Resposta enviada.")).toBeInTheDocument();
+    const button = within(await region("Esperam por você")).getByRole("button", { name: "Recusar: Davi T." });
+    await waitFor(() => expect(button).toHaveFocus());
+    await act(() => client.invalidateQueries({ queryKey: ["customers"] }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Lote Exemplo" })).toHaveFocus());
+    expect(within(await region("Outros negócios da imobiliária")).getByRole("heading", { name: "Lote Exemplo" })).toBeVisible();
+  });
+
+  it("takes the line of Início away with the last answer, of a contest and of a commission not agreed with", async () => {
+    server.use(
+      http.get("*/api/owner-notices", () => {
+        const deals_to_answer = deals.filter(({ in_agency }) => in_agency?.waits_for_agency).length;
+        const waiting_in_departures = { customer_requests: 0, erasures_to_confirm: 0, deals_to_answer };
+        return HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures });
+      }),
+    );
+    const refusedOne = { ...lost, takes_commission: true, commission: { ...commission, answer: "disagreed" as const, answered_on: "2026-12-22" } };
+    deals = [waiting({ ...held, contest }), waiting(refusedOne)];
+    renderSignedIn(<><DeparturesBlock /><MemberDeparturePage id="saida" /></>, admin, "agency");
+    expect(await region("Esperam por você em Quem saiu (2)")).toBeInTheDocument();
+    await press("Manter retido: Bia I.");
+    deals = [{ ...held, contest: { ...contest, answer: "kept", answered_on: "2026-12-23" } }, deals[1]!];
+    await confirm("Manter retido");
+    expect(await region("Esperam por você em Quem saiu (1)")).toBeInTheDocument();
+    await press("Alterar comissão: Davi T.");
+    await userEvent.click(await screen.findByRole("radio", { name: "Valor" }));
+    await userEvent.type(screen.getByLabelText("Valor em reais"), "100,00");
+    deals = [deals[0]!, { ...refusedOne, commission: { ...commission, id: "outra" } }];
+    await press("Salvar");
+    await waitFor(() => expect(screen.queryByRole("region", { name: /^Esperam por você/ })).not.toBeInTheDocument());
   });
 
   it("is in Membros only when somebody left and that could be read", async () => {

@@ -16,7 +16,7 @@ const held: Schemas["SettledDealDto"] = {
   has_left: false,
   takes_commission: true,
   hold: { state: "in_progress", until: "2099-03-20", ended_on: null, reasons: ["proposal"] },
-  in_agency: { can_open: true, has_assignee: false },
+  in_agency: { can_open: true, has_assignee: false, waits_for_agency: false },
   commission: { id: "comissao", value: { amount_cents: 910_000 }, recorded_on: "2026-12-21", answer: null, answered_on: null },
   contest: null,
   contestable: null,
@@ -35,7 +35,7 @@ const mine: Schemas["MyDepartureDto"] = {
   customers_arrived: 0, customers_waiting: 0, documents_erased_customers: 0, documents_until_customers: 0, properties_arrived: 0, properties_total: 2, is_late: false, is_delivery_paused: false,
 };
 const theirs: Schemas["MemberDepartureDto"] = {
-  id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1,
+  id, member_name: longName, left_on: "2026-12-20", was_removed: true, ended_by_name: "Ana Exemplo", hold_days: 90, held_deals: 1, without_commission: 1, contests_to_answer: 1, deals_to_answer: 2,
 };
 
 const request: Schemas["CustomerRequestDto"] = {
@@ -107,7 +107,7 @@ async function serve(page: Page) {
   await page.route("**/api/owner-notices?*", (route) => {
     const isUnseen = new URL(route.request().url()).searchParams.has("unseen");
     const notices = [reminder, { ...reminder, id: "conferir", kind: "erasure_items", waits_in_departures: true }];
-    const waiting_in_departures = { customer_requests: open.length, erasures_to_confirm: waiting.length };
+    const waiting_in_departures = { customer_requests: open.length, erasures_to_confirm: waiting.length, deals_to_answer: theirs.deals_to_answer };
     return route.fulfill({ json: { ...list(isUnseen ? [] : notices), waiting_in_departures } });
   });
   await page.route("**/api/broker-requests/*/answer", (route) => {
@@ -128,7 +128,14 @@ async function serve(page: Page) {
     route.fulfill({
       json: {
         data: theirs,
-        deals: [{ ...held, contest }, { ...lost, contest: { ...contest, reason: null, asked: { percentage: "2.5000" }, ...refusal } }],
+        deals: [
+          { ...held, contest, in_agency: { ...held.in_agency!, waits_for_agency: true } },
+          {
+            ...lost,
+            contest: { ...contest, reason: null, asked: { percentage: "2.5000" }, ...refusal },
+            in_agency: { ...held.in_agency!, waits_for_agency: !refusal.answer },
+          },
+        ],
         properties,
       },
     }),
@@ -309,7 +316,7 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
         await page.goto("/");
         // Every notice was seen: the requests still wait.
-        const line = page.getByRole("region", { name: `Esperam por você em Quem saiu (${brokerRequests.length})` });
+        const line = page.getByRole("region", { name: `Esperam por você em Quem saiu (${brokerRequests.length + theirs.deals_to_answer})` });
         await expect(line).toBeVisible();
         await expect(page.getByRole("region", { name: /^Avisos novos/ })).toHaveCount(0);
         await expectAccessible(page, width);
@@ -340,6 +347,7 @@ for (const width of [320, 360, 1280]) {
       test("the agency reads who left and answers", async ({ page }) => {
         await page.goto("/configuracoes/membros/saidas");
         await expect(page.getByText("Contestação para responder")).toBeVisible();
+        await expect(page.getByText("Esperam por você: 2")).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("link", { name: /^Ver saída de/ }).click();
         const waits = page.getByRole("region", { name: "Esperam por você" });

@@ -415,7 +415,7 @@ it("takes the line of the first page away with the last answer", async () => {
   rows = [{ ...waiting, is_copy_erased: true }];
   server.use(
     http.get("*/api/owner-notices", () =>
-      HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures: { customer_requests: rows.length, erasures_to_confirm: 0 } }),
+      HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures: { customer_requests: rows.length, erasures_to_confirm: 0, deals_to_answer: 0 } }),
     ),
   );
   renderSignedIn(<><DeparturesBlock /><MemberDeparturesPage /></>, ["customer:read", "customer:manage"], "agency");

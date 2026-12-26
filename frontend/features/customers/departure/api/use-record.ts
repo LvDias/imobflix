@@ -147,11 +147,17 @@ export function useBrokerRequestWrites() {
 export function useMemberDepartureWrites(id: string) {
   const queryClient = useQueryClient();
   const path = (deal_id: string) => ({ params: { path: { id, deal_id } } });
+  // Início counts there what waits in Quem saiu.
+  const readNotices = () => void queryClient.invalidateQueries({ queryKey: ["customers", "owner-notices"] });
   return {
-    reload: () => queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] }),
+    reload: () => {
+      readNotices();
+      return queryClient.invalidateQueries({ queryKey: [...recordKey, "members"] });
+    },
     // What the deal has now, also when another person changed it a moment ago.
     async rereadCommission(dealId: string) {
       const queryKey = [...recordKey, "members", "one", id];
+      readNotices();
       void queryClient.invalidateQueries({ queryKey: [...recordKey, "members", "list"] });
       await queryClient.refetchQueries({ queryKey }, { throwOnError: true });
       const read = queryClient.getQueryData<{ deals: SettledDeal[] }>(queryKey);

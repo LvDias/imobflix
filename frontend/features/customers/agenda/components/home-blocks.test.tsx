@@ -275,7 +275,7 @@ describe("Início", () => {
   });
 
   it("says what waits in Quem saiu with every notice already seen, only to who may answer", async () => {
-    let waiting: { customer_requests: number; erasures_to_confirm: number } | null = { customer_requests: 2, erasures_to_confirm: 1 };
+    let waiting: { customer_requests: number; erasures_to_confirm: number; deals_to_answer: number } | null = { customer_requests: 2, erasures_to_confirm: 1, deals_to_answer: 4 };
     let read = 0;
     server.use(
       http.get("*/api/owner-notices", () => {
@@ -285,11 +285,11 @@ describe("Início", () => {
     );
     const home = () => renderSignedIn(<><DeparturesBlock /><NoticesBlock /></>, [permission], "agency");
     const some = home();
-    const block = within(await screen.findByRole("region", { name: "Esperam por você em Quem saiu (3)" }));
+    const block = within(await screen.findByRole("region", { name: "Esperam por você em Quem saiu (7)" }));
     expect(block.getByRole("link", { name: "Ver em Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
     expect(screen.queryByRole("region", { name: /Avisos novos/ })).not.toBeInTheDocument();
     some.unmount();
-    for (const nothing of [null, { customer_requests: 0, erasures_to_confirm: 0 }]) {
+    for (const nothing of [null, { customer_requests: 0, erasures_to_confirm: 0, deals_to_answer: 0 }]) {
       [waiting, read] = [nothing, 0];
       const { client, unmount } = home();
       await waitFor(() => expect(read).toBe(1));

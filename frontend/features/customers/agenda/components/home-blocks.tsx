@@ -197,7 +197,7 @@ export function DeparturesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useUnseenNotices();
   const waiting = query.data?.waiting_in_departures;
-  const total = waiting ? waiting.customer_requests + waiting.erasures_to_confirm : 0;
+  const total = waiting ? waiting.customer_requests + waiting.erasures_to_confirm + waiting.deals_to_answer : 0;
   if (!total) return null;
   return (
     <HomeBlock

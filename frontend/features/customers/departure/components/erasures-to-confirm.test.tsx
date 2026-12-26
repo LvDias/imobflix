@@ -147,7 +147,7 @@ it("takes the line of the first page away with the last answer", async () => {
   rows = [bia];
   server.use(
     http.get("*/api/owner-notices", () =>
-      HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures: { customer_requests: 0, erasures_to_confirm: rows.length } }),
+      HttpResponse.json({ data: [], meta: { page: 1, per_page: 1, total: 0 }, waiting_in_departures: { customer_requests: 0, erasures_to_confirm: rows.length, deals_to_answer: 0 } }),
     ),
   );
   renderSignedIn(<><DeparturesBlock /><MemberDeparturesPage /></>, ["customer:read", "customer:manage"], "agency");
