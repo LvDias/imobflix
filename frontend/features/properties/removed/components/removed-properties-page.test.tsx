@@ -79,7 +79,7 @@ it("restores without asking, goes to the next row and then to the title", async 
 });
 
 it.each([
-  ["it failed", () => HttpResponse.error() as Response, /^Não foi possível concluir\./],
+  ["it may have been restored", () => HttpResponse.error() as Response, "Não deu para confirmar se o imóvel foi restaurado. Verifique sua conexão e confira em Imóveis antes de repetir."],
   ["it was restored", () => HttpResponse.json({ data: flat }) as Response, "Imóvel restaurado."],
 ])("says that %s without waiting for the network to come back", async (_, reply, said) => {
   server.use(http.post("*/api/properties/:id/restoration", reply));
@@ -89,6 +89,21 @@ it.each([
   await userEvent.click(button);
   expect(await screen.findByText(said)).toBeInTheDocument();
   expect(onlineManager.isOnline()).toBe(false);
+});
+
+it("does not say that it was restored after a lost answer, even when it left the list", async () => {
+  server.use(
+    http.post("*/api/properties/:id/restoration", () => {
+      removed = removed.slice(1);
+      return refuse(500);
+    }),
+  );
+  open();
+  await userEvent.click(await screen.findByRole("button", { name: "Restaurar IM-0001" }));
+  expect(await screen.findByText("Não deu para confirmar se o imóvel foi restaurado. Confira em Imóveis antes de repetir.")).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("Casa 1")).not.toBeInTheDocument());
+  expect(screen.queryByText("Imóvel restaurado.")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Fechar" })).toBeInTheDocument();
 });
 
 it("lands on the next row", async () => {

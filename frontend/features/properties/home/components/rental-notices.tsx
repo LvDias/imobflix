@@ -7,6 +7,7 @@ import { formatDay } from "@/components/shared/dates";
 import { failureText } from "@/components/shared/failure-text";
 import { focusNext, rowAfter, useAfterRedraw } from "@/components/shared/focus-next";
 import { HomeBlock, NoticeWait } from "@/components/shared/home-block";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
 import { LoadMore } from "@/components/shared/load-more";
 import { changeNotSaved } from "@/components/shared/messages";
 import { shownTitle } from "@/components/shared/shown-element";
@@ -66,7 +67,7 @@ function NoticeRow({
   canChange: boolean;
   onDismissed: (row: HTMLElement, next: HTMLElement | null) => void;
 }) {
-  const { code, notice, property_id, title } = row;
+  const { code, notice, property_id, rental_id: id, title } = row;
   const rowRef = useRef<HTMLLIElement>(null);
   const dismiss = useRenewalDismissal();
   const [isPending, setIsPending] = useState(false);
@@ -77,8 +78,10 @@ function NoticeRow({
     setIsPending(true);
     try {
       await dismiss(row);
+      dropDoubt(id);
       if (element) onDismissed(element, next);
     } catch (error) {
+      if (saidDoubt(error, id, "o aviso foi dispensado", "confira em Início antes de repetir")) return;
       if (!(error instanceof Error)) return;
       toast.error(error instanceof ApiError && error.status === 409 ? changeNotSaved : failureText(error));
     } finally {
