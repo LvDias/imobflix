@@ -383,6 +383,43 @@ describe("AgendaPage", () => {
     );
   });
 
+  it("does not ask whose they are to who works alone, until there is somebody else or something left", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    const alone = open();
+    await group("Hoje (1)");
+    await waitFor(() => expect(alone.client.isFetching()).toBe(0));
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    alone.unmount();
+    rows = [followUp("hoje", 0), followUp("sobrou", 0, { assignee: null })];
+    open();
+    expect(await screen.findByRole("option", { name: "Sem responsável (1)" })).toBeInTheDocument();
+  });
+
+  it("asks whose they are in an agency of one, and when the people cannot be read", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    serveFollowUps(() => rows);
+    const agency = open("", manager, undefined, "agency");
+    expect(screen.getByRole("combobox", { name: "De quem" })).toHaveValue("meus");
+    agency.unmount();
+    server.use(http.get("*/api/members", () => HttpResponse.json({}, { status: 500 })));
+    open();
+    expect(await screen.findByRole("combobox", { name: "De quem" })).toHaveValue("meus");
+  });
+
+  it("keeps the field that brought who works alone back to the own ones", async () => {
+    serveMembers([member(ana, "Ana Exemplo", true)]);
+    rows = [followUp("hoje", 0)];
+    serveFollowUps(() => rows);
+    open("?responsavel=todos");
+    await group("Hoje (1)");
+    const person = screen.getByRole("combobox", { name: "De quem" });
+    await userEvent.selectOptions(person, "Meus");
+    await group("Hoje (1)");
+    expect(person).toHaveFocus();
+  });
+
   it("offers what has no one in charge only to who manages", async () => {
     rows = [followUp("sobrou", 0, { assignee: null })];
     const asked = serveFollowUps(() => rows);

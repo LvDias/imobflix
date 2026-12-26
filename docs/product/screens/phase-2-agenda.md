@@ -40,7 +40,7 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 ## Agenda (`/agenda`)
 
 - `h1` "Agenda", action "Novo follow-up". Two links switch the view: "Follow-ups" and "Aniversários" (`?ver=aniversarios`).
-- "De quem" (`responsavel`): "Meus" (default), each member, "Todos", and, for owner and admin, "Sem responsável" with the number when there is any.
+- "De quem" (`responsavel`): "Meus" (default), each member, "Todos", and, for owner and admin, "Sem responsável" with the number when there is any. In an individual account of one person it is not there; it shows when there is somebody else, when something was left without a person in charge, when the address asks for others, or when the people cannot be read, and it stays after being used. Limit: with somebody else in an individual account, it comes after the list of people, and moves the list down once.
 
 **Follow-ups:** three groups with `h2` and number: "Atrasados", "Hoje", "Próximos". Oldest date first; on the same day, those with a time first. A group with nothing is not rendered, except "Hoje": "Nada para hoje.". Today comes whole. "Atrasados" and "Próximos" have 20 and a button ("Carregar mais atrasados", "Carregar mais"). Of "Próximos", only the first five show, until "Mostrar mais 15" †, which reads nothing new. Their numbers are the whole count, from the server.
 
