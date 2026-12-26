@@ -10,7 +10,8 @@ import { ErrorState } from "@/components/shared/error-state";
 import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { SheetPage, useLateFailure, useSheetPlace } from "@/components/shared/form-sheet";
-import { pageForbidden } from "@/components/shared/messages";
+import { lastingNotice } from "@/components/shared/lasting-notice";
+import { notFoundText, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { shownTitle } from "@/components/shared/shown-element";
 import { Button } from "@/components/ui/button";
@@ -270,6 +271,7 @@ function Privacy({
 
   async function confirmRemoval() {
     setFailure(undefined);
+    let wasThere = true;
     try {
       await remove(contact.id);
     } catch (error) {
@@ -277,9 +279,11 @@ function Privacy({
         if (!saidLate(error) && error instanceof Error) setFailure(error);
         return;
       }
+      wasThere = false;
     }
     isRemoved.current = true;
-    toast.success("Cliente removido.");
+    if (wasThere) toast.success("Cliente removido.");
+    else toast.warning(notFoundText("este cliente"), lastingNotice);
     // The page was already left: the address is of another one.
     if (placeOf() === "hidden") forget(contact.id);
     else router.replace("/clientes");

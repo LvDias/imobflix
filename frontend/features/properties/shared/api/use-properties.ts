@@ -4,6 +4,7 @@ import { keptForReturn } from "@/components/shared/kept-for-return";
 import { propertyOverviewKey, rereadOverviewIfRefused } from "@/components/shared/property-overview";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
+import { removing } from "@/lib/api/removal";
 import type { components, operations } from "@/lib/api/schema";
 import { isInAgency, useCurrentUser } from "@/lib/session";
 import { coversWait, keepCovers, type WithAddresses } from "./photo-addresses";
@@ -154,18 +155,17 @@ export function usePropertyWrites() {
         ),
       ),
     async remove({ id, version }: Property) {
-      await change(
-        id,
-        api
-          .DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } })
-          .then(({ error, response }) => {
-            if (!response.ok) throw new ApiError(response, error);
-          }),
-      );
-      void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: propertiesKey,
-        predicate: ({ queryKey }) => !queryKey.includes(id),
+      const request = api
+        .DELETE("/api/properties/{id}", { params: { path: { id }, query: { version } } })
+        .then(({ error, response }) => {
+          if (!response.ok) throw new ApiError(response, error);
+        });
+      await removing(change(id, request), () => {
+        void queryClient.invalidateQueries({ queryKey: propertyKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: propertiesKey,
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
       });
     },
     async reload(id: string) {

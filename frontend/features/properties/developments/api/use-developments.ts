@@ -3,6 +3,7 @@ import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { keptForReturn } from "@/components/shared/kept-for-return";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
+import { removing } from "@/lib/api/removal";
 import { joinPages, pages } from "@/lib/api/pages";
 import type { components, operations } from "@/lib/api/schema";
 import { coversWait, keepCovers, type WithAddresses } from "../../shared/api/photo-addresses";
@@ -165,14 +166,17 @@ export function useDevelopmentWrites() {
       }
     },
     async remove({ id, version }: Development) {
-      const { error, response } = await api.DELETE("/api/developments/{id}", {
-        params: { path: { id }, query: { version } },
-      });
-      if (!response.ok) throw new ApiError(response, error);
-      void queryClient.invalidateQueries({ queryKey: developmentKey(id), refetchType: "none" });
-      void queryClient.invalidateQueries({
-        queryKey: developmentsKey,
-        predicate: ({ queryKey }) => !queryKey.includes(id),
+      const request = api
+        .DELETE("/api/developments/{id}", { params: { path: { id }, query: { version } } })
+        .then(({ error, response }) => {
+          if (!response.ok) throw new ApiError(response, error);
+        });
+      await removing(request, () => {
+        void queryClient.invalidateQueries({ queryKey: developmentKey(id), refetchType: "none" });
+        void queryClient.invalidateQueries({
+          queryKey: developmentsKey,
+          predicate: ({ queryKey }) => !queryKey.includes(id),
+        });
       });
     },
     async restore(id: string) {

@@ -1250,6 +1250,18 @@ describe("removing", () => {
     expect(replace).toHaveBeenCalledExactlyOnceWith("/imoveis");
   });
 
+  it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
+    const { client } = open();
+    await screen.findByRole("button", { name: "Remover imóvel" });
+    const gone = () => refuse(404, "Não encontrado", null, "not_found");
+    server.use(http.delete(at, gone), http.get(at, gone));
+    await confirm();
+    expect(await screen.findByText("Não encontramos este imóvel. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Imóvel removido.")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/imoveis");
+    expect(client.getQueryData(propertyKey(flat.id))).toBeUndefined();
+  });
+
   it("stays when somebody else changed the property", async () => {
     server.use(http.delete(at, () => refuse(409, "Conflito", null, "conflict")));
     open();

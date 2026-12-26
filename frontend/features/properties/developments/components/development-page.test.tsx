@@ -301,3 +301,16 @@ it("removes after saying what stays, without counting the deals", async () => {
   expect(version).toBe("3");
   expect(replace).toHaveBeenCalledWith("/imoveis/empreendimentos");
 });
+
+it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
+  const { client } = open();
+  await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+  const question = await screen.findByRole("alertdialog", { name: `Remover ${inventado.name}?` });
+  const gone = () => refuse(404, "Não encontrado", null, "not_found");
+  server.use(http.delete(at, gone), http.get(at, gone));
+  await press(question, "Remover empreendimento");
+  expect(await screen.findByText("Não encontramos este empreendimento. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+  expect(screen.queryByText("Empreendimento removido.")).not.toBeInTheDocument();
+  expect(replace).toHaveBeenCalledWith("/imoveis/empreendimentos");
+  expect(client.getQueryData(developmentKey(inventado.id))).toBeUndefined();
+});

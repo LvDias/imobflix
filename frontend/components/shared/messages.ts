@@ -3,6 +3,8 @@ export const checkConnection = "Verifique sua conexão e tente de novo.";
 export const ourFailure = "O problema é nosso, não da sua conexão. Tente de novo em alguns minutos.";
 export const submitFailed = `Não foi possível concluir. ${checkConnection}`;
 export const serverFailed = `Não foi possível concluir. ${ourFailure}`;
+// A 404 never says which one: removed, or out of what this person sees.
+export const notFoundText = (what: string) => `Não encontramos ${what}. Ele pode já ter sido removido ou ter saído da sua lista.`;
 export const recordGone = "Este registro não existe mais.";
 export const accountNotSwitched = "Não foi possível trocar de conta. Tente de novo.";
 export const accountNotOpened = "Não foi possível abrir esta conta.";

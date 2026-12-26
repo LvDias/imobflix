@@ -808,6 +808,26 @@ describe("deals, timeline and removal", () => {
     await remove();
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/clientes"));
   });
+
+  it("does not say that it was removed when a second try finds nothing, and leaves nothing of it", async () => {
+    server.use(http.delete("*/api/contacts/:id", () => HttpResponse.error(), { once: true }));
+    const { client, unmount } = open();
+    await section("Dados e privacidade");
+    const remove = async () => {
+      await press("Remover cliente");
+      await press("Remover");
+    };
+    await remove();
+    expect(await screen.findByText(/Verifique sua conexão/)).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+    server.use(http.delete("*/api/contacts/:id", () => refuse(404, "Não encontrado", null, "not_found")));
+    await remove();
+    expect(await screen.findByText("Não encontramos este cliente. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Cliente removido.")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/clientes");
+    unmount();
+    expect(client.getQueryData(["customers", "contact", bia.id])).toBeUndefined();
+  });
 });
 
 describe("privacy", () => {

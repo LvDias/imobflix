@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { useBackToList } from "@/components/shared/back-to-list";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
-import { changeNotSaved } from "@/components/shared/messages";
+import { lastingNotice } from "@/components/shared/lasting-notice";
+import { changeNotSaved, notFoundText } from "@/components/shared/messages";
 import { RecordSection } from "@/components/shared/record-section";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -47,6 +48,10 @@ export function RemovalSection({
         setRemoving(false);
         return;
       }
+      // The page finds out too, and keeps nothing of it for whoever comes back.
+      await reload(property.id).catch(() => {});
+      toast.warning(notFoundText("este imóvel"), lastingNotice);
+      return leave();
     }
     toast.success("Imóvel removido.");
     leave();

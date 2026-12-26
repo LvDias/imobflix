@@ -1968,7 +1968,7 @@ describe("moving, ending and removing", () => {
   });
 
   it.each([
-    ["was removed", true],
+    ["is gone", true],
     ["is still there", false],
   ])("reads the deal again when the answer of the removal is lost: it %s", async (_, isRemoved) => {
     server.use(
@@ -1980,8 +1980,9 @@ describe("moving, ending and removing", () => {
     open();
     await press("Remover negócio");
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover negócio" }));
+    const gone = "Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.";
     const doubt = "Não deu para confirmar se o negócio foi removido. Verifique sua conexão e confira o negócio antes de repetir.";
-    expect(await screen.findByText(isRemoved ? "Negócio removido." : doubt)).toBeInTheDocument();
+    expect(await screen.findByText(isRemoved ? gone : doubt)).toBeInTheDocument();
     expect(replace).toHaveBeenCalledTimes(isRemoved ? 1 : 0);
   });
 
@@ -2000,6 +2001,19 @@ describe("moving, ending and removing", () => {
       await screen.findByText("Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: `Mais ações de ${caio.name}` })).not.toBeInTheDocument();
+  });
+
+  it("does not say that it was removed when it is not there, and leaves nothing of it", async () => {
+    const { client } = open();
+    await press("Remover negócio");
+    const question = within(await screen.findByRole("alertdialog"));
+    const gone = () => refuse(404, "not_found");
+    server.use(http.delete("*/api/deals/:id", gone), http.get("*/api/deals/:id", gone));
+    await userEvent.click(question.getByRole("button", { name: "Remover negócio" }));
+    expect(await screen.findByText("Não encontramos este negócio. Ele pode já ter sido removido ou ter saído da sua lista.")).toBeInTheDocument();
+    expect(screen.queryByText("Negócio removido.")).not.toBeInTheDocument();
+    expect(replace).toHaveBeenCalledWith("/negocios");
+    expect(client.getQueryData(["customers", "deal", openDeal.id])).toBeUndefined();
   });
 });
 

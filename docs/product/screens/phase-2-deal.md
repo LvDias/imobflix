@@ -89,7 +89,7 @@ As in `phase-2-contacts.md`, for the deal. With a file already there, the sendin
 
 Last on the page, for open and lost deals. `ConfirmDialog`: "Remover este negócio?", "O cartão sai do quadro, com o histórico, o checklist e os arquivos dele. Não dá para desfazer. Os clientes continuam cadastrados.", "Remover negócio". Then back to the board, toast "Negócio removido.". On a closed deal, in place of the button: "Para remover, reabra o negócio antes."
 
-**Lost answer** (none, or an error of the server) of removing the deal or a participant, of "Desligar", or of "Não é repetido": the deal is read again, and "Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir." † (removing: "se o negócio foi removido"). A deal that is gone counts as removed.
+**Lost answer** (none, or an error of the server) of removing the deal or a participant, of "Desligar", or of "Não é repetido": the deal is read again, and "Não deu para confirmar se a mudança foi feita. Confira o negócio antes de repetir." † (removing: "se o negócio foi removido"). A deal that is gone after its removal: the notice of `phase-2-shared.md` for a 404 on "Remover", and back to the board.
 
 ## Closed deal
 
