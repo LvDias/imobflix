@@ -7,6 +7,7 @@ starts from nothing, so they run at the same time. All the data is invented and 
 the service is turned on over a database without its role, says why it does not copy, and copies after the role is created. A
 copy asked for before a new version takes the site back to the version of before.
 `limits`: off, one variable missing at a time, wrong values, and what its role, its key and its network do not allow.
+A copy that lost its mark is made again when the service starts.
 `cut`: killed halfway, replaced halfway, and two at the same time.
 `away`: the storage, the database and the password fail, and a file fails once. One e-mail each, none for the file, and it goes on.
 Then the storage loses a document: the copy is kept, says whose it is, and the guide brings the document back.
@@ -155,12 +156,12 @@ def fill_the_storage(small, large):
 
 # The copy, opened with the key that only reads
 
-def restic(*arguments, **options):
+def restic(*arguments, key="reader", **options):
     image = shell("docker", "inspect", "-f", "{{.Image}}", container(SERVICE)).strip()
     values = {"RESTIC_REPOSITORY": VALUES["BACKUP_REPOSITORY"], "RESTIC_PASSWORD": VALUES["BACKUP_PASSWORD"],
-              "AWS_ACCESS_KEY_ID": KEYS["reader"][0], "AWS_SECRET_ACCESS_KEY": KEYS["reader"][1]}
+              "AWS_ACCESS_KEY_ID": KEYS[key][0], "AWS_SECRET_ACCESS_KEY": KEYS[key][1]}
     return subprocess.run(["docker", "run", "--rm", "--network", NETWORK, *(part for name in values for part in ("-e", name)), image,
-                           "restic", "--no-cache", "--no-lock", *arguments], check=True, env={**os.environ, **values}, **options)
+                           "restic", "--no-cache", *(["--no-lock"] if key == "reader" else []), *arguments], check=True, env={**os.environ, **values}, **options)
 
 
 def copies():
@@ -485,6 +486,18 @@ def limits():
     print("\n=== Asked for once", flush=True)
     shell("docker", "restart", container(SERVICE))
     expect(wait_for_the_end(before=1), "a cópia do dia já existe", "to start again does not repeat the copy that was asked for")
+    print("\n=== A copy without its mark, as one that was cut before it", flush=True)
+    had, ended = copies(), len(ends())
+    marked = newest()
+    restic("tag", "--remove", "complete", marked["id"], key="server")
+    expect((len(copies()), newest().get("tags"), newest()["time"]), (len(had), ["now-migration"], marked["time"]), "it stays, with its hour and without the mark")
+    shell("docker", "restart", container(SERVICE))
+    said = wait_for_the_end(before=ended)
+    expect_that(said.startswith("backup finished") and said.endswith("(migration)"), "to start again makes another one, and finishes it")
+    expect_that("a última cópia ficou sem marca: fazendo outra" in log(), "and says why")
+    expect((len(copies()), sorted(newest()["tags"])), (len(had) + 1, ["complete", "now-migration"]), "the new one is kept, with its mark")
+    shell("docker", "restart", container(SERVICE))
+    expect(wait_for_the_end(before=ended + 1), "a cópia do dia já existe", "and the next start makes no other")
     set_and_deploy(**dict.fromkeys(VALUES, ""), BACKUP_NOW="")
     time.sleep(3)
     expect(log().strip(), "cópia: desligada", "and it is turned off from the panel")
