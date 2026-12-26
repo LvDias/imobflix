@@ -562,14 +562,19 @@ describe("CashFlowPage", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();
   });
 
-  it("opens the current month on the phone, always with both parts", async () => {
+  it("opens the current month on the phone, with the part that was chosen", async () => {
     wide = false;
     open(<CashFlowPage />, "?livro=empresa&valores=efetivado");
     const current = await screen.findByRole("button", { name: /^Dezembro/ });
     expect(current).toHaveAttribute("aria-expanded", "true");
     expect(current).toHaveTextContent("Acumulado R$ 700,00");
     const details = current.closest("li")!;
-    expect(within(details).getByText("Resgates").closest("div")).toHaveTextContent(/R\$ 500,00Efetivado: .*R\$ 400,00/);
+    const redemptions = within(details).getByText("Resgates").closest("div");
+    expect(redemptions).toHaveTextContent(/^Resgates.*R\$ 400,00$/);
+    expect(redemptions).not.toHaveTextContent("500,00");
+    expect(within(details).queryByText(/^Efetivado:/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Total" }));
+    expect(redemptions).toHaveTextContent(/R\$ 500,00Efetivado: .*R\$ 400,00/);
     const january = screen.getByRole("button", { name: /^Janeiro/ });
     expect(january).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(january);

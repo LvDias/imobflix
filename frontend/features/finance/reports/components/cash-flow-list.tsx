@@ -103,10 +103,12 @@ function PeriodRow({
               <div key={key} className="flex justify-between gap-4 py-1 large-text:flex-wrap">
                 <dt>{label}</dt>
                 <dd className="text-right">
-                  <Money cents={statement[key].counted} sign={sign} />
-                  <span className="block text-xs text-muted-foreground">
-                    Efetivado: <Money cents={statement[key].settled} sign={sign} />
-                  </span>
+                  <Money cents={statement[key][part]} sign={sign} />
+                  {statement[key].settled !== statement[key][part] && (
+                    <span className="block text-xs text-muted-foreground">
+                      Efetivado: <Money cents={statement[key].settled} sign={sign} />
+                    </span>
+                  )}
                 </dd>
               </div>
             ))}
