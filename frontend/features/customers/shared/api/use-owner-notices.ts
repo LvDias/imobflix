@@ -26,13 +26,12 @@ export function useOwnerNotices(page: number) {
   });
 }
 
-// For the number, and for the ones that ask for something.
-// shortcut: these are looked for in the 100 newest; ask the API for them by kind if somebody has more to see.
+// Only for the numbers: how many are new, and how many wait in Quem saiu.
 export function useUnseenNotices() {
   return useQuery({
     queryKey: unseenKey,
     enabled: useReadsInAgency(),
-    queryFn: ({ signal }) => read({ unseen: true, per_page: 100 }, signal),
+    queryFn: ({ signal }) => read({ unseen: true, per_page: 1 }, signal),
   });
 }
 

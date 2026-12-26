@@ -21,7 +21,6 @@ import { DealLink } from "@/features/customers/shared/components/deal-link";
 import { erasedItem } from "@/features/customers/shared/components/erasure-status";
 import { FollowUpItem } from "@/features/customers/shared/components/follow-up-item";
 import { FollowUpProvider, NewFollowUpButton } from "@/features/customers/shared/components/follow-ups";
-import { noticeMoment, NoticeSubject, noticeTitle } from "@/features/customers/shared/components/owner-notice";
 import { RequestChange } from "@/features/customers/shared/components/request-change";
 import { useCurrentUser } from "@/lib/session";
 import {
@@ -193,16 +192,33 @@ export function ArrivalsBlock() {
   );
 }
 
-// Only how many: they tell what already happened, and are above the work of the day. But for what waits in Quem saiu,
-// which no other block of this page says.
+// Its number is not the one of the notices: opening Avisos marks them as seen, and these go on waiting.
+export function DeparturesBlock() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const query = useUnseenNotices();
+  const waiting = query.data?.waiting_in_departures;
+  const total = waiting ? waiting.customer_requests + waiting.erasures_to_confirm : 0;
+  if (!total) return null;
+  return (
+    <HomeBlock
+      title="Esperam por você em Quem saiu"
+      count={total}
+      empty=""
+      query={query}
+      headingRef={headingRef}
+      action={<BlockLink href="/configuracoes/membros/saidas">Ver em Quem saiu</BlockLink>}
+    >
+      {null}
+    </HomeBlock>
+  );
+}
+
+// Only how many: they tell what already happened, and are above the work of the day.
 export function NoticesBlock() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const query = useUnseenNotices();
   const total = query.data?.meta.total;
-  if (!query.data || !total) return null;
-  const toAnswer = query.data.data
-    .filter(({ kind, waits_in_departures }) => kind === "customer_request" || waits_in_departures)
-    .slice(0, homeItems);
+  if (!total) return null;
   return (
     <HomeBlock
       title="Avisos novos"
@@ -212,17 +228,7 @@ export function NoticesBlock() {
       headingRef={headingRef}
       action={<BlockLink href="/clientes/avisos">Ver avisos</BlockLink>}
     >
-      {toAnswer.length > 0 && (
-        <ul className="divide-y">
-          {toAnswer.map((notice) => (
-            <li key={notice.id} className="space-y-1 py-3 text-sm wrap-anywhere">
-              <p className="font-semibold">{noticeTitle(notice)}</p>
-              <div><NoticeSubject notice={notice} /></div>
-              <p className="text-muted-foreground">{noticeMoment(notice)}</p>
-            </li>
-          ))}
-        </ul>
-      )}
+      {null}
     </HomeBlock>
   );
 }

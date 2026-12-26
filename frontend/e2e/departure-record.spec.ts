@@ -104,7 +104,12 @@ async function serve(page: Page) {
   let open = brokerRequests;
   await page.route("**/api/erasure-requests?*", (route) => route.fulfill({ json: list([{ id: "aberto" }]) }));
   await page.route("**/api/broker-requests", (route) => route.fulfill({ json: { data: open } }));
-  await page.route("**/api/owner-notices?*", (route) => route.fulfill({ json: list([reminder, { ...reminder, id: "conferir", kind: "erasure_items", waits_in_departures: true }]) }));
+  await page.route("**/api/owner-notices?*", (route) => {
+    const isUnseen = new URL(route.request().url()).searchParams.has("unseen");
+    const notices = [reminder, { ...reminder, id: "conferir", kind: "erasure_items", waits_in_departures: true }];
+    const waiting_in_departures = { customer_requests: open.length, erasures_to_confirm: waiting.length };
+    return route.fulfill({ json: { ...list(isUnseen ? [] : notices), waiting_in_departures } });
+  });
   await page.route("**/api/broker-requests/*/answer", (route) => {
     open = open.filter(({ id }) => !route.request().url().includes(`/${id}/`));
     return route.fulfill({ status: 204 });
@@ -302,6 +307,14 @@ for (const width of [320, 360, 1280]) {
         }
         await expect(list).toHaveCount(0);
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+        await page.goto("/");
+        // Every notice was seen: the requests still wait.
+        const line = page.getByRole("region", { name: `Esperam por você em Quem saiu (${brokerRequests.length})` });
+        await expect(line).toBeVisible();
+        await expect(page.getByRole("region", { name: /^Avisos novos/ })).toHaveCount(0);
+        await expectAccessible(page, width);
+        await line.getByRole("link", { name: "Ver em Quem saiu" }).click();
+        await expect(page.getByRole("heading", { name: "Pedidos de clientes" })).toBeVisible();
       });
 
       test("the agency records what a customer who left asked for", async ({ page }) => {
