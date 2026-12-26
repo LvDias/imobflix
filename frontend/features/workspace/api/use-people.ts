@@ -12,7 +12,7 @@ export type Invitation = components["schemas"]["InvitationDto"];
 
 export const peoplePerPage = 20;
 
-const peopleKey = ["workspace-people"];
+export const peopleKey = ["workspace-people"];
 export const isOfPeople = ([feature]: QueryKey) => feature === peopleKey[0];
 export const dropPeopleLeftBehind = (queryClient: QueryClient) => dropLeftBehind(queryClient, peopleKey);
 

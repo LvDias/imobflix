@@ -475,6 +475,24 @@ describe("photos of a property", () => {
     expect(saved).toEqual([{ caption: "Varanda" }]);
   });
 
+  it("comes back with the caption that was typed after the 5 minutes of the cache", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <PhotosSection id="fotos" title="Fotos" property={flat} />
+      </Activity>
+    );
+    const { client, rerender } = renderSignedIn(page("visible"), broker);
+    await press(1, "Legenda da");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Legenda" }), "Varanda");
+    rerender(page("hidden"));
+    client.removeQueries({
+      type: "inactive",
+      predicate: ({ gcTime, queryKey }) => queryKey.includes(flat.id) && (gcTime ?? 0) <= 5 * 60_000,
+    });
+    rerender(page("visible"));
+    expect(await screen.findByRole("textbox", { name: "Legenda" })).toHaveValue("Varanda");
+  });
+
   it("closes the caption, and says that the text is gone, when the photos left the cache with the page hidden", async () => {
     const page = (mode: "visible" | "hidden") => (
       <>
@@ -526,6 +544,23 @@ describe("photos of a property", () => {
     await waitFor(async () => expect(within(await card(2)).getByRole("button", { name: /^Tentar novamente/ })).toHaveAttribute("aria-disabled", "false"));
     await press(2, "Tentar novamente");
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
+  });
+
+  it("says of a refused removal that the photos changed when only the preparation had no answer", async () => {
+    photos = [photo("a"), waiting("b", "failed")];
+    server.use(
+      http.post(`${at}/b/preparation`, () => refuse(500)),
+      http.delete(`${at}/b`, () => refuse(409, "Conflito", null, "conflict")),
+    );
+    open();
+    await press(2, "Tentar novamente");
+    const doubt = /^Não deu para confirmar se a foto está sendo preparada\./;
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    await press(2, "Remover");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover foto" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(2));
+    expect(screen.queryByText(/^Não deu para confirmar se a foto foi removida/)).not.toBeInTheDocument();
+    expect(screen.getByText(doubt)).toBeInTheDocument();
   });
 
   it("goes on to the next photo without waiting for the network to come back", async () => {

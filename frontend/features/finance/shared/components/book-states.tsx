@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/lib/session";
 import { useFinanceAddress } from "./use-finance-address";
 
-export const whatIsBook = "Um livro reúne os lançamentos da empresa ou os pessoais. Você pode ter mais de um.";
+export const whatIsBook = "É onde você anota o que entra e o que sai. Você pode ter um da empresa e um pessoal.";
 
 export function NoBooks() {
   const { data: user } = useCurrentUser();

@@ -1559,7 +1559,7 @@ describe("the monthly control right after registering", () => {
     const why = "Com o controle, você acompanha o que recebeu, o que está atrasado e o que falta repassar.";
     expect(sheet.getByText(`A locação já está salva. ${why} Se preferir, feche e ligue depois, em Meses.`)).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Registrar locação" })).not.toBeInTheDocument();
-    await userEvent.click(sheet.getByRole("radio", { name: /^O mês que terminou/ }));
+    await userEvent.click(sheet.getByRole("radio", { name: /^De janeiro/ }));
     await userEvent.click(sheet.getByRole("button", { name: "Começar controle" }));
     expect(await screen.findByText("Controle mês a mês ligado.")).toBeInTheDocument();
     const heading = await months();

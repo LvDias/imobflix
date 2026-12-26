@@ -488,6 +488,7 @@ async fn disconnect_during_commit(pool: &PgPool, request: impl Future<Output = R
     tokio::select! {
         reply = request => panic!("answered before the disconnection: {reply:?}"),
         () = committing => {}
+        () = tokio::time::sleep(Duration::from_secs(10)) => panic!("the request did not reach its commit"),
     }
     sqlx::query("SELECT pg_advisory_unlock(1)")
         .execute(&mut *lock)

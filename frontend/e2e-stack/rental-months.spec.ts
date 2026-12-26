@@ -78,7 +78,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
     const [year, number] = monthOf(-1).split("-");
     await sheet.getByLabel("Mês", { exact: true }).selectOption(number);
     await sheet.getByLabel("Ano", { exact: true }).selectOption(year);
-    await sheet.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await sheet.getByRole("radio", { name: /^De fevereiro/ }).click();
     await sheet.getByRole("button", { name: "Começar controle" }).click();
     await expect(page.getByText("Controle mês a mês ligado.").first()).toBeVisible();
     await expect(sheet).toBeHidden();
@@ -290,7 +290,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await expect(page.getByRole("radio", { name: /^Em atraso \(2\)/ })).toBeChecked();
     // Of the one paid straight to the owner, only the fee is hers.
     await expect(sum("Em atraso")).toContainText("R$ 2.750,00");
-    await page.getByRole("button", { name: /^Outros valores/ }).click();
+    await page.getByRole("button", { name: /^Dinheiro dos proprietários/ }).click();
     await expect(sum("De proprietários com você")).toContainText("R$ 0,00");
   });
 
@@ -311,7 +311,7 @@ test("from the notices of Início, the late rents are received, the brokerage an
     await expect(toTransfer.getByText(new RegExp(`· ${name} · desde 15/`))).toBeVisible();
     await toTransfer.getByRole("link", { name: "Ver repasses" }).click();
     await expect(page.getByRole("radio", { name: /^A repassar \(1\)/ })).toBeChecked();
-    await page.getByRole("button", { name: /^Outros valores/ }).click();
+    await page.getByRole("button", { name: /^Dinheiro dos proprietários/ }).click();
     await expect(sum("De proprietários com você")).toContainText("R$ 2.250,00");
     await expect(linkOf(list, direct)).toHaveCount(0);
     await linkOf(list, mine).click();

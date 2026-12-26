@@ -173,8 +173,8 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               {awaited > 0 && (
                 <p className="mt-1 leading-5!">
                   {awaited === 1
-                    ? "Uma linha pode já estar no livro como Aguardando e começa de fora. Escolha o que fazer na linha marcada com Confira."
-                    : `${formatCount(awaited)} linhas podem já estar no livro como Aguardando e começam de fora. Escolha o que fazer em cada linha marcada com Confira.`}{" "}
+                    ? "Uma linha pode já estar no livro como Aguardando e começa de fora."
+                    : `${formatCount(awaited)} linhas podem já estar no livro como Aguardando e começam de fora.`}{" "}
                   <Button
                     type="button"
                     variant="link"
@@ -203,20 +203,25 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               </summary>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
-                  Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já
-                  está lá. Se a linha está marcada com Confira, responda nela.
-                  {/* Marcar como efetivado asks only for the date. */}
-                  <p className="leading-5!">
-                    {hasCommissions ? "Se não é comissão e o valor caiu diferente" : "Se o valor caiu diferente (imposto, divisão)"}, abra
-                    o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, deixe a
-                    linha de fora e marque cada uma.
-                  </p>
+                  Já está em Lançamentos como Aguardando, com o mesmo valor? Deixe de fora e, lá, toque em Marcar como
+                  efetivado. Se a linha está marcada com Confira, responda nela.
+                </li>
+                {/* Marcar como efetivado asks only for the date. */}
+                <li>
+                  {hasCommissions
+                    ? "Já está como Aguardando, com outro valor, e não é comissão?"
+                    : "Já está como Aguardando e caiu com outro valor (imposto, divisão)?"}{" "}
+                  Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.
                 </li>
                 <li>
-                  Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe
-                  a linha como Gasto.
+                  Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma. Se a soma não bate,
+                  corrija os valores antes.
                 </li>
-                <li>Movimentos entre contas do mesmo livro.</li>
+                <li>
+                  É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se
+                  não estão, importe a linha como Gasto.
+                </li>
+                <li>É um movimento entre contas do mesmo livro? Deixe de fora.</li>
                 {hasRentalMonths && (
                   <li>
                     Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do

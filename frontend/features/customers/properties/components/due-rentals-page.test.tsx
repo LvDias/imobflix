@@ -105,10 +105,10 @@ describe("the rents of a month", () => {
 
   it("keeps the other amounts open when the month changes", async () => {
     open();
-    await userEvent.click(await screen.findByRole("button", { name: /^Outros valores/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Dinheiro dos proprietários e sua taxa/ }));
     await userEvent.click(screen.getByRole("button", { name: "Próximo mês" }));
     expect(await screen.findByText("R$ 1.000,00")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Outros valores/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /^Dinheiro dos proprietários e sua taxa/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("opens with the filter of the address, and takes a month that is not one as the current", async () => {
@@ -126,7 +126,7 @@ describe("the rents of a month", () => {
     open(`?mostrar=${shown}`);
     await waitFor(() => expect(asked[0]).toMatchObject({ filter }));
     expect(await screen.findByRole("radio", { name })).toBeChecked();
-    expect(screen.getByRole("button", { name: /^Outros valores/ })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /^Dinheiro dos proprietários e sua taxa/ })).toHaveTextContent(
       "De proprietários com você: R$ 2.250,00 · Taxa a receber: R$ 250,00 (pode já estar em Em atraso)",
     );
   });
@@ -137,7 +137,7 @@ describe("the rents of a month", () => {
     open();
     expect(await screen.findByText("Nenhum aluguel vence em fevereiro de 2027.")).toBeInTheDocument();
     // Also for who has no rental yet, or said that nobody manages it.
-    expect(screen.getByText(/Se respondeu Não, mude em Mais ações, Corrigir\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Abra o imóvel alugado e, na locação, toque em Controlar o mês a mês\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver imóveis" })).toHaveAttribute("href", "/imoveis?situacao=todas");
   });
 

@@ -380,6 +380,20 @@ it.each([
   expect(replace).not.toHaveBeenCalled();
 });
 
+it("still says that it may have been removed when the next try is refused because it changed", async () => {
+  let answers = 0;
+  server.use(http.delete(at, () => (++answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict"))));
+  open();
+  for (const times of [1, 2]) {
+    await userEvent.click(await screen.findByRole("button", { name: "Remover empreendimento" }));
+    await press(await screen.findByRole("alertdialog"), "Remover empreendimento");
+    await waitFor(() => expect(answers).toBe(times));
+    expect(await screen.findByText(/^Não deu para confirmar se o empreendimento foi removido\./)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Remover empreendimento" })).toHaveAttribute("aria-disabled", "false");
+  }
+  expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+});
+
 it("keeps the doubt on screen for whoever left the page, until another try is answered", async () => {
   let fail = () => {};
   const held = new Promise<void>((resolve) => (fail = resolve));

@@ -226,7 +226,7 @@ it("turns the control on and lands on the title of the months", async () => {
   };
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Controlar o mês a mês" }));
-  await userEvent.click(await screen.findByRole("radio", { name: /^O mês que terminou/ }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^De janeiro/ }));
   await userEvent.click(screen.getByRole("button", { name: "Começar controle" }));
   expect(await screen.findByText("Controle mês a mês ligado.")).toBeInTheDocument();
   expect(sent).toEqual([
@@ -421,7 +421,7 @@ it("closes to the months when the control was turned on elsewhere", async () => 
   };
   open();
   await userEvent.click(await screen.findByRole("button", { name: "Controlar o mês a mês" }));
-  await userEvent.click(await screen.findByRole("radio", { name: /^O mês que terminou/ }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^De janeiro/ }));
   await userEvent.click(screen.getByRole("button", { name: "Começar controle" }));
   const reload = await screen.findByRole("button", { name: "Recarregar" });
   // The refusal read the control again, and the sheet is still the one that was opened.

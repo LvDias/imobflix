@@ -268,14 +268,21 @@ impl Scene {
     async fn until_blocked<T>(&self, waiting: &JoinHandle<T>) {
         let is_blocked = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
             WHERE datname = current_database() AND wait_event_type = 'Lock')";
-        while !sqlx::query_scalar::<_, bool>(is_blocked)
-            .fetch_one(&self.pool)
-            .await
-            .unwrap()
-        {
-            assert!(!waiting.is_finished());
+        for _ in 0..500 {
+            let is_blocked: bool = sqlx::query_scalar(is_blocked)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+            if is_blocked {
+                return;
+            }
+            assert!(
+                !waiting.is_finished(),
+                "it ended without waiting for a lock"
+            );
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
+        panic!("it did not wait for a lock");
     }
 
     async fn blocked(

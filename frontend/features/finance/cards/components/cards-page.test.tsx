@@ -532,6 +532,22 @@ describe("undoing a payment", () => {
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
   });
 
+  it("still says that it may have been undone when the next try is refused because it changed", async () => {
+    paid();
+    open(view);
+    let answers = 0;
+    server.use(
+      http.delete(`${inBook}/cards/azul/invoice-payments/pago`, () => (++answers === 1 ? refuse(500, "internal") : refuse(409, "conflict"))),
+    );
+    for (const times of [1, 2]) {
+      await confirm();
+      await waitFor(() => expect(answers).toBe(times));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Desfazer pagamento" })).toHaveAttribute("aria-disabled", "false"));
+    }
+    expect(await screen.findByText(/^Não deu para confirmar se o pagamento da fatura de janeiro de 2026 /)).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("says why it was refused", async () => {
     paid();
     open(view);

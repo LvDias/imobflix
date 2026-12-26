@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useBackToList } from "@/components/shared/back-to-list";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText, maybeDone } from "@/components/shared/failure-text";
+import { failureText } from "@/components/shared/failure-text";
 import { isUnconfirmed, useSheetPlace } from "@/components/shared/form-sheet";
-import { dropDoubt, lastingNotice, sayDoubt } from "@/components/shared/lasting-notice";
+import { dropDoubt, lastingNotice, saidDoubt } from "@/components/shared/lasting-notice";
 import { changeNotSaved, notFoundText } from "@/components/shared/messages";
 import { RecordSection } from "@/components/shared/record-section";
 import { Button } from "@/components/ui/button";
@@ -46,8 +46,8 @@ export function RemovalSection({
         });
       }
       if (!isGone) {
-        if (isLost) sayDoubt(development.id, maybeDone(error, "o empreendimento foi removido", "confira o empreendimento antes de repetir"));
-        else toast.error(status === 409 ? changeNotSaved : failureText(error));
+        const isSaid = saidDoubt(error, development.id, "o empreendimento foi removido", "confira o empreendimento antes de repetir");
+        if (!isSaid) toast.error(status === 409 ? changeNotSaved : failureText(error));
         setRemoving(false);
         return;
       }

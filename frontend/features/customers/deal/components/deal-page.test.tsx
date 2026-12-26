@@ -1567,6 +1567,20 @@ describe("checklist", () => {
     await waitFor(() => expect(screen.queryByText(doubtOfChange)).not.toBeInTheDocument());
   });
 
+  it.each(["move", "remove"])("still says that it may have been done when the next try to %s is refused because the item changed", async (action) => {
+    let answers = 0;
+    const answer = () => (++answers === 1 ? refuse(500) : refuse(409, "conflict"));
+    server.use(http.patch("*/api/deals/:id/checklist/:item", answer), http.delete("*/api/deals/:id/checklist/:item", answer));
+    open();
+    for (const times of [1, 2]) {
+      await press(action === "move" ? "Subir Certidão" : "Remover Certidão");
+      await waitFor(() => expect(answers).toBe(times));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(await screen.findByText(doubtOfChange)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/mudou em outro lugar/)).not.toBeInTheDocument();
+  });
+
   it.each(["tick", "rename"])("says nothing of a lost answer to %s when the list read again has the change", async (action) => {
     server.use(
       http.patch("*/api/deals/:id/checklist/:item", async ({ request, params }) => {

@@ -173,7 +173,7 @@ test("the script to see everything works step by step, on the computer and on th
     const [startYear, startMonth] = firstOfLastMonth.split("-");
     await control.getByLabel("Mês", { exact: true }).selectOption(startMonth);
     await control.getByLabel("Ano", { exact: true }).selectOption(startYear);
-    await control.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await control.getByRole("radio", { name: /^De fevereiro/ }).click();
     await control.getByRole("button", { name: "Começar controle" }).click();
     await expect(control).toBeHidden();
     await expect(monthRow(firstOfLastMonth)).toContainText("Em atraso");
@@ -211,7 +211,7 @@ test("the script to see everything works step by step, on the computer and on th
     await parts.getByRole("link", { name: "Aluguéis do mês" }).click();
     await expect(heading(page, "Aluguéis do mês")).toBeVisible();
     const ofOwners = page.locator("dl > div").filter({ has: page.getByText("De proprietários com você", { exact: true }) });
-    const others = page.getByRole("button", { name: /^Outros valores/ });
+    const others = page.getByRole("button", { name: /^Dinheiro dos proprietários/ });
     await expect(others).toContainText(/De proprietários com você: R\$\s2\.250,00/);
     await others.click();
     await expect(ofOwners).toContainText("R$ 2.250,00");

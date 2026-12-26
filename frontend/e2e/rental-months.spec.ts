@@ -384,7 +384,7 @@ for (const width of [320, 360, 768, 1280]) {
       // Money out of its place is on sight, with the rest closed.
       await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
       await expect(page.getByText("Adiantado por você")).toBeVisible();
-      const others = page.getByRole("button", { name: /^Outros valores/ });
+      const others = page.getByRole("button", { name: /^Dinheiro dos proprietários/ });
       await expect(others).toHaveAttribute("aria-expanded", "false");
       await expect(others).toContainText("De proprietários com você: R$");
       await expectAccessible(page, width);
@@ -401,9 +401,9 @@ for (const width of [320, 360, 768, 1280]) {
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
-    await expect(sheet.getByText("Escolha qual mês o vencimento cobra.")).toBeVisible();
+    await expect(sheet.getByText("Escolha de qual mês é o aluguel.")).toBeVisible();
     await expectAccessible(page, width);
-    await sheet.getByRole("radio", { name: /^O próprio mês/ }).press("Space");
+    await sheet.getByRole("radio", { name: /^De fevereiro/ }).press("Space");
     await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
     await expect(page.getByText("Controle mês a mês ligado.")).toBeVisible();
@@ -488,7 +488,7 @@ for (const width of [320, 1280]) {
       await expectAccessible(page, width);
       if (leaves) await page.keyboard.press("Escape");
       else {
-        await sheet.getByRole("radio", { name: /^O mês que terminou/ }).press("Space");
+        await sheet.getByRole("radio", { name: /^De janeiro/ }).press("Space");
         await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
         await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
       }
@@ -764,7 +764,7 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await open(page, "/imoveis/alugueis", 320);
     await expect(page.getByRole("link", { name: /Novembro de 2026/ })).toBeVisible();
     await expect(page.getByText("Pago a mais por inquilinos")).toBeVisible();
-    await page.getByRole("button", { name: /^Outros valores/ }).press("Enter");
+    await page.getByRole("button", { name: /^Dinheiro dos proprietários/ }).press("Enter");
     await expectNothingLost(page);
   });
 
