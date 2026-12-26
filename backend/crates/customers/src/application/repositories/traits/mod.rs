@@ -90,7 +90,7 @@ pub use original_term_repository::{
     CopyOutside, FileOutside, KeptOriginals, LostSharedFile, OriginalTermRepository, SharedFiles,
     StoredFile,
 };
-pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository};
+pub use owner_notice_repository::{NoticeReader, OwnerNoticeRepository, WaitingInDepartures};
 pub use ownership_repository::{AssignmentOfContactAudit, OwnershipRepository, OwnershipReview};
 pub use ownership_request_repository::{
     ListedOwnershipRequest, NewOwnershipRequest, OwnershipAnswer, OwnershipRequestFilter,

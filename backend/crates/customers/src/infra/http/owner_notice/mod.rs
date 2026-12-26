@@ -71,10 +71,7 @@ async fn list_owner_notices(
         page: PageRequest::new(query.page, query.per_page)?,
     };
     let response = state.list.handle(&actor, request).await?;
-    Ok(Json(OwnerNoticeListResponse::new(
-        response.data,
-        response.meta,
-    )))
+    Ok(Json(response.into()))
 }
 
 #[utoipa::path(

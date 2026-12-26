@@ -12,6 +12,14 @@ pub struct NoticeReader {
     pub member_id: Uuid,
 }
 
+/// Requests of customers of who left, by their state: reading the notices changes neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaitingInDepartures {
+    pub customer_requests: u64,
+    /// More would leave of the properties than was confirmed.
+    pub erasures_to_confirm: u64,
+}
+
 #[async_trait]
 pub trait OwnerNoticeRepository: Send + Sync {
     async fn list(
@@ -20,6 +28,12 @@ pub trait OwnerNoticeRepository: Send + Sync {
         only_unseen: bool,
         page: PageRequest,
     ) -> Result<(Vec<OwnerNotice>, u64), UseCaseError>;
+
+    /// As many as `BrokerRequestRepository` has in `list` and in `list_to_confirm`, without their limit.
+    async fn count_in_departures(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<WaitingInDepartures, UseCaseError>;
 
     async fn mark_seen(&self, scope: Scope, ids: &[Uuid]) -> Result<(), UseCaseError>;
 
