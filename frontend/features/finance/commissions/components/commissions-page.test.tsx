@@ -413,6 +413,20 @@ describe("the steps of a row", () => {
     expect(screen.queryByText(/^Não foi possível concluir/)).not.toBeInTheDocument();
   });
 
+  it("still says that it may have been discarded when the next try is refused because it changed", async () => {
+    open();
+    for (const [times, failure] of [refuse(500, "internal"), refuse(409, "conflict")].entries()) {
+      answer = () => failure;
+      await press(`Descartar ${name("a")}`);
+      await press("Descartar comissão");
+      await waitFor(() => expect(sent).toHaveLength(times + 1));
+      expect(await screen.findByText(/^Não deu para confirmar se a comissão do negócio fechado em 20\/12\/2026 foi descartada\./)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    }
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("does not take the focus from the sheet opened while the answer was on the way", async () => {
     open();
     let arrive = () => {};

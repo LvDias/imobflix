@@ -546,6 +546,23 @@ describe("photos of a property", () => {
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
   });
 
+  it("says of a refused removal that the photos changed when only the preparation had no answer", async () => {
+    photos = [photo("a"), waiting("b", "failed")];
+    server.use(
+      http.post(`${at}/b/preparation`, () => refuse(500)),
+      http.delete(`${at}/b`, () => refuse(409, "Conflito", null, "conflict")),
+    );
+    open();
+    await press(2, "Tentar novamente");
+    const doubt = /^Não deu para confirmar se a foto está sendo preparada\./;
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    await press(2, "Remover");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover foto" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-sonner-toast]")).toHaveLength(2));
+    expect(screen.queryByText(/^Não deu para confirmar se a foto foi removida/)).not.toBeInTheDocument();
+    expect(screen.getByText(doubt)).toBeInTheDocument();
+  });
+
   it("goes on to the next photo without waiting for the network to come back", async () => {
     const { client } = open();
     await card(1);

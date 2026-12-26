@@ -463,6 +463,21 @@ describe("pairing", () => {
     await waitFor(() => expect(screen.queryByText(doubt)).not.toBeInTheDocument());
   });
 
+  it("still says that a pairing may have been done when the next try is refused because the entry changed", async () => {
+    open();
+    await heading("a");
+    refusal = { status: 500, code: "internal", message: "x" };
+    await press(/^Parear com Lançamento p1/);
+    const doubt = /^Não deu para confirmar se o lançamento de 18\/12\/2026 foi pareado\./;
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    refusal = { status: 409, code: "conflict", message: "Mudou." };
+    await waitFor(async () => expect(await button(/^Parear com Lançamento p1/)).toHaveAttribute("aria-disabled", "false"));
+    await press(/^Parear com Lançamento p1/);
+    await waitFor(async () => expect(await button(/^Parear com Lançamento p1/)).toHaveAttribute("aria-disabled", "false"));
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    expect(screen.queryByText(/não foi salva/)).not.toBeInTheDocument();
+  });
+
   it("takes the doubt of a pairing away when it works after the row left the screen", async () => {
     open();
     await heading("a");

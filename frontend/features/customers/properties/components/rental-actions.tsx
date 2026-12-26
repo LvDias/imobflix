@@ -86,7 +86,7 @@ export function UndoAdjustment({
 // The last one, while the ending can be undone. Said from what the API answers, so it is the same wherever it was ended.
 export function EndedRental({ property, rental, headingRef }: { property: RentalProperty; rental: Rental; headingRef: Heading }) {
   const { putOnMarket, undoEnding } = useRentalWrites(property.id);
-  const { isPending, run } = useReportedWrite(rental.id);
+  const { isPending, run } = useReportedWrite(`${rental.id}-to-market`);
   const isOffMarket = property.status === "off_market";
   const hasMonths = useHasRentalMonths();
   return (

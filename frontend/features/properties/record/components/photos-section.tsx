@@ -202,15 +202,17 @@ function PhotoCard({
   const [isOpen, setOpen] = useState(false);
   const actionsId = useId();
 
-  // `what`: "a foto foi removida".
+  const preparation = `a ${album.one} está sendo preparada`;
+  // `what`: "a foto foi removida". With the photo, it is the key of the action.
   async function act(what: string, action: () => Promise<unknown>, done?: string, next = `confira as ${album.many} antes de repetir`) {
+    const key = `${id}-${what}`;
     setBusy(true);
     try {
       await action();
-      dropDoubt(id);
+      dropDoubt(key);
       if (done) toast.success(done);
     } catch (error) {
-      if (saidDoubt(error, id, what, next)) return;
+      if (saidDoubt(error, key, what, next)) return;
       if (!(error instanceof ApiError && error.status === 404)) toast.error(photoFailure(error));
     } finally {
       setBusy(false);
@@ -220,7 +222,10 @@ function PhotoCard({
   function confirmRemoval() {
     const row = rowRef.current;
     landingRef.current = (row && rowAfter(row)) ?? headingRef.current;
-    void act(`a ${album.one} foi removida`, () => remove(id), `${capitalized(album.one)} removida.`);
+    void act(`a ${album.one} foi removida`, async () => {
+      await remove(id);
+      dropDoubt(`${id}-${preparation}`);
+    }, `${capitalized(album.one)} removida.`);
   }
 
   const mover = (label: string, to: number) => {
@@ -265,7 +270,7 @@ function PhotoCard({
             if (busy) return;
             // The button leaves when the photo is being prepared, or is ready.
             const next = "se Tentar novamente ainda aparecer, toque nele";
-            void act(`a ${album.one} está sendo preparada`, () => prepareAgain(id), undefined, next);
+            void act(preparation, () => prepareAgain(id), undefined, next);
           }}
         >
           Tentar novamente

@@ -240,7 +240,7 @@ function ActionButton({
   isNext: boolean;
   onOpen: (action: SheetAction, opener: HTMLElement) => void;
 }) {
-  const { isPending, run } = useReportedWrite(rowId(month));
+  const { isPending, run } = useReportedWrite(`${rowId(month)}-undo-dismissal`);
   const name = monthText(month.month);
   if (action === "dismissal") {
     return (
