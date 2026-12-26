@@ -369,11 +369,20 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    rm /opt/imobflix-backup/service.env && docker rmi imobflix-restore
    ```
 
-   Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back. With `ERRO: cópia incompleta`, the restored database mentions files that somebody erased after the copy: "Files that the storage lost", below, with the copy that you restored in the place of the `complete` one.
+   Then write `backup` in `COMPOSE_PROFILES` and a new word in `BACKUP_NOW`, press **Deploy**, and wait for `backup finished`. Only then put `BACKUP_KEEP_DAYS` back.
+
+   With `ERRO: cópia incompleta`, the restored database mentions files that somebody **erased** after the copy that you restored. **Put none back yet:** among them may be the documents of who asked to be erased. In this order:
+
+   1. Repeat every erasure and removal of step 8 of "Restore", or of the lists of `restore-after-changes.md` if you followed that one. A request that still waits for an answer or for its term is not done yet: wait for it to end. Each day has its copy, `incomplete`, and its e-mail.
+   2. Write another new word in `BACKUP_NOW`, press **Deploy**, and wait for the copy to end.
+   3. If it still misses files, follow "Files that the storage lost", below, with the `missing.txt` of **this** copy, never of one before it. In the place of the `complete` one, use the copy that you restored.
+   4. Tell each account in the lines `falta:` of the log that a file removed after the copy is back, with its content, and has to be removed again.
 
 ### Files that the storage lost
 
 For the e-mail "Cópia incompleta: faltam arquivos", with the site on the air. The paths have only ids.
+
+**After a restore, first do the four items at the end of "With a copy of the backup service", above.** Files that somebody erased are missing too, and this would bring them back.
 
 1. Prepare `service.env` and `imobflix-restore` as in "Test a copy of the backup service", in a new folder, and see the list with `restore.py copies`. In this folder, get the newest copy, which is `incomplete`. It ends with `ATENÇÃO: faltam … arquivos`, and leaves the list in `restored/missing.txt`:
 
@@ -589,17 +598,19 @@ Count on it not coming back. Delete by date, never to take one person out: a cop
 
 **Not proven yet: it needs an account in B2, which is Luan's.** Do it in a test bucket, with invented data, before real data. Create the bucket and the first key as in "Turn it on", and a folder on your computer with `backup.sh` and a `backup.env` for that bucket.
 
-1. Two copies, then delete one. No command may answer with an error:
+1. Two copies, then delete one and mark the other, as the backup service does. No command may answer with an error, and the last one shows **one** copy, with the mark `complete`:
 
    ```
    ./backup.sh init
    ./backup.sh backup /work/backup.sh
    date > new.txt && ./backup.sh backup /work/new.txt
    ./backup.sh forget latest --prune --max-unused 0
+   ./backup.sh tag --add complete latest
    ./backup.sh check
+   ./backup.sh snapshots
    ```
 
-2. With the key of the account, `b2 ls --recursive --versions b2://<bucket>` shows what was deleted, still there and hidden.
+2. With the key of the account, `b2 ls --recursive --versions b2://<bucket>` shows what was deleted, still there and hidden: under `snapshots/`, two hidden files, the copy that was deleted and the one that was marked, because the mark writes it again with another ID.
 3. With the key of the server, `b2 rm --recursive --versions b2://<bucket>` **must be refused**, and the list of step 2 stays the same. So must changing the 14 days:
 
    ```
