@@ -72,7 +72,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 ### Turning it on
 
 3. **"Controlar o mês a mês"** † is turned on by hand in each rental with "Você administra este aluguel?" at yes. It never starts alone, and asks **from which month,** proposing the current one. **While the rental has any record not removed, in any month, which month the due date charges (4) does not change** (409): it would move the due dates of what was already paid. With every record removed it may change again, and the months already stored get the new due date and day of the transfer; their amounts and history stay. There is no button to turn the control off: "Você administra este aluguel?" at no stops it (22). The month is asked because a rental of two years registered today must not show 24 late months. The first month can be brought back, or forward up to the oldest month already stored, even if its records were removed, or its history would be hidden. Not offered for temporada, whose rent is usually paid at once **[confirmar]**.
-4. **Which month the due date charges,** required and without a suggested answer: "O mês que terminou" † or "O próprio mês" †. With the first, January is due in February. It decides the first and the last charge. Demanding the rent in advance is restricted by law (Law 8.245/1991, arts. 20 and 42), so the second one says "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." † and does not block. **[confirmar]**
+4. **Which month the due date charges,** required and without a suggested answer: the screen asks about the rent due in February, "De janeiro" † (the month that ended) or "De fevereiro" † (the month itself). It decides the first and the last charge. Demanding the rent in advance is restricted by law (Law 8.245/1991, arts. 20 and 42), so the second one says "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." † and does not block. **[confirmar]**
 5. **Due date:** the due day of the contract, or the last day of a month that has no day 29, 30 or 31. The same for the day of the transfer. For the first month, never before the start of the rental. **One on a Saturday or Sunday may be paid until the Monday** with no delay, penalty or interest; after the Monday, the days count from the due date. Imobflix does not know holidays, and says so in the help. **[confirmar]**
 
 ### The amount of a month
@@ -183,12 +183,12 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 39. Money in cents, dates in `America/Sao_Paulo`, no `f64`. One rounding for each amount, half up.
 40. Screens at 320, 360, 768, 1024 and 1280 px, by keyboard and with axe, with loading, empty and error states.
 
-**Tests with numbers.** Rent of R$ 2.500,00, due day 10, fee of 10% over the rent, day of transfer 15, first way, "O mês que terminou":
+**Tests with numbers.** Rent of R$ 2.500,00, due day 10, fee of 10% over the rent, day of transfer 15, first way, "De janeiro":
 
 | Case | Result |
 |---|---|
 | Entry on 16/01/2027 | January: 16 of 31 days, R$ 1.290,32, due 10/02/2027. Fee R$ 129,03, transfer R$ 1.161,29 on 15/02/2027 |
-| The same with "O próprio mês" | January is due 16/01/2027, not 10/01. It is a Saturday: late only from 19/01/2027, a Tuesday, and then "há 3 dias" †. The transfer is on 15/02/2027: the 15th of January is before the due date |
+| The same with "De fevereiro" | January is due 16/01/2027, not 10/01. It is a Saturday: late only from 19/01/2027, a Tuesday, and then "há 3 dias" †. The transfer is on 15/02/2027: the 15th of January is before the due date |
 | Leaving on 12/02/2027, February not paid | 12 of 28 days, R$ 1.071,43, due 10/03/2027 |
 | Adjustment to R$ 2.620,50 on 16/01/2028 | January 2028: 15 days of the old and 16 of the new, R$ 2.562,19. February 2028, R$ 2.620,50 |
 | Due day 31, month due in February 2027 | due 28/02/2027, a Sunday: late from 02/03/2027 |
@@ -204,7 +204,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 | Brokerage of R$ 2.500,00, deducted from February on | R$ 2.250,00 in February, with nothing to transfer, and R$ 250,00 in March, with R$ 2.000,00 to transfer |
 | Two rentals: one with R$ 900,00 missing to transfer, another with R$ 2.250,00 advanced | "De proprietários com você: R$ 900,00", "Adiantado por você: R$ 2.250,00" |
 | Two landlords, received R$ 2.500,00, transferred R$ 1.000,00 to one and R$ 500,00 to the other | R$ 750,00 with the broker, whoever it is for |
-| "O próprio mês", February paid R$ 2.500,00, leaving on 12/02/2027 | until "Usar este valor", nothing changes and "Pelo contrato, este mês seria R$ 1.071,43." After it: fee R$ 107,14, to transfer R$ 964,29, "Pago a mais: R$ 1.428,57", out of both sums. Returned R$ 1.000,00: R$ 428,57 left; another return of R$ 500,00 is refused |
+| "De fevereiro", February paid R$ 2.500,00, leaving on 12/02/2027 | until "Usar este valor", nothing changes and "Pelo contrato, este mês seria R$ 1.071,43." After it: fee R$ 107,14, to transfer R$ 964,29, "Pago a mais: R$ 1.428,57", out of both sums. Returned R$ 1.000,00: R$ 428,57 left; another return of R$ 500,00 is refused |
 | The same month, with only R$ 100,00 paid | "A conferir", and late for R$ 971,43, not for R$ 2.400,00. With R$ 1.071,43 paid: "A conferir", and not late |
 | The same, with R$ 1.000,00 returned, and the ending undone, "Usar este valor" back to R$ 2.500,00 | received R$ 1.500,00: "Faltam R$ 1.000,00", fee R$ 150,00, to transfer R$ 1.350,00 |
 | Month of R$ 1.071,43, received R$ 1.500,00 and R$ 1.000,00, returned R$ 1.000,00 | removing the receipt of R$ 1.000,00 is refused: the excess would be R$ 428,57, less than what was returned |

@@ -173,7 +173,7 @@ test("the script to see everything works step by step, on the computer and on th
     const [startYear, startMonth] = firstOfLastMonth.split("-");
     await control.getByLabel("Mês", { exact: true }).selectOption(startMonth);
     await control.getByLabel("Ano", { exact: true }).selectOption(startYear);
-    await control.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await control.getByRole("radio", { name: /^De fevereiro/ }).click();
     await control.getByRole("button", { name: "Começar controle" }).click();
     await expect(control).toBeHidden();
     await expect(monthRow(firstOfLastMonth)).toContainText("Em atraso");

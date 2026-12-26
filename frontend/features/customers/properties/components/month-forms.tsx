@@ -528,8 +528,8 @@ const monthOptions = Array.from({ length: 12 }, (_, index) => {
 });
 
 const chargeTexts = {
-  previous: "O mês que terminou",
-  current: "O próprio mês",
+  previous: "De janeiro",
+  current: "De fevereiro",
 } satisfies Record<NonNullable<ControlChoices["charges"]>, string>;
 
 export function RentalControlForm({
@@ -613,8 +613,8 @@ export function RentalControlForm({
       </FieldSet>
       {start.isChargeFixed && start.charges ? (
         <p className="text-sm">
-          O vencimento cobra {start.charges === "previous" ? "o mês que terminou" : "o próprio mês"}. Para mudar, remova antes
-          os registros dos meses.
+          O aluguel que vence em fevereiro é o {start.charges === "previous" ? "de janeiro" : "de fevereiro"}. Para mudar,
+          remova antes os registros dos meses.
         </p>
       ) : (
         <div className="space-y-2">
@@ -624,10 +624,10 @@ export function RentalControlForm({
             render={({ field: { onChange, ...field } }) => (
               <RadioField
                 {...field}
-                legend="O vencimento cobra qual mês?"
+                legend="O aluguel que vence em fevereiro é de qual mês?"
                 options={[
-                  { value: "previous", label: chargeTexts.previous, description: "O aluguel de janeiro vence em fevereiro." },
-                  { value: "current", label: chargeTexts.current, description: "O aluguel de janeiro vence em janeiro." },
+                  { value: "previous", label: chargeTexts.previous, description: "Cobra o mês que terminou." },
+                  { value: "current", label: chargeTexts.current, description: "Cobra o próprio mês." },
                 ]}
                 error={errors.charges?.message}
                 onValueChange={onChange}

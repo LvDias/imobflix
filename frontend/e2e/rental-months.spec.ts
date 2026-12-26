@@ -401,9 +401,9 @@ for (const width of [320, 360, 768, 1280]) {
     await page.getByRole("button", { name: "Controlar o mês a mês" }).press("Enter");
     const sheet = page.getByRole("dialog", { name: "Controlar o mês a mês" });
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
-    await expect(sheet.getByText("Escolha qual mês o vencimento cobra.")).toBeVisible();
+    await expect(sheet.getByText("Escolha de qual mês é o aluguel.")).toBeVisible();
     await expectAccessible(page, width);
-    await sheet.getByRole("radio", { name: /^O próprio mês/ }).press("Space");
+    await sheet.getByRole("radio", { name: /^De fevereiro/ }).press("Space");
     await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
     await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
     await expect(page.getByText("Controle mês a mês ligado.")).toBeVisible();
@@ -488,7 +488,7 @@ for (const width of [320, 1280]) {
       await expectAccessible(page, width);
       if (leaves) await page.keyboard.press("Escape");
       else {
-        await sheet.getByRole("radio", { name: /^O mês que terminou/ }).press("Space");
+        await sheet.getByRole("radio", { name: /^De janeiro/ }).press("Space");
         await sheet.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
         await sheet.getByRole("button", { name: "Começar controle" }).press("Enter");
       }

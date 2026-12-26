@@ -103,7 +103,7 @@ export const controlSchema = ({ hasCondominium, hasPropertyTax }: ControlStart) 
       if (!values[field]) context.addIssue({ code: "custom", path: [field], message });
     };
     require("month", "Informe o mês.");
-    require("charges", "Escolha qual mês o vencimento cobra.");
+    require("charges", "Escolha de qual mês é o aluguel.");
     if (hasCondominium) require("condominium", "Escolha quem paga o condomínio.");
     if (hasPropertyTax) require("propertyTax", "Escolha quem paga o IPTU.");
   });

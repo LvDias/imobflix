@@ -420,9 +420,9 @@ describe("turning the control on", () => {
   it("asks what the contract does not say", async () => {
     show(<RentalControlForm {...shared} start={start} save={save} />);
     await press("Começar controle");
-    expect(await screen.findByText("Escolha qual mês o vencimento cobra.")).toBeInTheDocument();
+    expect(await screen.findByText("Escolha de qual mês é o aluguel.")).toBeInTheDocument();
     expect(screen.queryByText("Quem paga o IPTU?")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: /^O próprio mês/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^De fevereiro/ }));
     expect(screen.getByRole("status")).toHaveTextContent("A lei só permite cobrar adiantado em alguns casos.");
     await userEvent.click(screen.getByRole("radio", { name: /^Vem com o aluguel/ }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mês" }), "janeiro");
@@ -451,6 +451,17 @@ describe("turning the control on", () => {
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
+  it.each([
+    ["De janeiro", "previous"],
+    ["De fevereiro", "current"],
+  ])("saves the rent due in February as the one %s", async (name, charges) => {
+    show(<RentalControlForm {...shared} start={{ ...start, hasCondominium: false }} save={save} />);
+    const month = screen.getByRole("radiogroup", { name: "O aluguel que vence em fevereiro é de qual mês?" });
+    await userEvent.click(within(month).getByRole("radio", { name: new RegExp(`^${name}`) }));
+    await press("Começar controle");
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ charges })));
+  });
+
   it("says why the month that is charged does not change now", () => {
     show(
       <RentalControlForm
@@ -460,8 +471,8 @@ describe("turning the control on", () => {
       />,
     );
     expect(
-      screen.getByText("O vencimento cobra o mês que terminou. Para mudar, remova antes os registros dos meses."),
+      screen.getByText("O aluguel que vence em fevereiro é o de janeiro. Para mudar, remova antes os registros dos meses."),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /^O próprio mês/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^De fevereiro/ })).not.toBeInTheDocument();
   });
 });

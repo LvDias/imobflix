@@ -78,7 +78,7 @@ test("the control is turned on, and a month is received in parts, transferred, r
     const [year, number] = monthOf(-1).split("-");
     await sheet.getByLabel("Mês", { exact: true }).selectOption(number);
     await sheet.getByLabel("Ano", { exact: true }).selectOption(year);
-    await sheet.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await sheet.getByRole("radio", { name: /^De fevereiro/ }).click();
     await sheet.getByRole("button", { name: "Começar controle" }).click();
     await expect(page.getByText("Controle mês a mês ligado.").first()).toBeVisible();
     await expect(sheet).toBeHidden();

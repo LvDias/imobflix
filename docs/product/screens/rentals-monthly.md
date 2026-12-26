@@ -28,7 +28,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 **"Controlar o mês a mês",** `FormSheet`. First line: "O sistema guarda o que você registrar. Ele não movimenta dinheiro nem emite boleto."
 
 1. "A partir de qual mês?": month and year, filled with the current one, or with the last month of an ended rental. "Os meses anteriores não aparecem."
-2. "O vencimento cobra qual mês?", radios, nothing chosen: "O mês que terminou", with "O aluguel de janeiro vence em fevereiro."; "O próprio mês", with "O aluguel de janeiro vence em janeiro.". With the second: "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." **[confirmar]** It does not block.
+2. "O aluguel que vence em fevereiro é de qual mês?" †, radios, nothing chosen: "De janeiro" †, with "Cobra o mês que terminou." † (`previous`); "De fevereiro" †, with "Cobra o próprio mês." † (`current`). With the second: "A lei só permite cobrar adiantado em alguns casos. Confira o contrato." **[confirmar]** It does not block.
 3. Only for each amount that the contract has: "Quem paga o condomínio?" and "Quem paga o IPTU?", radios, nothing chosen: "O inquilino paga direto", with "Fica fora do valor do mês."; "Vem com o aluguel", with "Soma ao que o inquilino paga para você." or, in the second way, "Soma ao que o inquilino paga ao proprietário.".
 4. By who receives. Through the account: "O aluguel de um imóvel de outra pessoa, quando passa pela sua conta, não é receita sua. No Financeiro, lance só a sua taxa e, se houver, a comissão da locação." † Straight to the landlord: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato." †
 
@@ -36,7 +36,7 @@ In "Locação", after the contract and before "Arquivos", only in one managed by
 - Required: "Informe o mês.", "Escolha qual mês o vencimento cobra.", "Escolha quem paga o condomínio.", "Escolha quem paga o IPTU." A month before the start or after the end: the message of the API, in the field.
 - Turned on in another tab (409): the shared pattern, and the sheet closes to the months that exist.
 
-**"Ajustar controle"** (`ghost`, with both, beside the title): the same sheet, filled, "Salvar". Toast "Controle ajustado." Under the title: "Vale para os meses sem registro. Os que já têm registro não mudam." While any record is there, not removed, 2 is only text, "O vencimento cobra o mês que terminou. Para mudar, remova antes os registros dos meses.", and a first month that would hide a record is refused in the field, with the message of the API. There is no button to turn it off: "Você administra este aluguel?" at no stops it.
+**"Ajustar controle"** (`ghost`, with both, beside the title): the same sheet, filled, "Salvar". Toast "Controle ajustado." Under the title: "Vale para os meses sem registro. Os que já têm registro não mudam." While any record is there, not removed, 2 is only text, "O aluguel que vence em fevereiro é o de janeiro. Para mudar, remova antes os registros dos meses." †, and a first month that would hide a record is refused in the field, with the message of the API. There is no button to turn it off: "Você administra este aluguel?" at no stops it.
 
 ## 2. "Meses", in the rental
 

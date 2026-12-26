@@ -114,7 +114,7 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     const control = dialog("Controlar o mês a mês");
     await control.getByLabel("Mês", { exact: true }).selectOption(number);
     await control.getByLabel("Ano", { exact: true }).selectOption(year);
-    await control.getByRole("radio", { name: /^O próprio mês/ }).click();
+    await control.getByRole("radio", { name: /^De fevereiro/ }).click();
     await control.getByRole("button", { name: "Começar controle" }).click();
     await expect(control).toBeHidden();
 
