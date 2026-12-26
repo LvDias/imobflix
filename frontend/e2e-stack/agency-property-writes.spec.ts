@@ -232,7 +232,7 @@ test("the captor is told once which parts of their own property the owner of the
     await page.goto(`/imoveis/${own.id}`);
     await openAll(page);
     const photos = region(page, "Fotos");
-    await photos.getByRole("button", { name: "Mudar foto 1" }).click();
+    await photos.getByRole("button", { name: "Mais ações da foto 1" }).click();
     await photos.getByRole("button", { name: "Remover foto 1" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remover foto" }).click();
     await expect(page.getByText("Foto removida.")).toBeVisible();

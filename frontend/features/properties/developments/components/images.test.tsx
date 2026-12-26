@@ -91,7 +91,7 @@ it("shows the images of the development, and moves, describes and removes them",
   );
   expect(within(area).queryByRole("link")).not.toBeInTheDocument();
 
-  await userEvent.click(within(area).getByRole("button", { name: "Mudar imagem 1" }));
+  await userEvent.click(within(area).getByRole("button", { name: "Mais ações da imagem 1" }));
   await userEvent.click(within(area).getByRole("button", { name: "Depois imagem 1" }));
   expect(await within(area).findByText("Imagem movida para a posição 2 de 2.")).toBeInTheDocument();
   expect(sent).toEqual([{ version: 4, photo_ids: ["b", "a"] }]);
@@ -175,7 +175,7 @@ it("keeps the focus in the sheet when an image leaves: on the next one, and then
   open();
   const sheet = await openPlan();
   const removeFirst = async () => {
-    await userEvent.click(await within(sheet).findByRole("button", { name: "Mudar imagem 1" }));
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Mais ações da imagem 1" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Remover imagem 1" }));
     const question = await screen.findByRole("alertdialog", { name: "Remover esta imagem?" });
     await userEvent.click(within(question).getByRole("button", { name: "Remover imagem" }));

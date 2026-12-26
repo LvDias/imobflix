@@ -387,7 +387,7 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByRole("img", { name: "Sala com varanda e vista para o parque" })).toBeVisible();
         await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
         await expectAccessible(page, width);
-        for (const position of [1, 2, 4]) await page.getByRole("button", { name: `Mudar foto ${position}` }).click();
+        for (const position of [1, 2, 4]) await page.getByRole("button", { name: `Mais ações da foto ${position}` }).click();
         await expect(page.getByRole("button", { name: "Tornar capa foto 4" })).toBeVisible();
         await expectAccessible(page, width);
         await page.getByRole("button", { name: "Legenda da foto 2" }).click();
@@ -727,7 +727,7 @@ test("photos are sent, and the keyboard changes their order without losing the p
   await expect(page.getByText("Envio terminado.")).toBeVisible();
   await expect(page.getByRole("listitem", { name: "Foto 4 de 4" }).getByRole("img", { name: "Foto nova 3" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Mudar foto 1" }).press("Enter");
+  await page.getByRole("button", { name: "Mais ações da foto 1" }).press("Enter");
   await page.getByRole("button", { name: "Depois foto 1" }).focus();
   for (const position of [2, 3]) {
     await page.keyboard.press("Enter");
@@ -1085,6 +1085,11 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     await openAll(page);
     await expect(page.getByText("Não foi possível preparar esta foto.")).toBeVisible();
     await expect(page.getByText("Imóvel cadastrado")).toBeVisible();
+    await expectNothingLost(page);
+    const more = page.getByRole("button", { name: "Mais ações da foto 4" });
+    await expectInReach(more);
+    await more.click();
+    await expect(page.getByRole("button", { name: "Tornar capa foto 4" })).toBeVisible();
     await expectNothingLost(page);
     for (const section of ["Preços", "Localização"]) {
       await page.getByRole("button", { name: `Editar ${section}` }).click();
