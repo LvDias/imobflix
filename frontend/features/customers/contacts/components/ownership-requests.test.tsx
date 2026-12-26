@@ -16,7 +16,7 @@ import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
 import { ContactsPage } from "./contacts-page";
 import { RequestsPage } from "./requests-page";
-import { bia, list, refuse, serveRecord } from "./test-support";
+import { bia, list, refuse, serveRecord, openRowsWhenShown } from "./test-support";
 
 const { push, replaceDocument } = vi.hoisted(() => ({ push: vi.fn(), replaceDocument: vi.fn() }));
 vi.mock("@/lib/session", async (original) => ({ ...(await original<object>()), replaceDocument }));
@@ -55,14 +55,14 @@ const team = (current: string) => {
   ]);
 };
 const openRecord = (permissions = manager) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <ContactPage id={bia.id} />
       <Toaster />
     </>,
     permissions,
     "agency",
-  );
+  ));
 const attendance = async () => within(await screen.findByRole("region", { name: "Atendimento" }));
 const press = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 const confirm = async (name: string) =>
@@ -548,6 +548,7 @@ describe("accepting", () => {
         </>
       );
     }
+    openRowsWhenShown();
     renderSignedIn(<Page />, broker, "agency");
     await userEvent.click((await dialog()).getByRole("button", { name: "Aceitar pedido" }));
     await screen.findByRole("button", { name: "Aceitando…" });

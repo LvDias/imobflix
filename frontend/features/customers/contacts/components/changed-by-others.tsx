@@ -8,6 +8,7 @@ import { failureText, focusOnMount, maybeDone } from "@/components/shared/failur
 import { useRemovalLanding } from "@/components/shared/focus-next";
 import { FormAlert } from "@/components/shared/form-alert";
 import { isUnconfirmed } from "@/components/shared/form-sheet";
+import { useRowNote, useRows } from "@/components/shared/record-rows";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -41,6 +42,9 @@ function keptUntil(changedAt: string) {
   return formatDay(day.toISOString().slice(0, 10));
 }
 
+export const changesOf = (contact: Contact, blocks: DataBlock[]) =>
+  contact.origin?.changed_by_others.filter(({ block }) => blocks.includes(block)) ?? [];
+
 export function ChangedByOthers({
   contact,
   blocks,
@@ -53,7 +57,14 @@ export function ChangedByOthers({
   onRestored?: () => void;
 }) {
   const [failure, setFailure] = useState<{ text: string }>();
-  const changes = contact.origin?.changed_by_others.filter(({ block }) => blocks.includes(block)) ?? [];
+  const changes = changesOf(contact, blocks);
+  const rows = useRows();
+  useRowNote(changes.length > 0 && "Mudado por outra pessoa", true);
+  // A hidden alert takes no focus: the row opens together with it.
+  function fail(next: { text: string } | undefined) {
+    setFailure(next);
+    if (next) rows?.toggle(headingId, true);
+  }
   return (
     <>
       {failure && (
@@ -72,7 +83,7 @@ export function ChangedByOthers({
                   contact={contact}
                   change={change}
                   headingId={headingId}
-                  onFailure={setFailure}
+                  onFailure={fail}
                   onRestored={onRestored}
                 />
               ))}

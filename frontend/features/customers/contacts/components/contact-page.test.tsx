@@ -17,7 +17,7 @@ import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { loseNetworkIn } from "@/test/network-gone";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
-import { bia, launch, list, refuse, serveRecord, summary, vip } from "./test-support";
+import { bia, launch, list, refuse, serveRecord, summary, vip, openRowsWhenShown } from "./test-support";
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace }) }));
@@ -30,7 +30,7 @@ let changes: unknown[];
 const PrivacyActions: PrivacyActionsType = ({ mergeWith }) => <p>Privacidade {mergeWith?.name}</p>;
 
 const open = (permissions = broker) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <PageLeftBehind>
         <ContactPage id={bia.id} PrivacyActions={PrivacyActions} />
@@ -38,7 +38,7 @@ const open = (permissions = broker) =>
       <Toaster />
     </>,
     permissions,
-  );
+  ));
 const section = (name: string) => screen.findByRole("region", { name });
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const edit = async (title: string) => {
@@ -500,7 +500,7 @@ describe("documents", () => {
     const documents = await section("Documentos pessoais");
     expect(within(documents).getByText("•••.•••.•••-25")).toBeInTheDocument();
     expect(within(documents).getByText("Você não tem acesso aos documentos.")).toBeInTheDocument();
-    expect(within(documents).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(documents).queryByRole("button", { name: /^(Mostrar|Editar)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
   });
@@ -1330,4 +1330,59 @@ it("shows that it is loading while the first reading waits for the network", asy
   open();
   expect(await screen.findByText("Carregando…")).toBeInTheDocument();
   expect(screen.queryByText("Não foi possível atualizar.")).not.toBeInTheDocument();
+});
+
+describe("closed rows", () => {
+  const open_ = () =>
+    renderSignedIn(<ContactPage id={bia.id} PrivacyActions={PrivacyActions} />, broker);
+  const row = async (name: string) =>
+    screen.findByRole("button", { name: new RegExp(`^${name}`), expanded: false });
+
+  it("say what there is, never a number of a document, a street or a note", async () => {
+    open_();
+
+    expect(await row("Contato")).toHaveAccessibleName("Contato Telefone e e-mail");
+    expect(await row("Documentos pessoais")).toHaveAccessibleName("Documentos pessoais CPF guardado · RG guardado");
+    expect(await row("Sobre a pessoa")).toHaveAccessibleName("Sobre a pessoa Informado");
+    expect(await row("Endereço")).toHaveAccessibleName("Endereço Centro, Goiânia");
+    expect((await row("Perfil e origem")).getAttribute("aria-labelledby")).toContain("perfil");
+    expect(await row("Perfil e origem")).not.toHaveAccessibleName(/varanda/);
+    expect(await row("Perfil e origem")).toHaveAccessibleName(/tem anotações/);
+  });
+
+  it("mask a shown CPF again after the row is closed", async () => {
+    server.use(http.post("*/api/contacts/:id/reveals", () => HttpResponse.json({ data: { value: "52998224725" } })));
+    open_();
+    await userEvent.click(await row("Documentos pessoais"));
+    await userEvent.click(screen.getByRole("button", { name: "Mostrar CPF" }));
+    expect(await screen.findByText("529.982.247-25")).toBeVisible();
+
+    const toggle = screen.getByRole("button", { name: /^Documentos pessoais/ });
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+
+    expect(screen.queryByText("529.982.247-25")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mostrar CPF" })).toBeVisible();
+  });
+
+  it("open the row of a removal that is refused after everything was closed", async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.delete("*/api/contacts/:id", async () => {
+        await held;
+        return refuse(409, "Este cliente tem negócios.", null, "refused");
+      }),
+    );
+    open_();
+    await userEvent.click(await row("Dados e privacidade"));
+    await userEvent.click(screen.getByRole("button", { name: "Remover cliente" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    await userEvent.click(screen.getByRole("button", { name: "Abrir tudo" }));
+    await userEvent.click(screen.getByRole("button", { name: "Fechar tudo" }));
+    answer();
+
+    expect(await screen.findByText("Este cliente tem negócios.")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Dados e privacidade/ })).toHaveAttribute("aria-expanded", "true");
+  });
 });

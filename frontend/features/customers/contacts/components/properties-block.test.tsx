@@ -8,7 +8,7 @@ import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import type { ContactProperty } from "../api/use-record";
 import { ContactPage } from "./contact-page";
-import { bia, list, refuse, serveRecord } from "./test-support";
+import { bia, list, refuse, serveRecord, openRowsWhenShown } from "./test-support";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
@@ -39,7 +39,7 @@ const serve = (properties: ContactProperty[]) =>
     }),
   );
 const open = (permissions = broker, kind: "individual" | "agency" = "individual", enabled = true) =>
-  renderSignedIn(<ContactPage id={bia.id} />, permissions, kind, enabled);
+  (openRowsWhenShown(), renderSignedIn(<ContactPage id={bia.id} />, permissions, kind, enabled));
 const allow = (client: ReturnType<typeof open>["client"], permissions: string[]) =>
   act(async () => {
     client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) =>

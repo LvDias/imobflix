@@ -7,7 +7,7 @@ import { member, renderSignedIn, sendFilesNatively, serveMembers } from "@/featu
 import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { ContactPage } from "./contact-page";
-import { bia, list, refuse, serveRecord } from "./test-support";
+import { bia, list, refuse, serveRecord, openRowsWhenShown } from "./test-support";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
@@ -58,14 +58,14 @@ beforeEach(async () => {
 });
 
 const show = (permissions = owner) =>
-  renderSignedIn(
+  (openRowsWhenShown(), renderSignedIn(
     <>
       <ContactPage id={bia.id} />
       <Toaster />
     </>,
     permissions,
     "agency",
-  );
+  ));
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 const emptyProfession = async () => {
   await press("Editar Sobre a pessoa");

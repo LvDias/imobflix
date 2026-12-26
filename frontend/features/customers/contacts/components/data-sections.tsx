@@ -3,12 +3,13 @@
 import { useRef, useState } from "react";
 import { MaskedValue, SensitiveField } from "@/components/shared/sensitive-field";
 import { documentLabels } from "@/components/shared/document-number";
+import { useRows } from "@/components/shared/record-rows";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { formatZipCode } from "@/components/shared/zip-code";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { documentLocked, tooManyReveals, useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
-import { useDocumentLock } from "@/features/customers/shared/api/use-ownership";
+import { useDocumentLock, type DataBlock } from "@/features/customers/shared/api/use-ownership";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { legalBasisLabels, maritalStatusLabels } from "@/features/customers/shared/components/personal-labels";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
@@ -17,7 +18,7 @@ import { RecordSection } from "@/features/customers/shared/components/record-sec
 import { useLostDocuments } from "@/features/customers/shared/components/use-lost-documents";
 import { Value, Values } from "@/features/customers/shared/components/values";
 import { revealField, type Contact } from "../api/use-contacts";
-import { ChangedByOthers } from "./changed-by-others";
+import { ChangedByOthers, changesOf } from "./changed-by-others";
 import { ContactTags } from "./contact-tags";
 import {
   AddressForm,
@@ -33,17 +34,23 @@ import { SectionSheet, type SectionFormProps } from "./section-form";
 
 type Section = { id: string; title: string; contact: Contact; onMerge?: (other: Person) => void };
 
+// What another person changed takes the place of the usual words of the closed row, as its warning.
+const usualSummary = (contact: Contact, blocks: DataBlock[], summary: string) =>
+  changesOf(contact, blocks).length > 0 ? undefined : summary;
+
 function EditableSection({
   id,
   title,
   contact,
   form,
+  summary,
   onEdit,
   sheet,
   headingRef,
   children,
 }: Section & {
   form: (props: SectionFormProps) => React.ReactNode;
+  summary: string | undefined;
   onEdit?: () => void;
   sheet?: { open: boolean; onOpenChange: (open: boolean) => void };
   headingRef?: React.Ref<HTMLHeadingElement>;
@@ -64,6 +71,7 @@ function EditableSection({
       id={id}
       title={title}
       headingRef={headingRef}
+      summary={summary}
       action={
         <Button
           ref={editRef}
@@ -101,7 +109,15 @@ function EditableSection({
 export function ContactSection(section: Section) {
   const { contact_type, name, whatsapp, email } = section.contact;
   return (
-    <EditableSection {...section} form={(props) => <ContactForm {...props} />}>
+    <EditableSection
+      {...section}
+      summary={usualSummary(
+        section.contact,
+        ["name", "whatsapp", "email"],
+        whatsapp ? (email ? "Telefone e e-mail" : "Telefone") : "Falta o WhatsApp",
+      )}
+      form={(props) => <ContactForm {...props} />}
+    >
       <ChangedByOthers contact={section.contact} blocks={["name", "whatsapp", "email"]} headingId={section.id} />
       <Values>
         <Value label={contact_type === "company" ? "Nome da empresa" : "Nome"}>{name}</Value>
@@ -117,6 +133,8 @@ export function DocumentsSection(section: Section) {
   const { contact } = section;
   const canSeeDocuments = useCanSeeDocuments();
   const { isLocked } = useDocumentLock(contact.origin);
+  // Closing the row hides a shown number again: the field starts over, masked.
+  const isOpen = useRows()?.isOpen(section.id);
   const [first, setFirst] = useState<NumberField>();
   const [saves, setSaves] = useState(0);
   const [open, setOpen] = useState(false);
@@ -128,10 +146,17 @@ export function DocumentsSection(section: Section) {
     { name: "document" as const, label: documentLabel, saved: contact.document, locked: isLocked },
     ...(company ? [] : [{ name: "rg" as const, label: "RG", saved: contact.rg, locked: false }]),
   ];
+  // Which numbers are kept, never one of them nor its end.
+  const kept = numbers.filter(({ saved }) => saved).map(({ label }) => `${label} guardado`);
+  const summary = usualSummary(contact, ["document", "rg"], kept.join(" · ") || "Nada informado");
 
   if (!canSeeDocuments) {
     return (
-      <RecordSection id={section.id} title={section.title}>
+      <RecordSection
+        id={section.id}
+        title={section.title}
+        summary={numbers.some(({ saved }) => saved) ? kept.join(" · ") : "Nada informado"}
+      >
         <Values>
           {numbers.map(({ name, label, saved }) => (
             <Value key={name} label={label}>
@@ -147,6 +172,7 @@ export function DocumentsSection(section: Section) {
   return (
     <EditableSection
       {...section}
+      summary={summary}
       onEdit={() => setFirst(undefined)}
       sheet={sheet}
       form={(props) => (
@@ -181,7 +207,7 @@ export function DocumentsSection(section: Section) {
             saved ? (
               <SensitiveField
                 key={name}
-                recordId={`${contact.id} ${saves} ${saved.ending}`}
+                recordId={`${contact.id} ${saves} ${saved.ending} ${isOpen}`}
                 name={name}
                 label={label}
                 saved={saved}
@@ -228,7 +254,15 @@ export function PersonalSection(section: Section) {
   const { birth_date, age, marital_status, profession } = section.contact;
   const years = typeof age === "number" && `${age} ${age === 1 ? "ano" : "anos"}`;
   return (
-    <EditableSection {...section} form={(props) => <PersonalForm {...props} />}>
+    <EditableSection
+      {...section}
+      summary={usualSummary(
+        section.contact,
+        ["birth_date", "marital_status", "profession"],
+        birth_date || marital_status || profession ? "Informado" : "Nada informado",
+      )}
+      form={(props) => <PersonalForm {...props} />}
+    >
       <ChangedByOthers contact={section.contact} blocks={["birth_date", "marital_status", "profession"]} headingId={section.id} />
       {birth_date || marital_status || profession ? (
         <Values>
@@ -245,10 +279,17 @@ export function PersonalSection(section: Section) {
 
 export function AddressSection(section: Section) {
   const { zip_code, street, number, complement, district, city, state } = section.contact;
+  const hasAddress = [zip_code, street, number, complement, district, city, state].some(Boolean);
+  // Closed, only the district and the city.
+  const near = [district, city].filter(Boolean).join(", ") || (hasAddress ? "Informado" : "Nada informado");
   return (
-    <EditableSection {...section} form={(props) => <AddressForm {...props} />}>
+    <EditableSection
+      {...section}
+      summary={usualSummary(section.contact, ["address"], near)}
+      form={(props) => <AddressForm {...props} />}
+    >
       <ChangedByOthers contact={section.contact} blocks={["address"]} headingId={section.id} />
-      {[zip_code, street, number, complement, district, city, state].some(Boolean) ? (
+      {hasAddress ? (
         <Values>
           <Value label="CEP">{zip_code && formatZipCode(zip_code)}</Value>
           <Value label="Rua">{street}</Value>
@@ -269,7 +310,12 @@ export function ProfileSection(section: Section) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { profiles, labels, source, first_contact_on, legal_basis, external_reference, notes } = section.contact;
   return (
-    <EditableSection {...section} headingRef={headingRef} form={(props) => <ProfileForm {...props} />}>
+    <EditableSection
+      {...section}
+      headingRef={headingRef}
+      summary={[source ? sourceLabels[source] : "Origem não informada", notes && "tem anotações"].filter(Boolean).join(" · ")}
+      form={(props) => <ProfileForm {...props} />}
+    >
       <Values>
         <Value label="Perfis">{profiles.length > 0 && <ContactTags profiles={profiles} labels={[]} />}</Value>
         <Value label="Etiquetas">
