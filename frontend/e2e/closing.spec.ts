@@ -1227,15 +1227,25 @@ test.describe("the page left behind", () => {
             await expect.poll(() => state.reads).toBeGreaterThan(0);
             await page.waitForTimeout(500);
             await expect(sheet(page)).toBeVisible();
-            const notice = page.getByText(what === "who left" ? "Um participante deste negócio mudou." : "Este negócio não está mais disponível.");
+            // The customer was to leave with the ending: a deal that is gone takes the document away, with what it kept of them.
+            const notice = page.getByText(
+              what === "who left"
+                ? "Um participante deste negócio mudou."
+                : "Não encontramos este negócio. Ele pode já ter saído da imobiliária.",
+            );
             await expect(notice).toHaveCount(0);
+            await page.evaluate(() => document.documentElement.setAttribute("data-before", ""));
             answer.resolve();
             if (isSaved) await expect(page.getByText(/^Negócio fechado\./)).toBeVisible();
             else await expect(notice).toHaveCount(1);
             await expect(sheet(page)).toHaveCount(0);
             await page.waitForTimeout(300);
             if (isSaved) await expect(notice).toHaveCount(0);
-            else await expect(notice).toContainText(mayBeSaved("Fechar negócio"));
+            else if (what === "who left") await expect(notice).toContainText(mayBeSaved("Fechar negócio"));
+            else {
+              await expect(page.locator("html[data-before]")).toHaveCount(0);
+              await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+            }
             expect(sent).toBe(1);
           });
         }
