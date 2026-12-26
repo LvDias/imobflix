@@ -64,7 +64,7 @@ impl Stored {
         let (after, payment, entry) = paid.unwrap();
         let batch = EntryBatch::new(&self.actor).create([entry]);
         ChargeChange {
-            payment: Some((PaymentChange::Recorded(payment), batch)),
+            payment: Some((PaymentChange::Recorded(payment, None), batch)),
             ..self.change(before, after)
         }
     }
@@ -241,7 +241,7 @@ async fn undoing_removes_the_expense_once_and_the_cycle_can_be_paid_again(pool: 
     let stored = stored(&pool, |_, data| data).await;
     let payment = stored.payment(&stored.charge);
     stored.repository.save(&payment).await.unwrap();
-    let Some((PaymentChange::Recorded(recorded), batch)) = &payment.payment else {
+    let Some((PaymentChange::Recorded(recorded, _), batch)) = &payment.payment else {
         panic!("a payment");
     };
     let paid = stored.current().await;

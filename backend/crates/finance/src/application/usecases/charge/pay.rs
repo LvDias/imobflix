@@ -3,9 +3,11 @@ use time::Date;
 use uuid::Uuid;
 
 use super::{ChargeDesk, ChargeDetails, ensure_not_ended};
+use crate::application::action::Action;
 use crate::application::entry_batch::EntryBatch;
 use crate::application::repositories::traits::PaymentChange;
-use crate::enterprise::value_objects::Amount;
+use crate::enterprise::entities::RecurringCharge;
+use crate::enterprise::value_objects::{Amount, EntryOrigin};
 
 pub struct PayChargeRequest {
     pub book_id: Uuid,
@@ -13,6 +15,8 @@ pub struct PayChargeRequest {
     pub due_date: Date,
     pub date: Date,
     pub amount: Amount,
+    pub version: Option<i32>,
+    pub action_id: Option<Uuid>,
     pub today: Date,
 }
 
@@ -34,15 +38,17 @@ impl PayChargeUseCase {
         actor: &Actor,
         request: PayChargeRequest,
     ) -> Result<PayChargeResponse, UseCaseError> {
-        let before = self.desk.find(actor, request.book_id, request.id).await?;
-        ensure_not_ended(&before)?;
-        let next_due_date = before.data().next_due_date();
-        if request.due_date < next_due_date {
-            return Err(UseCaseError::Refused(
-                "Este vencimento já foi pago. Confira os últimos pagamentos.".into(),
-            ));
+        let action = request
+            .action_id
+            .map(|id| Action::new(actor, "charge.pay", id));
+        let (before, is_recorded) = self.read(actor, &request, action.as_ref()).await?;
+        if is_recorded {
+            return self.answer(request.today, before).await;
         }
-        if request.due_date > next_due_date {
+        let is_seen = request
+            .version
+            .is_none_or(|version| version == before.version());
+        if request.due_date != before.data().next_due_date() || !is_seen {
             return Err(UseCaseError::Conflict("charge".into()));
         }
         let catalog = self
@@ -59,12 +65,59 @@ impl PayChargeUseCase {
         })?;
         let (after, payment, entry) = before.paid(&catalog, request.date, request.amount)?;
         let batch = EntryBatch::new(actor).create([entry]);
-        let payment = Some((PaymentChange::Recorded(payment), batch));
-        self.desk
-            .save(actor, before, after.clone(), payment)
-            .await?;
+        let payment = Some((PaymentChange::Recorded(payment, action.clone()), batch));
+        let saved = self.desk.save(actor, before, after.clone(), payment).await;
+        if matches!(saved, Err(UseCaseError::Conflict(_))) {
+            // Another one was saved at the same time: this same payment, or one of the same due date.
+            let (now, is_recorded) = self.read(actor, &request, action.as_ref()).await?;
+            if is_recorded {
+                return self.answer(request.today, now).await;
+            }
+        }
+        saved?;
+        self.answer(request.today, after).await
+    }
+
+    /// The charge of now, and whether this same payment is already in it. Refuses what can no longer be paid.
+    async fn read(
+        &self,
+        actor: &Actor,
+        request: &PayChargeRequest,
+        action: Option<&Action>,
+    ) -> Result<(RecurringCharge, bool), UseCaseError> {
+        let find = || self.desk.find(actor, request.book_id, request.id);
+        let charge = find().await?;
+        if let Some(action) = action
+            && let Some(entry_id) = self.desk.charge_repository.registered_by(action).await?
+        {
+            let entries = self
+                .desk
+                .entry_repository
+                .find(actor.workspace_id(), charge.book_id(), &[entry_id])
+                .await?;
+            let origin = EntryOrigin::Charge(charge.id());
+            if entries.iter().any(|entry| entry.data().origin == origin) {
+                // Read again: it may have been recorded after the reading above.
+                return Ok((find().await?, true));
+            }
+            return Err(UseCaseError::Conflict("charge payment".into()));
+        }
+        ensure_not_ended(&charge)?;
+        if charge.data().paid_until >= Some(request.due_date) {
+            return Err(UseCaseError::Refused(
+                "Este vencimento já foi pago. Confira os últimos pagamentos.".into(),
+            ));
+        }
+        Ok((charge, false))
+    }
+
+    async fn answer(
+        &self,
+        today: Date,
+        charge: RecurringCharge,
+    ) -> Result<PayChargeResponse, UseCaseError> {
         Ok(PayChargeResponse {
-            data: self.desk.details_of(request.today, after).await?,
+            data: self.desk.details_of(today, charge).await?,
         })
     }
 }
@@ -75,9 +128,12 @@ mod tests {
 
     use super::*;
     use crate::application::usecases::charge::scene::{Scene, TODAY, field, status};
+    use crate::application::usecases::charge::undo_payment::{
+        UndoChargePaymentRequest, UndoChargePaymentUseCase,
+    };
     use crate::enterprise::entities::ChargeData;
-    use crate::enterprise::value_objects::{EntryGroup, EntryOrigin, EntryStatus, PaymentMethod};
-    use crate::test_support::cents;
+    use crate::enterprise::value_objects::{EntryGroup, EntryStatus, PaymentMethod};
+    use crate::test_support::{cents, monthly};
 
     #[tokio::test]
     async fn a_payment_creates_the_expense_and_pays_the_oldest_cycle_once() {
@@ -124,12 +180,8 @@ mod tests {
         let charge = scene.store(scene.data());
         let use_case = PayChargeUseCase::new(scene.desk.clone());
         let request = |date| PayChargeRequest {
-            book_id: scene.book_id(),
-            id: charge.id(),
-            due_date: date!(2026 - 02 - 10),
             date,
-            amount: cents(1),
-            today: TODAY,
+            ..scene.payment(charge.id(), date!(2026 - 02 - 10))
         };
         let invalid = request(date!(1800 - 01 - 01));
         let refused = use_case.handle(&scene.owner, invalid).await;
@@ -149,17 +201,138 @@ mod tests {
             let scene = Scene::new();
             let charge = scene.store(scene.data());
             let (actor, expected) = scene.visitors().swap_remove(index);
-            let request = PayChargeRequest {
-                book_id: scene.book_id(),
-                id: charge.id(),
-                due_date: date!(2026 - 02 - 10),
-                date: TODAY,
-                amount: cents(1),
-                today: TODAY,
-            };
+            let request = scene.payment(charge.id(), date!(2026 - 02 - 10));
             let use_case = PayChargeUseCase::new(scene.desk.clone());
             assert_eq!(status(use_case.handle(&actor, request).await), expected);
             assert_eq!(scene.entries.entries().len(), usize::from(expected == 200));
         }
+    }
+
+    const DUE: Date = date!(2026 - 02 - 10);
+
+    #[tokio::test]
+    async fn a_charge_changed_since_it_was_seen_is_not_paid() {
+        let scene = Scene::new();
+        let seen = scene.store(scene.data());
+        let use_case = PayChargeUseCase::new(scene.desk.clone());
+        let request = |version| PayChargeRequest {
+            version: Some(version),
+            ..scene.payment(seen.id(), DUE)
+        };
+        let changed = seen.changed(ChargeData {
+            amount: cents(20_000),
+            payment_method: PaymentMethod::CreditCard,
+            card_id: Some(scene.catalog.card),
+            ..seen.data().clone()
+        });
+        let changed = changed.unwrap();
+        scene
+            .desk
+            .save(&scene.owner, seen.clone(), changed.clone(), None)
+            .await
+            .unwrap();
+        let refused = use_case.handle(&scene.owner, request(seen.version())).await;
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        assert!(scene.entries.entries().is_empty());
+        let paid = use_case.handle(&scene.owner, request(changed.version()));
+        assert_eq!(status(paid.await), 200);
+        assert_eq!(scene.entries.entries().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn another_due_day_without_a_payment_is_a_change_and_not_already_paid() {
+        let scene = Scene::new();
+        let paid_until = Some(date!(2026 - 01 - 10));
+        let seen = scene.store(ChargeData {
+            paid_until,
+            ..scene.data()
+        });
+        assert_eq!(seen.data().next_due_date(), DUE);
+        let changed = seen.changed(ChargeData {
+            schedule: monthly(20, 5),
+            ..seen.data().clone()
+        });
+        let changed = changed.unwrap();
+        assert!(changed.data().next_due_date() < DUE);
+        scene
+            .desk
+            .save(&scene.owner, seen.clone(), changed, None)
+            .await
+            .unwrap();
+        let refused = scene.pay(seen.id(), DUE).await;
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        assert!(scene.entries.entries().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_same_payment_again_answers_with_the_charge_of_now() {
+        let scene = Scene::new();
+        let seen = scene.store(scene.data());
+        let action_id = Some(Uuid::now_v7());
+        let use_case = PayChargeUseCase::new(scene.desk.clone());
+        let again = async || {
+            let request = PayChargeRequest {
+                version: Some(seen.version()),
+                action_id,
+                ..scene.payment(seen.id(), DUE)
+            };
+            let sent = use_case.handle(&scene.owner, request).await;
+            sent.map(|response| response.data)
+        };
+        let first = again().await.unwrap();
+        assert_eq!(again().await.unwrap(), first);
+
+        let renamed = first.charge.changed(ChargeData {
+            name: "Outro nome".into(),
+            ended_on: Some(TODAY),
+            ..first.charge.data().clone()
+        });
+        let renamed = renamed.unwrap();
+        scene
+            .desk
+            .save(&scene.owner, first.charge, renamed.clone(), None)
+            .await
+            .unwrap();
+        assert_eq!(again().await.unwrap().charge, renamed);
+        assert_eq!(scene.entries.entries().len(), 1);
+
+        let other = scene.store(scene.data());
+        let elsewhere = PayChargeRequest {
+            action_id,
+            ..scene.payment(other.id(), DUE)
+        };
+        let refused = use_case.handle(&scene.owner, elsewhere).await;
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        assert_eq!(scene.entries.entries().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_payment_that_was_undone_is_not_recorded_by_its_repetition() {
+        let scene = Scene::new();
+        let charge = scene.store(scene.data());
+        let action_id = Some(Uuid::now_v7());
+        let use_case = PayChargeUseCase::new(scene.desk.clone());
+        let request = || PayChargeRequest {
+            action_id,
+            ..scene.payment(charge.id(), DUE)
+        };
+        use_case.handle(&scene.owner, request()).await.unwrap();
+        let (workspace_id, book_id) = (scene.owner.workspace_id(), scene.book_id());
+        let last =
+            scene
+                .desk
+                .charge_repository
+                .last_payments(workspace_id, book_id, charge.id(), 1);
+        let undo = UndoChargePaymentRequest {
+            book_id,
+            id: charge.id(),
+            payment_id: last.await.unwrap()[0].id,
+            today: TODAY,
+        };
+        let undone = UndoChargePaymentUseCase::new(scene.desk.clone());
+        undone.handle(&scene.owner, undo).await.unwrap();
+        let refused = use_case.handle(&scene.owner, request()).await;
+        assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+        assert!(scene.entries.entries().is_empty());
     }
 }

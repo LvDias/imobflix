@@ -10,6 +10,7 @@ import { FormField } from "@/components/shared/form-field";
 import { LeaveDialog } from "@/components/shared/leave-dialog";
 import { formatMoney, parseMoney } from "@/components/shared/money";
 import { MoneyField } from "@/components/shared/money-field";
+import { useActionId } from "@/components/shared/use-action-id";
 import { Button } from "@/components/ui/button";
 import { isConflict, RecordForm } from "../../shared/components/record-form";
 import type { HeadingRef } from "../../shared/components/record-sheet";
@@ -42,6 +43,7 @@ export function PaymentForm({
     resolver: zodResolver(paymentSchema),
     defaultValues: { amount: formatMoney(charge.amount), date: businessDate() },
   });
+  const actionIdOf = useActionId();
   const { isDirty } = useFormState({ control: form.control });
   const cents = parseMoney(useWatch({ control: form.control, name: "amount" }));
   const dueDate = charge.next_due_date;
@@ -56,7 +58,7 @@ export function PaymentForm({
         setRefused(false);
         setSending(true);
         try {
-          return await payCharge(charge, { ...values, due_date: dueDate });
+          return await payCharge(charge, { ...values, due_date: dueDate, action_id: actionIdOf(values) });
         } catch (error) {
           setSending(false);
           setRefused(error instanceof Error && isConflict(error));

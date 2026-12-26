@@ -531,3 +531,69 @@ async fn who_loses_only_the_book_gets_no_notice_and_the_owner_does(pool: PgPool)
         .await;
     assert_eq!(noticed["data"], json!([]));
 }
+
+#[sqlx::test(migrations = false)]
+async fn the_same_payment_sent_three_times_at_once_creates_one_expense(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let charge = scene.register().await;
+    let uri = format!("{}/{}", scene.charges, charge["id"].as_str().unwrap());
+    let pay = format!("{uri}/payments");
+    let due_date = &charge["next_due_date"];
+    let payment = json!({
+        "due_date": due_date,
+        "date": due_date,
+        "amount": 14_000,
+        "version": charge["version"],
+        "action_id": Uuid::now_v7(),
+    });
+    let send = || scene.send(&scene.bia, "POST", &pay, payment.clone());
+    let (one, two, three) = tokio::join!(send(), send(), send());
+    for (status, body) in [&one, &two, &three] {
+        assert_eq!((*status, &body["data"]), (201, &one.1["data"]), "{body}");
+    }
+    assert_eq!(one.1["data"]["paid_until"], *due_date);
+    assert_eq!(send().await, one);
+
+    let other = with(payment.clone(), json!({ "action_id": Uuid::now_v7() }));
+    let (status, refused) = scene.send(&scene.bia, "POST", &pay, other).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    let entries = "SELECT count(*) FROM finance.entries WHERE deleted_at IS NULL";
+    let count: i64 = sqlx::query_scalar(entries).fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 1);
+
+    let (_, found) = scene.send(&scene.bia, "GET", &uri, json!({})).await;
+    let undo = format!("{pay}/{}", found["payments"][0]["id"].as_str().unwrap());
+    let (status, _) = scene.send(&scene.bia, "DELETE", &undo, json!({})).await;
+    assert_eq!(status, 200);
+    let (status, undone) = send().await;
+    assert_eq!(
+        (status, &undone["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    let count: i64 = sqlx::query_scalar(entries).fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_payments_of_the_same_due_date_at_once_say_that_it_was_paid(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let charge = scene.register().await;
+    let pay = format!(
+        "{}/{}/payments",
+        scene.charges,
+        charge["id"].as_str().unwrap()
+    );
+    let due_date = &charge["next_due_date"];
+    let payment = json!({ "due_date": due_date, "date": due_date, "amount": 14_000 });
+    let send = || scene.send(&scene.bia, "POST", &pay, payment.clone());
+    let (one, two) = tokio::join!(send(), send());
+    let (paid, refused) = if one.0 == 201 { (one, two) } else { (two, one) };
+    assert_eq!(paid.0, 201, "{}", paid.1);
+    assert_eq!(
+        (refused.0, &refused.1["error"]["code"]),
+        (409, &json!("refused"))
+    );
+}

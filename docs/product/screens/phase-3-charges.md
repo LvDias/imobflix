@@ -81,6 +81,8 @@ In this order: what is due, the last payments, "Registrar pagamento", "Dados da 
 - **No charge:** icon `BellRing`, "Nenhuma cobrança cadastrada", "Cadastre as contas que se repetem e receba um aviso antes do vencimento.", button "Nova cobrança".
 - **Nothing overdue:** the "Em atraso" total shows `R$ 0,00` and "Nada em atraso."
 - **Someone else has just recorded the same payment (409):** "Este vencimento já foi pago. Confira os últimos pagamentos." and the sheet reloads: a second click must not pay the next cycle.
+- **The charge changed since the sheet was opened (409):** nothing is recorded. "Estes dados foram alterados em outro lugar. Recarregue para ver a versão atual." with "Recarregar", which closes the sheet, and the last payments in sight.
+- **The answer was lost, and "Registrar pagamento" is pressed again with the same amount and date:** it answers what was recorded, with the usual notice, and there is one expense.
 - **Error:** "Não foi possível carregar as cobranças."
 
 ## "Cobranças a vencer" on Início (`/`)
