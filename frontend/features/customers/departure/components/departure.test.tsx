@@ -188,6 +188,40 @@ describe("leaving", () => {
     expect(within(await screen.findByRole("dialog")).queryByText(date)).not.toBeInTheDocument();
   });
 
+  it("says in the last step, without a date, that the customers wait for an individual account", async () => {
+    const waits = /Você não tem conta individual: os seus clientes esperam até você criar uma\./;
+    const first = renderSignedIn(<LeavePage />, broker, "agency");
+    await userEvent.click(await screen.findByRole("button", { name: "Sair da imobiliária" }));
+    expect(within(await screen.findByRole("dialog")).getByText(waits)).toBeVisible();
+    first.unmount();
+    // Nobody waits.
+    const none = { customers: 0, deals: 0 };
+    preview = { ...base, goes: none, held: none, held_deals: [], held_customers: [], held_until: null };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await userEvent.click(await screen.findByRole("button", { name: "Sair da imobiliária" }));
+    expect(within(await screen.findByRole("dialog")).queryByText(waits)).not.toBeInTheDocument();
+  });
+
+  it("offers no list of customers that stay when only closed deals stay", async () => {
+    preview = { ...base, stays: { customers: 0, deals: 2 } };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await screen.findByRole("region", { name: "Clientes que vão com você" });
+    expect(screen.queryByRole("region", { name: "Clientes que ficam" })).not.toBeInTheDocument();
+    expect(screen.getByText("Nenhum cliente que você atende e 2 negócios que você vê")).toBeVisible();
+  });
+
+  it.each([
+    ["every customer held", { held: { customers: 1, deals: 1 } }, true],
+    ["only deals that stay", { stays: { customers: 0, deals: 2 } }, true],
+    ["nothing", {}, false],
+  ])("tells the rule of the closed deals: %s", async (_, amounts, told) => {
+    const none = { customers: 0, deals: 0 };
+    preview = { ...base, goes: none, held: none, stays: none, held_deals: [], held_customers: [], ...amounts };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await screen.findByRole("button", { name: "Sair da imobiliária" });
+    expect(screen.queryAllByText(/^Negócios fechados ficam na imobiliária/)).toHaveLength(told ? 1 : 0);
+  });
+
   it.each([
     ["one rented, all listed", [rented, lot], 2, "2 imóveis. 1 com locação em vigor, que por enquanto não chega à sua conta."],
     ["two rented, all listed", [rented, { ...rented, id: "b" }], 2, "2 imóveis. 2 com locação em vigor, que por enquanto não chegam à sua conta."],

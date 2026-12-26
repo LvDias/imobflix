@@ -416,6 +416,7 @@ async fn the_broker_hears_at_once_and_a_second_request_on_that_day_sends_nothing
 /// The first try may have reached the old address, with its answer lost: the days to contest are running.
 #[sqlx::test(migrations = false)]
 async fn a_broker_who_changed_the_address_is_told_at_the_new_one(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
     let emails = Arc::new(InMemoryEmailGateway::default());
     let (workspace_id, [_, bia, _]) = agency(&pool).await;
     let member_id = sqlx::query_scalar("SELECT id FROM auth.members WHERE user_id = $1")
@@ -424,7 +425,7 @@ async fn a_broker_who_changed_the_address_is_told_at_the_new_one(pool: PgPool) {
         .await
         .unwrap();
     let mailer = EmailOwnerNoticeMailer {
-        pool: pool.clone(),
+        pool: app,
         email_gateway: emails.clone(),
         web_url: "https://imobflix.example".into(),
         has_properties: false,
