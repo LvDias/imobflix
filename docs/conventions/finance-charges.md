@@ -39,7 +39,7 @@ Under `/finance/books/{book_id}/charges`:
 
 - Approved by the Maestro on 2026-12-22: finance has its own table, `finance.charge_emails`, instead of `auth.notices`, whose text is fixed when it is saved. Here the list is built again on every attempt, so a book lost or a charge paid in between is not in the e-mail.
 - `claim_email` is one atomic statement on `(workspace_id, user_id, day)`: two workers never hold the same e-mail. It also sets the next attempt, 5 minutes later and then doubling up to 1 hour, until the day is over. The row has no name, address or text, and is deleted after 30 days.
-- The id of the row is the same on every attempt and is the idempotency key of the provider. If the first attempt arrived but its answer was lost, a second one with another list is refused by the provider: one e-mail, never two.
+- The id of the row is the same on every attempt and is the idempotency key of the provider. If the first attempt arrived but its answer was lost, a second one with another list is refused by the provider and counts as sent: one e-mail, never two.
 - Finance knows only the port `ChargeMailer` and a user id. `app/src/charge_mailer.rs` finds the address and the name of the account, writes the text and uses the `EmailGateway` of `auth`. A person removed (`auth.users.deleted_at`) gets none, and it is not tried again that day.
 - The text names the account and the link carries its id (`/financeiro/avisos?conta=<workspace id>`). The id is only a hint: the screen asks before switching, and the server checks the membership.
 - Logs have ids and the error code only.
