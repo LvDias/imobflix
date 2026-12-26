@@ -203,20 +203,22 @@ function Preview({ book, preview, categories, flow, headingRef }: Props & { prev
               </summary>
               <ul className="list-disc space-y-1 pl-4">
                 <li>
-                  Valores que já estão no livro como Aguardando. Em Lançamentos, toque em Marcar como efetivado no que já
-                  está lá. Se a linha está marcada com Confira, responda nela.
-                  {/* Marcar como efetivado asks only for the date. */}
-                  <p className="leading-5!">
-                    {hasCommissions ? "Se não é comissão e o valor caiu diferente" : "Se o valor caiu diferente (imposto, divisão)"}, abra
-                    o lançamento, corrija o valor e a data e mude para Efetivado. Se duas parcelas caíram juntas, deixe a
-                    linha de fora e marque cada uma.
-                  </p>
+                  Já está em Lançamentos como Aguardando, com o mesmo valor? Deixe de fora e, lá, toque em Marcar como
+                  efetivado. Se a linha está marcada com Confira, responda nela.
                 </li>
+                {/* Marcar como efetivado asks only for the date. */}
                 <li>
-                  Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe
-                  a linha como Gasto.
+                  {hasCommissions
+                    ? "Não é comissão, já está como Aguardando e caiu com outro valor?"
+                    : "Já está como Aguardando e caiu com outro valor (imposto, divisão)?"}{" "}
+                  Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.
                 </li>
-                <li>Movimentos entre contas do mesmo livro.</li>
+                <li>Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma.</li>
+                <li>
+                  É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se
+                  não estão, importe a linha como Gasto.
+                </li>
+                <li>É um movimento entre contas do mesmo livro? Deixe de fora.</li>
                 {hasRentalMonths && (
                   <li>
                     Desses aluguéis, entram no livro só a sua taxa e a comissão da locação. Se a taxa foi descontada do

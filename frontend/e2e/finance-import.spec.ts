@@ -198,9 +198,9 @@ test("the notice opens the lines to answer and the folded rules, at 320 px with 
   await largeText(page);
   await visit(page, { width: 320, search: inPreview, shown: [line(1, { situation: "similar", similar }), line(3)] });
   const note = page.getByRole("note");
-  await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeHidden();
+  await expect(note.getByText("É um movimento entre contas do mesmo livro? Deixe de fora.")).toBeHidden();
   await note.getByText("O que deixar de fora").click();
-  await expect(note.getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
+  await expect(note.getByText("É um movimento entre contas do mesmo livro? Deixe de fora.")).toBeVisible();
   await expectNothingLost(page);
   await expectAccessible(page, 320);
   await button(page, "Mostrar só Confira").press("Enter");

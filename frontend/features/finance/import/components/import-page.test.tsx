@@ -400,18 +400,18 @@ test("says what to leave out", async () => {
       "Comissão que caiu com outro valor também vem como Nova: na própria linha, toque em “É uma comissão, com outro valor”.",
     ),
   ).toBeVisible();
-  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).not.toBeVisible();
+  expect(within(note).getByText("É um movimento entre contas do mesmo livro? Deixe de fora.")).not.toBeVisible();
   await userEvent.click(within(note).getByText("O que deixar de fora"));
-  expect(within(note).getByText("Movimentos entre contas do mesmo livro.")).toBeVisible();
+  expect(within(note).getByText("É um movimento entre contas do mesmo livro? Deixe de fora.")).toBeVisible();
   const items = within(note).getAllByRole("listitem");
-  expect(items).toHaveLength(3);
+  expect(items.map(({ textContent }) => textContent)).toEqual([
+    "Já está em Lançamentos como Aguardando, com o mesmo valor? Deixe de fora e, lá, toque em Marcar como efetivado. Se a linha está marcada com Confira, responda nela.",
+    "Não é comissão, já está como Aguardando e caiu com outro valor? Deixe de fora. Em Lançamentos, abra o lançamento, corrija o valor e a data e mude para Efetivado.",
+    "Duas parcelas caíram juntas? Deixe a linha de fora e, em Lançamentos, marque cada uma.",
+    "É o pagamento da fatura? Se as compras do cartão já estão no livro, deixe de fora e registre em Cartões. Se não estão, importe a linha como Gasto.",
+    "É um movimento entre contas do mesmo livro? Deixe de fora.",
+  ]);
   expect(within(note).getByText(/^Deixe de fora também os resgates/)).toBeInTheDocument();
-  expect(items[0]).toHaveTextContent(
-    /^Valores que já estão no livro como Aguardando\. Em Lançamentos, toque em Marcar como efetivado no que já está lá\. Se a linha está marcada com Confira, responda nela\. ?Se não é comissão e o valor caiu diferente, abra o lançamento, corrija o valor e a data e mude para Efetivado\. Se duas parcelas caíram juntas, deixe a linha de fora e marque cada uma\.$/,
-  );
-  expect(items[1]).toHaveTextContent(
-    "Pagamento de fatura, se as compras do cartão já estão no livro: registre em Cartões. Se não estão, importe a linha como Gasto.",
-  );
   expect(within(note).queryByText(/aluguéis/)).not.toBeInTheDocument();
   expect(within(note).queryByText(/taxa/)).not.toBeInTheDocument();
   expect(within(note).getByText(/^Uma linha parece repetida e começa desmarcada\. A marca pode errar\. Se o lançamento do livro ainda está Aguardando, veja abaixo\.$/)).toBeVisible();
@@ -872,7 +872,7 @@ test("a personal book has no commission to choose", async () => {
   open(`?livro=pessoal&importacao=${importId}`);
   await row(1);
   expect(screen.queryByRole("button", { name: /outro valor/ })).not.toBeInTheDocument();
-  expect(screen.getByRole("note")).toHaveTextContent("Se o valor caiu diferente (imposto, divisão), abra o lançamento");
+  expect(screen.getByRole("note")).toHaveTextContent("Já está como Aguardando e caiu com outro valor (imposto, divisão)? Deixe de fora.");
 });
 
 const twoLeftOut =
