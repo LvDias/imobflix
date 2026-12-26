@@ -66,6 +66,8 @@ For a closed deal, also "Data de fechamento" and "Prazo total: 84 dias" (first c
 
 One block per interest, newest first: "Quer" ("Comprar" / "Vender"), "Origem", "Campanha", "Imóvel de interesse", "Entrada disponível", "Parcela desejada", "Mensagem", "Recebido em". UTM fields behind "Dados da campanha" †. Empty fields are left out here. "Editar" for those created by a person; one that came from the site shows its data as received, with only "Origem" locked as "Site". `external_reference`, when filled: "Referência importada".
 
+**"Ligar imóvel"**, under the text of "Imóvel de interesse", is there while "Ligar a um imóvel" is (`properties.md`, section 5): open deal, nothing linked, and a reader who sees properties. It opens the same sheet with that text already in the search, which looks for it at once. The person chooses: nothing is linked alone. The text came from a visitor, so it goes to the search without phone, e-mail, CPF and CNPJ (`withoutPersonalData`, beside the rule of A26): neither the address of the page nor the one of the request gets them. With nothing left, the search opens empty. The interest keeps the text as it was received. **Limit:** a name of a person in the text still goes. What the person types keeps the rule of the search. Once linked, the button leaves and the focus goes to "Imóvel e valores". Closed without linking, it returns to the button. For screen readers the name of the button goes on with "do interesse recebido em {data}" †, since a deal may have more than one interest.
+
 ### Descrição
 
 - With text typed and not saved, leaving by a link, closing or reloading the tab asks first, as in the profile (`useLeaveGuard`).

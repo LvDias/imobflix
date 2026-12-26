@@ -296,7 +296,7 @@ function OpenDeal({
                 formRef={descriptionRef}
               />
               <PeopleSection {...sections.people} deal={deal} />
-              <LeadsSection {...sections.leads} deal={deal} />
+              <LeadsSection {...sections.leads} deal={deal} slots={property} propertyRef={propertyRef} />
               <RemovalSection {...sections.removal} deal={deal} />
             </RowGroup>
           </div>

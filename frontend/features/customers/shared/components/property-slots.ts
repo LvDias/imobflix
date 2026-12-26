@@ -13,6 +13,7 @@ export type FoundProperty = SeenProperty & {
 
 export type PropertySlots = {
   Search: React.ComponentType<{
+    initialText?: string;
     onPick: (property: FoundProperty) => void;
     error?: string;
     ref?: React.Ref<HTMLInputElement>;

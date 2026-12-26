@@ -89,7 +89,18 @@ const captorOf: Schemas["PropertyListingDto"] = {
   can_change_captor: false,
 };
 
-async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false, listing = captorOf, unavailable = false, purpose = flat.purpose } = {}) {
+const interestIn = (property_of_interest: string): Schemas["LeadDto"] => ({
+  id: "interesse",
+  version: 1,
+  contact_id: "bia",
+  deal_id: "negocio",
+  intent: "buy",
+  source: "site",
+  property_of_interest,
+  received_at: at,
+});
+
+async function serve(page: Page, { linked = false, closed = 0, enabled = true, owners = [rui], inAgency = false, listing = captorOf, unavailable = false, purpose = flat.purpose, interest = "" } = {}) {
   let property = { ...flat, purpose, ...(inAgency && { listing }) };
   let deal: Schemas["DealDto"] = start;
   const captor_follows = "following_captor_id" in listing ? listing.captor?.name : null;
@@ -102,6 +113,7 @@ async function serve(page: Page, { linked = false, closed = 0, enabled = true, o
     ...(inAgency && { captor_follows }),
   });
   if (linked) deal = { ...deal, property_title: flat.title, linked_property: link(true) };
+  if (interest) deal = { ...deal, leads: [interestIn(interest)] };
   if (unavailable) deal = { ...deal, property_title: flat.title, is_link_unavailable: true };
   const cards = Array.from({ length: 6 }, (_, index) => ({
     id: `negocio-${index}`,
@@ -400,6 +412,68 @@ for (const isLarge of [false, true]) {
   });
 }
 
+const fromInterest = "Ligar imóvel do interesse recebido em 20/12/2026 12:00";
+
+for (const width of [320, 360, 1280]) {
+  test(`by keyboard, the text of the interest opens the search, and the person chooses, at ${width}px`, async ({ page }) => {
+    await serve(page, { interest: "Apartamento de 3 quartos no Residencial Inventado" });
+    const asked: (string | null)[] = [];
+    const changes: unknown[] = [];
+    page.on("request", (request) => {
+      const { pathname, searchParams } = new URL(request.url());
+      if (pathname === "/api/properties") asked.push(searchParams.get("text"));
+      if (request.method() === "PATCH") changes.push(request.postDataJSON());
+    });
+    await open(page, "/negocios/negocio", width);
+    const link = region(page, "Dados do interesse").getByRole("button", { name: fromInterest, exact: true });
+    await expect(link).toBeVisible();
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 36);
+    await expectAccessible(page, width);
+
+    await link.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Ligar a um imóvel" });
+    await expect(sheet.getByRole("searchbox")).toBeFocused();
+    await expect(sheet.getByRole("searchbox")).toHaveValue("Apartamento de 3 quartos no Residencial Inventado");
+    await expect(sheet.getByText("2 imóveis encontrados.")).toBeVisible();
+    expect(new Set(asked)).toEqual(new Set(["Apartamento de 3 quartos no Residencial Inventado"]));
+    await expectAccessible(page, width);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(link).toBeFocused();
+    expect(changes).toEqual([]);
+
+    await page.keyboard.press("Enter");
+    await sheet.getByRole("button", { name: /IM-0042/ }).press("Enter");
+    await sheet.getByRole("button", { name: "Ligar imóvel" }).press("Enter");
+    await expect(page.getByText("Imóvel ligado ao negócio.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Imóvel e valores" })).toBeFocused();
+    await expect(region(page, "Imóvel e valores").getByRole("link", { name: longTitle })).toBeVisible();
+    await expect(link).toHaveCount(0);
+    expect(changes).toEqual([{ version: 1, property_id: "imovel" }]);
+    await expectAccessible(page, width);
+  });
+
+  test(`the personal data in the text of the interest goes to no address, at ${width}px`, async ({ page }) => {
+    const written = "Residencial Inventado, CPF 529.982.247-25, WhatsApp (62) 99999-0000 e bia@exemplo.com";
+    await serve(page, { interest: written });
+    const asked: string[] = [];
+    page.on("request", (request) => asked.push(decodeURIComponent(request.url())));
+    page.on("framenavigated", (frame) => asked.push(decodeURIComponent(frame.url())));
+    await open(page, "/negocios/negocio", width);
+    await button(page, fromInterest).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Ligar a um imóvel" });
+    await expect(sheet.getByRole("searchbox")).toHaveValue("Residencial Inventado");
+    await expect(sheet.getByText("2 imóveis encontrados.")).toBeVisible();
+    await expect(page).toHaveURL("/negocios/negocio");
+    expect(asked.some((url) => url.includes("/api/properties?text=Residencial"))).toBe(true);
+    expect(asked.filter((url) => /529|247|99999|0000|exemplo\.com|CPF|WhatsApp/.test(url))).toEqual([]);
+    await expectAccessible(page, width);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await expect(region(page, "Dados do interesse")).toContainText(written);
+  });
+}
+
 test("taking the property away asks first, and leaves the text", async ({ page }) => {
   await serve(page, { linked: true });
   await open(page, "/negocios/negocio", 360);
@@ -417,14 +491,14 @@ test("with properties turned off, the deal is the one of today and asks nothing 
     const { pathname, search } = new URL(request.url());
     if (pathname.startsWith("/api/") && /propert/.test(pathname + search)) asked.push(pathname + search);
   });
-  await serve(page, { linked: true, enabled: false });
+  await serve(page, { linked: true, enabled: false, interest: longTitle });
   await open(page, "/negocios/negocio", 360);
   const typed = region(page, "Imóvel e valores");
   await expect(typed).toContainText(longTitle);
   await expect(region(page, "Participantes")).toContainText(longName);
   const nothingNew = async () => {
     await expect(page.getByText(/Imóvel cadastrado|Estes dados são do negócio|IM-0042|proprietári/)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Ligar a um imóvel|o imóvel ligado|Desligar|Incluir propriet/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Ligar a um imóvel|Ligar imóvel|o imóvel ligado|Desligar|Incluir propriet/ })).toHaveCount(0);
     await expect(page.locator('a[href^="/imoveis"]')).toHaveCount(0);
   };
   await nothingNew();
