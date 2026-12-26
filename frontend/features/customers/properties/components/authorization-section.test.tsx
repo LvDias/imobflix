@@ -86,7 +86,7 @@ const open = (permissions = everything, purpose: Purpose = "sale") =>
     true,
   );
 const press = async (name: string | RegExp) => {
-  if (/Corrigir|Encerrar|Trocar|Alterações/.test(String(name))) {
+  if (/Corrigir|Encerrar|Trocar|Histórico/.test(String(name))) {
     await screen.findAllByRole("button", { name: /^Mais ações/ });
     for (const more of screen.getAllByRole("button", { name: /^Mais ações/, expanded: false })) await userEvent.click(more);
   }
@@ -127,7 +127,7 @@ describe("the authorization of a property", () => {
     expect(screen.getByText("2,6%")).toBeInTheDocument();
     expect(screen.getByText("Falta o arquivo assinado.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Corrigir|Encerrar|Enviar|Registrar|Mais ações/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Alterações/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Histórico/ })).toBeInTheDocument();
   });
 
   it("asks for an owner first", async () => {
@@ -392,7 +392,7 @@ describe("the authorization of a property", () => {
     });
     open();
     const send = await screen.findByRole("button", { name: /^Enviar arquivo/ });
-    expect(screen.queryByRole("button", { name: /^(Corrigir|Encerrar|Alterações)/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Corrigir|Encerrar|Histórico)/ })).not.toBeInTheDocument();
     expect(screen.getByText("Falta o arquivo assinado.")).toBeInTheDocument();
     await userEvent.click(send);
     const sheet = await dialog("Arquivo assinado");
@@ -437,7 +437,7 @@ describe("the authorization of a property", () => {
     expect(await screen.findByText("Substituída")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Enviar arquivo.*01\/01\/2025$/ })).toBeInTheDocument();
     // The earlier one has nothing else to do, and shows its changes without one more touch.
-    expect(screen.getByRole("button", { name: /^Alterações.*01\/01\/2025$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Histórico.*01\/01\/2025$/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Mais ações/ }));
     expect(screen.getAllByRole("button", { name: /^(Corrigir|Encerrar)/ })).toHaveLength(2);
   });
@@ -455,7 +455,7 @@ describe("the authorization of a property", () => {
       ),
     );
     open();
-    await press(/^Alterações/);
+    await press(/^Histórico/);
     expect(await screen.findByText("Corrigido: quem autorizou, honorários")).toBeInTheDocument();
     expect(screen.getByText("Autorização registrada")).toBeInTheDocument();
   });

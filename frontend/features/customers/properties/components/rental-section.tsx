@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { businessDate } from "@/components/shared/business-date";
@@ -362,7 +363,8 @@ function RentalItem({
           aria-expanded={showsChanges}
           onClick={() => setShowsChanges(!showsChanges)}
         >
-          Alterações<span className="sr-only"> {about}</span>
+          Histórico<span className="sr-only"> {about}</span>
+          <ChevronDown className={showsChanges ? "rotate-180" : undefined} aria-hidden />
         </Button>
         {canRemove && <RemoveRental propertyId={propertyId} rental={rental} about={about} headingRef={headingRef} />}
       </div>
