@@ -736,6 +736,17 @@ describe("a saved charge", () => {
     expect(screen.queryByText("Nenhum pagamento registrado.")).not.toBeInTheDocument();
   });
 
+  it("leads from a payment to its entry, whatever the charge is called now", async () => {
+    charges = [charge("Aluguel", { name: "Sala comercial" })];
+    openPage();
+    await press("Sala comercial");
+    const list = await region("Últimos pagamentos");
+    expect(await within(list).findByRole("link", { name: /do vencimento de 10\/09\/2026$/ })).toHaveAttribute(
+      "href",
+      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=9&lancamento=e2",
+    );
+  });
+
   it("lists the last payments and undoes only the first", async () => {
     server.use(http.delete(`${inBook}/charges/Aluguel/payments/:id`, accept()));
     openPage();
@@ -746,7 +757,7 @@ describe("a saved charge", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
     expect(within(list).getAllByRole("link")[0]).toHaveAttribute(
       "href",
-      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=9&busca=Aluguel",
+      "/financeiro/lancamentos?livro=empresa&ano=2026&mes=9&lancamento=e2",
     );
     await press("Desfazer último pagamento");
     expect(

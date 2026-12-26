@@ -16,7 +16,7 @@ export function LastPayments({
   foldsOlder?: boolean;
   undo?: (payment: ChargePayment) => React.ReactNode;
 }) {
-  const { entriesOf } = useFinanceAddress();
+  const { entryAt } = useFinanceAddress();
   return (
     <LastRecords
       title="Últimos pagamentos"
@@ -35,7 +35,7 @@ export function LastPayments({
               </p>
             </div>
             <Link
-              href={entriesOf(charge.book_id, payment.date, charge.name)}
+              href={entryAt(charge.book_id, payment.date, payment.entry_id)}
               className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
             >
               Ver lançamento<span className="sr-only"> do vencimento de {shownDate(payment.due_date)}</span>
