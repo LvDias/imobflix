@@ -670,6 +670,39 @@ test("who goes back to the list reads it again when the answer of an erasure is 
   await expect(page.getByRole("link", { name: other.name, exact: true })).toBeVisible();
 });
 
+for (const width of [360, 1280]) {
+  test(`removing a customer that is not found says so until it is closed, over the list, at ${width}px`, async ({ page, context }) => {
+    await serve(context);
+    let isGone = false;
+    await context.route(`**/api/contacts/${bia.id}`, (route) => {
+      if (route.request().method() === "DELETE") isGone = true;
+      if (!isGone) return route.fallback();
+      return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não encontrado" } } });
+    });
+    await context.route("**/api/contacts?*", (route) => {
+      const data = isGone ? [other] : [bia, other];
+      return route.fulfill({ json: { data, meta: { page: 1, per_page: 20, total: data.length } } });
+    });
+    await open(page, "/clientes", width);
+    await page.getByRole("link", { name: longName, exact: true }).click();
+    await start(page, "Remover cliente");
+    await page.getByRole("alertdialog").getByRole("button", { name: /^Remover/ }).press("Enter");
+    const notice = page.locator("[data-sonner-toast]");
+    await expect(notice).toContainText("Não encontramos este cliente. Ele pode já ter sido removido ou ter saído da sua lista.");
+    await expect(page).toHaveURL(/\/clientes$/);
+    await expect(page.getByRole("link", { name: other.name, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: longName, exact: true })).toHaveCount(0);
+    // Longer than a notice that leaves by itself.
+    await page.waitForTimeout(6_000);
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText("Cliente removido.")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expectAccessible(page, width);
+    await notice.getByRole("button", { name: "Fechar" }).click();
+    await expect(notice).toHaveCount(0);
+  });
+}
+
 test("without the permission there is no way to these actions", async ({ page, context }) => {
   await serve(context);
   const permissions = ["customer:read", "customer:write", "customer:document"];
