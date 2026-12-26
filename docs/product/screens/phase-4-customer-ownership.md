@@ -93,7 +93,8 @@ For who brought the customer, one `Alert` (`role="note"`, `History` icon) per it
 | 409 `refused` | "Não há mais um valor seu guardado para este dado. Ele fica disponível por 30 dias." The customer is read again and the notice leaves |
 | 409 `conflict` | "O cadastro mudou. Confira e tente de novo." The customer is read again; the notice stays if the value is still kept |
 | 422 | the API message, such as "Este documento já está em outro cadastro." |
-| 403, 429, network, 404 | shared |
+| No answer, or an error of the server | the customer is read. With another version and the value no longer kept: as done. If not: "Não deu para confirmar se o seu valor voltou. Confira este dado antes de repetir." † Limit: a value whose 30 days ended while somebody changed another field also counts as done |
+| 403, 429, 404 | shared |
 
 ## 3. Repeated customers, for owner and admin
 
@@ -125,7 +126,7 @@ When `origin.repeated` has items, an `Alert` (`role="note"`, `Users` icon) above
 | Customer | name, underlined link to the record |
 | Who | "{nome} marcou “Eu trouxe” em 20/12/2026" |
 | Mark, when `is_repeated` | `CircleAlert` + "Parece repetido", warning tone, then "A imobiliária já tinha um cliente com o mesmo documento ou WhatsApp." and the underlined link "Ver o cadastro anterior" (accessible name "Ver o cadastro anterior, parecido com {nome}") |
-| Action | "Marcar como revisado" (`outline`), with the name in the accessible name |
+| Action | "Marcar como revisado" (`outline`), with the name in the accessible name. Without an answer the list is read again: "Não deu para confirmar se o cliente {nome} foi marcado como revisado. Veja a lista: se ele ainda estiver nela, marque de novo." † It leaves with the access. |
 
 **360 px:** `<ul>` of cards in that order, full-width button. **1280 px:** `Table` with "Cliente", "Quem trouxe", "Registrado em", "Situação" and the action; without the mark, "Situação" says "Sem repetição". The switch is at `lg`; from 360 to 1023 px it is the list.
 

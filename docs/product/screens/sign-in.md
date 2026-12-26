@@ -36,13 +36,15 @@ Uses `access-shared.md`. Criteria 6, 14, 15, 18, 25, 32, 37.
 - Button-link: "Usar o aplicativo autenticador".
 - Help: "Perdeu o celular e os códigos? Escreva para {suporte}." †
 
+**Without an answer,** the code may have been spent, because each one works once: "Não deu para confirmar se você entrou. Digite o próximo código que o aplicativo mostrar." † With a recovery code: "Toque de novo em Confirmar; se este código for recusado, ele já foi usado: digite outro." †
+
 ### States
 
 - **Wrong code:** "Código incorreto. Confira e tente de novo." An app code already used gets the same text plus "Espere o próximo código do aplicativo."; this second sentence always appears for app codes.
 - **Recovery code wrong or used:** "Código incorreto ou já usado."
 - **429**: shared copy. It counts app and recovery codes together, so switching does not help.
 - **Password step expired or page opened directly:** go to `/entrar` with "Entre de novo para continuar."
-- **Signed in with a recovery code:** toast "Você usou um código de recuperação. Restam {N}." With 0 left: "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros."
+- **Signed in with a recovery code:** toast "Você usou um código de recuperação. Restam {N}." Turning the verification off also takes a code, so the last two are warnings that stay until closed. With 1 left: "Você usou um código de recuperação. Resta 1. Se você perdeu o celular, use este último agora em Segurança para desativar a verificação: sem ele, não dá para desativar nem entrar de novo." † With 0: "Você usou seu último código de recuperação. Se ainda tem o aplicativo, desative e ative a verificação em Segurança para gerar outros. Se não tem, não saia desta conta e fale com o suporte." †
 
 ## Layout
 

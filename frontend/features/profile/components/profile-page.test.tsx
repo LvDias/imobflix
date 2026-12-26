@@ -206,7 +206,7 @@ describe("saving", () => {
   });
 
   it.each([
-    [500, "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
+    [500, "Não deu para confirmar se foi salvo. Toque de novo em Salvar e continuar: se já foi, a tela avisa."],
     [403, "Você não tem permissão para fazer isso."],
   ])("keeps what was typed when the API answers %i", async (status, text) => {
     serve(newProfile);
@@ -229,6 +229,33 @@ describe("saving", () => {
     await userEvent.click(screen.getByRole("button", { name: "Recarregar" }));
     await waitFor(() => expect(screen.getByLabelText("Cargo")).toHaveValue("Gerente"));
     expect(await findStep(/CRECI/)).toHaveFocus();
+  });
+});
+
+describe("a lost answer", () => {
+  it("says, on the next try, that the change may be the one that was sent", async () => {
+    serve(savedProfile);
+    server.use(http.put(`${profileUrl}/creci`, () => HttpResponse.error(), { once: true }));
+    renderPage("?etapa=creci");
+    await userEvent.type(await screen.findByLabelText("Cargo"), " chefe");
+    await save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se foi salvo. Verifique sua conexão e toque de novo em Salvar e continuar: se já foi, a tela avisa.",
+    );
+    server.use(http.put(`${profileUrl}/creci`, () => refuse(409)));
+    await save();
+    expect(await screen.findByText(/talvez pelo seu próprio envio/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+  });
+
+  it("does not say that a photo was not removed", async () => {
+    serve(savedProfile);
+    server.use(http.delete(`${profileUrl}/photo`, () => HttpResponse.error()));
+    renderPage("?etapa=identificacao");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover Foto de perfil" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se a foto foi removida. Verifique sua conexão e veja se ela ainda aparece aqui antes de repetir.",
+    );
   });
 });
 

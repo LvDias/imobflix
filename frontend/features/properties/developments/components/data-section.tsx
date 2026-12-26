@@ -4,10 +4,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { readSoon } from "@/components/shared/as-asked";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FormField } from "@/components/shared/form-field";
-import { useLateFailure } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useLateFailure } from "@/components/shared/form-sheet";
 import { changeNotSaved } from "@/components/shared/messages";
 import { RadioField } from "@/components/shared/radio-field";
 import { Value, Values } from "@/components/shared/values";
@@ -161,22 +162,28 @@ function RenameDeveloper({
   async function rename() {
     setRenaming(true);
     form.clearErrors("developer_name");
-    try {
-      const renamed = await renameDeveloper(saved, typed);
+    const done = (renamed: typeof saved) => {
       setSaved(renamed);
       form.resetField("developer_name", { defaultValue: renamed.name });
       form.setFocus("developer_name");
       saidLate.answered();
       toast.success("Nome da construtora alterado.");
+    };
+    try {
+      done(await renameDeveloper(saved, typed));
     } catch (error) {
       if (saidLate(error) || !(error instanceof Error)) return;
       const isStale = error instanceof ApiError && error.detail?.code === "conflict";
-      if (isStale) {
+      const isLost = isUnconfirmed(error);
+      if (isStale || isLost) {
         // The question of the next try shows the name of now, and goes with its version.
-        const current = await reload(id).catch(() => undefined);
+        const current = await readSoon(() => reload(id)).catch(() => undefined);
+        // As asked: the conflict may come from the try whose answer was lost.
+        if (current?.developer.name === typed) return done(current.developer);
         if (current) setSaved(current.developer);
       }
-      form.setError("developer_name", { message: isStale ? changeNotSaved : failureText(error) }, { shouldFocus: true });
+      const doubt = isLost && maybeDone(error, "o nome da construtora mudou", "confira o nome antes de repetir");
+      form.setError("developer_name", { message: doubt || (isStale ? changeNotSaved : failureText(error)) }, { shouldFocus: true });
     } finally {
       setRenaming(false);
     }

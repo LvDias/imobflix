@@ -67,11 +67,14 @@ describe("SignOut", () => {
     await vi.waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("/entrar"));
   });
 
-  it("stays on the page with a toast when it fails", async () => {
+  it("says that the account may still be open here, and what to do, when the answer was lost", async () => {
     const error = vi.spyOn(toast, "error");
     render(<SignOut name="Corretor Exemplo" onSignOut={() => Promise.reject(new Error())} />);
     await userEvent.click(screen.getByRole("button", { name: "Sair" }));
-    expect(error).toHaveBeenCalledWith("Não foi possível sair. Tente de novo.");
+    expect(error).toHaveBeenCalledWith(
+      "Não deu para confirmar se você saiu. Verifique sua conexão e toque de novo em Sair. Até lá, a conta pode continuar aberta neste aparelho. Se ele não é seu e isso não funcionar, entre no Imobflix pelo seu celular e, em Segurança, encerre a sessão dele.",
+      expect.objectContaining({ duration: Infinity }),
+    );
     expect(await screen.findByRole("button", { name: "Sair" })).toHaveAttribute("aria-disabled", "false");
     expect(replaceDocument).not.toHaveBeenCalled();
   });

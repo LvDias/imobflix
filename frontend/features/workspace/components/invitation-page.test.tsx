@@ -257,6 +257,18 @@ describe("InvitationPage", () => {
     expect(dismissed).toHaveBeenCalledTimes(forgotten);
   });
 
+  it("never says that accepting failed when the answer was lost", async () => {
+    server.use(accept(() => fail(500)));
+    renderPage(<InvitationPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Aceitar convite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não deu para confirmar se o convite foi aceito. Toque de novo em Aceitar convite: se já foi, avisamos aqui.",
+    );
+    server.use(accept(() => fail(409)));
+    await userEvent.click(screen.getByRole("button", { name: "Aceitar convite" }));
+    expect(await screen.findByText(/^Você já participa desta conta\./)).toBeInTheDocument();
+  });
+
   it("says that the person is already in this account only when accepting", async () => {
     server.use(signedIn({ id: "outra", role: "owner", permissions: [] }), accept(() => fail(409)));
     renderPage(<InvitationPage />);

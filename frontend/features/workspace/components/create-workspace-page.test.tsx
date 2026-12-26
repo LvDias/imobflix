@@ -157,7 +157,7 @@ describe("CreateWorkspacePage", () => {
   });
 
   it.each([
-    [fail(500), "Não foi possível concluir. O problema é nosso, não da sua conexão. Tente de novo em alguns minutos."],
+    [fail(500), "Não deu para confirmar se a conta foi criada. Toque de novo em Criar conta, sem mudar nada: ela não é criada duas vezes."],
     [
       fail(429, null, "Você atingiu o limite de hoje. Tente de novo amanhã.", "daily_limit_reached", 3600),
       "Você atingiu o limite de hoje. Tente de novo amanhã.",
@@ -397,6 +397,14 @@ describe("another account", () => {
     await userEvent.type(screen.getByLabelText("CNPJ"), "11222333000181{Enter}");
   }
 
+  it("says to look before changing the document after a lost answer", async () => {
+    server.use(create(() => fail(500)));
+    await createAgency();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /ela não é criada duas vezes\. Para corrigir algo, atualize a página antes: se ela já foi criada, aparece nas suas contas\.$/,
+    );
+  });
+
   it("creates it without asking for the kind, and offers to open it or to stay", async () => {
     let sent: unknown;
     server.use(create((body) => {
@@ -422,7 +430,7 @@ describe("another account", () => {
     expect(switchAccount).not.toHaveBeenCalled();
     vi.mocked(switchAccount).mockRejectedValueOnce(new Error("offline"));
     await userEvent.click(open);
-    expect((await screen.findByText("Não foi possível trocar de conta. Tente de novo.")).closest("[tabindex]")).toHaveFocus();
+    expect((await screen.findByText("Não deu para confirmar se a conta foi trocada. Verifique sua conexão e tente de novo.")).closest("[tabindex]")).toHaveFocus();
     await userEvent.click(open);
     await waitFor(() => expect(switchAccount).toHaveBeenLastCalledWith(agency.id, undefined));
     expect(switchAccount).toHaveBeenCalledTimes(2);

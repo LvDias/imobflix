@@ -7,8 +7,9 @@ import { flushSync } from "react-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { CodeField } from "@/components/shared/code-field";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { FormField } from "@/components/shared/form-field";
 import { requiredField } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
@@ -28,6 +29,8 @@ const kinds = {
     text: "Digite o código de 6 dígitos do seu aplicativo autenticador.",
     label: "Código do aplicativo",
     refused: "Código incorreto. Confira e tente de novo. Espere o próximo código do aplicativo.",
+    // The code works once, and may have been spent.
+    afterDoubt: "digite o próximo código que o aplicativo mostrar",
     switchLabel: "Usar um código de recuperação",
   },
   recovery: {
@@ -35,27 +38,35 @@ const kinds = {
     text: "Digite um dos códigos que você guardou ao ativar a verificação. Cada um funciona uma vez.",
     label: "Código de recuperação",
     refused: "Código incorreto ou já usado.",
+    afterDoubt: "toque de novo em Confirmar; se este código for recusado, ele já foi usado: digite outro",
     switchLabel: "Usar o aplicativo autenticador",
   },
 };
 
 const subscribeNever = () => () => {};
 
+// Turning it off also takes a code: without the phone, the last one is the only way.
 function recoveryNotice(left: number) {
   if (left === 0) {
     return {
       warning:
-        "Você usou seu último código de recuperação. Desative e ative a verificação em Segurança para gerar outros.",
+        "Você usou seu último código de recuperação. Se ainda tem o aplicativo, desative e ative a verificação em Segurança para gerar outros. Se não tem, não saia desta conta e fale com o suporte.",
     };
   }
-  return `Você usou um código de recuperação. ${left === 1 ? "Resta" : "Restam"} ${left}.`;
+  if (left === 1) {
+    return {
+      warning:
+        "Você usou um código de recuperação. Resta 1. Se você perdeu o celular, use este último agora em Segurança para desativar a verificação: sem ele, não dá para desativar nem entrar de novo.",
+    };
+  }
+  return `Você usou um código de recuperação. Restam ${left}.`;
 }
 
 export function SecondStepPage({ returnTo }: { returnTo: string }) {
   const interactive = useSyncExternalStore(subscribeNever, () => true, () => false);
   const textId = useId();
   const [kind, setKind] = useState<keyof typeof kinds>("app");
-  const { schema, text, label, refused, switchLabel } = kinds[kind];
+  const { schema, text, label, refused, afterDoubt, switchLabel } = kinds[kind];
   const { mutateAsync, reset: resetRequest, isPending, isSuccess, error } = useSecondStep();
   const { formState, handleSubmit, register, reset, setError, setFocus } = useForm({
     resolver: zodResolver(schema),
@@ -98,7 +109,11 @@ export function SecondStepPage({ returnTo }: { returnTo: string }) {
       </div>
       <form noValidate method="post" onSubmit={submit}>
         <fieldset disabled={!interactive} className="space-y-6">
-          {error && !ended && !refusedCode && <FormAlert>{failureText(error)}</FormAlert>}
+          {error && !ended && !refusedCode && (
+            <FormAlert>
+              {isUnconfirmed(error) ? maybeDone(error, "você entrou", afterDoubt) : failureText(error)}
+            </FormAlert>
+          )}
           <FormField label={label} error={formState.errors.code?.message}>
             {({ "aria-describedby": describedBy, ...field }) => {
               const props = {

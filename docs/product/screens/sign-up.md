@@ -50,7 +50,7 @@ Access layout, one column at every width. The checkbox row is at least 44 px tal
 - **The box was ticked before the version was read:** with a single version in this site, the tick holds. With more, nobody knows which text was opened: the box is unticked, with "Só agora foi possível conferir a versão dos termos. Leia esta versão e aceite. O que você digitou continua aqui." † and, after "Tentar novamente" or a sending, the focus on it. Nothing is sent before a new tick.
 - **This site does not have the version in force:** "Os termos mudaram. Recarregue a página, leia de novo e aceite. Você vai precisar preencher de novo." Nothing is sent, and no draft or password is kept for the reload.
 - **Success:** goes to `/cadastro/verificacao` (whoever already left the page stays where they are: signing in with that e-mail and password leads there, and so does the notice of a verification in progress on the way back), with the same status, body and next screen for a new or an already used e-mail or phone.
-- **422 / 429 / network:** shared patterns. The 429 text is the same whether the limit is by IP, e-mail or phone.
+- **422 / 429:** shared patterns. **A lost answer:** "Não deu para confirmar se o cadastro foi enviado. Toque de novo em Continuar; se chegar mais de um código, use os últimos." †, and without any answer "Verifique sua conexão e toque…". The 429 text is the same whether the limit is by IP, e-mail or phone.
 - **Verification already in progress in this browser:** `Alert` at the top: "Você tem um cadastro em andamento." with the link "Continuar de onde parei" → `/cadastro/verificacao`. The form stays usable to start again.
 - **Already signed in:** redirect to `/`.
 

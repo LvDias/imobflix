@@ -5,6 +5,11 @@ import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { replaceDocument } from "@/lib/session";
+import { saidDoubt } from "./lasting-notice";
+
+// The computer may belong to somebody else: the notice stays, and says what to do from another device.
+const nextToSignOut =
+  "toque de novo em Sair. Até lá, a conta pode continuar aberta neste aparelho. Se ele não é seu e isso não funcionar, entre no Imobflix pelo seu celular e, em Segurança, encerre a sessão dele";
 
 export function SignOut({ name, onSignOut }: { name: string; onSignOut: () => Promise<void> }) {
   return (
@@ -30,8 +35,8 @@ export function SignOutButton({
     try {
       await onSignOut();
       replaceDocument(leaveTo);
-    } catch {
-      toast.error("Não foi possível sair. Tente de novo.");
+    } catch (error) {
+      if (!saidDoubt(error, "sign-out", "você saiu", nextToSignOut)) toast.error("Não foi possível sair. Tente de novo.");
       setLeaving(false);
     }
   }

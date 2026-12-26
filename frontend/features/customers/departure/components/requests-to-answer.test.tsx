@@ -157,12 +157,12 @@ describe("the requests before the new terms", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("says that the account did not change", async () => {
+  it("never says that the account did not change when the answer was lost", async () => {
     rows = [{ ...contest, contest: { ...contest.contest!, workspace_id: "outra-conta" } }];
     vi.mocked(switchAccount).mockRejectedValue(new Error("rede"));
     open();
     await press(/^Contestar/);
-    expect(await screen.findByText("Não foi possível trocar de conta. Tente de novo.")).toBeVisible();
+    expect(await screen.findByText("Não deu para confirmar se a conta foi trocada. Verifique sua conexão e tente de novo.")).toBeVisible();
     expect(await button(/^Contestar/)).toHaveAttribute("aria-disabled", "false");
   });
 

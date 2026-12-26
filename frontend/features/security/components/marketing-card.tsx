@@ -4,8 +4,9 @@ import { useId, useRef } from "react";
 import { toast } from "sonner";
 import { Delayed } from "@/components/shared/delayed";
 import { ErrorState } from "@/components/shared/error-state";
-import { failureText } from "@/components/shared/failure-text";
+import { failureText, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
+import { isUnconfirmed } from "@/components/shared/form-sheet";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -60,7 +61,15 @@ function ConsentField({ consent }: { consent: MarketingConsent }) {
     <div className="space-y-2">
       {error && (
         <div ref={focusOnPage} tabIndex={-1}>
-          <FormAlert>{failureText(error)}</FormAlert>
+          <FormAlert>
+            {isUnconfirmed(error)
+              ? maybeDone(
+                  error,
+                  variables ? "a autorização foi registrada" : "a autorização foi retirada",
+                  "veja se a caixa abaixo está como você quer antes de repetir",
+                )
+              : failureText(error)}
+          </FormAlert>
         </div>
       )}
       <label htmlFor={id} className="flex min-h-11 items-center gap-3 text-sm">

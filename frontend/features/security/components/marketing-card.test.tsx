@@ -58,7 +58,7 @@ describe("marketing consent", () => {
       () => fail(422, "validation_error", "marketing_consent", "O texto desta autorização mudou."),
       "O texto desta autorização mudou.",
     ],
-    [() => HttpResponse.error(), /^Não foi possível concluir\./],
+    [() => HttpResponse.error(), /^Não deu para confirmar se a autorização foi registrada\./],
   ])("goes back to the saved choice and says why when saving failed", async (answer, text) => {
     server.use(http.put("*/api/marketing-consent", answer));
     renderPage();

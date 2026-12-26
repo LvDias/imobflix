@@ -352,6 +352,31 @@ describe("every price list", () => {
     await waitFor(() => expect(within(sheet).getByRole("listitem")).toHaveFocus());
   });
 
+  // The first may reach the server after its answer was given up, and be what refuses the second.
+  it("says that a list may have been removed after a lost answer, also when the next try is refused", async () => {
+    let answers = 0;
+    server.use(
+      http.delete(`${at}/price-lists/${february.id}`, () => {
+        answers += 1;
+        return answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict");
+      }),
+    );
+    lists = [february];
+    open({ price_list: null, next_price_list: february });
+    await press("Ver a tabela de 01/02/2027");
+    const sheet = await screen.findByRole("dialog", { name: "Todas as tabelas" });
+    for (const times of [1, 2]) {
+      const remove = await within(sheet).findByRole("button", { name: "Remover da tabela de 01/02/2027" });
+      await waitFor(() => expect(remove).toHaveAttribute("aria-disabled", "false"));
+      await userEvent.click(remove);
+      await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover" }));
+      await waitFor(() => expect(answers).toBe(times));
+      expect(await screen.findByText(/^Não deu para confirmar se a tabela de 01\/02\/2027 foi removida\./)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: /^Removendo/ })).not.toBeInTheDocument());
+    }
+    expect(screen.queryByText(/não foi salva|Não foi possível/)).not.toBeInTheDocument();
+  });
+
   it("keeps the sheet open when the last one leaves, with the focus on its title, and then on the section", async () => {
     server.use(
       http.delete(`${at}/price-lists/${february.id}`, () => {

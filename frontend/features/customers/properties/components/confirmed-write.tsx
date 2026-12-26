@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useWhenClosed } from "@/components/shared/confirm-dialog";
-import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
+import { failureText, focusOnMount } from "@/components/shared/failure-text";
 import { focusNext, useRemovalLanding } from "@/components/shared/focus-next";
-import { isUnconfirmed } from "@/components/shared/form-sheet";
-import { dropDoubt, sayDoubt } from "@/components/shared/lasting-notice";
+import { saidDoubt } from "@/components/shared/lasting-notice";
+import { answered } from "@/components/shared/lost-write";
 import { changeNotSaved } from "@/components/shared/messages";
 import {
   AlertDialog,
@@ -22,24 +22,22 @@ import { ApiError } from "@/lib/api/client";
 const isStale = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && error.detail?.code !== "refused";
 
-// `recordId` is of the rental: the doubt about it stays on the screen until the next answer.
+// `recordId` is of the rental: the doubt about an action on it stays on the screen until the next answer to the same action.
 export function useReportedWrite(recordId: string) {
   const [isPending, setIsPending] = useState(false);
   // Whether it was saved. The failure is said here, but the reason of a refusal that the caller shows.
   async function run(write: () => Promise<unknown>, notice: string, onRefused?: (reason: string) => void) {
+    const key = `${recordId}-${notice}`;
     setIsPending(true);
     try {
-      await write();
-      dropDoubt(recordId);
+      await answered(key, write());
       toast.success(notice);
       return true;
     } catch (error) {
-      const isLost = error instanceof Error && isUnconfirmed(error);
-      if (isLost) sayDoubt(recordId, maybeDone(error, "a mudança foi feita", "confira na locação antes de repetir"));
-      else dropDoubt(recordId);
+      if (saidDoubt(error, key, "a mudança foi feita", "confira na locação antes de repetir")) return false;
       if (onRefused && error instanceof ApiError && error.status === 409 && error.detail?.code === "refused") {
         onRefused(error.detail.message);
-      } else if (error instanceof Error && !isLost) {
+      } else if (error instanceof Error) {
         toast.error(isStale(error) ? changeNotSaved : failureText(error));
       }
       return false;

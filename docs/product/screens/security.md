@@ -50,7 +50,7 @@ Rows "E-mail" and "Celular" with the current value and the button "Alterar" (acc
 
 Leaving in steps 1 to 3 keeps it off, and the next attempt starts with a new key.
 
-**On:** `ShieldCheck` "Ativada" · "Restam {N} de 10 códigos de recuperação". With 3 or fewer, in `text-warning` with an icon: "Restam poucos códigos. Para gerar outros, desative e ative de novo." Button "Desativar".
+**On:** `ShieldCheck` "Ativada" · "Restam {N} de 10 códigos de recuperação". With 3 or fewer, in `text-warning` with an icon: "Restam poucos códigos. Para gerar outros, desative e ative de novo." With 1: "Se ainda tem o aplicativo, desative e ative de novo para gerar outros. Se perdeu o celular, use este último código agora para desativar: sem ele, não dá para desativar nem entrar de novo." † With 0: "Se ainda tem o aplicativo, desative e ative de novo para gerar outros. Se não tem, não saia desta conta e fale com o suporte." † Button "Desativar".
 
 **Turning off:** "Senha atual" and "Código do aplicativo", with "Usar um código de recuperação". Text: "Sua conta ficará protegida só pela senha." Destructive button "Desativar verificação". Wrong password or code: "Senha ou código incorretos." Success: toast "Verificação em duas etapas desativada."
 
@@ -66,12 +66,13 @@ While it was not read, "Conferir de novo" † reads again, "Cancelar" too, and t
 
 ## Novidades e ofertas
 
-Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketingConsentText` in `lib/legal.ts`, the same text as in sign-up), saved on click. Help: "É opcional e você pode mudar quando quiser.", with "Autorizado em {date}." before it while given. Success: toast "Autorização registrada." / "Autorização retirada.". A failure returns to the saved choice and shows the form alert; an outdated text (422) shows the API message.
+Criterion 78. Checkbox "Quero receber novidades e ofertas do {brand}" (`marketingConsentText` in `lib/legal.ts`, the same text as in sign-up), saved on click. Help: "É opcional e você pode mudar quando quiser.", with "Autorizado em {date}." before it while given. Success: toast "Autorização registrada." / "Autorização retirada.". A failure returns to the saved choice and shows the form alert; without an answer the choice is read again, with "Não deu para confirmar se a autorização foi registrada. Veja se a caixa abaixo está como você quer antes de repetir." † (or "retirada"); an outdated text (422) shows the API message.
 
 ## States
 
 - **Loading:** each card shows its own skeleton. **Load error:** shared error state inside the card; the others still work.
 - **429**, **network, 5xx:** form alert inside the open form.
+- **A lost answer in "E-mail e celular"** (no answer, or a 5xx that is not the 502 of the sending) never says that it failed. "Enviar código": "Não deu para confirmar se o código foi enviado. Toque de novo em Enviar código; se chegar mais de um, use o último." † "Reenviar código": "… Veja se ele chegou antes de pedir outro: só o último código vale." † "Confirmar": "Não deu para confirmar se o e-mail foi alterado. Confira o valor atual, aqui em Segurança, antes de repetir." †, with the current value read again. Without any answer, each one starts with "Verifique sua conexão e…".
 - No empty state on this page.
 
 ## Keyboard and screen readers

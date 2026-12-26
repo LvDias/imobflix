@@ -165,6 +165,31 @@ it("notes the check of today at once, and says when somebody else saved first", 
   expect(await screen.findByText(/não foi salva/i)).toBeInTheDocument();
 });
 
+// The first may reach the server after its answer was given up, and be what refuses the second.
+it.each([
+  ["check", "put", "/availability", `Conferi agora ${twoBedrooms.name}`, /^Não deu para confirmar se a conferência da planta “.+” foi anotada\./],
+  ["removal", "delete", "", `Remover ${twoBedrooms.name}`, /^Não deu para confirmar se a planta “.+” foi removida\./],
+] as const)("says that a %s may have been done after a lost answer, also when the next is refused", async (kind, method, path, name, doubt) => {
+  let answers = 0;
+  server.use(
+    http[method](`${at}/floor-plans/${twoBedrooms.id}${path}`, () => {
+      answers += 1;
+      return answers === 1 ? HttpResponse.error() : refuse(409, "Conflito", null, "conflict");
+    }),
+  );
+  open();
+  for (const times of [1, 2]) {
+    await userEvent.click(await button(name));
+    if (kind === "removal") {
+      await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remover" }));
+    }
+    await waitFor(() => expect(answers).toBe(times));
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+    await waitFor(async () => expect(await button(name)).toHaveAttribute("aria-disabled", "false"));
+  }
+  expect(screen.queryByText(/não foi salva|Não foi possível/)).not.toBeInTheDocument();
+});
+
 it("removes for good, and goes to the next one", async () => {
   server.use(
     http.delete(`${at}/floor-plans/${twoBedrooms.id}`, ({ request }) => {

@@ -61,7 +61,7 @@ it("keeps the notice when dismissing it fails", async () => {
   status = 500;
   open({ terms_notice: { version: "1.1", effective_on: "2027-06-01" } });
   await userEvent.click(await screen.findByRole("button", { name: "Entendi" }));
-  expect(await screen.findByText(/Não foi possível concluir\./)).toBeVisible();
+  expect(await screen.findByText(/Não deu para confirmar se o aviso foi dispensado\. Toque de novo em Entendi\./)).toBeVisible();
   expect(screen.getByRole("button", { name: "Entendi" })).toBeVisible();
 });
 

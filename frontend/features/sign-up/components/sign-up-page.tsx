@@ -9,7 +9,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { Delayed } from "@/components/shared/delayed";
-import { failureText, focusOnMount } from "@/components/shared/failure-text";
+import { failureText, focusOnMount, maybeDone } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { PageHeader } from "@/components/shared/page-header";
@@ -17,7 +17,7 @@ import { PasswordField } from "@/components/shared/password-field";
 import { passwordError } from "@/components/shared/password-rules";
 import { PhoneField } from "@/components/shared/phone-field";
 import { SubmitButton } from "@/components/shared/submit-button";
-import { useSheetPlace } from "@/components/shared/form-sheet";
+import { isUnconfirmed, useSheetPlace } from "@/components/shared/form-sheet";
 import { SupportAddress } from "@/components/shared/support-contact";
 import { useSignUpAccess } from "@/components/shared/use-sign-up-access";
 import { useTermsInForce } from "@/components/shared/use-terms-in-force";
@@ -195,7 +195,11 @@ function SignUpForm({ creation, invited }: { creation: ReturnType<typeof useCrea
       <fieldset disabled={!interactive} className="space-y-6">
         {error && !field && (
           <div ref={focusOnMount} tabIndex={-1}>
-            <FormAlert>{closedText(error) ?? failureText(error)}</FormAlert>
+            <FormAlert>
+              {isUnconfirmed(error)
+                ? maybeDone(error, "o cadastro foi enviado", "toque de novo em Continuar; se chegar mais de um código, use os últimos")
+                : (closedText(error) ?? failureText(error))}
+            </FormAlert>
           </div>
         )}
         <FormField label="Nome completo" error={errors.name?.message}>

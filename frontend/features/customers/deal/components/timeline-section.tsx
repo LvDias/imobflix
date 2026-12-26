@@ -138,6 +138,7 @@ function CommentForm({ onSave }: { onSave: ReturnType<typeof useTimelineWrites>[
       return;
     }
     // The form goes on, and what comes next is another comment.
+    saidLate.answered();
     if (event?.target instanceof Element) event.target.removeAttribute("data-unconfirmed");
     setSaved((count) => count + 1);
     toast.success("Comentário salvo.");

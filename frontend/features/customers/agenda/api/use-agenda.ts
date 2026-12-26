@@ -3,12 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api/client";
 import type { components, operations } from "@/lib/api/schema";
 import { followUpsKey } from "@/features/customers/shared/api/follow-ups-key";
-import { joinPages, pages, type Page } from "@/features/customers/shared/api/pages";
+import { joinPages, pages, readWhole, wholePage, type Page } from "@/features/customers/shared/api/pages";
 
 type FollowUpQuery = NonNullable<operations["listFollowUps"]["parameters"]["query"]>;
 export type Birthday = components["schemas"]["BirthdayDto"];
 
-const wholePage = 100;
 const pageSize = 20;
 export const homeItems = 5;
 
@@ -25,15 +24,6 @@ async function readBirthdays(page: number, signal: AbortSignal) {
   });
   if (!data) throw new ApiError(response, error);
   return data;
-}
-
-async function readWhole<Row>(read: (page: number) => Promise<Page<Row>>) {
-  const rows: Row[] = [];
-  for (let page = 1; ; page++) {
-    const { data, meta } = await read(page);
-    rows.push(...data);
-    if (page * wholePage >= meta.total) return rows;
-  }
 }
 
 function useFollowUpPages(when: "late" | "next", assignee: string | undefined, enabled: boolean) {

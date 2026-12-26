@@ -5,6 +5,7 @@ import { FileText } from "lucide-react";
 import { toast } from "sonner";
 import { formatDay } from "@/components/shared/business-date";
 import { failureText } from "@/components/shared/failure-text";
+import { dropDoubt, saidDoubt } from "@/components/shared/lasting-notice";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { termsPath, useCurrentUser } from "@/lib/session";
@@ -46,8 +47,15 @@ export function TermsNotice() {
               onClick={() => {
                 if (isPending) return;
                 mutate(notice.version, {
-                  onSuccess: () => document.querySelector("h1")?.focus(),
-                  onError: (error) => toast.error(failureText(error)),
+                  onSuccess: () => {
+                    dropDoubt("terms-notice");
+                    document.querySelector("h1")?.focus();
+                  },
+                  onError: (error) => {
+                    if (!saidDoubt(error, "terms-notice", "o aviso foi dispensado", "toque de novo em Entendi")) {
+                      toast.error(failureText(error));
+                    }
+                  },
                 });
               }}
             >

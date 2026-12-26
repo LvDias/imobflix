@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { failureText } from "@/components/shared/failure-text";
 import { useRemovalLanding } from "@/components/shared/focus-next";
-import { lastingNotice } from "@/components/shared/lasting-notice";
+import { lastingNotice, saidDoubt } from "@/components/shared/lasting-notice";
+import { answered, doneOrThrow } from "@/components/shared/lost-write";
 import { Button } from "@/components/ui/button";
 import {
   erasureDocumentAddress,
@@ -16,6 +17,7 @@ import { formatDay, localDateTime } from "@/features/customers/shared/components
 import { ErasureStatus } from "@/features/customers/shared/components/erasure-status";
 import { MemberName } from "@/features/customers/shared/components/member-name";
 import { useFileTab } from "@/features/customers/shared/components/use-file-tab";
+import { isCancelled } from "../api/erasure-cancelled";
 
 const day = (instant: string) => formatDay(localDateTime(instant).date);
 const buttonClass = "h-11 w-full aria-disabled:opacity-50 md:h-9 md:w-auto";
@@ -108,10 +110,14 @@ function CancelRequest({ request }: Props) {
   async function confirm() {
     landingRef.current = document.querySelector("h1");
     setPending(true);
+    const key = `cancel-erasure-${request.id}`;
     try {
-      await cancel(request.id);
+      await answered(key, doneOrThrow(cancel(request.id), (signal) => isCancelled(request, signal)));
       toast.success("Pedido cancelado. Nada foi apagado.");
     } catch (error) {
+      // Never the name: the system also cancels, when the data of the customer were already erased another way.
+      const what = `o pedido de ${day(request.created_at)} para apagar dados foi cancelado`;
+      if (saidDoubt(error, key, what, "confira em Pedidos para apagar dados antes de repetir")) return setPending(false);
       if (error instanceof Error) toast.error(failureText(error), lastingNotice);
     }
     setPending(false);

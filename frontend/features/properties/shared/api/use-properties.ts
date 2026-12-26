@@ -158,7 +158,11 @@ export function usePropertyWrites() {
       keep(
         await change(
           id,
-          answer(api.PUT("/api/properties/{id}/status", { params: { path: { id } }, body: { status, version } })),
+          orAsAsked(
+            answer(api.PUT("/api/properties/{id}/status", { params: { path: { id } }, body: { status, version } })),
+            { status },
+            (signal) => answer(api.GET("/api/properties/{id}", { params: { path: { id } }, signal })),
+          ),
         ),
       ),
     async remove({ id, version }: Property) {

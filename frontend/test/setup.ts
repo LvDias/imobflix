@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
+import { inDoubt } from "@/components/shared/in-doubt";
 import { outsideContract } from "./contract";
 import { server } from "./server";
 
@@ -46,6 +47,7 @@ afterEach(async () => {
   if (isInDoubt) await new Promise((resolve) => realSetTimeout(resolve, 300));
   // Or the next Toaster would show again the ones still active.
   toast.dismiss();
+  inDoubt.clear();
   server.resetHandlers();
   localStorage.clear();
   const found = [...new Set(outside)];

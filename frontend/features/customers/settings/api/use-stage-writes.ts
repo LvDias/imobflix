@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
+import { removedOrGone } from "@/components/shared/lost-write";
 import { answer } from "@/features/customers/shared/api/answer";
 import type { SimpleStage } from "@/components/shared/simple-stage";
 import { stagesKey, type Stage } from "@/features/customers/shared/api/use-stages";
@@ -79,7 +80,9 @@ export function useStageWrites() {
   const remove = useMutation({
     ...shared,
     mutationFn: async (id: string) => {
-      await answer(api.DELETE("/api/stages/{id}", { params: { path: { id } } }));
+      await removedOrGone(answer(api.DELETE("/api/stages/{id}", { params: { path: { id } } })), id, (signal) =>
+        answer(api.GET("/api/stages", { signal })),
+      );
       await write((stages) => stages.filter((stage) => stage.id !== id));
     },
   });

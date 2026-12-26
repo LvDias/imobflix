@@ -515,7 +515,7 @@ describe("files", () => {
     size_bytes: 1_572_864,
     created_at: "2026-12-01T15:00:00Z",
     contact_id: bia.id,
-    deal_id: null,
+    deal_id: null as string | null,
   });
   let files: ReturnType<typeof file>[];
   const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
@@ -560,6 +560,41 @@ describe("files", () => {
     expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("segundo.pdf", { selector: "p" }).closest("li")).toHaveFocus());
     expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument();
+  });
+
+  it("counts a file as removed when only the answer was lost", async () => {
+    server.use(
+      http.delete("*/api/contact-documents/:id", ({ params }) => {
+        files = files.filter(({ id }) => id !== params.id);
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await section("Arquivos");
+    await press("Remover primeiro.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    expect(await screen.findByText("Arquivo removido.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("primeiro.pdf", { selector: "p" })).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["the customer", "contacts"],
+    ["only the deal of the file", "deals"],
+  ])("does not say that a file was removed when the list is empty because %s is not seen any more", async (_, gone) => {
+    files = [{ ...file("primeiro"), deal_id: "venda" }];
+    server.use(
+      http.delete("*/api/contact-documents/:id", () => {
+        files = [];
+        server.use(http.get(`*/api/${gone}/:id`, () => refuse(404)));
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await section("Arquivos");
+    await press("Remover primeiro.pdf");
+    await userEvent.click(await screen.findByRole("button", { name: "Remover" }));
+    expect(await screen.findByText(/^Não deu para confirmar se o arquivo “primeiro.pdf” foi removido\./)).toBeInTheDocument();
+    expect(screen.queryByText("Arquivo removido.")).not.toBeInTheDocument();
   });
 
   it("finds out that the customer is gone when a file is refused, and says that it was not sent", async () => {
@@ -820,6 +855,53 @@ describe("deals, timeline and removal", () => {
     await press("Salvar");
     expect(await screen.findByText("Registro salvo.")).toBeInTheDocument();
     expect(changes).toMatchObject([{ version: 3, text: "Gosta de varanda!" }]);
+  });
+
+  it.each([
+    ["removed when it is not in the whole timeline", true],
+    ["maybe removed when it is on a later page", false],
+  ])("takes a record whose removal had no answer as %s", async (_, works) => {
+    const entry = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true };
+    const note = { ...entry, id: "nota", text: "Gosta de varanda" };
+    let isLost = false;
+    server.use(
+      http.get("*/api/contacts/:id/timeline", ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get("page"));
+        if (!isLost) return list([note]);
+        const data = page === 1 ? [{ ...entry, id: "outra", text: "Outra" }] : works ? [] : [note];
+        return HttpResponse.json({ data, meta: { page, per_page: 100, total: 101 } });
+      }),
+      http.delete("*/api/activities/nota", () => {
+        isLost = true;
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    const said = works
+      ? "Registro removido."
+      : "Não deu para confirmar se o registro de 01/12/2026 foi removido. Verifique sua conexão e confira a linha do tempo antes de repetir.";
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it("does not say that a record was removed when only its deal is not seen any more", async () => {
+    const deal = { id: "venda", property_title: "Casa Inventada" };
+    const note = { type: "record", version: 1, kind: "note", occurred_at: "2026-12-01T15:00:00Z", can_edit: true, id: "nota", text: "Oi", deal };
+    let rows = [note];
+    server.use(
+      http.get("*/api/contacts/:id/timeline", () => list(rows)),
+      http.get("*/api/deals/venda", () => refuse(404)),
+      http.delete("*/api/activities/nota", () => {
+        rows = [];
+        return HttpResponse.error();
+      }),
+    );
+    open();
+    await press(/^Remover: /);
+    await press("Remover");
+    expect(await screen.findByText(/^Não deu para confirmar se o registro de 01\/12\/2026 foi removido\./)).toBeInTheDocument();
+    expect(screen.queryByText("Registro removido.")).not.toBeInTheDocument();
   });
 
   it("keeps the sheet opened after a save that was left behind", async () => {
