@@ -1,10 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { toast } from "sonner";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { server } from "./server";
 
 configure({ asyncUtilTimeout: 5_000 });
+
+// A question or a sheet takes the press at once. `just-opened.test.tsx` has the real wait, with `vi.unmock`.
+vi.mock("@/lib/use-just-opened", () => ({ useJustOpened: () => false }));
 
 // Kept before any test can install fake timers.
 const realSetTimeout = globalThis.setTimeout;

@@ -9,13 +9,13 @@ import { focusOnMount } from "@/components/shared/failure-text";
 import { FormAlert } from "@/components/shared/form-alert";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useAskBeforeClosing } from "@/components/shared/form-sheet";
-import { useEarlyStep } from "@/components/shared/form-steps";
 import { formatMoney } from "@/components/shared/money";
 import { RadioField } from "@/components/shared/radio-field";
 import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useEarlyStep } from "@/lib/use-early-step";
 import type { FloorPlan } from "../api/use-developments";
 import {
   exampleOf,

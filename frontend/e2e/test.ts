@@ -1,5 +1,6 @@
 import { test as base, type Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { waitsForWhatOpens } from "./just-opened";
 
 export const owner: components["schemas"]["CurrentUserDto"] = {
   id: "0193e0a0-0000-7000-8000-000000000001",
@@ -42,6 +43,7 @@ export const financeBooks: components["schemas"]["BookDto"][] = [
 
 export const test = base.extend({
   context: async ({ context }, provide) => {
+    waitsForWhatOpens(context);
     await context.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
     await context.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));
     await context.route("**/api/finance/charge-notices?*", (route) =>
