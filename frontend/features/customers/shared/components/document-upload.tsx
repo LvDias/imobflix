@@ -7,6 +7,7 @@ import { FieldProblem } from "@/components/shared/field-problem";
 import { FormField } from "@/components/shared/form-field";
 import { heicDocumentRefused, isHeic } from "@/components/shared/heic";
 import { OptionSelect } from "@/components/shared/option-select";
+import { useRowNote } from "@/components/shared/record-rows";
 import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -19,6 +20,10 @@ export type UploadDocument<Kind = DocumentKind> = (
   document: { file: File; kind: Kind },
   options: { onProgress: (fraction: number) => void; signal: AbortSignal },
 ) => Promise<unknown>;
+
+// For a closed line. Never the name nor the kind of the file: both may tell something of the person.
+export const fileOnItsWay = "Enviando 1 arquivo";
+export const fileNotSent = "1 arquivo não foi enviado";
 
 const maxDocuments = 50;
 const maxBytes = 20 * 1024 * 1024;
@@ -78,6 +83,8 @@ export function DocumentUpload<Kind extends string>({
   const problem = full
     ? "Já são 50 arquivos aqui. Remova algum antes de enviar outro."
     : (refused ?? (error && uploadFailure(error)));
+
+  useRowNote(isPending ? fileOnItsWay : (refused || error) && fileNotSent, true);
 
   function start() {
     if (isPending || full) return;
