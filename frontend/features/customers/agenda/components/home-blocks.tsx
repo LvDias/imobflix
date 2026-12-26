@@ -4,6 +4,7 @@ import { Hourglass, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef } from "react";
 import { businessDate } from "@/components/shared/business-date";
+import { FirstStep } from "@/components/shared/first-step";
 import { hasFailed, HomeBlock, NoticeWait, withMore } from "@/components/shared/home-block";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { Card } from "@/components/ui/card";
 import { useFollowUpSource } from "@/features/customers/shared/api/use-follow-up-source";
 import { usePendingArrivals } from "@/features/customers/shared/api/use-arrival";
 import { useErasuresToAnswer } from "@/features/customers/shared/api/use-erasures";
-import { useHasNoContacts } from "@/features/customers/shared/api/use-no-contacts";
+import { useHasNoContacts, useHasNoDeals } from "@/features/customers/shared/api/use-no-contacts";
 import { useStageNames } from "@/features/customers/shared/api/use-stage-names";
 import { useUnseenNotices } from "@/features/customers/shared/api/use-owner-notices";
 import { useRequestsToAnswer } from "@/features/customers/shared/api/use-ownership-requests";
@@ -405,8 +406,23 @@ export function NextSteps({ children }: { children: React.ReactNode }) {
         <h2 id={id} className="text-base font-semibold">
           Próximos passos
         </h2>
-        <div>{children}</div>
+        <div>
+          {user?.workspace?.permissions.includes("customer:write") && <FirstDeal />}
+          {children}
+        </div>
       </Card>
     </section>
+  );
+}
+
+// For who registered a customer without a deal. The lines come together: the card waits for this one.
+function FirstDeal() {
+  const { data: noDeals, isPending } = useHasNoDeals(true);
+  if (isPending) return <span data-loading hidden />;
+  if (!noDeals) return null;
+  return (
+    <FirstStep href="/negocios?novo=1" text="Para acompanhar uma compra ou uma venda">
+      Novo negócio
+    </FirstStep>
   );
 }

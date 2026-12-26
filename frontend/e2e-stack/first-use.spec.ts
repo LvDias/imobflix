@@ -1,5 +1,6 @@
 import { businessDate } from "../components/shared/business-date";
 import { openAll } from "../e2e/record-rows";
+import { createBook, createEntry } from "./finance";
 import { button, confirmBothChannels, expect, fillSignUp, get, heading, newPerson, newPhone, region, test, type Schemas } from "./test";
 
 test.describe.configure({ timeout: 180_000 });
@@ -136,8 +137,19 @@ test("a new person goes from the sign-up to the first month of a rent, only by t
     expect(await get(context, path)).toMatchObject({ received_cents: 250_000, missing_cents: 0 });
   });
 
-  await test.step("Início only has the finances left as a next step", async () => {
+  await test.step("Início only has the finances left: the book, then its first entry, and then nothing", async () => {
     await goHome();
     await expect(nextSteps.getByRole("link")).toHaveText(["Criar livro"]);
+    const book = await createBook(context, "Livro da Ana", "personal");
+    await page.reload();
+    await expect(nextSteps.getByRole("link")).toHaveText(["Novo lançamento"]);
+    await nextSteps.getByRole("link").click();
+    await expect(dialog("Novo lançamento")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`livro=${book.id}`));
+    await createEntry(context, book, { category: "Essencial", date: businessDate(), amount: 1_000, description: "Mercado", payment_method: "pix" });
+    await page.goto("/");
+    await expect(region(page, /^Para hoje/)).toBeVisible();
+    await expect(page.locator("[data-loading]")).toHaveCount(0);
+    await expect(nextSteps).toBeHidden();
   });
 });
