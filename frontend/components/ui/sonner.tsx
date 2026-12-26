@@ -17,6 +17,11 @@ const sizes =
   "large-text:[&_[data-sonner-toast]]:flex-wrap! large-text:[&_[data-content]]:grow! large-text:[&_[data-content]]:basis-[calc(100%-2rem)]! " +
   "large-text:[&_[data-content]]:max-h-[calc(100dvh-16rem)] large-text:[&_[data-content]]:overflow-y-auto large-text:[&_[data-content]]:touch-pan-y"
 
+// On a computer, above the buttons of an open sheet, which stands on the same side: a notice that stays would hide "Salvar".
+// Without a sheet it goes back to the corner. A pointer that stays on a notice stops its clock, and higher up it would be
+// where "Salvar" was, and over the buttons of the page.
+const aboveSheet = "lg:in-[body:has([data-slot=sheet-content][data-state=open])]:bottom-24!"
+
 // While a finger holds a notice the library stops the clock of all of them, and it only knows a touch that ends well.
 // When the browser takes the touch to scroll, this ends it, from where it began: a notice is not thrown away for that.
 function endTouch({ target }: React.PointerEvent) {
@@ -48,7 +53,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         theme={theme as ToasterProps["theme"]}
         // An open sheet turns the pointer off for the page. Only the button of a notice gets it back: the rest may cover the sheet.
         // The size needs "!" because the styles of the library stand outside the layers of Tailwind.
-        className={`toaster group [&_[data-button]]:h-11! md:[&_[data-button]]:h-9! [&_[data-visible=true]_[data-button]]:pointer-events-auto ${sizes}`}
+        className={`toaster group [&_[data-button]]:h-11! md:[&_[data-button]]:h-9! [&_[data-visible=true]_[data-button]]:pointer-events-auto ${aboveSheet} ${sizes}`}
         icons={{
           success: <CircleCheckIcon className="size-4" />,
           info: <InfoIcon className="size-4" />,
