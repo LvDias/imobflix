@@ -3,10 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/components/shared/providers";
+import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
 import { server } from "@/test/server";
 import type { AgencyRule } from "../api/use-agency-rule";
 import { AgencyRuleSection } from "./agency-rule-section";
 import { MembersPage } from "./members-page";
+import { PeopleWatch } from "./people-watch";
 import type { Role } from "./roles";
 import { fail, renderPage, signedIn } from "./test-support";
 
@@ -313,5 +316,45 @@ describe("accepting a new rule", () => {
     expect(within(sheet).getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
     expect(within(sheet).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(within(sheet).queryByRole("button", { name: "Aceitar regra" })).not.toBeInTheDocument();
+  });
+});
+
+describe("the deadline on a page left behind", () => {
+  const as = (role: Role) =>
+    signedIn({ id: "conta", role, permissions: ["member:read", "member:write"] }, [
+      { id: "conta", kind: "agency", name: "Imobiliária Exemplo", role },
+    ] as never);
+  async function leaveTyping() {
+    rule = {};
+    const none = { data: [], meta: { page: 1, per_page: 20, total: 0 } };
+    server.use(
+      as("owner"),
+      http.get("*/api/members", () => HttpResponse.json(none)),
+      http.get("*/api/invitations", () => HttpResponse.json(none)),
+    );
+    const client = createQueryClient();
+    renderPage(<><PeopleWatch /><PageLeftBehind><MembersPage /></PageLeftBehind></>, "", client);
+    await click("Definir prazo");
+    await userEvent.type(screen.getByLabelText("Prazo dos negócios retidos, em dias"), "60");
+    await hidePage(true);
+    return client;
+  }
+
+  it("comes back with what was typed after the 5 minutes of the cache", async () => {
+    const client = await leaveTyping();
+    // As the cache does by itself.
+    act(() => client.removeQueries({ type: "inactive", predicate: ({ gcTime }) => (gcTime ?? 0) <= 5 * 60_000 }));
+    await hidePage(false);
+    expect(await screen.findByLabelText("Prazo dos negócios retidos, em dias")).toHaveValue("60");
+    expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
+  });
+
+  it("leaves at once when the role changes", async () => {
+    const client = await leaveTyping();
+    const read = () => client.getQueryCache().getAll().filter(({ queryKey }) => queryKey.includes("agency-rule"));
+    expect(read()).toHaveLength(1);
+    server.use(as("admin"));
+    await act(() => client.refetchQueries({ queryKey: ["current-user"] }));
+    await waitFor(() => expect(read()).toHaveLength(0));
   });
 });

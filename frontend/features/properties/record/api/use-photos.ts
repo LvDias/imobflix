@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keptForReturn } from "@/components/shared/kept-for-return";
 import { readAgain, thenReread, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/lib/api/answer";
 import { api, ApiError } from "@/lib/api/client";
@@ -22,6 +23,7 @@ export function usePhotos(album: PhotoAlbum) {
   const queryKey = album.photosKey;
   return useQuery({
     queryKey,
+    ...keptForReturn,
     queryFn: async ({ signal }) => {
       const params = { path: album.path };
       const { data, error, response } = await api.GET(routeOf(album), { params, signal });

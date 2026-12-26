@@ -475,6 +475,24 @@ describe("photos of a property", () => {
     expect(saved).toEqual([{ caption: "Varanda" }]);
   });
 
+  it("comes back with the caption that was typed after the 5 minutes of the cache", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <PhotosSection id="fotos" title="Fotos" property={flat} />
+      </Activity>
+    );
+    const { client, rerender } = renderSignedIn(page("visible"), broker);
+    await press(1, "Legenda da");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Legenda" }), "Varanda");
+    rerender(page("hidden"));
+    client.removeQueries({
+      type: "inactive",
+      predicate: ({ gcTime, queryKey }) => queryKey.includes(flat.id) && (gcTime ?? 0) <= 5 * 60_000,
+    });
+    rerender(page("visible"));
+    expect(await screen.findByRole("textbox", { name: "Legenda" })).toHaveValue("Varanda");
+  });
+
   it("closes the caption, and says that the text is gone, when the photos left the cache with the page hidden", async () => {
     const page = (mode: "visible" | "hidden") => (
       <>

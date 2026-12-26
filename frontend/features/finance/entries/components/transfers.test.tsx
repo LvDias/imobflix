@@ -73,9 +73,10 @@ const receiver = (more = {}) =>
 const openSaved = async (transfer: NonNullable<typeof scene.transfer>, link = "abra a transferência") => {
   scene.transfer = transfer;
   scene.entries = [transfer.expense?.entry ?? transfer.receiver.entry];
-  openEntries();
+  const page = openEntries();
   await press(scene.entries[0].description);
   await press(link);
+  return page;
 };
 
 describe("new transfer", () => {
@@ -210,6 +211,24 @@ describe("saved transfer", () => {
     expect(await screen.findByLabelText("Valor em reais")).toHaveValue("900,00");
     await press("Salvar");
     await waitFor(() => expect(scene.sent[0]?.body).toMatchObject({ version: "v2", amount: 90_000 }));
+    await sheetCloses();
+  });
+
+  it("comes back from another page with what was typed, and with the version that it was typed over", async () => {
+    const { leave, comeBack } = await openSaved({ id: "t", version: "v1", sender: sender(), receiver: receiver() });
+    await type("Valor em reais", "700");
+    // The app keeps the blur of a page that was hidden away from the form (useQuietHiddenFields). This scene does not.
+    await userEvent.tab();
+    leave();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    scene.transfer = { id: "t", version: "v2", sender: sender(), receiver: receiver() };
+    comeBack();
+    await waitFor(() => expect(scene.transferReads).toBe(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(within(await screen.findByRole("dialog", { name: "Editar transferência" })).getByLabelText("Valor em reais")).toHaveValue("700,00");
+    expect(screen.queryByText("O que você digitou não foi salvo.")).not.toBeInTheDocument();
+    await press("Salvar");
+    await waitFor(() => expect(scene.sent[0]?.body).toMatchObject({ version: "v1", amount: 70_000 }));
     await sheetCloses();
   });
 
