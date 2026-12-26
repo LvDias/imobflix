@@ -167,7 +167,8 @@ export function RecordForm<Input extends FieldValues, Output, Saved, Removed>({
     if (gone || late || placeNow === "shown" || !(failure instanceof Error)) return;
     if (!unsure) toast.error(failureMessage(failure), lost ? undefined : { description: describe(placeNow) });
     // Another try may have been sent during the reading, and says by itself what came of it.
-    if (lost && placeNow === "gone" && !lossWasSaid && !sending.current && doubts.current[write] === lost) sayUnsure();
+    // The page speaks of what was typed, and never of a removal.
+    if (lost && placeNow === "gone" && (!sent || !lossWasSaid) && !sending.current && doubts.current[write] === lost) sayUnsure();
   };
 
   const send = async (values: Output) => {
