@@ -9,7 +9,7 @@ const SCRIPT: &str = include_str!("../../../../docs/ops/suspend-account.sql");
 const GUIDE: &str = include_str!("../../../../docs/ops/suspend-account.md");
 
 /// The script as psql sends it, with the values of the command line in their places.
-fn script(step: &str, workspace_id: Uuid) -> String {
+pub(super) fn script(step: &str, workspace_id: Uuid) -> String {
     let mut sql = SCRIPT.to_string();
     for (name, value) in [("step", step), ("account", &workspace_id.to_string())] {
         let place = format!(":'{name}'");

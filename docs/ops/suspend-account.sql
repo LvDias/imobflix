@@ -33,8 +33,22 @@ END $$;
 
 SELECT w.id AS account, w.suspended_at,
        (SELECT count(*) FROM auth.members m WHERE m.workspace_id = w.id AND m.deleted_at IS NULL) AS people,
-       count(r.id) AS open_requests_to_erase, min(coalesce(r.attach_until, r.contest_until)) AS nearest_term
+       count(r.is_open) AS open_requests_to_erase, min(r.last_day) AS nearest_term
   FROM auth.workspaces w JOIN asked ON asked.account = w.id
-  LEFT JOIN customers.erasure_requests r ON r.workspace_id = w.id AND r.status = 'open'
+  LEFT JOIN LATERAL (
+       SELECT true AS is_open, coalesce(attach_until, contest_until) AS last_day
+         FROM customers.erasure_requests WHERE workspace_id = w.id AND status = 'open'
+       UNION ALL
+       -- Of the customers who left an agency with the owner: the day is the one of the page of the departure, and who
+       -- already arrived has none. One that can only be answered when a hold ends is not counted.
+       SELECT true, CASE WHEN p.arrived_at IS NULL THEN
+                  least(greatest(q.answer_until, coalesce((q.told_at AT TIME ZONE 'America/Sao_Paulo')::date,
+                                                          (now() AT TIME ZONE 'America/Sao_Paulo')::date) + 3),
+                        coalesce(q.answer_at_most, q.answer_until + 5)) END
+         FROM customers.departure_requests q JOIN customers.departures d ON d.id = q.departure_id
+         LEFT JOIN customers.departure_packages p ON p.departure_id = q.departure_id AND p.contact_id = q.contact_id
+        WHERE q.kind = 'erasure' AND q.answer IS NULL AND NOT q.waits_for_hold
+          AND d.user_id IN (SELECT m.user_id FROM auth.members m WHERE m.workspace_id = w.id AND m.role = 'owner')
+  ) r ON true
  GROUP BY w.id;
 COMMIT;

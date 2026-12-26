@@ -1,7 +1,11 @@
+use sqlx::Row;
+use sqlx::types::time::Date;
 use time::Duration as Days;
 
 use super::on_leaving::{Before, Left, fields};
 use super::*;
+use crate::tests::account_closure::preview;
+use crate::tests::suspended_accounts::script;
 use crate::tests::terms::{IN_FORCE, assert_the_rest_is_closed, router_asking_for};
 
 const TO_ANSWER: &str = "/api/me/requests-to-answer";
@@ -342,4 +346,89 @@ async fn what_the_agency_erased_leaves_the_list(pool: PgPool) {
         [&json!("expired"), &json!(true)]
     );
     assert!(waiting(&router, &session).await.is_empty());
+}
+
+/// How many requests the preview of the suspension of the account of `person` counts, and the nearest term.
+async fn counted_for(asked: &Asked, person: &Person) -> (i64, Option<Date>) {
+    let account: Uuid = sqlx::query_scalar(
+        "SELECT workspace_id FROM auth.members WHERE user_id = $1 AND kind = 'individual'",
+    )
+    .bind(person.user_id)
+    .fetch_one(&asked.pool)
+    .await
+    .unwrap();
+    let sql = preview(&script("suspend", account));
+    let row = sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .fetch_one(&asked.pool)
+        .await
+        .unwrap();
+    (row.get("open_requests_to_erase"), row.get("nearest_term"))
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_preview_of_a_suspension_counts_what_the_owner_has_to_answer(pool: PgPool) {
+    let asked = Asked::begin(pool, 2).await;
+    let [_, bia, _] = &asked.people;
+    asked.copy().await;
+    asked.open_account(bia).await;
+    assert_eq!(counted_for(&asked, bia).await, (0, None));
+    let uri = asked.found(CPFS[0]).await;
+    let correction = json!({ "kind": "correction", "note": "O telefone" });
+    let told = call(&asked.router, &asked.of_ana, "POST", &uri, correction).await;
+    assert_eq!(told.0, 204);
+    assert_eq!(counted_for(&asked, bia).await, (0, None));
+    // Of a customer of Bia and of one of Caio.
+    for number in CPFS {
+        asked.ask_to_erase(number).await;
+    }
+
+    let session = bia.sign_in(&asked.router).await;
+    let today = clock::business_date(clock::now());
+    // The day follows the one of the page, however the e-mail and a hold moved it.
+    for (change, days) in [
+        ("told_at = told_at", 10),
+        ("answer_until = answer_until - 9, told_at = NULL", 3),
+        ("told_at = now() - interval '2 days'", 1),
+        ("answer_at_most = answer_until + 1, told_at = now()", 2),
+    ] {
+        let sql =
+            format!("UPDATE customers.departure_requests SET {change} WHERE kind = 'erasure'");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&asked.pool)
+            .await
+            .unwrap();
+        let rows = waiting(&asked.router, &session).await;
+        let erasure = rows.iter().find(|row| row["kind"] == "erasure").unwrap();
+        let (count, day) = counted_for(&asked, bia).await;
+        assert_eq!(
+            (count, day),
+            (1, Some(today + Days::days(days))),
+            "{change}"
+        );
+        assert_eq!(erasure["answer_until"], json!(day.unwrap().to_string()));
+    }
+
+    for (held, count) in [(true, 0), (false, 1)] {
+        let sql = format!(
+            "UPDATE customers.departure_requests SET waits_for_hold = {held} WHERE kind = 'erasure'"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&asked.pool)
+            .await
+            .unwrap();
+        assert_eq!(counted_for(&asked, bia).await.0, count, "{held}");
+    }
+    asked.arrive().await;
+    assert_eq!(counted_for(&asked, bia).await, (1, None));
+
+    let page = asked.departure_of(bia).await;
+    let rows = waiting(&asked.router, &session).await;
+    let erasure = rows.iter().find(|row| row["kind"] == "erasure").unwrap();
+    let uri = format!("{page}/{}/answer", erasure["id"].as_str().unwrap());
+    let answer = json!({ "answer": "contested", "reason": "Ainda atendo" });
+    assert_eq!(
+        call(&asked.router, &session, "POST", &uri, answer).await.0,
+        200
+    );
+    assert_eq!(counted_for(&asked, bia).await, (0, None));
 }
