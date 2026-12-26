@@ -99,6 +99,16 @@ it("forgets the reconciliation of the lost book, whichever of the two it is", as
   expect(client.getQueryData(ofCompany)).toBe("read before");
 });
 
+it.each([company, personal])("forgets a transfer left behind when the new list does not bring $name", async (lost) => {
+  const { client } = await open();
+  const transfer = ["finance", "transfers", "retirada", "opening"];
+  client.setQueryData(transfer, "read before");
+  client.setQueryData(booksKey, [company, personal].filter((book) => book !== lost));
+  await later();
+  expect(client.getQueryData(transfer)).toBeUndefined();
+  expect(client.getQueryData(lost === company ? ofPersonal : ofCompany)).toBe("read before");
+});
+
 it("reads what is on the screen again after a change of access, and not after a refusal", async () => {
   const { change, client, fail } = await open();
   const queryKey = ["finance", "empresa", "entries"];
