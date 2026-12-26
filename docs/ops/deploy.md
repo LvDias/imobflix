@@ -376,7 +376,7 @@ Our services and both databases run with a read-only disk, no Linux capability a
 
 **Not in use yet:** the backup of today is the script of `backup.md`, and this service was only rehearsed with an invented storage, never with B2 itself. Leave its variables out until this section says otherwise.
 
-`imobflix-backup` copies the database and the files, encrypted, every day at 03:30 of Brasília. If it starts and the copy of the day is missing, it makes it right away. Its log, in EasyPanel, says `cópia: desligada`, `cópia: ligada`, `backup finished` or `ERRO`, with the name of what is missing. **`backup finished` is only for a copy with every file that the database mentions.** A backup that is badly set never stops the site.
+`imobflix-backup` copies the database and the files, encrypted, every day at 03:30 of Brasília. If it starts and the copy of the day is missing, it makes it right away. Its log, in EasyPanel, says `cópia: desligada`, `cópia: ligada`, `backup finished` or `ERRO`, with the name of what is missing. **`backup finished` is only for a copy with every file that the database mentions.** The mark `complete` says the same: each of those files was read whole. It does not say that the content is the right one: a file changed or damaged in the storage, and still delivered, passes. A backup that is badly set never stops the site.
 
 | Variable | Value |
 |---|---|
