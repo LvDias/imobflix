@@ -4,6 +4,9 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expect, owner, test } from "./test";
+import { openContactRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openContactRows(context));
 
 type Contact = components["schemas"]["ContactDto"];
 

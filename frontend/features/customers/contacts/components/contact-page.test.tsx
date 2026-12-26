@@ -503,6 +503,7 @@ describe("documents", () => {
     expect(within(documents).queryByRole("button", { name: /^(Mostrar|Editar)/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Arquivos" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Arquivos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Locações" })).not.toBeInTheDocument();
   });
 });
 
@@ -1369,6 +1370,20 @@ describe("closed rows", () => {
     expect((await row("Perfil e origem")).getAttribute("aria-labelledby")).toContain("perfil");
     expect(await row("Perfil e origem")).not.toHaveAccessibleName(/varanda/);
     expect(await row("Perfil e origem")).toHaveAccessibleName(/tem anotações/);
+  });
+
+  it("say on the closed row that a block could not be read, and never that it is empty", async () => {
+    server.use(http.get("*/api/contact-documents", () => refuse(500)));
+    open_();
+
+    await waitFor(async () => expect(await row("Arquivos")).toHaveAccessibleName("Arquivos Não carregou"));
+  });
+
+  it("warn on the closed row of an authorization of the site with no proof", async () => {
+    server.use(http.get("*/api/contacts/:id/consents", () => list([{ accepted_at: "2026-12-01T15:00:00Z", consent_version: null }])));
+    open_();
+
+    await waitFor(async () => expect(await row("Perfil e origem")).toHaveAccessibleName(/Autorização sem comprovante/));
   });
 
   it("mask a shown CPF again after the row is closed", async () => {

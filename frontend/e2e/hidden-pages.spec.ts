@@ -2,8 +2,10 @@ import type { Page, Request as Sent, Response as Answer } from "@playwright/test
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
-import { openAll } from "./record-rows";
+import { openAll, openContactRows } from "./record-rows";
 import { expect, owner, test } from "./test";
+
+test.beforeEach(({ context }) => openContactRows(context));
 
 test.describe.configure({ mode: "parallel" });
 

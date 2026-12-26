@@ -2,6 +2,9 @@ import type { Locator, Page } from "@playwright/test";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
 import { expect, financeBooks, owner, successStatus, test } from "./test";
+import { openContactRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openContactRows(context));
 
 test.describe.configure({ mode: "parallel" });
 

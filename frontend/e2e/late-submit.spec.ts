@@ -1,6 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expect, financeBooks, owner, test } from "./test";
+import { openContactRows } from "./record-rows";
+
+test.beforeEach(({ context }) => openContactRows(context));
 
 test.describe.configure({ mode: "parallel" });
 

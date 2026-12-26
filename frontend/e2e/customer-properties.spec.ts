@@ -3,8 +3,10 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
-import { openAll } from "./record-rows";
+import { openAll, openContactRows } from "./record-rows";
 import { expect, owner, test } from "./test";
+
+test.beforeEach(({ context }) => openContactRows(context));
 
 type Schemas = components["schemas"];
 
