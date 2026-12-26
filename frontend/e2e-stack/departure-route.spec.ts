@@ -488,9 +488,11 @@ type Asked = { note: string } | { password?: string };
 /** Finds a customer by a whole number and records what they asked for, on the page of either side. */
 async function recordOnPage(page: Page, title: string, number: string, name: string | undefined, asked: Asked) {
   const search = region(page, title);
+  // The one of the agency is a closed line.
+  if (title === "Procurar cliente que saiu") await search.getByRole("button", { name: title }).click();
   await search.getByLabel("CPF, CNPJ ou WhatsApp inteiro").fill(number);
   if (name) await search.getByLabel("Nome de quem está pedindo").fill(name);
-  await search.getByRole("button", { name: "Procurar" }).click();
+  await search.getByRole("button", { name: "Procurar", exact: true }).click();
   await search.getByRole("button", { name: /^Registrar pedido: / }).click();
   const sheet = page.getByRole("dialog", { name: "Registrar pedido" });
   await sheet.getByRole("radio", { name: "note" in asked ? "Corrigir dados" : "Apagar dados" }).click();

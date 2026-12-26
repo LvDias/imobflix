@@ -24,7 +24,7 @@ impl TermsEmailRepository for PostgresTermsEmailRepository {
         announcement: &TermsAnnouncement,
         now: OffsetDateTime,
     ) -> Result<Option<ClaimedTermsEmail>, UseCaseError> {
-        let claimed: Option<(Uuid, String)> = sqlx::query_as(
+        let claimed: Option<(Uuid, Uuid, String)> = sqlx::query_as(
             "WITH claimed AS ( \
              INSERT INTO auth.terms_emails AS email (id, user_id, version, next_attempt_at) \
              SELECT $1, person.id, $2, $4 + interval '1 hour' FROM auth.users AS person \
@@ -40,7 +40,7 @@ impl TermsEmailRepository for PostgresTermsEmailRepository {
              SET next_attempt_at = excluded.next_attempt_at \
              WHERE email.sent_at IS NULL AND email.next_attempt_at <= $4 \
              RETURNING email.id, email.user_id) \
-             SELECT claimed.id, person.email FROM claimed \
+             SELECT claimed.id, md5(claimed.id::text || ' ' || person.email)::uuid, person.email FROM claimed \
              JOIN auth.users AS person ON person.id = claimed.user_id",
         )
         .bind(Uuid::now_v7())
@@ -49,7 +49,7 @@ impl TermsEmailRepository for PostgresTermsEmailRepository {
         .bind(now)
         .fetch_optional(&self.pool)
         .await?;
-        Ok(claimed.map(|(id, to)| ClaimedTermsEmail { id, to }))
+        Ok(claimed.map(|(id, email_id, to)| ClaimedTermsEmail { id, email_id, to }))
     }
 
     async fn mark_sent(&self, id: Uuid, now: OffsetDateTime) -> Result<(), UseCaseError> {
@@ -103,7 +103,19 @@ mod tests {
         assert_eq!(repository.claim(&first, now).await.unwrap(), None);
         let later = now + Duration::HOUR;
         let again = repository.claim(&first, later).await.unwrap();
-        assert_eq!(again, Some(claimed.clone()));
+        assert_eq!(again, Some(claimed.clone()), "the provider sends it once");
+        sqlx::query("UPDATE auth.users SET email = 'nova@example.com' WHERE email = $1")
+            .bind(&claimed.to)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let later = later + Duration::HOUR;
+        let moved = repository.claim(&first, later).await.unwrap().unwrap();
+        assert_eq!(
+            (moved.id, moved.to.as_str()),
+            (claimed.id, "nova@example.com")
+        );
+        assert_ne!(moved.email_id, claimed.email_id);
 
         repository.mark_sent(claimed.id, later).await.unwrap();
         let much_later = now + Duration::days(9);
@@ -113,7 +125,7 @@ mod tests {
         while let Some(email) = repository.claim(&next, much_later).await.unwrap() {
             told.push(email.to);
         }
-        assert_eq!(told, ["ana@example.com", "bia@example.com"]);
+        assert_eq!(told, ["nova@example.com", "bia@example.com"]);
     }
 
     #[sqlx::test(migrations = "./migrations")]

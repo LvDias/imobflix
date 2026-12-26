@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
-import { expectInReach, expectNothingLost, largeText } from "./large-text";
+import { expectInReach, expectNothingLost, largeText, settled } from "./large-text";
 import { expect, owner, test } from "./test";
 
 type Schemas = components["schemas"];
@@ -327,8 +327,8 @@ for (const width of [360, 1280]) {
     const sheet = page.getByRole("dialog", { name: "Editar Endereço" });
     await sheet.getByLabel("Bairro").fill("Setor Inventado");
     const save = sheet.getByRole("button", { name: "Salvar" });
-    // Once it has stopped coming in.
-    await save.hover();
+    // Once it has stopped coming in: measured before that, the press falls outside the sheet, which asks whether to discard.
+    await settled(page);
     const place = await save.boundingBox();
     if (!place) throw new Error("The button is not on the screen");
     const middle = [place.x + place.width / 2, place.y + place.height / 2] as const;

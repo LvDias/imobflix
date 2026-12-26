@@ -393,12 +393,25 @@ describe("who left, for the agency", () => {
   it("puts each deal in its group, with a link only to what can be opened", async () => {
     const gone = { ...held, deal_id: "foi", property_title: null, customer_name: null, hold: null, has_left: true, in_agency: null };
     const stays = { ...held, deal_id: "fica", property_title: "Sala Exemplo", customer_name: "Eva T.", hold: null, in_agency: { can_open: true, has_assignee: true } };
-    deals = [held, stays, gone];
+    const alone = { ...stays, deal_id: "sozinho", customer_name: "Rui T.", takes_commission: false, in_agency: { can_open: true, has_assignee: false } };
+    const settledOne = { ...stays, deal_id: "certo", commission: { ...commission, answer: "accepted" as const } };
+    deals = [settledOne, alone, held, stays, { ...gone, takes_commission: false }];
     openTheirs();
     expect(await screen.findByText("Saiu em 20/12/2026. Removido por Ana Exemplo.")).toBeInTheDocument();
     expect(await region("Negócios retidos")).toHaveTextContent("Sem responsável");
     expect(screen.getByRole("link", { name: "Ver negócios sem responsável" })).toHaveAttribute("href", "/negocios?responsavel=ninguem");
-    expect(await region("Outros negócios da imobiliária")).not.toHaveTextContent("Sem responsável");
+    expect(within(await region("Esperam por você")).getAllByRole("heading", { level: 3 }).map((title) => title.textContent)).toEqual(["Sala Exemplo"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((title) => title.textContent)).toEqual([
+      "Esperam por você",
+      "Clientes que Caio Teste trouxe",
+      "Sem responsável",
+      "Negócios retidos",
+      "Outros negócios da imobiliária 2 negócios · 1 sem responsável",
+      "Negócios que saíram com o corretor 1 negócio",
+    ]);
+    expect(screen.queryByRole("link", { name: "Ver negócio de Rui T." })).not.toBeInTheDocument();
+    await press(/^Outros negócios da imobiliária/);
+    expect(screen.getByRole("link", { name: "Ver negócio de Rui T." })).toBeVisible();
     const left = await region("Negócios que saíram com o corretor");
     expect(left).toHaveTextContent("Negócio sem imóvel definido");
     expect(within(left).queryByRole("link")).not.toBeInTheDocument();
@@ -426,14 +439,16 @@ describe("who left, for the agency", () => {
     await press("Manter retido: Bia I.");
     await confirm("Manter retido");
     await waitFor(() => expect(sent).toEqual([{ path: "member-departures/retido/contest-answer", body: { answer: "kept" } }]));
-    const contested = await region("Contestações");
+    const contested = await region("Esperam por você");
     expect(contested).toHaveTextContent("Caio Teste contestou em 22/12/2026 e pediu 2,5% dos honorários.");
     expect(contested).toHaveTextContent("O texto não foi guardado");
     await press("Recusar: Davi T.");
     deals = [deals[0]!, { ...deals[1]!, contest: { ...deals[1]!.contest!, answer: "refused", answered_on: "2026-12-23" } }];
     await confirm("Recusar");
     expect(await screen.findByText("A imobiliária recusou em 23/12/2026.")).toBeInTheDocument();
+    // It is over, in a group that was closed: open now, with the focus on it.
     await waitFor(() => expect(screen.getByRole("heading", { name: "Lote Exemplo" })).toHaveFocus());
+    expect(within(await region("Outros negócios da imobiliária")).getByRole("heading", { name: "Lote Exemplo" })).toBeVisible();
     await waitFor(() =>
       expect(sent.at(-1)).toEqual({ path: "member-departures/perdido/contest-answer", body: { answer: "refused" } }),
     );
@@ -571,11 +586,31 @@ describe("who left, for the agency", () => {
     openTheirs();
     await press("Manter retido: Bia I.");
     refuse = () => refused("A retenção deste negócio já terminou.");
-    deals = [{ ...held, contest, hold: { ...held.hold!, state: "ended", ended_on: "2026-12-23" } }];
+    deals = [{ ...held, contest, takes_commission: false, hold: { ...held.hold!, state: "ended", ended_on: "2026-12-23" } }];
     await confirm("Manter retido");
     const others = await region("Outros negócios da imobiliária");
     const alert = await within(others).findByText("A retenção deste negócio já terminou.");
+    expect(alert).toBeVisible();
     await waitFor(() => expect(alert.closest("[tabindex='-1']")).toHaveFocus());
+  });
+
+  it("opens the group again when a deal is answered after the person closed it", async () => {
+    const waits = { ...lost, contest: { ...contest, asked: { amount_cents: 50_000, percentage: null } } };
+    const other = { ...waits, deal_id: "outro", property_title: "Sítio Exemplo", customer_name: "Eva T." };
+    const answered = (deal: SettledDeal) => ({ ...deal, contest: { ...deal.contest!, answer: "refused" as const, answered_on: "2026-12-23" } });
+    deals = [waits, other];
+    openTheirs();
+    await press("Recusar: Davi T.");
+    deals = [answered(waits), other];
+    await confirm("Recusar");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Lote Exemplo" })).toHaveFocus());
+    await press("Outros negócios da imobiliária");
+    expect(screen.getByRole("heading", { name: "Lote Exemplo", hidden: true })).not.toBeVisible();
+    await press("Recusar: Eva T.");
+    deals = [answered(waits), answered(other)];
+    await confirm("Recusar");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Sítio Exemplo" })).toHaveFocus());
+    expect(screen.queryByRole("region", { name: "Esperam por você" })).not.toBeInTheDocument();
   });
 
   it("is in Membros only when somebody left and that could be read", async () => {
@@ -607,7 +642,9 @@ describe("the search of a customer who left", () => {
   const page = <><MemberDeparturesPage /><Toaster /></>;
   const openSearch = (isOn = false) => renderSignedIn(page, admin, "agency", isOn);
   const field = () => screen.findByLabelText("CPF, CNPJ ou WhatsApp inteiro");
+  const openLine = () => press(/^Procurar cliente que saiu Quando/);
   async function search(typed = number) {
+    if (!screen.queryByLabelText("CPF, CNPJ ou WhatsApp inteiro")) await openLine();
     await userEvent.type(await field(), typed);
     await press("Procurar");
   }
@@ -695,6 +732,7 @@ describe("the search of a customer who left", () => {
   it("says that nobody has the number, and what is wrong with a part of one", async () => {
     found = [];
     openSearch();
+    await openLine();
     await press("Procurar");
     expect(await screen.findByText("Digite o número inteiro.")).toBeInTheDocument();
     expect(sent).toEqual([]);
@@ -773,6 +811,7 @@ describe("the search of a customer who left", () => {
     ["a CPF that may be a phone, with a name", "529.982.247-25", "Bia", 1],
   ])("warns about the WhatsApp only when it may be one (%s)", async (_, typed, name, warnings) => {
     openSearch();
+    await openLine();
     await userEvent.type(await field(), typed);
     if (name) await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), name);
     await press("Procurar");
@@ -784,6 +823,7 @@ describe("the search of a customer who left", () => {
 
   it("does not leave the number nor the name in the still copy of the page", async () => {
     openSearch();
+    await openLine();
     await userEvent.type(await field(), number);
     await userEvent.type(screen.getByLabelText("Nome de quem está pedindo"), "Bia Inventada");
     const { copies } = freezePage();
@@ -806,9 +846,30 @@ describe("the search of a customer who left", () => {
     expect(await field()).toHaveValue("");
   });
 
+  it("is one closed line after who left, and forgets what was typed when it closes", async () => {
+    openSearch();
+    await search();
+    await screen.findByText(/^Os dados foram para/);
+    const line = screen.getByRole("button", { name: "Procurar cliente que saiu", expanded: true });
+    expect(screen.getByRole("link", { name: /^Ver saída de/ }).compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await userEvent.click(line);
+    expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
+    await openLine();
+    expect(await field()).toHaveValue("");
+    expect(screen.queryByText(/^Os dados foram para/)).not.toBeInTheDocument();
+  });
+
+  it("is open, with the focus, for who comes from Clientes removidos", async () => {
+    window.history.replaceState(null, "", "#procurar");
+    openSearch();
+    expect(await field()).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Procurar cliente que saiu" })).toHaveFocus();
+    window.history.replaceState(null, "", window.location.pathname);
+  });
+
   it("is only where somebody left, also as a hint", async () => {
     const hint = renderSignedIn(<WhoLeftHint />, admin, "agency");
-    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas");
+    expect(await screen.findByRole("link", { name: "Quem saiu" })).toHaveAttribute("href", "/configuracoes/membros/saidas#procurar");
     hint.unmount();
     server.use(http.get("*/api/member-departures", () => list([])));
     openSearch();
