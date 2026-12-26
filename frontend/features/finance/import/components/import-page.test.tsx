@@ -667,6 +667,18 @@ test("a commission settled in another tab meanwhile is not imported as new, and 
   expect(await row(3)).not.toBeChecked();
 });
 
+test("a long list of planned dates is folded, and what to do with them stays on sight", async () => {
+  scene.lines = [3, 5, 7, 9, 11, 13].map((number) => awaits(number));
+  openPreview();
+  for (const { number } of scene.lines) await answer(number, "É esta comissão");
+  await press("Efetivar 6 comissões");
+  await heading("Importação concluída");
+  expect(screen.getByText("Comissão parcela-3: 10/11/2026")).not.toBeVisible();
+  expect(screen.getByText(/^Se efetivou por engano, abra a comissão/)).toBeVisible();
+  await press("Datas previstas antes (6) Esta lista só aparece aqui.");
+  expect(screen.getByText("Comissão parcela-3: 10/11/2026")).toBeVisible();
+});
+
 test("an answer that may be of an earlier request says no planned date", async () => {
   scene.lines = [awaits(3)];
   openPreview();
