@@ -62,7 +62,8 @@ for (const width of [360, 1280]) {
       await mockProfile(page, newProfile);
       await page.goto("/configuracoes/perfil");
       await expect(page).toHaveTitle(`Perfil · ${brandName}`);
-      await expect(page.getByText("Faltam 4 itens no seu perfil")).toBeVisible();
+      await page.getByRole("button", { name: /^Faltam 4 itens no seu perfil/ }).click();
+      await expect(page.getByRole("link", { name: "Área de atuação" })).toBeVisible();
       if (width === 360) await page.getByRole("button", { name: "Ver etapas" }).click();
       await expect(page.getByRole("navigation", { name: "Etapas do perfil" })).toBeVisible();
       await expectAccessible(page, width);
@@ -97,6 +98,7 @@ test("Configurações says what is missing and leads to the profile, step by ste
   await expect(page.getByRole("heading", { level: 1, name: "Perfil" })).toBeFocused();
   await expect(page).toHaveURL("/configuracoes/perfil?etapa=identificacao");
 
+  await page.getByRole("button", { name: /^Faltam 4 itens no seu perfil/ }).press("Enter");
   await page.getByRole("link", { name: "Área de atuação" }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/configuracoes/perfil?etapa=atuacao");

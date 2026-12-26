@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useId } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { focusField } from "@/components/shared/focus-field";
 import { FormField } from "@/components/shared/form-field";
@@ -15,7 +16,6 @@ import { contactSchema } from "../schemas/steps";
 import { FieldsGroup } from "./fields-group";
 import { purposes } from "./purposes";
 import { StepForm, type StepProps } from "./step-form";
-import { neededToPublish } from "./steps";
 
 const maxPhones = 5;
 const maxSocialLinks = 10;
@@ -42,6 +42,7 @@ export function ContactStep(props: StepProps) {
   const phones = useFieldArray({ control, name: "phones" });
   const links = useFieldArray({ control, name: "social_links" });
   const zipCode = register("zip_code");
+  const addressHelpId = useId();
 
   return (
     <StepForm
@@ -54,10 +55,11 @@ export function ContactStep(props: StepProps) {
       })}
     >
       <FieldsGroup title="Só para você" visibility="private">
-        <FieldSet>
+        {/* Said once for all of them, that they are needed to publish. */}
+        <FieldSet aria-describedby={addressHelpId}>
           <FieldLegend>Endereço</FieldLegend>
-          <p className="text-sm text-muted-foreground">{purposes.address}</p>
-          <FormField label="CEP" help={neededToPublish} error={errors.zip_code?.message}>
+          <p id={addressHelpId} className="text-sm text-muted-foreground">{purposes.address}</p>
+          <FormField label="CEP" error={errors.zip_code?.message}>
             {(field) => (
               <Input
                 {...field}
@@ -72,25 +74,25 @@ export function ContactStep(props: StepProps) {
               />
             )}
           </FormField>
-          <FormField label="Rua" help={neededToPublish} error={errors.street?.message}>
+          <FormField label="Rua" error={errors.street?.message}>
             {(field) => <Input {...field} {...register("street")} autoComplete="address-line1" />}
           </FormField>
           <div className="grid gap-6 lg:grid-cols-2">
-            <FormField label="Número" help={neededToPublish} error={errors.number?.message}>
+            <FormField label="Número" error={errors.number?.message}>
               {(field) => <Input {...field} {...register("number")} autoComplete="off" />}
             </FormField>
             <FormField label="Complemento (opcional)" error={errors.complement?.message}>
               {(field) => <Input {...field} {...register("complement")} autoComplete="address-line2" />}
             </FormField>
           </div>
-          <FormField label="Bairro" help={neededToPublish} error={errors.district?.message}>
+          <FormField label="Bairro" error={errors.district?.message}>
             {(field) => <Input {...field} {...register("district")} autoComplete="address-level3" />}
           </FormField>
           <div className="grid gap-6 lg:grid-cols-2">
-            <FormField label="Cidade" help={neededToPublish} error={errors.city?.message}>
+            <FormField label="Cidade" error={errors.city?.message}>
               {(field) => <Input {...field} {...register("city")} autoComplete="address-level2" />}
             </FormField>
-            <FormField label="Estado (UF)" help={neededToPublish} error={errors.state?.message}>
+            <FormField label="Estado (UF)" error={errors.state?.message}>
               {(field) => <StateSelect {...field} {...register("state")} autoComplete="address-level1" />}
             </FormField>
           </div>

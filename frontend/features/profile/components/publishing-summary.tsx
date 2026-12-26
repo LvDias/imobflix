@@ -1,10 +1,13 @@
 import { CircleCheck } from "lucide-react";
+import { useState } from "react";
+import { Fold } from "@/components/shared/fold";
 import { Card } from "@/components/ui/card";
 import type { Profile } from "../api/use-profile";
 import { StepLink, type OpenStep } from "./step-link";
 import { publishingGaps } from "./steps";
 
 export function PublishingSummary({ profile, onOpen }: { profile: Profile; onOpen: OpenStep }) {
+  const [isOpen, setIsOpen] = useState(false);
   const gaps = publishingGaps(profile);
   if (gaps.length === 0) {
     return (
@@ -15,26 +18,31 @@ export function PublishingSummary({ profile, onOpen }: { profile: Profile; onOpe
     );
   }
   return (
-    <Card className="gap-2 p-4">
-      <h2 className="text-base font-semibold">
-        {gaps.length === 1 ? "Falta 1 item" : `Faltam ${gaps.length} itens`} no seu perfil
-      </h2>
-      <ul className="flex flex-col md:flex-row md:flex-wrap md:gap-x-6">
-        {gaps.map(({ item, label, step, field, note }) => (
-          <li key={item}>
-            <StepLink
-              step={step}
-              field={field}
-              onOpen={onOpen}
-              className="inline-flex min-h-11 items-center rounded-md text-sm text-primary underline underline-offset-4"
-            >
-              {label}
-            </StepLink>
-            {note && <p className="text-sm">{note}</p>}
-          </li>
-        ))}
-      </ul>
-      <p className="text-sm text-muted-foreground">Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis.</p>
+    <Card className="gap-2 px-4 py-1 [&>div]:border-t-0">
+      <Fold
+        title={`${gaps.length === 1 ? "Falta 1 item" : `Faltam ${gaps.length} itens`} no seu perfil`}
+        summary={gaps.map(({ label }) => label).join(", ")}
+        isOpen={isOpen}
+        onToggle={() => setIsOpen(!isOpen)}
+      >
+        <ul className="flex flex-col md:flex-row md:flex-wrap md:gap-x-6">
+          {gaps.map(({ item, label, step, field }) => (
+            <li key={item}>
+              <StepLink
+                step={step}
+                field={field}
+                onOpen={onOpen}
+                className="inline-flex min-h-11 items-center rounded-md text-sm text-primary underline underline-offset-4"
+              >
+                {label}
+              </StepLink>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-muted-foreground">Você pode usar o sistema normalmente. Isso será pedido quando der para publicar imóveis.</p>
+      </Fold>
+      {/* Why what was filled does not count: in sight also with the list closed. */}
+      {gaps.map(({ item, note }) => note && <p key={item} className="pb-3 text-sm">{note}</p>)}
     </Card>
   );
 }
