@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { saveUnanswered } from "../../shared/messages";
 import { DebtsPage } from "./debts-page";
@@ -92,7 +93,7 @@ const accept =
       path: pathname.split("/books/empresa")[1] + search,
       body: text ? JSON.parse(text) : null,
     });
-    return HttpResponse.json({ data });
+    return HttpResponse.json({ data }, { status: successOf(request) });
   };
 
 beforeEach(() => {
@@ -746,7 +747,7 @@ describe("what every form keeps", () => {
     const bodies: Record<string, unknown>[] = [];
     const answer = async ({ request }: { request: Request }) => {
       bodies.push((await request.json()) as Record<string, unknown>);
-      if (bodies.length > 1) return HttpResponse.json({ data: loan("Salvo") });
+      if (bodies.length > 1) return HttpResponse.json({ data: loan("Salvo") }, { status: successOf(request) });
       whenFailing();
       return refuse(429, "rate_limited");
     };
