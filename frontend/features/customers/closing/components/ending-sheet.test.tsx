@@ -760,7 +760,7 @@ it("sends nothing more once it has finished", async () => {
   const rootRef = { current: null };
   const onFinished = vi.fn();
   function Probe() {
-    const current = useEnding({ dealId: "negocio", undone: "Nada mudou", rootRef, onFinished });
+    const current = useEnding({ dealId: "negocio", undone: "Nada mudou", rootRef, onFinished, onUnsure: vi.fn() });
     useEffect(() => {
       ending = current;
     });
@@ -1264,6 +1264,7 @@ describe("an ending whose answer was lost", () => {
     ["close", { ...closed, value_cents: 34_000_000 }],
     ["close", { ...closed, fee: { typed: "amount_cents", amount_cents: 100 } }],
     ["close", { ...closed, closed_on: "2026-12-21" }],
+    ["close", { ...closed, property_title: "Outro título" }],
     ["lose", { ...lost, loss_reason: "gave_up" }],
     ["reopen", { ...reopened, stage_id: "novo" }],
   ] as const)("does not take what is not as asked for its own (%s)", async (ending, after) => {
@@ -1283,6 +1284,38 @@ describe("an ending whose answer was lost", () => {
     };
     await send("lose");
     expect(await screen.findByText("Este negócio mudou em outro lugar.")).toBeInTheDocument();
+  });
+
+  it("cannot tell when the reading is lost too, and takes the second try as the first one", async () => {
+    answers.end = () => {
+      deal = lost;
+      answers.read = () => HttpResponse.error();
+      return HttpResponse.error();
+    };
+    await send("lose");
+    expect(await screen.findByText(/^Não deu para confirmar se o negócio foi marcado como perdido/)).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    delete answers.read;
+    answers.end = () => refuse(409, "conflict");
+    await press("Marcar como perdido");
+    expect(await screen.findByText("Negócio marcado como perdido.")).toBeInTheDocument();
+  });
+
+  it("does not say that it was not done when the second try meets a conflict after the sheet closed", async () => {
+    answers.end = () => HttpResponse.error();
+    await send("lose");
+    await screen.findByText(/^Não deu para confirmar/);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(http.post("*/api/deals/:id/lose", () => held.then(() => refuse(409, "conflict"))));
+    answers.read = () => HttpResponse.error();
+    await press("Marcar como perdido");
+    await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Descartar" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    release();
+    expect(await screen.findByText("Não deu para confirmar se o negócio foi marcado como perdido. Confira o negócio antes de repetir.")).toBeInTheDocument();
+    expect(screen.queryByText(/não foi marcado como perdido/)).not.toBeInTheDocument();
   });
 
   it("cannot tell when the deal is not given any more", async () => {

@@ -18,7 +18,7 @@ import { reopeningSchema } from "../schemas/closing";
 import type { EndingFormProps } from "./ending-sheet";
 import { changedElsewhere, useEnding } from "./use-ending";
 
-export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProps) {
+export function ReopenForm({ deal, stage, onFinished, onReload, onUnsure }: EndingFormProps) {
   const { data: stages = [stage] } = useStages();
   const { reopen } = useClosingWrites(deal.id);
   const { data: user } = useCurrentUser();
@@ -33,6 +33,7 @@ export function ReopenForm({ deal, stage, onFinished, onReload }: EndingFormProp
     undone: "O negócio não foi reaberto",
     rootRef,
     onFinished,
+    onUnsure,
   });
   const form = useForm({
     resolver: zodResolver(reopeningSchema),

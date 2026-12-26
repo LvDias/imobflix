@@ -116,7 +116,11 @@ export function useClosingWrites(dealId: string) {
     async close(body: Schemas["CloseDealBody"]): Promise<{ missing?: Missing }> {
       const answer = await orAsAsked(
         closeDeal(dealId, body),
-        (now) => now.closed_on === body.closed_on && now.value_cents === body.sale_value_cents && hasFee(now, body.fee),
+        (now) =>
+          now.closed_on === body.closed_on &&
+          now.value_cents === body.sale_value_cents &&
+          now.property_title === body.property_title &&
+          hasFee(now, body.fee),
         leaves(body),
       );
       // A closed deal lacks nothing.

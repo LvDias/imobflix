@@ -74,7 +74,7 @@ function withTyped(
 const withoutTheDeal = ({ hold, ...deal }: Deal) =>
   hold && takesData(hold) ? { ...deal, hold: { ...hold, deal_leaves: false } } : undefined;
 
-export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
+export function CloseForm({ deal, onFinished, onReload, onUnsure }: EndingFormProps) {
   const formId = useId();
   const router = useRouter();
   const client = useQueryClient();
@@ -111,6 +111,7 @@ export function CloseForm({ deal, onFinished, onReload }: EndingFormProps) {
     undone: "O negócio não foi fechado",
     rootRef,
     onFinished,
+    onUnsure,
   });
   const form = useForm<ClosingValues>({
     resolver: zodResolver(closingSchema),

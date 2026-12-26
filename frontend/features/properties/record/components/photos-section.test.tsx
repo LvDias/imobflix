@@ -194,11 +194,54 @@ describe("photos of a property", () => {
       ),
     );
     await add(file("1.jpg"));
-    const unsure = "Não deu para confirmar se a foto foi enviada. Verifique sua conexão e confira as fotos antes de repetir.";
+    const unsure = "Não deu para confirmar se a foto foi enviada. Verifique sua conexão e toque em Tentar novamente: ela não será enviada duas vezes.";
     expect(await screen.findByText(unsure)).toBeInTheDocument();
     expect(screen.getByText("Envio terminado. Confira se 1 foto foi enviada.")).toBeInTheDocument();
     expect(screen.queryByText(/não foi enviada/)).not.toBeInTheDocument();
     expect(await card(isSaved ? 2 : 1, isSaved ? 2 : 1)).toBeInTheDocument();
+  });
+
+  it("asks to check the photos when the lost one filled the last place: there is no button to try again", async () => {
+    photos = Array.from({ length: 39 }, (_, index) => photo(`p${index}`));
+    open();
+    await card(1);
+    server.use(
+      http.post(at, () => {
+        photos = [...photos, photo("last")];
+        return HttpResponse.error();
+      }),
+    );
+    await add(file("1.jpg"));
+    const unsure = "Não deu para confirmar se a foto foi enviada. Verifique sua conexão e confira as fotos antes de repetir.";
+    expect(await screen.findByText(unsure)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente 1.jpg" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the doubt of every photo when trying again is refused before the API looks for them", async () => {
+    photos = [photo("a")];
+    open();
+    await card(1);
+    server.use(http.post(at, () => HttpResponse.error()));
+    await add(file("1.jpg"), file("2.jpg"), file("3.jpg"));
+    expect(await screen.findByText("Envio terminado. Confira se 3 fotos foram enviadas.")).toBeInTheDocument();
+
+    let tries = 0;
+    server.use(
+      http.post(at, () => {
+        tries += 1;
+        return tries === 1 ? HttpResponse.json({ data: photo("b") }, { status: 201 }) : refuse(429, "x", null, "rate_limited");
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Tentar todas de novo" }));
+    expect(await screen.findByText("Envio terminado. Confira se 2 fotos foram enviadas.")).toBeInTheDocument();
+    expect(tries).toBe(2);
+    expect(screen.queryByText(/não foi enviada|não foram enviadas/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/^Não deu para confirmar se a foto foi enviada\. Muitas tentativas/)).toHaveLength(2);
+
+    // The API looks for the photo before it says that there is no space: that one did not arrive.
+    server.use(http.post(at, () => refuse(409, "Sem espaço.", null, "photo_space_full")));
+    await userEvent.click(screen.getByRole("button", { name: "Tentar todas de novo" }));
+    expect(await screen.findByText("Envio terminado. 2 fotos não foram enviadas.")).toBeInTheDocument();
   });
 
   it("stops the queue when there is no more space, with the reason", async () => {
