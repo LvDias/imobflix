@@ -161,6 +161,23 @@ describe("the files of a rental", () => {
     expect(await screen.findByText("Esta locação não recebe mais arquivos.")).toBeInTheDocument();
   });
 
+  it("says in the closed line that a file was refused before it left the device, until another one is sent", async () => {
+    server.use(http.post(path, () => HttpResponse.json({ data: contract }, { status: 201 })));
+    open();
+    await press(/^Arquivos/);
+    await userEvent.selectOptions(await screen.findByLabelText("Tipo do documento"), "Vistoria");
+    await userEvent.setup({ applyAccept: false }).upload(
+      screen.getByLabelText("Arquivo", { selector: "input" }),
+      new File(["HEIC"], "IMG_1.HEIC"),
+    );
+    await press("Arquivos");
+    await press("Arquivos 1 arquivo não foi enviado · 1 arquivo, com o contrato assinado");
+    await send("Vistoria", "vistoria.pdf");
+    expect(await screen.findByText("Arquivo enviado.")).toBeInTheDocument();
+    await press("Arquivos");
+    expect(screen.getByRole("button", { name: "Arquivos 1 arquivo, com o contrato assinado" })).toBeInTheDocument();
+  });
+
   // A click in Safari leaves the focus on what is around the button.
   it.each([
     ["leaves the focus with who went on to another field before the refusal", () => screen.getByLabelText("Outro campo"), false],

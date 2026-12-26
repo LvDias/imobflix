@@ -88,7 +88,12 @@ describe("DocumentUpload", () => {
 
   it.each([
     [refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."), "Este arquivo não é PDF, JPG, PNG ou WebP."],
-    [new Error("rede"), "O envio falhou. Tente de novo."],
+    [refusal(400, null, "Erro"), "O envio falhou. Tente de novo."],
+    [refusal(500, null, "Erro"), "Não deu para confirmar se o arquivo foi enviado. Confira a lista antes de repetir."],
+    [
+      new Error("rede"),
+      "Não deu para confirmar se o arquivo foi enviado. Verifique sua conexão e confira a lista antes de repetir.",
+    ],
   ])("explains a refusal: %s", async (error, problem) => {
     renderSignedIn(<DocumentUpload kinds={documentKindLabels} savedCount={0} upload={() => Promise.reject(error)} />);
     await chooseKind();
@@ -143,6 +148,9 @@ describe("DocumentUpload", () => {
     await send();
     expect(await row("Arquivos Enviando 1 arquivo")).toBeInTheDocument();
     settle!.reject(new Error("rede"));
+    expect(await row("Arquivos Confira se o arquivo foi enviado")).toBeInTheDocument();
+    await send();
+    settle!.reject(refusal(422, "file", "Este arquivo não é PDF, JPG, PNG ou WebP."));
     expect(await row("Arquivos 1 arquivo não foi enviado")).toBeInTheDocument();
     await send();
     settle!.resolve();

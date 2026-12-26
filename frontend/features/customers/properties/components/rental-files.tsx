@@ -8,7 +8,7 @@ import { Fold } from "@/components/shared/fold";
 import { FormAlert } from "@/components/shared/form-alert";
 import { lastingNotice } from "@/components/shared/lasting-notice";
 import { useRowNote } from "@/components/shared/record-rows";
-import { DocumentUpload, fileNotSent, fileOnItsWay, uploadFailure, type UploadDocument } from "@/features/customers/shared/components/document-upload";
+import { DocumentUpload, fileNote, fileNotSent, fileOnItsWay, uploadFailure, type UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { FileList } from "@/features/customers/shared/components/file-list";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { ApiError } from "@/lib/api/client";
@@ -88,12 +88,12 @@ export function RentalFiles({
       await upload(document, options);
       setSending(undefined);
     } catch (error) {
-      if (!options.signal.aborted) setSending(fileNotSent);
+      if (!options.signal.aborted && error instanceof Error) setSending(fileNote(error));
       if (error instanceof ApiError && error.status === 409) setRefusal(failureText(error));
       // Closed, or gone to the earlier rentals, it has nowhere to say it.
       const isSeen = groupRef.current && !groupRef.current.closest("[hidden]");
       if (!isSeen && !options.signal.aborted && error instanceof Error) {
-        toast.error("Um arquivo da locação não foi enviado.", {
+        toast.error(fileNote(error) === fileNotSent ? "Um arquivo da locação não foi enviado." : "Confira se o arquivo da locação foi enviado.", {
           description: uploadFailure(error),
           ...lastingNotice,
         });
@@ -126,7 +126,7 @@ export function RentalFiles({
               />
               {can_send ? (
                 <div className="border-t pt-4">
-                  <DocumentUpload kinds={kinds} savedCount={files.length} upload={send}>
+                  <DocumentUpload kinds={kinds} savedCount={files.length} upload={send} onRefused={() => setSending(fileNotSent)}>
                     {files.length > 0 && (
                       <p className="text-sm text-muted-foreground">
                         Para trocar um arquivo, envie o novo e depois remova o antigo.
