@@ -1,6 +1,9 @@
-import { test as base, type Page } from "@playwright/test";
+import { test as base, type Page, type Request } from "@playwright/test";
 import type { components } from "../lib/api/schema";
-import { outsideContract } from "../test/contract";
+import { outsideContract, successOf } from "../test/contract";
+
+/** The success of the contract, for a simulation that answers for more than one route. */
+export const successStatus = (request: Request) => successOf({ method: request.method(), url: request.url() });
 
 export const owner: components["schemas"]["CurrentUserDto"] = {
   id: "0193e0a0-0000-7000-8000-000000000001",

@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, financeBooks, test } from "./test";
+import { expect, financeBooks, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 type Row = Schemas["ReconciledEntryDto"];
@@ -80,7 +80,7 @@ async function answerReconciliation(page: Page) {
   );
   await page.route(/\/api\/finance\/(pairs|missing-sides|transfers\/t\/pair\?.*)$/, (route) => {
     unpaired = route.request().method() === "DELETE" ? [first, second] : [second];
-    return route.fulfill({ json: { data: { id: "t", version: "v1" } } });
+    return route.fulfill({ status: successStatus(route.request()), json: { data: { id: "t", version: "v1" } } });
   });
 }
 

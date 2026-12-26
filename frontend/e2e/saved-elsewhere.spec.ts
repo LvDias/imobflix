@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { savedProfile } from "../features/profile/components/test-support";
 import type { components } from "../lib/api/schema";
-import { expect, financeBooks, owner, test } from "./test";
+import { expect, financeBooks, owner, successStatus, test } from "./test";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -106,7 +106,7 @@ async function serve(page: Page) {
     }
     if (request.method() === "GET" || path === "contacts/matches") return route.fulfill({ json: answerOf(path) });
     sent.push(path);
-    return route.fulfill(await answer.promise);
+    return route.fulfill({ status: successStatus(request), ...(await answer.promise) });
   });
   return { sent, answer, removed };
 }
