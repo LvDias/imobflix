@@ -223,6 +223,7 @@ function Authorizations({
                     onClick={() => setShowsEarlier(!showsEarlier)}
                   >
                     Autorizações anteriores ({earlier.length})
+                    <ChevronDown className={showsEarlier ? "rotate-180" : undefined} aria-hidden />
                   </Button>
                   {showsEarlier && <ul className="divide-y">{earlier.map(draw)}</ul>}
                 </div>

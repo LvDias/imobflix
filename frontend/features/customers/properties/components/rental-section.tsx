@@ -160,6 +160,7 @@ function Rentals({
                     onClick={() => setChoice(!showsEarlier)}
                   >
                     Locações anteriores ({total - current.length})
+                    <ChevronDown className={showsEarlier ? "rotate-180" : undefined} aria-hidden />
                   </Button>
                   {showsEarlier && (
                     <>
