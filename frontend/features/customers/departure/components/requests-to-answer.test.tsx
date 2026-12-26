@@ -38,7 +38,7 @@ const arrived: RequestToAnswer = { ...left, answer_until: null, departure: { ...
 
 let rows: RequestToAnswer[];
 let sent: [string, unknown][];
-let respond: () => Response;
+let respond: (() => Response) | undefined;
 
 beforeEach(() => {
   vi.mocked(replaceDocument).mockReset();
@@ -46,10 +46,13 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/novos-termos/pedidos?voltar=%2Fclientes");
   rows = [];
   sent = [];
-  respond = () => new HttpResponse(null, { status: 204 });
+  respond = undefined;
   const answer = async ({ request }: { request: Request }) => {
     sent.push([new URL(request.url).pathname, await request.json()]);
-    const response = respond();
+    const done = request.url.endsWith("/contest")
+      ? () => new HttpResponse(null, { status: 204 })
+      : () => HttpResponse.json({ data: { kept_until: null, waits_for_rental: false } });
+    const response = (respond ?? done)();
     if (response.ok) rows = rows.filter(({ id }) => !request.url.includes(id));
     return response;
   };

@@ -3,7 +3,7 @@ import type { components } from "../lib/api/schema";
 import { dealCounts } from "./deal-counts";
 import { expectAccessible } from "./axe";
 import { expectColumnsFit } from "./large-text";
-import { asAgency, expect, owner, test } from "./test";
+import { asAgency, expect, owner, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -133,7 +133,7 @@ async function serve(page: Page, start: Partial<Schemas["DealDto"]> = {}) {
     if (path === "labels") return route.fulfill({ json: { data: [vip] } });
     if (path === "contact-documents") {
       if (method === "POST") uploads.push(url.search);
-      return route.fulfill({ json: { data: method === "POST" ? file : [file] } });
+      return route.fulfill({ status: successStatus(request), json: { data: method === "POST" ? file : [file] } });
     }
     if (path === "follow-ups" || path === "contacts") return list([]);
     if (path === "deals") return route.fulfill({ json: { data: [], meta: { page: 1, per_page: 20, total: 0 }, counts: dealCounts([]) } });

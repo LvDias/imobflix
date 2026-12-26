@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { brandName } from "../lib/brand";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
-import { expect, test } from "./test";
+import { expect, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -65,7 +65,7 @@ async function visit(page: Page, search: string, width: number, colorScheme: "li
   await page.route("**/api/finance/books/empresa/**", async (route) => {
     const request = route.request();
     const [, resource] = new URL(request.url()).pathname.split("/books/empresa/");
-    const answer = (data: unknown) => route.fulfill({ json: { data } });
+    const answer = (data: unknown) => route.fulfill({ status: successStatus(request), json: { data } });
     if (resource === "cards") return answer(cards);
     if (resource === "catalog") {
       const accounts = [{ id: "conta", name: "Conta Exemplo", version: 1 }];

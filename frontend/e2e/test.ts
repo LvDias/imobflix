@@ -1,5 +1,9 @@
-import { test as base, type Page } from "@playwright/test";
+import { test as base, type Page, type Request } from "@playwright/test";
 import type { components } from "../lib/api/schema";
+import { outsideContract, successOf } from "../test/contract";
+
+/** The success of the contract, for a simulation that answers for more than one route. */
+export const successStatus = (request: Request) => successOf({ method: request.method(), url: request.url() });
 
 export const owner: components["schemas"]["CurrentUserDto"] = {
   id: "0193e0a0-0000-7000-8000-000000000001",
@@ -42,6 +46,12 @@ export const financeBooks: components["schemas"]["BookDto"][] = [
 
 export const test = base.extend({
   context: async ({ context }, provide) => {
+    const outside = new Set<string>();
+    context.on("response", (response) => {
+      const request = response.request();
+      const found = outsideContract({ method: request.method(), url: request.url() }, response.status());
+      if (found) outside.add(found);
+    });
     await context.route("**/api/me", (route) => route.fulfill({ json: { data: owner } }));
     await context.route("**/api/finance/books", (route) => route.fulfill({ json: { data: financeBooks } }));
     await context.route("**/api/finance/charge-notices?*", (route) =>
@@ -65,6 +75,7 @@ export const test = base.extend({
       route.fulfill({ status: 404, json: { error: { code: "not_found", message: "Não encontrado" } } }),
     );
     await provide(context);
+    if (outside.size > 0) throw new Error(`A simulation is not like the API:\n${[...outside].join("\n")}`);
   },
 });
 

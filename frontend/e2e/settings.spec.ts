@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { allowClipboard } from "./clipboard";
-import { expect, owner, test } from "./test";
+import { expect, owner, successStatus, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -63,7 +63,7 @@ async function serve(page: Page, { empty = false, old = false } = {}) {
     if (resource === "labels") {
       if (method === "POST") labels = [...labels, { ...request.postDataJSON(), id: id("b9"), contacts: 0, deals: 0 }];
       if (method === "DELETE") labels = labels.filter(({ id }) => id !== target);
-      return route.fulfill({ json: { data: labels } });
+      return route.fulfill({ status: successStatus(request), json: { data: labels } });
     }
     if (method === "PATCH") {
       const { notice, is_notice_current } = siteForm;

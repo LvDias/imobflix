@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import type { CustomerRequest } from "../api/use-record";
 import { MyDeparturePage } from "./my-departure-page";
@@ -36,6 +37,7 @@ let requests: CustomerRequest[];
 let properties: { code: string; has_left: boolean }[];
 let sent: unknown[];
 let respond: () => Response;
+const erased = () => HttpResponse.json({ data: { kept_until: null, waits_for_rental: false } } satisfies components["schemas"]["AnsweredCustomerRequestResponse"]);
 const refused = (code: string, message: string, status = 409, field: string | null = null) =>
   HttpResponse.json({ error: { code, field, message } }, { status });
 
@@ -43,7 +45,7 @@ beforeEach(() => {
   requests = [waiting];
   properties = [];
   sent = [];
-  respond = () => new HttpResponse(null, { status: 204 });
+  respond = () => erased();
   const departure = {
     id: "saida",
     agency_name: "Imobiliária Exemplo",
@@ -101,7 +103,7 @@ describe("the requests of customers who left", () => {
     expect(password).toHaveFocus();
     respond = () => {
       requests = [{ ...waiting, ...closed, answer: "done" }];
-      return new HttpResponse(null, { status: 204 });
+      return erased();
     };
     await userEvent.type(password, "certa");
     await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
@@ -156,7 +158,7 @@ describe("the requests of customers who left", () => {
     await waitFor(() => expect(warning.closest("[tabindex='-1']")).toHaveFocus());
     expect(form.getByLabelText("Motivo da contestação")).toHaveValue("Ainda atendo.");
     expect(sent).toHaveLength(1);
-    respond = () => new HttpResponse(null, { status: 204 });
+    respond = () => erased();
     await userEvent.click(form.getByRole("button", { name: "Enviar contestação" }));
     await waitFor(() => expect(sent.at(-1)).toMatchObject({ saw_document: true }));
   });
@@ -184,6 +186,17 @@ describe("the requests of customers who left", () => {
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: "Já apaguei" }));
     expect(await screen.findByText("Resposta enviada.")).toBeInTheDocument();
+  });
+
+  it("does not say that the data was erased when the answer does not say it", async () => {
+    open();
+    await press("Apagar dados: os dados de Bia I.");
+    const form = await sheet("Apagar os dados de Bia I.?");
+    respond = () => new HttpResponse(null, { status: 200, headers: { "Content-Length": "0" } });
+    await userEvent.type(form.getByLabelText("Senha atual"), "certa");
+    await userEvent.click(form.getByRole("button", { name: "Apagar dados" }));
+    expect(await screen.findByText("Resposta enviada.")).toBeInTheDocument();
+    expect(screen.queryByText("Dados apagados.")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -254,7 +267,7 @@ describe("the requests of customers who left", () => {
     await press("Já resolvi: correção de Bia I.");
     respond = () => {
       requests = [{ ...waiting, ...closed, kind: "correction", answer: "done" }];
-      return new HttpResponse(null, { status: 204 });
+      return erased();
     };
     await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Já resolvi" }));
     expect(await screen.findByText("Você resolveu em 23/12/2026.")).toBeInTheDocument();
@@ -285,7 +298,7 @@ describe("the requests of customers who left", () => {
       http.post("*/api/departures/:id/requests/pedido/answer", async () => {
         await held;
         requests = [{ ...waiting, id: "outro", customer_name: "Davi T." }, { ...waiting, ...closed, answer: "contested" }];
-        return new HttpResponse(null, { status: 204 });
+        return erased();
       }),
     );
     open();
@@ -309,7 +322,7 @@ describe("the requests of customers who left", () => {
       http.post("*/api/departures/:id/requests/:request/answer", async () => {
         await held;
         requests = [{ ...waiting, ...closed, answer: action === "Contestar" ? "contested" : "done" }];
-        return new HttpResponse(null, { status: 204 });
+        return erased();
       }),
     );
     open();
@@ -373,7 +386,7 @@ describe("the requests of customers who left", () => {
     expect(sent).toEqual([{ answer: "done", current_password: "certa", saw_arrival: false }]);
     if (!next) return expect(form.queryByLabelText("Senha atual")).not.toBeInTheDocument();
     expect(form.getByLabelText("Senha atual")).toHaveValue("");
-    respond = () => new HttpResponse(null, { status: 204 });
+    respond = () => erased();
     await userEvent.type(form.getByLabelText("Senha atual"), "certa");
     await userEvent.click(form.getByRole("button", { name: next }));
     await waitFor(() => expect(sent.at(-1)).toEqual({ answer: "done", current_password: "certa", saw_arrival: true }));

@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { HomePage } from "@/features/home/components/home-page";
 import type { components } from "@/lib/api/schema";
 import { hidePage, PageLeftBehind } from "@/test/page-left-behind";
+import { successOf } from "@/test/contract";
 import { server } from "@/test/server";
 import { ChargesPage } from "./charges-page";
 import { FirstStepsBook } from "../../shared/components/first-steps-book";
@@ -76,7 +77,7 @@ const accept =
       path: new URL(request.url).pathname.split("/charges")[1],
       body: text ? JSON.parse(text) : null,
     });
-    return HttpResponse.json({ data: charge("Aluguel", changes) });
+    return HttpResponse.json({ data: charge("Aluguel", changes) }, { status: successOf(request) });
   };
 
 beforeEach(() => {

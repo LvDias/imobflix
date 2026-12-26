@@ -2,6 +2,7 @@
 
 - `app/` holds routes only. Code lives in `features/<module>/{api,schemas,components}`, `components/ui` (shadcn), `components/shared`, `lib/`. A feature never imports from another feature.
 - Data through TanStack Query over the typed `openapi-fetch` client. No `fetch` in `useEffect`. Filters and page live in the URL with nuqs.
+- A simulated answer has a success that the contract gives to that route (`test/contract.ts`): a unit test and a scene fail when it does not. For a simulation of more than one route, `successOf(request)`. It does not check the fields of the body, nor the failures.
 - Forms with React Hook Form and Zod, mirroring backend validation. A 422 maps to the field.
 - Leaving a field never moves the page: the button under the mouse would slip away and the click would be lost. Reserve the line of a text that appears on blur; test with `clickLeavingTheField` of `e2e/click-leaving-the-field.ts`.
 - A page that Next hides takes the focus from its field, and `register` would then save it as empty. `useQuietHiddenFields`, in `Providers`, keeps that blur from every form: a form needs nothing of its own, and nothing may count on a blur to save what was typed.
