@@ -1489,6 +1489,8 @@ describe("checklist", () => {
     expect(sent).toMatchObject([{ version: 1, done: true }, { version: 2, text: "Certidão nova" }]);
   });
 
+  const lost = "Este item já foi removido. O que você digitou não foi salvo.";
+
   it.each(["tick", "move", "rename", "remove"])("goes on when someone else had already removed the item to %s", async (action) => {
     const gone = () => {
       items = items.filter(({ text }) => text !== "Certidão");
@@ -1503,8 +1505,38 @@ describe("checklist", () => {
       await press("Editar Certidão");
       await userEvent.type(await screen.findByLabelText("Texto do item"), " nova{Enter}");
     }
-    expect(await screen.findByText("Este item já foi removido.")).toBeInTheDocument();
+    expect(await screen.findByText(action === "rename" ? lost : "Este item já foi removido.")).toBeInTheDocument();
     await waitFor(async () => expect(await row("Vistoria")).toHaveFocus());
+  });
+
+  it.each(["list reloads", "text is saved"])("says that the text was lost when the item is found removed as the %s", async (when) => {
+    open();
+    await press("Editar Certidão");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " nova");
+    items = items.filter(({ text }) => text !== "Certidão");
+    if (when === "text is saved") {
+      server.use(http.patch("*/api/deals/:id/checklist/:item", () => refuse(404, "not_found")));
+      await userEvent.keyboard("{Enter}");
+    } else await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    expect(await screen.findByText(lost)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getAllByText(/^Este item já foi removido/)).toHaveLength(1);
+  });
+
+  it("says nothing of a removed item when nothing was typed, nor when the page is left", async () => {
+    const { unmount } = open();
+    await press("Editar Certidão");
+    await screen.findByLabelText("Texto do item");
+    items = items.filter(({ text }) => text !== "Certidão");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Vistoria" }));
+    await waitFor(() => expect(screen.queryByLabelText("Texto do item")).not.toBeInTheDocument());
+    expect(screen.queryByText(/não foi salvo/)).not.toBeInTheDocument();
+    const warning = vi.spyOn(toast, "warning");
+    await press("Editar Vistoria");
+    await userEvent.type(await screen.findByLabelText("Texto do item"), " final");
+    unmount();
+    expect(warning).not.toHaveBeenCalled();
   });
 
   it("goes to the title when the item someone else removed was the last", async () => {
