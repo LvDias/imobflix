@@ -42,8 +42,8 @@ impl Compared {
     }
 }
 
-/// Always the first query of a transaction that writes a check: the profile and then the check, so that nobody
-/// waits for somebody who waits for them.
+/// Before anything else in a transaction that writes a check, but the login, which comes first: the profile and then
+/// the check, so that nobody waits for somebody who waits for them.
 pub async fn lock(conn: &mut PgConnection, user_id: Uuid) -> Result<Compared, UseCaseError> {
     compared(conn, user_id, "FOR UPDATE").await
 }
@@ -356,7 +356,7 @@ mod tests {
 
     use super::*;
     use crate::enterprise::entities::creci_check::{Evidence, comparable_number};
-    use crate::test_support::{insert_user, wait_for_a_blocked_query};
+    use crate::test_support::{insert_user, insert_workspace, wait_for_a_blocked_query};
 
     const NOW: OffsetDateTime = datetime!(2026-12-26 17:05 UTC);
 
@@ -367,9 +367,10 @@ mod tests {
              identification_version, creci_number, creci_state, creci_type, creci_status, creci_version, \
              creci_card_workspace_id, creci_card_key, created_at, updated_at) \
              VALUES ($1, 'Ana Exemplo', 'Ana', 'cpf', '52998224725', 1, '00000', 'GO', 'individual', 'active', 1, \
-             $1, 'card', now(), now())",
+             $2, 'card', now(), now())",
         )
         .bind(ana)
+        .bind(insert_workspace(pool, "52998224725").await)
         .execute(pool)
         .await
         .unwrap();

@@ -52,6 +52,11 @@ impl CreciCheckRepository for PostgresCreciCheckRepository {
         from: AskedFrom,
     ) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
+        // The script that closes and erases an account holds the login and then the profile, and `save` needs both.
+        sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR KEY SHARE")
+            .bind(check.user_id)
+            .execute(&mut *tx)
+            .await?;
         let profile = lock(&mut tx, check.user_id).await?.profile;
         let now_saved = AskedFrom {
             identification: profile.version(ProfileStep::Identification),
@@ -77,7 +82,7 @@ mod tests {
     use crate::enterprise::entities::creci_check::{Evidence, Outcome};
     use crate::enterprise::value_objects::{CreciCheckReason, CreciCheckSource};
     use crate::infra::database::creci_check_rows::Compared;
-    use crate::test_support::{insert_user, wait_for_a_blocked_query};
+    use crate::test_support::{insert_user, insert_workspace, wait_for_a_blocked_query};
 
     const TEAM: Uuid = Uuid::from_u128(9);
 
@@ -88,9 +93,10 @@ mod tests {
              identification_version, creci_number, creci_state, creci_type, creci_status, creci_version, \
              creci_card_workspace_id, creci_card_key, created_at, updated_at) \
              VALUES ($1, 'Ana Exemplo', 'Ana', 'cpf', '52998224725', 1, 'F-0001', 'GO', 'individual', 'active', 1, \
-             $1, 'card', now(), now())",
+             $2, 'card', now(), now())",
         )
         .bind(ana)
+        .bind(insert_workspace(pool, "52998224725").await)
         .execute(pool)
         .await
         .unwrap();
@@ -205,7 +211,7 @@ mod tests {
         let no_card = "creci_card_key = NULL, creci_card_workspace_id = NULL";
         set(&pool, no_card).await;
         is(checked).await;
-        let card = "creci_card_key = 'another', creci_card_workspace_id = user_id";
+        let card = "creci_card_key = 'another', creci_card_workspace_id = (SELECT id FROM auth.workspaces)";
         set(&pool, card).await;
 
         set(&pool, "creci_number = 'F-0002'").await;
@@ -278,5 +284,31 @@ mod tests {
         let outcome = check.decision.unwrap().outcome;
         assert!(matches!(outcome, Outcome::Suspended(_)));
         assert_eq!(answer(&pool, ana).await.unwrap(), CreciCheckAnswer::Barred);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_request_waits_for_the_script_that_closes_an_account(pool: PgPool) {
+        let ana = ana(&pool).await;
+        let (check, event, from) = asked(now(&pool, ana).await, ana);
+        let mut script = pool.begin().await.unwrap();
+        sqlx::query("SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE")
+            .bind(ana)
+            .execute(&mut *script)
+            .await
+            .unwrap();
+        let asking = tokio::spawn({
+            let repository = PostgresCreciCheckRepository::new(pool.clone());
+            async move { repository.ask(&check, &event, from).await }
+        });
+        wait_for_a_blocked_query(&pool).await;
+
+        // With the profile held by the request, each would wait for the other.
+        sqlx::query("UPDATE auth.broker_profiles SET creci_version = 2")
+            .execute(&mut *script)
+            .await
+            .unwrap();
+        script.commit().await.unwrap();
+        let late = asking.await.unwrap();
+        assert_eq!(late.unwrap_err().status().as_u16(), 409);
     }
 }
