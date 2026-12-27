@@ -1,6 +1,6 @@
 # Developments (launches): P7
 
-**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner. P7b is only rules, for now.** It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
+**Status, 2026-12-25: P7a and P7a2 are approved to build by the product owner. P7b is only rules, for now.** P7a3 was added on 2026-12-27, and its texts and legal points wait for review. It details P7 of `properties.md` and follows its rules: what is not said here is as there. `security-qa` read it on 2026-12-25: its conditions are here, and the ones of P7b come before any code of it. The product owner decided on 2026-12-25 what is at the end. Track: Full (migrations, isolation, and a deal that points to another module).
 
 Goal: a broker who sells launches stops typing the development, the floor plan and the price in each deal, and does not quote a price list that is no longer valid.
 
@@ -31,6 +31,7 @@ A development is not a property: it has no owner, no authorization and no regist
 |---|---|---|---|
 | **P7a** | development, floor plans, price list, images, link with the deal | the broker finds what fits the customer, sees if the price is still valid and creates the deal without typing it again | P1c and P2a |
 | **P7a2** | the price list read from a spreadsheet of the developer | nobody types dozens of prices again at each new list | P7a |
+| **P7a3** | adjusting a price list by a percentage, and simulating installments | a new list of "+3%" takes one step, and the broker answers a buyer about down payment and installments on the spot | P7a |
 | **P7b** | units and reservations | a reservation does not expire unnoticed, and nobody promises the same unit twice | P7a |
 | **Later** | see "Left for later" | | |
 
@@ -130,6 +131,29 @@ h. **Checks:** a spreadsheet with one row for each floor plan, one for each unit
 
 Left for later: remembering how the columns of a developer were connected, and reading a PDF.
 
+## P7a3. Adjusting by a percentage, and simulating installments
+
+Only the screen: no migration, no new route and no new field in the API.
+
+### Adjusting
+
+51. **In "Nova tabela", when the last list has a price,** "Reajustar por percentual" † changes many prices at once. It is not in "Corrigir tabela", which fixes a mistake and would rewrite what was offered, nor in the import. Same permission as 13 (`property:write`).
+52. **The percentage** goes up or, with a minus sign, down, as in "Reajustar" of a rental: up to four decimal places, up to 100%, a reduction below 100%, and never 0%.
+53. **Rounding:** each amount alone, once, to the cent, half up, in whole cents and never in floating point. R$ 596.000,00 with 3% is R$ 613.880,00; R$ 100,50 with 0,5% is R$ 101,0025, saved as R$ 101,00; R$ 1,00 with 0,5% is R$ 1,01.
+54. **Which floor plans:** all the ones with a price start chosen, and the person takes out or puts back any of them. One without a price never gets one. Only the price changes, unless the person also asks for the down payment and the installment. [M]
+55. **Before and after of each chosen floor plan, side by side, before applying.** "Before" is what is in the form now, so a second percentage counts over the first. After applying, no floor plan stays chosen, so that a second press does not adjust twice.
+56. **Applying only fills the form. Nothing is stored before "Salvar tabela",** which is the route of 13 with its version (409), its rules and what it says after a lost answer. The first day is still typed. Every price can still be corrected by hand. An adjusted price is a calculation of the broker, while 13 and the message of WhatsApp say that the prices are of the developer: so the screen asks to check them with its price list before saving. **[confirmar]**
+57. **"Desfazer reajuste" †** gives back the values from before the last one applied, except where the person typed another value since. **After "Recarregar" of a conflict every adjustment is taken back,** because its base may have changed: each adjusted price, down payment and installment takes the value of now, and what was typed by hand, before or after adjusting, stays. When a value was taken back, the screen says "A tabela mudou e o reajuste foi desfeito. Confira os preços antes de aplicar de novo." †; when all of them had been typed over, it says nothing. The percentage is still there, and only the floor plans whose price was taken back are ticked, so nothing is adjusted twice: one that somebody else added meanwhile comes unticked. Once saved, the earlier list is still there, as in 14.
+
+### Simulating
+
+58. **"Simular parcelas" †, for one floor plan with a price, for whoever sees the development.** It starts from the price, the down payment and the installment of the price list. The person may change the last two and says how many installments there are, from 1 to 600. The price is not changed there.
+59. **The balance is what the price leaves after the down payment and the installments.** Without an amount for the installment, what is left after the down payment is divided by them, and the last one takes the cents that remain: R$ 100,00 in 3 is two of R$ 33,33 and one of R$ 33,34. Down payment, installments and balance always add up to the price. What does not fit in the price is refused.
+60. **No interest, no index and no date,** because the price list has none, and nothing about financing nor approval of credit. The screen says that it is a simulation, that the price list of the developer is what counts, and, when the list is not in force any more, that too. **[confirmar]**
+61. **It lives only on that screen:** nothing goes to the API, the address, the deal, the history nor a message, and closing it forgets everything. No name of a buyer is asked for.
+
+Tests: the numbers of 53 and 59; one installment; the most there may be; who only reads simulates and does not adjust; 100 floor plans; 320, 360 and 1280 px, by keyboard, with axe, and with the text at 200%.
+
 ## P7b. Units and reservations
 
 **The name of the customer never appears** in a 409, on Início, in the history of the unit, in the audit nor in the refusal to remove. Who may see the deal opens it from there.
@@ -187,7 +211,7 @@ Left for later: remembering how the columns of a developer were connected, and r
 
 ## Left for later
 
-In no fixed order: files (book, price list in PDF, specifications); typing many units at once, or the whole table of the building; reading the price list from a PDF; adjusting all prices by a percentage; the installments one by one and the simulation of financing; the fee agreed with the developer; a video; the developer with CNPJ; map; agencies (with P3); sharing with other brokers (P5) and publishing (P8 and the site); a text to send to the customer. The system does not talk to the developer, reserve there, receive a deposit or sign anything.
+In no fixed order: files (book, price list in PDF, specifications); typing many units at once, or the whole table of the building; reading the price list from a PDF; the installments one by one with their dates, intermediate payments, interest and indexes, and the simulation of financing; the fee agreed with the developer; a video; the developer with CNPJ; map; agencies (with P3); sharing with other brokers (P5) and publishing (P8 and the site); a text to send to the customer. The system does not talk to the developer, reserve there, receive a deposit or sign anything.
 
 ## For the backend
 
@@ -199,7 +223,7 @@ In no fixed order: files (book, price list in PDF, specifications); typing many 
 
 ## For the legal review [confirmar]
 
-What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13) and beside a perspective (23); the confirmation before reserving without the registration (7); the unit that stays when the deal has another buyer, and during the 5 years (41).
+What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13), beside a simulation of installments (60), whether an adjusted price may be shown as one of the developer (56), and beside a perspective (23); the confirmation before reserving without the registration (7); the unit that stays when the deal has another buyer, and during the 5 years (41).
 
 ## Decisions of the product owner, 2026-12-25
 

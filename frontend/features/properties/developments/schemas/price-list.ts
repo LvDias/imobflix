@@ -11,6 +11,10 @@ export type PriceListValues = { starts_on: string; ends_on: string; prices: Reco
 export const noPrice: PriceValues = { price: "", down: "", installment: "" };
 export const priceFields = ["price", "down", "installment"] as const;
 
+// The limits and the texts of the API.
+const maxCents = 99_999_999_999;
+const aboveLimit = "Informe um valor de zero até R$ 999.999.999,99.";
+
 const typed = (cents: number | null | undefined) => (typeof cents === "number" ? formatMoney(cents) : "");
 const centsOf = (text: string) => (text.trim() ? parseMoney(text) : null);
 
@@ -76,13 +80,17 @@ export const priceListSchema = (planIds: string[], needsPrice = true) =>
       if (cents === undefined || cents === 0) report(["prices", id, "price"], invalidMoney);
       else if (cents === null && (down.trim() || installment.trim())) {
         report(["prices", id, "price"], "Informe também o preço.");
+      } else if (cents !== null && cents > maxCents) {
+        report(["prices", id, "price"], "Informe um valor maior que zero, até R$ 999.999.999,99.");
       }
       const first = centsOf(down);
       if (first === undefined) report(["prices", id, "down"], invalidMoney);
       else if (first !== null && cents && first > cents) {
         report(["prices", id, "down"], "A entrada não pode passar do preço.");
-      }
-      if (centsOf(installment) === undefined) report(["prices", id, "installment"], invalidMoney);
+      } else if (first !== null && first > maxCents) report(["prices", id, "down"], aboveLimit);
+      const monthly = centsOf(installment);
+      if (monthly === undefined) report(["prices", id, "installment"], invalidMoney);
+      else if (monthly !== null && monthly > maxCents) report(["prices", id, "installment"], aboveLimit);
     }
     const isEmpty = planIds.every((id) => priceFields.every((field) => !prices[id][field].trim()));
     if (needsPrice && isEmpty && planIds[0]) report(["prices", planIds[0], "price"], "Informe o preço de pelo menos uma planta.");

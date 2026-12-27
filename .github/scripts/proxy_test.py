@@ -1,7 +1,8 @@
-"""Run from the root of the repository, with Docker and the ports 8080 and 3000 free: python3 -B .github/scripts/proxy_test.py
+"""Run from the root of the repository, with Docker and ports 3000 and 8080 free: python3 -B .github/scripts/proxy_test.py
 
 The Caddy and the Caddyfile of production, in front of an API that closes a connection as soon as it is used again.
 The real one does it only in the instant after an answer that did not read the whole body.
+The site gets one connection for each request too: one left open would hold its stop.
 And a deploy with another Caddyfile creates the container again: without that, the old one goes on.
 """
 import hashlib
@@ -37,7 +38,7 @@ def answer(connection):
             name, value = header.split(":", 1)
             headers[name.lower()] = value.strip()
         sent.read(int(headers.get("content-length", 0)))
-        received.append(line)
+        received.append((line, headers.get("connection")))
         visitors.append(headers.get("x-forwarded-for"))
         if LOST in line:
             return
@@ -115,8 +116,8 @@ if service["environment"].get("CADDYFILE_SHA256") != expected:
     )
 check_deploys(service, caddyfile)
 
-for port in (8080, 3000):
-    threading.Thread(target=serve, args=(socket.create_server(("0.0.0.0", port)),), daemon=True).start()
+for upstream in (3000, 8080):
+    threading.Thread(target=serve, args=(socket.create_server(("0.0.0.0", upstream)),), daemon=True).start()
 caddy = docker(
     "run", "--detach", "--publish", "127.0.0.1::80", "--add-host", "imobflix-api:host-gateway",
     "--add-host", "imobflix-web:host-gateway",
@@ -130,6 +131,10 @@ try:
     statuses = [ask(port, "POST", "/api/sign-ups") for _ in range(5)]
     assert statuses == [200] * 5, statuses
     assert len(received) == 5, received
+
+    received.clear()
+    assert ask(port, "GET", "/entrar") == 200
+    assert received == [("GET /entrar HTTP/1.1\r\n", "close")], f"Caddy keeps the connection to the site open: {received}"
 
     received.clear()
     assert ask(port, "POST", f"{LOST}?text={SECRET}") == 502
@@ -148,4 +153,4 @@ try:
     assert "request" not in lines[0] and SECRET not in log, log
 finally:
     docker("rm", "--force", caddy)
-print("Caddy: no POST meets a closed connection, none is sent twice, a 502 says why, the API and the site get only the address of the visitor, and a new Caddyfile is read")
+print("Caddy: no connection to the site stays open, no POST meets a closed one, none is sent twice, a 502 says why, the API and the site get only the address of the visitor, and a new Caddyfile is read")

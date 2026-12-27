@@ -115,6 +115,11 @@ export function LegalFooter({
         </Link>
       </p>
       <p>
+        <a href="/licencas.txt" className="text-primary underline">
+          Licenças de terceiros
+        </a>
+      </p>
+      <p>
         Dúvidas? <SupportAddress />
       </p>
     </div>

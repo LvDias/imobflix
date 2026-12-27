@@ -15,6 +15,17 @@ See the twelve months of a year side by side and where the balance is heading.
    - Radio group above it, "Mostrar": "Total" / "Só efetivado" (`?valores=efetivado`). Two numbers per cell in ten columns would be unreadable, so here the person chooses, and the caption says which one is on screen. The chart follows the same choice.
    - The month name links to that month's Resumo. The current month has "(mês atual)" in muted text. Future months show whatever is already recorded.
 
+## "Baixar em planilha" †
+
+A button beside "Mostrar", which it follows; below it on the phone. Same file, same rules for texts and money, and no audit either, as in `phase-3-entries.md`.
+
+1. **What goes:** the table of the year on the screen, also on the phone, where it is a list: "Saldo inicial", the twelve months and "Total do ano".
+2. **Columns,** in the order of the table: "Mês", "Saldo do mês", "Acumulado", "Receitas", "Gastos", "Resultado", "Investimentos", "Resgates", "Aportes", "Retiradas". Gastos, Investimentos and Retiradas are negative, as on the screen. "Saldo inicial" fills only "Acumulado".
+3. **After an empty line:** "Período: 2026.", "Total, com o efetivado e o que está aguardando." or "Só o efetivado.", and "Livro: {nome}".
+4. **Name:** `imobflix-fluxo-de-caixa-de-2026.csv`.
+5. **It reads nothing again:** the file has the numbers on the screen, at once. There is no button before the first ones arrive, nor after a failure; while another year loads, it is still the file of the year on the screen. A year without entries has the zeros of the table.
+6. **Who may:** whoever opens the book.
+
 ## Layout
 
 - **360 px:** instead of the table, a list of 12 rows with the month, "Saldo do mês" and "Acumulado". Each row is a button (`aria-expanded`) that opens the other seven values under it. The current month starts open. The open part follows "Mostrar" too, so its values add up to the closed row: with "Total", each value has "Efetivado:" under it only when that one is different; with "Só efetivado", there is only that one.

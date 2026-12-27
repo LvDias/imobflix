@@ -396,7 +396,9 @@ for (const width of [320, 1280]) {
     await expect(page.getByText(/foram apagados a pedido do proprietário/)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Editar|Mudar situação/ })).toHaveCount(0);
     await expectAccessible(page, width);
-    expect(addresses.filter((address) => /owners|registry-number|documents|authorizations/.test(address))).toEqual([]);
+    // The page asks for the situation together with the property, before knowing that its data was erased.
+    const asked = addresses.filter((address) => /owners|registry-number|documents|authorizations/.test(address));
+    expect(asked).toEqual([expect.stringMatching(/\/authorizations\/situation$/)]);
   });
 }
 

@@ -26,6 +26,7 @@ import type { Availability } from "../schemas/floor-plan";
 import type { DevelopmentDealSlots } from "./deal-slots";
 import { availabilityLabels, FloorPlanForm, type PlanRecord } from "./floor-plan-form";
 import { FloorPlanImages } from "./floor-plan-images";
+import { InstallmentSimulation } from "./installment-simulation";
 import type { PriceListEditor } from "./price-list-form";
 import { PriceListSummary } from "./price-list-summary";
 
@@ -111,6 +112,10 @@ export function FloorPlansSection({
   const [images, setImages] = useState<{ open: boolean; plan: FloorPlan }>();
   const imagesOpener = useRef<HTMLElement>(null);
   const planOfImages = plans.find((plan) => plan.id === images?.plan.id) ?? images?.plan;
+  const [simulation, setSimulation] = useState<{ open: boolean; plan: FloorPlan }>();
+  const simulationOpener = useRef<HTMLElement>(null);
+  // A plan that left has no price any more either, and must not take the open sheet away.
+  const simulated = plans.find((plan) => plan.id === simulation?.plan.id) ?? (simulation && { ...simulation.plan, price: null });
 
   return (
     <RecordSection
@@ -144,6 +149,14 @@ export function FloorPlansSection({
                 imagesOpener.current = opener;
                 setImages({ open: true, plan });
               }}
+              onSimulate={
+                plan.price
+                  ? (opener) => {
+                      simulationOpener.current = opener;
+                      setSimulation({ open: true, plan });
+                    }
+                  : undefined
+              }
               createDeal={CreateDeal && <CreateDeal development={development} plan={plan} />}
               sendPlan={send && canSend(plan) && <send.Plan development={development} plan={plan} />}
               sectionRef={headingRef}
@@ -161,6 +174,18 @@ export function FloorPlansSection({
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             (imagesOpener.current?.isConnected ? imagesOpener.current : headingRef.current)?.focus();
+          }}
+        />
+      )}
+      {simulation && simulated && (
+        <InstallmentSimulation
+          development={development}
+          plan={simulated}
+          open={simulation.open}
+          onOpenChange={(open) => setSimulation({ open, plan: simulated })}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (simulationOpener.current?.isConnected ? simulationOpener.current : headingRef.current)?.focus();
           }}
         />
       )}
@@ -189,6 +214,7 @@ function PlanRow({
   onEdit,
   onPrice,
   onImages,
+  onSimulate,
   createDeal,
   sendPlan,
   sectionRef,
@@ -199,6 +225,7 @@ function PlanRow({
   onEdit: ((opener: HTMLElement) => void) | undefined;
   onPrice: ((opener: HTMLElement) => void) | undefined;
   onImages: (opener: HTMLElement) => void;
+  onSimulate: ((opener: HTMLElement) => void) | undefined;
   createDeal: React.ReactNode;
   sendPlan: React.ReactNode;
   sectionRef: React.RefObject<HTMLElement | null>;
@@ -222,6 +249,11 @@ function PlanRow({
   const imagesButton = (
     <Button type="button" variant="outline" className="h-11 md:h-9" onClick={(event) => onImages(event.currentTarget)}>
       Imagens ({plan.photos_count}){ofPlan}
+    </Button>
+  );
+  const simulateButton = onSimulate && (
+    <Button type="button" variant="outline" className="h-11 md:h-9" onClick={(event) => onSimulate(event.currentTarget)}>
+      Simular parcelas{ofPlan}
     </Button>
   );
 
@@ -273,6 +305,7 @@ function PlanRow({
         <div className="flex flex-wrap gap-2 empty:hidden">
           {createDeal}
           {sendPlan}
+          {!onEdit && simulateButton}
           {!onEdit && plan.photos_count > 0 && imagesButton}
           {onEdit && (
             <Button
@@ -289,6 +322,7 @@ function PlanRow({
         {/* Only hidden: the focus comes back to the button that opened a sheet or a question. */}
         {onEdit && (
           <div id={moreId} hidden={!showsMore} className="flex flex-wrap gap-2">
+            {simulateButton}
             <Button
               {...buttonProps}
               onClick={() => {

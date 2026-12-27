@@ -55,21 +55,34 @@ function numbersOf({ id, source, measures, group_by, period }: Asked): Numbers {
   };
 }
 
-async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers, creditCards: { id: string; name: string; invoice: { due_on: string } }[] = []) {
+const day = "2026-12-25T12:00:00Z";
+const panelOf = (id: string, { name, cards }: Pick<Panel, "name" | "cards">): Panel => ({ id, name, cards, version: 1, created_at: day, updated_at: day });
+
+async function open(page: Page, change: (numbers: Numbers) => Numbers = (numbers) => numbers, creditCards: { id: string; name: string; invoice: { due_on: string } }[] = [], panels: Panel[] = []) {
   await page.route("**/api/dashboard-numbers", (route) => {
     const { cards } = route.request().postDataJSON() as { cards: Asked[] };
     return route.fulfill({ json: { data: cards.map((card) => change(numbersOf(card))) } });
   });
   await page.route("**/api/finance/books/*/cards", (route) => route.fulfill({ json: { data: creditCards } }));
-  let panels: Panel[] = [];
   await page.route("**/api/dashboards", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { data: panels } });
-    const day = "2026-12-25T12:00:00Z";
-    panels = [{ ...(route.request().postDataJSON() as Pick<Panel, "name" | "cards">), id: "painel", version: 1, created_at: day, updated_at: day }];
-    return route.fulfill({ status: 201, json: { data: panels[0] } });
+    const made = panelOf(panels.length ? `painel-${panels.length + 1}` : "painel", route.request().postDataJSON());
+    panels = [...panels, made];
+    return route.fulfill({ status: 201, json: { data: made } });
+  });
+  await page.route("**/api/dashboards/*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1)!;
+    if (route.request().method() === "DELETE") {
+      panels = panels.filter((each) => each.id !== id);
+      return route.fulfill({ status: 204 });
+    }
+    const { version, ...change } = route.request().postDataJSON() as Pick<Panel, "name" | "cards" | "version">;
+    const changed = { ...panelOf(id, change), version: version + 1 };
+    panels = panels.map((each) => (each.id === id ? changed : each));
+    return route.fulfill({ json: { data: changed } });
   });
   await page.goto("/painel");
-  await expect(page.getByRole("heading", { level: 1, name: "Painel" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: panels[0]?.name ?? "Painel" })).toBeVisible();
 }
 
 // The page before this one stays in the document, hidden, with sections of its own.
@@ -499,4 +512,123 @@ test("nothing of the credit card is lost at 320px with large text", async ({ pag
   await expect(cardOf(page, "Fatura do cartão")).toContainText("Limite ultrapassado");
   await expectNothingLost(page, page.getByRole("link", { name: /^Ver faturas de Cartão Azul/ }));
   await expectNumbersInside(page);
+});
+
+const oneCard = (title: string): Panel["cards"] => [
+  { id: "sales", kind: "numbers", title, width: 6, height: 4, chart: "number", source: "closed_deals", measures: ["count"], period: "this_month" },
+];
+const longName = "Vendas e captações do primeiro semestre da equipe do centro";
+const three = () => [
+  panelOf("a", { name: "Vendas", cards: oneCard("Negócios fechados") }),
+  panelOf("b", { name: "Dinheiro", cards: oneCard("Fechados no mês") }),
+  panelOf("c", { name: longName, cards: oneCard("Fechados da equipe") }),
+];
+const panelTitle = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
+
+for (const width of [360, 1280]) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`a panel starts from a ready arrangement, takes a name and is erased at ${width}px ${colorScheme}, with no axe violations`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      await open(page, undefined, undefined, three());
+      await expectAccessible(page, width);
+
+      await page.getByRole("button", { name: "Novo painel" }).click();
+      const sheet = page.getByRole("dialog", { name: "Novo painel" });
+      await expect(sheet.getByRole("button", { name: "Criar painel" })).toBeVisible();
+      await expectAccessible(page, width);
+      await sheet.getByRole("radio", { name: "Dinheiro do mês" }).click();
+      await expect(sheet.getByLabel("Nome")).toHaveValue("Dinheiro do mês");
+      await sheet.getByRole("button", { name: "Criar painel" }).click();
+      await expect(panelTitle(page, "Dinheiro do mês")).toBeVisible();
+      await expect(page).toHaveURL(/\/painel\?painel=painel-4$/);
+      await expect(cardsOf(page)).toHaveCount(7);
+      await expect(page.locator("main [tabindex='-1'][aria-busy]")).toBeFocused();
+
+      await page.getByRole("button", { name: "Opções do painel" }).click();
+      const options = page.getByRole("dialog", { name: "Opções do painel" });
+      await expectAccessible(page, width);
+      await options.getByLabel("Nome").fill("Caixa");
+      await options.getByRole("button", { name: "Salvar" }).click();
+      await expect(panelTitle(page, "Caixa")).toBeVisible();
+
+      await page.getByRole("button", { name: "Opções do painel" }).click();
+      await options.getByRole("button", { name: "Excluir painel" }).click();
+      await expectAccessible(page, width);
+      await page.getByRole("alertdialog", { name: "Excluir “Caixa”?" }).getByRole("button", { name: "Excluir", exact: true }).click();
+      await expect(panelTitle(page, "Vendas")).toBeVisible();
+      await expect(page.locator("main [tabindex='-1'][aria-busy]")).toBeFocused();
+    });
+  }
+}
+
+test("the panels are switched by keyboard, and the address and the way back keep which one is open", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, undefined, undefined, three());
+  const links = page.getByRole("navigation", { name: "Meus painéis" });
+  await expect(links.getByRole("link", { name: "Vendas", exact: true })).toHaveAttribute("aria-current", "page");
+  await links.getByRole("link", { name: "Vendas", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(links.getByRole("link", { name: "Dinheiro" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(panelTitle(page, "Dinheiro")).toBeVisible();
+  await expect(page).toHaveURL(/\/painel\?painel=b$/);
+  await page.reload();
+  await expect(cardOf(page, "Fechados no mês")).toBeVisible();
+  await page.goBack();
+  await expect(cardOf(page, "Negócios fechados")).toBeVisible();
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole("combobox", { name: "Painel aberto" }).selectOption({ label: longName });
+  await expect(cardOf(page, "Fechados da equipe")).toBeVisible();
+  await expect(page).toHaveURL(/\?painel=c$/);
+});
+
+test("a change that was not saved stays when the browser goes back to another panel", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, undefined, undefined, three());
+  await page.getByRole("link", { name: "Dinheiro" }).click();
+  await expect(panelTitle(page, "Dinheiro")).toBeVisible();
+  await page.getByRole("button", { name: "Editar painel" }).click();
+  await page.getByRole("button", { name: "Tirar Fechados no mês" }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/painel$/);
+  await expect(page.getByRole("heading", { name: "Editar painel" })).toBeVisible();
+  await expect(panelTitle(page, "Dinheiro")).toBeVisible();
+  await page.getByRole("button", { name: "Pronto" }).click();
+  await expect(page.getByText("Painel salvo.")).toBeVisible();
+  await expect(panelTitle(page, "Dinheiro")).toBeVisible();
+  await expect(page.getByText("O painel está vazio.")).toBeVisible();
+});
+
+test("the panel that was chosen opens first in this browser", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, undefined, undefined, three());
+  await page.getByRole("link", { name: "Dinheiro" }).click();
+  await expect(panelTitle(page, "Dinheiro")).toBeVisible();
+  await page.getByRole("button", { name: "Opções do painel" }).click();
+  await page.getByRole("checkbox", { name: "Abrir este painel primeiro" }).click();
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/painel");
+  await expect(panelTitle(page, "Dinheiro")).toBeVisible();
+});
+
+test("nothing of the panels is lost at 320px with large text", async ({ page }) => {
+  await largeText(page);
+  await open(page, undefined, undefined, three());
+  await page.getByRole("combobox", { name: "Painel aberto" }).selectOption({ label: longName });
+  await expect(cardOf(page, "Fechados da equipe")).toBeVisible();
+  await expectNothingLost(page, page.getByRole("button", { name: "Novo painel" }));
+  await page.getByRole("button", { name: "Novo painel" }).click();
+  const sheet = page.getByRole("dialog", { name: "Novo painel" });
+  await expect(sheet.getByRole("button", { name: "Criar painel" })).toBeAttached();
+  await expectNothingLost(page, sheet.getByRole("button", { name: "Criar painel" }));
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Opções do painel" }).click();
+  await expect(page.getByRole("dialog", { name: "Opções do painel" })).toBeVisible();
+  await expectNothingLost(page, page.getByRole("button", { name: "Salvar" }));
+  await page.getByRole("button", { name: "Excluir painel" }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expectNothingLost(page, page.getByRole("button", { name: "Excluir", exact: true }));
 });
