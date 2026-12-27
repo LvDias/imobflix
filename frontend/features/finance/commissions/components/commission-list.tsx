@@ -90,7 +90,7 @@ function CommissionCard({ commission, ...props }: RowProps) {
       </div>
       <Amounts commission={commission} />
       <div className="flex flex-col gap-2 empty:hidden">
-        <Actions {...props} commission={commission} take={take} pending={pending} />
+        <Actions {...props} commission={commission} rowRef={rowRef} take={take} pending={pending} />
       </div>
     </li>
   );
@@ -115,7 +115,7 @@ function CommissionRow({ commission, ...props }: RowProps) {
             commission.status === "to_review" && "xl:flex-row xl:justify-end",
           )}
         >
-          <Actions {...props} commission={commission} take={take} pending={pending} />
+          <Actions {...props} commission={commission} rowRef={rowRef} take={take} pending={pending} />
         </div>
       </TableCell>
     </TableRow>
@@ -303,9 +303,10 @@ function StepButton({
   );
 }
 
-type ActionProps = RowProps & { take: Take; pending: boolean };
+// `rowRef`: a question whose row stays gives the focus back to it, and not to the heading, when its button left.
+type ActionProps = RowProps & { rowRef: React.RefObject<HTMLElement | null>; take: Take; pending: boolean };
 
-function PartnerActions({ commission, headingRef, onPartner, onPassOn, take, pending }: ActionProps) {
+function PartnerActions({ commission, rowRef, onPartner, onPassOn, take, pending }: ActionProps) {
   const { partner } = commission;
   const name = dealName(commission);
   if (!isInBook(commission)) return null;
@@ -321,7 +322,7 @@ function PartnerActions({ commission, headingRef, onPartner, onPassOn, take, pen
         description="O valor volta para A repassar. O dinheiro que você já pagou não muda."
         confirmLabel="Desfazer repasse"
         onConfirm={() => void take(stepOf(commission, "undoPassing"))}
-        headingRef={headingRef}
+        headingRef={rowRef}
       />
     );
   }
@@ -351,7 +352,7 @@ function PartnerActions({ commission, headingRef, onPartner, onPassOn, take, pen
 }
 
 function Actions(props: ActionProps) {
-  const { commission, headingRef, onReview, take, pending } = props;
+  const { commission, headingRef, rowRef, onReview, take, pending } = props;
   const { href } = useFinanceAddress();
   const { id, status, book } = commission;
   const name = dealName(commission);
@@ -444,7 +445,7 @@ function Actions(props: ActionProps) {
             description={removalOfPartner.description}
             confirmLabel={removalOfPartner.confirmLabel}
             onConfirm={() => void take(stepOf(commission, "removePartner"))}
-            headingRef={headingRef}
+            headingRef={rowRef}
           />
         )
       );

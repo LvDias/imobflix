@@ -12,7 +12,6 @@ test("a visit is scheduled, moved and given its result, and another account neve
   const bia = await send<Schemas["ContactDto"]>(context, "POST", "/contacts", { name: "Bia Inventada", whatsapp: newPhone() });
   const house = await send<Schemas["PropertyDto"]>(context, "POST", "/properties", {
     action_id: randomUUID(),
-    belongs_to: "captor",
     title: "Casa da Visita",
     purpose: "rent",
     category: "house",
