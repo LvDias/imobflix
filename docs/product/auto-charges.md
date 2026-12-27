@@ -1,6 +1,6 @@
 # Charges that enter the book by themselves
 
-**Status, 2026-12-27: approved to build by the product owner, written with its code, waiting for review.** Behind `AUTO_CHARGES_ENABLED`, off. It adds to "Recurring charges" of `phase-3.md` (42 to 51), which stays as it is for every charge that nobody marks.
+**Status, 2026-12-27: approved to build by the product owner, written with its code, waiting for review.** Behind `AUTO_CHARGES_ENABLED`, on in production. It adds to "Recurring charges" of `phase-3.md` (42 to 51), which stays as it is for every charge that nobody marks.
 
 Marks: **[R]** our choice, the most conservative one, for Luan to confirm. † text that Luan has not read yet.
 

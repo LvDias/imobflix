@@ -1,6 +1,7 @@
 mod answer;
 mod ask;
 mod conversation;
+mod improve_text;
 
 use std::sync::Arc;
 
@@ -36,6 +37,7 @@ pub use ask::ask_router;
     accept_assistant_text,
     choose_assistant_personal_books,
     ask::ask_assistant,
+    improve_text::improve_text,
     conversation::list_assistant_conversations,
     conversation::get_assistant_conversation,
     conversation::erase_assistant_conversation

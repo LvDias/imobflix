@@ -197,6 +197,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/text-improvements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["improveText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-records": {
         parameters: {
             query?: never;
@@ -3470,7 +3486,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first */
+        /** @description Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first. With from and to, both or none and at most 42 days, only those of these days, and the completed ones too */
         get: operations["listFollowUps"];
         put?: never;
         post: operations["registerFollowUp"];
@@ -10590,6 +10606,8 @@ export interface components {
             due_time?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description Only when true: in the list of a period, one that was already completed. */
+            is_completed?: boolean;
             visit?: components["schemas"]["VisitDto"] | null;
         };
         FollowUpListResponse: {
@@ -10715,6 +10733,19 @@ export interface components {
             goes_back_to?: components["schemas"]["PreviousEntryDto"] | null;
             /** Format: uuid */
             id: string;
+        };
+        ImproveTextBody: {
+            field: components["schemas"]["ImprovedFieldDto"];
+            /** @description Up to 2,000 characters */
+            text: string;
+        };
+        /** @enum {string} */
+        ImprovedFieldDto: "presentation" | "experience";
+        ImprovedTextDto: {
+            text: string;
+        };
+        ImprovedTextResponse: {
+            data: components["schemas"]["ImprovedTextDto"];
         };
         /** @description role comes only with the kind member */
         InvitationDto: {
@@ -17353,6 +17384,93 @@ export interface operations {
             };
         };
     };
+    improveText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImproveTextBody"];
+            };
+        };
+        responses: {
+            /** @description The same text, clearer and correct, up to 2,000 characters. Nothing is saved. It does not ask for the chat to be on */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImprovedTextResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The server has no chat for this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description answer_refused: the model refused this text */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body, or the text has a CPF or a CNPJ */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description daily_limit_reached or monthly_limit_reached, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No whole text came */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listAuditRecords: {
         parameters: {
             query?: {
@@ -19728,6 +19846,8 @@ export interface operations {
             query?: {
                 page?: number;
                 per_page?: number;
+                from?: string;
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -19735,7 +19855,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description From today to 30 days ahead, the nearest first. February 29 is on the 28th in common years */
+            /** @description From today to 30 days ahead, or from and to, both or none and at most 42 days. The nearest first. February 29 is on the 28th in common years */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -34675,6 +34795,8 @@ export interface operations {
                 assignee?: string;
                 contact_id?: string;
                 deal_id?: string;
+                from?: string;
+                to?: string;
             };
             header?: never;
             path?: never;

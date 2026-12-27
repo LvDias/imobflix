@@ -1,6 +1,6 @@
 # Undoing a whole statement import
 
-**Status, 2026-12-27: approved to build by the product owner, written with its code, waiting for review.** Behind `UNDO_IMPORT_ENABLED`, off.
+**Status, 2026-12-27: approved to build by the product owner, written with its code, waiting for review.** Behind `UNDO_IMPORT_ENABLED`, on in production.
 
 Marks: **[R]** our choice, the most conservative one, for Luan to confirm. † text that Luan has not read yet.
 

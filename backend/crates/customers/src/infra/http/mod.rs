@@ -19,6 +19,7 @@ mod open_proposal;
 mod options;
 mod owner_notice;
 mod ownership;
+mod period;
 mod privacy;
 mod property_match;
 mod referral;

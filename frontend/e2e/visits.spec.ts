@@ -99,7 +99,7 @@ for (const [width, colorScheme] of [
     const sent = await serve(page);
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    await page.goto("/agenda");
+    await page.goto("/agenda?ver=follow-ups");
     const sheet = page.getByRole("dialog");
     const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
     const row = page.getByRole("listitem").filter({ hasText: flat.title });

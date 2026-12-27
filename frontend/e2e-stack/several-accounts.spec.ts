@@ -933,7 +933,7 @@ test("nothing of one account shows or changes in another of the same person", as
     const pages: [string, string][] = [
       ["/clientes", `Cliente ${active.mark}`],
       ["/negocios", `Etapa ${active.mark}`],
-      ["/agenda", `Ligar ${active.mark}`],
+      ["/agenda?ver=follow-ups", `Ligar ${active.mark}`],
       [`/financeiro/lancamentos`, `Gasto ${active.mark}`],
       ["/configuracoes/formularios", `Formulário ${active.mark}`],
       ["/configuracoes/membros", active.guest],

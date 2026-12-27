@@ -1,6 +1,6 @@
 mod lines;
 mod references;
-mod spend;
+pub mod spend;
 #[cfg(test)]
 mod tests;
 

@@ -1,6 +1,6 @@
 # Morning e-mail
 
-**Status, 2026-12-27: written with its code, waiting for review.** Behind `MORNING_EMAIL_ENABLED`, off.
+**Status, 2026-12-27: written with its code, waiting for review.** Behind `MORNING_EMAIL_ENABLED`, on in production.
 
 Marks: **[B]** in the brief. **[R]** our choice, the most conservative one, for Luan to confirm. **†** a text that waits for his reading.
 

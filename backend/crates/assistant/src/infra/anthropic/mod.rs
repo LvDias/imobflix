@@ -38,6 +38,7 @@ const TEXT_BLOCKS: [&str; 5] = [
 ];
 const REPLY_MAX_BYTES: usize = 1_000_000;
 const INSTRUCTIONS: &str = include_str!("instructions.txt");
+const TEXT_INSTRUCTIONS: &str = include_str!("text_instructions.txt");
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const SILENCE_TIMEOUT: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(180);
@@ -48,12 +49,23 @@ pub struct Anthropic {
     client: Client,
     endpoint: String,
     key: HeaderValue,
+    instructions: &'static str,
+    effort: &'static str,
     tools: Vec<Value>,
 }
 
 impl Anthropic {
     pub fn new(key: &str, tools: Vec<Value>) -> Result<Self, String> {
         Self::with_silence(key, tools, SILENCE_TIMEOUT)
+    }
+
+    /// Improves one text, without any tool.
+    pub fn for_texts(key: &str) -> Result<Self, String> {
+        Ok(Self {
+            instructions: TEXT_INSTRUCTIONS,
+            effort: "low",
+            ..Self::new(key, Vec::new())?
+        })
     }
 
     fn with_silence(key: &str, tools: Vec<Value>, silence: Duration) -> Result<Self, String> {
@@ -72,26 +84,32 @@ impl Anthropic {
             client,
             endpoint: ENDPOINT.into(),
             key,
+            instructions: INSTRUCTIONS,
+            effort: "medium",
             tools,
         })
     }
 
     fn body(&self, turns: &[Turn], may_use_tools: bool) -> Value {
-        json!({
+        let mut body = json!({
             "model": MODEL,
             "max_tokens": MAX_TOKENS,
             "stream": true,
-            "output_config": { "effort": "medium" },
+            "output_config": { "effort": self.effort },
             "cache_control": { "type": "ephemeral" },
             "system": [{
                 "type": "text",
-                "text": INSTRUCTIONS,
+                "text": self.instructions,
                 "cache_control": { "type": "ephemeral" },
             }],
-            "tools": self.tools,
-            "tool_choice": { "type": if may_use_tools { "auto" } else { "none" } },
             "messages": messages(turns),
-        })
+        });
+        // Without tools the API refuses a choice of tool.
+        if !self.tools.is_empty() {
+            body["tools"] = json!(self.tools);
+            body["tool_choice"] = json!({ "type": if may_use_tools { "auto" } else { "none" } });
+        }
+        body
     }
 
     async fn read(mut response: Response, on_told: &mut OnTold<'_>) -> Result<ModelReply, String> {

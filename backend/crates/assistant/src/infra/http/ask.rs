@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::answer::{AnswerEventDto, answer_lines};
+use super::improve_text;
 use crate::application::ports::{ChatSessions, ChatTools, Model};
 use crate::application::usecases::ask::{AskRequest, AskUseCase};
 use crate::context::{AssistantConfig, AssistantContext};
@@ -30,8 +31,10 @@ pub fn ask_router(
     sessions: Arc<dyn ChatSessions>,
     tools: Arc<dyn ChatTools>,
     model: Arc<dyn Model>,
+    improver: Arc<dyn Model>,
     stopping: watch::Receiver<bool>,
 ) -> Router {
+    let improving = improve_text::router(context, tools.clone(), improver, stopping.clone());
     let state = AskState {
         config: context.config.clone(),
         ask: Arc::new(context.ask(tools, model)),
@@ -41,6 +44,7 @@ pub fn ask_router(
     Router::new()
         .route("/assistant/messages", post(ask_assistant))
         .with_state(state)
+        .merge(improving)
 }
 
 #[derive(Deserialize, ToSchema)]

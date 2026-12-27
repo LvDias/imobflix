@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, PageMeta, PageRequest, UseCaseError, clock};
+use time::Date;
 use uuid::Uuid;
 
 use super::{FollowUpView, active};
@@ -18,6 +19,7 @@ pub enum WhoseFollowUps {
 
 pub struct ListFollowUpsRequest {
     pub when: Option<FollowUpWhen>,
+    pub period: Option<(Date, Date)>,
     pub whose: Option<WhoseFollowUps>,
     pub contact_id: Option<Uuid>,
     pub deal_id: Option<Uuid>,
@@ -81,13 +83,14 @@ impl ListFollowUpsUseCase {
         let filter = FollowUpFilter {
             now: clock::now(),
             when: request.when,
+            period: request.period,
             assignee,
             contact_id: request.contact_id,
             deal_id: request.deal_id,
         };
         let (records, total) = self
             .follow_up_repository
-            .list_open(actor.into(), &filter, request.page)
+            .list(actor.into(), &filter, request.page)
             .await?;
 
         Ok(ListFollowUpsResponse {
@@ -131,6 +134,7 @@ mod tests {
         let list = async |actor: &Actor, whose| {
             let request = ListFollowUpsRequest {
                 when: None,
+                period: None,
                 whose,
                 contact_id: None,
                 deal_id: None,
