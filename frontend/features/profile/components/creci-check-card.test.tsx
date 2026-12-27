@@ -20,7 +20,7 @@ const since = "2026-12-26T13:00:00Z";
 
 const withCheck = (check: Partial<CreciCheck>, profile: Profile = savedProfile): Profile => ({
   ...profile,
-  creci_check: { state: "not_asked", since: null, reason: null, message: null, missing: [], history: [], ...check },
+  creci_check: { state: "not_asked", is_barred: false, since: null, reason: null, message: null, missing: [], history: [], ...check },
 });
 const waiting = withCheck({ state: "waiting", since });
 const checked = withCheck({ state: "checked", since });
@@ -159,6 +159,22 @@ describe("what each state says, and what to do next", () => {
     open(withCheck({ state: "refused", since, reason: "not_active" }), true);
     await waitFor(async () =>
       expect(await findCard()).toHaveTextContent("O que depende da conferência, como o seu site, fica fora do ar até uma nova."),
+    );
+  });
+
+  it.each<[string, Partial<CreciCheck>]>([
+    ["a new request waits", { state: "waiting" }],
+    ["the new request left the queue", { state: "request_changed" }],
+    ["the new photo cannot be read", { state: "refused", reason: "card_unreadable" }],
+  ])("says that the site is still off while %s, only for who is barred", async (_, check) => {
+    const { unmount } = open(withCheck({ since, ...check }), true);
+    expect(await findCard()).not.toHaveTextContent("fora do ar");
+    unmount();
+    open(withCheck({ since, ...check, is_barred: true }), true);
+    await waitFor(async () =>
+      expect(await findCard()).toHaveTextContent(
+        "O que depende da conferência, como o seu site, está fora do ar até uma nova conferência aprovada.",
+      ),
     );
   });
 

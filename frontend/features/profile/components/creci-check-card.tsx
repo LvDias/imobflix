@@ -237,16 +237,25 @@ function StateText({ profile, check, isComplete }: { profile: Profile; check: Cr
   const site = user?.site_enabled ? ", como o seu site," : "";
   const reason = reasonText(check);
   const situation = profile.public.creci.status;
+  const barred = check.is_barred && (
+    <p>O que depende da conferência{site} está fora do ar até uma nova conferência aprovada.</p>
+  );
   switch (check.state) {
     case "waiting":
       return (
         <>
+          {barred}
           <p>Você recebe um e-mail quando terminar. Pode continuar usando o sistema.</p>
           <p>Se você mudar o nome, o CPF ou CNPJ, o CRECI ou a foto da carteira, o pedido sai da fila.</p>
         </>
       );
     case "request_changed":
-      return <p>Você mudou os dados ou a foto depois de pedir.</p>;
+      return (
+        <>
+          <p>Você mudou os dados ou a foto depois de pedir.</p>
+          {barred}
+        </>
+      );
     case "checked":
       return (
         <>
@@ -276,7 +285,9 @@ function StateText({ profile, check, isComplete }: { profile: Profile; check: Cr
           <p>
             Corrija e peça de novo. Se achar que erramos, <SupportContact inSentence />
           </p>
-          {check.reason !== "card_unreadable" && (
+          {check.reason === "card_unreadable" ? (
+            barred
+          ) : (
             <p>O que depende da conferência{site} fica fora do ar até uma nova.</p>
           )}
         </>

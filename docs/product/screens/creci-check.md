@@ -26,6 +26,7 @@ It is about what is **saved**. With something typed and not saved, the button gi
 | `suspended` | `CircleX` "Conferência suspensa em 26/12/2026" | the reason, and "O que depende dela, como o seu site, fica fora do ar até uma nova conferência aprovada. O resto do sistema continua igual. Se achar que erramos, fale com o suporte." "Como o seu site" only for who may have one | "Pedir de novo" |
 
 - "Pedir de novo" follows the rule of what is missing, too.
+- `waiting`, `request_changed`, and `refused` for a photo that cannot be read, with `is_barred`: also "O que depende da conferência, como o seu site, está fora do ar até uma nova conferência aprovada." "Como o seu site" only for who may have one. A new request does not bring back what a suspension took down.
 - Icon and word always together. `text-success`, `text-warning` and `text-destructive` only in the icon.
 - `checked`, with the situation of the profile "Suspenso" or "Cancelado": under the text, "No seu perfil a situação está como {situação}, então nada é publicado."
 

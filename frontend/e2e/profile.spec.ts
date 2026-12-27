@@ -551,7 +551,7 @@ test.describe("two uploads at the same time", () => {
 const checkSince = "2026-12-26T13:00:00Z";
 const withCheck = (check: Partial<NonNullable<Profile["creci_check"]>>, profile = savedProfile): Profile => ({
   ...profile,
-  creci_check: { state: "not_asked", since: null, reason: null, message: null, missing: [], history: [], ...check },
+  creci_check: { state: "not_asked", is_barred: false, since: null, reason: null, message: null, missing: [], history: [], ...check },
 });
 const history = ["refused", "card_opened", "asked"].map((event) => ({
   event,
