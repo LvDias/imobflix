@@ -188,6 +188,21 @@ impl Scene {
         assert_eq!(status, 200, "{removed}");
     }
 
+    /// The event that met a confirmation waits 2 seconds, and then reads the fee and the month of now: here, at once.
+    async fn retry_after_the_confirmation(&self) {
+        let errors: Vec<String> = sqlx::query_scalar(
+            "UPDATE kernel.outbox SET next_attempt_at = now() \
+             WHERE processed_at IS NULL AND attempts > 0 RETURNING event_type || ': ' || last_error",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .unwrap();
+        for error in errors {
+            assert_eq!(error, "rental.fee_changed: conflict: rental fee");
+        }
+        dispatch_all(&self.app).await;
+    }
+
     async fn publish_again(&self, event_type: &str, times: usize) {
         let payloads: Vec<Value> = sqlx::query_scalar(
             "SELECT payload FROM kernel.outbox WHERE event_type LIKE 'rental.fee%'",
@@ -358,7 +373,12 @@ async fn a_confirmation_against_a_change_of_the_month_leaves_no_wrong_amount_in_
         let removal = async {
             tokio::time::sleep(before_removing).await;
             scene.remove(receipt).await;
-            dispatch_all(&scene.app).await;
+            let consumers = dispatcher::Consumers::new(&scene.app);
+            while dispatcher::dispatch_once(&scene.app, &consumers)
+                .await
+                .unwrap()
+                > 0
+            {}
         };
         let confirmation = async {
             tokio::time::sleep(before_confirming).await;
@@ -368,7 +388,7 @@ async fn a_confirmation_against_a_change_of_the_month_leaves_no_wrong_amount_in_
         assert!([200, 409].contains(&status), "{status} {answer}");
         assert_ne!(answer["error"]["code"], "similar_income", "{answer}");
         answers.push(status);
-        dispatch_all(&scene.app).await;
+        scene.retry_after_the_confirmation().await;
         assert_eq!(scene.amounts("to_review").await, [0_i64; 0]);
         let issues = scene.list("issues").await;
         assert_eq!(issues.len(), usize::from(status == 200));
