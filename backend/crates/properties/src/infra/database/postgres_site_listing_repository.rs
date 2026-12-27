@@ -13,10 +13,10 @@ use super::site_listing_copy::{PUBLIC, public};
 use super::site_listing_gate::{Gate, HAS_HOLD, SHOWN};
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::repositories::traits::{
-    DraftPhoto, FoundListings, ListingAddress, ListingCard, ListingCounts, ListingDraft,
-    ListingFacets, ListingFilter, ListingRow, ListingRowFilter, ListingSort, MAX_HIGHLIGHTS,
-    MAX_LISTINGS, PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts,
-    SiteListing, SiteListingChange, SiteListingRepository, SitePhoto,
+    DraftPhoto, FoundListings, KeyedPhoto, ListingAddress, ListingCard, ListingCounts,
+    ListingDraft, ListingFacets, ListingFilter, ListingRow, ListingRowFilter, ListingSort,
+    MAX_HIGHLIGHTS, MAX_LISTINGS, PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms,
+    ShownCounts, ShownPhoto, SiteListing, SiteListingChange, SiteListingRepository, SitePhoto,
 };
 use crate::application::scope::Writer;
 use crate::enterprise::entities::{Photo, automatic_title};
@@ -207,6 +207,21 @@ struct SitePhotoRow {
     version_heights: Vec<i32>,
 }
 
+impl From<SitePhotoRow> for SitePhoto {
+    fn from(row: SitePhotoRow) -> Self {
+        let sizes = row.version_widths.iter().zip(&row.version_heights);
+        let sizes = sizes.map(|(width, height)| PhotoVersion {
+            width: width.unsigned_abs(),
+            height: height.unsigned_abs(),
+        });
+        Self {
+            public_key: row.public_key,
+            caption: row.caption,
+            sizes: sizes.collect(),
+        }
+    }
+}
+
 /// In the order of each property.
 async fn photos_of(
     conn: &mut PgConnection,
@@ -225,16 +240,8 @@ async fn photos_of(
     .await?;
     let mut photos: HashMap<Uuid, Vec<SitePhoto>> = HashMap::new();
     for row in rows {
-        let sizes = row.version_widths.iter().zip(&row.version_heights);
-        let sizes = sizes.map(|(width, height)| PhotoVersion {
-            width: width.unsigned_abs(),
-            height: height.unsigned_abs(),
-        });
-        photos.entry(row.property_id).or_default().push(SitePhoto {
-            public_key: row.public_key,
-            caption: row.caption,
-            sizes: sizes.collect(),
-        });
+        let of_property = photos.entry(row.property_id).or_default();
+        of_property.push(row.into());
     }
     Ok(photos)
 }
@@ -760,6 +767,59 @@ impl SiteListingRepository for PostgresSiteListingRepository {
                 })
             })
             .collect()
+    }
+
+    async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError> {
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            #[sqlx(flatten)]
+            photo: SitePhotoRow,
+            code_number: i32,
+            title: Option<String>,
+            category: String,
+            bedrooms: Option<i16>,
+            district: String,
+            city: String,
+            is_shown: bool,
+        }
+        let gate = Gate {
+            with_the_rest: false,
+            today: "$2",
+        };
+        let sql = format!(
+            "SELECT chosen.property_id, chosen.public_key, chosen.caption, ph.version_widths, ph.version_heights, \
+             l.code_number, l.title, l.category, l.bedrooms, l.district, l.city, \
+             {SHOWN} AND ph.status = 'ready' AS is_shown FROM {} \
+             JOIN properties.site_listing_photos chosen \
+               ON chosen.workspace_id = p.workspace_id AND chosen.property_id = p.id \
+             JOIN properties.photos ph ON ph.id = chosen.photo_id \
+             WHERE p.workspace_id = $1 AND chosen.public_key = ANY ($3) AND thing.is_here",
+            gate.joined()
+        );
+        let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(sql))
+            .bind(workspace_id)
+            .bind(today())
+            .bind(public_keys)
+            .fetch_all(&self.pool)
+            .await?;
+        let photos = rows.into_iter().map(|row| {
+            let category = category(&row.category)?;
+            let automatic = || automatic_title(category, row.bedrooms, &row.district, &row.city);
+            let title = row.title.clone().unwrap_or_else(automatic);
+            Ok(KeyedPhoto {
+                public_key: row.photo.public_key,
+                code_number: row.code_number,
+                shown: row.is_shown.then(|| ShownPhoto {
+                    title,
+                    photo: row.photo.into(),
+                }),
+            })
+        });
+        photos.collect()
     }
 
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError> {

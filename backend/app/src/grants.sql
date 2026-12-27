@@ -191,5 +191,6 @@ GRANT SELECT, INSERT, DELETE ON properties.rental_month_events TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON properties.site_listings, properties.site_listing_photos TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE ON sites.sites TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (is_current) ON sites.addresses TO imobflix_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sites.templates TO imobflix_app;
 -- Written only by who erases an account.
 GRANT SELECT ON sites.retired_addresses TO imobflix_app;

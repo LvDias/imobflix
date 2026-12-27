@@ -19,6 +19,7 @@ pub use site_form::{
     FormSettings, InterestProperty, LeadInterest, SaveFormSettings, ShownForm, SiteForm, SiteLead,
 };
 pub use site_listings::{
-    Highlights, ListingAddress, ListingCard, ListingFacets, ListingFilter, ListingPage, PlaceCount,
-    PropertyTax, RentTerms, SaleTerms, ShownCounts, SiteListing, SiteListings,
+    Highlights, KeyedPhoto, ListingAddress, ListingCard, ListingFacets, ListingFilter, ListingPage,
+    PlaceCount, PropertyTax, RentTerms, SaleTerms, ShownCounts, ShownPhoto, SiteListing,
+    SiteListings,
 };

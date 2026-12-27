@@ -2,6 +2,7 @@ mod contract;
 mod look;
 mod panel;
 mod public;
+mod template;
 
 use std::sync::Arc;
 
@@ -18,7 +19,7 @@ use uuid::Uuid;
 use super::{ApiDoc, ImageRooms, routes};
 use crate::application::door::SiteSwitches;
 use crate::application::fakes::{World, encryption, open_site, owner, switches};
-use crate::application::repositories::fakes::InMemorySiteRepository;
+use crate::application::repositories::fakes::{InMemorySiteRepository, InMemoryTemplateRepository};
 use crate::context::{SitePorts, SitesContext};
 
 pub struct Answer {
@@ -55,6 +56,7 @@ pub struct Scene {
     pub bia: Uuid,
     pub world: Arc<World>,
     pub sites: Arc<InMemorySiteRepository>,
+    pub templates: Arc<InMemoryTemplateRepository>,
     pub storage: Arc<InMemoryStorage>,
     pub rooms: ImageRooms,
     pub router: Router,
@@ -94,6 +96,7 @@ impl Scene {
             sites.put(open_site(account, name));
             world.put_form(account, true);
         }
+        let templates = Arc::new(InMemoryTemplateRepository::default());
         let storage = Arc::new(InMemoryStorage::default());
         let never = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
         let context = SitesContext {
@@ -102,12 +105,19 @@ impl Scene {
         };
         let rooms = ImageRooms::default();
         Self {
-            router: routes(&context, sites.clone(), sites.clone(), &rooms),
+            router: routes(
+                &context,
+                sites.clone(),
+                sites.clone(),
+                templates.clone(),
+                &rooms,
+            ),
             rooms,
             ana,
             bia,
             world,
             sites,
+            templates,
             storage,
         }
     }
@@ -168,7 +178,8 @@ pub fn every_route() -> Vec<(String, String)> {
             .replace("{width}", "320")
             .replace("{public_key}", &key)
             .replace("{portrait_key}", &key)
-            .replace("{property_id}", &key);
+            .replace("{property_id}", &key)
+            .replace("{id}", &key);
         assert!(!path.contains('{'), "{path}");
         for method in operations.as_object().unwrap().keys() {
             routes.push((method.to_uppercase(), path.clone()));
@@ -201,11 +212,12 @@ async fn an_account_without_a_site_gets_the_same_404_from_every_route() {
         }
         visited += 1;
     }
-    assert_eq!(visited, 29);
+    assert_eq!(visited, 33);
     for scene in [off, out_of_the_list] {
         assert!(scene.world.leads.lock().unwrap().is_empty());
         assert!(scene.world.desk_calls.lock().unwrap().is_empty());
         assert!(scene.sites.take_events().is_empty());
+        assert!(scene.templates.all().is_empty());
     }
 }
 

@@ -1,8 +1,10 @@
 use shared_kernel::{Actor, AuditAction, AuditChanges, AuditEntry, OutboxEvent, UseCaseError};
 
-use crate::enterprise::entities::Site;
+use crate::enterprise::entities::{Site, Template};
+use crate::enterprise::value_objects::LookOrigin;
 
 const ENTITY: &str = "site";
+const TEMPLATE: &str = "site_template";
 
 #[derive(Debug, Clone, Copy)]
 pub enum LookStep {
@@ -28,9 +30,49 @@ pub fn look_changed(
     let changes = AuditChanges::new()
         .value("look", looks.to_vec())
         .value("look_step", step);
+    let changes = match after.look.from {
+        LookOrigin::Own { id, .. } => changes.value("template_id", id.to_string()),
+        LookOrigin::Ready(_) => changes,
+    };
     let changes = with_accent(changes, before, after);
     let entry = AuditEntry::new(actor, action(before), ENTITY, after.id, changes);
     entry.into_event(after.workspace_id).map(Some)
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum TemplateStep<'a> {
+    Created(&'a Template),
+    Changed {
+        before: &'a Template,
+        after: &'a Template,
+    },
+    Deleted(&'a Template),
+}
+
+/// The name that somebody typed is never in it, only that it changed.
+pub fn template_changed(
+    actor: &Actor,
+    step: TemplateStep<'_>,
+) -> Result<OutboxEvent, UseCaseError> {
+    let mut changes = AuditChanges::new();
+    let (action, template) = match step {
+        TemplateStep::Created(template) => (AuditAction::Created, template),
+        TemplateStep::Deleted(template) => (AuditAction::Deleted, template),
+        TemplateStep::Changed { before, after } => {
+            if before.name != after.name {
+                changes = changes.changed("name");
+            }
+            if !before.look.is_arranged_as(&after.look) {
+                changes = changes.changed("look");
+            }
+            if before.accent != after.accent {
+                let accents = [before.accent, after.accent].map(|accent| accent.as_str());
+                changes = changes.value("accent", accents.to_vec());
+            }
+            (AuditAction::Updated, after)
+        }
+    };
+    AuditEntry::new(actor, action, TEMPLATE, template.id, changes).into_event(template.workspace_id)
 }
 
 fn with_accent(changes: AuditChanges, before: &Site, after: &Site) -> AuditChanges {

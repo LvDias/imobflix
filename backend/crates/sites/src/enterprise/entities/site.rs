@@ -2,6 +2,7 @@ use shared_kernel::{UseCaseError, clock};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use super::Template;
 use crate::enterprise::value_objects::{Accent, Look, SiteAddress, WhatsApp};
 
 const MAX_ADDRESS_CHANGES: u32 = 5;
@@ -147,6 +148,17 @@ impl Site {
         }
         let accent = self.accent;
         self.change_look(PreviousLook { look, accent })
+    }
+
+    /// With its own colour.
+    pub fn with_template(self, template: &Template) -> Self {
+        if (&self.look, self.accent) == (&template.look, template.accent) {
+            return self;
+        }
+        self.change_look(PreviousLook {
+            look: template.look.clone(),
+            accent: template.accent,
+        })
     }
 
     /// The two change places, so that it may be undone too. `None` without one before.

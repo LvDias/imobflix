@@ -4,8 +4,8 @@ use shared_kernel::{PageRequest, Storage, UseCaseError};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    FoundListings, ListingAddress, ListingCard, ListingFilter, ShownCounts, SiteListing,
-    SiteListingRepository,
+    FoundListings, KeyedPhoto, ListingAddress, ListingCard, ListingFilter, ShownCounts,
+    SiteListing, SiteListingRepository,
 };
 
 /// What the public sees of the properties. It never takes an `Actor`: whether the site is on is of who calls.
@@ -75,6 +75,17 @@ impl PublishedListings {
 
     pub async fn addresses(&self, workspace_id: Uuid) -> Result<Vec<ListingAddress>, UseCaseError> {
         self.site_listing_repository.addresses(workspace_id).await
+    }
+
+    /// Without the ones of another account, and with what the public sees of the rest.
+    pub async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError> {
+        self.site_listing_repository
+            .keyed_photos(workspace_id, public_keys)
+            .await
     }
 
     /// Of which account a photo is, before its file is read.

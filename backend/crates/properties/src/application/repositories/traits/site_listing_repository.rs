@@ -133,6 +133,21 @@ pub struct ShownCounts {
     pub for_rent: u64,
 }
 
+/// A photo chosen for the site, looked for by its public key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyedPhoto {
+    pub public_key: Uuid,
+    pub code_number: i32,
+    /// `None` while the property is out of what the public sees.
+    pub shown: Option<ShownPhoto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownPhoto {
+    pub title: String,
+    pub photo: SitePhoto,
+}
+
 pub struct ListingAddress {
     pub code_number: i32,
     pub title: String,
@@ -259,6 +274,13 @@ pub trait SiteListingRepository: Send + Sync {
     ) -> Result<(bool, Vec<ListingCard>), UseCaseError>;
 
     async fn addresses(&self, workspace_id: Uuid) -> Result<Vec<ListingAddress>, UseCaseError>;
+
+    /// The ones among `public_keys` that are of this account. A removed property has none.
+    async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError>;
 
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError>;
 

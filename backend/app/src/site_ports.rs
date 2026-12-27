@@ -7,11 +7,12 @@ use properties::{PropertiesContext, PublishedListings, SiteListingUseCases};
 use shared_kernel::{Actor, PageRequest, UseCaseError};
 use sites::{
     AreaUnit, Broker, BrokerCreci, BrokerDirectory, Category, DraftPhoto, Guarantee, Highlights,
-    ImageSize, ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft,
+    ImageSize, KeyedPhoto, ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft,
     ListingFacets, ListingFilter, ListingPage, ListingRow, ListingRowFilter, ListingSort,
     MissingItem, PlaceCount, PortraitPreparer, PreparedImage, PropertyHold, PropertyTax, Purpose,
-    PurposeHold, PurposeState, RentTerms, SaleTerms, SaveListing, ShownCounts, SiteListing,
-    SiteListings, SitePhoto, SitePorts, SiteSwitches, SitesContext, TaxPeriod, TemporaryImage,
+    PurposeHold, PurposeState, RentTerms, SaleTerms, SaveListing, ShownCounts, ShownPhoto,
+    SiteListing, SiteListings, SitePhoto, SitePorts, SiteSwitches, SitesContext, TaxPeriod,
+    TemporaryImage,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -190,6 +191,23 @@ impl SiteListings for ListingsOfSites {
                 changed_at: address.changed_at,
             })
             .collect())
+    }
+
+    async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError> {
+        let found = self.0.keyed_photos(workspace_id, public_keys).await?;
+        let photos = found.into_iter().map(|found| KeyedPhoto {
+            public_key: found.public_key,
+            code_number: found.code_number,
+            shown: found.shown.map(|shown| ShownPhoto {
+                title: shown.title,
+                photo: photo(shown.photo),
+            }),
+        });
+        Ok(photos.collect())
     }
 
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError> {

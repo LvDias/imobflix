@@ -7,12 +7,12 @@ pub use application::door::SiteSwitches;
 pub use application::portraits::erase_portraits;
 pub use application::ports::{
     AreaUnit, Broker, BrokerCreci, BrokerDirectory, Category, ChosenPhoto, DraftPhoto,
-    FormSettings, Guarantee, Highlights, ImageSize, InterestProperty, LeadInterest, ListingAddress,
-    ListingCard, ListingCounts, ListingDesk, ListingDraft, ListingFacets, ListingFilter,
-    ListingPage, ListingRow, ListingRowFilter, ListingSort, MissingItem, PlaceCount,
+    FormSettings, Guarantee, Highlights, ImageSize, InterestProperty, KeyedPhoto, LeadInterest,
+    ListingAddress, ListingCard, ListingCounts, ListingDesk, ListingDraft, ListingFacets,
+    ListingFilter, ListingPage, ListingRow, ListingRowFilter, ListingSort, MissingItem, PlaceCount,
     PortraitPreparer, PreparedImage, PropertyHold, PropertyTax, Purpose, PurposeHold, PurposeState,
-    RentTerms, SaleTerms, SaveFormSettings, SaveListing, ShownCounts, ShownForm, SiteForm,
-    SiteLead, SiteListing, SiteListings, SitePhoto, TaxPeriod, TemporaryImage,
+    RentTerms, SaleTerms, SaveFormSettings, SaveListing, ShownCounts, ShownForm, ShownPhoto,
+    SiteForm, SiteLead, SiteListing, SiteListings, SitePhoto, TaxPeriod, TemporaryImage,
 };
 pub use context::{SitePorts, SitesContext};
 pub use infra::database::{erase_site, retire_addresses};

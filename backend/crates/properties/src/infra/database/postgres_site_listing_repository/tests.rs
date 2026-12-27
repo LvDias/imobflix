@@ -694,6 +694,39 @@ async fn every_column_of_the_property_was_decided(pool: PgPool) {
     assert_eq!(of_listing, expected.map(String::from).collect());
 }
 
+/// A template keeps only the key, and what it says is decided at each reading.
+#[sqlx::test(migrations = false)]
+async fn a_photo_kept_by_its_key_appears_only_while_its_property_does(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let key = scene.found(id).await.unwrap().photos[0].public_key;
+    let keyed = async |account: Uuid| {
+        let keys = [key, Uuid::new_v4()];
+        scene.public.keyed_photos(account, &keys).await.unwrap()
+    };
+    let shown = keyed(scene.account()).await;
+    assert_eq!(shown.len(), 1);
+    assert_eq!(
+        (shown[0].public_key, shown[0].code_number),
+        (key, scene.code(id).await)
+    );
+    let photo = shown[0].shown.clone().unwrap().photo;
+    assert_eq!(photo, scene.found(id).await.unwrap().photos[0]);
+    assert!(keyed(Uuid::now_v7()).await.is_empty());
+
+    scene.status(id, "off_market").await;
+    let held = keyed(scene.account()).await;
+    assert_eq!((held.len(), held[0].shown.is_none()), (1, true));
+    assert_eq!(held[0].code_number, shown[0].code_number);
+    scene.status(id, "available").await;
+    assert!(keyed(scene.account()).await[0].shown.is_some());
+
+    let uri = format!("/properties/{id}?version={}", scene.version(id).await);
+    let removed = scene.api.call(&scene.ana, "DELETE", &uri, vec![]).await;
+    assert!(removed.0 < 300, "{}", removed.1);
+    assert!(keyed(scene.account()).await.is_empty());
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_removed_property_does_not_come_back_alone(pool: PgPool) {
     let scene = Scene::new(&pool).await;

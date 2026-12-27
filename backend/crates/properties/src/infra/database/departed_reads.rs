@@ -371,6 +371,7 @@ const DECIDED: [(&str, &[Decision]); 27] = [
                 1,
                 "says only the account, and shown_photo hides it",
             ),
+            ("keyed_photos", 2, HIDES),
             ("shown_photo", 2, HIDES),
             ("draft", 2, LISTED),
             ("save", 3, HELD),

@@ -1662,7 +1662,7 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE sites.addresses SET site_id = workspace_id",
         "INSERT INTO sites.retired_addresses VALUES ('x', now())",
         "DELETE FROM sites.retired_addresses",
-        "SELECT count(*) FROM sites.templates",
+        "TRUNCATE sites.templates",
         "UPDATE dashboards.dashboards SET workspace_id = id",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
@@ -1708,7 +1708,7 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
         "SELECT oid::regclass::text FROM pg_class \
          WHERE relkind IN ('r', 'p') AND relname <> '_sqlx_migrations' \
          AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema') \
-         AND oid NOT IN ('auth.account_closures'::regclass, 'sites.templates'::regclass) \
+         AND oid <> 'auth.account_closures'::regclass \
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
          AND (has_table_privilege('imobflix_app', oid, 'INSERT') \

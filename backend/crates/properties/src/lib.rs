@@ -10,10 +10,10 @@ pub use application::ports::{
     OwnerDirectory, PhotoSpace, RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
 };
 pub use application::repositories::traits::{
-    ChosenPhoto, DraftPhoto, FoundListings, ListingAddress, ListingCard, ListingCounts,
+    ChosenPhoto, DraftPhoto, FoundListings, KeyedPhoto, ListingAddress, ListingCard, ListingCounts,
     ListingDraft, ListingFacets, ListingFilter, ListingRow, ListingRowFilter, ListingSort,
-    PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, SiteListing,
-    SitePhoto,
+    PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, ShownPhoto,
+    SiteListing, SitePhoto,
 };
 pub use application::usecases::property::numbers::{
     Counted, PropertyMeasure, PropertyNumbers, PropertyNumbersUseCase,

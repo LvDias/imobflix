@@ -466,7 +466,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             false => (&with_a_session, 403),
         };
         let mut uri = with_ids(&path);
-        if route == "DELETE /api/site/listings/{property_id}" {
+        if route.starts_with("DELETE /api/site/") {
             uri += "?version=1";
         }
         let (status, answer) = call(chat, "", &method, &uri, body).await;

@@ -125,6 +125,22 @@ pub struct ListingAddress {
     pub changed_at: OffsetDateTime,
 }
 
+/// A photo chosen for the site, looked for by its public key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyedPhoto {
+    pub public_key: Uuid,
+    /// Only for the panel, which says which property left.
+    pub code_number: i32,
+    /// `None` while the property is out of the site.
+    pub shown: Option<ShownPhoto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownPhoto {
+    pub title: String,
+    pub photo: SitePhoto,
+}
+
 /// What the public may see now. Each answer already passed the rule of the property and the one of each purpose, read
 /// in that moment. Whether the site itself is on is of who calls.
 #[async_trait]
@@ -155,6 +171,13 @@ pub trait SiteListings: Send + Sync {
     async fn highlights(&self, workspace_id: Uuid) -> Result<Highlights, UseCaseError>;
 
     async fn addresses(&self, workspace_id: Uuid) -> Result<Vec<ListingAddress>, UseCaseError>;
+
+    /// Without the ones of another account and of a property that was removed.
+    async fn keyed_photos(
+        &self,
+        workspace_id: Uuid,
+        public_keys: &[Uuid],
+    ) -> Result<Vec<KeyedPhoto>, UseCaseError>;
 
     /// Of which account a photo is, before its file is read.
     async fn account_of_photo(&self, public_key: Uuid) -> Result<Option<Uuid>, UseCaseError>;

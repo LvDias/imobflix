@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::application::look::LookNotice;
+use crate::application::look::LookNoticeKind;
+use crate::application::my_site::CopyState;
 use crate::application::ports::{
     AreaUnit, Category, Guarantee, ListingSort, MissingItem, PropertyHold, Purpose, PurposeHold,
     TaxPeriod,
@@ -56,6 +57,8 @@ option_dtos! {
     SiteReadyLookDto = ReadyLook { Showcase, Portrait, Direct, Districts }
     SiteOpeningSizeDto = OpeningSize { Large, Small }
     SiteHighlightsSizeDto = HighlightsSize { FirstLarge, Equal, List }
-    /// Why something of the template does not appear now. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.
-    SiteLookNoticeKindDto = LookNotice { NoPortrait, NoListings, FewListings, SmallFirstPhoto, NoPresentation, NoAreas }
+    /// Why something of the template does not appear now. `opening_photo_left` and `contact_photo_left`: the property is out of the site. `opening_in_highlights`: the home would have the same picture twice. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.
+    SiteLookNoticeKindDto = LookNoticeKind { NoPortrait, OpeningPhotoLeft, ContactPhotoLeft, OpeningInHighlights, NoListings, FewListings, SmallFirstPhoto, NoPresentation, NoAreas }
+    /// Of the own template that the site has a copy of. `changed`: it has something else since then, and the site stays as it was.
+    SiteOwnTemplateStateDto = CopyState { Current, Changed, Deleted }
 }
