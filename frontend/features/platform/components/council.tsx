@@ -36,8 +36,8 @@ function CouncilLink({ href, children }: { href: string; children: React.ReactNo
     <Button asChild variant="outline" className="h-auto min-h-11 whitespace-normal">
       <a href={href} target="_blank" rel="noopener noreferrer">
         <span>
-          {children}
-          <span className="sr-only"> (abre em nova aba)</span>
+          {children}{" "}
+          <span className="sr-only">(abre em nova aba)</span>
         </span>
         <ExternalLink aria-hidden />
       </a>

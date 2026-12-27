@@ -23,7 +23,7 @@ export function PublishingSummary({ profile, onOpen }: { profile: Profile; onOpe
                 onOpen={onOpen}
                 className="inline-flex min-h-11 items-center rounded-md text-primary underline underline-offset-4 md:min-h-0"
               >
-                Ver<span className="sr-only"> a conferência do CRECI</span>
+                Ver <span className="sr-only">a conferência do CRECI</span>
               </StepLink>
             </p>
           )}
