@@ -154,7 +154,7 @@ pub async fn insert(
     let Some(content) = content else {
         return Ok(Vec::new());
     };
-    referrals::hold(conn, departed).await?;
+    referrals::hold(conn, departed.workspace_id, departed.contact_id).await?;
     let tainted = deals_with_someone_erased(conn, departed, workspace_id).await?;
     let context = format!("customers.departure_package:{package_id}");
     let package: PackagedContact = opened(encryption, &context, &content)?;
@@ -338,7 +338,9 @@ pub async fn insert(
     outbox::publish(conn, &audit).await?;
     let there = (workspace_id, broker);
     referrals::arrive(conn, encryption, departed, there, contact_id).await?;
-    empty(conn, arriving, &files.unnamed, now).await
+    let keys = empty(conn, arriving, &files.unnamed, now).await?;
+    referrals::end(conn, departed).await?;
+    Ok(keys)
 }
 
 /// The deals of this customer with someone erased, in the same account after arriving or still on the way: what

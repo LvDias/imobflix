@@ -340,7 +340,7 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `erased_on_request`.
-const ERASED_READS: [(&str, usize, &str); 25] = [
+const ERASED_READS: [(&str, usize, &str); 26] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
@@ -357,6 +357,11 @@ const ERASED_READS: [(&str, usize, &str); 25] = [
         "departure_package/arrival.rs",
         2,
         "erased in the account where they arrived, and never by the term; the name of who was erased there is gone",
+    ),
+    (
+        "departure_package/referrals.rs",
+        1,
+        "the agency has no copy left of either customer, and both arrived",
     ),
     (
         "departure_package/request.rs",

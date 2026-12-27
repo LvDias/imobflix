@@ -78,16 +78,19 @@ pub const OTHER_THERE: &str = "FROM customers.departure_referrals l \
      JOIN customers.contacts c ON c.workspace_id = $4 AND c.id = coalesce(own.merged_into_id, own.id) \
      WHERE l.workspace_id = $1 AND l.departure_id = $3 AND $2 IN (l.contact_id, l.referrer_id)";
 
-/// Two customers of one referral may arrive at the same time, and neither would see the other there.
-pub async fn hold(conn: &mut PgConnection, departed: Departed) -> Result<(), UseCaseError> {
+/// Two customers of one referral may arrive at the same time, or one arrive while the agency erases its copy of the
+/// other, and neither would see what the other did. The caller holds the customer of the agency.
+pub async fn hold(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    contact_id: Uuid,
+) -> Result<(), UseCaseError> {
     sqlx::query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('customers.departure_referrals:' || $2::text, 0)) \
-         WHERE EXISTS (SELECT FROM customers.departure_referrals \
-         WHERE workspace_id = $1 AND departure_id = $2 AND $3 IN (contact_id, referrer_id))",
+        "SELECT pg_advisory_xact_lock(hashtextextended('customers.departure_referrals:' || departure_id::text, 0)) \
+         FROM customers.departure_referrals WHERE workspace_id = $1 AND $2 IN (contact_id, referrer_id)",
     )
-    .bind(departed.workspace_id)
-    .bind(departed.departure_id)
-    .bind(departed.contact_id)
+    .bind(workspace_id)
+    .bind(contact_id)
     .execute(conn)
     .await?;
     Ok(())
@@ -154,5 +157,23 @@ pub async fn arrive(
         };
         outbox::publish(conn, &referral_event(&actor, change)?).await?;
     }
+    Ok(())
+}
+
+/// After the package was marked as arrived. The row goes with the last original, and here none of the two is left to
+/// take it: the term of the agency erased both before.
+pub async fn end(conn: &mut PgConnection, departed: Departed) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "DELETE FROM customers.departure_referrals l WHERE l.workspace_id = $1 AND l.departure_id = $2 \
+         AND $3 IN (l.contact_id, l.referrer_id) AND 2 = (SELECT count(*) FROM customers.departure_packages k \
+         JOIN customers.contacts c ON c.workspace_id = k.workspace_id AND c.id = k.contact_id \
+         WHERE k.departure_id = l.departure_id AND k.contact_id IN (l.contact_id, l.referrer_id) \
+         AND k.arrived_at IS NOT NULL AND c.anonymized_at IS NOT NULL)",
+    )
+    .bind(departed.workspace_id)
+    .bind(departed.departure_id)
+    .bind(departed.contact_id)
+    .execute(conn)
+    .await?;
     Ok(())
 }

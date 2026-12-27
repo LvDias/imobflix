@@ -316,7 +316,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .fetch_optional(&mut *tx)
         .await
         .map_err(contacts::document_taken)?;
-        referrals::merge(&mut tx, workspace_id, kept_id, removed_id).await?;
+        referrals::merge(&mut tx, workspace_id, author_id, kept_id, removed_id).await?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
         let pair = [kept_id, removed_id];
         let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);

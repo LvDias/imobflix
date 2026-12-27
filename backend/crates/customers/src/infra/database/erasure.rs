@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::closing_owners;
 use super::confirmed_erasures;
-use super::departure_package::finish_deals;
+use super::departure_package::{self, finish_deals};
 use super::hold_facts;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
@@ -393,6 +393,7 @@ pub async fn erase_contact(
     cause: Cause<'_>,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
+    departure_package::referrals::hold(conn, workspace_id, id).await?;
     referrals::erase(conn, workspace_id, id).await?;
     referrals::erase_history(conn, workspace_id, id, now).await?;
     for sql in [
@@ -471,6 +472,12 @@ pub async fn erase_contact(
         "DELETE FROM customers.departure_referrals l WHERE l.workspace_id = $1 AND $2 IN (l.contact_id, l.referrer_id) \
          AND 2 = (SELECT count(*) FROM customers.departure_packages k WHERE k.departure_id = l.departure_id \
          AND k.contact_id IN (l.contact_id, l.referrer_id) AND k.arrived_at IS NOT NULL)",
+        // Who arrived with a broker and is erased there: the other one may never come.
+        "DELETE FROM customers.departure_referrals l USING customers.departure_packages k \
+         JOIN customers.arrivals a ON a.package_id = k.id \
+         JOIN customers.contacts c ON c.workspace_id = a.workspace_id AND c.id = a.contact_id \
+         WHERE c.workspace_id = $1 AND (c.id = $2 OR c.merged_into_id = $2) \
+         AND l.departure_id = k.departure_id AND k.contact_id IN (l.contact_id, l.referrer_id)",
         "UPDATE customers.arrivals a SET missing_files = '{}' FROM customers.contacts c \
          WHERE a.workspace_id = $1 AND c.workspace_id = $1 AND c.id = a.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",

@@ -106,7 +106,7 @@ function Parts({ id }: { id: string }) {
           ))}
           <li>Anotações do cadastro e textos dos negócios, como descrição e checklist.</li>
           {has_referrals && (
-            <li>Quem indicou o cliente, a não ser que só você tenha registrado e que essa pessoa também vá.</li>
+            <li>Quem indicou o cliente, com a anotação e o motivo de não valer, a não ser que só você tenha registrado e que essa pessoa também vá.</li>
           )}
         </ul>
         <p>{mayBeMore}</p>

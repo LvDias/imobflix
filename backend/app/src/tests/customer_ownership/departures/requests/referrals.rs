@@ -136,6 +136,10 @@ async fn only_what_nobody_but_the_broker_wrote_goes_and_nothing_says_that_more_s
 
     asked.bia_leaves(&of_bia).await;
     assert_eq!(text(&asked.pool, ON_THE_WAY).await, "1");
+    let readable = "SELECT count(*)::text FROM customers.departure_referrals \
+         WHERE position(convert_to('Vizinha', 'UTF8') IN content) > 0 \
+         OR position(convert_to('cliente', 'UTF8') IN content) > 0";
+    assert_eq!(text(&asked.pool, readable).await, "0");
     asked.arrive().await;
     asked.arrive().await;
     assert_eq!(text(&asked.pool, ARRIVED).await, "6");
@@ -190,6 +194,10 @@ async fn whoever_of_the_two_arrives_last_brings_it(pool: PgPool) {
         asked.hold(&of_bia, held).await;
     }
     asked.bia_leaves(&of_bia).await;
+    // What is written in the agency after the departure stays there.
+    let later = "UPDATE customers.referrals SET note = 'Escrito depois', version = version + 1, \
+         has_other_author = true";
+    asked.run(later).await;
     asked.arrive().await;
     assert_eq!(text(&asked.pool, ARRIVED).await, "2");
     assert_eq!(text(&asked.pool, THERE).await, "");
@@ -219,12 +227,14 @@ async fn what_happened_there_to_the_first_one_counts(pool: PgPool) {
     asked.bia_leaves(&of_bia).await;
     asked.arrive().await;
     assert_eq!(text(&asked.pool, ARRIVED).await, "4");
+    assert_eq!(text(&asked.pool, ON_THE_WAY).await, "4");
 
     let session = asked.people[1].sign_in(&asked.router).await;
     let viva = register(&asked.router, &session, "Viva", None).await;
     let rosa = asked.arrived_as("Rosa").await.to_string();
     let status = anonymize(&asked.router, &session, &rosa, "Rosa").await;
     assert_eq!(status, 204);
+    assert_eq!(text(&asked.pool, ON_THE_WAY).await, "3");
     let nilo = format!("/api/contacts/{}", asked.arrived_as("Nilo").await);
     let (status, answer) = call(&asked.router, &session, "DELETE", &nilo, Value::Null).await;
     assert_eq!(status, 204, "{answer}");
@@ -261,6 +271,19 @@ async fn two_who_wait(pool: PgPool) -> (Asked, [Uuid; 2]) {
     asked.bia_leaves(&of_bia).await;
     assert_eq!(text(&asked.pool, ON_THE_WAY).await, "1");
     (asked, both.try_into().unwrap())
+}
+
+#[sqlx::test(migrations = false)]
+async fn nothing_waits_when_both_arrive_after_the_agency_erased_its_copies(pool: PgPool) {
+    let (asked, _) = two_who_wait(pool).await;
+    asked.originals(31).await;
+    let erased = "SELECT count(original_erased_at)::text FROM customers.departure_contacts";
+    assert_eq!(text(&asked.pool, erased).await, "2");
+    assert_eq!(text(&asked.pool, ON_THE_WAY).await, "1");
+    asked.arrive().await;
+    let whole = "Cliente Inventada < Cliente Inventada < Vizinha dela";
+    assert_eq!(text(&asked.pool, THERE).await, whole);
+    assert_eq!(text(&asked.pool, ON_THE_WAY).await, "0");
 }
 
 async fn is_erased_while_they_wait(pool: PgPool, number: &str) {

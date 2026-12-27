@@ -160,7 +160,7 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
           )}
           <PropertiesLeftBehind properties={properties} who={name} />
           {has_referrals && (goes.customers > 0 || held.customers > 0) && (
-            <li>Quem indicou um cliente só vai para o corretor se só ele registrou e se quem indicou também for.</li>
+            <li>Quem indicou um cliente só vai para o corretor, com a anotação e o motivo de não valer, se só ele registrou e se quem indicou também for.</li>
           )}
           <li>{name} recebe um e-mail e vê o que foi e o que ficou, sem dados que não podia ver.</li>
         </ul>

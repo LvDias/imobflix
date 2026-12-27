@@ -793,6 +793,7 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
 const BEFORE_DEPARTURE_REQUESTS: i64 = 20261226100700;
 const BEFORE_BROKER_REQUESTS: i64 = 20261226101000;
 const BEFORE_REFERRALS: i64 = 20261229150000;
+const BEFORE_REFERRAL_AUTHORS: i64 = 20261229160100;
 
 async fn migrate_customers_to(pool: &PgPool, version: i64) {
     shared_kernel::migrate(pool).await.unwrap();
@@ -1607,6 +1608,38 @@ async fn a_version_without_referrals_goes_on_and_loses_only_them(pool: PgPool) {
         (left.get("is_absent"), left.get("customers")),
         (true, 2_i64)
     );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// A version from before `has_other_author` loses it, and the migration that creates it finds it again by `version`:
+/// a referral that somebody else may have written in never goes with a broker.
+#[sqlx::test(migrations = false)]
+async fn a_referral_changed_before_the_mark_counts_as_written_by_others(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate_customers_to(&restored, BEFORE_REFERRAL_AUTHORS).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&pool, &referred("(5, 6, 'same'), (8, 9, 'changed')")).await;
+    let change = "UPDATE customers.referrals SET version = 2, has_other_author = true WHERE note = 'changed'";
+    run(&pool, change).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    migrate(&restored).await.unwrap();
+
+    let marked: Vec<(String, bool)> =
+        sqlx::query_as("SELECT note, has_other_author FROM customers.referrals ORDER BY note")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    let expected = [("changed".to_owned(), true), ("same".to_owned(), false)];
+    assert_eq!(marked, expected);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
