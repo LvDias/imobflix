@@ -293,7 +293,6 @@ impl CurrentUserDto {
         properties_enabled: bool,
         developments_enabled: bool,
         rental_months_enabled: bool,
-        rental_fees_enabled: bool,
         can_register_properties: bool,
     ) -> Self {
         let user = response.data;
@@ -307,7 +306,7 @@ impl CurrentUserDto {
             properties_enabled,
             developments_enabled,
             rental_months_enabled,
-            rental_fees_enabled,
+            rental_fees_enabled: false,
             can_register_properties,
             contract_templates_enabled: false,
             own_account_invitations_closed: false,
@@ -571,6 +570,7 @@ async fn get_current_user(
         contract_templates_enabled: state.contract_templates_enabled,
         own_account_invitations_closed,
         site_enabled: has_site,
+        rental_fees_enabled: state.rental_fees_enabled && is_individual,
         visits_enabled: state.visits_enabled,
         proposals_enabled: state.proposals_enabled,
         ..CurrentUserDto::new(
@@ -580,7 +580,6 @@ async fn get_current_user(
             has_properties,
             state.developments_enabled && is_individual,
             state.rental_months_enabled && is_individual,
-            state.rental_fees_enabled && is_individual,
             can_register_properties,
         )
     };
