@@ -117,6 +117,7 @@ for (const [width, colorScheme] of [
     await sheet.getByRole("combobox", { name: "Estado" }).fill("GO");
     await sheet.getByRole("textbox", { name: "Bairros" }).fill("Setor Bueno");
     await sheet.getByRole("textbox", { name: "Bairros" }).press("Enter");
+    await sheet.getByRole("button", { name: "Tipos de imóvel" }).press("Enter");
     await sheet.getByRole("checkbox", { name: "Apartamento", exact: true }).press("Space");
     await sheet.getByLabel("Quartos").selectOption({ label: "2 ou mais" });
     await expectAccessible(page, width);
