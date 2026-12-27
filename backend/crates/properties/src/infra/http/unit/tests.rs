@@ -427,6 +427,55 @@ async fn a_unit_that_waits_for_an_answer_is_on_the_first_page(pool: PgPool) {
     assert_eq!(numbers, ["12", "11", "9", "10"]);
 }
 
+/// Straight to the tables, without the locks and the checks of the code.
+#[sqlx::test(migrations = false)]
+async fn the_database_alone_accepts_one_open_reservation_of_a_unit_and_of_a_deal(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let ana = api.person(
+        Uuid::now_v7(),
+        "Ana Inventada",
+        &[READ, WRITE, MANAGE, DEALS],
+    );
+    let (uri, plan_id) = api.launch(&ana).await;
+    let mut units = Vec::new();
+    for number in ["101", "102"] {
+        let unit = api.unit(&ana, &uri, &plan_id, number).await;
+        let id: Uuid = unit.rsplit('/').next().unwrap().parse().unwrap();
+        units.push(id);
+    }
+    let (deal, other) = (Uuid::now_v7(), Uuid::now_v7());
+    let insert = async |unit: Uuid, deal: Uuid| {
+        let written = sqlx::query(
+            "INSERT INTO properties.unit_reservations (id, workspace_id, unit_id, deal_id, action_id, \
+             reserved_by_member_id, created_at, ends_at) VALUES (gen_random_uuid(), $1, $2, $3, \
+             gen_random_uuid(), gen_random_uuid(), now(), now() - interval '1 hour')",
+        )
+        .bind(ana.workspace_id())
+        .bind(unit)
+        .bind(deal)
+        .execute(&pool)
+        .await;
+        written.err().map(|error| {
+            let database = error.into_database_error().unwrap();
+            database.constraint().unwrap().to_string()
+        })
+    };
+    assert_eq!(insert(units[0], deal).await, None);
+    // The end already passed, and it counts all the same.
+    let of_unit = Some("unit_reservations_open_unit_unique".to_string());
+    assert_eq!(insert(units[0], other).await, of_unit);
+    let of_deal = Some("unit_reservations_open_deal_unique".to_string());
+    assert_eq!(insert(units[1], deal).await, of_deal);
+    sqlx::query(
+        "UPDATE properties.unit_reservations SET closed_at = now(), closed_as = 'released'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(insert(units[0], other).await, None);
+    assert_eq!(insert(units[1], deal).await, None);
+}
+
 #[sqlx::test(migrations = false)]
 async fn twenty_people_reserve_and_one_does(pool: PgPool) {
     let api = Api::new(&pool).await;

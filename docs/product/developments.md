@@ -216,7 +216,9 @@ Only with `DEVELOPMENT_UNITS_ENABLED` on, which counts only beside `PROPERTIES_E
 - An expired reservation taken by two other deals at the same instant: one wins, and the other gets 409.
 - A customer alone in a deal with one open and two closed reservations, anonymized: no unit, reservation nor line of history points to that deal. With a second buyer in it, they stay.
 - A reservation made in another tab after the preview: anonymizing answers 409 and erases nothing.
-- Selling, releasing and renewing at the same time as anonymizing, 20 times: no deadlock, and nothing left behind.
+- Selling, releasing, renewing and taking an expired reservation at the same time as anonymizing, 20 times each round: no deadlock, and nothing left behind.
+- A second open reservation of the same unit, or of the same deal, written straight in the table: refused by the database.
+- A closed deal that is opened again has its reservation in force again. A lost one whose place another deal took does not.
 
 ## Left for later
 

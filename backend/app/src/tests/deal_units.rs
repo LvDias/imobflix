@@ -90,6 +90,23 @@ impl<'a> Launch<'a> {
         self.sent("DELETE", &uri, Value::Null).await;
     }
 
+    async fn lose(&self, deal: &str) {
+        let body = json!({ "version": self.version(deal).await, "reason": "price" });
+        self.sent("POST", &format!("{deal}/lose"), body).await;
+    }
+
+    /// A closed deal has a route to open again, and a lost one goes back to an open stage of the board.
+    async fn reopen(&self, deal: &str, route: &str) {
+        let stages = read(self.router, &self.session, "/api/stages").await;
+        let mut body =
+            json!({ "version": self.version(deal).await, "stage_id": stages["data"][0]["id"] });
+        match route {
+            "reopen" => body["reason"] = json!("Desistiu"),
+            _ => body["place"] = json!("first"),
+        }
+        self.sent("POST", &format!("{deal}/{route}"), body).await;
+    }
+
     async fn exported(&self, customer: &str) -> Value {
         let exports = format!("/api/contacts/{customer}/exports");
         let exported = self.sent("POST", &exports, json!({})).await;
@@ -401,11 +418,84 @@ async fn the_floor_plan_of_a_unit_stays_while_an_open_deal_has_the_unit(pool: Pg
     assert!(!refused.1.to_string().contains(last(&deal)));
     launch.sent("PUT", &unit, body(1, &launch.plan)).await;
 
-    let version = launch.version(&deal).await;
-    let lost = json!({ "version": version, "reason": "price" });
-    launch.sent("POST", &format!("{deal}/lose"), lost).await;
+    launch.lose(&deal).await;
     let changed = launch.sent("PUT", &unit, body(2, &other)).await;
     assert_eq!(changed["floor_plan_id"], json!(other));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_reopened_deal_has_its_reservation_again_unless_another_one_took_it(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let sold = launch.unit("101").await;
+    let won = launch.won(&sold).await;
+    launch.reopen(&won, "reopen").await;
+    let again = launch.shown(&sold).await;
+    assert_eq!(again, (json!("reserved"), json!(last(&won))));
+
+    let lost = launch.deal(2, "Ana Cliente").await;
+    let unit = launch.unit("102").await;
+    launch.reserve(&lost, &unit).await;
+    launch.lose(&lost).await;
+    let other = launch.deal(3, "Rui Cliente").await;
+    launch.reserve(&other, &unit).await;
+    launch.reopen(&lost, "place").await;
+    let taken = (json!("reserved"), json!(last(&other)));
+    assert_eq!(launch.shown(&unit).await, taken);
+    for (deal, unit) in [(&lost, &unit), (&other, &sold)] {
+        launch.link(deal, unit).await;
+        let body = launch.reservation(deal, unit).await;
+        let reservation = format!("{unit}/reservation");
+        let refused = call(&router, &launch.session, "POST", &reservation, body).await;
+        assert_eq!(
+            (refused.0, &refused.1["error"]["message"]),
+            (409, &json!("Esta unidade acabou de ser reservada."))
+        );
+    }
+    app.close().await;
+}
+
+/// The deal that loses the place is erased by one, while the other reads it: neither waits in a circle.
+#[sqlx::test(migrations = false)]
+async fn taking_an_expired_reservation_while_its_customer_is_erased_never_deadlocks(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    for round in 0..20_u8 {
+        let deal = launch.deal(round + 1, "Ana Cliente").await;
+        let customer = launch.customer(&deal).await;
+        let unit = launch.unit(&round.to_string()).await;
+        launch.reserve(&deal, &unit).await;
+        expire(&pool).await;
+        let other = launch.deal(round + 50, "Rui Cliente").await;
+        launch.link(&other, &unit).await;
+        let body = launch.reservation(&other, &unit).await;
+        let shown = shown_to_go(&router, &launch.session, &customer, "Ana Cliente").await;
+
+        let reservation = format!("{unit}/reservation");
+        let taken = spawn(&router, &launch.session, "POST", reservation, body);
+        let erasure = format!("/api/contacts/{customer}/anonymize");
+        let erased = spawn(&router, &launch.session, "POST", erasure, shown);
+        let (taken, erased) = (taken.await.unwrap(), erased.await.unwrap());
+        assert_eq!(erased.0, 204, "{round}: {}", erased.1);
+        // 409 when the erasure came first, because it changed the unit.
+        assert!([200, 409].contains(&taken.0), "{round}: {}", taken.1);
+        let of_erased: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM properties.unit_reservations WHERE deal_id = $1",
+        )
+        .bind(last(&deal).parse::<Uuid>().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(of_erased, 0, "{round}");
+        let expected = match taken.0 {
+            200 => (json!("reserved"), json!(last(&other))),
+            _ => (json!("deal_ended"), Value::Null),
+        };
+        assert_eq!(launch.shown(&unit).await, expected, "{round}");
+    }
     app.close().await;
 }
 

@@ -149,6 +149,24 @@ it("loses to who reserved first: says so, keeps what was typed, and never says w
   expect(await screen.findByText("Reservada para outro negócio.")).toBeInTheDocument();
 });
 
+it("releases, and lands on the unit when the button is gone", async () => {
+  unit = reservedUnit("n1");
+  server.use(
+    http.delete(`${at}/units/${unit101.id}/reservation`, () => {
+      unit = { ...unit101, version: 5 };
+      return HttpResponse.json({ data: unit });
+    }),
+  );
+  open();
+  await press(`Liberar ${name}`);
+  const question = await screen.findByRole("alertdialog", { name: "Liberar a reserva?" });
+  await userEvent.click(within(question).getByRole("button", { name: "Liberar" }));
+  expect(await screen.findByText("Reserva liberada.")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: `Reservar ${name}` })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: `Liberar ${name}` })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText(name, { selector: "p" })).toHaveFocus());
+});
+
 it("chooses among the units of the floor plan, never a sold one, and says what stays reserved", async () => {
   unit = reservedUnit("n1");
   const other = { ...unit101, id: "0193e0a0-0000-7000-8000-0000000000c2", number: "102" };
