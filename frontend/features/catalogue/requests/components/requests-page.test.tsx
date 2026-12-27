@@ -289,6 +289,25 @@ it("starts with who waits, shows all of them when nobody does, and lands on the 
   expect(api.lists.at(-1)).not.toContain("situation");
 });
 
+it.each([
+  ["the title, where the page puts the focus", "heading", true],
+  ["a field that the person chose", "textbox", false],
+])("the card of the address and %s", async (_, role, moves) => {
+  serveRequests({ receivedOnes: [received()] });
+  window.history.replaceState(null, "", `/#pedido-${received().id}`);
+  renderCatalogue(
+    <>
+      <h1 tabIndex={-1}>Imóveis</h1>
+      <input aria-label="Busca" />
+      <RequestsPage />
+    </>,
+  );
+  const from = screen.getByRole(role, { name: /^(Imóveis|Busca)$/ });
+  from.focus();
+  const landed = await card(/^IM-0042/);
+  await waitFor(() => expect(moves ? landed : from).toHaveFocus());
+});
+
 it("reads no request for who only looks", async () => {
   const api = serveRequests({ receivedOnes: [received()] });
   renderCatalogue(<RequestsPage />, { permissions: ["property:read"] });
