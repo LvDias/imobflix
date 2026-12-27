@@ -15,6 +15,7 @@ pub struct FollowUpRecord {
     pub property_title: Option<String>,
     pub contact_members: Vec<Uuid>,
     pub contact_has_left: bool,
+    pub contact_is_removed: bool,
     pub assignee_is_in_deal: bool,
 }
 

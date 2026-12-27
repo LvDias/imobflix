@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use shared_kernel::{Storage, UseCaseError};
@@ -810,6 +810,51 @@ async fn a_property_is_found_by_the_name_of_its_owner(pool: PgPool) {
     assert_eq!(is_on(&on).await, Some(json!(true)));
     assert_eq!(is_on(&off).await, None);
     let uri = "/api/properties/searches";
-    let refused = call(&off, &session, "POST", uri, json!({ "text": "rui" })).await;
-    assert_eq!(refused.0, 404);
+    for body in [json!({ "text": "rui" }), json!([])] {
+        assert_eq!(call(&off, &session, "POST", uri, body).await.0, 404);
+    }
+}
+
+/// One account with 20,000 customers, each the owner of one property.
+#[ignore = "a measure, to read: cargo test -p app --release measure_the_search_by_owner -- --ignored --nocapture"]
+#[sqlx::test(migrations = false)]
+async fn measure_the_search_by_owner_with_20_000_properties(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let ana = Person::ana(&pool).await;
+    let session = ana.sign_in(&router).await;
+    for sql in [
+        "INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, \
+         first_contact_on, legal_basis, version, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, 'person', 'Cliente ' || n, '', '{}', current_date, 'consent', 1, now(), now() \
+         FROM generate_series(1, 20000) n",
+        "INSERT INTO properties.properties (id, workspace_id, action_id, code_number, \
+         registered_by_member_id, purpose, category, status, title, title_is_manual, \
+         sale_price_cents, guarantees, state, city, district, reference_points, version, created_at, updated_at) \
+         SELECT c.id, $1, c.id, split_part(c.name, ' ', 2)::int, c.id, 'sale', 'house', 'available', \
+         'Casa', true, 100, '{}', 'GO', 'Goiânia', 'Centro', '{}', 1, now(), now() \
+         FROM customers.contacts c WHERE c.workspace_id = $1",
+        "INSERT INTO properties.owners (workspace_id, property_id, contact_id, linked_by_member_id, linked_at) \
+         SELECT $1, c.id, c.id, c.id, now() FROM customers.contacts c WHERE c.workspace_id = $1",
+    ] {
+        let filled = sqlx::query(sql).bind(ana.workspace_id).execute(&pool);
+        assert_eq!(filled.await.unwrap().rows_affected(), 20_000);
+    }
+    sqlx::raw_sql(
+        "ANALYZE customers.contacts; ANALYZE properties.properties; ANALYZE properties.owners",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (text, expected) in [("cliente", 20_000), ("cliente 1999", 11), ("ninguem", 0)] {
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let started = Instant::now();
+            let (_, total) = searched(&router, &session, json!({ "text": text })).await;
+            times.push(started.elapsed());
+            assert_eq!(total, expected, "{text}");
+        }
+        println!("{text}: {expected} properties, {times:?}");
+    }
+    app.close().await;
 }

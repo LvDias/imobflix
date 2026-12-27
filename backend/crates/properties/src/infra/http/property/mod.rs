@@ -90,6 +90,7 @@ struct PropertyState {
     list_covers: Arc<ListCoversUseCase>,
     list: Arc<ListPropertiesUseCase>,
     search: Arc<SearchPropertiesUseCase>,
+    owner_search_enabled: bool,
     register: Arc<RegisterPropertyUseCase>,
     list_places: Arc<ListPlacesUseCase>,
     list_captors: Arc<ListCaptorsUseCase>,
@@ -124,6 +125,7 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
             ListPropertiesUseCase::new(desk.clone()),
             context.owners.clone(),
         )),
+        owner_search_enabled: context.owner_search_enabled,
         register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
         list_places: Arc::new(ListPlacesUseCase::new(desk.clone())),
         list_captors: Arc::new(ListCaptorsUseCase::new(desk.clone())),
@@ -143,15 +145,12 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         )),
         restore: Arc::new(RestorePropertyUseCase::new(desk)),
     };
-    let searches = match context.owner_search_enabled {
-        true => Router::new().route("/properties/searches", post(search_properties)),
-        false => Router::new(),
-    };
-    searches
+    Router::new()
         .route("/properties", get(list_properties).post(register_property))
         .route("/properties/places", get(list_property_places))
         .route("/properties/captors", get(list_property_captors))
         .route("/properties/matches", post(list_property_matches))
+        .route("/properties/searches", post(search_properties))
         .route("/properties/removed", get(list_removed_properties))
         .route(
             "/properties/{id}",
@@ -233,6 +232,10 @@ async fn search_properties(
     actor: Actor,
     body: Result<Json<ListPropertiesQuery>, JsonRejection>,
 ) -> Result<Json<PropertyListResponse>, UseCaseError> {
+    // Without the route, /properties/{id} would answer 405 for it.
+    if !state.owner_search_enabled {
+        return Err(UseCaseError::NotFound("route"));
+    }
     let Json(body) = body?;
     let response = state.search.handle(&actor, body.into_request()?).await?;
     let rows = with_covers(&state.list_covers, &actor, response.data).await?;

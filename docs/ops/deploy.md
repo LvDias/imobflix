@@ -347,6 +347,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The balance of each account, and the money moved between them | `20261231210000` | `finance/migrations/20261231210000_account_balances.sql` |
 | Who referred a customer, and what of it goes with a broker | `20261229160000`, `20261229160100`, `20261229160200`, `20261229160300` | `customers/migrations/20261229160000_customers_referrals.sql`, `customers/migrations/20261229160100_customers_referral_kinds_validated.sql`, `customers/migrations/20261229160200_customers_referral_authors.sql`, `customers/migrations/20261229160300_customers_departure_referrals.sql` |
 | The visits of a customer to a property | `20261231110000` | `customers/migrations/20261231110000_customers_visits.sql` |
+| Whether a visit happened, for the page of its property | `20270101150000` | `customers/migrations/20270101150000_customers_visit_results.sql` |
 | What a customer looks for, compared with the properties | `20261231180000` | `customers/migrations/20261231180000_customers_property_searches.sql` |
 | The texts of the ad by channel | `20261231190000` | `properties/migrations/20261231190000_properties_ad_texts.sql` |
 | The proposals of a deal with a state | `20261231130000`, `20261231130100`, `20261231130200` | `customers/migrations/20261231130000_customers_proposals.sql`, `customers/migrations/20261231130100_customers_proposal_kinds_validated.sql`, `customers/migrations/20261231130200_customers_accepted_proposal.sql` |
