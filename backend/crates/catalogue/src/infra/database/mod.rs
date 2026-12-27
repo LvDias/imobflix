@@ -2,3 +2,6 @@ mod postgres_block_repository;
 mod postgres_counting_repository;
 mod postgres_participant_repository;
 mod postgres_request_repository;
+
+pub use postgres_block_repository::PostgresBlockRepository;
+pub use postgres_participant_repository::PostgresParticipantRepository;

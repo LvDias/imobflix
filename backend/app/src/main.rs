@@ -381,7 +381,8 @@ async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     assistant::migrate(pool).await?;
     dashboards::migrate(pool).await?;
     properties::migrate(pool).await?;
-    sites::migrate(pool).await
+    sites::migrate(pool).await?;
+    catalogue::migrate(pool).await
 }
 
 async fn grant_app_role(pool: &PgPool) -> Result<(), sqlx::Error> {

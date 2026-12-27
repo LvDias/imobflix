@@ -19,16 +19,17 @@ IMPORT FOREIGN SCHEMA audit FROM SERVER was INTO was_audit;
 IMPORT FOREIGN SCHEMA customers FROM SERVER was INTO was_customers;
 IMPORT FOREIGN SCHEMA finance FROM SERVER was INTO was_finance;
 IMPORT FOREIGN SCHEMA kernel FROM SERVER was INTO was_kernel;
--- The chat, the dashboards, the properties and the sites, only when both versions have them. The generated columns are computed here again.
+-- The chat, the dashboards, the properties, the sites and the catalogue, only when both versions have them. The generated columns are computed here again.
 CREATE SCHEMA was_assistant;
 CREATE SCHEMA was_dashboards;
 CREATE SCHEMA was_properties;
 CREATE SCHEMA was_sites;
+CREATE SCHEMA was_catalogue;
 CREATE FOREIGN TABLE was_kernel.schemas (nspname name) SERVER was OPTIONS (schema_name 'pg_catalog', table_name 'pg_namespace');
 DO $$ DECLARE
     module text;
 BEGIN
-    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties', 'sites'] LOOP
+    FOREACH module IN ARRAY ARRAY['assistant', 'dashboards', 'properties', 'sites', 'catalogue'] LOOP
         IF to_regnamespace(module) IS NOT NULL AND EXISTS (SELECT 1 FROM was_kernel.schemas s WHERE s.nspname = module) THEN
             EXECUTE format('IMPORT FOREIGN SCHEMA %I FROM SERVER was INTO %I OPTIONS (import_generated ''false'')', module, 'was_' || module);
         END IF;
@@ -329,6 +330,13 @@ DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'suspended_at')
         AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'suspended_at') THEN
         UPDATE auth.workspaces t SET suspended_at = w.suspended_at FROM was_auth.workspaces w WHERE w.id = t.id;
+    END IF;
+END $$;
+-- An address that this number ended does not open again.
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'auth.workspaces'::regclass AND attname = 'access_epoch')
+        AND EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'was_auth.workspaces'::regclass AND attname = 'access_epoch') THEN
+        UPDATE auth.workspaces t SET access_epoch = w.access_epoch FROM was_auth.workspaces w WHERE w.id = t.id;
     END IF;
 END $$;
 INSERT INTO auth.rule_acceptances
@@ -998,6 +1006,21 @@ DO $$ BEGIN
         INSERT INTO lost_sites SELECT id FROM was_sites.sites w WHERE w.id NOT IN (SELECT id FROM sites.sites);
     END IF;
 END $$;
+-- The catalogue as it is now: an address whose release ended does not open again, and no count starts over. A request
+-- stays with who gave the address, also when the account that asked is lost.
+DO $$ BEGIN
+    IF to_regclass('catalogue.address_requests') IS NULL THEN
+        RETURN;
+    END IF;
+    DELETE FROM catalogue.address_openings;
+    CALL pg_temp.replace_rows('catalogue.address_requests', 'w.captor_workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.address_openings', 'w.request_id IN (SELECT id FROM catalogue.address_requests)');
+    CALL pg_temp.replace_rows('catalogue.participants', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.readings', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.showings', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.daily_totals', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+    CALL pg_temp.replace_rows('catalogue.blocks', 'w.workspace_id IN (SELECT id FROM auth.workspaces)');
+END $$;
 -- The packages, whole, also of a property that the backup does not have.
 DO $$ BEGIN
     IF to_regclass('properties.departure_packages') IS NULL OR to_regclass('was_properties.departure_packages') IS NULL THEN
@@ -1214,7 +1237,7 @@ SELECT CASE WHEN w.to_member_id IS NULL THEN 'customer to the agency' ELSE 'cust
   FROM was_customers.ownership_requests w WHERE w.id NOT IN (SELECT id FROM kept_requests)
  ORDER BY account, customer, asked_at, request;
 
-DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties, was_sites CASCADE;
+DROP SCHEMA was_auth, was_audit, was_customers, was_finance, was_kernel, was_assistant, was_dashboards, was_properties, was_sites, was_catalogue CASCADE;
 DROP SERVER was CASCADE;
 DROP EXTENSION postgres_fdw;
 COMMIT;

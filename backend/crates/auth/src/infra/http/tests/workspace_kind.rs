@@ -33,7 +33,7 @@ async fn own(
 async fn rows(pool: &PgPool) -> Vec<String> {
     let mut rows = Vec::new();
     for sql in [
-        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind' - 'hold_days' - 'suspended_at') FROM auth.workspaces w ORDER BY id",
+        "SELECT concat(ctid, xmin, to_jsonb(w) - 'kind' - 'hold_days' - 'suspended_at' - 'access_epoch') FROM auth.workspaces w ORDER BY id",
         "SELECT concat(ctid, xmin, to_jsonb(m) - 'kind') FROM auth.members m ORDER BY id",
     ] {
         rows.extend(

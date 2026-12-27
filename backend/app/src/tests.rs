@@ -54,6 +54,7 @@ mod busy_tables;
 mod captor_notices;
 mod catalogue;
 mod catalogue_operation;
+mod catalogue_tables;
 mod cleanup;
 mod closing_owners;
 mod commissions;
@@ -1672,6 +1673,15 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM sites.retired_addresses",
         "SELECT count(*) FROM sites.templates",
         "UPDATE dashboards.dashboards SET workspace_id = id",
+        "DELETE FROM catalogue.participants",
+        "DELETE FROM catalogue.address_requests",
+        "UPDATE catalogue.address_openings SET opened_on = opened_on",
+        "DELETE FROM catalogue.address_openings",
+        "UPDATE catalogue.readings SET read_on = read_on",
+        "UPDATE catalogue.showings SET shown_on = shown_on",
+        "INSERT INTO catalogue.blocks VALUES (gen_random_uuid(), now())",
+        "UPDATE catalogue.blocks SET blocked_at = now()",
+        "DELETE FROM catalogue.blocks",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
         "ALTER TABLE audit.records DISABLE TRIGGER ALL",
@@ -1721,7 +1731,7 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
          AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
          OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass, \
-         'sites.retired_addresses'::regclass)))",
+         'sites.retired_addresses'::regclass, 'catalogue.blocks'::regclass)))",
     )
     .fetch_all(&app)
     .await

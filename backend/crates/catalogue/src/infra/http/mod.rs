@@ -8,12 +8,15 @@ mod request;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use axum::Router;
 use shared_kernel::{Actor, UseCaseError};
 use utoipa::OpenApi;
 
-use crate::application::door::not_found;
+use crate::application::door::{CatalogueDoor, not_found};
 use crate::context::CatalogueContext;
+use crate::infra::database::{PostgresBlockRepository, PostgresParticipantRepository};
 
 pub struct ApiDoc;
 
@@ -34,6 +37,16 @@ pub fn router(context: &CatalogueContext) -> Router {
         .merge(finding::router(context))
         .merge(request::router(context))
         .merge(notices::router(context))
+}
+
+/// What every route passes first, but for the participation.
+fn door(context: &CatalogueContext) -> CatalogueDoor {
+    CatalogueDoor::new(
+        Arc::new(context.switches.clone()),
+        context.ports.brokers.clone(),
+        Arc::new(PostgresBlockRepository::new(context.pool.clone())),
+        Arc::new(PostgresParticipantRepository::new(context.pool.clone())),
+    )
 }
 
 /// The answer of a reading that was not written yet: the one of who does not take part.

@@ -59,6 +59,7 @@ DO $$ DECLARE
         'customers.leads', 'customers.contacts', 'customers.deals', 'customers.departures', 'customers.lead_forms',
         'customers.site_lead_notices', 'customers.stages',
         'billing.subscriptions', 'billing.usage_records',
+        'catalogue.blocks', 'catalogue.daily_totals', 'catalogue.participants', 'catalogue.readings', 'catalogue.showings',
         'auth.invitations', 'auth.rule_acceptances'
     ];
     of_person CONSTANT text[] := ARRAY[
@@ -220,6 +221,23 @@ BEGIN
             GET DIAGNOSTICS changed = ROW_COUNT;
             INSERT INTO done SELECT target, changed WHERE changed > 0;
         END LOOP;
+        -- The requests for an address: the ones to the account go whole. The ones that it made are of the other account,
+        -- which goes on knowing to whom it gave the address of an owner, and when it was opened.
+        DELETE FROM catalogue.address_openings o USING catalogue.address_requests r
+         WHERE r.id = o.request_id AND r.captor_workspace_id = account;
+        DELETE FROM catalogue.address_requests WHERE captor_workspace_id = account;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        INSERT INTO done SELECT 'catalogue.address_requests', changed WHERE changed > 0;
+        UPDATE catalogue.address_openings o SET opened_by_member_id = NULL FROM catalogue.address_requests r
+         WHERE r.id = o.request_id AND r.asker_workspace_id = account;
+        UPDATE catalogue.address_requests
+           SET asker_workspace_id = NULL, asked_by_member_id = NULL, asker_whatsapp = NULL, version = version + 1,
+               ended_at = CASE WHEN status IN ('open', 'released') THEN now() ELSE ended_at END,
+               end_cause = CASE WHEN status IN ('open', 'released') THEN 'account_erased' ELSE end_cause END,
+               status = CASE status WHEN 'open' THEN 'cancelled' WHEN 'released' THEN 'ended' ELSE status END
+         WHERE asker_workspace_id = account;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+        INSERT INTO done SELECT 'requests for an address that stay with the other account, emptied', changed WHERE changed > 0;
         -- The queue first: a delivery would write the record again.
         FOREACH target IN ARRAY ARRAY['kernel.outbox', 'audit.records'] LOOP
             EXECUTE format('DELETE FROM %s WHERE workspace_id = $1', target::regclass) USING account;

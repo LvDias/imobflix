@@ -17,3 +17,10 @@ pub use application::ports::{
 pub use application::switches::{CatalogueSwitches, Creci, ListedAccount, ReadingLimits};
 pub use context::{CatalogueContext, CataloguePorts};
 pub use infra::http::{ApiDoc, router};
+
+pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    let mut migrator = sqlx::migrate!("./migrations");
+    migrator.create_schema("catalogue");
+    migrator.dangerous_set_table_name("catalogue._sqlx_migrations");
+    migrator.run(pool).await
+}

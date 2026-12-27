@@ -35,9 +35,9 @@ async fn rows(pool: &PgPool) -> Vec<(String, Vec<String>)> {
     let tables: Vec<String> = sqlx::query_scalar(TABLES).fetch_all(pool).await.unwrap();
     let mut rows = Vec::new();
     for table in tables {
-        // Without the empty columns, which a migration may add.
+        // Without the empty columns, which a migration may add, and the one that it adds with a zero.
         let sql = format!(
-            "SELECT concat(ctid, xmin, jsonb_strip_nulls(to_jsonb(t))) FROM {table} t ORDER BY 1"
+            "SELECT concat(ctid, xmin, jsonb_strip_nulls(to_jsonb(t) - 'access_epoch')) FROM {table} t ORDER BY 1"
         );
         let of_table = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .fetch_all(pool)
