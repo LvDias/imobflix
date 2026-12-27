@@ -57,6 +57,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::photo_row::{self, PhotoRow};
+use super::postgres_ad_text_repository;
 use super::postgres_property_repository::insert_event;
 use super::postgres_registry_number_repository::context;
 use super::postgres_side_request_repository::cancel_open;
@@ -504,6 +505,7 @@ async fn empty(
     }
     cancel_open(conn, workspace_id, &erased, None).await?;
     site_listing_copy::erase(conn, workspace_id, &erased).await?;
+    postgres_ad_text_repository::erase(conn, workspace_id, &erased).await?;
     Ok(erased)
 }
 

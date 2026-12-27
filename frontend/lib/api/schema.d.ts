@@ -661,6 +661,22 @@ export interface paths {
         patch: operations["assignContactLabels"];
         trace?: never;
     };
+    "/api/contacts/{id}/matching-properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMatchingProperties"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/merge": {
         parameters: {
             query?: never;
@@ -719,6 +735,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reviewOwnership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/property-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPropertySearch"];
+        put: operations["savePropertySearch"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4360,6 +4392,38 @@ export interface paths {
         patch: operations["updateProperty"];
         trace?: never;
     };
+    "/api/properties/{id}/ad-texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPropertyAdTexts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/ad-texts/{channel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["savePropertyAdText"];
+        post?: never;
+        delete: operations["removePropertyAdText"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/{id}/arrival": {
         parameters: {
             query?: never;
@@ -4608,6 +4672,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPropertyHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/matching-contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMatchingContacts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7525,6 +7605,7 @@ export interface components {
             property_referrals?: components["schemas"]["ExportedPropertyReferralDto"][];
             /** @description The properties that the person referred, without saying which. */
             property_referrals_made?: components["schemas"]["ExportedMadeReferralDto"][];
+            property_search?: components["schemas"]["PropertySearchDto"] | null;
             referral?: components["schemas"]["ExportedReferralDto"] | null;
             /** @description The customers that the person referred, without their names. */
             referrals_made?: components["schemas"]["ExportedMadeReferralDto"][];
@@ -8065,6 +8146,7 @@ export interface components {
         };
         CurrentUserDto: {
             account_balances_enabled?: boolean;
+            ad_texts_enabled?: boolean;
             agency_creation_enabled: boolean;
             can_register_properties: boolean;
             contract_templates_enabled: boolean;
@@ -8079,6 +8161,7 @@ export interface components {
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
+            property_match_enabled?: boolean;
             proposals_enabled?: boolean;
             rental_fees_enabled: boolean;
             rental_months_enabled: boolean;
@@ -10263,6 +10346,45 @@ export interface components {
             /** @example 67 */
             ending?: string | null;
         };
+        MatchingContactDto: {
+            /** Format: uuid */
+            contact_id: string;
+            name: string;
+            /** @description The property satisfies every field that is filled: each one is a reason. */
+            search: components["schemas"]["PropertySearchDto"];
+        };
+        MatchingContactListResponse: {
+            data: components["schemas"]["MatchingContactDto"][];
+            /** @description False when the property is not available now. Nobody is listed or counted then. */
+            is_available: boolean;
+            meta: components["schemas"]["PageMeta"];
+        };
+        MatchingPropertyDto: {
+            /** Format: int32 */
+            bedrooms?: number | null;
+            category: components["schemas"]["SearchedCategoryDto"];
+            city: string;
+            /** @example IM-0042 */
+            code: string;
+            district: string;
+            /** Format: uuid */
+            id: string;
+            is_for_rent: boolean;
+            is_for_sale: boolean;
+            /**
+             * Format: int64
+             * @description Without condomínio and IPTU.
+             */
+            rent_cents?: number | null;
+            /** Format: int64 */
+            sale_price_cents?: number | null;
+            state: string;
+            title: string;
+        };
+        MatchingPropertyListResponse: {
+            data: components["schemas"]["MatchingPropertyDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         /** @description For owner and admin of the agency. */
         MemberDepartureDto: {
             /** Format: int64 */
@@ -11187,6 +11309,27 @@ export interface components {
         };
         ProfileResponse: {
             data: components["schemas"]["ProfileDto"];
+        };
+        /** @enum {string} */
+        PropertyAdChannelDto: "portal" | "instagram" | "whatsapp";
+        PropertyAdTextDto: {
+            channel: components["schemas"]["PropertyAdChannelDto"];
+            /** @description What may be said of the property is not what it was when the text was saved */
+            has_changed_property: boolean;
+            text: string;
+            /** Format: int64 */
+            version: number;
+            /** @description Sentences to show beside the text, worked out now. They refuse nothing */
+            warnings: string[];
+        };
+        PropertyAdTextsDto: {
+            /** @description Of the property now, to send back when saving */
+            source_hash: string;
+            /** @description Only the channels that have a text */
+            texts: components["schemas"]["PropertyAdTextDto"][];
+        };
+        PropertyAdTextsResponse: {
+            data: components["schemas"]["PropertyAdTextsDto"];
         };
         /** @enum {string} */
         PropertyAreaUnitDto: "square_meter" | "hectare";
@@ -12273,6 +12416,32 @@ export interface components {
         PropertyResponse: {
             data: components["schemas"]["PropertyDto"];
         };
+        /** @description What a customer looks for. Every field is optional, and none is a free text. With nothing filled, or only the purpose, it matches nothing */
+        PropertySearchDto: {
+            /** Format: int32 */
+            bedrooms_from?: number | null;
+            /** @description Any of them. */
+            categories: components["schemas"]["SearchedCategoryDto"][];
+            city?: string | null;
+            /** @description Any of them, of that city. */
+            districts: string[];
+            /**
+             * Format: int64
+             * @description Of the sale or of the rent, by the purpose, which it needs.
+             */
+            price_from_cents?: number | null;
+            /** Format: int64 */
+            price_to_cents?: number | null;
+            purpose?: components["schemas"]["SearchPurposeDto"] | null;
+            /**
+             * @description Goes with the city.
+             * @example GO
+             */
+            state?: string | null;
+        };
+        PropertySearchResponse: {
+            data?: components["schemas"]["StoredPropertySearchDto"] | null;
+        };
         /** @enum {string} */
         PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number" | "captor" | "side" | "referral";
         /** @description belongs_to is the side asked. captor is who captured the property when it was asked. A name is null when the person left the account. answered_by is null too while it is open, and when it was cancelled because the data of the owner was erased */
@@ -13342,6 +13511,14 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        /** @description version is the one of the text, 0 when the channel has none; source_hash is the one of the list that the person read */
+        SavePropertyAdTextBody: {
+            source_hash: string;
+            /** @description Up to 3000 characters in portal, 2200 in instagram and 4096 in whatsapp */
+            text: string;
+            /** Format: int64 */
+            version: number;
+        };
         SavePropertyReferralBody: {
             note?: string | null;
             /** @description Required to change who referred. It is erased with the note. */
@@ -13351,6 +13528,14 @@ export interface components {
             /**
              * Format: int64
              * @description Of the referral on the screen. Null when there was none.
+             */
+            version?: number | null;
+        };
+        SavePropertySearchBody: {
+            search: components["schemas"]["PropertySearchDto"];
+            /**
+             * Format: int64
+             * @description Of the search on the screen. Null when there was none.
              */
             version?: number | null;
         };
@@ -13402,6 +13587,10 @@ export interface components {
             /** @description A whole CPF, CNPJ or WhatsApp. */
             number: string;
         };
+        /** @enum {string} */
+        SearchPurposeDto: "sale" | "rent";
+        /** @enum {string} */
+        SearchedCategoryDto: "apartment" | "studio" | "flat" | "loft" | "penthouse" | "house" | "townhouse" | "condominium_house" | "office" | "store" | "floor_slab" | "commercial_point" | "lot" | "land" | "smallholding" | "country_place" | "farm";
         SecondStepDto: {
             /** Format: int64 */
             recovery_codes_left?: number | null;
@@ -14301,6 +14490,11 @@ export interface components {
             /** @example identification */
             step: string;
             /** Format: int32 */
+            version: number;
+        };
+        StoredPropertySearchDto: {
+            search: components["schemas"]["PropertySearchDto"];
+            /** Format: int64 */
             version: number;
         };
         SubcategoryDto: {
@@ -18164,6 +18358,67 @@ export interface operations {
             };
         };
     };
+    listMatchingProperties: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The available properties that the reader sees and that satisfy every field filled in what the customer looks for, the last changed first. Empty with nothing filled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingPropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     mergeContacts: {
         parameters: {
             query?: never;
@@ -18420,6 +18675,124 @@ export interface operations {
             };
             /** @description Not found, or a contact of the agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPropertySearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the customer looks for. data is null when nothing was ever recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertySearchResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    savePropertySearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePropertySearchBody"];
+            };
+        };
+        responses: {
+            /** @description Records, changes or empties what the customer looks for. What is already stored is accepted again, whatever the version */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody changed it first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field purpose: a price without it; state or city: one without the other, or a district without a city; districts: more than 10; bedrooms_from; price_from_cents; price_to_cents: below the lowest */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32842,7 +33215,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -37133,6 +37506,197 @@ export interface operations {
             };
         };
     };
+    listPropertyAdTexts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts that the broker copies to each channel, with what to check in each one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAdTextsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, only seen by its overview, or the texts are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    savePropertyAdText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                channel: components["schemas"]["PropertyAdChannelDto"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePropertyAdTextBody"];
+            };
+        };
+        responses: {
+            /** @description Saved, with every text of the property. The same text for the same source_hash, sent again, writes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAdTextsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or property:write, or a property of the agency of which the person only sees the overview */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, a channel that does not exist, or the texts are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the text or the property changed meanwhile. refused, with the message to show: the property takes no texts any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field text: empty or longer than the channel takes */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyAdText: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                channel: components["schemas"]["PropertyAdChannelDto"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts that are left. Without a text in the channel, also sent again, nothing is written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAdTextsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or property:write, or a property of the agency of which the person only sees the overview */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, a channel that does not exist, or the texts are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody else saved it first. refused, with the message to show: the property takes no texts any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getPropertyArrival: {
         parameters: {
             query?: never;
@@ -38302,6 +38866,67 @@ export interface operations {
                 };
             };
             /** @description Not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMatchingContacts: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customers that the reader sees in the list of customers and whose search this property satisfies. meta.total counts only them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingContactListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the match with properties is off */
             404: {
                 headers: {
                     [name: string]: unknown;

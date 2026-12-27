@@ -14,7 +14,8 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
-    PropertyUse, ProposalSide, RecordKind, SimpleStage, StageKind, TemplateKind,
+    PropertyUse, ProposalSide, RecordKind, SearchPurpose, SearchedCategory, SimpleStage, StageKind,
+    TemplateKind,
 };
 
 macro_rules! option_dtos {
@@ -98,6 +99,11 @@ option_dtos! {
     ContestAnswerDto = ContestAnswer { Kept, Accepted, Refused }
     CustomerRequestKindDto = CustomerRequestKind { Correction, Erasure }
     CustomerRequestAnswerDto = CustomerRequestAnswer { Done, Contested, Expired, Cancelled }
+    SearchPurposeDto = SearchPurpose { Sale, Rent }
+    SearchedCategoryDto = SearchedCategory {
+        Apartment, Studio, Flat, Loft, Penthouse, House, Townhouse, CondominiumHouse, Office, Store,
+        FloorSlab, CommercialPoint, Lot, Land, Smallholding, CountryPlace, Farm,
+    }
     StayReasonDto = StayReason { RecordedByTheAgency, ClosedDeal, Contract, NamesSomeoneElse }
 }
 

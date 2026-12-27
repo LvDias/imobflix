@@ -83,6 +83,7 @@ customers.leads: campaign contact_id created_at deal_id deleted_at desired_insta
 customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
 customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id
 customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
+customers.property_searches: bedrooms_from categories city city_key contact_id district_keys districts has_other_author is_filled price_from_cents price_to_cents purpose recorded_by_user_id state updated_at version workspace_id
 customers.referrals: contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
 customers.site_lead_notices: last_sent_at waiting_since workspace_id
 customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
@@ -117,6 +118,7 @@ finance.statement_imports: account_id book_id created_at expires_at format id li
 finance.subcategories: book_id category_id created_at deleted_at id name updated_at version workspace_id
 finance.transfers: created_at id workspace_id
 kernel.outbox: attempts event_type failed_at id last_error next_attempt_at occurred_at payload processed_at workspace_id
+properties.ad_texts: body channel property_id source_hash version workspace_id
 properties.arrivals: arrived_at authorization_state has_rental_without_party missing_files package_id property_id reviewed_at workspace_id
 properties.authorization_events: authorization_id fields has_arrived id kind member_id occurred_at workspace_id
 properties.authorization_signers: authorization_id contact_id workspace_id

@@ -82,6 +82,7 @@ mod platform_team_script;
 mod properties;
 mod property_authorizations;
 mod property_files;
+mod property_match;
 mod property_owners;
 mod property_referrals;
 mod property_rental_months;
@@ -327,6 +328,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: None,
     }
@@ -367,11 +369,13 @@ fn auth_config() -> AuthConfig {
         developments_enabled: true,
         development_units_enabled: true,
         rental_months_enabled: true,
+        ad_texts_enabled: true,
         rental_fees_enabled: true,
         agency_properties_enabled: false,
         contract_templates_enabled: true,
         visits_enabled: false,
         account_balances_enabled: true,
+        property_match_enabled: true,
         proposals_enabled: false,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
@@ -841,6 +845,9 @@ fn openapi_documents_every_route() {
         "/api/properties/{id}/referral/remove",
         "/api/properties/{id}/referral/validity",
         "/api/properties/referred-by/{contact_id}",
+        "/api/contacts/{id}/property-search",
+        "/api/contacts/{id}/matching-properties",
+        "/api/properties/{id}/matching-contacts",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

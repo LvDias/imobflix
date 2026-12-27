@@ -113,6 +113,7 @@ impl Config {
                 developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
                 development_units_enabled: switch("DEVELOPMENT_UNITS_ENABLED")?,
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
+                ad_texts_enabled: switch("AD_TEXTS_ENABLED")?,
                 rental_fees_enabled: switch("RENTAL_FEES_ENABLED")?,
                 agency_properties_enabled: agency_properties_enabled(
                     development,
@@ -121,6 +122,7 @@ impl Config {
                 contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
+                property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
@@ -990,6 +992,18 @@ mod tests {
     }
 
     #[test]
+    fn the_match_with_properties_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("PROPERTY_MATCH_ENABLED: ${PROPERTY_MATCH_ENABLED:-false}"));
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nPROPERTY_MATCH_ENABLED=false\n"));
+    }
+
+    #[test]
     fn the_proposals_with_a_state_are_off_until_somebody_turns_them_on() {
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),
@@ -1074,6 +1088,7 @@ mod tests {
             "DEVELOPMENTS_ENABLED",
             "DEVELOPMENT_UNITS_ENABLED",
             "RENTAL_MONTHS_ENABLED",
+            "AD_TEXTS_ENABLED",
             "RENTAL_FEES_ENABLED",
             "CONTRACT_TEMPLATES_ENABLED",
         ] {

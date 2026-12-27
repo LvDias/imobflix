@@ -27,6 +27,7 @@ mod ownership_request_repository;
 mod privacy_repository;
 mod property_arrival_repository;
 mod property_copy_repository;
+mod property_search_repository;
 mod referral_repository;
 mod request_to_answer_repository;
 mod site_lead_notice_repository;
@@ -119,6 +120,9 @@ pub use property_arrival_repository::{
 };
 pub use property_copy_repository::{
     PropertyCopyRepository, PropertyFile, PropertyFileCopy, PropertyToCopy,
+};
+pub use property_search_repository::{
+    PropertySearchAudit, PropertySearchRepository, SearchingContact, StoredPropertySearch,
 };
 pub use referral_repository::{
     MadeReferral, MadeReferralCounts, Referral, ReferralAudit, ReferralChange, ReferralRepository,

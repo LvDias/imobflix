@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod seen_tests;
 
+mod ad_text;
 mod authorization;
 mod development;
 mod development_file;
@@ -53,6 +54,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/rentals-of/{contact_id}"),
     ("GET", "/properties/side-requests"),
     ("GET", "/properties/{id}"),
+    ("GET", "/properties/{id}/ad-texts"),
     ("GET", "/properties/{id}/authorizations"),
     ("GET", "/properties/{id}/authorizations/situation"),
     (
@@ -103,6 +105,8 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("PATCH", "/properties/{id}"),
     ("PUT", "/properties/{id}/status"),
     ("PUT", "/properties/{id}/registry-number"),
+    ("PUT", "/properties/{id}/ad-texts/{channel}"),
+    ("DELETE", "/properties/{id}/ad-texts/{channel}"),
     ("POST", "/properties/{id}/photos"),
     ("PUT", "/properties/{id}/photos/order"),
     ("PATCH", "/properties/{id}/photos/{photo_id}"),
@@ -170,6 +174,7 @@ impl OpenApi for ApiDoc {
         doc.merge(development_file::ApiDoc::openapi());
         doc.merge(unit::ApiDoc::openapi());
         doc.merge(rental_month::ApiDoc::openapi());
+        doc.merge(ad_text::ApiDoc::openapi());
         doc
     }
 }
@@ -237,6 +242,12 @@ pub fn units_router(context: &PropertiesContext) -> Router {
 /// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.
 pub fn rental_months_router(context: &PropertiesContext) -> Router {
     rental_month::router(context).layer(middleware::from_fn(hide_from_agencies))
+}
+
+/// Apart from the other routes, because `AD_TEXTS_ENABLED` turns it on alone.
+pub fn ad_texts_router(context: &PropertiesContext) -> Router {
+    let is_open = context.agency_properties_enabled;
+    ad_text::router(context).layer(middleware::from_fn_with_state(is_open, open_to_agencies))
 }
 
 async fn open_to_agencies(

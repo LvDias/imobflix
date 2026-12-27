@@ -58,11 +58,13 @@ pub struct AuthConfig {
     pub developments_enabled: bool,
     pub development_units_enabled: bool,
     pub rental_months_enabled: bool,
+    pub ad_texts_enabled: bool,
     pub rental_fees_enabled: bool,
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
     pub account_balances_enabled: bool,
+    pub property_match_enabled: bool,
     pub proposals_enabled: bool,
     pub person_event_retention: Option<Duration>,
     /// None: turned off, without the block of the profile nor the area of the team.
@@ -190,6 +192,10 @@ impl AuthContext {
         self.config.account_balances_enabled
     }
 
+    pub fn property_match_enabled(&self) -> bool {
+        self.config.property_match_enabled
+    }
+
     pub fn proposals_enabled(&self) -> bool {
         self.config.proposals_enabled
     }
@@ -211,6 +217,11 @@ impl AuthContext {
     /// They are part of the properties, and do not exist without them.
     pub fn rental_months_enabled(&self) -> bool {
         self.config.properties_enabled && self.config.rental_months_enabled
+    }
+
+    /// They are part of the properties, and do not exist without them.
+    pub fn ad_texts_enabled(&self) -> bool {
+        self.config.properties_enabled && self.config.ad_texts_enabled
     }
 
     /// They come from the months of the rentals, and do not exist without them.

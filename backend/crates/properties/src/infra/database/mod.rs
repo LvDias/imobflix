@@ -4,9 +4,11 @@ mod deal_units;
 #[cfg(test)]
 mod departed_reads;
 mod departure_columns;
+mod matches;
 mod owner_lock;
 pub mod ownership;
 mod photo_row;
+mod postgres_ad_text_repository;
 mod postgres_authorization_repository;
 mod postgres_development_file_repository;
 mod postgres_development_repository;
@@ -38,7 +40,9 @@ pub use deal_copies::{
 pub use deal_units::{
     DealReservation, DealUnit, LeftUnits, LinkedUnit, leave_units, linked_unit, units_of_deals,
 };
+pub use matches::{PropertyOffer, WantedProperty, property_offer, wanted_properties};
 pub use owner_lock::{HeldCustomer, NamedCustomer, OwnerLock};
+pub use postgres_ad_text_repository::PostgresAdTextRepository;
 pub use postgres_authorization_repository::PostgresAuthorizationRepository;
 pub use postgres_development_file_repository::PostgresDevelopmentFileRepository;
 pub use postgres_development_repository::{

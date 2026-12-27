@@ -343,6 +343,7 @@ async fn every_other_table_was_looked_at_by_the_erasure_of_an_owner(pool: PgPool
     assert_eq!(
         tables,
         [
+            "ad_texts: body channel property_id source_hash version workspace_id",
             "arrivals: arrived_at authorization_state has_rental_without_party missing_files package_id property_id reviewed_at workspace_id",
             "authorization_events: authorization_id fields has_arrived id kind member_id occurred_at workspace_id",
             "authorization_signers: authorization_id contact_id workspace_id",

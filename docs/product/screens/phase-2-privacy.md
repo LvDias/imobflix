@@ -34,6 +34,8 @@ Documents appear masked. ≥ md: table "Dado", "Resultado", "O que acontece". 36
 
 With the referrals on, the result and the dialog also say "Se os dois tiverem quem os indicou, fica a indicação válida mais antiga. Se um indicou o outro, essa indicação é apagada.". For who reads properties, also "Se um indicou um imóvel do outro, essa indicação também é apagada." †.
 
+With `property_match_enabled` (`../property-match.md`, 17), the same two places say "Se os dois tiverem o que procuram preenchido, fica o do cadastro mantido." †.
+
 ## Exportar dados
 
 `FormSheet` "Exportar dados de {nome}": "O arquivo reúne os dados desta pessoa que estão nesta conta, inclusive documentos sem máscara. Entregue só a ela." † Then what the file does not even list: "Quando há outra pessoa no negócio, os arquivos dele que não estão no nome desta não entram, nem como lista." †; in an agency, also "O pedido escrito da pessoa, anexado em Pedir para apagar, também não entra." †; with Imóveis on, "O contrato e as vistorias das locações entram só como lista, com o tipo e a data." † and, for who has `property:read`, "Se a pessoa pedir o arquivo, abra e cubra os dados das outras pessoas antes de entregar." † With Imóveis off, only the first sentence, after the download and with the focus, when the file has a rental: nobody can open them there. Limit: whether the files themselves must go waits for the lawyer (`properties.md`, "For the legal review"). Button "Baixar arquivo" / "Preparando…". It downloads `dados-do-cliente.json`, with no name in the file name.

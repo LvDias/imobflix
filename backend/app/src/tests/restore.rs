@@ -315,6 +315,15 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
         .await
         .unwrap();
     assert_eq!(last_code, 5);
+    // The texts of the ad are the ones of the backup, without the one of the property erased since nor the removed one.
+    let texts: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', p.code_number, t.body) FROM properties.ad_texts t \
+         JOIN properties.properties p ON p.id = t.property_id ORDER BY 1",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(texts, ["1 old", "2", "3 old"]);
     let photos: Vec<(bool, i16, Option<String>)> = sqlx::query_as(
         "SELECT property_id = id('i', 2), position, caption FROM properties.photos \
          WHERE property_id IS NOT NULL ORDER BY position",
@@ -2016,6 +2025,52 @@ async fn a_restored_backup_brings_back_no_referral_changed_since(pool: PgPool) {
         .map(|row| row.get("found"))
         .collect();
     assert_eq!(left, ["t new 1", "f  2"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+fn looking(rows: &str) -> String {
+    format!(
+        "INSERT INTO customers.property_searches (workspace_id, contact_id, districts, categories, bedrooms_from, \
+         recorded_by_user_id, updated_at) SELECT id('a', 1), id('c', contact), '{{}}', '{{}}', bedrooms, id('u', 1), now() \
+         FROM (VALUES {rows}) rows (contact, bedrooms)"
+    )
+}
+
+/// The same for what each customer looks for: emptied or erased since, it does not come back.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_search_emptied_or_erased_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, &looking("(5, 1), (8, 1)")).await;
+    }
+    let since = "DELETE FROM customers.property_searches WHERE contact_id = id('c', 8); \
+                 UPDATE customers.property_searches SET bedrooms_from = NULL, version = 2";
+    run(&pool, since).await;
+    run(&pool, &looking("(4, 3)")).await;
+    // Registered after the backup: lost, and so is what they look for.
+    let after = "INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, \
+                 first_contact_on, legal_basis, version, created_at, updated_at, ownership) \
+                 VALUES (id('c', 901), id('a', 1), 'person', 'Cliente', '', '{}', current_date, 'consent', 1, now(), now(), 'agency')";
+    run(&pool, after).await;
+    run(&pool, &looking("(901, 2)")).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s', contact_id = id('c', 4), bedrooms_from, version) AS found \
+                FROM customers.property_searches ORDER BY version";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, ["t 3 1", "f  2"]);
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

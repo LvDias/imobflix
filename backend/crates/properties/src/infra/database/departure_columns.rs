@@ -28,6 +28,10 @@ const fn stays(table: &'static str, stays: &'static str) -> Decided {
 
 pub(super) const DECIDED: &[Decided] = &[
     stays(
+        "ad_texts",
+        "body channel property_id source_hash version workspace_id",
+    ),
+    stays(
         "arrivals",
         "arrived_at authorization_state has_rental_without_party missing_files package_id property_id reviewed_at workspace_id",
     ),

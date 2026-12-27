@@ -1,9 +1,10 @@
 use async_trait::async_trait;
-use shared_kernel::{Actor, UseCaseError};
+use shared_kernel::{Actor, PageRequest, UseCaseError};
 use time::Date;
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::PropertyUse;
+use crate::enterprise::entities::PropertySearch;
+use crate::enterprise::value_objects::{PropertyUse, SearchedCategory};
 
 /// What a deal copies from a registered property, and how the deal shows the link.
 #[derive(Clone, PartialEq, Eq)]
@@ -116,8 +117,41 @@ pub struct PropertyName {
     pub is_removed: bool,
 }
 
+/// What the search of a customer is compared with: nothing that the overview of the property does not show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertyOffer {
+    pub id: Uuid,
+    pub code: String,
+    pub title: String,
+    pub is_available: bool,
+    pub is_for_sale: bool,
+    pub is_for_rent: bool,
+    pub category: SearchedCategory,
+    pub state: String,
+    pub city: String,
+    pub district: String,
+    pub bedrooms: Option<i16>,
+    pub sale_price_cents: Option<i64>,
+    pub rent_cents: Option<i64>,
+}
+
 #[async_trait]
 pub trait PropertyDirectory: Send + Sync {
+    /// False while the properties are turned off for the account of this person.
+    fn has_properties(&self, actor: &Actor) -> bool;
+
+    /// None for one that was removed or that the person does not see even in the overview.
+    async fn offer(&self, actor: &Actor, id: Uuid) -> Result<Option<PropertyOffer>, UseCaseError>;
+
+    /// The available ones that the person sees at least in the overview and that satisfy every field filled in
+    /// `search`, the last changed first, and how many they are. The caller has checked that something is filled.
+    async fn wanted(
+        &self,
+        actor: &Actor,
+        search: &PropertySearch,
+        page: PageRequest,
+    ) -> Result<(Vec<PropertyOffer>, u64), UseCaseError>;
+
     /// Removed ones too, and only the ones that the person sees whole now.
     async fn names(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<PropertyName>, UseCaseError>;
 

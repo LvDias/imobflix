@@ -333,6 +333,7 @@ async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(p
         context.config.developments_enabled = developments;
         context.config.development_units_enabled = true;
         context.config.rental_months_enabled = months;
+        context.config.ad_texts_enabled = part;
         context.config.rental_fees_enabled = true;
         context.config.agency_properties_enabled = in_agency;
         let api = Api::with(context).await;
@@ -359,6 +360,10 @@ async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(p
             assert_eq!(shown, expected && person != bia && months, "{is_on} {part}");
             // Never without the months, although its own switch is on.
             assert_eq!(&me["data"]["rental_fees_enabled"], shown, "{is_on} {part}");
+            // Also in an agency that has the properties, and left out when it is off.
+            let shown = me["data"].get("ad_texts_enabled");
+            let expected = (expected && part).then_some(json!(true));
+            assert_eq!(shown, expected.as_ref(), "{is_on} {part}");
         }
     }
 }

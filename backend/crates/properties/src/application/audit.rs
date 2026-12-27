@@ -350,3 +350,13 @@ pub fn site_listing_event(
 ) -> Result<OutboxEvent, UseCaseError> {
     AuditEntry::new(actor, action, "site_listing", id, changes).into_event(actor.workspace_id())
 }
+
+/// Never with the text. The id is of the property.
+pub fn ad_text_event(
+    actor: &Actor,
+    action: AuditAction,
+    id: Uuid,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    AuditEntry::new(actor, action, "property_ad_text", id, changes).into_event(actor.workspace_id())
+}

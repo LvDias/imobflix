@@ -88,7 +88,8 @@ impl Api {
             pool: pool.clone(),
             router: crate::router(&context)
                 .merge(crate::developments_router(&context))
-                .merge(crate::rental_months_router(&context)),
+                .merge(crate::rental_months_router(&context))
+                .merge(crate::ad_texts_router(&context)),
             context,
             members,
             storage,

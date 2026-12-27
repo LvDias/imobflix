@@ -362,6 +362,10 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
         ("remove", json!({ "reason": "Engano", "version": 1 })),
         ("validity", json!({ "is_valid": true, "version": 1 })),
         ("referral", json!({ "referrer_id": id })),
+        (
+            "property-search",
+            json!({ "search": { "districts": [], "categories": [] } }),
+        ),
         ("reveals", json!({ "field": "document" })),
         ("checklist", json!({ "text": "Item", "version": 1 })),
         ("lose", json!({ "reason": "gave_up", "version": 1 })),

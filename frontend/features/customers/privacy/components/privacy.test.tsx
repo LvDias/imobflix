@@ -12,6 +12,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { Person } from "@/features/customers/shared/components/privacy-slots";
 import { member, renderSignedIn, serveMembers } from "@/features/customers/shared/components/test-support";
 import type { components } from "@/lib/api/schema";
+import { currentUserKey } from "@/lib/session";
 import { holdLeavingSheets } from "@/test/leaving-sheet";
 import { server } from "@/test/server";
 import { RecoveryCodes } from "@/features/security/components/recovery-codes";
@@ -79,7 +80,7 @@ function Actions({ start }: { start?: Person }) {
   return <PrivacyActions contact={bia} mergeWith={mergeWith} onMergeClosed={() => setMergeWith(undefined)} />;
 }
 
-const open = (start?: Person, kind?: "individual" | "agency", withProperties = false) =>
+const open = (start?: Person, kind?: "individual" | "agency", withProperties = false, matchesProperties?: boolean) =>
   renderSignedIn(
     <>
       <ErasureWatch>
@@ -90,6 +91,13 @@ const open = (start?: Person, kind?: "individual" | "agency", withProperties = f
     withProperties ? [...owner, "property:read"] : owner,
     kind,
     withProperties,
+    false,
+    false,
+    undefined,
+    undefined,
+    false,
+    false,
+    matchesProperties,
   );
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole("button", { name }));
 
@@ -272,6 +280,19 @@ describe("merging", () => {
     await toResult();
     const text = /Se um indicou um imóvel do outro, essa indicação também é apagada\./;
     expect(within(screen.getByRole("region", { name: "Resultado" })).queryAllByText(text)).toHaveLength(readsProperties ? 1 : 0);
+  });
+
+  it.each([
+    [true, "says before and in the question which search stays"],
+    [false, "says nothing of a search while it is off"],
+  ])("with the match with properties %s, %s", async (isOn) => {
+    open(undefined, undefined, true, isOn || undefined);
+    await toResult();
+    const text = "Se os dois tiverem o que procuram preenchido, fica o do cadastro mantido.";
+    const says = (element: HTMLElement) => Boolean(element.textContent?.includes(text));
+    expect(says(screen.getByRole("region", { name: "Resultado" }))).toBe(isOn);
+    await press("Unir cadastros");
+    expect(says(await screen.findByRole("alertdialog"))).toBe(isOn);
   });
 
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {
@@ -1025,6 +1046,19 @@ describe("anonymizing", () => {
     expect(screen.queryByRole("heading", { name: /que ficam$/ })).not.toBeInTheDocument();
     const copiedTitle = "Os negócios ligados a estes imóveis guardam uma cópia do título. Confira se ela cita a pessoa.";
     for (const group of [erased, kept]) expect(group.parentElement).toHaveTextContent(copiedTitle);
+  });
+
+  it.each([
+    [true, /, anotações, textos do anúncio, fotos, arquivos e a autorização/],
+    [false, /, anotações, fotos, arquivos e a autorização/],
+  ])("names the texts of the ad among what is erased when they are on: %s", async (ad_texts_enabled, said) => {
+    owned = [{ id: "so-dela", code: "IM-0001", title: "Casa Exemplo", is_removed: false, has_left: false, has_other_owners: false }];
+    const { client } = open(undefined, undefined, true);
+    act(() => {
+      client.setQueryData<components["schemas"]["CurrentUserDto"]>(currentUserKey, (user) => user && { ...user, ad_texts_enabled });
+    });
+    await press("Anonimizar");
+    expect(await screen.findByLabelText(/^Digite Bia/)).toHaveAccessibleDescription(said);
   });
 
   it("says the same with properties off, because what is erased does not come back when they are turned on", async () => {

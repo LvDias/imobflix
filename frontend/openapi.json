@@ -3881,6 +3881,97 @@
         }
       }
     },
+    "/api/contacts/{id}/matching-properties": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listMatchingProperties",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The available properties that the reader sees and that satisfy every field filled in what the customer looks for, the last changed first. Empty with nothing filled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchingPropertyListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contacts/{id}/merge": {
       "post": {
         "tags": [
@@ -4208,6 +4299,149 @@
           },
           "404": {
             "description": "Not found, or a contact of the agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/property-search": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "getPropertySearch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the customer looks for. data is null when nothing was ever recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertySearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "savePropertySearch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePropertySearchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Records, changes or empties what the customer looks for. What is already stored is accepted again, whatever the version"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: somebody changed it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field purpose: a price without it; state or city: one without the other, or a district without a city; districts: more than 10; bedrooms_from; price_from_cents; price_to_cents: below the lowest",
             "content": {
               "application/json": {
                 "schema": {
@@ -23732,7 +23966,7 @@
         "operationId": "getCurrentUser",
         "responses": {
           "200": {
-            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
+            "description": "Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms",
             "content": {
               "application/json": {
                 "schema": {
@@ -29273,6 +29507,262 @@
         }
       }
     },
+    "/api/properties/{id}/ad-texts": {
+      "get": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "listPropertyAdTexts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The texts that the broker copies to each channel, with what to check in each one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyAdTextsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, only seen by its overview, or the texts are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/ad-texts/{channel}": {
+      "put": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "savePropertyAdText",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PropertyAdChannelDto"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePropertyAdTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, with every text of the property. The same text for the same source_hash, sent again, writes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyAdTextsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or property:write, or a property of the agency of which the person only sees the overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, a channel that does not exist, or the texts are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the text or the property changed meanwhile. refused, with the message to show: the property takes no texts any more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field text: empty or longer than the channel takes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "property"
+        ],
+        "operationId": "removePropertyAdText",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PropertyAdChannelDto"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The texts that are left. Without a text in the channel, also sent again, nothing is written",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyAdTextsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Without property:read or property:write, or a property of the agency of which the person only sees the overview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, a channel that does not exist, or the texts are turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: somebody else saved it first. refused, with the message to show: the property takes no texts any more",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/properties/{id}/arrival": {
       "get": {
         "tags": [
@@ -30860,6 +31350,97 @@
           },
           "404": {
             "description": "Not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/properties/{id}/matching-contacts": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listMatchingContacts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customers that the reader sees in the list of customers and whose search this property satisfies. meta.total counts only them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchingContactListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the match with properties is off",
             "content": {
               "application/json": {
                 "schema": {
@@ -45075,6 +45656,17 @@
             },
             "description": "The properties that the person referred, without saying which."
           },
+          "property_search": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PropertySearchDto",
+                "description": "What the person looks for, as it was written down."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "referral": {
             "oneOf": [
               {
@@ -46905,6 +47497,9 @@
           "account_balances_enabled": {
             "type": "boolean"
           },
+          "ad_texts_enabled": {
+            "type": "boolean"
+          },
           "agency_creation_enabled": {
             "type": "boolean"
           },
@@ -46950,6 +47545,9 @@
             "type": "string"
           },
           "properties_enabled": {
+            "type": "boolean"
+          },
+          "property_match_enabled": {
             "type": "boolean"
           },
           "proposals_enabled": {
@@ -54863,6 +55461,135 @@
           }
         }
       },
+      "MatchingContactDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "name",
+          "search"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "search": {
+            "$ref": "#/components/schemas/PropertySearchDto",
+            "description": "The property satisfies every field that is filled: each one is a reason."
+          }
+        }
+      },
+      "MatchingContactListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "is_available",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchingContactDto"
+            }
+          },
+          "is_available": {
+            "type": "boolean",
+            "description": "False when the property is not available now. Nobody is listed or counted then."
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "MatchingPropertyDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "title",
+          "is_for_sale",
+          "is_for_rent",
+          "category",
+          "state",
+          "city",
+          "district"
+        ],
+        "properties": {
+          "bedrooms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "category": {
+            "$ref": "#/components/schemas/SearchedCategoryDto"
+          },
+          "city": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "example": "IM-0042"
+          },
+          "district": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_for_rent": {
+            "type": "boolean"
+          },
+          "is_for_sale": {
+            "type": "boolean"
+          },
+          "rent_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Without condomínio and IPTU."
+          },
+          "sale_price_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "MatchingPropertyListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchingPropertyDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
       "MemberDepartureDto": {
         "type": "object",
         "description": "For owner and admin of the agency.",
@@ -57984,6 +58711,78 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/ProfileDto"
+          }
+        }
+      },
+      "PropertyAdChannelDto": {
+        "type": "string",
+        "enum": [
+          "portal",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "PropertyAdTextDto": {
+        "type": "object",
+        "required": [
+          "channel",
+          "text",
+          "version",
+          "has_changed_property",
+          "warnings"
+        ],
+        "properties": {
+          "channel": {
+            "$ref": "#/components/schemas/PropertyAdChannelDto"
+          },
+          "has_changed_property": {
+            "type": "boolean",
+            "description": "What may be said of the property is not what it was when the text was saved"
+          },
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sentences to show beside the text, worked out now. They refuse nothing"
+          }
+        }
+      },
+      "PropertyAdTextsDto": {
+        "type": "object",
+        "required": [
+          "source_hash",
+          "texts"
+        ],
+        "properties": {
+          "source_hash": {
+            "type": "string",
+            "description": "Of the property now, to send back when saving"
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyAdTextDto"
+            },
+            "description": "Only the channels that have a text"
+          }
+        }
+      },
+      "PropertyAdTextsResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PropertyAdTextsDto"
           }
         }
       },
@@ -62002,6 +62801,95 @@
           }
         }
       },
+      "PropertySearchDto": {
+        "type": "object",
+        "description": "What a customer looks for. Every field is optional, and none is a free text. With nothing filled, or only the purpose, it matches nothing",
+        "required": [
+          "districts",
+          "categories"
+        ],
+        "properties": {
+          "bedrooms_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "maximum": 5,
+            "minimum": 1
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchedCategoryDto"
+            },
+            "description": "Any of them."
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "districts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Any of them, of that city.",
+            "maxItems": 10
+          },
+          "price_from_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the sale or of the rent, by the purpose, which it needs."
+          },
+          "price_to_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "purpose": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SearchPurposeDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Goes with the city.",
+            "example": "GO"
+          }
+        }
+      },
+      "PropertySearchResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoredPropertySearchDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PropertySectionDto": {
         "type": "string",
         "enum": [
@@ -65932,6 +66820,32 @@
           }
         }
       },
+      "SavePropertyAdTextBody": {
+        "type": "object",
+        "description": "version is the one of the text, 0 when the channel has none; source_hash is the one of the list that the person read",
+        "required": [
+          "version",
+          "source_hash",
+          "text"
+        ],
+        "properties": {
+          "source_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64
+          },
+          "text": {
+            "type": "string",
+            "description": "Up to 3000 characters in portal, 2200 in instagram and 4096 in whatsapp",
+            "maxLength": 4096,
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "SavePropertyReferralBody": {
         "type": "object",
         "required": [
@@ -65964,6 +66878,25 @@
             ],
             "format": "int64",
             "description": "Of the referral on the screen. Null when there was none."
+          }
+        }
+      },
+      "SavePropertySearchBody": {
+        "type": "object",
+        "required": [
+          "search"
+        ],
+        "properties": {
+          "search": {
+            "$ref": "#/components/schemas/PropertySearchDto"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the search on the screen. Null when there was none."
           }
         }
       },
@@ -66122,6 +67055,35 @@
             "description": "A whole CPF, CNPJ or WhatsApp."
           }
         }
+      },
+      "SearchPurposeDto": {
+        "type": "string",
+        "enum": [
+          "sale",
+          "rent"
+        ]
+      },
+      "SearchedCategoryDto": {
+        "type": "string",
+        "enum": [
+          "apartment",
+          "studio",
+          "flat",
+          "loft",
+          "penthouse",
+          "house",
+          "townhouse",
+          "condominium_house",
+          "office",
+          "store",
+          "floor_slab",
+          "commercial_point",
+          "lot",
+          "land",
+          "smallholding",
+          "country_place",
+          "farm"
+        ]
       },
       "SecondStepDto": {
         "type": "object",
@@ -69433,6 +70395,22 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "StoredPropertySearchDto": {
+        "type": "object",
+        "required": [
+          "version",
+          "search"
+        ],
+        "properties": {
+          "search": {
+            "$ref": "#/components/schemas/PropertySearchDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

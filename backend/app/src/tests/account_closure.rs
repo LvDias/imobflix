@@ -704,6 +704,7 @@ const STAYS: &[&str] = &[
     "customers.ownership_requests.from_member_id",
     "customers.ownership_requests.requested_by_member_id",
     "customers.ownership_requests.to_member_id",
+    "customers.property_searches.recorded_by_user_id",
     "customers.referrals.recorded_by_user_id",
     "finance.actions.user_id",
     "finance.book_access.member_id",

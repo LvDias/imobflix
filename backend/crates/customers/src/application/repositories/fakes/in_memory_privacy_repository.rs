@@ -93,6 +93,7 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             referrals_made: Vec::new(),
             property_referrals: Vec::new(),
             property_referrals_made: Vec::new(),
+            property_search: None,
             kept_values: Vec::new(),
             ownership_requests: Vec::new(),
             erasure_requests: Vec::new(),

@@ -478,6 +478,8 @@ END $$;
 -- Who referred each customer, as it is now: one removed or erased after the backup does not come back.
 CALL pg_temp.replace_rows('customers.referrals',
     'EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id) AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.referrer_id)');
+-- What each customer looks for, the same: one changed, emptied or erased since does not come back.
+CALL pg_temp.replace_rows('customers.property_searches', 'EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');
 DO $$ BEGIN
     IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
         DELETE FROM customers.ownership_requests;
@@ -1031,6 +1033,14 @@ BEGIN
             UPDATE properties.properties p SET status = 'off_market'
              WHERE p.status = 'rented' AND p.id IN (SELECT property_id FROM backup_rented)
                AND NOT EXISTS (SELECT 1 FROM properties.rentals r WHERE r.property_id = p.id AND r.ended_on IS NULL);
+        END IF;
+        -- The texts of the ad are the ones of the backup, but not of what was erased since, and a removed one stays removed.
+        IF to_regclass('properties.ad_texts') IS NOT NULL THEN
+            DELETE FROM properties.ad_texts t USING properties.properties p WHERE p.id = t.property_id AND p.anonymized_at IS NOT NULL;
+            IF to_regclass('was_properties.ad_texts') IS NOT NULL THEN
+                UPDATE properties.ad_texts t SET body = NULL, version = w.version FROM was_properties.ad_texts w
+                 WHERE w.property_id = t.property_id AND w.channel = t.channel AND w.body IS NULL;
+            END IF;
         END IF;
         -- What is on the site is what is on it now: nothing taken off comes back. What it shows of a property follows the
         -- property, and one whose district, city or state is not the one checked is to be checked again.
