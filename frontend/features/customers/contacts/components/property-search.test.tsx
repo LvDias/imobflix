@@ -61,10 +61,6 @@ async function openSheet(button = "Preencher o que procura") {
 }
 type Sheet = Awaited<ReturnType<typeof openSheet>>;
 const save = (sheet: Sheet) => userEvent.click(sheet.getByRole("button", { name: "Salvar" }));
-async function retype(field: HTMLElement, text: string) {
-  await userEvent.clear(field);
-  await userEvent.type(field, text);
-}
 
 afterEach(() => {
   toast.dismiss();
