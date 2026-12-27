@@ -84,4 +84,4 @@ The block of the state says it for the whole site (`my-site.md`, section 2): "O 
 - **"Ver imóveis"** goes to "Imóveis no site", in "Meu site", and appears when it is known which property left.
 - **"Escolher outra"** opens "Editar modelo". When the own one was deleted, it opens "Salvar como modelo", with what the site has.
 - **A photo of a property taken off the site** does not come back by itself when the property is chosen again (`../site-templates.md`, section 3).
-- **"Modelos" and the row** say "Seu site usa a versão anterior deste modelo."
+- **"Modelos" and the row** say "Seu site usa a versão anterior deste modelo. “Atualizar o site” também põe de volta a cor do modelo." The server does not keep the colour that was copied, so this also appears when the template has only another name and the site has another colour.

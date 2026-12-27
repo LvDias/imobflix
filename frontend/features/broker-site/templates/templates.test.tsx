@@ -504,7 +504,7 @@ describe("the row “Modelo”", () => {
       }),
     );
     await openRow(site);
-    expect(screen.getByText("Seu site usa a versão anterior deste modelo.")).toBeInTheDocument();
+    expect(screen.getByText(/versão anterior deste modelo\. “Atualizar o site” também põe de volta a cor do modelo\./)).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Atualizar o site" }));
     await waitFor(() => expect(sent).toEqual([{ version: 4, template_id: id }]));
   });

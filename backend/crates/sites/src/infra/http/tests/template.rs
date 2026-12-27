@@ -104,6 +104,7 @@ async fn the_site_has_a_copy_that_no_change_of_the_template_reaches() {
     );
     assert_eq!(scene.read(SITE).await.data(), shown);
 
+    // The colour that the site had is not kept: the one of the template comes back.
     let updated = used(&scene, 2, &template).await;
     assert_eq!(state(&updated), ["Outro nome", "current", "pink"]);
     let shown = scene.read(SITE).await.data();

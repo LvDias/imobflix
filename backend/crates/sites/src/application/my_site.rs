@@ -117,7 +117,8 @@ impl MySiteDesk {
         let Some(template) = self.templates.find(site.workspace_id, id).await? else {
             return Ok((DELETED.into(), Some(CopyState::Deleted)));
         };
-        // Only another name is not another version of the site, and its own colour is not one of the template.
+        // Another name alone is not another version. The colour that was copied is not kept, so one that the site
+        // changed since then also counts here, and updating puts the one of the template back: the screen says so.
         let is_same = template.version == version
             || template.look.is_arranged_as(&site.look) && template.accent == site.accent;
         let state = match is_same {

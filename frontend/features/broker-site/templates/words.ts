@@ -20,7 +20,7 @@ export const previewOf = (choice: Choice) =>
 export const templatesPage = "/meu-site/modelos";
 export const saveAsTemplate = `${templatesPage}?novo=do-site`;
 export const editTemplate = (id: string) => `${templatesPage}?editar=${id}`;
-export const olderVersion = "Seu site usa a versão anterior deste modelo.";
+export const olderVersion = "Seu site usa a versão anterior deste modelo. “Atualizar o site” também põe de volta a cor do modelo.";
 export const openingInHighlights = "A imagem da abertura não aparece: ela já está nos destaques.";
 
 const sizes: Record<Schemas["SiteHighlightsSizeDto"], string> = {
