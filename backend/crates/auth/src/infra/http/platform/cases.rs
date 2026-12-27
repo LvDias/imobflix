@@ -211,7 +211,7 @@ struct CreciCaseDto {
     was_refused_or_suspended: bool,
     /// Was approved some day, and is not suspended now.
     can_be_suspended: bool,
-    /// By who asks, after this request: without it there is no approval.
+    /// By who asks, after this request, and the photo came: without it there is no approval.
     is_card_opened: bool,
     /// The last 20, newest first.
     history: Vec<CreciCaseEventDto>,
@@ -335,7 +335,7 @@ impl CreciCaseDto {
             same_number: facts.same_number,
             was_refused_or_suspended: facts.was_refused_or_suspended,
             can_be_suspended: facts.was_ever_approved && !is_suspended,
-            is_card_opened: asked_at.is_some() && facts.card_opened_at >= asked_at,
+            is_card_opened: asked_at.is_some() && facts.card_shown_at >= asked_at,
             history: case.history.into_iter().map(Into::into).collect(),
             full_name: check.data.full_name,
             professional_name: check.data.professional_name,

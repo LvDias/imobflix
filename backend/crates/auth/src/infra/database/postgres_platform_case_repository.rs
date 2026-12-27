@@ -63,16 +63,21 @@ async fn person_checks(
     Ok(checks)
 }
 
-/// Locks the login, the profile and the check, in the order of the script that closes and erases an account.
-/// The address of who gets the e-mail.
-async fn lock(conn: &mut PgConnection, user_id: Uuid) -> Result<(String, Compared), UseCaseError> {
+/// Whoever closes or erases the account waits for the end of this transaction, or this one for them. The address
+/// of who gets the e-mail.
+async fn lock_login(conn: &mut PgConnection, user_id: Uuid) -> Result<String, UseCaseError> {
     let email: Option<String> = sqlx::query_scalar(
         "SELECT email FROM auth.users WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE",
     )
     .bind(user_id)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(conn)
     .await?;
-    let email = email.ok_or_else(not_found)?;
+    email.ok_or_else(not_found)
+}
+
+/// The login, the profile and the check, in the order of the script that closes and erases an account.
+async fn lock(conn: &mut PgConnection, user_id: Uuid) -> Result<(String, Compared), UseCaseError> {
+    let email = lock_login(conn, user_id).await?;
     Ok((email, rows::lock(conn, user_id).await?))
 }
 
@@ -93,14 +98,14 @@ async fn facts(
         .bind(check.user_id)
         .fetch_one(&mut *conn)
         .await?;
-    let (was_ever_approved, was_refused_or_suspended, card_opened_at): (
+    let (was_ever_approved, was_refused_or_suspended, card_shown_at): (
         bool,
         bool,
         Option<OffsetDateTime>,
     ) = sqlx::query_as(
         "SELECT coalesce(bool_or(event = 'approved'), false), \
          coalesce(bool_or(event IN ('refused', 'suspended')), false), \
-         max(occurred_at) FILTER (WHERE event = 'card_opened' AND team_user_id = $2) \
+         max(occurred_at) FILTER (WHERE event = 'card_shown' AND team_user_id = $2) \
          FROM auth.creci_check_events WHERE user_id = $1",
     )
     .bind(check.user_id)
@@ -113,7 +118,7 @@ async fn facts(
         same_number,
         was_ever_approved,
         was_refused_or_suspended,
-        card_opened_at,
+        card_shown_at,
     })
 }
 
@@ -259,7 +264,7 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
         user_id: Uuid,
         team: &SignedInUser,
         choose: ChooseCard<'_>,
-    ) -> Result<StoredFile, UseCaseError> {
+    ) -> Result<(StoredFile, CreciCheckEvent), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         let (_, compared) = lock(&mut tx, user_id).await?;
         let facts = facts(&mut tx, compared, team.user_id).await?;
@@ -268,7 +273,15 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
         let card = choose(facts)?;
         rows::insert_event(&mut tx, &event).await?;
         tx.commit().await?;
-        Ok(card)
+        Ok((card, event))
+    }
+
+    async fn record_card_shown(&self, opened: &CreciCheckEvent) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        lock_login(&mut tx, opened.user_id).await?;
+        rows::insert_event(&mut tx, &CreciCheckEvent::card_shown(opened)).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     async fn decide(

@@ -7062,7 +7062,7 @@ export interface components {
             has_photo: boolean;
             /** @description The last 20, newest first. */
             history: components["schemas"]["CreciCaseEventDto"][];
-            /** @description By who asks, after this request: without it there is no approval. */
+            /** @description By who asks, after this request, and the photo came: without it there is no approval. */
             is_card_opened: boolean;
             is_own: boolean;
             message?: string | null;

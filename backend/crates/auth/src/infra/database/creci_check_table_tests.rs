@@ -128,6 +128,7 @@ async fn an_event_says_who_did_it_and_nobody_acts_on_their_own(pool: PgPool) {
     for (who, what, reason, message, source) in [
         ("NULL", "'asked'", "NULL", "NULL", "NULL"),
         (team, "'card_opened'", "NULL", "NULL", "NULL"),
+        (team, "'card_shown'", "NULL", "NULL", "NULL"),
         (team, "'approved'", "NULL", "NULL", "'council_contact'"),
         (team, "'refused'", "'not_active'", "NULL", "NULL"),
         (team, "'suspended'", "'other'", "'dez letras'", "NULL"),

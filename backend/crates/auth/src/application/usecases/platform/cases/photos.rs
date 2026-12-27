@@ -33,7 +33,8 @@ impl OpenPhotosUseCase {
         self.clean(cleaner, &photo, PHOTO_WIDTH).await
     }
 
-    /// The look is recorded first. Without the record there is no photo; without the photo the record stays.
+    /// The look is recorded first, and that the photo is ready last. Without either record there is no photo; without
+    /// the photo the first record stays, and proves no look.
     pub async fn card(&self, team: &SignedInUser, user_id: Uuid) -> Result<Vec<u8>, UseCaseError> {
         let cleaner = self.cleaner()?;
         let _ = self
@@ -45,11 +46,13 @@ impl OpenPhotosUseCase {
             .await?;
         let team_user_id = team.user_id;
         let choose = move |facts: CaseFacts| card_that_waits(facts, team_user_id);
-        let card = self
+        let (card, opened) = self
             .repository
             .record_card_opened(user_id, team, &choose)
             .await?;
-        self.clean(cleaner, &card, CARD_WIDTH).await
+        let photo = self.clean(cleaner, &card, CARD_WIDTH).await?;
+        self.repository.record_card_shown(&opened).await?;
+        Ok(photo)
     }
 
     fn cleaner(&self) -> Result<&Arc<dyn PhotoCleaner>, UseCaseError> {

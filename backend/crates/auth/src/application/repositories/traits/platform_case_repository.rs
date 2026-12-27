@@ -34,8 +34,8 @@ pub struct CaseFacts {
     pub same_number: bool,
     pub was_ever_approved: bool,
     pub was_refused_or_suspended: bool,
-    /// The last time that who asks opened the card of this person.
-    pub card_opened_at: Option<OffsetDateTime>,
+    /// When who asks opened the card of this person, the last time that the photo reached them.
+    pub card_shown_at: Option<OffsetDateTime>,
 }
 
 pub struct CaseFile {
@@ -74,13 +74,16 @@ pub trait PlatformCaseRepository: Send + Sync {
 
     async fn photo(&self, user_id: Uuid) -> Result<StoredFile, UseCaseError>;
 
-    /// The look is recorded when this answers, whatever happens to the photo later.
+    /// The look is recorded when this answers, whatever happens to the photo later. It proves nothing by itself.
     async fn record_card_opened(
         &self,
         user_id: Uuid,
         team: &SignedInUser,
         choose: ChooseCard<'_>,
-    ) -> Result<StoredFile, UseCaseError>;
+    ) -> Result<(StoredFile, CreciCheckEvent), UseCaseError>;
+
+    /// The photo of this look is ready to go: the proof that an approval asks for.
+    async fn record_card_shown(&self, opened: &CreciCheckEvent) -> Result<(), UseCaseError>;
 
     /// The row, its event and the e-mail to the person, all or none.
     async fn decide(

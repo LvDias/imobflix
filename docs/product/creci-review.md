@@ -93,13 +93,13 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 ### The card
 
 22. **Only in a waiting request.** Not when checking again, not in the search: there the page of the council is enough.
-23. **One look, one record.** `POST …/card-views` writes `card_opened`, with who, whose, when and in which session, **and only then** reads the photo. Without the record there is no photo. If the storage fails afterwards, the record stays: it says more than what happened, never less.
+23. **One look, one record.** `POST …/card-views` writes `card_opened`, with who, whose, when and in which session, **and only then** reads the photo. Without the record there is no photo. If the storage fails afterwards, the record stays: it says more than what happened, never less. **It proves no look by itself:** a second event, `card_shown`, is written when the clean photo is ready, before its bytes are answered, and without it there is no photo either. It has the moment of its `card_opened`, so that a photo that took long does not prove the card that took its place. It is in no list, not even the one of the broker: there it would be the same look twice.
 24. **The photo comes in the answer itself,** not as a signed link: a link works for anyone who receives it, and its address has the id of the account. The same goes for the profile photo. **Both leave without their metadata,** turned the right way up: a photo of a phone says where it was taken. The stored file does not change. One that cannot be read is a 422 on `card`. It is not kept by the page, and closing the case drops it. Nothing stops a photo of the screen: the area says that each look is recorded. [R]
 25. Up to **30 looks, 30 searches, 60 opened cases and 30 decisions an hour** for each person of the team. Without the last one, a stolen entry could take every site down in minutes.
 
 ### The decision
 
-26. **Approve** asks for: the card opened by **the same person** after the request; where they looked ("Consulta no site do conselho", "Certidão de regularidade", "Contato com o conselho" †); and four confirmations: number, state and type; name; active situation; photo and name of the card. It writes the day to check again: **180 days** later [Q3].
+26. **Approve** asks for: the card opened by **the same person** after the request, and that reached them (`card_shown`); where they looked ("Consulta no site do conselho", "Certidão de regularidade", "Contato com o conselho" †); and four confirmations: number, state and type; name; active situation; photo and name of the card. It writes the day to check again: **180 days** later [Q3].
 27. **Refuse** asks for a reason of the list, and "Outro motivo" for a text. **Suspend** asks for the same, and serves for anybody who was ever approved: checked, with changed data, or waiting again. With a request waiting, it also takes it out of the queue.
 
 | Code | Broker reads † | Refuse | Suspend |
@@ -198,7 +198,7 @@ auth.creci_checks                             -- one row for each person: how it
 
 auth.creci_check_events                       -- only grows
   id UUID PK · user_id → auth.users (whose CRECI) · team_user_id NULL (null: the person)
-  event TEXT CHECK (asked, card_opened, approved, refused, suspended)
+  event TEXT CHECK (asked, card_opened, card_shown, approved, refused, suspended)
   creci_number · creci_state · reason NULL · message NULL · source NULL
   consent_version INT NULL                    -- only of asked: the text the person read, written by the server
   session_id UUID · occurred_at
@@ -213,7 +213,7 @@ auth.notices.kind  + 'creci_check_ended'
 - **Grants** (`grants.sql`): `platform_members`, only `SELECT`. `platform_entries` and `creci_check_events`, `SELECT, INSERT`. `creci_checks`, `SELECT, INSERT, UPDATE`. The record of who looked cannot be changed nor erased by the API.
 - **The record is not `audit.records`** nor `person_events`. The first belongs to an account, and the profile does not; the second belongs to the caller, and here somebody looks at another. `data-conventions.md` gets this exception.
 - **Who of the team decided or looked has no foreign key:** a restore may lose the sign-up of somebody of the team, and must not lose with it who is barred.
-- **Locks,** always in this order: profile, check. The change, its event and its notice are one transaction. **One file writes these two tables,** `infra/database/creci_check_rows.rs`: `lock` begins the transaction, `save` stores the row with its event, and `insert_event` alone is for the look at the card. Nobody else has an `INSERT` or an `UPDATE` of them.
+- **Locks,** always in this order: profile, check. The change, its event and its notice are one transaction. **One file writes these two tables,** `infra/database/creci_check_rows.rs`: `lock` begins the transaction, `save` stores the row with its event, and `insert_event` alone is for the two events of the look at the card. Nobody else has an `INSERT` or an `UPDATE` of them.
 - **`barred_at`** is written by a suspension, by a refusal for any reason but `card_unreadable`, and by asking again after a change of the data ended an approval. The last one goes in the transaction of the request, before the copy takes the new data.
 - **Later, with the catalogue, which is not in this build,** a suspension, and a refusal that writes `barred_at`, also raise `access_epoch` of the individual account of that person, in the same transaction: the released addresses end at once, and approving again does not bring them back (K 29). Changing the data by their own hand does not raise it: there the tolerance of K 29 is the one that counts.
 - **`platform_entries` is never cleaned,** and the API may not delete from it: it is a record.
@@ -233,8 +233,8 @@ auth.notices.kind  + 'creci_check_ended'
 | `GET /api/platform/creci-checks/search?state=&number=` | same | criterion 18 |
 | `GET /api/platform/creci-checks/{user_id}` | same | the case. 404 for who never asked |
 | `GET …/{user_id}/photo` | same | the bytes of the profile photo, clean, `nosniff`. 404 without one |
-| `POST …/{user_id}/card-views` | same | the bytes of the card, clean, `nosniff`. One transaction locks, checks that the request waits and that the key is still the one of the profile, and writes the event; only then that same key is read |
-| `POST …/{user_id}/approval`, `/refusal`, `/suspension` | same | criteria 26 to 31. The first two carry `version`, and a repeated one is 409. The approval carries `same_number` too, and wants a `card_opened` of the same person at or after `asked_at`. The suspension carries none |
+| `POST …/{user_id}/card-views` | same | the bytes of the card, clean, `nosniff`. One transaction locks, checks that the request waits and that the key is still the one of the profile, and writes `card_opened`; only then that same key is read. `card_shown` is written before the answer |
+| `POST …/{user_id}/approval`, `/refusal`, `/suspension` | same | criteria 26 to 31. The first two carry `version`, and a repeated one is 409. The approval carries `same_number` too, and wants a `card_shown` of the same person at or after `asked_at`. The suspension carries none |
 
 - `state` is one of `not_asked`, `waiting`, `request_changed`, `checked`, `data_changed`, `refused`, `suspended`.
 - The platform routes take an optional `SignedInUser`, so that its absence is the same 404, and never `Actor`: a person of the team may have no account. **The area is a router of its own,** nested at `/api/platform` beside `/api`, and not part of `closed_api`: the tools of the chat never receive it. From the outside in: `auth::platform::hide`, `auth::protect`, the gate `auth::platform::only_the_team`, `terms_routes::close`, the routes. `hide` answers the 404 of an unknown route to everything that did not pass the gate, whatever refused it. An unknown path and a wrong method answer the same, and the wrong method without the `Allow` header that axum would add outside every layer. **The entry is asked by a layer** around every route of `cases.rs` (`only_who_entered`), and not by each use case, where one could forget it: a test goes over the routes of the contract.
@@ -292,8 +292,8 @@ Beside the rules above, which are criteria too:
 44. While waiting, replacing or removing the card takes the request out of the queue, and a decision already on the screen of the team is 409.
 45. Every route under `/api/platform` answers the same 404, byte by byte and with the same headers, to: nobody signed in, an owner, an administrator of an agency, somebody removed from the team, somebody with new Terms to accept, another channel, and with the switch off. The test finds the routes by itself and sends to each: the right method, every other method, a body that is not JSON, one without a field, one too big, and a write without the same origin. It compares with the same request to a path that does not exist, and also tries an invented path inside the area.
 46. With the role and without the entry, with the entry of another session, after 4 hours, with two steps turned off meanwhile, or with another enrolment: 403, and nothing is read. The same code sent twice, also at once, opens one entry.
-47. With the insert in `creci_check_events` refused, no byte of the card is answered.
-48. Nobody approves without having opened that card after that request: `CreciCheck::approve` asks for the proof (`Evidence`) and refuses without it. Nor their own request, by the API or by SQL: the database has a `CHECK` for the own one, and none for the card.
+47. With the insert in `creci_check_events` refused, of `card_opened` or of `card_shown`, no byte of the card is answered.
+48. Nobody approves without having opened that card after that request, and a look whose photo failed does not count: `CreciCheck::approve` asks for the proof (`Evidence`) and refuses without it. Nor their own request, by the API or by SQL: the database has a `CHECK` for the own one, and none for the card.
 49. With every column of the person filled with a marked text, no answer of the area has a link to a file, the metadata of a photo, e-mail, phone, address, bank data, full CPF or the id of an account. The e-mail and the logs have none of the marks.
 50. The role of the API in the database fails to insert, change or delete in `platform_members`, and to change or delete in `creci_check_events` and `platform_entries`.
 51. The four rows of the table of criterion 33 for the list of the site, with an account in the list and one out of it (part H). And a wrong value in each variable.

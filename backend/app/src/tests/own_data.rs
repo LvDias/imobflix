@@ -117,8 +117,8 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
          FROM auth.users u JOIN auth.users team ON team.email = CASE WHEN u.email = 'bia@example.com' THEN 'duda@example.com' \
          ELSE 'bia@example.com' END; \
          INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, session_id, occurred_at) \
-         SELECT gen_random_uuid(), user_id, decided_by_user_id, 'card_opened', creci_number, creci_state, gen_random_uuid(), now() \
-         FROM auth.creci_checks",
+         SELECT gen_random_uuid(), user_id, decided_by_user_id, event, creci_number, creci_state, gen_random_uuid(), now() \
+         FROM auth.creci_checks CROSS JOIN unnest(ARRAY['card_opened', 'card_shown']) AS event",
     )
     .await;
     sqlx::query(

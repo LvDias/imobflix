@@ -40894,7 +40894,7 @@
           },
           "is_card_opened": {
             "type": "boolean",
-            "description": "By who asks, after this request: without it there is no approval."
+            "description": "By who asks, after this request, and the photo came: without it there is no approval."
           },
           "is_own": {
             "type": "boolean"

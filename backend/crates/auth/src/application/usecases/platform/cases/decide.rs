@@ -54,7 +54,7 @@ impl DecideCreciCheckUseCase {
                 version: request.version,
                 saw_same_number: request.same_number,
                 same_number_now: facts.same_number,
-                card_opened_at: facts.card_opened_at,
+                card_opened_at: facts.card_shown_at,
             };
             let has_card = facts.check.waiting.is_some();
             let approved =

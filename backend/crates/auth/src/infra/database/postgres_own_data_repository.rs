@@ -174,7 +174,8 @@ impl PostgresOwnDataRepository {
         };
         let events = sqlx::query_as::<_, CreciCheckEventRow>(
             "SELECT event, creci_number, creci_state, reason, message, source, occurred_at \
-             FROM auth.creci_check_events WHERE user_id = $1 ORDER BY occurred_at DESC, id DESC",
+             FROM auth.creci_check_events WHERE user_id = $1 AND event <> 'card_shown' \
+             ORDER BY occurred_at DESC, id DESC",
         )
         .bind(user_id)
         .fetch_all(&self.pool)

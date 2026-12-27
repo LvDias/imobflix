@@ -72,13 +72,14 @@ CREATE INDEX creci_checks_due_idx ON auth.creci_checks (check_again_on, user_id)
 CREATE INDEX creci_checks_number_idx ON auth.creci_checks
     (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'));
 
--- What happened to each check, and who of the team opened the card. The API may only add to it.
+-- What happened to each check, and who of the team opened the card. card_opened is written before the photo is read, and
+-- card_shown when it was ready to go: only the second proves a look. The API may only add to it.
 CREATE TABLE auth.creci_check_events (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES auth.users (id),
     -- Empty when it was the person. Without a foreign key, as above.
     team_user_id UUID,
-    event TEXT NOT NULL CHECK (event IN ('asked', 'card_opened', 'approved', 'refused', 'suspended')),
+    event TEXT NOT NULL CHECK (event IN ('asked', 'card_opened', 'card_shown', 'approved', 'refused', 'suspended')),
     creci_number TEXT NOT NULL,
     creci_state TEXT NOT NULL,
     reason TEXT CHECK (reason IN (

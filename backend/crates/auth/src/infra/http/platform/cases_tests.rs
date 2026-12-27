@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use shared_kernel::{InMemoryStorage, SignedInUser, Storage, UseCaseError};
 use sqlx::PgPool;
 use time::Duration;
+use tokio::sync::Notify;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -210,7 +211,7 @@ impl World {
     /// Without the looks at the card.
     async fn decisions(&self, person: Uuid) -> Vec<String> {
         sqlx::query_scalar(
-            "SELECT event FROM auth.creci_check_events WHERE user_id = $1 AND event <> 'card_opened' \
+            "SELECT event FROM auth.creci_check_events WHERE user_id = $1 AND event NOT LIKE 'card_%' \
              ORDER BY occurred_at, id",
         )
         .bind(person)
@@ -227,6 +228,17 @@ impl World {
         )
         .bind(person)
         .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
+    /// The looks whose photo was ready to go.
+    async fn shown(&self, person: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM auth.creci_check_events WHERE user_id = $1 AND event = 'card_shown'",
+        )
+        .bind(person)
+        .fetch_one(&self.pool)
         .await
         .unwrap()
     }
@@ -397,9 +409,73 @@ async fn without_the_record_there_is_no_photo_and_without_the_photo_the_record_s
     assert_eq!(card.error(), (422, "card".into()));
     assert_eq!(world.looks(ana).await.len(), 2);
 
+    // Neither of these looks proves anything.
+    assert_eq!(world.shown(ana).await, 0);
+    let team = world.team(bruno);
+    let case = team.case(ana).await;
+    assert_eq!(case["is_card_opened"], false);
+    let answer = team.post(ana, "approval", approval(&case)).await;
+    assert_eq!(answer.error(), (409, "refused".into()));
+
+    // Nor is a photo that was ready answered without its record.
+    world.context.photo_cleaner = Some(Arc::new(FakePhotoCleaner));
+    let refuse =
+        "ALTER TABLE auth.creci_check_events ADD CONSTRAINT nothing CHECK (event <> 'card_shown')";
+    sqlx::query(refuse).execute(&pool).await.unwrap();
+    let card = world.team(bruno).open_card(ana).await;
+    assert_eq!(card.error(), (500, "internal_error".into()));
+
     // Never the bytes as they were stored.
     world.context.photo_cleaner = None;
     assert_eq!(world.team(bruno).open_card(ana).await.status, 500);
+}
+
+/// Holds each photo until the test lets it go.
+#[derive(Default)]
+struct SlowPhotos {
+    opening: Notify,
+    go_on: Notify,
+}
+
+#[async_trait]
+impl PhotoCleaner for SlowPhotos {
+    async fn clean(&self, photo: Vec<u8>, _: u32) -> Result<Vec<u8>, UseCaseError> {
+        self.opening.notify_one();
+        self.go_on.notified().await;
+        Ok(photo)
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_photo_that_took_long_proves_no_later_request_nor_reaches_a_closed_account(pool: PgPool) {
+    let mut world = World::new(&pool).await;
+    let bruno = world.bruno().await.user.user_id;
+    let ana = world.asking(1, "12345").await;
+    let photos = Arc::new(SlowPhotos::default());
+    world.context.photo_cleaner = Some(photos.clone());
+    let bruno = world.team(bruno);
+    let open = || {
+        let bruno = bruno.clone();
+        tokio::spawn(async move { bruno.open_card(ana).await.status })
+    };
+
+    let card = open();
+    photos.opening.notified().await;
+    world.ask(ana, 0).await;
+    photos.go_on.notify_one();
+    assert_eq!(card.await.unwrap(), 200);
+    let case = bruno.case(ana).await;
+    assert_eq!(case["is_card_opened"], false);
+    let answer = bruno.post(ana, "approval", approval(&case)).await;
+    assert_eq!(answer.error(), (409, "refused".into()));
+
+    let card = open();
+    photos.opening.notified().await;
+    let close = "UPDATE auth.users SET deleted_at = now() WHERE id = $1";
+    world.run(close, ana).await;
+    photos.go_on.notify_one();
+    assert_eq!(card.await.unwrap(), 404);
+    assert_eq!(world.shown(ana).await, 1);
 }
 
 #[sqlx::test(migrations = "./migrations")]

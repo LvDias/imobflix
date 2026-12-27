@@ -87,7 +87,9 @@ pub fn creci_check_source(source: CreciCheckSource) -> Label {
 pub fn creci_check_event(kind: CreciCheckEventKind) -> Label {
     let shown = match kind {
         CreciCheckEventKind::Asked => "Você pediu a conferência",
-        CreciCheckEventKind::CardOpened => "A equipe do Imobflix abriu a foto da sua carteira",
+        CreciCheckEventKind::CardOpened | CreciCheckEventKind::CardShown => {
+            "A equipe do Imobflix abriu a foto da sua carteira"
+        }
         CreciCheckEventKind::Approved => "Conferido",
         CreciCheckEventKind::Refused => "Não conferido",
         CreciCheckEventKind::Suspended => "Conferência suspensa",

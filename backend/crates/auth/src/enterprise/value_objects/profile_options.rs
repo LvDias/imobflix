@@ -101,6 +101,7 @@ chosen_enum!(CreciCheckSource {
 chosen_enum!(CreciCheckEventKind {
     Asked => "asked",
     CardOpened => "card_opened",
+    CardShown => "card_shown",
     Approved => "approved",
     Refused => "refused",
     Suspended => "suspended",
