@@ -146,6 +146,7 @@ pub fn departure_notices(
         )),
         members: context.members.clone(),
         mailer,
+        has_waiting_term: context.departures.has_waiting_term(),
     }
 }
 
@@ -239,6 +240,11 @@ impl DepartureSwitches {
         (self.packages && self.originals).then_some(original_term::DAYS_KEPT)
     }
 
+    /// Whether the documents of who has no individual account are erased one day: only then may a text say a date.
+    pub fn has_waiting_term(self) -> bool {
+        self.agency_copy_days().is_some() && self.waits
+    }
+
     /// Nothing is copied nor arrives until it is on again, so no page may say that it comes by itself.
     pub fn is_delivery_paused(self) -> bool {
         !self.packages
@@ -281,7 +287,9 @@ pub fn package_routines(
             stuck: Mutex::default(),
         }),
         originals: erases.then(|| departure_originals(context, mailer.clone())),
-        waits: (erases && switches.waits).then(|| departure_waits(context, mailer)),
+        waits: switches
+            .has_waiting_term()
+            .then(|| departure_waits(context, mailer)),
     }
 }
 

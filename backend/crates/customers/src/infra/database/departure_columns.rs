@@ -396,7 +396,7 @@ const ERASED_READS: [(&str, usize, &str); 26] = [
     ),
     (
         "postgres_departure_notice_repository.rs",
-        1,
+        2,
         "without a package, and the term needs one",
     ),
     (
