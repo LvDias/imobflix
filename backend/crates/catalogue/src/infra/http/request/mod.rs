@@ -113,7 +113,7 @@ pub struct SentAddressRequestDto {
     offer_id: Option<Uuid>,
     #[schema(example = "IM-0042")]
     code: String,
-    /// Null: the captor does not take part now.
+    /// Null exactly when `offer_id` is null.
     captor: Option<CatalogueBrokerDto>,
     reason: AddressRequestReasonDto,
     status: AddressRequestStatusDto,

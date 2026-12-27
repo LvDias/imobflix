@@ -61640,7 +61640,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CatalogueBrokerDto",
-                "description": "Null: the captor does not take part now."
+                "description": "Null exactly when `offer_id` is null."
               },
               {
                 "type": "null"
