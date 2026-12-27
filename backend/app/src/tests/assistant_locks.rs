@@ -98,7 +98,9 @@ pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
 }
 
 fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
-    let (auth, customers) = contexts(pool);
+    let (auth, mut customers) = contexts(pool);
+    // Off, answering a proposal is refused before anybody looks at who asks.
+    customers.proposals_enabled = true;
     let configured = sites::configured(pool, [actor.workspace_id()]);
     let api = http::routes_without_the_lock(pool.clone(), &auth, customers, configured, roomy());
     Router::new()
@@ -443,6 +445,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
     let acceptance = json!({ "text_version": 1 });
     let personal_books = json!({ "enabled": true });
     let dashboard = json!({ "name": "Painel", "cards": [] });
+    let proposal = json!({ "action_id": id, "version": 1, "status": "accepted" });
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -462,6 +465,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "/api/assistant/acceptances" => Some(&acceptance),
             "/api/assistant/personal-books" => Some(&personal_books),
             "/api/dashboards" => Some(&dashboard),
+            "/api/activities/{id}/answer" => Some(&proposal),
             path if path.starts_with("/api/site") => Some(&site),
             _ => bodies.iter().find(of_path).map(|(_, body)| body),
         };
