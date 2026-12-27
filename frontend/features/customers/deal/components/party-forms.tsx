@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { FieldProblem } from "@/components/shared/field-problem";
+import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { InternationalPhoneField } from "@/components/shared/international-phone-field";
 import { RadioField } from "@/components/shared/radio-field";
@@ -79,6 +80,7 @@ export function NewPartyForm({
   const formRef = useRef<HTMLFormElement>(null);
   const confirmedNew = useRef(false);
   const isRegistering = useRef(false);
+  const afterRedraw = useAfterRedraw();
   const [start] = useState(registered);
   const { update } = useDealWrites(deal.id);
   const { matches, clear, isNew } = usePossibleMatches(findMatches);
@@ -105,7 +107,7 @@ export function NewPartyForm({
     form.clearErrors(["contact", "name", "whatsapp", "ownership"]);
   }
 
-  const focusLater = (name: "contact" | "name" | "whatsapp" | "role") => requestAnimationFrame(() => setFocus(name));
+  const focusLater = (name: "contact" | "name" | "whatsapp" | "role") => afterRedraw(() => setFocus(name));
 
   return (
     <DealForm

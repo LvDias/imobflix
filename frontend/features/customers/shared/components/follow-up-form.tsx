@@ -8,6 +8,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { businessDate, formatDay, isValidDate } from "@/components/shared/business-date";
 import { DateField } from "@/components/shared/date-field";
 import { maybeDone, sendAgain } from "@/components/shared/failure-text";
+import { useAfterRedraw } from "@/components/shared/focus-next";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, useLateFailure } from "@/components/shared/form-sheet";
 import { useLateSubmit } from "@/components/shared/late-submit";
@@ -388,8 +389,9 @@ function ContactChoice({
   const { data: user } = useCurrentUser();
   const canRegister = Boolean(user?.workspace?.permissions.includes("customer:write"));
   const groupRef = useRef<HTMLDivElement>(null);
+  const afterRedraw = useAfterRedraw();
   const focusControl = () =>
-    requestAnimationFrame(() => groupRef.current?.querySelector<HTMLElement>("input, button")?.focus());
+    afterRedraw(() => groupRef.current?.querySelector<HTMLElement>("input, button")?.focus());
   if (contact && fixed) return <FixedValue label="Cliente">{contact.name}</FixedValue>;
   return (
     <div ref={groupRef} role="group" aria-label="Cliente">
