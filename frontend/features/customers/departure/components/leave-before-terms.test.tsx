@@ -118,7 +118,7 @@ describe("leaving before the new terms", () => {
     await confirm();
     await waitFor(() => expect(leavePage).toHaveBeenCalledOnce());
     const [path, notice] = leavePage.mock.calls[0];
-    expect(notice).toBe("Você saiu de Imobiliária Exemplo. Para ver a sua saída, aceite os novos Termos.");
+    expect(notice).toBe("Você saiu de Imobiliária Exemplo. A sua saída fica em Segurança.");
     const url = new URL(path, "http://site");
     expect(url.pathname).toBe("/novos-termos");
     expect(url.searchParams.get("voltar")).toBe("/configuracoes/seguranca/saidas/saida");

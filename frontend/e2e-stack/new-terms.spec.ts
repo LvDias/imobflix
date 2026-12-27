@@ -332,7 +332,7 @@ test("who does not accept leaves the agency with the password, and nothing else 
       const sheet = page.getByRole("dialog", { name: `Sair de ${ana.account}?` });
       await sheet.getByLabel("Senha atual", { exact: true }).fill(bruno.password);
       await sheet.getByRole("button", { name: "Sair da imobiliária" }).click();
-      await expect(page.getByText(`Você saiu de ${ana.account}. Para ver a sua saída, aceite os novos Termos.`)).toBeVisible();
+      await expect(page.getByText(`Você saiu de ${ana.account}. A sua saída fica em Segurança.`)).toBeVisible();
       await expect(button(page, "Aceitar e continuar")).toBeVisible();
       await expect(button(page, /^Ver a saída de/)).toHaveCount(0);
       expect((await members()).map(({ id }) => id)).not.toContain(brunoId);

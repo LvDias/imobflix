@@ -115,7 +115,7 @@ export function LeavePage() {
                   // The id of the departure goes at the end: accepting the terms opens it.
                   done: {
                     path: termsPath(departuresPath),
-                    notice: `Você saiu de ${accountName}. Para ver a sua saída, aceite os novos Termos.`,
+                    notice: `Você saiu de ${accountName}. A sua saída fica em Segurança.`,
                   },
                 }
               : {

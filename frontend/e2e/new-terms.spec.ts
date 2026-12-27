@@ -215,7 +215,7 @@ for (const width of [360, 1280]) {
     await sheet.getByLabel("Senha atual").fill("senha-de-teste");
     await expectAccessible(page, width);
     await page.keyboard.press("Enter");
-    await expect(page.getByText(`Você saiu de ${name}. Para ver a sua saída, aceite os novos Termos.`)).toBeVisible();
+    await expect(page.getByText(`Você saiu de ${name}. A sua saída fica em Segurança.`)).toBeVisible();
     await expect.poll(() => new URL(page.url()).searchParams.get("voltar")).toBe("/configuracoes/seguranca/saidas/saida");
     expect(sent).toEqual([
       { workspace_id: id },
