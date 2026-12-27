@@ -7,15 +7,19 @@ SELECT :'step'::text AS step, :'account'::uuid AS account, NULL::text AS what_ch
 
 DO $$ DECLARE
     request asked%ROWTYPE;
+    found_kind text;
     changed bigint;
 BEGIN
     SELECT * INTO STRICT request FROM asked;
     IF request.step NOT IN ('block', 'lift') THEN
         RAISE EXCEPTION 'nothing changed: the step is block or lift';
     END IF;
-    PERFORM 1 FROM auth.workspaces WHERE id = request.account AND deleted_at IS NULL FOR UPDATE;
+    SELECT kind INTO found_kind FROM auth.workspaces WHERE id = request.account AND deleted_at IS NULL FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'nothing changed: no account has this id, or it was already erased';
+    END IF;
+    IF found_kind <> 'individual' THEN
+        RAISE EXCEPTION 'nothing changed: only an individual account takes part in the catalogue, and this one is of the kind %', found_kind;
     END IF;
     IF request.step = 'block' THEN
         INSERT INTO catalogue.blocks (workspace_id, blocked_at) VALUES (request.account, now()) ON CONFLICT DO NOTHING;
@@ -30,8 +34,14 @@ BEGIN
     END IF;
 END $$;
 
-SELECT a.account, a.what_changed, b.blocked_at,
-       (SELECT count(*) FROM properties.catalogue_offers o WHERE o.workspace_id = a.account) AS offers
-  FROM asked a LEFT JOIN catalogue.blocks b ON b.workspace_id = a.account;
+SELECT a.account, w.kind,
+       (SELECT string_agg(u.email, ', ') FROM auth.members m JOIN auth.users u ON u.id = m.user_id
+         WHERE m.workspace_id = a.account AND m.role = 'owner' AND m.deleted_at IS NULL) AS owner,
+       (SELECT count(*) FROM properties.catalogue_offers o WHERE o.workspace_id = a.account) AS offers,
+       r.open_requests, r.released_addresses, a.what_changed, b.blocked_at
+  FROM asked a JOIN auth.workspaces w ON w.id = a.account LEFT JOIN catalogue.blocks b ON b.workspace_id = a.account
+  CROSS JOIN LATERAL (
+       SELECT count(*) FILTER (WHERE status = 'open') AS open_requests, count(*) FILTER (WHERE status = 'released') AS released_addresses
+         FROM catalogue.address_requests WHERE a.account IN (captor_workspace_id, asker_workspace_id)) r;
 COMMIT;
 \echo APPLIED

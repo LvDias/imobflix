@@ -264,8 +264,8 @@ Before going back to a version from before the catalogue between brokers, look f
 
 ```
 docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
-SELECT 'blocked account' AS what, workspace_id AS id, NULL::uuid AS property, blocked_at AS since FROM catalogue.blocks
-UNION ALL SELECT 'offer held', id, property_id, held_at FROM properties.catalogue_offers WHERE held_at IS NOT NULL ORDER BY 1, 4;
+SELECT 'blocked account' AS what, workspace_id AS account, NULL::uuid AS offer, NULL::uuid AS property, blocked_at AS since FROM catalogue.blocks
+UNION ALL SELECT 'offer held', workspace_id, id, property_id, held_at FROM properties.catalogue_offers WHERE held_at IS NOT NULL ORDER BY 1, 5;
 SQL
 ```
 

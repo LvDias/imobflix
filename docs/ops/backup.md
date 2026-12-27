@@ -270,7 +270,7 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
    docker exec -i <postgres container> psql -qAt -v ON_ERROR_STOP=1 -v copy="$COPY" -U imobflix -d imobflix < catalogue-after-restore.sql
    ```
 
-   **It must end with `CHECKED`. Without it, nothing was shut: do not open the site, and ask for help.** Above it is what changed: `offers that wait for their captor: 12, requests cancelled: 3, addresses ended: 1`, with other numbers, or `the copy is from before the catalogue: nothing to shut`. Running it again before the site opens does no harm. With `the API is connected`, the API is still up: stop it, as in step 3, and run it again.
+   **It must end with `CHECKED`. Without it, nothing was shut: do not open the site, and ask for help.** Above it is what changed: `offers that wait for their captor: 12, requests cancelled: 3, addresses ended: 1`, with other numbers, or `the copy is from before the catalogue: nothing to shut`. Running it again before the site opens does no harm. With `the API is connected`, the API is still up: stop it, as in step 2, and run it again. With `invalid input syntax` or `out of range`, the day and time were typed wrong: go back to `read -r COPY`.
 
    **Then apply the list of blocked accounts and the list of offers held:** "After a restore", in `catalogue-block.md` and in `catalogue-hold.md`. **If it said that the copy is from before the catalogue,** the lists wait for the tables: follow "When the copy is from before the catalogue", below, which starts before step 7.
 
