@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use ::catalogue::{CatalogueContext, CataloguePorts, CatalogueSwitches, InMemoryCatalogue};
+use ::catalogue::{
+    Broker, CatalogueContext, CataloguePorts, CatalogueSwitches, Creci, InMemoryCatalogue,
+};
 
 use super::grants::sources;
 use super::*;
@@ -105,6 +107,58 @@ async fn every_route_of_the_catalogue_is_not_found_for_a_signed_in_account(pool:
     }
 }
 
+/// Criteria 31 and 33: near a number, one line with the account, the name of the number and the total. What was looked
+/// for is in none.
+#[sqlx::test(migrations = false)]
+async fn the_log_has_who_is_near_a_number_and_nothing_that_was_looked_for(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let creci = Creci::new("GO", "10001").unwrap();
+    let catalogue = Arc::<InMemoryCatalogue>::default();
+    catalogue.brokers.lock().unwrap().push(Broker {
+        workspace_id: ana.workspace_id,
+        professional_name: "Pessoa Marcada".into(),
+        creci: creci.clone(),
+        is_company: false,
+        cities: Vec::new(),
+    });
+    sqlx::query(
+        "INSERT INTO catalogue.participants VALUES ($1, '+5562900000001', 1, now(), $1, 1)",
+    )
+    .bind(ana.workspace_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut context = context(&pool);
+    context.switches.accounts.insert(ana.workspace_id, creci);
+    context.switches.limits.pages_per_day = 5;
+    context.ports.brokers = catalogue;
+    let router = router_of(&pool, Some(context), true);
+    let session = ana.sign_in(&router).await;
+    let asked = async {
+        let list = "/api/catalogue/offers?state=GO&city=Cidade-Marcada&district=Setor-Marcado";
+        for expected in [200, 200, 200, 200, 200, 429] {
+            let (status, answer) = call(&router, &session, "GET", list, json!({})).await;
+            assert_eq!(status, expected, "{answer}");
+        }
+        let creci = json!({ "state": "GO", "number": "Marcado77" });
+        let search = "/api/catalogue/brokers/search";
+        let answer = call(&router, &session, "POST", search, creci).await;
+        assert_eq!(answer.0, 404);
+    };
+    let ((), logs) = plain_logs::logs_of(asked).await;
+    let near: Vec<&str> = logs
+        .lines()
+        .filter(|line| line.contains("near a number"))
+        .collect();
+    assert_eq!(near.len(), 1, "{logs}");
+    let account = ana.workspace_id.to_string();
+    for part in [account.as_str(), "pages_per_day", "total=4"] {
+        assert!(near[0].contains(part), "{}", near[0]);
+    }
+    assert!(!logs.contains("Marcad"), "{logs}");
+}
+
 /// The names of the functions of `text` that take one of these types.
 fn taking<'a>(text: &'a str, types: &[&str]) -> Vec<&'a str> {
     let functions = text.split("fn ").skip(1);
@@ -191,6 +245,7 @@ fn only_these_files_reach_another_account() {
             &tables,
             &[
                 "crates/catalogue/src/infra/database/postgres_block_repository.rs",
+                "crates/catalogue/src/infra/database/postgres_counting_repository.rs",
                 "crates/catalogue/src/infra/database/postgres_participant_repository.rs",
                 "crates/properties/src/infra/database/site_listing_copy.rs",
             ],

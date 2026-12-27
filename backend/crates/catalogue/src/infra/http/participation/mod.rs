@@ -1,3 +1,9 @@
+mod shown;
+
+use std::sync::Arc;
+
+use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -6,8 +12,11 @@ use utoipa::{OpenApi, ToSchema};
 
 use super::options::CatalogueMissingItemDto;
 use super::people::{CatalogueBrokerDto, CatalogueCreciBody};
-use super::{closed, closed_to};
+use super::{desk, door};
+use crate::application::usecases::desk::CatalogueDesk;
+use crate::application::usecases::participation::{ParticipationUseCase, SaveParticipationRequest};
 use crate::context::CatalogueContext;
+use crate::infra::database::{PostgresBlockRepository, PostgresParticipantRepository};
 
 #[derive(OpenApi)]
 #[openapi(paths(
@@ -17,13 +26,25 @@ use crate::context::CatalogueContext;
 ))]
 pub struct ApiDoc;
 
-pub fn router(_context: &CatalogueContext) -> Router {
+pub fn router(context: &CatalogueContext) -> Router {
+    let participation = ParticipationUseCase {
+        switches: Arc::new(context.switches.clone()),
+        door: door(context),
+        brokers: context.ports.brokers.clone(),
+        blocks: Arc::new(PostgresBlockRepository::new(context.pool.clone())),
+        participants: Arc::new(PostgresParticipantRepository::new(context.pool.clone())),
+        desk: context.ports.desk.clone(),
+    };
+    let search = Router::new()
+        .route("/catalogue/brokers/search", post(search_catalogue_broker))
+        .with_state(desk::desk(context));
     Router::new()
         .route(
             "/catalogue/participation",
             get(get_catalogue_participation).put(save_catalogue_participation),
         )
-        .route("/catalogue/brokers/search", post(search_catalogue_broker))
+        .with_state(participation)
+        .merge(search)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -77,9 +98,10 @@ pub struct CatalogueBrokerResponse {
     )
 )]
 async fn get_catalogue_participation(
-    _actor: Actor,
+    State(participation): State<ParticipationUseCase>,
+    actor: Actor,
 ) -> Result<Json<CatalogueParticipationResponse>, UseCaseError> {
-    closed()
+    Ok(Json(participation.get(&actor).await?.into()))
 }
 
 #[utoipa::path(
@@ -98,9 +120,19 @@ async fn get_catalogue_participation(
     )
 )]
 async fn save_catalogue_participation(
+    State(participation): State<ParticipationUseCase>,
     actor: Actor,
+    body: Result<Json<SaveCatalogueParticipationBody>, JsonRejection>,
 ) -> Result<Json<CatalogueParticipationResponse>, UseCaseError> {
-    closed_to(&actor)
+    let saved = participation.save(&actor, || {
+        let Json(body) = body?;
+        Ok(SaveParticipationRequest {
+            version: body.version,
+            partner_whatsapp: body.partner_whatsapp,
+            accepted_rules_version: body.accepted_rules_version,
+        })
+    });
+    Ok(Json(saved.await?.into()))
 }
 
 #[utoipa::path(
@@ -119,7 +151,11 @@ async fn save_catalogue_participation(
     )
 )]
 async fn search_catalogue_broker(
+    State(desk): State<CatalogueDesk>,
     actor: Actor,
+    body: Result<Json<CatalogueCreciBody>, JsonRejection>,
 ) -> Result<Json<CatalogueBrokerResponse>, UseCaseError> {
-    closed_to(&actor)
+    let found = desk.search(&actor, || Ok(body?.0.into())).await?;
+    let data = CatalogueBrokerDto::from(&found);
+    Ok(Json(CatalogueBrokerResponse { data }))
 }

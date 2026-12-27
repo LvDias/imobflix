@@ -1,3 +1,7 @@
+mod shown;
+
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -6,9 +10,11 @@ use time::OffsetDateTime;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
+use super::door;
 use super::options::{CatalogueAudienceDto, CatalogueHoldDto};
 use super::people::{CatalogueBrokerDto, CatalogueCreciBody};
-use super::{closed, closed_to};
+use crate::application::door::not_found;
+use crate::application::usecases::desk::CatalogueDesk;
 use crate::context::CatalogueContext;
 
 #[derive(OpenApi)]
@@ -22,7 +28,7 @@ use crate::context::CatalogueContext;
 ))]
 pub struct ApiDoc;
 
-pub fn router(_context: &CatalogueContext) -> Router {
+pub fn router(context: &CatalogueContext) -> Router {
     Router::new()
         .route("/catalogue/desk", get(list_catalogue_desk))
         .route("/catalogue/desk/confirm", post(confirm_catalogue_offers))
@@ -36,6 +42,21 @@ pub fn router(_context: &CatalogueContext) -> Router {
             "/catalogue/desk/{property_id}/confirm",
             post(confirm_catalogue_offer),
         )
+        .with_state(desk(context))
+}
+
+pub fn desk(context: &CatalogueContext) -> CatalogueDesk {
+    CatalogueDesk {
+        door: door(context),
+        desk: context.ports.desk.clone(),
+        limits: context.ports.limits.clone(),
+    }
+}
+
+/// What is not an id is of no property.
+fn id(property_id: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, UseCaseError> {
+    let Path(property_id) = property_id.map_err(|_| not_found())?;
+    Ok(property_id)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -221,9 +242,15 @@ pub struct ConfirmCatalogueOfferBody {
     )
 )]
 async fn list_catalogue_desk(
-    _actor: Actor,
+    State(desk): State<CatalogueDesk>,
+    actor: Actor,
+    query: Result<Query<CatalogueDeskQuery>, QueryRejection>,
 ) -> Result<Json<CatalogueDeskPageResponse>, UseCaseError> {
-    closed()
+    let (rows, total, page) = desk.list(&actor, || query?.0.asked()).await?;
+    Ok(Json(CatalogueDeskPageResponse {
+        data: rows.into_iter().map(Into::into).collect(),
+        meta: page.meta(total),
+    }))
 }
 
 #[utoipa::path(
@@ -239,8 +266,13 @@ async fn list_catalogue_desk(
         (status = 404, description = "The account does not take part, or the property is not of it", body = ErrorBody),
     )
 )]
-async fn get_catalogue_desk(_actor: Actor) -> Result<Json<CatalogueDeskResponse>, UseCaseError> {
-    closed()
+async fn get_catalogue_desk(
+    State(desk): State<CatalogueDesk>,
+    actor: Actor,
+    property_id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<CatalogueDeskResponse>, UseCaseError> {
+    let data = desk.draft(&actor, id(property_id)?).await?.into();
+    Ok(Json(CatalogueDeskResponse { data }))
 }
 
 #[utoipa::path(
@@ -261,9 +293,14 @@ async fn get_catalogue_desk(_actor: Actor) -> Result<Json<CatalogueDeskResponse>
     )
 )]
 async fn save_catalogue_offer(
+    State(desk): State<CatalogueDesk>,
     actor: Actor,
+    property_id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<SaveCatalogueOfferBody>, JsonRejection>,
 ) -> Result<Json<CatalogueDeskRowResponse>, UseCaseError> {
-    closed_to(&actor)
+    let saved = desk.save(&actor, || Ok(body?.0.asked(id(property_id)?)));
+    let data = saved.await?.into();
+    Ok(Json(CatalogueDeskRowResponse { data }))
 }
 
 #[utoipa::path(
@@ -282,9 +319,14 @@ async fn save_catalogue_offer(
     )
 )]
 async fn take_out_catalogue_offer(
+    State(desk): State<CatalogueDesk>,
     actor: Actor,
+    property_id: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<TakeOutCatalogueOfferQuery>, QueryRejection>,
 ) -> Result<Json<CatalogueDeskRowResponse>, UseCaseError> {
-    closed_to(&actor)
+    let taken = desk.take_out(&actor, || Ok((id(property_id)?, query?.0.version)));
+    let data = taken.await?.into();
+    Ok(Json(CatalogueDeskRowResponse { data }))
 }
 
 #[utoipa::path(
@@ -303,9 +345,18 @@ async fn take_out_catalogue_offer(
     )
 )]
 async fn confirm_catalogue_offers(
+    State(desk): State<CatalogueDesk>,
     actor: Actor,
+    body: Result<Json<ConfirmCatalogueOffersBody>, JsonRejection>,
 ) -> Result<Json<CatalogueDeskRowsResponse>, UseCaseError> {
-    closed_to(&actor)
+    let confirmed = desk.confirm_everyone(&actor, || {
+        let offers = body?.0.offers.into_iter();
+        Ok(offers
+            .map(|offer| (offer.property_id, offer.version))
+            .collect())
+    });
+    let data = confirmed.await?.into_iter().map(Into::into).collect();
+    Ok(Json(CatalogueDeskRowsResponse { data }))
 }
 
 #[utoipa::path(
@@ -326,7 +377,17 @@ async fn confirm_catalogue_offers(
     )
 )]
 async fn confirm_catalogue_offer(
+    State(desk): State<CatalogueDesk>,
     actor: Actor,
+    property_id: Result<Path<Uuid>, PathRejection>,
+    body: Result<Json<ConfirmCatalogueOfferBody>, JsonRejection>,
 ) -> Result<Json<CatalogueDeskRowResponse>, UseCaseError> {
-    closed_to(&actor)
+    let confirmed = desk.confirm_chosen(&actor, || {
+        let property_id = id(property_id)?;
+        let Json(body) = body?;
+        let readers = body.readers.into_iter().map(Into::into).collect();
+        Ok((property_id, body.version, readers))
+    });
+    let data = confirmed.await?.into();
+    Ok(Json(CatalogueDeskRowResponse { data }))
 }
