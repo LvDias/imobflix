@@ -417,7 +417,7 @@ mod tests {
             same_number_now: false,
             card_opened_at: Some(NOW),
         };
-        let source = CreciCheckSource::CouncilSearch;
+        let source = CreciCheckSource::Search;
         let state = CreciCheckState::Waiting;
         let approved = waiting.clone().approve(state, source, &evidence, team, NOW);
         let approved = approved.unwrap();

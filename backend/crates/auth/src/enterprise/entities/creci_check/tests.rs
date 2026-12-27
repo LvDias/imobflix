@@ -80,7 +80,7 @@ fn approve_with(
     evidence: &Evidence,
 ) -> Result<CreciCheck, UseCaseError> {
     let state = state(&check, profile);
-    let source = CreciCheckSource::CouncilSearch;
+    let source = CreciCheckSource::Search;
     check.approve(state, source, evidence, Uuid::from_u128(9), NOW)
 }
 
@@ -253,7 +253,7 @@ fn nobody_decides_on_their_own_creci() {
     let own = Uuid::from_u128(7);
     let check = ask(None, &profile(complete()));
     let waiting = CreciCheckState::Waiting;
-    let source = CreciCheckSource::CouncilContact;
+    let source = CreciCheckSource::Contact;
     let approved = check
         .clone()
         .approve(waiting, source, &opened(&check), own, NOW);
