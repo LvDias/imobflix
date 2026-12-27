@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SoundReminders } from "./sound-reminders";
+import { SoundReminders, SoundRemindersButton } from "./sound-reminders";
 
 const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 const choice = () => localStorage.getItem("reminders-with-sound");
@@ -27,18 +27,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function open(props = {}) {
-  render(
-    <>
-      <h1 tabIndex={-1}>Agenda</h1>
-      <SoundReminders {...props} />
-    </>,
-  );
-}
-
 it("turns on with the sound, keeps the focus, and turns off", async () => {
   accepts = true;
-  open({ onlyUntilChosen: true });
+  render(<SoundReminders />);
   await press("Ativar avisos com som");
   expect(choice()).toBe("on");
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("O som tocou agora."));
@@ -51,17 +42,22 @@ it("turns on with the sound, keeps the focus, and turns off", async () => {
 
 it("says that the browser refused the sound, with the notices on", async () => {
   accepts = false;
-  open();
+  render(<SoundReminders />);
   await press("Ativar avisos com som");
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("O navegador não deixou tocar o som."));
   expect(played).not.toHaveBeenCalled();
   expect(choice()).toBe("on");
 });
 
-it("in the agenda, asks only until the person answers", async () => {
-  open({ onlyUntilChosen: true });
-  await press("Agora não");
-  expect(choice()).toBe("off");
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Agenda" })).toHaveFocus();
+it("in the agenda, is one button that says how it is and opens the rest", async () => {
+  accepts = true;
+  localStorage.clear();
+  render(<SoundRemindersButton />);
+  expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  await press("Avisos com som: desligados");
+  expect(screen.getByRole("dialog", { name: "Avisos com som" })).toBeInTheDocument();
+  await press("Ativar avisos com som");
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Avisos com som: ligados" })).toHaveFocus();
 });

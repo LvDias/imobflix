@@ -10,7 +10,7 @@ import { EventCard } from "./calendar-event";
 import { MoreOfDay, OpenDay } from "./calendar-hours";
 import { NewOfDayButton, useNewAt } from "./new-at";
 
-const shownInDay = 3;
+const dotsInDay = 3;
 
 type Month = {
   days: string[];
@@ -42,14 +42,15 @@ export function CalendarMonth({
   day: current,
   today,
   events,
+  shownInDay,
   onOpenDay,
   landingRef,
-}: Month & { landingRef: React.RefObject<HTMLElement | null> }) {
+}: Month & { shownInDay: number; landingRef: React.RefObject<HTMLElement | null> }) {
   const newAt = useNewAt(landingRef);
   return (
-    <div className="border-l">
+    <div className="flex grow flex-col border-l">
       <Weekdays days={days} text={weekdayText} />
-      <ul className="grid grid-cols-7">
+      <ul className="grid grow auto-rows-fr grid-cols-7">
         {days.map((day) => {
           const all = events.get(day) ?? [];
           const shown = all.length > shownInDay ? all.slice(0, shownInDay - 1) : all;
@@ -57,7 +58,7 @@ export function CalendarMonth({
             <li
               key={day}
               data-day={day}
-              className="flex min-h-36 min-w-0 cursor-pointer flex-col items-start gap-1 border-r border-b p-1"
+              className="flex min-h-20 min-w-0 cursor-pointer flex-col items-start gap-0.5 border-r border-b p-0.5"
               onClick={({ target, currentTarget }) => {
                 if (target === currentTarget) newAt(day);
               }}
@@ -66,7 +67,7 @@ export function CalendarMonth({
                 day={day}
                 isToday={day === today}
                 onOpen={onOpenDay}
-                className={cn("md:h-7 md:min-w-7", day !== today && day.slice(0, 7) !== current.slice(0, 7) && "text-muted-foreground")}
+                className={cn("md:h-6 md:min-w-7", day !== today && day.slice(0, 7) !== current.slice(0, 7) && "text-muted-foreground")}
               >
                 {Number(day.slice(8))}
               </OpenDay>
@@ -110,7 +111,7 @@ export function PhoneMonth({ days, day: chosen, today, events, isLoaded, onOpenD
                 >
                   {Number(day.slice(8))}
                   <span aria-hidden className="flex h-2 items-center gap-0.5">
-                    {Array.from({ length: Math.min(count, shownInDay) }, (_, index) => (
+                    {Array.from({ length: Math.min(count, dotsInDay) }, (_, index) => (
                       <span key={index} className="size-1 rounded-full bg-current" />
                     ))}
                   </span>

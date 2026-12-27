@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "../lib/api/schema";
 import { expectAccessible } from "./axe";
 import { expectNothingLost, largeText } from "./large-text";
-import { expect, test } from "./test";
+import { asAgency, expect, test } from "./test";
 
 type Schemas = components["schemas"];
 
@@ -28,6 +28,7 @@ const followUps = [
   followUp("junto", "Levar as chaves", "2026-12-23", "15:00"),
   followUp("junto-2", "Buscar o contrato", "2026-12-23", "15:20"),
   followUp("ano-novo", "Retomar a conversa", "2027-01-02", null),
+  ...["a", "b", "c"].map((id) => followUp(`cheio-${id}`, `Reunião ${id}`, "2027-01-13", null)),
 ];
 const birthday: Schemas["BirthdayDto"] = {
   id: "caio",
@@ -139,6 +140,28 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(title(page, "20 a 26 de dezembro de 2026")).toBeVisible();
     await expect(button(page, /Enviar a tabela/)).toBeVisible();
     await expectAccessible(page, 360);
+  });
+}
+
+// The size of the window of a small notebook, and a month of six weeks.
+for (const [path, isAgency] of [
+  ["/agenda?visao=mes&data=2027-01-10", false],
+  ["/agenda?visao=mes&data=2027-01-10", true],
+  ["/agenda?visao=semana", false],
+  ["/agenda?visao=dia", false],
+] as const) {
+  test(`the page does not roll in ${path}${isAgency ? " of an agency" : ""}, and the notices open in a popup`, async ({ page }) => {
+    await serve(page);
+    if (isAgency) await asAgency(page);
+    await page.setViewportSize({ width: 1280, height: 750 });
+    await page.goto(path);
+    await expect(page.getByRole("region", { name: "Calendário" })).toHaveAttribute("aria-busy", "false");
+    if (path.includes("mes")) await expect(button(page, /^\+2 em quarta-feira, 13 de janeiro de 2027/)).toBeVisible();
+    if (isAgency) await expect(page.getByLabel("De quem")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    await button(page, "Avisos com som: desligados").click();
+    await expect(page.getByRole("dialog", { name: "Avisos com som" })).toBeVisible();
+    await expectAccessible(page, 1280);
   });
 }
 
