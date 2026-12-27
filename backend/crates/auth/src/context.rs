@@ -53,6 +53,7 @@ pub struct AuthConfig {
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
+    pub proposals_enabled: bool,
     pub person_event_retention: Option<Duration>,
 }
 
@@ -145,6 +146,10 @@ impl AuthContext {
 
     pub fn visits_enabled(&self) -> bool {
         self.config.visits_enabled
+    }
+
+    pub fn proposals_enabled(&self) -> bool {
+        self.config.proposals_enabled
     }
 
     pub fn departures_enabled(&self) -> bool {

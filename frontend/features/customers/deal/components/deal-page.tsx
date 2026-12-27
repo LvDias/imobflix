@@ -34,6 +34,7 @@ import type { DevelopmentSlots, PropertySlots } from "@/features/customers/share
 import { RefreshNotice, useIsWaitingForNetwork } from "@/features/customers/shared/components/refresh-notice";
 import { RecordSection, SectionJump } from "@/features/customers/shared/components/record-section";
 import { ApiError } from "@/lib/api/client";
+import { useCurrentUser } from "@/lib/session";
 import { dealKey, useDeal, useDealWrites, type Deal } from "../api/use-deal";
 import { dealsPath, useBackToDeals } from "./back-to-deals";
 import { ChecklistSection } from "./checklist-section";
@@ -50,6 +51,7 @@ import { MissingSection } from "./missing-section";
 import { PartiesSection } from "./parties-section";
 import { PeopleSection } from "./people-section";
 import { PropertySection, type PropertyField } from "./property-section";
+import { ProposalsSection } from "./proposals-section";
 import { TemplatesSection } from "./templates-section";
 import { TimelineSection } from "./timeline-section";
 import { useSheet } from "@/features/customers/shared/components/use-sheet";
@@ -203,6 +205,7 @@ function OpenDeal({
 }) {
   const source = useFollowUpSource();
   const canSeeDocuments = useCanSeeDocuments();
+  const hasProposals = useCurrentUser().data?.proposals_enabled;
   const hasTemplates = useHasContractTemplates();
   const propertyRef = useRef<HTMLHeadingElement>(null);
   const partiesRef = useRef<HTMLHeadingElement>(null);
@@ -218,6 +221,7 @@ function OpenDeal({
   }
 
   const sections = {
+    proposals: { id: "propostas", title: "Propostas" },
     missing: { id: "falta-para-fechar", title: "Falta para fechar" },
     followUps: { id: "proxima-acao", title: "Próxima ação" },
     timeline: { id: "historico", title: "Comentários e histórico" },
@@ -234,7 +238,10 @@ function OpenDeal({
   };
   const shown = Object.entries(sections).filter(
     ([name]) =>
-      (name !== "missing" || missing) && (name !== "files" || canSeeDocuments) && (name !== "templates" || hasTemplates),
+      (name !== "missing" || missing) &&
+      (name !== "files" || canSeeDocuments) &&
+      (name !== "templates" || hasTemplates) &&
+      (name !== "proposals" || hasProposals),
   );
 
   return (
@@ -263,6 +270,11 @@ function OpenDeal({
       <RecordRows placesButton>
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
           <div className="min-w-0 space-y-6">
+            {hasProposals && (
+              <OpenBlocks>
+                <ProposalsSection {...sections.proposals} deal={deal} />
+              </OpenBlocks>
+            )}
             {missing && (
               <MissingSection
                 {...sections.missing}

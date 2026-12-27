@@ -1288,6 +1288,15 @@ Decided by the Maestro; the product owner may review it:
 - **The switch stops only new visits.** Why: shown as plain follow-ups, the ones already scheduled would lose the property and the note in an edit or in "Remover" and "Desfazer".
 - **No reminder, external calendar or route.** The brief does not ask for them.
 
+## 2026-12-27 — A proposal with a state is the record "Proposta" with three more facts
+
+**Assumed while writing `docs/product/proposals.md`; Luan may revisit:**
+
+- **Who made it, the deadline and the state are in `details` of `customers.activities`, and not in a table of proposals.** Why: the hold of a departure, the package of who leaves, the erasure, the merge and the access already work for the record, and two sources for the same offer would drift apart. The cost: the state is read from a JSON column, and "one accepted at a time" is a unique index over it.
+- **The lines "Proposta" from before are not converted.** Nobody knows whether they are open.
+- **The state does not change what holds a deal.** Changing it would take a commission away from somebody, or give one, because of a click.
+- **Accepting changes neither the stage nor the amount of the deal.** The screen offers the amount.
+
 ## 2026-12-27 — The partner's share of a commission
 
 Decided by who wrote it, from the rules that already existed; the product owner may review it:

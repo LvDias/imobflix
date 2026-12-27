@@ -29,6 +29,7 @@ services:
       CONTRACT_TEMPLATES_ENABLED: "true"
       REFERRALS_ENABLED: "true"
       VISITS_ENABLED: "true"
+      PROPOSALS_ENABLED: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e

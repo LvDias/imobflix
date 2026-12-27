@@ -1,14 +1,23 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::application::attempt::Attempt;
 use crate::application::audit::activity_event;
-use crate::application::repositories::traits::ActivityRepository;
-use crate::enterprise::entities::{Activity, ActivityContent, ActivityData, ActivityTarget};
-use crate::enterprise::value_objects::RecordKind;
+use crate::application::repositories::traits::{ActivityRepository, ProposalAnswer};
+use crate::enterprise::entities::{
+    Activity, ActivityContent, ActivityData, ActivityTarget, Proposal,
+};
+use crate::enterprise::value_objects::{ProposalSide, ProposalStatus, RecordKind};
+
+pub struct NewProposal {
+    pub made_by: ProposalSide,
+    pub valid_until: Option<Date>,
+    /// The id and the version of the one that this counter-offer answers.
+    pub answers: Option<(Uuid, i64)>,
+}
 
 pub struct RegisterActivityRequest {
     pub action_id: Option<Uuid>,
@@ -17,6 +26,7 @@ pub struct RegisterActivityRequest {
     pub occurred_at: OffsetDateTime,
     pub text: Option<String>,
     pub amount_cents: Option<i64>,
+    pub proposal: Option<NewProposal>,
 }
 
 pub struct RegisterActivityResponse {
@@ -41,6 +51,18 @@ impl RegisterActivityUseCase {
     ) -> Result<RegisterActivityResponse, UseCaseError> {
         actor.require("customer:write")?;
 
+        // Read before looking for the attempt: one that ends in between is then found below.
+        let answers = request
+            .proposal
+            .as_ref()
+            .and_then(|proposal| proposal.answers);
+        let answered = match answers {
+            Some((id, version)) => {
+                let found = self.activity_repository.find_record(actor.into(), id);
+                Some((found.await?, version))
+            }
+            None => None,
+        };
         let attempt = request.action_id.map(|id| Attempt::new(actor, id));
         if let Some(attempt) = attempt {
             let first = self
@@ -58,16 +80,61 @@ impl RegisterActivityUseCase {
                 kind: request.kind,
                 text: request.text,
                 amount_cents: request.amount_cents,
+                proposal: request.proposal.map(|proposal| Proposal {
+                    made_by: proposal.made_by,
+                    valid_until: proposal.valid_until,
+                    status: ProposalStatus::Open,
+                    answers_id: proposal.answers.map(|(id, _)| id),
+                }),
             },
         };
         let data = Activity::new(actor.workspace_id(), data, clock::now())?;
         let event = activity_event(actor, AuditAction::Created, None, &data)?;
+        if let Some((before, version)) = answered {
+            let before = before.filter(|before| is_counter_offer(&data, before));
+            let before = before.ok_or_else(|| {
+                UseCaseError::validation(
+                    "proposal",
+                    "A contraproposta responde a uma proposta do outro lado, no mesmo negócio.",
+                )
+            })?;
+            let after = before.answered(version, ProposalStatus::Countered)?;
+            let events = [
+                event,
+                activity_event(actor, AuditAction::Updated, Some(&before), &after)?,
+            ];
+            let answer = ProposalAnswer {
+                before: &before,
+                after: &after,
+                entry: &data,
+            };
+            let scope = actor.into();
+            let repository = &self.activity_repository;
+            if repository.answer(scope, answer, attempt, &events).await? {
+                return Ok(RegisterActivityResponse { data });
+            }
+            let first = match attempt {
+                Some(attempt) => repository.registered_by(scope, attempt).await?,
+                None => None,
+            };
+            let data = first.ok_or(UseCaseError::NotFound("activity"))?;
+            return Ok(RegisterActivityResponse { data });
+        }
         let data = self
             .activity_repository
             .insert(actor.into(), &data, attempt, &event)
             .await?;
 
         Ok(RegisterActivityResponse { data })
+    }
+}
+
+fn is_counter_offer(entry: &Activity, before: &Activity) -> bool {
+    match (entry.proposal(), before.proposal()) {
+        (Some(entry_proposal), Some(answered)) => {
+            entry.deal_id() == before.deal_id() && entry_proposal.made_by != answered.made_by
+        }
+        _ => false,
     }
 }
 
@@ -92,6 +159,7 @@ mod tests {
             occurred_at: clock::now(),
             text: Some(text.into()),
             amount_cents: None,
+            proposal: None,
         };
 
         let writer = actor(workspace_id, &["customer:write"]);

@@ -226,6 +226,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         departures: config.departures,
         referrals_enabled: config.referrals_enabled,
         visits_enabled: auth.visits_enabled(),
+        proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: config.owner_notice_retention,
     };
     routines::start(

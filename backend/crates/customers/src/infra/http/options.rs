@@ -14,7 +14,7 @@ use crate::enterprise::entities::{
 use crate::enterprise::value_objects::{
     ContactProfile, ContactType, DocumentKind, LabelColor, LeadIntent, LeadSource, LegalBasis,
     LossReason, MaritalStatus, MissingDealField, MissingPartyField, Ownership, PartyRole,
-    PropertyUse, RecordKind, SimpleStage, StageKind, TemplateKind,
+    PropertyUse, ProposalSide, RecordKind, SimpleStage, StageKind, TemplateKind,
 };
 
 macro_rules! option_dtos {
@@ -83,6 +83,7 @@ option_dtos! {
     }
     PropertyUseDto = PropertyUse { Residential, Commercial }
     RecordKindDto = RecordKind { Call, Message, Visit, Proposal, Note }
+    ProposalSideDto = ProposalSide { Buyer, Owner }
     TemplateKindDto = TemplateKind { Contract, Authorization }
     VisitOutcomeDto = VisitOutcome { Happened, Missed, Cancelled }
     LossReasonDto = LossReason { Price, CreditDenied, BoughtElsewhere, GaveUp, NoAnswer, Other }

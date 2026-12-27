@@ -72,6 +72,7 @@ The routes of C1–C5 were not in the OpenAPI yet, so the pieces take functions 
 `features/customers/deal`: `/negocios/{id}`.
 
 - **Sections:** `DealSheet` with a `DealForm`. Each one sends only its own fields and the version read when the sheet opened. A 409 `refused` closes the sheet, reloads the deal and shows why.
+- **"Propostas":** `ProposalsSection`, only with `proposals_enabled`. It is the only place that changes a proposal with a state: the timeline shows it without buttons. One without a state goes on in the timeline as before. The words of both are in `proposal-text.ts`.
 - **Focus:** `useSheet(headingRef)`, of `shared`, returns it to the button that opened the sheet, or to the heading when the button is gone. `landOn` sends it somewhere else.
 - **Writes with no form** (move, remove a person, remove the deal) report failures with `useFailureReport`.
 - **Closing, losing, reopening:** `app/` passes the same `EndingSheet` to `DealPage`; here `deal` is the whole `DealDto`.
@@ -125,5 +126,5 @@ Behavior: `product/screens/properties.md`, sections 3 and 5. Nothing of it is dr
 
 ## To confirm when the routes exist
 
-The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`, and `property_id`, `note` and `visit_outcome` of a visit; `kind`, `occurred_at`, `amount_cents`, `text`.
+The values of `documentKindLabels` (C4), `reasons` of a match (C1), and the field names of a 422 of follow-ups and activities (C3): `action`, `due_on`, `due_time`, `assignee_id`, `contact_id`, `deal_id`, and `property_id`, `note` and `visit_outcome` of a visit; `kind`, `occurred_at`, `amount_cents`, `text`, and `valid_until` of a proposal.
 - **The month of a rental (P4c1)** is in `properties/`: `schemas/month.ts` has the only types of its screens, with names of the screen and not of the API. The components (`month-details`, `month-forms`, `month-rentals`) take ready data and functions that save; whoever connects them writes one function from the answer of the API into those types. Nothing here adds up an amount.

@@ -74,6 +74,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         agency_properties_enabled: false,
         contract_templates_enabled: false,
         visits_enabled: false,
+        proposals_enabled: false,
         person_event_retention: None,
     };
     let mut context = AuthContext::new(

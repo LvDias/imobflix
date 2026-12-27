@@ -48,6 +48,7 @@ export function renderSignedIn(
   developments_enabled = false,
   rental_months_enabled = false,
   visits_enabled?: boolean,
+  proposals_enabled?: boolean,
   contract_templates_enabled = false,
 ) {
   const client = createQueryClient();
@@ -63,6 +64,7 @@ export function renderSignedIn(
     developments_enabled,
     rental_months_enabled,
     visits_enabled,
+    proposals_enabled,
     contract_templates_enabled,
     workspace: { id: "conta", role: "broker", permissions },
     workspaces: [{ id: "conta", name: "Conta Exemplo", role: "broker", kind }],

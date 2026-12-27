@@ -695,6 +695,7 @@ fn activity_fields(activity: &Activity) -> Fields {
         kind,
         text,
         amount_cents,
+        proposal,
     } = &data.content
     else {
         return Vec::new();
@@ -709,6 +710,26 @@ fn activity_fields(activity: &Activity) -> Fields {
         ("occurred_at", json!(data.occurred_at.format(&Rfc3339).ok())),
         ("amount_cents", json!(amount_cents)),
         ("text", json!(text)),
+        (
+            "made_by",
+            json!(proposal.map(|proposal| proposal.made_by.as_str())),
+        ),
+        (
+            "valid_until",
+            json!(
+                proposal
+                    .and_then(|proposal| proposal.valid_until)
+                    .map(|day| day.to_string())
+            ),
+        ),
+        (
+            "proposal_status",
+            json!(proposal.map(|proposal| proposal.status.as_str())),
+        ),
+        (
+            "answers_id",
+            json!(proposal.and_then(|proposal| proposal.answers_id)),
+        ),
     ]
 }
 

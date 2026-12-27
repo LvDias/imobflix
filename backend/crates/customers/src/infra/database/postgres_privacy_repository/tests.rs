@@ -869,6 +869,7 @@ async fn a_save_that_started_before_the_erasure_brings_nothing_back(pool: PgPool
                 kind: RecordKind::Call,
                 text: text.map(Into::into),
                 amount_cents: None,
+                proposal: None,
             },
         };
         let saved =
@@ -1484,6 +1485,7 @@ async fn nothing_enters_a_deal_after_everybody_in_it_was_erased(pool: PgPool) {
             kind: RecordKind::Note,
             text: Some("Segredo".into()),
             amount_cents: None,
+            proposal: None,
         },
     };
     let comment = Activity::new(workspace_id, comment, clock::now()).unwrap();
