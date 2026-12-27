@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use shared_kernel::PageRequest;
 
 use super::*;
@@ -5,7 +7,9 @@ use crate::application::repositories::traits::ConfirmedImportRepository;
 use crate::application::usecases::statement_import::undo::{
     UndoStatementImportRequest, UndoStatementImportUseCase,
 };
-use crate::enterprise::entities::{ConfirmedImport, ImportedEntry, UndoObstacle};
+use crate::enterprise::entities::{
+    AmountColumns, ConfirmedImport, CsvColumns, ImportedEntry, UndoObstacle,
+};
 use crate::infra::database::PostgresConfirmedImportRepository;
 use crate::test_support::insert_transfer;
 
@@ -36,6 +40,30 @@ impl Scene {
             .await
             .unwrap()
             .unwrap()
+    }
+
+    async fn upload_csv(&self) -> StatementPreview {
+        let request = RegisterStatementImportRequest {
+            book_id: self.catalog.book.book_id,
+            account_id: self.catalog.account,
+            columns: Some(CsvColumns {
+                has_header: true,
+                date: 0,
+                description: 1,
+                amount: AmountColumns::Signed(2),
+            }),
+            bytes: "Data;Descrição;Valor\n22/12/2026;Compra inventada;-1,00\n\
+                22/12/2026;Outra compra;-2,00\n"
+                .into(),
+            now: NOW,
+        };
+        let sent = RegisterStatementImportUseCase::new(desk(&self.pool))
+            .handle(&self.actor, request)
+            .await;
+        match sent.map(|response| response.data) {
+            Ok(RegisteredStatement::Preview(preview)) => *preview,
+            _ => panic!("no preview"),
+        }
     }
 
     async fn statuses(&self) -> String {
@@ -150,7 +178,10 @@ async fn any_change_since_the_import_stops_the_whole_undoing(pool: PgPool) {
         let id = scene.upload(&ofx(2)).await.statement.id;
         scene.confirm(id, 2).await.unwrap();
         let change = format!("UPDATE finance.entries SET {change} WHERE amount_cents = 200");
-        sqlx::raw_sql(&change).execute(&scene.pool).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(change.as_str()))
+            .execute(&scene.pool)
+            .await
+            .unwrap();
         let counts = scene.counts().await;
 
         let refused = scene.undo(id).await;
@@ -212,4 +243,92 @@ async fn an_entry_changed_while_the_undoing_waits_stops_it(pool: PgPool) {
     let answer = waiting.await.unwrap();
     assert!(matches!(answer, Err(UseCaseError::Conflict(_))));
     assert_eq!(scene.statuses().await, "settled 2");
+}
+
+/// Its lines have no identifier of the bank: what is in the book is all that recognizes them.
+#[sqlx::test(migrations = false)]
+async fn an_import_of_a_csv_is_undone_and_its_file_is_new_again(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload_csv().await.statement.id;
+    scene.confirm(id, 2).await.unwrap();
+    assert_eq!(scene.counts().await, (2, 0, 0, 3));
+    let again = scene.upload_csv().await;
+    assert_eq!(situations(&again), [LineSituation::Similar; 2]);
+
+    let undone = scene.undo(id).await.unwrap();
+    assert_eq!((undone.created, undone.settled), (2, 0));
+    assert_eq!(scene.statuses().await, "cancelled 2");
+    let again = scene.upload_csv().await;
+    assert_eq!(situations(&again), [LineSituation::New; 2]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn many_entries_are_undone_in_one_write(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(300)).await.statement.id;
+    scene.confirm(id, 300).await.unwrap();
+    sqlx::raw_sql(
+        "CREATE TABLE public.writes (at TIMESTAMPTZ); \
+         CREATE FUNCTION public.count_write() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN INSERT INTO public.writes VALUES (now()); RETURN NULL; END $$; \
+         CREATE TRIGGER counted AFTER UPDATE ON finance.entries \
+         FOR EACH STATEMENT EXECUTE FUNCTION public.count_write()",
+    )
+    .execute(&scene.pool)
+    .await
+    .unwrap();
+    scene.undo(id).await.unwrap();
+    let writes: i64 = sqlx::query_scalar("SELECT count(*) FROM public.writes")
+        .fetch_one(&scene.pool)
+        .await
+        .unwrap();
+    assert_eq!(writes, 1);
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM finance.entries WHERE status = 'cancelled' AND version = 2 \
+         AND account_changed_at IS NOT NULL \
+         AND description = 'Compra inventada ' || amount_cents / 100",
+    )
+    .fetch_one(&scene.pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, 300);
+}
+
+#[sqlx::test(migrations = false)]
+async fn one_entry_in_another_version_stops_the_write_of_them_all(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    let id = scene.upload(&ofx(3)).await.statement.id;
+    scene.confirm(id, 3).await.unwrap();
+    let (_, entries) = scene.group(id).await;
+    let book = &scene.catalog.book;
+    let mut batch = EntryBatch::new(&scene.actor);
+    for one in &entries {
+        batch = batch.update(one.entry.clone(), one.undone(book).unwrap());
+    }
+    sqlx::query("UPDATE finance.entries SET version = version + 1 WHERE amount_cents = 200")
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+    let repository = PostgresEntryRepository::new(scene.pool.clone());
+    let refused = repository.save(&batch).await;
+    assert!(matches!(refused, Err(UseCaseError::Conflict(_))));
+    assert_eq!(scene.statuses().await, "settled 3");
+}
+
+#[ignore = "a measure, to read: cargo test -p finance --release measure_the_undoing -- --ignored --nocapture"]
+#[sqlx::test(migrations = false)]
+async fn measure_the_undoing_of_5_000_entries(pool: PgPool) {
+    let scene = Scene::new(pool).await;
+    for round in 1..=5 {
+        let id = scene.upload(&ofx(5_000)).await.statement.id;
+        let start = Instant::now();
+        scene.confirm(id, 5_000).await.unwrap();
+        let confirmed = start.elapsed();
+        let start = Instant::now();
+        scene.undo(id).await.unwrap();
+        println!(
+            "round {round}: confirmed in {confirmed:?}, undone in {:?}",
+            start.elapsed()
+        );
+    }
 }
