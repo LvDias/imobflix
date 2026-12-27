@@ -49,8 +49,9 @@ it("shows version, placeholder and the other page, with support as plain text wh
     screen.getByText(`Texto provisório. A versão final será publicada antes da abertura do ${brandName}.`),
   ).toBeInTheDocument();
   expect(screen.getByText("Dúvidas? Fale com o suporte.")).toBeInTheDocument();
-  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(screen.getAllByRole("link")).toHaveLength(2);
   expect(screen.getByRole("link", { name: "Política de privacidade" })).toHaveAttribute("href", "/privacidade");
+  expect(screen.getByRole("link", { name: "Licenças de terceiros" })).toHaveAttribute("href", "/licencas.txt");
 });
 
 it("shows the address of the support when it is configured", () => {

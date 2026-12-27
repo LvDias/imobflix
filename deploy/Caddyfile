@@ -82,7 +82,13 @@
 		# draws the preview of a PDF loads its parts from here. It still cannot ask anything of the network.
 		@static path /_next/static/*
 		header @static ?Content-Security-Policy "default-src 'none'; script-src 'self'; frame-ancestors 'none'"
-		reverse_proxy imobflix-web:3000
+		reverse_proxy imobflix-web:3000 {
+			transport http {
+				# The site only stops when every connection is closed, and it never closes one that Caddy opened
+				# and did not use: Docker would wait and then kill it.
+				keepalive off
+			}
+		}
 	}
 
 	handle_errors {

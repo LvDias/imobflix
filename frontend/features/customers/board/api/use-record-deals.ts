@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { justRead } from "@/components/shared/just-read";
 import { usePropertyAccess } from "@/features/customers/shared/api/use-property-access";
 import { api, ApiError } from "@/lib/api/client";
 import { joinPages, pages } from "@/lib/api/pages";
@@ -28,12 +29,13 @@ function useCanRead(record: DealRecord) {
 }
 
 /** The first ones, and how many there are of each kind. */
-export function useRecordDeals(record: DealRecord) {
+export function useRecordDeals(record: DealRecord, isAllowed = true) {
   return useQuery({
     queryKey: [...keyOf(record), "first"],
     queryFn: ({ signal }) => read(record, 1, shownAtFirst, signal),
     select: ({ data, meta, counts }) => ({ deals: data, ...counts, total: meta.total }),
-    enabled: useCanRead(record),
+    ...justRead,
+    enabled: useCanRead(record) && isAllowed,
   });
 }
 
