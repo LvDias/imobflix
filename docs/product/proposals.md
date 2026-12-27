@@ -25,7 +25,7 @@ Sending, signing or a document of the proposal; reminder of the deadline; propos
 1. "Registrar proposta", in the block "Propostas" of the deal, asks: who made it (buyer or owner), the amount, the conditions (optional, up to 2,000 characters) and the deadline (optional [R]).
 2. The deadline is a day of São Paulo, and that day still counts. It is never before the day of the proposal.
 3. More than one can be open at the same time [R]: a buyer may improve an offer before the answer. Nothing is withdrawn alone.
-4. The same form sent twice, or without an answer, registers one proposal.
+4. The proposal is of the moment it is registered. The form shows no date, so a device with a fast clock registers it at the time of the server. The same form sent twice, or without an answer, registers one proposal.
 5. The state is **open**, **accepted**, **refused**, **withdrawn** or **countered**. An open one whose deadline passed reads as **expired**: this is calculated when it is read, and nothing writes it.
 
 ### Answering

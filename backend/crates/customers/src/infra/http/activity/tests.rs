@@ -871,6 +871,36 @@ async fn a_counter_offer_and_the_answer_it_gives_are_saved_together(pool: PgPool
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_fast_clock_stops_no_proposal_and_still_stops_a_line(pool: PgPool) {
+    let rui = actor(Uuid::now_v7(), BROKER);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, rui.workspace_id(), "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let post = async |mut body: Value| {
+        body["occurred_at"] = json!(minutes_ago(-5));
+        send(&app, &rui, "POST", "/activities", body).await
+    };
+
+    let (status, first) = post(offer(deal, "buyer", 100, Value::Null)).await;
+    assert_eq!(status, 201, "{first}");
+    let answers = json!({ "id": first["data"]["id"], "version": 1 });
+    let (status, counter) = post(offer(deal, "owner", 110, answers)).await;
+    assert_eq!(status, 201, "{counter}");
+    let is_past: bool =
+        sqlx::query_scalar("SELECT bool_and(occurred_at <= now()) FROM customers.activities")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(is_past);
+    let line = json!({ "deal_id": deal, "kind": "proposal", "amount_cents": 1 });
+    let (status, refused) = post(line).await;
+    assert_eq!(
+        (status, &refused["error"]["field"]),
+        (422, &json!("occurred_at"))
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn a_proposal_past_its_deadline_is_expired_and_still_changed_and_answered(pool: PgPool) {
     let rui = actor(Uuid::now_v7(), BROKER);
     let app = app(&pool, &[]).await;
