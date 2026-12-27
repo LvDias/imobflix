@@ -286,6 +286,178 @@ async fn a_property_with_nowhere_to_come_from_is_listed(pool: PgPool) {
     restored.dropped(&asked).await;
 }
 
+/// The guide keeps the term off until the files are back. When it runs before that, the only original there is stays.
+#[sqlx::test(migrations = false)]
+async fn the_term_before_the_files_are_back_keeps_the_original_of_the_backup(pool: PgPool) {
+    let asked = left(pool).await;
+    let mut restored = asked.backup().await;
+    let bucket = asked.bucket().await;
+    asked.delivers().await;
+    asked.originals(31).await;
+    assert_eq!(asked.original().await, ERASED);
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    restored.delivers().await;
+    restored.originals(40).await;
+    assert_eq!(restored.packaged().await, "0 0 0");
+    assert_eq!(restored.original().await, THERE_IS_ONE);
+    assert_eq!(restored.puts_back(&lists, &bucket).await, 6);
+    restored.delivers().await;
+    assert_eq!(restored.there().await, ALL);
+    restored.originals(31).await;
+    assert_eq!(restored.original().await, ERASED);
+    assert_eq!(restored.there().await, ALL);
+    restored.dropped(&asked).await;
+}
+
+/// The same, with the package of the backup as the only copy.
+#[sqlx::test(migrations = false)]
+async fn the_term_before_the_files_are_back_keeps_the_package_of_the_backup(pool: PgPool) {
+    let asked = left(pool).await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    let packed = asked.packaged().await;
+    let mut restored = asked.backup().await;
+    let bucket = asked.bucket().await;
+    asked.delivers().await;
+    asked.originals(31).await;
+    assert_eq!(asked.original().await, ERASED);
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    restored.originals(40).await;
+    restored.delivers().await;
+    assert!(restored.there().await.starts_with("properties 0,"));
+    assert_eq!(restored.packaged().await, packed);
+    assert_eq!(restored.puts_back(&lists, &bucket).await, 6);
+    restored.delivers().await;
+    assert_eq!(restored.there().await, ALL);
+    restored.dropped(&asked).await;
+}
+
+/// The property arrived after the backup and its photo did not: only the other files left the bucket.
+#[sqlx::test(migrations = false)]
+async fn a_photo_on_its_way_arrives_with_the_property_that_arrives_again(pool: PgPool) {
+    let mut asked = left(pool).await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    let mut restored = asked.backup().await;
+    let bucket = asked.bucket().await;
+    asked.with_space(1);
+    asked.delivers().await;
+    assert_eq!(asked.there().await, ALL.replace("photos 1", "photos 0"));
+    asked.originals(31).await;
+    assert_eq!(asked.original().await, ERASED);
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    assert_eq!(restored.files().await, 3);
+    assert_eq!(restored.puts_back(&lists, &bucket).await, 3);
+    restored.delivers().await;
+    assert_eq!(restored.there().await, ALL);
+    assert_eq!(restored.files().await, 0);
+    restored.dropped(&asked).await;
+}
+
+/// The backup already has the property in the individual account, and its photo on the way.
+async fn a_photo_arrives_once(pool: PgPool, before_the_restore: bool) {
+    let mut asked = left(pool).await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    asked.with_space(1);
+    asked.delivers().await;
+    assert_eq!(asked.there().await, ALL.replace("photos 1", "photos 0"));
+    let mut restored = asked.backup().await;
+    if before_the_restore {
+        asked.with_space(1_000_000_000);
+        asked.arrive_properties().await;
+        assert_eq!(asked.there().await, ALL);
+    }
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    assert_eq!(restored.puts_back(&lists, &Bucket::new()).await, 0);
+    restored.originals(31).await;
+    assert_eq!(restored.original().await, ERASED);
+    for _ in 0..2 {
+        restored.arrive_properties().await;
+        assert_eq!(restored.there().await, ALL);
+        assert_eq!(restored.files().await, 0);
+    }
+    restored.dropped(&asked).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_on_its_way_at_the_restore_arrives_after_it(pool: PgPool) {
+    a_photo_arrives_once(pool, false).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_photo_that_arrived_since_the_backup_does_not_repeat(pool: PgPool) {
+    a_photo_arrives_once(pool, true).await;
+}
+
+/// Decided and copied after the backup, which knows of neither.
+#[sqlx::test(migrations = false)]
+async fn a_file_decided_as_lost_before_the_restore_still_counts_for_the_term(pool: PgPool) {
+    let asked = left(pool).await;
+    let mut restored = asked.backup().await;
+    let (of, agency) = (asked.left_property().await, asked.agency().await);
+    let key = "property-documents/iptu.pdf";
+    let document = text(&asked.pool, "SELECT id::text FROM properties.documents").await;
+    let storage = &asked.context.storage;
+    storage.delete(agency, key).await.unwrap();
+    let lost = format!("accept {of} --decided-by Luan --reason lost --file {document}");
+    let held = clock::now() - time::Duration::hours(25);
+    asked.property_command(&lost, held).await.unwrap();
+    asked.copy().await;
+    asked.copy_properties().await;
+    assert_eq!(asked.packaged().await, "1 5 1 landlord,owner,signer");
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    assert_eq!(restored.puts_back(&lists, &Bucket::new()).await, 0);
+    // The one nobody had is there again: it may be the only one.
+    let found = storage.put(agency, key, b"iptu".to_vec(), "application/pdf");
+    found.await.unwrap();
+    restored.originals(31).await;
+    assert_eq!(restored.original().await, THERE_IS_ONE);
+    storage.delete(agency, key).await.unwrap();
+    restored.originals(32).await;
+    assert_eq!(restored.original().await, ERASED);
+    restored.delivers().await;
+    assert_eq!(restored.there().await, ALL.replace("files 3", "files 2"));
+    restored.dropped(&asked).await;
+}
+
+/// The file was lost outside, and the broker got the one of the agency by hand.
+#[sqlx::test(migrations = false)]
+async fn a_file_given_by_hand_before_the_restore_does_not_hold_the_term(pool: PgPool) {
+    let asked = left(pool).await;
+    asked.copy().await;
+    asked.copy_properties().await;
+    let mut restored = asked.backup().await;
+    let of = asked.left_property().await;
+    let packed = "SELECT concat_ws(' ', of_id, storage_key) FROM properties.departure_package_files WHERE kind = 'document'";
+    let packed = text(&asked.pool, packed).await;
+    let (document, outside) = packed.split_once(' ').unwrap();
+    let departure = of.split(' ').next().unwrap().parse().unwrap();
+    let storage = &asked.context.storage;
+    storage.delete(departure, outside).await.unwrap();
+    asked.originals(31).await;
+    assert_eq!(asked.original().await, THERE_IS_ONE, "nobody decided");
+    let by_hand = format!("accept {of} --decided-by Luan --reason by-hand --file {document}");
+    let held = clock::now() - time::Duration::hours(25);
+    asked.property_command(&by_hand, held).await.unwrap();
+
+    let lists = asked.goes_back_to(&mut restored).await;
+    assert_eq!(restored.puts_back(&lists, &Bucket::new()).await, 0);
+    restored.originals(31).await;
+    assert_eq!(restored.original().await, ERASED);
+    // One round gives up the file, and the next one goes on without it.
+    for _ in 0..2 {
+        restored.delivers().await;
+    }
+    assert_eq!(restored.there().await, ALL.replace("files 3", "files 2"));
+    restored.dropped(&asked).await;
+}
+
 /// The command to run before turning the term on: how many properties go, and how many files have no copy.
 async fn before_the_term(asked: &Asked) -> (i64, i64) {
     let start = BEFORE_TERM.find("WITH due AS (").unwrap();
