@@ -252,7 +252,8 @@ for (const isPhone of [false, true]) {
     const skip = site.getByRole("link", { name: "Pular para o conteúdo" });
     await skip.focus();
     await skip.press("Enter");
-    await expect(site.getByRole("main")).toBeFocused();
+    // The page behind keeps its own, empty: the notice of the terms in it is never hidden.
+    await expect((isPhone ? site : page.getByRole("dialog")).getByRole("main")).toBeFocused();
 
     await site.getByRole("link", { name: /Casa de dois andares/ }).click();
     await expect(h1(site)).toHaveText("Casa de dois andares com piscina e quatro suítes");
