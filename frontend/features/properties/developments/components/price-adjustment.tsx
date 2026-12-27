@@ -77,7 +77,7 @@ export function PriceAdjustment({
     onStateChange({
       // Another percentage starts with none, so that a second press does not adjust the same prices twice.
       left: plans.map(({ id }) => id),
-      said: `Reajuste de ${share < 0 ? "-" : ""}${formatPercentage(Math.abs(share))}% aplicado em ${counted(chosen.length, "planta", "plantas")}. Falta salvar a tabela.`,
+      said: `Reajuste de ${share < 0 ? "-" : ""}${formatPercentage(Math.abs(share))}% aplicado em ${counted(chosen.length, "planta", "plantas")}. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar.`,
       last: { changes, left, adjusted: adjustedRef.current },
     });
     adjustedRef.current = withChanges(adjustedRef.current, changes);

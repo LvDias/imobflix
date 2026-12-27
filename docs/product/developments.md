@@ -142,7 +142,7 @@ Only the screen: no migration, no new route and no new field in the API.
 53. **Rounding:** each amount alone, once, to the cent, half up, in whole cents and never in floating point. R$ 596.000,00 with 3% is R$ 613.880,00; R$ 100,50 with 0,5% is R$ 101,0025, saved as R$ 101,00; R$ 1,00 with 0,5% is R$ 1,01.
 54. **Which floor plans:** all the ones with a price start chosen, and the person takes out or puts back any of them. One without a price never gets one. Only the price changes, unless the person also asks for the down payment and the installment. [M]
 55. **Before and after of each chosen floor plan, side by side, before applying.** "Before" is what is in the form now, so a second percentage counts over the first. After applying, no floor plan stays chosen, so that a second press does not adjust twice.
-56. **Applying only fills the form. Nothing is stored before "Salvar tabela",** which is the route of 13 with its version (409), its rules and what it says after a lost answer. The first day is still typed. Every price can still be corrected by hand.
+56. **Applying only fills the form. Nothing is stored before "Salvar tabela",** which is the route of 13 with its version (409), its rules and what it says after a lost answer. The first day is still typed. Every price can still be corrected by hand. An adjusted price is a calculation of the broker, while 13 and the message of WhatsApp say that the prices are of the developer: so the screen asks to check them with its price list before saving. **[confirmar]**
 57. **"Desfazer reajuste" †** gives back the values from before the last one applied, except where the person typed another value since. **After "Recarregar" of a conflict every adjustment is taken back,** because its base may have changed: each adjusted price, down payment and installment takes the value of now, and what was typed by hand, before or after adjusting, stays. The screen says "A tabela mudou. Aplique o reajuste de novo." †, with the percentage still there and only the floor plans that were taken back ticked, so nothing is adjusted twice. Once saved, the earlier list is still there, as in 14.
 
 ### Simulating
@@ -223,7 +223,7 @@ In no fixed order: files (book, price list in PDF, specifications); typing many 
 
 ## For the legal review [confirmar]
 
-What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13), beside a simulation of installments (60) and beside a perspective (23); the confirmation before reserving without the registration (7); the unit that stays when the deal has another buyer, and during the 5 years (41).
+What may be offered, proposed or reserved before the registration of the development (7); what the screen has to say beside price, down payment and installment (13), beside a simulation of installments (60), whether an adjusted price may be shown as one of the developer (56), and beside a perspective (23); the confirmation before reserving without the registration (7); the unit that stays when the deal has another buyer, and during the 5 years (41).
 
 ## Decisions of the product owner, 2026-12-25
 

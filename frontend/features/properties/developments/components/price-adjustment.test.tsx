@@ -94,7 +94,7 @@ it("shows before and after, fills the form, and stores nothing before the list i
 
   expect(line(form)).toHaveFocus();
   expect(line(form)).toHaveAttribute("aria-expanded", "false");
-  expect(form.getByText("Reajuste de 3% aplicado em 1 planta. Falta salvar a tabela.")).toBeInTheDocument();
+  expect(form.getByText("Reajuste de 3% aplicado em 1 planta. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar.")).toBeInTheDocument();
   const price = field(form, /^2 quartos com suíte/, "Preço");
   expect(price).toHaveValue("613.880,00");
   expect(price).toHaveAccessibleDescription("Antes: R$ 596.000,00");
@@ -130,7 +130,7 @@ it("lowers the down payment and the installment too when asked, and undoes all b
     /Entrada antes: R\$ 60\.000,00\s+Entrada depois: R\$ 54\.000,00\s+Parcela antes: R\$ 2\.500,00\s+Parcela depois: R\$ 2\.250,00/,
   );
   await press(form, "Aplicar nos preços");
-  expect(form.getByText("Reajuste de -10% aplicado em 2 plantas. Falta salvar a tabela.")).toBeInTheDocument();
+  expect(form.getByText("Reajuste de -10% aplicado em 2 plantas. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar.")).toBeInTheDocument();
   expect(field(form, /^3 quartos/, "Parcela por mês (opcional)")).toHaveValue("2.250,00");
   const typed = field(form, /^3 quartos/, "Preço");
   await userEvent.clear(typed);
@@ -278,7 +278,7 @@ it("adjusts the most floor plans there may be at once", async () => {
   await userEvent.click(await form.findByRole("button", { name: /^Reajustar por percentual/ }));
   await userEvent.type(form.getByLabelText("Reajuste (%)"), "3");
   await press(form, "Aplicar nos preços");
-  expect(form.getByText("Reajuste de 3% aplicado em 100 plantas. Falta salvar a tabela.")).toBeInTheDocument();
+  expect(form.getByText("Reajuste de 3% aplicado em 100 plantas. Falta salvar a tabela. Confira com a tabela da construtora antes de salvar.")).toBeInTheDocument();
   const values = form.getAllByLabelText("Preço").map((input) => (input as HTMLInputElement).value);
   expect(values).toHaveLength(100);
   expect([values[0], values[17], values[99]]).toEqual(["515.000,00", "515.000,18", "515.001,02"]);
