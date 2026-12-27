@@ -2,7 +2,6 @@
 
 import { createParser, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef, useState } from "react";
-import { cn } from "cn";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
 import { pageForbidden } from "@/components/shared/messages";
@@ -23,7 +22,6 @@ import {
 import { BirthdaysView } from "./birthdays-view";
 import { CalendarView } from "./calendar-view";
 import { FollowUpsView } from "./follow-ups-view";
-import { SoundReminders } from "./sound-reminders";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { ViewLink } from "@/components/shared/view-link";
 
@@ -117,7 +115,15 @@ function Agenda({
 
   return (
     <FollowUpProvider source={source} PropertySearch={PropertySearch}>
-      <div data-full-width={showsCalendar || undefined} className={cn("space-y-6", !showsCalendar && "max-w-3xl")}>
+      <div
+        data-full-width={showsCalendar || undefined}
+        className={
+          showsCalendar
+            ? // The calendar takes what is left of the screen: all of it, less the space around `main` and the bars of the app.
+              "space-y-4 md:flex md:min-h-[calc(100dvh-11rem)] md:flex-col lg:min-h-[calc(100dvh-3rem)]"
+            : "max-w-3xl space-y-6"
+        }
+      >
         <PageHeader
           title="Agenda"
           actions={
@@ -127,8 +133,6 @@ function Agenda({
             </div>
           }
         />
-        {/* Not above the lists: on a phone it would push the first thing to do out of the first screen. */}
-        {showsCalendar && <SoundReminders onlyUntilChosen />}
         <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
           <ViewLink href={{ pathname: "/agenda", query: ofPerson }} active={showsCalendar}>
             Calendário

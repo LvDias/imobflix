@@ -142,6 +142,20 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+// The size of the window of a small notebook, and a month of six weeks.
+for (const path of ["/agenda?visao=mes&data=2027-01-10", "/agenda?visao=semana", "/agenda?visao=dia"]) {
+  test(`the page does not roll in ${path}, and the notices open in a popup`, async ({ page }) => {
+    await serve(page);
+    await page.setViewportSize({ width: 1280, height: 750 });
+    await page.goto(path);
+    await expect(page.getByRole("region", { name: "Calendário" })).toHaveAttribute("aria-busy", "false");
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    await button(page, "Avisos com som: desligados").click();
+    await expect(page.getByRole("dialog", { name: "Avisos com som" })).toBeVisible();
+    await expectAccessible(page, 1280);
+  });
+}
+
 for (const [name, path] of [["day", "/agenda"], ["month", "/agenda?visao=mes"]] as const) {
   test(`the ${name} fits at 320px with the text at 200%`, async ({ page }) => {
     await largeText(page);
