@@ -32,6 +32,8 @@ const DECIDED: [(&str, &[Decision]); 31] = [
             ("lock_offers", 2, HELD),
             ("raise_offers", 1, HELD),
         ],
+    ),
+    (
         "catalogue_gate.rs",
         &[("joined", 5, HIDES), ("SHOWN", 1, HIDES)],
     ),
