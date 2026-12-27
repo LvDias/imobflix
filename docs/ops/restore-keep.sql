@@ -503,6 +503,9 @@ DO $$ BEGIN
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
+        IF to_regclass('customers.departure_referrals') IS NOT NULL THEN
+            DELETE FROM customers.departure_referrals;
+        END IF;
         IF to_regclass('customers.departure_losses') IS NOT NULL THEN
             DELETE FROM customers.departure_losses;
         END IF;
@@ -550,6 +553,7 @@ CALL pg_temp.replace_rows('customers.departure_packages');
 CALL pg_temp.replace_rows('customers.departure_package_files');
 CALL pg_temp.replace_rows('customers.departure_package_fields');
 CALL pg_temp.replace_rows('customers.departure_package_deals');
+CALL pg_temp.replace_rows('customers.departure_referrals');
 -- Whoever was told stays told, and the documents erased at the end of the term stay erased.
 CALL pg_temp.replace_rows('customers.departure_wait_emails');
 DO $$ BEGIN

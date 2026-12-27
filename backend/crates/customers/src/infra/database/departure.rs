@@ -9,7 +9,8 @@ use super::owned_properties::{OwnedProperties, PropertiesLeaving};
 use super::ownership_requests::history;
 use super::postgres_departure_repository::{MINE, deals_of_the_departure, files_of, read_snapshot};
 use super::{
-    activities, contacts, data_facts, departure_requests, membership, owner_notices, stored,
+    activities, contacts, data_facts, departure_package, departure_requests, membership,
+    owner_notices, stored,
 };
 use crate::application::audit::{
     ContactAtDeparture, contact_assigned, contact_departed, deal_left_by, with_cancelled_request,
@@ -128,6 +129,8 @@ pub async fn depart(
     insert_fields(conn, departure, &fields).await?;
     insert_files(conn, departure, &files).await?;
     insert_follow_ups(conn, departure, leaver, &mine).await?;
+    departure_package::referrals::insert(conn, encryption, departure, leaver.user_id, &mine)
+        .await?;
     let held_until = today + Duration::days(hold_days);
     let left_deals = insert_deals(conn, departure, &plan, held_until).await?;
     insert_settlements(conn, departure, &plan, today).await?;

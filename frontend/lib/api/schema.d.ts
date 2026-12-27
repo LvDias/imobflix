@@ -7097,7 +7097,7 @@ export interface components {
             /** Format: date */
             documents_kept_until?: string | null;
             goes: components["schemas"]["DepartureAmountDto"];
-            /** @description Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral. */
+            /** @description Only when true: the referrals are on, and the page says when who referred a customer goes. It never says that one has a referral. */
             has_referrals?: boolean;
             held: components["schemas"]["DepartureAmountDto"];
             held_customers: components["schemas"]["HeldCustomerDto"][];

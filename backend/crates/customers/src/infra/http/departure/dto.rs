@@ -68,7 +68,7 @@ struct DeparturePreviewDto {
     contestable_total: usize,
     agency_copy_days: Option<i64>,
     is_delivery_paused: bool,
-    /// Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral.
+    /// Only when true: the referrals are on, and the page says when who referred a customer goes. It never says that one has a referral.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     has_referrals: bool,

@@ -224,7 +224,12 @@ Limits, if somebody takes over the server: they can **read** all the copies, bec
                 UPDATE customers.departure_package_deals d SET content = NULL FROM over
                  WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NOT NULL AND d.content IS NOT NULL)
             DELETE FROM customers.departure_package_deals d USING over
-             WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NULL;')
+             WHERE d.departure_id = over.departure_id AND d.deal_id = over.deal_id AND d.arrived_as IS NULL;'),
+       (6, 'DO $do$ BEGIN
+                IF to_regclass(''customers.departure_referrals'') IS NOT NULL THEN
+                    DELETE FROM customers.departure_referrals WHERE departure_id = %1$L AND %2$L IN (contact_id, referrer_id);
+                END IF;
+            END $do$;')
      ) step (position, command) ORDER BY step.position;
    SELECT 'SELECT ''CHECKED'';';
    SQL

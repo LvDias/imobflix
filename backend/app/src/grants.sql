@@ -63,7 +63,7 @@ GRANT SELECT, INSERT, UPDATE (contact_id, reason, status, contest_until, contest
     retained_until, closed_at, cancelled_by_member_id, question_since, question_told_on, items_since, items_told_on,
     closing_refused_at, closing_refused_by_member_id, departed_at, agreed_at)
     ON customers.erasure_requests TO imobflix_app;
-GRANT SELECT, INSERT, DELETE, UPDATE (contact_id, referrer_id, note, invalidated_at, invalid_reason, version)
+GRANT SELECT, INSERT, DELETE, UPDATE (contact_id, referrer_id, note, invalidated_at, invalid_reason, has_other_author, version)
     ON customers.referrals TO imobflix_app;
 GRANT SELECT ON customers.erased_accounts TO imobflix_app;
 GRANT SELECT, INSERT, DELETE ON customers.confirmed_erasures TO imobflix_app;
@@ -93,6 +93,7 @@ GRANT SELECT, INSERT, UPDATE (customer_name, note, told_on, answer, answered_at,
     refuse_reason, waits_for_copy) ON customers.broker_requests TO imobflix_app;
 GRANT DELETE ON customers.departure_fields, customers.departure_files TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departure_follow_ups TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON customers.departure_referrals TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (content, arrived_at, erased_at, told_days, refused_since, warned_on,
     documents_erased_on, erased_blocks) ON customers.departure_packages TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at, provider_worked)

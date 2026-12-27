@@ -136,6 +136,10 @@ const TREATED: &[(&str, &str)] = &[
         "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
     ),
     (
+        "departure_referrals",
+        "contact_id content departure_id referrer_id workspace_id",
+    ),
+    (
         "departure_requests",
         "answer answer_at_most answer_until answered_at block contact_id contest_reason contested_before copy_erased_at created_at customer_name departure_id document_id erasure_request_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at waits_for_hold workspace_id",
     ),
@@ -206,7 +210,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "referrals",
-        "contact_id invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
+        "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
     ),
     (
         "stages",
@@ -1786,6 +1790,45 @@ async fn a_merge_keeps_the_older_valid_referral_and_never_one_of_the_person_by_t
         merge(&repository, &kept, &removed).await.unwrap();
         let left = [(teo.id(), kept.id(), 2, true)];
         assert_eq!(referrals_of(&pool, workspace_id).await, left);
+    }
+}
+
+/// Of the referral that moves with either of its customers.
+#[sqlx::test(migrations = "./migrations")]
+async fn a_merge_by_somebody_else_counts_as_written_by_them(pool: PgPool) {
+    let repository = repository(&pool).await;
+    for (removes_referred, by_who_recorded) in
+        [(true, false), (false, false), (true, true), (false, true)]
+    {
+        let workspace_id = Uuid::now_v7();
+        let [kept, removed, rosa] = [
+            insert_contact(&pool, workspace_id, "Fica").await,
+            insert_contact(&pool, workspace_id, "Vai").await,
+            insert_contact(&pool, workspace_id, "Rosa").await,
+        ];
+        let (referred, referrer) = match removes_referred {
+            true => (&removed, &rosa),
+            false => (&rosa, &removed),
+        };
+        refer(&pool, referred, referrer, 1, true).await;
+        if by_who_recorded {
+            // `refer` records it as somebody with the id of the account.
+            let mut conn = pool.acquire().await.unwrap();
+            let pair = (kept.id(), removed.id());
+            referrals::merge(&mut conn, workspace_id, workspace_id, pair.0, pair.1)
+                .await
+                .unwrap();
+        } else {
+            merge(&repository, &kept, &removed).await.unwrap();
+        }
+        let left: Vec<(bool, i64)> = sqlx::query_as(
+            "SELECT has_other_author, version::bigint FROM customers.referrals WHERE workspace_id = $1",
+        )
+        .bind(workspace_id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(left, [(!by_who_recorded, 2)], "{removes_referred}");
     }
 }
 

@@ -62,7 +62,14 @@ async fn set_validity(
     let audit = |change| referral_event(who, change);
     let reason = reason.map(String::from);
     repository
-        .set_validity(who.into(), contact.id(), version, reason, &audit)
+        .set_validity(
+            who.into(),
+            who.user_id(),
+            contact.id(),
+            version,
+            reason,
+            &audit,
+        )
         .await
 }
 
@@ -194,6 +201,45 @@ async fn the_state_comes_from_the_deals_after_the_referral(pool: PgPool) {
         (marked.state, marked.invalid_reason),
         (ReferralState::NotAdvanced, None)
     );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn it_keeps_that_somebody_else_wrote_in_it(pool: PgPool) {
+    let repository = repository(&pool).await;
+    let bia = actor(Uuid::now_v7(), &[]);
+    let ana = actor(bia.workspace_id(), &[]);
+    let rosa = insert_contact(&pool, bia.workspace_id(), "Rosa Indica").await;
+    let noted = insert_contact(&pool, bia.workspace_id(), "Davi Chega").await;
+    let marked = insert_contact(&pool, bia.workspace_id(), "Lia Chega").await;
+    let has_other_author = async |contact: &Contact| -> bool {
+        sqlx::query_scalar("SELECT has_other_author FROM customers.referrals WHERE contact_id = $1")
+            .bind(contact.id())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let note = |contact, version| ReferralToSave {
+        version: Some(version),
+        ..of(contact, &rosa)
+    };
+    for contact in [&noted, &marked] {
+        save(&repository, &bia, of(contact, &rosa)).await.unwrap();
+        save(&repository, &bia, note(contact, 1)).await.unwrap();
+        set_validity(&repository, &bia, contact, 2, Some("Engano"))
+            .await
+            .unwrap();
+        assert!(!has_other_author(contact).await);
+    }
+
+    save(&repository, &ana, note(&noted, 3)).await.unwrap();
+    set_validity(&repository, &ana, &marked, 3, None)
+        .await
+        .unwrap();
+    for contact in [&noted, &marked] {
+        assert!(has_other_author(contact).await);
+        save(&repository, &bia, note(contact, 4)).await.unwrap();
+        assert!(has_other_author(contact).await, "also after she writes");
+    }
 }
 
 #[sqlx::test(migrations = "./migrations")]
