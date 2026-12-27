@@ -153,12 +153,12 @@ export function OpenDay({
   return (
     <Button
       variant={isToday ? "default" : "ghost"}
-      className={cn("h-11 min-w-0 gap-1 px-1 tabular-nums md:h-9", className)}
+      className={cn("relative h-11 min-w-0 px-1 tabular-nums md:h-9", className)}
       aria-current={isToday ? "date" : undefined}
-      aria-label={`${dayText(day)}: ver o dia`}
       onClick={() => onOpen(day)}
     >
-      {children}
+      <span aria-hidden>{children}</span>
+      <span className="sr-only">{dayText(day)}: ver o dia</span>
     </Button>
   );
 }

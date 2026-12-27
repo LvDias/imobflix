@@ -73,10 +73,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     await serve(page);
     await open(page, "/agenda", 1280, colorScheme);
     await expect(title(page, "20 a 26 de dezembro de 2026")).toBeVisible();
-    const early = button(page, /^10:00, Passou da hora, Follow-up: Ligar para confirmar/);
+    const early = button(page, /^10:00, Passou da hora, Ligar para confirmar/);
     const visit = button(page, /^15:00, Visita: Casa Exemplo/);
     await expect(early).toBeVisible();
-    await expect(button(page, /^Atrasado, Follow-up: Enviar a tabela/)).toBeVisible();
+    await expect(button(page, /^Atrasado, Enviar a tabela/)).toBeVisible();
     await expect(page.getByRole("link", { name: /^Aniversário: Caio Inventado/ })).toBeVisible();
     await expectAccessible(page, 1280);
 
