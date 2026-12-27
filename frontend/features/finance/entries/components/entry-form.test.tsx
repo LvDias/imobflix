@@ -482,6 +482,15 @@ describe("moving an entry to another invoice", () => {
 describe("entries that another action controls", () => {
   const paid = { payment_method: "credit_card", card: { id: card, name: "Cartão Azul" }, is_linked: true } as const;
 
+  it("sends who opens the share of a partner to the commission", async () => {
+    scene.entries = [entryOf("a", { origin: "commission_share", is_linked: true, status: "pending" })];
+    openEntries();
+    await press("Lançamento a");
+    const link = await screen.findByRole("link", { name: "abra a comissão" });
+    expect(link.getAttribute("href")).toMatch(/^\/financeiro\/comissoes\?.*ver=confirmadas/);
+    expect(screen.queryByLabelText("Valor em reais")).not.toBeInTheDocument();
+  });
+
   it("changes only category, subcategory and note, and keeps the rest as it was", async () => {
     scene.entries = [entryOf("a", { origin: "charge", is_linked: true, group: "contribution", category: { id: contributions, name: "Aportes dos sócios" } })];
     openEntries();

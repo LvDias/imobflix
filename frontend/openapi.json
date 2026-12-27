@@ -17255,6 +17255,364 @@
         }
       }
     },
+    "/api/finance/commissions/{id}/partner": {
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "saveCommissionPartner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCommissionPartnerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The share is a pending expense of the same book. Repeating what is already saved changes nothing, whatever the version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nothing was saved. conflict: stale version. refused: the commission is not in a book, its deal was reopened, the share was already passed on, or its expense is paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing was saved. Fields name, creci, creci_state, percentage, amount, category or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "removeCommissionPartner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The expense left the book and the data of the partner was erased. Repeating it changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: stale version. refused: the share was already passed on, or its expense is paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/finance/commissions/{id}/partner/settlement": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "settleCommissionPartner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettleCommissionPartnerBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded as passed on: the expense is settled on this date. Nothing is paid by the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: stale version. refused: no partner, a reopened deal, or an expense paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fields date or account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "finance"
+        ],
+        "operationId": "undoCommissionPartnerSettlement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The expense waits again, without an account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommissionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No finance access, or no company book this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a commission this person can open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: stale version. refused: no partner, a reopened deal, or an expense paired with an entry of another book",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/finance/commissions/{id}/resolution": {
       "post": {
         "tags": [
@@ -35687,9 +36045,10 @@
       },
       "CommissionDto": {
         "type": "object",
-        "description": "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received) or transfer (nothing was received, but an installment is linked to a transfer). reviewed_on is the day it was confirmed or discarded",
+        "description": "Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received), passed_on (nothing was received, but the share of the partner was already passed on) or transfer (nothing was received, but an entry is linked to a transfer). version goes back in every change of the partner. reviewed_on is the day it was confirmed or discarded",
         "required": [
           "id",
+          "version",
           "status",
           "deal",
           "closed_on",
@@ -35752,6 +36111,16 @@
               }
             ]
           },
+          "partner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommissionPartnerDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reopened_on": {
             "type": [
               "string",
@@ -35779,6 +36148,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/CommissionStatusDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -35816,6 +36189,7 @@
         "type": "string",
         "enum": [
           "received",
+          "passed_on",
           "transfer"
         ]
       },
@@ -35857,6 +36231,57 @@
           "date": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "CommissionPartnerDto": {
+        "type": "object",
+        "description": "The other broker of the sale and their share, in cents, which is one expense of the book of the commission. own is amount less share. percentage is null when the share was typed as an amount. status is the one of the expense: pending (still to be passed on, planned for date), settled (passed on on date) or cancelled (the deal was reopened)",
+        "required": [
+          "name",
+          "creci",
+          "creci_state",
+          "share",
+          "own",
+          "status",
+          "date",
+          "category"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "creci": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string"
+          },
+          "own": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "40.0000"
+          },
+          "share": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatusDto"
           }
         }
       },
@@ -40699,7 +41124,7 @@
       },
       "EntryDto": {
         "type": "object",
-        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
+        "description": "amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change",
         "required": [
           "id",
           "version",
@@ -40939,7 +41364,8 @@
           "transfer",
           "charge",
           "loan",
-          "commission"
+          "commission",
+          "commission_share"
         ]
       },
       "EntryReferenceDto": {
@@ -54952,6 +55378,60 @@
           }
         }
       },
+      "SaveCommissionPartnerBody": {
+        "type": "object",
+        "description": "The partner is always a broker, with the number and the state of the CRECI. Send percentage, of the amount confirmed, or amount, in cents, never both. date is the day it is planned to be passed on. version is the one of the commission the person was looking at",
+        "required": [
+          "version",
+          "name",
+          "creci",
+          "creci_state",
+          "category",
+          "date"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "maximum": 99999999999,
+            "minimum": 1
+          },
+          "category": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "creci": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "creci_state": {
+            "type": "string",
+            "example": "GO"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "percentage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "33.3333"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SavePriceListBody": {
         "type": "object",
         "description": "Saved whole or not at all. action_id is made once per form: a repetition by the same person answers the first list. catalog_version is the one of the development on the screen. A floor plan left out has no price. At least one price is required",
@@ -55513,6 +55993,31 @@
           }
         }
       },
+      "SettleCommissionPartnerBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "date"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The account of the book the money left, if the person chose one."
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SettleEntryBody": {
         "type": "object",
         "required": [
@@ -55812,7 +56317,7 @@
       },
       "SimilarEntryDto": {
         "type": "object",
-        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
+        "description": "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count",
         "required": [
           "id",
           "date",
@@ -55892,6 +56397,7 @@
         "type": "string",
         "enum": [
           "awaited_commission",
+          "awaited_share",
           "invoice",
           "charge",
           "loan",

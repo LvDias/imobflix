@@ -36,6 +36,7 @@ const personal = book("pessoal", "Pessoal Exemplo", "personal");
 
 const commission = (id: string, more: Partial<Commission> = {}): Commission => ({
   id,
+  version: 1,
   status: "to_review",
   deal: { id: `negocio-${id}`, property_title: `Casa ${id}`, buyer_name: "Cliente Exemplo", can_open: true },
   closed_on: "2026-12-20",
@@ -52,6 +53,7 @@ let books: Schemas["BookDto"][];
 let permissions: string[];
 let lists: Record<CommissionView, Commission[]>;
 let total: number | undefined;
+let accounts: Schemas["AccountDto"][];
 let catalogHeld: Promise<void> | undefined;
 let sent: { path: string; body: Record<string, unknown> | null }[];
 let answer: (path: string) => Response | Promise<Response>;
@@ -89,6 +91,7 @@ beforeEach(() => {
   permissions = ["finance:access", "customer:read"];
   lists = { to_review: [commission("a"), commission("b")], issues: [], confirmed: [], closed: [] };
   total = undefined;
+  accounts = [];
   sent = [];
   catalogHeld = undefined;
   answer = () => saved();
@@ -109,12 +112,13 @@ function open(search = "") {
       await catalogHeld;
       return HttpResponse.json({
         data: {
-          accounts: [],
+          accounts,
           cards: [],
           categories: [
             { id: `outras-${params.id}`, name: "Outras receitas", group: "income", version: 1 },
             ...(params.id === "empresa" ? [{ id: "diretas", name: "Vendas diretas", group: "income", version: 1 }] : []),
             { id: "marketing", name: "Marketing", group: "expense", version: 1 },
+            { id: "pessoas", name: "Pessoas", group: "expense", version: 1 },
           ],
           subcategories: [],
           ids_with_entries: [],
@@ -136,6 +140,14 @@ function open(search = "") {
       sent.push({ path, body: text ? JSON.parse(text) : null });
       return answer(path);
     }),
+    ...["partner", "partner/settlement"].map((step) =>
+      http.all(`*/api/finance/commissions/:id/${step}`, async ({ request, params }) => {
+        const text = await request.text();
+        const path = `${request.method} ${params.id}/${step}${new URL(request.url).search}`;
+        sent.push({ path, body: text ? JSON.parse(text) : null });
+        return answer(path);
+      }),
+    ),
   );
   render(
     <QueryClientProvider client={client}>
@@ -1037,5 +1049,173 @@ describe("the review", () => {
     expect(await screen.findByText("Comissão confirmada. Quando receber, em Lançamentos, toque em Marcar como efetivado.")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Revisar comissão" })).toHaveTextContent(name("b"));
     expect(screen.getByLabelText("Valor da comissão em reais")).toHaveValue("7.500,00");
+  });
+});
+
+describe("the partner of a commission", () => {
+  const inBook = {
+    status: "confirmed",
+    amount: 800_000,
+    book: { id: "empresa", name: "Empresa Exemplo" },
+    entries: { settled_count: 0, pending_count: 1, received: 0, pending: 800_000 },
+    version: 4,
+  } as const;
+  const partner = (more: Partial<Schemas["CommissionPartnerDto"]> = {}): Schemas["CommissionPartnerDto"] => ({
+    name: "Parceira Exemplo",
+    creci: "12345",
+    creci_state: "GO",
+    percentage: "40.0000",
+    share: 320_000,
+    own: 480_000,
+    status: "pending",
+    date: "2026-12-30",
+    category: "marketing",
+    ...more,
+  });
+  const show = (more: Partial<Commission> = {}) => {
+    lists.confirmed = [commission("a", { ...inBook, ...more })];
+    return open("?ver=confirmadas");
+  };
+  const answerWith = (more: Partial<Commission>) => {
+    answer = () => {
+      lists.confirmed = [commission("a", { ...inBook, version: 5, ...more })];
+      return HttpResponse.json({ data: lists.confirmed[0] });
+    };
+  };
+  const row = () => screen.getByRole("link", { name: name("a") }).closest("li")!;
+
+  it("is recorded with a percentage, and says what is of each one before saving", async () => {
+    show();
+    await press(`Dividir com parceiro: ${name("a")}`);
+    const dialog = await screen.findByRole("dialog", { name: "Dividir com parceiro" });
+    expect(await within(dialog).findByLabelText("Categoria do gasto")).toHaveValue("pessoas");
+    expect(within(dialog).queryByRole("button", { name: "Tirar parceiro" })).not.toBeInTheDocument();
+    fill("Nome do parceiro", "Parceira Exemplo", dialog);
+    fill("Número do CRECI", "12345", dialog);
+    fill("Estado do CRECI", "GO", dialog);
+    fill("Parte do parceiro em %", "33,3333", dialog);
+    expect(dialog).toHaveTextContent(/Parte do parceiroR\$\s2\.666,66Sua parteR\$\s5\.333,34/);
+    answerWith({ partner: partner({ percentage: "33.3333", share: 266_666, own: 533_334 }) });
+    await press("Salvar parceiro");
+    expect(await screen.findByText("Parte do parceiro registrada.")).toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        path: "PUT a/partner",
+        body: {
+          version: 4,
+          name: "Parceira Exemplo",
+          creci: "12345",
+          creci_state: "GO",
+          percentage: "33.3333",
+          category: "pessoas",
+          date: "2026-12-22",
+        },
+      },
+    ]);
+    await waitFor(() => expect(screen.getByRole("button", { name: `Mudar parceiro: ${name("a")}` })).toHaveFocus());
+    expect(row()).toHaveTextContent("Parceiro: Parceira Exemplo, CRECI-GO 12345");
+    expect(row()).toHaveTextContent("A repassar, previsto para 30/12/2026");
+    expect(row()).toHaveTextContent(/Parte do parceiro: R\$\s2\.666,66/);
+    expect(row()).toHaveTextContent(/Sua parte: R\$\s5\.333,34/);
+  });
+
+  it("sends nothing without the CRECI or above the commission", async () => {
+    show();
+    await press(`Dividir com parceiro: ${name("a")}`);
+    const dialog = await screen.findByRole("dialog", { name: "Dividir com parceiro" });
+    await within(dialog).findByLabelText("Nome do parceiro");
+    fill("Nome do parceiro", "Parceira Exemplo", dialog);
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Valor em reais" }));
+    fill("Parte do parceiro em reais", "8.000,01", dialog);
+    await press("Salvar parceiro");
+    expect(await within(dialog).findByText("A parte do parceiro não pode passar do valor da comissão.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Escolha o estado do CRECI.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it("opens with what was recorded, and is removed after asking", async () => {
+    show({ partner: partner({ percentage: null }) });
+    await press(`Mudar parceiro: ${name("a")}`);
+    const dialog = await screen.findByRole("dialog", { name: "Dividir com parceiro" });
+    expect(await within(dialog).findByLabelText("Parte do parceiro em reais")).toHaveValue("3.200,00");
+    expect(within(dialog).getByLabelText("Categoria do gasto")).toHaveValue("marketing");
+    answerWith({ partner: null });
+    await press("Tirar parceiro");
+    const question = await screen.findByRole("alertdialog", { name: "Tirar o parceiro desta comissão?" });
+    expect(sent).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "Tirar parceiro" }));
+    expect(await screen.findByText("Parceiro retirado.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "DELETE a/partner?version=4", body: null }]);
+    await waitFor(() => expect(screen.queryByText(/Parceira Exemplo/)).not.toBeInTheDocument());
+  });
+
+  it("keeps what was typed when somebody changed the commission first", async () => {
+    show({ partner: partner() });
+    await press(`Mudar parceiro: ${name("a")}`);
+    const dialog = await screen.findByRole("dialog", { name: "Dividir com parceiro" });
+    await within(dialog).findByLabelText("Parte do parceiro em %");
+    fill("Parte do parceiro em %", "50", dialog);
+    answer = () => refuse(409, "conflict");
+    await press("Salvar parceiro");
+    expect(await within(dialog).findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Parte do parceiro em %")).toHaveValue("50");
+  });
+
+  it("is passed on with the day and the account", async () => {
+    accounts = [{ id: "conta", name: "Conta Exemplo", version: 1 }];
+    show({ partner: partner() });
+    await press(`Marcar como repassado: ${name("a")}`);
+    const dialog = await screen.findByRole("dialog", { name: "Marcar como repassado" });
+    expect(await within(dialog).findByLabelText("Data do repasse")).toHaveValue("2026-12-22");
+    expect(dialog).toHaveTextContent("O sistema só registra. Quem paga o parceiro é você.");
+    fill("Conta (opcional)", "conta", dialog);
+    answerWith({ partner: partner({ status: "settled", date: "2026-12-22" }) });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Marcar como repassado" }));
+    expect(await screen.findByText("Repasse registrado.")).toBeInTheDocument();
+    expect(sent).toEqual([
+      { path: "POST a/partner/settlement", body: { version: 4, date: "2026-12-22", account: "conta" } },
+    ]);
+    await waitFor(() => expect(row()).toHaveTextContent("Repassado em 22/12/2026"));
+  });
+
+  it("only undoes once passed on, and leaves the focus in the row", async () => {
+    show({ partner: partner({ status: "settled" }) });
+    await screen.findByText("Repassado em 30/12/2026");
+    expect(screen.queryByRole("button", { name: /^(Mudar parceiro|Marcar como repassado)/ })).not.toBeInTheDocument();
+    await press(`Desfazer repasse de ${name("a")}`);
+    answerWith({ partner: partner() });
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desfazer repasse" }));
+    expect(await screen.findByText("Repasse desfeito.")).toBeInTheDocument();
+    expect(sent).toEqual([{ path: "DELETE a/partner/settlement?version=4", body: null }]);
+    await waitFor(() => expect(row()).toHaveFocus());
+  });
+
+  it("never says that undoing failed when its answer was lost", async () => {
+    show({ partner: partner({ status: "settled" }) });
+    await press(`Desfazer repasse de ${name("a")}`);
+    answer = () => refuse(500, "internal");
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Desfazer repasse" }));
+    const doubt =
+      "Não deu para confirmar se a comissão do negócio fechado em 20/12/2026 teve o repasse desfeito. Confira em Comissões antes de repetir.";
+    expect(await screen.findByText(doubt)).toBeInTheDocument();
+  });
+
+  it("says that the deal was reopened after passing on, and can only be removed when the reopening closed it", async () => {
+    lists.issues = [commission("a", { ...inBook, status: "issue", issue_reason: "passed_on", partner: partner({ status: "settled" }) })];
+    lists.closed = [commission("c", { ...inBook, status: "reopened", reopened_on: "2026-12-21", partner: partner({ status: "cancelled" }) })];
+    open("?ver=pendencias");
+    expect(await screen.findByText("Negócio reaberto depois do repasse ao parceiro")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Desfazer repasse de ${name("a")}` })).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mostrar" }), "Encerradas");
+    await press(`Tirar parceiro de ${name("c")}`);
+    await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Tirar parceiro" }));
+    await waitFor(() => expect(sent).toEqual([{ path: "DELETE c/partner?version=4", body: null }]));
+    expect(screen.queryByRole("button", { name: /^(Mudar|Dividir|Marcar)/ })).not.toBeInTheDocument();
+  });
+
+  it("shows nothing about a partner in a commission without one", async () => {
+    show();
+    await screen.findByRole("button", { name: `Dividir com parceiro: ${name("a")}` });
+    expect(row()).not.toHaveTextContent(/Parceiro:|Sua parte|repass/);
   });
 });

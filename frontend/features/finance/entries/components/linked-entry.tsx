@@ -171,6 +171,14 @@ function originOf(entry: Entry, hasInvoice: boolean): Origin | undefined {
       path: "/financeiro/dividas",
     };
   }
+  if (origin === "commission_share" && !transfer_id) {
+    return {
+      text: `É a parte do parceiro numa comissão. ${change}`,
+      action: "abra a comissão",
+      path: "/financeiro/comissoes",
+      params: { ver: "confirmadas" },
+    };
+  }
   if (!transfer_id) return undefined;
   if (isPersonalMoney(entry)) {
     return { text: `Criado por um gasto pago com dinheiro pessoal. ${change}`, action: "abra o gasto" };

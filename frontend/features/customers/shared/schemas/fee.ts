@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { formatMoney, invalidMoney, parseMoney } from "@/components/shared/money";
+import { divideHalfUp, formatPercentage, parsePercentage, percentageOf, wholePercentage } from "@/components/shared/percentage";
 import type { components } from "@/lib/api/schema";
+
+export { formatPercentage, parsePercentage };
+export const feeCents = percentageOf;
 
 type Schemas = components["schemas"];
 
-const wholeFee = 1_000_000;
 const aboveValue = "Os honorários não podem passar do valor de venda.";
 
 export const feeShape = {
@@ -15,24 +18,8 @@ export const feeShape = {
 };
 export type FeeValues = { value: string; fee_typed: Schemas["TypedFeeDto"]; fee_amount_cents: string; fee_percentage: string };
 
-export function parsePercentage(text: string) {
-  const [, whole, decimals = ""] = /^(\d{1,3})(?:,(\d{1,4}))?\s*%?$/.exec(text.trim()) ?? [];
-  return whole === undefined ? undefined : Number(whole + decimals.padEnd(4, "0"));
-}
-
-export function formatPercentage(share: number) {
-  const decimals = String(share % 10_000).padStart(4, "0").replace(/0+$/, "");
-  return `${Math.floor(share / 10_000)}${decimals && `,${decimals}`}`;
-}
-
-const two = BigInt(2);
-const divideHalfUp = (dividend: bigint, divisor: bigint) => Number((dividend * two + divisor) / (divisor * two));
-
-export const feeCents = (share: number, valueCents: number) =>
-  divideHalfUp(BigInt(valueCents) * BigInt(share), BigInt(wholeFee));
-
 export const feeShare = (cents: number, valueCents: number) =>
-  divideHalfUp(BigInt(cents) * BigInt(wholeFee), BigInt(valueCents));
+  divideHalfUp(BigInt(cents) * BigInt(wholePercentage), BigInt(valueCents));
 
 export function calculatedFee({ value, fee_typed, fee_amount_cents, fee_percentage }: FeeValues) {
   const valueCents = parseMoney(value);
@@ -52,7 +39,7 @@ export function checkFee(values: FeeValues, context: z.RefinementCtx) {
     if (!fee_percentage.trim()) return;
     const share = parsePercentage(fee_percentage);
     if (share === undefined) refuse("Use até 4 casas decimais, como 2,6.");
-    else if (share > wholeFee) refuse(aboveValue);
+    else if (share > wholePercentage) refuse(aboveValue);
     return;
   }
   if (!fee_amount_cents.trim()) return;
