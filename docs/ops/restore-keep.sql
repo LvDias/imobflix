@@ -812,6 +812,10 @@ BEGIN
             CALL pg_temp.replace_rows('properties.departure_properties', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
         END IF;
         CALL pg_temp.replace_rows('properties.price_changes', of_a_kept_property, true);
+        -- A version from before the referrals refuses their lines.
+        IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.history'::regclass AND attname = 'referrer_ids') THEN
+            of_a_kept_property := of_a_kept_property || ' AND w.sections <> ''{referral}''';
+        END IF;
         CALL pg_temp.replace_rows('properties.history', of_a_kept_property, true);
         IF to_regclass('properties.photos') IS NOT NULL AND to_regclass('was_properties.photos') IS NOT NULL THEN
             -- Without its row, the API erases the image for good in less than an hour.

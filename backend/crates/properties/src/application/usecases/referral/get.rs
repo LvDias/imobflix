@@ -23,6 +23,7 @@ pub struct Referral {
     /// None when the record does not open any more.
     pub referrer_id: Option<Uuid>,
     pub referrer_name: String,
+    pub is_referrer_anonymized: bool,
     pub note: Option<String>,
     pub invalid_reason: Option<String>,
     pub recorded_at: OffsetDateTime,
@@ -59,6 +60,7 @@ impl GetPropertyReferralUseCase {
             return Ok(GetPropertyReferralResponse { data: None });
         };
         let has_left = matches!(referrer, Referrer::Left);
+        let is_referrer_anonymized = matches!(referrer, Referrer::Erased);
         let (referrer_id, referrer_name) = match referrer {
             Referrer::Hidden => {
                 let data = Some(ShownReferral::Hidden);
@@ -75,6 +77,7 @@ impl GetPropertyReferralUseCase {
             state,
             referrer_id,
             referrer_name,
+            is_referrer_anonymized,
             // Who left with a broker took their data.
             note: stored.note.filter(|_| !has_left),
             invalid_reason: stored.invalid_reason.filter(|_| !has_left),

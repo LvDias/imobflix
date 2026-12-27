@@ -158,7 +158,7 @@ async fn save_property_referral(
     params(("id" = Uuid, Path)),
     request_body = RemovePropertyReferralBody,
     responses(
-        (status = 204, description = "Removed. The history of the property keeps who and when"),
+        (status = 204, description = "Removed. The history of the property keeps who and when, without a reason when who referred was anonymized"),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet; in an agency also a property of which the person only sees the overview, or the own one of another broker", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, or the referrals are off", body = ErrorBody),

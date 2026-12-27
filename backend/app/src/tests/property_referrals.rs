@@ -1,6 +1,7 @@
 use super::agency_property_people::{Team, refused};
 use super::customer_referrals::switched;
-use super::property_owners::{anonymize, contact, property, set_owners};
+use super::property_owners::{anonymize, contact, property, set_owners, shown_to_go};
+use super::property_rentals::{one_after_the_other, one_after_the_other_at};
 use super::*;
 
 const HIDDEN: &str = "A indicação deste imóvel já foi registrada e você não pode mudar. Fale com o titular ou um administrador da conta.";
@@ -68,7 +69,8 @@ async fn a_referral_of_a_property_is_recorded_changed_marked_and_removed(pool: P
     let recorded_at = shown["recorded_at"].clone();
     assert!(recorded_at.is_string());
     let expected = json!({
-        "version": 1, "state": "in_progress", "referrer": { "id": rosa, "name": "Rosa Indica" },
+        "version": 1, "state": "in_progress",
+        "referrer": { "id": rosa, "name": "Rosa Indica", "is_anonymized": false },
         "note": "Vizinha da casa", "invalid_reason": null, "recorded_at": recorded_at,
         "recorded_by": "Pessoa Inventada", "registered_on": null, "is_old": false,
     });
@@ -170,6 +172,157 @@ async fn nobody_owns_and_refers_the_same_property(pool: PgPool) {
     refused(&owner, 422, "contact_ids");
     let message = "Este cliente é quem indicou o imóvel. Remova a indicação antes.";
     assert_eq!(owner.1["error"]["message"], message);
+    app.close().await;
+}
+
+/// No screen removes the referral then, so it would close the door to the owner for good.
+#[sqlx::test(migrations = false)]
+async fn off_who_becomes_an_owner_loses_the_referral_and_no_other(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let on = switched(&app, DepartureSwitches::default(), true);
+    let off = switched(&app, DepartureSwitches::default(), false);
+    let session = ana.sign_in(&on).await;
+    let rosa = contact(&on, &session, person("Rosa Indica")).await;
+    let rui = contact(&on, &session, person("Rui Dono")).await;
+    let id = property(&on, &session, json!({ "unit": "1" })).await;
+    let other = property(&on, &session, json!({ "unit": "2" })).await;
+    let referral = |id: &str| format!("/api/properties/{id}/referral");
+    for id in [&id, &other] {
+        let saved = call(&on, &session, "PUT", &referral(id), by(&rosa)).await;
+        assert_eq!(saved.0, 204, "{}", saved.1);
+    }
+    let of_ana = ana.sign_in(&off).await;
+    for (version, owners, is_kept) in [
+        (1, vec![rui.as_str()], true),
+        (2, vec![rui.as_str(), &rosa], false),
+    ] {
+        let set = set_owners(&off, &of_ana, &id, (version, &owners)).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+        let left: Vec<Uuid> =
+            sqlx::query_scalar("SELECT property_id FROM properties.referrals ORDER BY property_id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(left.len(), if is_kept { 2 } else { 1 });
+        assert!(left.contains(&other.parse().unwrap()), "{left:?}");
+    }
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_tabs_never_make_the_same_person_owner_and_referrer(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for owner_is_first in [true, false] {
+        let rosa = contact(&router, &session, person("Rosa Indica")).await;
+        let id = property(&router, &session, json!({})).await;
+        let uri = format!("/api/properties/{id}");
+        let owners = json!({ "version": 1, "contact_ids": [rosa] });
+        let mut requests = [
+            ("PUT", format!("{uri}/owners"), owners),
+            ("PUT", format!("{uri}/referral"), by(&rosa)),
+        ];
+        if !owner_is_first {
+            requests.reverse();
+        }
+        let answers = one_after_the_other(&pool, (&router, &session), requests).await;
+        let (saved, field) = match owner_is_first {
+            true => (200, "referrer_id"),
+            false => (204, "contact_ids"),
+        };
+        assert_eq!(answers[0].0, saved, "{answers:?}");
+        refused(&answers[1], 422, field);
+        let both: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM properties.owners o \
+             JOIN properties.referrals r ON r.property_id = o.property_id AND r.referrer_id = o.contact_id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(both, 0);
+    }
+    app.close().await;
+}
+
+/// The referrer's record is merged into another while the owner, or that referrer, is erased.
+#[sqlx::test(migrations = false)]
+async fn an_erasure_and_a_merge_in_the_same_referrals_leave_nothing_of_who_went(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let session = Person::ana(&pool).await.sign_in(&router).await;
+    for (of_the_owner, erasure_is_first, expected) in [
+        (true, true, [204, 200]),
+        (true, false, [200, 204]),
+        (false, true, [204, 409]),
+        (false, false, [200, 404]),
+    ] {
+        let bento = contact(&router, &session, person("Bento Indica")).await;
+        let rosa = contact(&router, &session, person("Rosa Indica")).await;
+        let twin = contact(&router, &session, person("Rosa de novo")).await;
+        let rui = contact(&router, &session, person("Rui Dono")).await;
+        let text = format!("Texto-{}", Uuid::now_v7());
+        let mut referrals = Vec::new();
+        // Two, so that taking them in different orders would stop both.
+        for _ in 0..2 {
+            let id = property(&router, &session, json!({})).await;
+            let set = set_owners(&router, &session, &id, (1, &[&rui])).await;
+            assert_eq!(set.0, 200, "{}", set.1);
+            let uri = format!("/api/properties/{id}/referral");
+            assert_eq!(
+                call(&router, &session, "PUT", &uri, by(&bento)).await.0,
+                204
+            );
+            let change = json!({ "referrer_id": twin, "version": 1, "note": text, "reason": text });
+            let changed = call(&router, &session, "PUT", &uri, change).await;
+            assert_eq!(changed.0, 204, "{}", changed.1);
+            referrals.push(uri);
+        }
+
+        let (erased, name) = match of_the_owner {
+            true => (&rui, "Rui Dono"),
+            false => (&twin, "Rosa de novo"),
+        };
+        let shown = shown_to_go(&router, &session, erased, name).await;
+        let merge = json!({ "version": 1, "other_id": twin, "other_version": 1 });
+        let mut requests = [
+            ("POST", format!("/api/contacts/{erased}/anonymize"), shown),
+            ("POST", format!("/api/contacts/{rosa}/merge"), merge),
+        ];
+        if !erasure_is_first {
+            requests.reverse();
+        }
+        let at = "SELECT 1 FROM properties.referrals ORDER BY property_id FOR UPDATE";
+        let answers = one_after_the_other_at(&pool, at, (&router, &session), requests).await;
+        assert_eq!([answers[0].0, answers[1].0], expected, "{answers:?}");
+
+        let is_erased = of_the_owner || erasure_is_first;
+        for uri in &referrals {
+            let (_, shown) = get_as(&router, &session, uri).await;
+            let details = &shown["data"]["details"];
+            let referrer = match (of_the_owner, erasure_is_first) {
+                (true, _) => Value::Null,
+                (false, true) => {
+                    json!({ "id": null, "name": "Pessoa removida", "is_anonymized": true })
+                }
+                (false, false) => {
+                    json!({ "id": rosa, "name": "Rosa Indica", "is_anonymized": false })
+                }
+            };
+            assert_eq!(details["referrer"], referrer, "{shown}");
+        }
+        assert_eq!(stored(&pool).await.contains(&text), !is_erased);
+        let of_the_twin: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM properties.referrals WHERE referrer_id = $1::uuid) \
+             OR EXISTS (SELECT 1 FROM properties.history WHERE $1::uuid = ANY (referrer_ids))",
+        )
+        .bind(&twin)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!of_the_twin);
+    }
     app.close().await;
 }
 
@@ -385,16 +538,28 @@ async fn who_is_erased_leaves_no_text_in_a_referral_of_a_property(pool: PgPool) 
     );
     let (_, shown) = get_as(&router, &session, &referral(&referred)).await;
     let details = &shown["data"]["details"];
-    let referrer = json!({ "id": null, "name": "Pessoa removida" });
+    let referrer = json!({ "id": null, "name": "Pessoa removida", "is_anonymized": true });
     assert_eq!(details["referrer"], referrer);
     assert_eq!(details["state"], "invalid");
     assert_eq!(details["note"], Value::Null);
     assert_eq!(details["invalid_reason"], Value::Null);
+    // Nobody is left for a reason to be about.
+    let removal = json!({ "version": details["version"], "reason": "Texto-da-saida" });
+    let uri = format!("{}/remove", referral(&referred));
+    let removed = call(&router, &session, "POST", &uri, removal).await;
+    assert_eq!(removed.0, 204, "{}", removed.1);
+    let history = format!("/api/properties/{referred}/history");
+    let (_, history) = get_as(&router, &session, &history).await;
+    let line = &history["data"][0];
+    assert_eq!(line["sections"], json!(["referral"]), "{history}");
+    assert_eq!(line.get("reason"), None, "{history}");
     // Bento still refers the one of Rui, whose history no longer says why it stopped being Rosa.
     let (_, shown) = get_as(&router, &session, &referral(&of_rui)).await;
     assert_eq!(shown["data"]["details"]["note"], "Texto-da-nota");
     let left = stored(&pool).await;
-    assert!(!left.contains("Texto-da-troca"), "{left}");
+    for gone in ["Texto-da-troca", "Texto-da-saida"] {
+        assert!(!left.contains(gone), "{gone} {left}");
+    }
 
     assert_eq!(anonymize(&router, &session, &rui, "Rui Dono").await, 204);
     let (_, shown) = get_as(&router, &session, &referral(&of_rui)).await;

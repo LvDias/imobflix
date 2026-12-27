@@ -27940,7 +27940,7 @@
         },
         "responses": {
           "204": {
-            "description": "Removed. The history of the property keeps who and when"
+            "description": "Removed. The history of the property keeps who and when, without a reason when who referred was anonymized"
           },
           "401": {
             "description": "Not logged in",
@@ -54650,7 +54650,8 @@
       "PropertyReferrerDto": {
         "type": "object",
         "required": [
-          "name"
+          "name",
+          "is_anonymized"
         ],
         "properties": {
           "id": {
@@ -54660,6 +54661,10 @@
             ],
             "format": "uuid",
             "description": "Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then."
+          },
+          "is_anonymized": {
+            "type": "boolean",
+            "description": "Then removing the referral takes no reason."
           },
           "name": {
             "type": "string"
@@ -58944,12 +58949,15 @@
       "RemovePropertyReferralBody": {
         "type": "object",
         "required": [
-          "version",
-          "reason"
+          "version"
         ],
         "properties": {
           "reason": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required, but when who referred was anonymized: then it is not kept.",
             "maxLength": 500
           },
           "version": {

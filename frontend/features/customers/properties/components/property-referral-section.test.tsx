@@ -17,7 +17,7 @@ const caio = { id: "caio", name: "Caio Teste" };
 const recorded: Schemas["PropertyReferralDetailsDto"] = {
   version: 4,
   state: "in_progress",
-  referrer: rosa,
+  referrer: { ...rosa, is_anonymized: false },
   note: "Vizinha da casa.",
   invalid_reason: null,
   recorded_at: "2026-12-10T13:30:00Z",
@@ -135,6 +135,21 @@ it("removes it, marks it as not valid and takes that back, in the words of a pro
     ["POST referral/remove", { version: 4, reason: "Engano." }],
     ["PUT referral/validity", { version: 5, is_valid: true, reason: null }],
   ]);
+});
+
+it.each([
+  ["Pessoa removida", true],
+  ["Cliente que saiu da imobiliária", false],
+])("asks for the reason of the removal of %s only when there still is somebody", async (name, is_anonymized) => {
+  referral = { details: { ...recorded, note: null, referrer: { id: null, name, is_anonymized } } };
+  open();
+  await press("Remover indicação");
+  const removal = await sheet("Remover indicação");
+  expect(removal.queryAllByLabelText("Motivo")).toHaveLength(is_anonymized ? 0 : 1);
+  await userEvent.click(removal.getByRole("button", { name: "Remover indicação" }));
+  if (is_anonymized) expect(await screen.findByText("Indicação removida.")).toBeInTheDocument();
+  else expect(await removal.findByText("Conte o motivo.")).toBeInTheDocument();
+  expect(sent).toEqual(is_anonymized ? [["POST referral/remove", { version: 4, reason: "" }]] : []);
 });
 
 it("says next to the person that an owner does not refer what is theirs", async () => {

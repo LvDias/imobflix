@@ -230,6 +230,7 @@ const DECIDED: [(&str, &[Decision]); 29] = [
         "postgres_owner_repository.rs",
         &[
             ("is_referrer", 1, HELD),
+            ("erase_referral_by", 1, HELD),
             ("owned", 2, HIDES),
             ("list_ids", 1, DESK),
             ("save", 2, HELD),

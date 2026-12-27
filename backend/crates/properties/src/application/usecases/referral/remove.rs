@@ -9,6 +9,7 @@ use crate::enterprise::entities::referral_reason;
 pub struct RemovePropertyReferralRequest {
     pub property_id: Uuid,
     pub version: i64,
+    /// Not kept when who referred was erased.
     pub reason: Option<String>,
 }
 
@@ -29,9 +30,12 @@ impl RemovePropertyReferralUseCase {
         let (id, version) = (request.property_id, Some(request.version));
         let (property, current) = self.desk.open(actor, id, version).await?;
         let previous_referrer_id = current.and_then(|referral| referral.referrer_id);
-        let reason = ReferralReason {
-            text: referral_reason(request.reason, "Conte o motivo.")?,
-            referrer_ids: previous_referrer_id.into_iter().collect(),
+        let reason = match previous_referrer_id {
+            Some(referrer_id) => Some(ReferralReason {
+                text: referral_reason(request.reason, "Conte o motivo.")?,
+                referrer_ids: vec![referrer_id],
+            }),
+            None => None,
         };
         let audit = ReferralAudit {
             step: "removed",
@@ -39,7 +43,7 @@ impl RemovePropertyReferralUseCase {
             previous_referrer_id,
             referrer_id: None,
         };
-        let change = (ReferralChange::Remove, Some(reason), audit);
+        let change = (ReferralChange::Remove, reason, audit);
         self.desk.save(actor, &property, version, change).await
     }
 }

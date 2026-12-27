@@ -20,15 +20,21 @@ pub struct PostgresOwnerRepository {
     pool: PgPool,
     door: WriteDoor,
     owner_lock: Arc<dyn OwnerLock>,
+    referrals_enabled: bool,
 }
 
 impl PostgresOwnerRepository {
-    pub fn new(door: impl Into<WriteDoor>, owner_lock: Arc<dyn OwnerLock>) -> Self {
+    pub fn new(
+        door: impl Into<WriteDoor>,
+        owner_lock: Arc<dyn OwnerLock>,
+        referrals_enabled: bool,
+    ) -> Self {
         let door = door.into();
         Self {
             pool: door.pool.clone(),
             door,
             owner_lock,
+            referrals_enabled,
         }
     }
 }
@@ -55,6 +61,25 @@ async fn is_referrer(
     .bind(contact_ids)
     .fetch_one(conn)
     .await?)
+}
+
+/// With the referrals off no screen removes it, and nobody refers what is theirs. The caller holds the property.
+async fn erase_referral_by(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+    contact_ids: &[Uuid],
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "DELETE FROM properties.referrals \
+         WHERE workspace_id = $1 AND property_id = $2 AND referrer_id = ANY ($3)",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .bind(contact_ids)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 fn owned() -> String {
@@ -94,7 +119,9 @@ impl OwnerRepository for PostgresOwnerRepository {
         lock_in_agency(&mut tx, writer, record.id).await?;
         refuse_brought_by_another(writer, &held, ("contact_ids", &change.added), OF_ANOTHER)?;
         touch(&mut tx, update.before.record().version, record).await?;
-        if is_referrer(&mut tx, record.workspace_id, record.id, &change.added).await? {
+        if !self.referrals_enabled {
+            erase_referral_by(&mut tx, record.workspace_id, record.id, &change.added).await?;
+        } else if is_referrer(&mut tx, record.workspace_id, record.id, &change.added).await? {
             return Err(UseCaseError::validation("contact_ids", REFERRED_IT));
         }
         if has_landlord_in_force(&mut tx, record.workspace_id, record.id, &change.removed).await? {

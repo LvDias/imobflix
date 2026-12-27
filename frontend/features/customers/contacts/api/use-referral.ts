@@ -8,7 +8,9 @@ import type { components } from "@/lib/api/schema";
 
 type Schemas = components["schemas"];
 
-export type Referral = Schemas["ReferralDetailsDto"];
+// Only the referral of a property says that who referred was anonymized.
+export type Referral = Schemas["ReferralDetailsDto"] & { referrer: { is_anonymized?: boolean } };
+type ShownReferral = { details?: Referral | null };
 export type ReferralState = Schemas["ReferralStateDto"];
 export type MadeReferral = Schemas["MadeReferralDto"] & { id: string };
 
@@ -44,7 +46,7 @@ const requests = {
   },
 };
 
-async function readReferral({ kind, id }: Referred, signal?: AbortSignal): Promise<Schemas["ReferralDto"] | null> {
+async function readReferral({ kind, id }: Referred, signal?: AbortSignal): Promise<ShownReferral | null> {
   const { data, error, response } = await requests[kind].read({ path: { id } }, signal);
   if (!data) throw new ApiError(response, error);
   return data.data ?? null;
@@ -118,6 +120,6 @@ export function useReferralWrites(referred: Referred) {
       settle(requests[kind].remove(params, body)),
     setValidity: (body: Schemas["SetReferralValidityBody"]) =>
       settle(requests[kind].setValidity(params, body)),
-    reload: () => readAgain<Schemas["ReferralDto"] | null>(queryClient, queryKey),
+    reload: () => readAgain<ShownReferral | null>(queryClient, queryKey),
   };
 }

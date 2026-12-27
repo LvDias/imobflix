@@ -127,6 +127,7 @@ impl ReferralRepository for PostgresReferralRepository {
                 return Err(UseCaseError::validation("referrer_id", OWNS_IT));
             }
         }
+        let is_removal = matches!(update.change, ReferralChange::Remove);
         // No row changes when somebody else changed it since it was read.
         let changed = match (update.change, update.version) {
             (ReferralChange::Save { referrer_id, note }, None) => {
@@ -189,7 +190,11 @@ impl ReferralRepository for PostgresReferralRepository {
         if changed.rows_affected() == 0 {
             return Err(UseCaseError::Conflict("referral".into()));
         }
-        if let Some(reason) = update.reason {
+        if is_removal || update.reason.is_some() {
+            let (text, referrer_ids) = update
+                .reason
+                .map(|reason| (reason.text, reason.referrer_ids))
+                .unzip();
             sqlx::query(
                 "INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, \
                  changed_by_member_id, changed_at, referral_reason, referrer_ids) \
@@ -201,8 +206,8 @@ impl ReferralRepository for PostgresReferralRepository {
             .bind(HistoryKind::Updated.as_str())
             .bind(Section::Referral.as_str())
             .bind(update.member_id)
-            .bind(reason.text)
-            .bind(reason.referrer_ids)
+            .bind(text)
+            .bind(referrer_ids)
             .execute(&mut *tx)
             .await?;
         }

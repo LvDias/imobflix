@@ -52,7 +52,7 @@ export function ReferralReasonForm({
   const [failure, setFailure] = useState<Error>();
   const saidLate = useLateFailure(undefined, { recordId: referred.id });
   const rereadAfter = useRereadAfterDoubt(reload);
-  const needsReason = step !== "validate";
+  const needsReason = step === "invalidate" || (step === "remove" && !referral.referrer.is_anonymized);
   const form = useForm({
     resolver: needsReason ? zodResolver(referralReasonSchema) : undefined,
     defaultValues: { reason: "" },

@@ -958,6 +958,8 @@ const BEFORE_DEPARTURE_REQUESTS: i64 = 20261226100700;
 const BEFORE_BROKER_REQUESTS: i64 = 20261226101000;
 const BEFORE_REFERRALS: i64 = 20261229150000;
 const BEFORE_REFERRAL_AUTHORS: i64 = 20261229160100;
+/// The same, of the properties.
+const BEFORE_PROPERTY_REFERRALS: i64 = 20261230100000;
 
 async fn migrate_customers_to(pool: &PgPool, version: i64) {
     shared_kernel::migrate(pool).await.unwrap();
@@ -970,10 +972,14 @@ async fn migrate_customers_to(pool: &PgPool, version: i64) {
     customers.run_to(version, pool).await.unwrap();
     finance::migrate(pool).await.unwrap();
     assistant::migrate(pool).await.unwrap();
+    migrate_properties_to(pool, 20261225110000).await;
+}
+
+async fn migrate_properties_to(pool: &PgPool, version: i64) {
     let mut properties = sqlx::migrate!("../crates/properties/migrations");
     properties.create_schema("properties");
     properties.dangerous_set_table_name("properties._sqlx_migrations");
-    properties.run_to(20261225110000, pool).await.unwrap();
+    properties.run_to(version, pool).await.unwrap();
 }
 
 /// Empties the columns that a version from before them refuses to lose.
@@ -1819,6 +1825,57 @@ async fn a_restored_backup_brings_back_no_referral_of_a_property_changed_since(p
         .map(|row| row.get("found"))
         .collect();
     assert_eq!(left, ["f ", "t   2", "t old"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// That version refuses the lines of the history that are only of the referral, and they do not stop the others.
+#[sqlx::test(migrations = false)]
+async fn a_version_without_referrals_of_a_property_keeps_the_rest_of_its_history(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    shared_kernel::migrate(&restored).await.unwrap();
+    audit::migrate(&restored).await.unwrap();
+    auth::migrate(&restored).await.unwrap();
+    billing::migrate(&restored).await.unwrap();
+    customers::migrate(&restored).await.unwrap();
+    finance::migrate(&restored).await.unwrap();
+    assistant::migrate(&restored).await.unwrap();
+    dashboards::migrate(&restored).await.unwrap();
+    migrate_properties_to(&restored, BEFORE_PROPERTY_REFERRALS).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+    }
+    let since = "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = id('m', 1) WHERE id = id('i', 1); \
+                 INSERT INTO properties.referrals (workspace_id, property_id, referrer_id, recorded_at, recorded_by_member_id) \
+                 VALUES (id('a', 1), id('i', 1), id('c', 6), now(), id('m', 3)); \
+                 INSERT INTO properties.history (id, workspace_id, property_id, kind, sections, changed_by_member_id, \
+                 changed_at, referral_reason, referrer_ids) VALUES \
+                 (id('ir', 1), id('a', 1), id('i', 1), 'updated', '{referral}', id('m', 3), now(), 'new', ARRAY[id('c', 6)]), \
+                 (id('ir', 2), id('a', 1), id('i', 1), 'updated', '{referral}', id('m', 3), now(), NULL, NULL), \
+                 (id('ir', 3), id('a', 1), id('i', 1), 'updated', '{prices}', id('m', 3), now(), NULL, NULL)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left = "SELECT to_regclass('properties.referrals') IS NULL AS is_absent, \
+                (SELECT deleted_at IS NOT NULL FROM properties.properties WHERE id = id('i', 1)) AS is_removed, \
+                (SELECT array_agg(id = id('ir', 3)) FROM properties.history \
+                WHERE id IN (id('ir', 1), id('ir', 2), id('ir', 3))) AS lines";
+    let left = &run(&restored, left).await[0];
+    assert_eq!(
+        (
+            left.get("is_absent"),
+            left.get("is_removed"),
+            left.get("lines")
+        ),
+        (true, true, vec![true])
+    );
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }

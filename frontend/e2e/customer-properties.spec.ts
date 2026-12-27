@@ -55,6 +55,17 @@ const property: Schemas["PropertyDto"] = {
   created_at: "2026-12-22T15:00:00Z",
 };
 
+const referral: Schemas["PropertyReferralDetailsDto"] = {
+  version: 1,
+  state: "in_progress",
+  referrer: { id: "caio", name: longName, is_anonymized: false },
+  note: `Vizinha da casa ${"palavracomprida".repeat(5)}`,
+  recorded_at: "2025-11-02T15:00:00Z",
+  recorded_by: longName,
+  registered_on: "2025-10-02",
+  is_old: true,
+};
+
 const party = { contact_id: bia.id, name: longName, is_removed: false, has_left: false };
 const rental: Schemas["PropertyRentalDto"] = {
   id: "locacao",
@@ -96,7 +107,7 @@ const rental: Schemas["PropertyRentalDto"] = {
   created_at: "2026-01-01T12:00:00Z",
 };
 
-async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true, rentalNow = {} as Partial<typeof rental> } = {}) {
+async function serve(page: Page, { total = 6, erased = false, hasOwner = true, losesOwner = false, hasRental = true, isReferred = false, rentalNow = {} as Partial<typeof rental> } = {}) {
   let isOnlyOwner = false;
   let undone: Partial<typeof rental> = {};
   let version = 1;
@@ -124,9 +135,10 @@ async function serve(page: Page, { total = 6, erased = false, hasOwner = true, l
       ] satisfies Schemas["ContactRentalDto"][]);
     }
     if (path === "properties/imovel") {
-      if (!erased) return reply({ ...property, version });
+      if (!erased) return reply({ ...property, version, ...(isReferred && { has_referrals: true }) });
       return reply({ ...property, title: "Casa, Goiânia", district: "", status: "off_market", anonymized_at: property.created_at });
     }
+    if (path === "properties/imovel/referral") return reply({ details: referral });
     if (path === "properties/imovel/history") {
       return list([{ kind: "updated", sections: ["owners"], changed_at: property.created_at, changed_by: { name: "Ana Exemplo" } }]);
     }
@@ -250,6 +262,11 @@ async function open(page: Page, path: string, width: number, colorScheme: "light
 }
 
 const record = `/clientes/${bia.id}`;
+const referralForms = [
+  ["Editar indicação", "Indicado por", "Salvar"],
+  ["Marcar como não válida", "Marcar como não válida", "Marcar como não válida"],
+  ["Remover indicação", "Remover indicação", "Remover indicação"],
+] as const;
 const region = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
 test("the record of a customer leads to the rental at 320px", async ({ page }) => {
@@ -399,6 +416,28 @@ for (const width of [320, 1280]) {
     // The page asks for the situation together with the property, before knowing that its data was erased.
     const asked = addresses.filter((address) => /owners|registry-number|documents|authorizations/.test(address));
     expect(asked).toEqual([expect.stringMatching(/\/authorizations\/situation$/)]);
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`who referred the property and its forms have no axe violations at ${width}px`, async ({ page }) => {
+    await serve(page, { isReferred: true });
+    await open(page, "/imoveis/imovel", width);
+    await openAll(page);
+    const block = region(page, "Indicado por");
+    await expect(block.getByRole("link", { name: longName, exact: true })).toBeVisible();
+    await expect(block.getByText("Este imóvel já estava cadastrado em 02/10/2025.")).toBeVisible();
+    await expectAccessible(page, width);
+    for (const [action, title] of referralForms) {
+      const button = block.getByRole("button", { name: action });
+      await button.press("Enter");
+      const form = page.getByRole("dialog", { name: title });
+      await expect(form).toBeVisible();
+      await expectAccessible(page, width);
+      await page.keyboard.press("Escape");
+      await expect(form).toBeHidden();
+      await expect(button).toBeFocused();
+    }
   });
 }
 
@@ -706,6 +745,22 @@ test.describe("with the text of the browser at 200%, at 320px", () => {
     for (const group of (await correcting.locator("button[aria-expanded]").all()).reverse()) await group.click();
     await expect(correcting.getByLabel("Tipo de garantia")).toBeVisible();
     await expectNothingLost(page, correcting.getByRole("button", { name: "Salvar correção" }));
+  });
+
+  test("nothing of who referred the property and of its forms is lost", async ({ page }) => {
+    await serve(page, { isReferred: true });
+    await open(page, "/imoveis/imovel", 320);
+    await openAll(page);
+    const block = region(page, "Indicado por");
+    await expect(block.getByRole("link", { name: longName, exact: true })).toBeVisible();
+    await expectNothingLost(page);
+    for (const [action, title, save] of referralForms) {
+      await block.getByRole("button", { name: action }).press("Enter");
+      const form = page.getByRole("dialog", { name: title });
+      await expectNothingLost(page, form.getByRole("button", { name: save }));
+      await page.keyboard.press("Escape");
+      await expect(form).toBeHidden();
+    }
   });
 
   test("nothing of registering a rental is lost", async ({ page }) => {

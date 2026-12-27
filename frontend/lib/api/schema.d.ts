@@ -10682,6 +10682,8 @@ export interface components {
              * @description Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then.
              */
             id?: string | null;
+            /** @description Then removing the referral takes no reason. */
+            is_anonymized: boolean;
             name: string;
         };
         /**
@@ -11836,7 +11838,8 @@ export interface components {
             version: number;
         };
         RemovePropertyReferralBody: {
-            reason: string;
+            /** @description Required, but when who referred was anonymized: then it is not kept. */
+            reason?: string | null;
             /** Format: int64 */
             version: number;
         };
@@ -34863,7 +34866,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Removed. The history of the property keeps who and when */
+            /** @description Removed. The history of the property keeps who and when, without a reason when who referred was anonymized */
             204: {
                 headers: {
                     [name: string]: unknown;

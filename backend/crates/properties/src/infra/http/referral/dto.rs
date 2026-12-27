@@ -39,6 +39,8 @@ struct PropertyReferrerDto {
     /// Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then.
     id: Option<Uuid>,
     name: String,
+    /// Then removing the referral takes no reason.
+    is_anonymized: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -68,6 +70,7 @@ impl From<Referral> for PropertyReferralDetailsDto {
             referrer: PropertyReferrerDto {
                 id: referral.referrer_id,
                 name: referral.referrer_name,
+                is_anonymized: referral.is_referrer_anonymized,
             },
             note: referral.note,
             invalid_reason: referral.invalid_reason,
@@ -120,8 +123,8 @@ pub struct SavePropertyReferralBody {
 #[derive(Deserialize, ToSchema)]
 pub struct RemovePropertyReferralBody {
     pub version: i64,
-    #[serde(default)]
-    #[schema(required = true, value_type = String, max_length = 500)]
+    /// Required, but when who referred was anonymized: then it is not kept.
+    #[schema(max_length = 500)]
     pub reason: Option<String>,
 }
 

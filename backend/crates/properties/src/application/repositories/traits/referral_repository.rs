@@ -45,6 +45,7 @@ pub struct ReferralUpdate<'a> {
     /// Of the referral that was read. None when there was none.
     pub version: Option<i64>,
     pub change: ReferralChange,
+    /// None too in a removal when who referred was erased.
     pub reason: Option<ReferralReason>,
     pub audit: OutboxEvent,
 }
