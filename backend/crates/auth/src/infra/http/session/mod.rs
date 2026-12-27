@@ -248,6 +248,7 @@ struct CurrentUserDto {
     own_account_invitations_closed: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     site_enabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     visits_enabled: bool,
     workspace: Option<CurrentUserWorkspaceDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
