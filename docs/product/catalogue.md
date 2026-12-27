@@ -542,7 +542,7 @@ Beside the rules above, which are criteria too:
 
 | What | Part |
 |---|---|
-| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5 |
+| Raising `access_epoch` when a CRECI is suspended or refused by our team, in the same transaction, and whether a barred CRECI takes part (it does not) | C, with the check of the CRECI of release 5. **Pending:** `postgres_catalogue_broker_repository.rs` has `raise_access_epoch`, which nobody calls yet, and says in `find` where who is barred leaves |
 | Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
 | Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
 | `WAITING` in `backend/app/src/tests.rs`: it leaves with the consumers of the two events. **B1 is not turned on before that:** an event that nobody consumes stays in the queue, and holds the erasure of the account | F |
