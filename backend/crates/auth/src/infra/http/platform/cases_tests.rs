@@ -707,6 +707,20 @@ async fn who_approves_saw_whether_the_number_is_repeated(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn two_numbers_of_only_zeros_are_not_the_same_number(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let checked = world.asking(1, "000").await;
+    let suspended = world.asking(2, "00").await;
+    for person in [checked, suspended] {
+        bruno.check(person).await;
+    }
+    assert_eq!(bruno.suspend(suspended).await.status, 204);
+    let ana = world.asking(3, "0").await;
+    assert_eq!(bruno.case(ana).await["same_number"], false);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn who_was_suspended_is_noticed_in_another_login_also_while_waiting(pool: PgPool) {
     let world = World::new(&pool).await;
     let bruno = world.bruno().await;
@@ -1050,6 +1064,7 @@ async fn the_search_finds_who_was_decided_by_the_whole_number_also_an_old_one(po
         ("state=&number=777", "state"),
         ("state=GO&number=", "number"),
         ("state=GO&number=Ana", "number"),
+        ("state=GO&number=0.00-0", "number"),
     ] {
         let answer = bruno.get(&format!("/search?{query}")).await;
         assert_eq!(answer.error(), (422, field.into()), "{query}");

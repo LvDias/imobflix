@@ -161,6 +161,7 @@ async fn lock(conn: &mut PgConnection, user_id: Uuid) -> Result<(String, Compare
     Ok((email, rows::lock(conn, user_id).await?))
 }
 
+/// A number of only zeros is no number: it is the same as nobody's.
 async fn facts(
     conn: &mut PgConnection,
     compared: Compared,
@@ -170,10 +171,10 @@ async fn facts(
     let check = compared.check.ok_or_else(not_found)?;
     let is_own = is_own(conn, &check, team_user_id).await?;
     let same_number = format!(
-        "SELECT EXISTS (SELECT 1 FROM auth.creci_checks WHERE creci_state = $1 AND {COMPARABLE_NUMBER} = $2 \
+        "SELECT $2 <> '' AND (EXISTS (SELECT 1 FROM auth.creci_checks WHERE creci_state = $1 AND {COMPARABLE_NUMBER} = $2 \
          AND user_id <> $3 AND (decision = 'suspended' OR (decision = 'approved' AND asked_at IS NULL))) \
          OR EXISTS (SELECT 1 FROM auth.creci_check_events WHERE creci_state = $1 AND {COMPARABLE_NUMBER} = $2 \
-         AND user_id <> $3 AND event = 'suspended')"
+         AND user_id <> $3 AND event = 'suspended'))"
     );
     let same_number: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(same_number))
         .bind(&check.data.creci_state)
