@@ -47,4 +47,4 @@ Not chosen: taking the share out of the income (the statement would not match, a
 13. Two people changing at once: the second gets 409, sees the commission as it is now, and nothing is half saved. Who lost an answer and tries again gets a success, and nothing is recorded twice.
 14. The audit says who recorded, changed, passed on, undid or removed, with the amounts. Of the partner it says only which data changed, never the name nor the CRECI.
 15. A line of a statement with the amount of a share still to be passed on, up to 60 days from its date, is shown as a possible repetition and points to the commission. The import does not settle it.
-16. Removing the partner erases their name and CRECI. Erasing the account erases them too. After a restore, a partner removed after the backup is listed to be removed again.
+16. Removing the partner erases their name and CRECI. Erasing the account erases them too. After a restore, a partner removed after the backup is listed to be removed again, and one whose name, CRECI or state changed, to be corrected again.

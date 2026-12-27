@@ -1111,7 +1111,8 @@ UNION ALL
 SELECT 'commission with a partner taken out or changed after the backup', t.id
   FROM finance.commissions t JOIN was_finance.commissions w ON w.id = t.id
  WHERE to_jsonb(t) ->> 'partner_name' IS NOT NULL
-   AND to_jsonb(w) ->> 'partner_name' IS DISTINCT FROM to_jsonb(t) ->> 'partner_name'
+   AND (to_jsonb(w) ->> 'partner_name', to_jsonb(w) ->> 'partner_creci', to_jsonb(w) ->> 'partner_creci_state')
+    IS DISTINCT FROM (to_jsonb(t) ->> 'partner_name', to_jsonb(t) ->> 'partner_creci', to_jsonb(t) ->> 'partner_creci_state')
 UNION ALL
 SELECT 'authorization left without who gave it', id FROM signerless_authorizations
 UNION ALL
