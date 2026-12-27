@@ -1042,6 +1042,13 @@ describe("only a part of the numbers", () => {
     expect(names).not.toHaveBeenCalled();
   });
 
+  it("says that a stage may have been removed, which the server answers as without access", async () => {
+    panels = [panelOf([{ id: "a", kind: "numbers", title: "Negócios abertos", width: 3, height: 4, chart: "number", source: "open_deals", measures: ["count"], filter: { stage_id: "removida" } }])];
+    answers = [{ ...ok, id: "a", state: "no_access", unit: null, columns: [] }];
+    open();
+    await waitFor(async () => expect(await card("Negócios abertos")).toHaveTextContent(/^Negócios abertosEsta etapa foi excluída ou você não tem mais acesso a ela\.$/));
+  });
+
   it("offers a category only where one fits, and lets it go with its book", async () => {
     books.push({ id: "pessoal", name: "Pessoal" });
     panels = [panelOf([spent({ category_id: "marketing" }), { ...spent({}), id: "b", title: "Resultado", measures: ["result"] }])];

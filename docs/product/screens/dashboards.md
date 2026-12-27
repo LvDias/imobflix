@@ -56,6 +56,7 @@ In "Ajustar cartão". The server already had these choices, so there is no switc
 - **"Etapa"** †, in "Negócios abertos" and "Valor em negociação": all of them, or one that is open.
 - **"Contar também o que está pendente"** †, in every card of the book: the line of the period then says "efetivado e pendente" †, and the empty card "Nada efetivado nem pendente em dezembro de 2026." † A purchase on a credit card is pending, so this is how it counts before its invoice is paid.
 - **The card says what it counts** after its period, "Marketing", also while editing, and its file says "Só: Marketing" †. The name is never saved: it comes from the lists of now and is not there without access. When it is not in the list any more, or the list fails: "só uma categoria" † or "só uma etapa" †, and "Como está agora" in the choice.
+- **A removed stage has no number:** "Esta etapa foi excluída ou você não tem mais acesso a ela." † The server does not tell the two apart. A removed category still has the number of its entries.
 - **The title does not change by itself,** and the field says why it matters: "O cartão diz qual é. Mude também o título: é por ele que uma fórmula encontra o cartão." †
 
 ## Reading

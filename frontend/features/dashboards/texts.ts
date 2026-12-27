@@ -8,6 +8,7 @@ export type Unit = NonNullable<Numbers["unit"]>;
 
 export const noAccess = "Você não tem mais acesso a estes dados.";
 export const creditCardGone = "Este cartão de crédito foi excluído ou você não tem mais acesso a ele.";
+export const stageGone = "Esta etapa foi excluída ou você não tem mais acesso a ela.";
 export const failed = "Não foi possível ler estes dados.";
 export const partial = "Não cobre todos os livros.";
 

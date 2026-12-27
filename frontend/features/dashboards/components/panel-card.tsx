@@ -10,7 +10,7 @@ import { useCategories, useStages, type Numbers } from "../api/use-dashboard";
 import { leastOf, type Size } from "../arrange";
 import { engineCards } from "../calculation";
 import { entryOf, type Card } from "../catalog";
-import { creditCardGone, creditCardNotes, failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText } from "../texts";
+import { creditCardGone, creditCardNotes, failed, highest, inPeriod, monthBefore, nameOf, noAccess, partial, periodText, stageGone } from "../texts";
 import { Amount } from "./amount";
 import { CreditCardNumbers } from "./credit-card";
 import { MonthChart } from "./month-chart";
@@ -162,7 +162,7 @@ const onOffer = {
 const countedText = ({ group_by }: Card, counted: NonNullable<Numbers["counted"]>) => (group_by === "status" ? everyOne : onOffer)[counted];
 
 function CardNumbers({ card, numbers, isBrief }: { card: Card; numbers?: Numbers; isBrief: boolean }) {
-  if (numbers?.state === "no_access") return <Unread icon={Lock}>{card.source === "credit_card" ? creditCardGone : noAccess}</Unread>;
+  if (numbers?.state === "no_access") return <Unread icon={Lock}>{card.source === "credit_card" ? creditCardGone : card.filter?.stage_id ? stageGone : noAccess}</Unread>;
   const main = numbers?.columns[0];
   if (numbers?.state !== "ok" || !main || !numbers.unit) return <Unread icon={CircleAlert}>{failed}</Unread>;
   if (card.source === "credit_card") {
