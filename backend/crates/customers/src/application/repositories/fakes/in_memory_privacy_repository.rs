@@ -251,6 +251,6 @@ impl PrivacyRepository for InMemoryPrivacyRepository {
             .lock()
             .unwrap()
             .retain(|contact| contact.id() != id);
-        Ok(AnonymizeResult::Anonymized(self.erased.clone()))
+        Ok(AnonymizeResult::Anonymized(Box::new(self.erased.clone())))
     }
 }
