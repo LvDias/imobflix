@@ -73,8 +73,8 @@ function Choice({ row, onChosen }: { row: DeskRow; onChosen: (id: string) => voi
           {typeof way === "object" && (
             <Button asChild variant="outline" className={action}>
               <Link href={`/imoveis/${id}${way.hash}`}>
-                {way.label}
-                <span className="sr-only"> de {code}</span>
+                {way.label}{" "}
+                <span className="sr-only">de {code}</span>
               </Link>
             </Button>
           )}
@@ -82,8 +82,8 @@ function Choice({ row, onChosen }: { row: DeskRow; onChosen: (id: string) => voi
       ))}
       {blocks.length === 0 && (
         <Button type="button" variant="outline" className={action} onClick={() => onChosen(id)}>
-          Escolher
-          <span className="sr-only"> {code}</span>
+          Escolher{" "}
+          <span className="sr-only">{code}</span>
         </Button>
       )}
     </OfferSummary>

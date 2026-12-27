@@ -93,7 +93,7 @@ function ReleaseForm({
   const { isDirty, isSubmitting } = formState;
   const steps = useFormSteps(form, fieldsOfSteps);
 
-  const save = form.handleSubmit(async ({ days }) => {
+  const save = () => form.handleSubmit(async ({ days }) => {
     const next = nextCard();
     setFailure(undefined);
     try {
@@ -111,7 +111,7 @@ function ReleaseForm({
     await rereadAfter(reload);
     // An answer that is late must not close the sheet of another request.
     if (formRef.current) onDone(next);
-  }, steps.showProblem);
+  }, steps.showProblem)();
 
   const ending = hasChanged(failure) ? changedText : isOutdated && !isSubmitting ? outdatedText : undefined;
   if (ending) {
@@ -160,8 +160,8 @@ function ReleaseForm({
                     </p>
                     <Button asChild variant="outline" className="h-11 md:h-9">
                       <a href={`/imoveis/${propertyId}`} target="_blank" rel="noopener">
-                        Completar
-                        <span className="sr-only"> (abre em nova aba)</span>
+                        Completar{" "}
+                        <span className="sr-only">(abre em nova aba)</span>
                       </a>
                     </Button>
                   </div>

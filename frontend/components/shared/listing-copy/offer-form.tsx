@@ -190,7 +190,7 @@ function DraftForm({
     if (ref.current?.isConnected) onSaved();
   }
 
-  const submit = form.handleSubmit(save, () => steps.showProblem());
+  const submit = () => form.handleSubmit(save, () => steps.showProblem())();
   const goesToCatalogue = isInCatalogue && !wasSeenBy;
   const goesToSite = isOnSite && !wasOnSite;
   const saveLabel =

@@ -68,8 +68,8 @@ function Waiting({ canWrite, headingRef, onOpen, rows }: Props & { rows: DeskRow
   const rowOf = (row: DeskRow, task: Task, label: string) => (
     <WaitingRow key={row.property_id} row={row} canWrite={canWrite} headingRef={headingRef}>
       <Button variant="outline" className={action} onClick={(event) => onOpen(task, row, event.currentTarget)}>
-        {label}
-        <span className="sr-only"> {row.code}</span>
+        {label}{" "}
+        <span className="sr-only">{row.code}</span>
       </Button>
     </WaitingRow>
   );

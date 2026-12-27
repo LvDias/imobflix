@@ -31,8 +31,8 @@ export function OfferRow({
   const isEnding = is_shown && day && day >= businessDate() && day <= businessDate(7);
   const open = (task: Task, label: string) => (
     <Button variant="outline" className={action} onClick={(event) => onOpen(task, event.currentTarget)}>
-      {label}
-      <span className="sr-only"> {code}</span>
+      {label}{" "}
+      <span className="sr-only">{code}</span>
     </Button>
   );
   return (
@@ -57,8 +57,8 @@ export function OfferRow({
             {hasPage(row) && (
               <Button asChild variant="outline" className={action}>
                 <Link href={`/imoveis/catalogo/${offer_id}`}>
-                  Ver como os outros veem
-                  <span className="sr-only"> {code}</span>
+                  Ver como os outros veem{" "}
+                  <span className="sr-only">{code}</span>
                 </Link>
               </Button>
             )}
@@ -89,9 +89,9 @@ function Reasons({ row, canWrite, onOpen }: { row: DeskRow; canWrite: boolean; o
       {others.length > 0 && (
         <>
           <Button variant="ghost" className="h-11 px-0 underline md:h-9" aria-expanded={isOpen} aria-controls={id} onClick={() => setOpen(!isOpen)}>
-            e mais {others.length}
+            e mais {others.length}{" "}
             <span className="sr-only">
-              {others.length === 1 ? " motivo" : " motivos"} de {code}
+              {others.length === 1 ? "motivo" : "motivos"} de {code}
             </span>
           </Button>
           <ul id={id} hidden={!isOpen} className="space-y-2">
@@ -137,8 +137,8 @@ function Solution({
     return (
       <Button asChild variant="outline" className={action}>
         <Link href={`/imoveis/${property_id}${way.hash}`}>
-          {way.label}
-          <span className="sr-only"> de {code}</span>
+          {way.label}{" "}
+          <span className="sr-only">de {code}</span>
         </Link>
       </Button>
     );
@@ -148,8 +148,8 @@ function Solution({
   const { label, task } = tasks[way];
   return (
     <Button variant="outline" className={action} onClick={(event) => onOpen(task, event.currentTarget)}>
-      {label}
-      <span className="sr-only"> {code}</span>
+      {label}{" "}
+      <span className="sr-only">{code}</span>
     </Button>
   );
 }

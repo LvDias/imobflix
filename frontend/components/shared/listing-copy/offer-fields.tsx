@@ -170,8 +170,8 @@ export function PartnersFields({
         <Button asChild variant="outline" className="h-11 md:h-9">
           {/* In another tab: here it would take what was typed. */}
           <a href={`/imoveis/${property_id}#autorizacao`} target="_blank" rel="noopener">
-            Abrir autorização
-            <span className="sr-only"> (abre em nova aba)</span>
+            Abrir autorização{" "}
+            <span className="sr-only">(abre em nova aba)</span>
           </a>
         </Button>
         {audience && <p>Os endereços liberados com a autorização anterior foram encerrados. Quem precisar pede de novo.</p>}

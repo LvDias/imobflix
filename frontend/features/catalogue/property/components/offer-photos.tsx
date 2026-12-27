@@ -36,8 +36,8 @@ export function OfferPhotos({ photos }: { photos: Photo[] }) {
             >
               <span className="sr-only">
                 Ampliar foto {index + 1} de {total}
-                {each.caption && ": "}
-              </span>
+                {each.caption && ":"}
+              </span>{" "}
               <CataloguePhoto
                 photo={each}
                 isFirst={index === 0}

@@ -55,8 +55,8 @@ export function TakeOut({
     <ConfirmDialog
       trigger={
         <Button variant="outline" className={action} aria-disabled={isPending}>
-          {isPending ? "Tirando…" : "Tirar do catálogo"}
-          <span className="sr-only"> {code}</span>
+          {isPending ? "Tirando…" : "Tirar do catálogo"}{" "}
+          <span className="sr-only">{code}</span>
         </Button>
       }
       title="Tirar este imóvel do catálogo?"

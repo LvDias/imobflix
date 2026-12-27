@@ -86,7 +86,7 @@ export function ReadersList() {
             <li key={brokerText(broker)} className="flex flex-wrap items-center justify-between gap-x-3 py-2">
               <span className="min-w-0 wrap-anywhere">{brokerText(broker)}</span>
               <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => take(index)}>
-                Tirar<span className="sr-only"> {broker.professional_name}</span>
+                Tirar{" "}<span className="sr-only">{broker.professional_name}</span>
               </Button>
             </li>
           ))}
