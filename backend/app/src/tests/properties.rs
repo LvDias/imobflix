@@ -453,7 +453,7 @@ async fn in_an_agency_the_lists_of_the_properties_open_only_with_their_key(pool:
             false => &[],
         };
         assert_eq!(open, expected);
-        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 123);
+        assert_eq!(closed.iter().sum::<i32>() + expected.len() as i32, 124);
     }
 }
 
@@ -773,6 +773,10 @@ async fn the_texts_of_the_ad_exist_only_with_their_switch_and_the_one_of_the_pro
         let (status, answer) = call(&router, &session, "PUT", &to, text.clone()).await;
         assert_eq!(status, expected, "{answer}");
         assert_eq!(get_as(&router, &session, &uri).await.0, expected);
+        // The last one is on, and the role of the application may remove it.
+        let to = format!("{to}?version=1");
+        let (status, answer) = call(&router, &session, "DELETE", &to, json!(null)).await;
+        assert_eq!(status, expected, "{answer}");
     }
     app.close().await;
 }

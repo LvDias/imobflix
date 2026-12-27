@@ -3825,7 +3825,7 @@ export interface paths {
         get?: never;
         put: operations["savePropertyAdText"];
         post?: never;
-        delete?: never;
+        delete: operations["removePropertyAdText"];
         options?: never;
         head?: never;
         patch?: never;
@@ -32851,6 +32851,76 @@ export interface operations {
                 };
             };
             /** @description Field text: empty or longer than the channel takes */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removePropertyAdText: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                channel: components["schemas"]["PropertyAdChannelDto"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The texts that are left. Without a text in the channel, also sent again, nothing is written */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyAdTextsResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read or property:write, or a property of the agency of which the person only sees the overview */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, a channel that does not exist, or the texts are turned off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody else saved it first. refused, with the message to show: the property takes no texts any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
             422: {
                 headers: {
                     [name: string]: unknown;

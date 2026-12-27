@@ -186,7 +186,9 @@ const DECIDED: [(&str, &[Decision]); 28] = [
         "postgres_ad_text_repository.rs",
         &[
             ("list", 1, HIDES),
-            ("save", 2, HELD),
+            ("save", 1, HELD),
+            ("remove", 1, HELD),
+            ("hold", 1, HELD),
             ("is_same_source", 1, HELD),
             ("erase", 1, REACHES),
         ],

@@ -2,31 +2,33 @@ mod dto;
 
 use std::sync::Arc;
 
-use axum::extract::rejection::{JsonRejection, PathRejection};
-use axum::extract::{Path, State};
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use shared_kernel::{Actor, ErrorBody, UseCaseError};
 use utoipa::OpenApi;
 use uuid::Uuid;
 
-use self::dto::{PropertyAdTextsResponse, SavePropertyAdTextBody};
+use self::dto::{PropertyAdTextsResponse, RemovePropertyAdTextQuery, SavePropertyAdTextBody};
 use super::options::PropertyAdChannelDto;
 use super::property::{desk, property_id};
 use crate::application::usecases::ad_text::AdTextDesk;
 use crate::application::usecases::ad_text::list::ListAdTextsUseCase;
+use crate::application::usecases::ad_text::remove::RemoveAdTextUseCase;
 use crate::application::usecases::ad_text::save::{SaveAdTextRequest, SaveAdTextUseCase};
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresAdTextRepository;
 
 #[derive(OpenApi)]
-#[openapi(paths(list_property_ad_texts, save_property_ad_text))]
+#[openapi(paths(list_property_ad_texts, save_property_ad_text, remove_property_ad_text))]
 pub struct ApiDoc;
 
 #[derive(Clone)]
 struct AdTextState {
     list: Arc<ListAdTextsUseCase>,
     save: Arc<SaveAdTextUseCase>,
+    remove: Arc<RemoveAdTextUseCase>,
 }
 
 pub fn router(context: &PropertiesContext) -> Router {
@@ -38,11 +40,12 @@ pub fn router(context: &PropertiesContext) -> Router {
         .route("/properties/{id}/ad-texts", get(list_property_ad_texts))
         .route(
             "/properties/{id}/ad-texts/{channel}",
-            put(save_property_ad_text),
+            put(save_property_ad_text).delete(remove_property_ad_text),
         )
         .with_state(AdTextState {
             list: Arc::new(ListAdTextsUseCase::new(desk.clone())),
-            save: Arc::new(SaveAdTextUseCase::new(desk)),
+            save: Arc::new(SaveAdTextUseCase::new(desk.clone())),
+            remove: Arc::new(RemoveAdTextUseCase::new(desk)),
         })
 }
 
@@ -102,4 +105,33 @@ async fn save_property_ad_text(
     };
     let texts = state.save.handle(&actor, request).await?;
     Ok(Json(texts.into()))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/properties/{id}/ad-texts/{channel}",
+    tag = "property",
+    operation_id = "removePropertyAdText",
+    params(("id" = Uuid, Path), ("channel" = PropertyAdChannelDto, Path), RemovePropertyAdTextQuery),
+    responses(
+        (status = 200, description = "The texts that are left. Without a text in the channel, also sent again, nothing is written", body = PropertyAdTextsResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "Without property:read or property:write, or a property of the agency of which the person only sees the overview", body = ErrorBody),
+        (status = 404, description = "Not found in this workspace, a channel that does not exist, or the texts are turned off", body = ErrorBody),
+        (status = 409, description = "conflict: somebody else saved it first. refused, with the message to show: the property takes no texts any more", body = ErrorBody),
+        (status = 422, description = "Without version", body = ErrorBody),
+    )
+)]
+async fn remove_property_ad_text(
+    State(state): State<AdTextState>,
+    actor: Actor,
+    ids: Result<Path<(Uuid, PropertyAdChannelDto)>, PathRejection>,
+    query: Result<Query<RemovePropertyAdTextQuery>, QueryRejection>,
+) -> Result<Json<PropertyAdTextsResponse>, UseCaseError> {
+    let Path((property_id, channel)) = ids.map_err(|_| UseCaseError::NotFound("property"))?;
+    let Query(query) = query?;
+    let removed = state
+        .remove
+        .handle(&actor, property_id, channel.into(), query.version);
+    Ok(Json(removed.await?.into()))
 }

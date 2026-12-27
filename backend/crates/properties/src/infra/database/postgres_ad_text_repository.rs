@@ -76,19 +76,7 @@ impl AdTextRepository for PostgresAdTextRepository {
     ) -> Result<(), UseCaseError> {
         let workspace_id = writer.actor.workspace_id();
         let mut tx = self.door.open(writer.actor).await?;
-        let held = lock_property(&mut tx, writer, change.property_id).await?;
-        if held.is_closed {
-            return Err(UseCaseError::Refused(CLOSED.into()));
-        }
-        let saved: Option<(String, String, i64)> = sqlx::query_as(
-            "SELECT body, source_hash, version FROM properties.ad_texts \
-             WHERE workspace_id = $1 AND property_id = $2 AND channel = $3",
-        )
-        .bind(workspace_id)
-        .bind(change.property_id)
-        .bind(change.channel.as_str())
-        .fetch_optional(&mut *tx)
-        .await?;
+        let saved = hold(&mut tx, writer, change.property_id, change.channel).await?;
         let is_saved = |(text, source_hash, _): &(String, String, i64)| {
             *text == change.text && *source_hash == change.source_hash
         };
@@ -115,6 +103,56 @@ impl AdTextRepository for PostgresAdTextRepository {
         tx.commit().await?;
         Ok(())
     }
+
+    async fn remove(
+        &self,
+        writer: &Writer<'_>,
+        property_id: Uuid,
+        channel: AdChannel,
+        version: i64,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError> {
+        let mut tx = self.door.open(writer.actor).await?;
+        let Some((_, _, saved)) = hold(&mut tx, writer, property_id, channel).await? else {
+            return Ok(());
+        };
+        if saved != version {
+            return Err(UseCaseError::Conflict("property_ad_text".into()));
+        }
+        sqlx::query(
+            "UPDATE properties.ad_texts SET body = NULL \
+             WHERE workspace_id = $1 AND property_id = $2 AND channel = $3",
+        )
+        .bind(writer.actor.workspace_id())
+        .bind(property_id)
+        .bind(channel.as_str())
+        .execute(&mut *tx)
+        .await?;
+        outbox::publish(&mut tx, &audit).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+/// Locks the property, and reads the text, its source and its version.
+async fn hold(
+    conn: &mut PgConnection,
+    writer: &Writer<'_>,
+    property_id: Uuid,
+    channel: AdChannel,
+) -> Result<Option<(String, String, i64)>, UseCaseError> {
+    let held = lock_property(conn, writer, property_id).await?;
+    if held.is_closed {
+        return Err(UseCaseError::Refused(CLOSED.into()));
+    }
+    let saved = sqlx::query_as(
+        "SELECT body, source_hash, version FROM properties.ad_texts \
+         WHERE workspace_id = $1 AND property_id = $2 AND channel = $3 AND body IS NOT NULL",
+    )
+    .bind(writer.actor.workspace_id())
+    .bind(property_id)
+    .bind(channel.as_str());
+    Ok(saved.fetch_optional(conn).await?)
 }
 
 /// Whether the property is still the one that the person read.

@@ -36,6 +36,11 @@ async fn save(
     api.json(who, "PUT", &uri, body).await
 }
 
+async fn remove(api: &Api, who: &Actor, version: i64) -> (u16, Value) {
+    let uri = format!("{}/ad-texts/portal?version={version}", api.property);
+    api.json(who, "DELETE", &uri, json!({})).await
+}
+
 async fn change(api: &Api, changes: Value) {
     let (_, property) = api.json(&api.ana, "GET", &api.property, json!({})).await;
     let mut body = changes;
@@ -123,6 +128,55 @@ async fn the_second_of_two_tabs_is_refused_and_a_lost_answer_is_not(pool: PgPool
             .0,
         200
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_removed_text_is_gone_and_what_an_old_tab_sends_is_refused(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let source = hash(&api).await;
+    for (version, text) in [(0, TEXT), (1, "Outro inventado")] {
+        let saved = save(&api, &api.ana, "portal", (version, &source, text)).await;
+        assert_eq!(saved.0, 200, "{}", saved.1);
+    }
+    let (status, refused) = remove(&api, &api.ana, 1).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    let (account, whole) = (api.ana.workspace_id(), [READ, WRITE, MANAGE]);
+    let reader = api.person(account, &[READ]);
+    assert_eq!(remove(&api, &reader, 2).await.0, 403);
+    let stranger = api.person(Uuid::now_v7(), &whole);
+    assert_eq!(remove(&api, &stranger, 2).await.0, 404);
+    assert_eq!(texts(&api).await["texts"].as_array().unwrap().len(), 1);
+
+    // Sent again after a lost answer, it is recorded once.
+    for _ in 0..2 {
+        let (status, removed) = remove(&api, &api.ana, 2).await;
+        assert_eq!(status, 200, "{removed}");
+        assert_eq!(
+            removed["data"],
+            json!({ "source_hash": source, "texts": [] })
+        );
+    }
+    let recorded = events(&pool).await;
+    assert_eq!(recorded.len(), 3);
+    assert!(recorded[2].to_string().contains("deleted"));
+    let left: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM properties.ad_texts WHERE body IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+
+    // No tab that read an earlier one may take the new one for it.
+    let old = (2, &source, "Da aba antiga");
+    assert_eq!(save(&api, &api.ana, "portal", old).await.0, 409);
+    let (status, saved) = save(&api, &api.ana, "portal", (0, &source, TEXT)).await;
+    assert_eq!(status, 200, "{saved}");
+    assert_eq!(saved["data"]["texts"][0]["version"], 3);
+    assert_eq!(save(&api, &api.ana, "portal", old).await.0, 409);
+    assert_eq!(remove(&api, &api.ana, 2).await.0, 409);
 }
 
 #[sqlx::test(migrations = false)]

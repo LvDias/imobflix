@@ -77,7 +77,7 @@ fn writes() -> Vec<String> {
         let reads = method == "GET" || is_read;
         !reads && OPEN_TO_AGENCIES.contains(&(method, path))
     });
-    assert_eq!(routes.len(), 34);
+    assert_eq!(routes.len(), 35);
     routes
 }
 
@@ -342,7 +342,8 @@ impl Hidden {
             | ("POST", "/photos/{photo_id}/preparation")
             | ("DELETE", "/photos/{photo_id}" | "/documents/{document_id}")
             | ("DELETE", "/rentals/{rental_id}/files/{file_id}") => only(""),
-            ("DELETE", "" | "/rentals/{rental_id}" | "/rentals/{rental_id}/ending")
+            ("DELETE", "" | "/ad-texts/{channel}")
+            | ("DELETE", "/rentals/{rental_id}" | "/rentals/{rental_id}/ending")
             | ("DELETE", "/rentals/{rental_id}/adjustments/{adjustment_id}")
             | ("POST", "/rentals/{rental_id}/renewal-dismissal") => only("?version=1"),
             ("DELETE", "/rentals/{rental_id}/months/{month}/dismissal")
@@ -491,10 +492,19 @@ impl Hidden {
             ("PUT", "/ad-texts/{channel}") => {
                 let read = "GET /properties/{id}/ad-texts";
                 let read = self.answer(who, read, only(""), Some(twin)).await.1;
-                let saved = "SELECT coalesce(max(version), 0) FROM properties.ad_texts WHERE property_id = $1";
+                let saved = "SELECT coalesce(max(version), 0) FROM properties.ad_texts \
+                             WHERE property_id = $1 AND body IS NOT NULL";
                 let saved = self.number(saved, &twin.to_string()).await;
                 with(json!({ "version": saved, "text": key,
                     "source_hash": read["data"]["source_hash"] }))
+            }
+            ("DELETE", "/ad-texts/{channel}") => {
+                let saved = "INSERT INTO properties.ad_texts (workspace_id, property_id, channel, body, source_hash, version) \
+                             SELECT workspace_id, id, 'portal', 'Inventado', repeat('0', 64), 1 \
+                             FROM properties.properties WHERE id = $1 \
+                             ON CONFLICT (property_id, channel) DO UPDATE SET body = excluded.body RETURNING version";
+                let saved = self.number(saved, &twin.to_string()).await;
+                only(&format!("?version={saved}"))
             }
             ("DELETE", "") => only(&format!("?version={version}")),
             ("POST", "/restoration") => {

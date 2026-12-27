@@ -38,4 +38,14 @@ pub trait AdTextRepository: Send + Sync {
         change: AdTextChange,
         audit: OutboxEvent,
     ) -> Result<(), UseCaseError>;
+
+    /// Without a text there is nothing to do, also after a lost answer.
+    async fn remove(
+        &self,
+        writer: &Writer<'_>,
+        property_id: Uuid,
+        channel: AdChannel,
+        version: i64,
+        audit: OutboxEvent,
+    ) -> Result<(), UseCaseError>;
 }

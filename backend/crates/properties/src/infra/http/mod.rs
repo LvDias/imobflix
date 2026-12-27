@@ -101,6 +101,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("PUT", "/properties/{id}/status"),
     ("PUT", "/properties/{id}/registry-number"),
     ("PUT", "/properties/{id}/ad-texts/{channel}"),
+    ("DELETE", "/properties/{id}/ad-texts/{channel}"),
     ("POST", "/properties/{id}/photos"),
     ("PUT", "/properties/{id}/photos/order"),
     ("PATCH", "/properties/{id}/photos/{photo_id}"),
