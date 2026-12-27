@@ -40,7 +40,10 @@ import { target, UseTemplate } from "./use-template";
 import { openingInHighlights } from "./words";
 
 const maybeSaved = "Não deu para confirmar se o modelo foi salvo. Confira na lista antes de repetir.";
-const gone = "Este modelo foi apagado. Se você salvar, ele vira um modelo novo.";
+const lostTexts = {
+  deleted: "Este modelo foi apagado. Se você salvar, ele vira um modelo novo.",
+  unreadable: "Não deu para ler como este modelo está agora. Se você salvar, ele vira um modelo novo.",
+};
 const showing = { shouldDirty: true } as const;
 
 type Form = UseFormReturn<TemplateValues>;
@@ -291,7 +294,7 @@ export function TemplateForm({
   const [version, setVersion] = useState(start.editing?.version);
   const formRef = useRef<HTMLFormElement>(null);
   const previewRef = useRef<HTMLButtonElement>(null);
-  const [isGone, setIsGone] = useState(false);
+  const [lost, setLost] = useState<keyof typeof lostTexts>();
   const [initial, setInitial] = useState(() => toValues(start.look, start.accent, start.name, keyOf(start.look.from)));
   const form = useForm<TemplateValues>({ resolver: zodResolver(templateSchema), defaultValues: initial });
   const { control, formState } = form;
@@ -363,10 +366,11 @@ export function TemplateForm({
     }
   }, showProblem);
 
-  // False when it was deleted: what is in the form is then saved as a new one.
+  // False when it was deleted, or cannot be read any more: what is in the form is then saved as a new one.
   async function takeNewer() {
-    const { own } = await client.fetchQuery({ ...templatesQuery, staleTime: 0 });
-    const newer = own.find(({ id }) => id === start.editing?.id);
+    const { own, unreadable } = await client.fetchQuery({ ...templatesQuery, staleTime: 0 });
+    const isIt = ({ id }: { id: string }) => id === start.editing?.id;
+    const newer = own.find(isIt);
     if (newer) {
       const theirs = toValues(newer.look, newer.accent, newer.name, keyOf(newer.look.from));
       const kept = withChanges(theirs, initial, form.getValues());
@@ -375,7 +379,7 @@ export function TemplateForm({
       setInitial(theirs);
     }
     setVersion(newer?.version);
-    setIsGone(!newer);
+    setLost(newer ? undefined : unreadable.some(isIt) ? "unreadable" : "deleted");
     return Boolean(newer);
   }
 
@@ -383,7 +387,7 @@ export function TemplateForm({
     const isThere = await takeNewer();
     setFailure(undefined);
     setIsUnsure(false);
-    // The line that says that it was deleted takes the focus by itself.
+    // The line that says what became of it takes the focus by itself.
     if (isThere) previewRef.current?.focus();
   }
 
@@ -419,9 +423,9 @@ export function TemplateForm({
               onReload={start.editing && reload}
             />
           )}
-          {isGone && (
+          {lost && (
             <p ref={focusOnMount} tabIndex={-1} className="text-sm">
-              {gone}
+              {lostTexts[lost]}
             </p>
           )}
           {start.isGuided ? (

@@ -336,6 +336,24 @@ describe("the own templates", () => {
     expect(created).toHaveBeenCalledExactlyOnceWith("Chácaras");
   });
 
+  it("not readable any more: does not say that it was deleted", async () => {
+    serve(mine, [own]);
+    server.use(
+      http.put(saveUrl, () => {
+        const unreadable = [{ id, version: 7, name: own.name }];
+        server.use(http.get("*/api/site/templates", () => HttpResponse.json({ data: { ready: templates, own: [], unreadable } })));
+        return refuse(404, "not_found");
+      }),
+    );
+    page(`?editar=${id}`);
+    await sheet("Editar modelo");
+    await rename("Chácaras");
+    await press("Salvar modelo");
+    const line = await screen.findByText("Não deu para ler como este modelo está agora. Se você salvar, ele vira um modelo novo.");
+    await waitFor(() => expect(line).toHaveFocus());
+    expect(screen.queryByText(/foi apagado/)).not.toBeInTheDocument();
+  });
+
   it("shows a refused name in its place, and does not say that a lost answer saved nothing", async () => {
     const replies = [
       () => HttpResponse.json({ error: { code: "validation", field: "name", message: "Você já tem um modelo com este nome." } }, { status: 422 }),
