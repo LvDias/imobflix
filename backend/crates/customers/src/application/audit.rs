@@ -646,7 +646,11 @@ pub fn activity_event(
     before: Option<&Activity>,
     after: &Activity,
 ) -> Result<OutboxEvent, UseCaseError> {
-    let changes = changed_fields(before.map(activity_fields), activity_fields(after), "text");
+    let changes = changed_fields(
+        before.map(activity_fields),
+        activity_fields(after),
+        &["text"],
+    );
     AuditEntry::new(actor, action, "activity", after.id(), changes).into_event(actor.workspace_id())
 }
 
@@ -659,7 +663,7 @@ pub fn follow_up_event(
     let changes = changed_fields(
         before.map(follow_up_fields),
         follow_up_fields(after),
-        "action",
+        &["action", "note"],
     );
     AuditEntry::new(actor, action, "follow_up", after.id(), changes)
         .into_event(actor.workspace_id())
@@ -667,7 +671,7 @@ pub fn follow_up_event(
 
 type Fields = Vec<(&'static str, Value)>;
 
-fn changed_fields(before: Option<Fields>, after: Fields, free_text: &str) -> AuditChanges {
+fn changed_fields(before: Option<Fields>, after: Fields, free_text: &[&str]) -> AuditChanges {
     let before = before.unwrap_or_default();
     after
         .into_iter()
@@ -676,7 +680,7 @@ fn changed_fields(before: Option<Fields>, after: Fields, free_text: &str) -> Aud
             old.map_or(&Value::Null, |(_, old)| old) != value
         })
         .fold(AuditChanges::new(), |changes, (field, value)| {
-            if field == free_text {
+            if free_text.contains(&field) {
                 changes.changed(field)
             } else {
                 changes.value(field, value)
@@ -719,6 +723,15 @@ fn follow_up_fields(follow_up: &FollowUp) -> Fields {
         (
             "due_time",
             json!(data.due_time.map(|time| time.to_string())),
+        ),
+        (
+            "visit",
+            data.visit.as_ref().map_or(Value::Null, |_| json!(true)),
+        ),
+        ("property_id", json!(data.property_id())),
+        (
+            "note",
+            json!(data.visit.as_ref().and_then(|visit| visit.note.as_ref())),
         ),
         (
             "completed",

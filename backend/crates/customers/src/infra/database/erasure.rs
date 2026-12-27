@@ -408,7 +408,7 @@ pub async fn erase_contact(
          down_payment_cents = NULL, desired_installment_cents = NULL, message = NULL, \
          external_reference = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
+        "UPDATE customers.follow_ups SET action = '', note = NULL, updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \
          WHERE workspace_id = $1 AND contact_id = $2",
         // Who arrived with a broker: what they asked the agency for ends here, and loses its words.

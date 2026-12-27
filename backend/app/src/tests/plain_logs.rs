@@ -238,7 +238,11 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         packages: true,
         ..DepartureSwitches::default()
     };
-    let on = line(config(), packages, false, true).await;
+    let with_visits = AuthConfig {
+        visits_enabled: true,
+        ..config()
+    };
+    let on = line(with_visits, packages, false, true).await;
     for (logs, parts) in [
         (
             &off,
@@ -251,6 +255,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"agency_properties="off""#,
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
+                r#"visits="off""#,
                 r#"chat="off""#,
             ],
         ),
@@ -264,6 +269,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"rental_months="on""#,
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
+                r#"visits="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
             ],

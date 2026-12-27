@@ -733,6 +733,8 @@ struct ExportedFollowUpDto {
     due_time: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
     completed_at: Option<OffsetDateTime>,
+    is_visit: bool,
+    note: Option<String>,
 }
 
 impl From<ExportedFollowUp> for ExportedFollowUpDto {
@@ -745,6 +747,8 @@ impl From<ExportedFollowUp> for ExportedFollowUpDto {
                 .due_time
                 .map(|time| format!("{:02}:{:02}", time.hour(), time.minute())),
             completed_at: follow_up.completed_at,
+            is_visit: follow_up.is_visit,
+            note: follow_up.note,
         }
     }
 }

@@ -166,7 +166,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "follow_ups",
-        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id updated_at workspace_id",
+        "action action_id action_user_id assignee_id completed_at contact_id created_at deal_id deleted_at due_on due_time id is_visit note property_id updated_at workspace_id",
     ),
     (
         "hold_facts",
@@ -296,8 +296,8 @@ async fn fill(pool: &PgPool, contact: &Contact, deal: &Deal) {
          FROM (VALUES ($2, NULL, 'note', NULL, NULL), ($2, NULL, 'call', NULL, now()), (NULL, $3, 'note', NULL, NULL), \
          (NULL, $3, 'deal_reopened', NULL, NULL), ($2, $3, 'site_form', '{\"form\": {\"form_name\": \"Contato\"}}', NULL)) \
          AS a (contact_id, deal_id, kind, details, deleted_at)",
-        "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, due_on, completed_at, deleted_at, created_at, updated_at) \
-         SELECT gen_random_uuid(), $1, $2, $3, $1, 'Segredo ação', '2026-12-30', completed_at, deleted_at, now(), now() \
+        "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, due_on, is_visit, note, completed_at, deleted_at, created_at, updated_at) \
+         SELECT gen_random_uuid(), $1, $2, $3, $1, 'Segredo ação', '2026-12-30', true, 'Segredo da visita', completed_at, deleted_at, now(), now() \
          FROM (VALUES (NULL::timestamptz, NULL::timestamptz), (now(), NULL), (NULL, now())) AS f (completed_at, deleted_at)",
         "INSERT INTO customers.contact_documents (id, workspace_id, contact_id, deal_id, kind, file_name, storage_key, content_type, size_bytes, created_at, updated_at) \
          SELECT gen_random_uuid(), $1, contact_id::uuid, deal_id::uuid, 'other', 'segredo.pdf', gen_random_uuid()::text, 'application/pdf', 1, now(), now() \

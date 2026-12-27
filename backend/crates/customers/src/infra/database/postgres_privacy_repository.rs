@@ -90,6 +90,8 @@ struct FollowUpRow {
     due_on: Date,
     due_time: Option<Time>,
     completed_at: Option<OffsetDateTime>,
+    is_visit: bool,
+    note: Option<String>,
     is_removed: bool,
 }
 
@@ -463,7 +465,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .await?;
         let sees = sees_deal_of("t", 3);
         let follow_ups: Vec<FollowUpRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT t.action, t.deal_id, t.due_on, t.due_time, t.completed_at, \
+            "SELECT t.action, t.deal_id, t.due_on, t.due_time, t.completed_at, t.is_visit, t.note, \
              t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.follow_ups t \
              WHERE t.workspace_id = $1 AND t.contact_id = $2 AND {sees} \
              ORDER BY t.due_on, t.due_time, t.id"
@@ -558,6 +560,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                         due_on: row.due_on,
                         due_time: row.due_time,
                         completed_at: row.completed_at,
+                        is_visit: row.is_visit,
+                        note: row.note,
                     },
                     is_removed: row.is_removed,
                 })

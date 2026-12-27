@@ -2,6 +2,7 @@ mod dto;
 #[cfg(test)]
 mod tests;
 
+use std::slice;
 use std::sync::Arc;
 
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
@@ -17,17 +18,19 @@ use self::dto::{
     CompleteFollowUpBody, FollowUpBody, FollowUpListResponse, FollowUpResponse, ListFollowUpsQuery,
     RegisterFollowUpBody,
 };
-use crate::application::usecases::follow_up::complete::{
-    CompleteFollowUpRequest, CompleteFollowUpUseCase,
-};
+use crate::application::ports::PropertyDirectory;
+use crate::application::usecases::follow_up::complete::{CompleteFollowUpUseCase, FollowUpResult};
 use crate::application::usecases::follow_up::list::ListFollowUpsUseCase;
-use crate::application::usecases::follow_up::register::RegisterFollowUpUseCase;
+use crate::application::usecases::follow_up::register::{
+    RegisterFollowUpRequest, RegisterFollowUpUseCase,
+};
 use crate::application::usecases::follow_up::remove::{
     RemoveFollowUpRequest, RemoveFollowUpUseCase,
 };
 use crate::application::usecases::follow_up::update::{
     UpdateFollowUpRequest, UpdateFollowUpUseCase,
 };
+use crate::application::usecases::follow_up::{FollowUpFields, FollowUpView, show_visits};
 use crate::context::CustomersContext;
 use crate::infra::database::PostgresFollowUpRepository;
 
@@ -48,6 +51,36 @@ struct FollowUpState {
     update: Arc<UpdateFollowUpUseCase>,
     complete: Arc<CompleteFollowUpUseCase>,
     remove: Arc<RemoveFollowUpUseCase>,
+    properties: Arc<dyn PropertyDirectory>,
+    visits_enabled: bool,
+}
+
+impl FollowUpState {
+    fn require_enabled(&self, field: &str, is_asked: bool) -> Result<(), UseCaseError> {
+        if is_asked && !self.visits_enabled {
+            return Err(UseCaseError::validation(
+                field,
+                "As visitas não estão disponíveis agora.",
+            ));
+        }
+        Ok(())
+    }
+
+    async fn show(&self, actor: &Actor, views: &mut [FollowUpView]) -> Result<(), UseCaseError> {
+        if self.visits_enabled {
+            show_visits(&*self.properties, actor, views).await?;
+        }
+        Ok(())
+    }
+
+    async fn answer(
+        &self,
+        actor: &Actor,
+        mut view: FollowUpView,
+    ) -> Result<Json<FollowUpResponse>, UseCaseError> {
+        self.show(actor, slice::from_mut(&mut view)).await?;
+        Ok(Json(view.into()))
+    }
 }
 
 pub fn router(context: &CustomersContext) -> Router {
@@ -61,16 +94,20 @@ pub fn router(context: &CustomersContext) -> Router {
         register: Arc::new(RegisterFollowUpUseCase::new(
             follow_ups.clone(),
             members.clone(),
+            context.property_directory.clone(),
         )),
         update: Arc::new(UpdateFollowUpUseCase::new(
             follow_ups.clone(),
             members.clone(),
+            context.property_directory.clone(),
         )),
         complete: Arc::new(CompleteFollowUpUseCase::new(
             follow_ups.clone(),
             members.clone(),
         )),
         remove: Arc::new(RemoveFollowUpUseCase::new(follow_ups, members.clone())),
+        properties: context.property_directory.clone(),
+        visits_enabled: context.visits_enabled,
     };
     Router::new()
         .route("/follow-ups", get(list_follow_ups).post(register_follow_up))
@@ -107,7 +144,8 @@ async fn list_follow_ups(
     query: Result<Query<ListFollowUpsQuery>, QueryRejection>,
 ) -> Result<Json<FollowUpListResponse>, UseCaseError> {
     let Query(query) = query?;
-    let response = state.list.handle(&actor, query.try_into()?).await?;
+    let mut response = state.list.handle(&actor, query.try_into()?).await?;
+    state.show(&actor, &mut response.data).await?;
     Ok(Json(FollowUpListResponse::new(
         response.data,
         response.meta,
@@ -125,7 +163,7 @@ async fn list_follow_ups(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The follow-up of this action_id was removed, came from somebody else, or is about a contact or deal the person no longer sees", body = ErrorBody),
-        (status = 422, description = "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id", body = ErrorBody),
+        (status = 422, description = "Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed", body = ErrorBody),
     )
 )]
 async fn register_follow_up(
@@ -134,8 +172,11 @@ async fn register_follow_up(
     body: Result<Json<RegisterFollowUpBody>, JsonRejection>,
 ) -> Result<(StatusCode, Json<FollowUpResponse>), UseCaseError> {
     let Json(body) = body?;
-    let response = state.register.handle(&actor, body.try_into()?).await?;
-    Ok((StatusCode::CREATED, Json(response.data.into())))
+    let request: RegisterFollowUpRequest = body.try_into()?;
+    state.require_enabled("visit", request.fields.visit.is_some())?;
+    let response = state.register.handle(&actor, request).await?;
+    let answer = state.answer(&actor, response.data).await?;
+    Ok((StatusCode::CREATED, answer))
 }
 
 #[utoipa::path(
@@ -151,7 +192,7 @@ async fn register_follow_up(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: already completed; refused, with the message to show: it is no longer as in seen", body = ErrorBody),
-        (status = 422, description = "Invalid action, due_on, due_time, assignee_id, contact_id or deal_id", body = ErrorBody),
+        (status = 422, description = "Invalid action, due_on, due_time, assignee_id, contact_id, deal_id, property_id or note, or a visit that is not allowed", body = ErrorBody),
     )
 )]
 async fn update_follow_up(
@@ -163,12 +204,13 @@ async fn update_follow_up(
     let id = follow_up_id(id)?;
     let Json(mut body) = body?;
     let seen = body.take_seen()?;
-    let fields = body.try_into()?;
+    let fields: FollowUpFields = body.try_into()?;
+    state.require_enabled("visit", fields.visit.is_some())?;
     let response = state
         .update
         .handle(&actor, UpdateFollowUpRequest { id, fields, seen })
         .await?;
-    Ok(Json(response.data.into()))
+    state.answer(&actor, response.data).await
 }
 
 #[utoipa::path(
@@ -183,8 +225,8 @@ async fn update_follow_up(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
-        (status = 409, description = "Already completed", body = ErrorBody),
-        (status = 422, description = "Invalid kind or text", body = ErrorBody),
+        (status = 409, description = "conflict: already completed; refused, with the message to show: it is no longer as in seen", body = ErrorBody),
+        (status = 422, description = "Invalid kind, text or visit_outcome, also of what is not a visit", body = ErrorBody),
     )
 )]
 async fn complete_follow_up(
@@ -195,12 +237,11 @@ async fn complete_follow_up(
 ) -> Result<Json<FollowUpResponse>, UseCaseError> {
     let id = follow_up_id(id)?;
     let Json(body) = body?;
-    let request = CompleteFollowUpRequest {
-        id,
-        result: body.into(),
-    };
+    let request = body.into_request(id)?;
+    let is_of_visit = matches!(request.result, Some(FollowUpResult::Visit { .. }));
+    state.require_enabled("visit_outcome", is_of_visit)?;
     let response = state.complete.handle(&actor, request).await?;
-    Ok(Json(response.data.into()))
+    state.answer(&actor, response.data).await
 }
 
 #[utoipa::path(
@@ -227,5 +268,5 @@ async fn remove_follow_up(
         .remove
         .handle(&actor, RemoveFollowUpRequest { id })
         .await?;
-    Ok(Json(response.data.into()))
+    state.answer(&actor, response.data).await
 }

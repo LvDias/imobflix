@@ -3,10 +3,10 @@ use std::sync::Arc;
 use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
-use super::{FollowUpFields, FollowUpView, scope_of_assignee};
+use super::{FollowUpFields, FollowUpView, require_property, scope_of_assignee};
 use crate::application::attempt::Attempt;
 use crate::application::audit::follow_up_event;
-use crate::application::ports::MemberDirectory;
+use crate::application::ports::{MemberDirectory, PropertyDirectory};
 use crate::application::repositories::traits::FollowUpRepository;
 use crate::enterprise::entities::FollowUp;
 
@@ -22,16 +22,19 @@ pub struct RegisterFollowUpResponse {
 pub struct RegisterFollowUpUseCase {
     follow_up_repository: Arc<dyn FollowUpRepository>,
     members: Arc<dyn MemberDirectory>,
+    properties: Arc<dyn PropertyDirectory>,
 }
 
 impl RegisterFollowUpUseCase {
     pub fn new(
         follow_up_repository: Arc<dyn FollowUpRepository>,
         members: Arc<dyn MemberDirectory>,
+        properties: Arc<dyn PropertyDirectory>,
     ) -> Self {
         Self {
             follow_up_repository,
             members,
+            properties,
         }
     }
 
@@ -56,6 +59,7 @@ impl RegisterFollowUpUseCase {
         }
         let data = request.fields.into_data(&members, None)?;
         let follow_up = FollowUp::new(actor.workspace_id(), data)?;
+        require_property(&*self.properties, actor, follow_up.data().property_id()).await?;
         let event = follow_up_event(actor, AuditAction::Created, None, &follow_up)?;
         let assignee = scope_of_assignee(actor, &members, follow_up.data());
         let record = self
@@ -72,7 +76,7 @@ impl RegisterFollowUpUseCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
     use crate::application::repositories::fakes::InMemoryFollowUpRepository;
     use crate::application::usecases::follow_up::tests::{fields, person};
     use crate::test_support::actor;
@@ -90,7 +94,11 @@ mod tests {
             .with(workspace_id, ana.clone())
             .with(workspace_id, left.clone())
             .with(Uuid::now_v7(), elsewhere.clone());
-        let use_case = RegisterFollowUpUseCase::new(follow_ups.clone(), Arc::new(members));
+        let use_case = RegisterFollowUpUseCase::new(
+            follow_ups.clone(),
+            Arc::new(members),
+            Arc::new(InMemoryPropertyDirectory::default()),
+        );
         let register = async |actor: &Actor, assignee_id| {
             let fields = fields(assignee_id);
             let request = RegisterFollowUpRequest {

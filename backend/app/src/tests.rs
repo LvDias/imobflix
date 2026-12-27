@@ -58,6 +58,7 @@ mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
 mod customer_referrals;
+mod customer_visits;
 mod dashboard_numbers;
 mod deal_developments;
 mod deal_properties;
@@ -311,6 +312,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         site_form_limits: SiteFormLimits::default(),
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
+        visits_enabled: auth.visits_enabled(),
     }
 }
 
@@ -349,6 +351,7 @@ fn auth_config() -> AuthConfig {
         developments_enabled: true,
         rental_months_enabled: true,
         agency_properties_enabled: false,
+        visits_enabled: false,
         person_event_retention: None,
     }
 }

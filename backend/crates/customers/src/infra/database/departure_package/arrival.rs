@@ -231,8 +231,8 @@ pub async fn insert(
     for follow_up in follow_ups {
         sqlx::query(
             "INSERT INTO customers.follow_ups (id, workspace_id, contact_id, deal_id, assignee_id, action, \
-             due_on, due_time, completed_at, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)",
+             due_on, due_time, completed_at, is_visit, note, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)",
         )
         .bind(Uuid::now_v7())
         .bind(workspace_id)
@@ -243,6 +243,8 @@ pub async fn insert(
         .bind(follow_up.due_on)
         .bind(follow_up.due_time)
         .bind(follow_up.completed_at)
+        .bind(follow_up.is_visit)
+        .bind(follow_up.note)
         .bind(now)
         .execute(&mut *conn)
         .await?;

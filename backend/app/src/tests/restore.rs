@@ -1610,3 +1610,34 @@ async fn a_version_without_referrals_goes_on_and_loses_only_them(pool: PgPool) {
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
+
+/// The place and the note of a visit are texts of a customer, and what was emptied since the backup stays empty.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_text_of_a_visit_erased_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    let visits = "UPDATE customers.follow_ups SET is_visit = true, note = 'old' WHERE id IN (id('w', 1), id('w', 2))";
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, visits).await;
+    }
+    let since = "UPDATE customers.follow_ups SET action = '', note = NULL WHERE id = id('w', 1)";
+    run(&pool, since).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s', action, is_visit, note) AS found FROM customers.follow_ups \
+                WHERE id IN (id('w', 1), id('w', 2)) ORDER BY id = id('w', 2)";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, [" t ", "old t old"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}

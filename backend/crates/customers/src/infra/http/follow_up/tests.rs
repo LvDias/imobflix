@@ -13,7 +13,10 @@ use uuid::Uuid;
 
 use crate::application::audit::follow_up_event;
 use crate::application::ports::Member;
-use crate::application::ports::fakes::{InMemoryLimits, InMemoryMemberDirectory};
+use crate::application::ports::RegisteredProperty;
+use crate::application::ports::fakes::{
+    InMemoryLimits, InMemoryMemberDirectory, InMemoryPropertyDirectory,
+};
 use crate::application::repositories::traits::{FollowUpFilter, FollowUpRepository, FollowUpWhen};
 use crate::application::scope::Scope;
 use crate::context::CustomersContext;
@@ -24,6 +27,7 @@ use crate::enterprise::value_objects::RecordKind;
 use crate::infra::database::PostgresFollowUpRepository;
 use crate::test_support::{
     actor, both_past_the_first_reading, encryption, insert_contact, insert_deal,
+    registered_property,
 };
 
 const BROKER: &[&str] = &["customer:read", "customer:write"];
@@ -42,24 +46,30 @@ fn member(user_id: Uuid, name: &str, is_active: bool) -> Member {
 }
 
 async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
+    app_with(pool, members, InMemoryPropertyDirectory::default(), false).await
+}
+
+async fn app_with(
+    pool: &PgPool,
+    members: &[(Uuid, &Member)],
+    properties: InMemoryPropertyDirectory,
+    visits_enabled: bool,
+) -> Router {
     shared_kernel::migrate(pool).await.unwrap();
     let directory = members.iter().fold(
         InMemoryMemberDirectory::default(),
         |directory, (workspace_id, member)| directory.with(*workspace_id, (*member).clone()),
     );
     let context = CustomersContext {
-        property_directory: Arc::new(
-            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
-        ),
-        property_lock: Arc::new(
-            crate::application::ports::fakes::InMemoryPropertyDirectory::default(),
-        ),
+        property_directory: Arc::new(properties),
+        property_lock: Arc::new(InMemoryPropertyDirectory::default()),
         managers: Arc::new(crate::infra::database::TheseManagers::default()),
         passwords: Arc::new(crate::application::ports::fakes::FakePasswordCheck),
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         departures: Default::default(),
         referrals_enabled: false,
+        visits_enabled,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(directory),
@@ -784,4 +794,280 @@ async fn a_follow_up_has_the_number_of_a_customer_who_is_still_registered(pool: 
             .await
             .unwrap();
     }
+}
+
+const VISITOR: &[&str] = &["customer:read", "customer:write", "property:read"];
+
+fn visit_to(property_id: Option<Uuid>, member: &Member, contact_id: Uuid) -> Value {
+    json!({
+        "action": "Visita: Casa no Bueno", "due_on": "2026-12-30", "due_time": "10:00",
+        "assignee_id": member.id, "contact_id": contact_id,
+        "visit": { "property_id": property_id, "note": "Chave na portaria" },
+    })
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let house = registered_property();
+    let properties = InMemoryPropertyDirectory::default().with(workspace_id, house.clone());
+    let app = app_with(&pool, &[(workspace_id, &me)], properties, true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await;
+    let timeline = format!("/deals/{}/timeline?type=record", deal.id());
+
+    for (outcome, kind, line) in [
+        (
+            "happened",
+            "visit",
+            "Aconteceu. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+        ),
+        (
+            "missed",
+            "note",
+            "Não aconteceu. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+        ),
+        (
+            "cancelled",
+            "note",
+            "Foi cancelada. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+        ),
+    ] {
+        let mut opened = visit_to(Some(house.id), &me, ana.id());
+        opened["deal_id"] = json!(deal.id());
+        let (status, created) = send(&app, &broker, "POST", "/follow-ups", opened.clone()).await;
+        assert_eq!(status, 201, "{created}");
+        let expected = json!({
+            "property_id": house.id, "property_code": "IM-0001", "note": "Chave na portaria",
+        });
+        assert_eq!(created["data"]["visit"], expected);
+        let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+
+        let mut moved = opened.clone();
+        moved["due_on"] = json!("2027-01-02");
+        moved["due_time"] = json!("16:30");
+        moved["seen"] = opened.clone();
+        let (status, saved) = send(&app, &broker, "PUT", &uri, moved.clone()).await;
+        assert_eq!((status, &saved["data"]["visit"]), (200, &expected));
+
+        // Who still had the old day on the screen says nothing about the new one.
+        let complete = format!("{uri}/complete");
+        let mut result = json!({ "visit_outcome": outcome, "text": "Texto reservado" });
+        result["seen"] = opened.clone();
+        let before = stored(&pool).await;
+        let (status, late) = send(&app, &broker, "POST", &complete, result.clone()).await;
+        assert_eq!((status, &late["error"]["code"]), (409, &json!("refused")));
+        assert_eq!(stored(&pool).await, before);
+        moved.as_object_mut().unwrap().remove("seen");
+        result["seen"] = moved;
+        let (first, second) = tokio::join!(
+            send(&app, &broker, "POST", &complete, result.clone()),
+            send(&app, &broker, "POST", &complete, result.clone()),
+        );
+        let mut statuses = [first.0, second.0];
+        statuses.sort();
+        assert_eq!(statuses, [200, 409]);
+
+        let (_, records) = send(&app, &broker, "GET", &timeline, json!({})).await;
+        let ours: Vec<&Value> = records["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|record| record["text"].as_str().unwrap().starts_with(line))
+            .collect();
+        assert_eq!(ours.len(), 1, "{records}");
+        assert_eq!(ours[0]["kind"], kind);
+        assert_eq!(ours[0]["text"], format!("{line}\nTexto reservado"));
+    }
+
+    let audit: Vec<String> = sqlx::query_scalar("SELECT payload::text FROM kernel.outbox")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(
+        audit
+            .iter()
+            .any(|text| text.contains(&house.id.to_string()))
+    );
+    for secret in ["Bueno", "portaria", "reservado", "Ana"] {
+        assert!(
+            audit.iter().all(|text| !text.contains(secret)),
+            "{secret}: {audit:?}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_visit_that_changed_elsewhere_is_not_written_over(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let [house, flat] = [registered_property(), registered_property()];
+    let properties = InMemoryPropertyDirectory::default()
+        .with(workspace_id, house.clone())
+        .with(workspace_id, flat.clone());
+    let app = app_with(&pool, &[(workspace_id, &me)], properties, true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let opened = visit_to(Some(house.id), &me, ana.id());
+    for visit in [
+        json!({ "property_id": flat.id, "note": "Chave na portaria" }),
+        json!({ "property_id": house.id, "note": "Levar a proposta" }),
+        json!({}),
+    ] {
+        let (_, created) = send(&app, &broker, "POST", "/follow-ups", opened.clone()).await;
+        let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+        let mut elsewhere = opened.clone();
+        elsewhere["visit"] = visit.clone();
+        assert_eq!(send(&app, &broker, "PUT", &uri, elsewhere).await.0, 200);
+
+        let mut late = opened.clone();
+        late["due_on"] = json!("2027-01-05");
+        late["seen"] = opened.clone();
+        let (status, refused) = send(&app, &broker, "PUT", &uri, late.clone()).await;
+        assert_eq!(status, 409, "{visit} {refused}");
+
+        // A page from before visits existed neither sends nor compares it, and keeps it.
+        late.as_object_mut().unwrap().remove("visit");
+        late["seen"].as_object_mut().unwrap().remove("visit");
+        let (status, saved) = send(&app, &broker, "PUT", &uri, late).await;
+        assert_eq!(status, 200, "{saved}");
+        for (field, value) in visit.as_object().unwrap() {
+            assert_eq!(&saved["data"]["visit"][field], value);
+        }
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_visit_moved_between_the_reading_and_the_result_is_a_conflict(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app_with(&pool, &[(workspace_id, &me)], Default::default(), true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let visit = visit_to(None, &me, ana.id());
+    let (_, created) = send(&app, &broker, "POST", "/follow-ups", visit.clone()).await;
+    let id: Uuid = created["data"]["id"].as_str().unwrap().parse().unwrap();
+    let scope = Scope::everything_in(workspace_id);
+    let repository = PostgresFollowUpRepository::new(pool.clone());
+    let read = repository.find(scope, id).await.unwrap().unwrap().follow_up;
+    let completed = read.completed(clock::now()).unwrap();
+    let mut moved = visit;
+    moved["due_time"] = json!("11:00");
+    let uri = format!("/follow-ups/{id}");
+    assert_eq!(send(&app, &broker, "PUT", &uri, moved).await.0, 200);
+
+    let late = repository.complete(scope, &completed, None, &[]).await;
+
+    assert!(matches!(late, Err(UseCaseError::Conflict(_))));
+    let read = repository.find(scope, id).await.unwrap().unwrap().follow_up;
+    assert_eq!(read.completed_at(), None);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn what_is_not_allowed_in_a_visit_answers_422_and_writes_nothing(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let [workspace_id, elsewhere] = [broker.workspace_id(), Uuid::now_v7()];
+    let without_properties = actor(workspace_id, BROKER);
+    let reader = actor(workspace_id, &["customer:read"]);
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let house = registered_property();
+    let [removed, erased, leaving, stranger] = [
+        RegisteredProperty {
+            is_removed: true,
+            ..registered_property()
+        },
+        RegisteredProperty {
+            is_anonymized: true,
+            ..registered_property()
+        },
+        RegisteredProperty {
+            is_leaving: true,
+            ..registered_property()
+        },
+        registered_property(),
+    ];
+    let refused = [&removed, &erased, &leaving, &stranger].map(|property| property.id);
+    let properties = InMemoryPropertyDirectory::default()
+        .with(workspace_id, house.clone())
+        .with(workspace_id, removed)
+        .with(workspace_id, erased)
+        .with(workspace_id, leaving)
+        .with(elsewhere, stranger);
+    let members = [(workspace_id, &me)];
+    let app_on = app_with(&pool, &members, properties, true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let visit = |property_id| visit_to(property_id, &me, ana.id());
+
+    let mut answers = Vec::new();
+    for id in refused {
+        answers.push(send(&app_on, &broker, "POST", "/follow-ups", visit(Some(id))).await);
+    }
+    let of_house = visit(Some(house.id));
+    answers.push(
+        send(
+            &app_on,
+            &without_properties,
+            "POST",
+            "/follow-ups",
+            of_house.clone(),
+        )
+        .await,
+    );
+    for answer in &answers {
+        assert_eq!(answer, &answers[0]);
+        assert_eq!(answer.0, 422);
+        assert_eq!(answer.1["error"]["field"], "property_id");
+    }
+    let denied = send(&app_on, &reader, "POST", "/follow-ups", visit(None)).await;
+    assert_eq!(denied.0, 403);
+    let mut untimed = visit(None);
+    untimed["due_time"] = Value::Null;
+    let mut long = visit(None);
+    long["visit"]["note"] = json!("a".repeat(501));
+    for (body, field) in [(untimed, "due_time"), (long, "note")] {
+        let (status, answer) = send(&app_on, &broker, "POST", "/follow-ups", body).await;
+        assert_eq!((status, &answer["error"]["field"]), (422, &json!(field)));
+    }
+    assert_eq!(stored(&pool).await, (0, 0));
+
+    let mut plain = visit(None);
+    plain.as_object_mut().unwrap().remove("visit");
+    let (_, created) = send(&app_on, &broker, "POST", "/follow-ups", plain).await;
+    assert_eq!(created["data"].get("visit"), None);
+    let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+    let (status, answer) = send(&app_on, &broker, "PUT", &uri, visit(None)).await;
+    assert_eq!((status, &answer["error"]["field"]), (422, &json!("visit")));
+    let complete = format!("{uri}/complete");
+    let result = json!({ "visit_outcome": "happened" });
+    let (status, answer) = send(&app_on, &broker, "POST", &complete, result.clone()).await;
+    assert_eq!(
+        (status, &answer["error"]["field"]),
+        (422, &json!("visit_outcome"))
+    );
+
+    // Turned off, what was scheduled is a follow-up like any other.
+    let (_, scheduled) = send(&app_on, &broker, "POST", "/follow-ups", of_house.clone()).await;
+    let app_off = app(&pool, &members).await;
+    let before = stored(&pool).await;
+    let uri = format!("/follow-ups/{}", scheduled["data"]["id"].as_str().unwrap());
+    let complete = format!("{uri}/complete");
+    for (method, uri, body, field) in [
+        ("POST", "/follow-ups", of_house.clone(), "visit"),
+        ("PUT", uri.as_str(), of_house, "visit"),
+        ("POST", complete.as_str(), result, "visit_outcome"),
+    ] {
+        let (status, answer) = send(&app_off, &broker, method, uri, body).await;
+        assert_eq!((status, &answer["error"]["field"]), (422, &json!(field)));
+    }
+    assert_eq!(stored(&pool).await, before);
+    let (_, listed) = send(&app_off, &broker, "GET", "/follow-ups", json!({})).await;
+    assert_eq!(listed["meta"]["total"], 2);
+    for follow_up in listed["data"].as_array().unwrap() {
+        assert_eq!(follow_up["action"], "Visita: Casa no Bueno");
+        assert_eq!(follow_up.get("visit"), None);
+    }
+    let (status, _) = send(&app_off, &broker, "POST", &complete, json!({})).await;
+    assert_eq!(status, 200);
 }

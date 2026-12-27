@@ -49,6 +49,11 @@ struct PackagedFollowUp {
     due_on: Date,
     due_time: Option<Time>,
     completed_at: Option<OffsetDateTime>,
+    /// Missing in a package made before visits existed.
+    #[serde(default)]
+    is_visit: bool,
+    #[serde(default)]
+    note: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, sqlx::FromRow)]
@@ -289,7 +294,8 @@ pub async fn insert(
         history: history(conn, departed, None, broker, false, &listed).await?,
         // The text may name who is left out of the deal.
         follow_ups: sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT d.deal_id, f.deal_id AS of_deal_id, f.action, f.due_on, f.due_time, f.completed_at \
+            "SELECT d.deal_id, f.deal_id AS of_deal_id, f.action, f.due_on, f.due_time, f.completed_at, \
+             f.is_visit, f.note \
              FROM customers.departure_follow_ups l JOIN customers.follow_ups f \
              ON f.workspace_id = l.workspace_id AND f.id = l.follow_up_id \
              LEFT JOIN customers.departure_deals d ON d.departure_id = l.departure_id \
@@ -1291,8 +1297,8 @@ mod tests {
         let own_id = Uuid::now_v7();
         sqlx::query(
             "WITH follow_up AS (INSERT INTO customers.follow_ups (id, workspace_id, contact_id, action, due_on, \
-             action_id, action_user_id, created_at, updated_at) \
-             VALUES ($1, $2, $3, 'Ligar com calma', '2027-01-10', $1, $1, now(), now()) RETURNING id) \
+             action_id, action_user_id, is_visit, property_id, note, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'Ligar com calma', '2027-01-10', $1, $1, true, $1, 'Levar a chave', now(), now()) RETURNING id) \
              INSERT INTO customers.departure_follow_ups (workspace_id, departure_id, follow_up_id) \
              SELECT $2, $4, id FROM follow_up",
         )
@@ -1306,10 +1312,12 @@ mod tests {
         for contact in [&left.ana, &left.bia] {
             left.copy(&pool, contact).await;
         }
-        // The code of the attempt belongs to the request, and not to the follow-up that arrives.
+        // The code of the attempt belongs to the request, and not to the follow-up that arrives. The property of a
+        // visit stays in the agency.
         let codes = async || -> Vec<(bool, bool)> {
             sqlx::query_as(
-                "SELECT action_id IS NULL, action_user_id IS NULL FROM customers.follow_ups \
+                "SELECT action_id IS NULL AND property_id IS NULL, \
+                 action_user_id IS NULL AND is_visit AND note = 'Levar a chave' FROM customers.follow_ups \
                  WHERE workspace_id = $1 AND action = 'Ligar com calma'",
             )
             .bind(own_id)

@@ -227,9 +227,9 @@ const DECIDED: &[Decided] = &[
     },
     Decided {
         table: "follow_ups",
-        goes: "action completed_at due_on due_time",
+        goes: "action completed_at due_on due_time is_visit note",
         goes_on_a_condition: "",
-        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id updated_at workspace_id",
+        stays: "action_id action_user_id assignee_id contact_id created_at deal_id deleted_at id property_id updated_at workspace_id",
     },
     Decided {
         table: "hold_facts",

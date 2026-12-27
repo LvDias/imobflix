@@ -4,10 +4,11 @@ use shared_kernel::{Actor, AuditAction, UseCaseError};
 use uuid::Uuid;
 
 use super::{
-    FollowUpFields, FollowUpView, assignee_without_access, changed_elsewhere, scope_of_assignee,
+    FollowUpFields, FollowUpView, assignee_without_access, changed_elsewhere, require_property,
+    scope_of_assignee,
 };
 use crate::application::audit::follow_up_event;
-use crate::application::ports::MemberDirectory;
+use crate::application::ports::{MemberDirectory, PropertyDirectory};
 use crate::application::repositories::traits::FollowUpRepository;
 
 pub struct UpdateFollowUpRequest {
@@ -24,16 +25,19 @@ pub struct UpdateFollowUpResponse {
 pub struct UpdateFollowUpUseCase {
     follow_up_repository: Arc<dyn FollowUpRepository>,
     members: Arc<dyn MemberDirectory>,
+    properties: Arc<dyn PropertyDirectory>,
 }
 
 impl UpdateFollowUpUseCase {
     pub fn new(
         follow_up_repository: Arc<dyn FollowUpRepository>,
         members: Arc<dyn MemberDirectory>,
+        properties: Arc<dyn PropertyDirectory>,
     ) -> Self {
         Self {
             follow_up_repository,
             members,
+            properties,
         }
     }
 
@@ -53,18 +57,29 @@ impl UpdateFollowUpUseCase {
         before.require_open()?;
         let members = self.members.list(actor.workspace_id()).await?;
         let (old, chosen) = (before.data(), request.fields.assignee_id);
-        let after = before.updated(request.fields.into_data(&members, Some(old.assignee_id))?)?;
+        let mut data = request.fields.into_data(&members, Some(old.assignee_id))?;
+        if data.visit.is_some() && old.visit.is_none() {
+            return Err(UseCaseError::validation(
+                "visit",
+                "Este follow-up não é uma visita. Marque uma visita nova.",
+            ));
+        }
+        data.visit = data.visit.or_else(|| old.visit.clone());
+        let after = before.updated(data)?;
         let new = after.data();
         let view = FollowUpView::new(actor, record.clone(), &members);
         let is_compared = request.seen.is_some();
         // The same save sent again finds itself done, and changes nothing.
-        if after != *before && request.seen.is_some_and(|seen| seen != view.fields()) {
+        if after != *before && request.seen.is_some_and(|seen| !view.is_as(seen)) {
             return Err(changed_elsewhere());
         }
         let is_same_assignment = (old.contact_id, old.deal_id, old.assignee_id)
             == (new.contact_id, new.deal_id, new.assignee_id);
         if chosen.is_some() && is_same_assignment && view.assignee.is_none() {
             return Err(assignee_without_access(new.deal_id));
+        }
+        if new.property_id() != old.property_id() {
+            require_property(&*self.properties, actor, new.property_id()).await?;
         }
         if after != *before {
             let event = follow_up_event(actor, AuditAction::Updated, Some(before), &after)?;
@@ -87,7 +102,7 @@ mod tests {
     use shared_kernel::clock;
 
     use super::*;
-    use crate::application::ports::fakes::InMemoryMemberDirectory;
+    use crate::application::ports::fakes::{InMemoryMemberDirectory, InMemoryPropertyDirectory};
     use crate::application::repositories::fakes::InMemoryFollowUpRepository;
     use crate::application::usecases::follow_up::tests::{follow_up, person};
     use crate::test_support::actor;
@@ -111,7 +126,11 @@ mod tests {
         let members = InMemoryMemberDirectory::default()
             .with(workspace_id, ana.clone())
             .with(workspace_id, left.clone());
-        let use_case = UpdateFollowUpUseCase::new(follow_ups.clone(), Arc::new(members));
+        let use_case = UpdateFollowUpUseCase::new(
+            follow_ups.clone(),
+            Arc::new(members),
+            Arc::new(InMemoryPropertyDirectory::default()),
+        );
         let hand_to = async |actor: &Actor, id, assignee_id| {
             let data = orphan.data().clone();
             let fields = FollowUpFields {
@@ -121,6 +140,7 @@ mod tests {
                 action: data.action,
                 due_on: data.due_on,
                 due_time: data.due_time,
+                visit: None,
             };
             let result = use_case
                 .handle(
@@ -156,6 +176,7 @@ mod tests {
             action: "Ligar de novo".into(),
             due_on: data.due_on,
             due_time: data.due_time,
+            visit: None,
         };
         let id = orphan.id();
         let request = UpdateFollowUpRequest {

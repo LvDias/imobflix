@@ -224,6 +224,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         site_form_limits: SiteFormLimits::default(),
         departures: config.departures,
         referrals_enabled: config.referrals_enabled,
+        visits_enabled: auth.visits_enabled(),
     };
     routines::start(
         "security notices",

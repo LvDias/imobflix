@@ -484,6 +484,8 @@ pub struct ExportedFollowUp {
     pub due_on: Date,
     pub due_time: Option<Time>,
     pub completed_at: Option<OffsetDateTime>,
+    pub is_visit: bool,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
