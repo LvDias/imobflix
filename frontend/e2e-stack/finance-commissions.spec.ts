@@ -264,10 +264,11 @@ test("a commission is divided with a partner, passed on and undone, and reopenin
     await openList(page, "confirmadas", deal);
     await button(page, `Dividir com parceiro: ${deal}`).click();
     const form = dialog(page, "Dividir com parceiro");
-    await expect(form.getByLabel("Categoria do gasto")).toHaveValue(company.category("Pessoas"));
     await form.getByLabel("Nome do parceiro").fill("Corretora Inventada");
     await form.getByLabel("Número do CRECI").fill("12345-F");
     await form.getByLabel("Estado do CRECI").selectOption("GO");
+    await form.getByRole("button", { name: "Continuar" }).click();
+    await expect(form.getByLabel("Categoria do gasto")).toHaveValue(company.category("Pessoas"));
     await form.getByLabel("Parte do parceiro em %").fill("40");
     await form.getByLabel("Repassar em").fill("2026-11-28");
     await form.getByRole("button", { name: "Salvar parceiro" }).click();
