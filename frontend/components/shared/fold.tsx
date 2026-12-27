@@ -36,9 +36,9 @@ export function Fold({
         className="flex min-h-11 w-full items-start gap-2 rounded-md py-3 text-left text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
       >
         <span className="min-w-0 flex-1 wrap-anywhere">
-          <span className="font-semibold">{title}</span>
-          {about && <span className="sr-only"> {about}</span>}
-          {/* The space is outside: at the edge of a block it would leave the name of the button. */}
+          <span className="font-semibold">{title}</span>{" "}
+          {about && <span className="sr-only">{about}</span>}
+          {/* The spaces are outside: at the edge of a block they would leave the name of the button. */}
           {!isOpen && (
             <>
               {" "}

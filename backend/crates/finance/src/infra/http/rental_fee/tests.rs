@@ -681,8 +681,16 @@ async fn discarding_comes_back_and_a_removed_book_holds_nothing(pool: PgPool) {
     let of_other = Scene::confirmation(&scene.branch, 7_000);
     assert_eq!(scene.confirm(&scene.ana, &other, of_other).await.0, 200);
 
-    // With the book went its entry, so nothing would be twice.
+    // A book goes only without entries, so nothing would be twice.
     let book = format!("/books/{}", scene.company.book.book_id);
+    let entry: Uuid = sqlx::query_scalar("SELECT id FROM finance.entries WHERE book_id = $1")
+        .bind(scene.company.book.book_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let entry = format!("{book}/entries/{entry}?version=1");
+    let emptied = scene.send(&scene.ana, "DELETE", &entry, json!({})).await;
+    assert_eq!(emptied.0, 200, "{}", emptied.1);
     let removed = scene.send(&scene.ana, "DELETE", &book, json!({})).await;
     assert!((200..300).contains(&removed.0), "{}", removed.1);
     assert_eq!(scene.confirm(&scene.ana, &second, of_second).await.0, 200);

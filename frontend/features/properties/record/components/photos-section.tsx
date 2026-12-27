@@ -369,8 +369,8 @@ function PhotoImage({ photo, position, album }: { photo: Photo; position: number
       rel="noopener noreferrer"
       className="absolute inset-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
     >
-      {image}
-      <span className="sr-only"> (abre em outra aba)</span>
+      {image}{" "}
+      <span className="sr-only">(abre em outra aba)</span>
     </a>
   );
 }

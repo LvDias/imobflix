@@ -80,8 +80,8 @@ export function SiteState(props: StateProps) {
               className="inline-flex min-h-11 max-w-full items-center gap-1 text-base text-primary underline wrap-anywhere md:min-h-0"
             >
               <span className="min-w-0">{siteAddress(site.address)}</span>
-              <ExternalLink className="size-4 shrink-0" aria-hidden />
-              <span className="sr-only"> (abre em nova aba)</span>
+              <ExternalLink className="size-4 shrink-0" aria-hidden />{" "}
+              <span className="sr-only">(abre em nova aba)</span>
             </a>
             {!site.is_indexed && <p className="text-muted-foreground">O Google ainda não mostra o seu site. Quem recebe o link consegue abrir.</p>}
           </div>
@@ -117,8 +117,8 @@ export function PreviewLink() {
   return (
     <Button asChild variant="outline" className="h-11 md:h-9">
       <Link href="/meu-site/previa" target="_blank">
-        Ver prévia
-        <span className="sr-only"> (abre em nova aba)</span>
+        Ver prévia{" "}
+        <span className="sr-only">(abre em nova aba)</span>
       </Link>
     </Button>
   );

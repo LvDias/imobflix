@@ -38,7 +38,7 @@ export function LastPayments({
               href={entryAt(charge.book_id, payment.date, payment.entry_id)}
               className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
             >
-              Ver lançamento<span className="sr-only"> do vencimento de {shownDate(payment.due_date)}</span>
+              Ver lançamento{" "}<span className="sr-only">do vencimento de {shownDate(payment.due_date)}</span>
             </Link>
           </div>
           {index === 0 && undo?.(payment)}

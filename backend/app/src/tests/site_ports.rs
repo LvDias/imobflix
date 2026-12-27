@@ -773,7 +773,8 @@ async fn no_template_shows_anything_private_and_the_data_of_a_property_is_the_sa
         let (status, saved) = call(&router, &session, "PUT", "/api/site/look", body).await;
         assert_eq!(status, 200, "{saved}");
         let mut data = Vec::new();
-        for path in ["", "/listings", "/listings/IM-0001", "/sitemap"] {
+        // Without /sitemap: this site is not for search engines, and it answers 404.
+        for path in ["", "/listings", "/listings/IM-0001"] {
             let (status, page) = get_as(&router, "", &format!("{SITE}{path}")).await;
             assert_eq!(status, 200, "{chosen} {path} {page}");
             let text = page.to_string();

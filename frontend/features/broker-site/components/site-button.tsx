@@ -25,8 +25,8 @@ export function SiteButtonLink({ look = "solid", className, ...link }: React.Com
 export function OutsideLink({ children, ...link }: Omit<React.ComponentProps<"a">, "target" | "rel">) {
   return (
     <a target="_blank" rel="noopener noreferrer" {...link}>
-      {children}
-      <span className="sr-only"> (abre em nova aba)</span>
+      {children}{" "}
+      <span className="sr-only">(abre em nova aba)</span>
     </a>
   );
 }

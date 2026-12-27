@@ -165,7 +165,7 @@ Journey of P4c1: turn on the control in a rental that started on 16 January, see
 
 27.4. **The fee of a receipt** is what 16 gives over everything received until it, in the order in which the receipts were recorded, less what it gives until the receipt before it. So the reviews of a month always add up to the fee earned of 16, to the cent, and a new receipt never moves the one of an older one. Money returned to the tenant leaves first the newest receipts recorded before it.
 
-| Month: rent 1.290,32, fee 129,03 | Worth |
+| Month: rent 1.290,32, fee of 10%, 129,03 | Worth |
 |---|---|
 | Receipt of 500,00 | 50,00 |
 | Receipt of 790,32 | 79,03 |

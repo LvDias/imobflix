@@ -1754,11 +1754,12 @@ async fn a_package_has_only_what_the_broker_may_take(pool: PgPool) {
         });
         create(&router, session, "/api/activities", note).await;
     }
-    let of_bias = proposed(&router, &of_bia, lost_by_bia, "Proposta-Bia").await;
+    // In a deal that Bia lost herself, her proposal would still hold the customer.
+    let of_bias = proposed(&router, &of_bia, lost_by_ana, "Proposta-Bia").await;
     answer(&router, &of_bia, of_bias, "accepted").await;
-    let of_anas = proposed(&router, &of_ana, lost_by_bia, "Proposta-Ana").await;
+    let of_anas = proposed(&router, &of_ana, lost_by_ana, "Proposta-Ana").await;
     answer(&router, &of_ana, of_anas, "refused").await;
-    let of_anas = proposed(&router, &of_ana, lost_by_bia, "Proposta-Ana").await;
+    let of_anas = proposed(&router, &of_ana, lost_by_ana, "Proposta-Ana").await;
     answer(&router, &of_bia, of_anas, "withdrawn").await;
     for (session, deal, reason, text) in [
         (&of_ana, lost_by_ana, "credit_denied", None),
@@ -2444,8 +2445,8 @@ async fn the_departure_records_the_deals_of_a_commission_and_of_a_contest(pool: 
     let agencys = register(&router, &of_ana, "Cliente da imobiliária", Some("agency")).await;
     let uri = format!("/api/contacts/{agencys}");
     let give = with_version(&router, &of_ana, &uri, json!({ "assignee_id": bia_id })).await;
-    let (status, answer) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), give).await;
-    assert_eq!(status, 200, "{answer}");
+    let (status, given) = call(&router, &of_ana, "PUT", &format!("{uri}/assignee"), give).await;
+    assert_eq!(status, 200, "{given}");
 
     sale(goes, "Casa 1 que vai").await;
     let contestable = sale(goes, "Casa 2 contestável").await;
