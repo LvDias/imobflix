@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "@/lib/api/schema";
 import { letBrowserGo } from "@/components/shared/hold-browser";
+import { memberIsGone } from "@/components/shared/member-is-gone";
 import { showsRecoveryCodes } from "@/components/shared/shows-recovery-codes";
 import { openChannel } from "@/lib/open-channel";
 import { replaceDocument, type ArrivalNotice } from "@/lib/session";
@@ -18,11 +19,14 @@ let forgetInThisTab: Forget = () => {};
 
 export function onErasure(forget: Forget) {
   const listener = ({ data }: MessageEvent<Erasure>) => forget(data);
+  const forgetDeparted = () => forget(departed);
   forgetInThisTab = forget;
   channel?.addEventListener("message", listener);
+  window.addEventListener(memberIsGone, forgetDeparted);
   return () => {
     forgetInThisTab = () => {};
     channel?.removeEventListener("message", listener);
+    window.removeEventListener(memberIsGone, forgetDeparted);
   };
 }
 

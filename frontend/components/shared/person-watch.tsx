@@ -7,6 +7,7 @@ import { checkPage, leavePage, watchPage } from "@/lib/api/send";
 import { openChannel } from "@/lib/open-channel";
 import { currentUserKey, keepLostAccount, replaceDocument, signInPath } from "@/lib/session";
 import { freezePage } from "./freeze-page";
+import { memberIsGone } from "./member-is-gone";
 import { lossOf, typedSheets } from "./text-loss";
 import { useUnsavedText } from "./use-unsaved-text";
 
@@ -83,13 +84,17 @@ export function PersonWatch({ children }: { children: React.ReactNode }) {
 
   // From the start: ErasureWatch goes away with the live page, and the copy may show the customer that was just erased.
   useEffect(() => {
-    const erasures = openChannel("customer-erasure");
-    if (!erasures) return;
-    erasures.onmessage = () => {
+    const onErased = () => {
       erasedAt.current = performance.now();
       if (stopped.current) leavePage();
     };
-    return () => erasures.close();
+    const erasures = openChannel("customer-erasure");
+    if (erasures) erasures.onmessage = onErased;
+    window.addEventListener(memberIsGone, onErased);
+    return () => {
+      erasures?.close();
+      window.removeEventListener(memberIsGone, onErased);
+    };
   }, []);
 
   useEffect(() => {
