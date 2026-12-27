@@ -1061,6 +1061,14 @@ describe("several panels", () => {
     expect(openName()).toBe("Clientes");
   });
 
+  it("says why the name of a panel with a card of a newer version cannot be changed, and where to take the card out", async () => {
+    panels = [panelOf([sales, { id: "x", kind: "unknown", width: 3, height: 4 }])];
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    expect(nameField()).toHaveAttribute("readonly");
+    expect(nameField()).toHaveAccessibleDescription("Este painel tem um cartão de uma versão mais nova. Para mudar o nome, tire esse cartão em Editar painel.");
+  });
+
   it("asks for a name before it sends", async () => {
     panels = two();
     open();

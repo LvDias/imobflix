@@ -70,6 +70,8 @@ function OptionsForm({ panels, panel, isFirst, titleRef, onReload, onSaved, onRe
   const [start] = useState({ panel, isFirst, isAlone: panels.length === 1 });
   // Read again meanwhile, it is the newer one that takes the name, and only a name that the person changed.
   const base = panels.find(({ id }) => id === start.panel.id) ?? start.panel;
+  // The server saves no panel with a card that it does not read.
+  const isFixed = base.cards.some(({ kind }) => kind === "unknown");
   const [name, setName] = useState(start.panel.name);
   const [opensFirst, setOpensFirst] = useState(false);
   const [isTried, setTried] = useState(false);
@@ -158,8 +160,12 @@ function OptionsForm({ panels, panel, isFirst, titleRef, onReload, onSaved, onRe
       {removing.error && (
         <SaveFailure key={removing.submittedAt} error={removing.error} unconfirmed={maybeDone(removing.error, "o painel foi excluído", "toque de novo em Excluir painel")} />
       )}
-      <FormField label="Nome" error={isTried && !oneLine(name) ? "Dê um nome ao painel." : undefined}>
-        {(control) => <Input {...control} ref={nameRef} autoComplete="off" maxLength={longestName} value={name} onChange={(event) => setName(event.target.value)} />}
+      <FormField
+        label="Nome"
+        help={isFixed ? "Este painel tem um cartão de uma versão mais nova. Para mudar o nome, tire esse cartão em Editar painel." : undefined}
+        error={isTried && !oneLine(name) ? "Dê um nome ao painel." : undefined}
+      >
+        {(control) => <Input {...control} ref={nameRef} readOnly={isFixed} autoComplete="off" maxLength={longestName} value={name} onChange={(event) => setName(event.target.value)} />}
       </FormField>
       {!start.isAlone &&
         (start.isFirst ? (
