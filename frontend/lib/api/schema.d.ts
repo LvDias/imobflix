@@ -8792,6 +8792,7 @@ export interface components {
             rental_months_enabled: boolean;
             site_enabled?: boolean;
             terms_notice?: components["schemas"]["TermsNoticeDto"] | null;
+            transfer_shares_enabled?: boolean;
             visits_enabled?: boolean;
             workspace?: components["schemas"]["CurrentUserWorkspaceDto"] | null;
             workspaces?: components["schemas"]["OwnWorkspaceDto"][];
@@ -10159,7 +10160,7 @@ export interface components {
             /** Format: int64 */
             received_cents: number;
         };
-        /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges */
+        /** @description rent_receiver is broker or landlord, and null when the broker does not manage the rental. fee_base is rent or rent_and_charges. transfer_percentage is the part of this landlord in the transfers, and never the one of another; left out without one */
         ExportedLandlordTermsDto: {
             /** Format: int64 */
             brokerage_cents?: number | null;
@@ -10170,6 +10171,8 @@ export interface components {
             rent_receiver?: string | null;
             /** Format: int32 */
             transfer_day?: number | null;
+            /** @example 60 */
+            transfer_percentage?: string | null;
         };
         ExportedMadeReferralDto: {
             /** Format: date-time */
@@ -12610,7 +12613,7 @@ export interface components {
         /** @enum {string} */
         PropertyRentalFeeBaseDto: "rent" | "rent_and_charges";
         /** @enum {string} */
-        PropertyRentalFieldDto: "kind" | "landlords" | "tenants" | "guarantors" | "start" | "end" | "rent" | "condominium_fee" | "property_tax" | "due_day" | "guarantee" | "guarantee_end" | "adjustment_index" | "next_adjustment" | "management" | "brokerage" | "ended_on";
+        PropertyRentalFieldDto: "kind" | "landlords" | "landlord_shares" | "tenants" | "guarantors" | "start" | "end" | "rent" | "condominium_fee" | "property_tax" | "due_day" | "guarantee" | "guarantee_end" | "adjustment_index" | "next_adjustment" | "management" | "brokerage" | "ended_on";
         /** @description sent_by is null when the person left the account */
         PropertyRentalFileDto: {
             content_type: string;
@@ -12774,7 +12777,7 @@ export interface components {
         PropertyRentalMonthControlResponse: {
             data: components["schemas"]["PropertyRentalMonthControlDto"];
         };
-        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
+        /** @description parts: only while the rent is the one of the contract and the month is not whole, or has an adjustment. received_cents is all that the tenant paid, without late_charges_cents and without taking off returned_cents. earned_fee_cents follows what was paid until now. received_fee_cents only of the administration. contract_fee_cents is the fee that the contract gives over the amounts that the month has now, to propose when they change. by_contract is null while the contract gives the same amounts. landlords is empty with the receiver landlord, and nobody who was anonymized is in it. have_shares_changed, left out when false: the percentages of the landlords changed after a transfer of this month, so nothing is proposed for each one. late_tenants is who to write to about the rent, only while the month is late and the receiver is the broker, and null otherwise or when there is nobody: a tenant that the person may not open is left out, without saying so. brokerage is null when nothing of it is missing. actions has only remove_record, or nothing, after somebody of the rental or the only owner of the property was anonymized */
         PropertyRentalMonthDetailDto: components["schemas"]["PropertyRentalMonthDto"] & {
             actions: components["schemas"]["PropertyRentalMonthActionDto"][];
             amounts: components["schemas"]["PropertyRentalMonthAmountsDto"];
@@ -12786,6 +12789,7 @@ export interface components {
             deducted_cents: number;
             /** Format: int64 */
             earned_fee_cents: number;
+            have_shares_changed?: boolean;
             landlords: components["schemas"]["PropertyRentalMonthLandlordDto"][];
             /** Format: int64 */
             late_charges_cents: number;
@@ -12845,12 +12849,14 @@ export interface components {
         };
         /** @enum {string} */
         PropertyRentalMonthFeeKindDto: "administration" | "brokerage";
-        /** @description Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them */
+        /** @description Every landlord of the rental of today, and whoever left it and received a transfer of this month, with is_landlord false: nothing more is transferred to them. proposed_cents only for a landlord of today of a rental with the percentages, while they are turned on: what to transfer now, and all of them add up to to_transfer_cents. It is only to propose, and any other amount is taken */
         PropertyRentalMonthLandlordDto: {
             /** Format: uuid */
             contact_id: string;
             is_landlord: boolean;
             name: string;
+            /** Format: int64 */
+            proposed_cents?: number | null;
             /** Format: int64 */
             transferred_cents: number;
         };
@@ -12972,7 +12978,7 @@ export interface components {
             data: components["schemas"]["PropertyRentalNoticeDto"][];
             meta: components["schemas"]["PageMeta"];
         };
-        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too */
+        /** @description is_removed: the customer was taken out of the list of customers, and their page does not open. For the customer of another broker, whom who captures the property reads only by name and whatsapp, contact_id is null and reference comes: it is of this person, in this property, for this reader, and finds nobody anywhere else, and only then whatsapp comes too. share, in percentage, only of a landlord of a rental that has them, while they are turned on */
         PropertyRentalPartyDto: {
             /** Format: uuid */
             contact_id?: string | null;
@@ -12980,6 +12986,8 @@ export interface components {
             name: string;
             /** Format: uuid */
             reference?: string | null;
+            /** @example 60 */
+            share?: string | null;
             whatsapp?: string | null;
         };
         /** @description has_penalty: false without an end, or from the end on, and then the rest is null. The months are decimal text with a dot, of the current term, with a part of a month counted in days over 30 */
@@ -13016,7 +13024,7 @@ export interface components {
          * @enum {string}
          */
         PropertyRentalStateDto: "starts_later" | "in_force" | "end_passed" | "ended";
-        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord */
+        /** @description landlord_ids: from 1 to 10 owners of the property. tenant_ids: from 1 to 10 customers, none of them a landlord. guarantor_ids: from 1 to 10 customers with the guarantee guarantor, and none without it. One of ends_on and has_no_end has to be chosen; a vacation has an end, at most 90 days from the start, and no adjustment. due_day goes from 1 to 31, and a shorter month uses its last day. The charges are monthly. guarantee is null when it was not informed. next_adjustment_on and guarantee_ends_on are what gives a notice. Without management the person does not manage the rental. brokerage_cents is what the person receives for renting it, apart from the monthly fee. landlord_shares is the percentage of each one of landlord_ids in the transfers, in the same order, with up to 4 decimal places and together exactly 100, only with the receiver broker; empty takes them out, and without it the saved ones stay while the landlords are the same and the receiver is the broker, and otherwise they leave. In an agency, who appears without contact_id is sent back by their reference in the same place, and only where the property already names them. An owner enters by it only as a landlord */
         PropertyRentalTerms: {
             adjustment_index?: string | null;
             /** Format: int64 */
@@ -13034,6 +13042,13 @@ export interface components {
             has_no_end?: boolean;
             kind: components["schemas"]["PropertyRentalKindDto"];
             landlord_ids: string[];
+            /**
+             * @example [
+             *       "60",
+             *       "40"
+             *     ]
+             */
+            landlord_shares?: string[] | null;
             management?: components["schemas"]["PropertyRentalManagementTerms"] | null;
             /** Format: date */
             next_adjustment_on?: string | null;
@@ -42411,7 +42426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show */
+            /** @description The name of the field of terms, fee, fee_base, transfer_day or rent_receiver. landlord_shares also when they are turned off, or in an agency. landlord_ids also when somebody is no longer an owner, and the lists of people when a customer is not available any more, or when there is an open request to erase their data, and then only an owner or an admin who did not bring the customer adds them. In the own property of a broker, also a customer that they did not bring, with the message to show */
             422: {
                 headers: {
                     [name: string]: unknown;

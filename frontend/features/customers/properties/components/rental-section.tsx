@@ -16,6 +16,7 @@ import { formatDay } from "@/features/customers/shared/components/dates";
 import { useCanSeeDocuments } from "@/features/customers/shared/components/identity-fields";
 import { RecordBlock } from "@/features/customers/shared/components/record-block";
 import { RecordSection } from "@/features/customers/shared/components/record-section";
+import { savedPercentage } from "@/features/customers/shared/schemas/fee";
 import { usePropertyOwners } from "../api/use-property";
 import { useHasRentalMonths } from "../api/use-rental-months";
 import {
@@ -205,6 +206,7 @@ function Party({ label, people }: { label: string; people: Rental["tenants"] }) 
       {people.map((person) => (
         <span key={personId(person)} className="block">
           <PersonName person={person} />
+          {person.share && ` · ${savedPercentage(person.share)}%`}
         </span>
       ))}
     </Value>

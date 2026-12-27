@@ -66,7 +66,10 @@ export type MonthDetail = MonthSummary & {
   // Only when the contract changed after something was recorded.
   byContract: (MonthAmounts & { total: number }) | null;
   // One who left the rental stays while there is something passed on to them.
-  landlords: { id: string; name: string; transferred: number; isLandlord: boolean }[];
+  // `proposed`: only when the rental has the percentage of each one.
+  landlords: { id: string; name: string; transferred: number; proposed?: number; isLandlord: boolean }[];
+  // The percentages changed after a transfer of the month: nothing is proposed for each one.
+  haveSharesChanged?: boolean;
   // Who to write to about a late rent that goes through the broker, and nobody otherwise.
   lateTenants: { id: string; type: "person" | "company"; name: string; phone: string }[];
   // Of the whole rental, and what fits in this month.
