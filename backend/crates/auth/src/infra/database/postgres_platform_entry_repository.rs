@@ -1,23 +1,54 @@
-// Of part B1 of `docs/product/creci-review.md`, section 10. It uses `insert_entry` and changes nothing in it.
-#![allow(
-    dead_code,
-    reason = "part B1 of the CRECI check uses it; this line leaves with it"
-)]
-
-use shared_kernel::UseCaseError;
-use sqlx::PgConnection;
+use async_trait::async_trait;
+use shared_kernel::{SignedInUser, UseCaseError};
+use sqlx::{PgConnection, PgPool};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::departure::spend_identity;
+use super::postgres_platform_access;
 use crate::application::identity::ConfirmedIdentity;
+use crate::application::repositories::traits::platform_entry_repository::{
+    PlatformEntryRepository, PlatformStanding,
+};
 
 const ENTRY_LASTS: Duration = Duration::hours(4);
+
+pub struct PostgresPlatformEntryRepository {
+    pool: PgPool,
+}
+
+impl PostgresPlatformEntryRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[async_trait]
+impl PlatformEntryRepository for PostgresPlatformEntryRepository {
+    async fn standing(
+        &self,
+        user: &SignedInUser,
+        now: OffsetDateTime,
+    ) -> Result<Option<PlatformStanding>, UseCaseError> {
+        postgres_platform_access::standing(&self.pool, user, now).await
+    }
+
+    async fn enter(
+        &self,
+        identity: &ConfirmedIdentity,
+        now: OffsetDateTime,
+    ) -> Result<OffsetDateTime, UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        let expires_at = insert_entry(&mut tx, identity, now).await?;
+        tx.commit().await?;
+        Ok(expires_at)
+    }
+}
 
 /// The end of the entry, in one transaction with the code that it spends. Unlike in a departure, the password
 /// alone is never enough, and the enrolment has to be the one that we wrote in the row of the team, now and not
 /// when the request began. An error takes the transaction back, and with it the code.
-pub async fn insert_entry(
+async fn insert_entry(
     conn: &mut PgConnection,
     identity: &ConfirmedIdentity,
     now: OffsetDateTime,
