@@ -14,6 +14,16 @@
 
 `components/shared/focus-next.ts` moves the focus after the screen changes: `useAfterRedraw`, `useRemovalLanding` (the row that had it is gone) and `focusNext`. To ask whether the person is still there, use `isFocusAround`, not `document.body`: a click in Safari leaves the focus on the page around the button. Never `requestAnimationFrame`.
 
+## Licences of others
+
+The build drops the notices from the code, so the site gives them in `/licencas.txt`, linked at the foot of the terms and of the privacy policy. `scripts/notices.ts` writes it from the installed packages.
+
+- **After a change in the dependencies,** run `pnpm gen:notices` and commit the file. A test fails while it is old.
+- **It stops** at a package without a licence text, or with a licence that is not in `onlyAskForTheNotice`. Read the licence before adding it there. GPL, LGPL, AGPL and MPL ask for more than a notice: ask first.
+- **What no package tells** (a font, a component copied from another project, a library inside another one) goes in `byHand`, with its text in `scripts/notices/`. What `pdfjs-dist` brings already minified goes in `insidePdf`: the source maps in its package say what it is, and the script stops at a piece that is not there.
+- `e2e/notices.spec.ts` compares the file with what the build really sent: the packages in the source maps, which only a build with `E2E_FIXTURES` has, and the fonts of the CSS. It does not see code that was copied into ours, nor what a library brings already minified.
+- The API and the database run only on our server and nobody receives a copy, so they have no notice here. `backend/deny.toml` keeps out of the API the licences that would ask for more.
+
 ## Money, dates and phones
 
 Shared fields keep text in the form; the schema of the feature turns it into what the API takes.

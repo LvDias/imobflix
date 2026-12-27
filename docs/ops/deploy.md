@@ -222,7 +222,7 @@ If the address in step 1 is a gateway (it ends in `.1`) and not Traefik's, stop 
    ```
 
    Delete the file when the cause is found.
-4. Press **Deploy**. The site is unavailable while the containers change: about 1 second when only the API and the site are created again, a few more when Caddy is too, about 30 when all of them are, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
+4. Press **Deploy**. The site is unavailable while the containers change: about 7 seconds when only the API and the site are created again, a few more when Caddy is too, about 30 when all of them are, or up to some 3 minutes if a table is busy. If `imobflix-migrate` or `imobflix-rustfs-key` fails, **the site stays down until a new deploy works**: read that service's log.
    - `imobflix-migrate` still running, with `attempt N: a table is busy` in the log: wait. It tries again by itself for up to 2 minutes, with one line for each attempt. Nobody presses **Deploy** meanwhile.
    - `imobflix-migrate` stopped with `lock timeout`: the table stayed busy. Press **Deploy** again, on the same version. It is not known whether EasyPanel cuts a service that takes 2 minutes: if it does, treat it as stopped with an error.
    - Any other error: do not try again. Save the log and ask for help.
@@ -480,6 +480,7 @@ Our services and both databases run with a read-only disk, no Linux capability a
 - **Caddy gives 150 seconds for a whole request to arrive**, the body included. The API ends an upload before that (`FILE_UPLOAD_SECONDS`).
 - **A change in the Caddyfile only reaches the air when Caddy is created again,** and a deploy does that because `CADDYFILE_SHA256`, in `compose.prod.yml`, changes with it. The CI refuses one without the other, and says what to write.
 - **Caddy opens a connection to the API for each request.** The API closes the one it answered before reading the whole body, and a POST sent on it at that moment would be a 502. Caddy never sends a POST twice.
+- **It does the same with the site,** so that its container stops by itself. Next.js ends only when every connection is closed. With connections kept open, one that Caddy opened and never used held it until Docker killed it, 10 seconds later. The answers in progress still have 5 seconds to end (`stop_grace_period`): a page or a file that takes longer, on a slow network, is cut, and loading it again after the deploy brings it. Nothing that was being saved goes through this container.
 - **Why Caddy answered 502 or 504 is in its log,** in the lines with `http.log.error`, without the address, the headers or the visitor. After a 504 the API may write nothing: it was cut. A query that took more than 1 second and ended is in the log of the API, with its route and without its values.
 - **Caddy waits 60 s for the API.** A sign-up can take about 46 s, when both providers are slow. A proxy in front with a shorter limit would break it.
 - **There is no general limit of requests per address.** The limits of the API are on what is costly or sensitive, such as signing in, codes and files. A flood of simple requests is stopped at the firewall of the server or in front of it, not here.

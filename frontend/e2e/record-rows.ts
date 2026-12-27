@@ -3,6 +3,10 @@ import { expect, type BrowserContext, type Page } from "@playwright/test";
 // The blocks of a property start as closed rows. A page that the person comes back to may have them open already.
 export async function openAll(page: Page) {
   const button = page.getByRole("button", { name: /^(Abrir|Fechar) tudo$/ });
+  await expect(button).toBeVisible();
+  // Only now: before the record shows its rows there is no notice to wait for. Past one second, or after a reading that failed,
+  // the notices may still come and push this button down.
+  await expect(page.getByRole("button", { name: "Enviar no WhatsApp" })).toHaveCount(0);
   if ((await button.textContent()) === "Abrir tudo") await button.click();
   await expect(button).toHaveText("Fechar tudo");
 }
