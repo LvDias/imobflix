@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderSignedIn } from "@/features/customers/shared/components/test-support";
+import { confirmPerson } from "@/lib/api/send";
 import { currentUserKey, switchAccount } from "@/lib/session";
 import { server } from "@/test/server";
 import type { DeparturePreview } from "../api/use-departure";
@@ -145,4 +146,24 @@ describe("leaving before the new terms", () => {
     expect(screen.queryByRole("button", { name: leaving })).not.toBeInTheDocument();
     expect(asked).toEqual([]);
   });
+});
+
+// The last one: from here on the page belongs to this person, as in the browser.
+it("tells who left that the account is gone, when the answer is lost", async () => {
+  const real = await vi.importActual<typeof import("@/lib/api/send")>("@/lib/api/send");
+  vi.mocked(confirmPerson).mockImplementation(real.confirmPerson);
+  const leave = vi.fn();
+  const stopWatching = real.watchPage({ leave, stop: vi.fn(), recheck: vi.fn() });
+  const { client } = open(<LeavePage />);
+  const me = client.getQueryData<Parameters<typeof confirmPerson>[0]>(currentUserKey)!;
+  real.confirmPerson(me);
+  const gone = { ...me, pending_terms: { ...me.pending_terms!, active_workspace_id: null, agencies_to_leave: undefined } };
+  server.use(http.get("*/api/me", () => HttpResponse.json({ data: sent.length > 0 ? gone : me })));
+  answer = () => HttpResponse.error();
+  await confirm();
+  await waitFor(() => expect(leave).toHaveBeenCalled());
+  expect(leave).toHaveBeenCalledWith({
+    lostAccount: { personId: me.id, name: "Imobiliária Exemplo", choosing: false },
+  });
+  stopWatching();
 });
