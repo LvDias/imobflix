@@ -1799,6 +1799,8 @@ fn told(route: &str) -> Option<(&'static str, Vec<&'static str>)> {
         // Only the captor does these in an own property.
         ("DELETE", "") | ("POST", "/restoration") | ("PUT", "/captor" | "/owners") => None,
         (_, path) if path.starts_with(REFERRAL) => None,
+        // The text is to announce elsewhere and changes no data of the property. The audit says who wrote it.
+        (_, path) if path.starts_with("/ad-texts") => None,
         // Whoever does not ask answers, and both read the request in the property.
         ("POST", path) if path.starts_with(SIDE) => None,
         // It changes no data of the rental.
