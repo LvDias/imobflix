@@ -254,6 +254,7 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
     - The same property again, in the day or in the 30 days, does not count twice. The own ones never count.
     - **A page counts before it is sent.** One that would pass a number is refused whole: 429 with `Retry-After`, by the errors that exist (`rate_limited`, `daily_limit_reached`), and nothing of it is counted.
+    - **Known point:** a refusal by the 30 days shows the shared text "Você atingiu o limite de hoje. Tente de novo amanhã.", and the next day may still be refused. `Retry-After` has the true wait. A text of its own needs another error in `shared_kernel`: write it before the catalogue opens to more than the first accounts.
     - Each variable has the number above when it is missing. Zero, a negative one, a text, or a day larger than its 30 days stops the API.
     - The first line uses the limiter of `auth`, by a port. The others count `catalogue.showings`, `catalogue.readings` and `catalogue.daily_totals`, under a lock of the account.
 32. **What is recorded:**
@@ -266,9 +267,9 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 
     It is for our team, when somebody complains or copies. The captor does not see who looked, only who asked. **[Q7]** The cleanup that already runs erases them. **[confirmar]** the terms.
 33. **Warning and block.**
-    - At 80% of **any** number, of the day or of the 30 days, the API writes one line in the log, once for each account, number and day, with the id of the account, the name of the number and the total. So who stays every day just under the number of the day is seen by the one of the 30 days. A query of `docs/ops/` lists the accounts by the total of the 30 days.
+    - At 80% of **any** number, of the day or of the 30 days, the API writes one line in the log, once for each account, number and day, with the id of the account, the name of the number and the total. So who stays every day just under the number of the day is seen by the one of the 30 days. `docs/ops/catalogue-totals.md` lists the accounts by the total of the 30 days.
     - **Who copies is blocked in the catalogue alone:** `catalogue.blocks`, written only by a script of `docs/ops/`. The API may only read it. A blocked account does not take part (criterion 1): it looks at nothing, its offers are out and its released addresses end. It does not depend on the list, does not touch the site nor the check of the CRECI, and ends only by the script. The person reads "O catálogo está fechado para você. Fale com o suporte." †
-34. **Holding one offer:** `held_at` in the offer, written only by a script of `docs/ops/`, as the suspension of an account: the API has no permission to change it. The captor reads "Fora: em análise pelo Imobflix." and the way to the support. **While it is held the captor does not take it out,** by any way: offered again, it would be another offer without the hold. The answer is "Este imóvel está em análise pelo Imobflix e não pode sair do catálogo agora." † Removing the property is always possible, and restoring it finds the offer still held, with the texts to check again; while removed, it takes none of the 200 places. **The same property registered again is not offered either,** with the same answer: one with the same registry number (`registry_number_hash`), or with the same postal code and address, as the warning of repeated properties compares them, as one of this account that is held, removed or not. Who changes the address, or leaves out the postal code, still gets by it: the answer of our team is then the block of the account. **Holding and letting go each update, at once, the list of offers held kept outside the database** (criterion 42), with the id, the day and the last step. Applying it after a restore repeats the last step: it also lets go the one let go after the copy.
+34. **Holding one offer:** `held_at` in the offer, written only by a script of `docs/ops/`, as the suspension of an account: the API has no permission to change it. The captor reads "Fora: em análise pelo Imobflix." and the way to the support. **While it is held the captor does not take it out,** by any way: offered again, it would be another offer without the hold. The answer is "Este imóvel está em análise pelo Imobflix e não pode sair do catálogo agora." † Removing the property is always possible, and restoring it finds the offer still held, with the texts to check again; while removed, it takes none of the 200 places. **The same property registered again is not offered either,** with the same answer: one with the same registry number (`registry_number_hash`), or with the same postal code and address, as the warning of repeated properties compares them, as one of this account that is held, removed or not. Who changes the address, or leaves out the postal code, still gets by it: the answer of our team is then the block of the account. **Holding and letting go each update, at once, the list of offers held kept outside the database** (criterion 42), with the id, the day and the last step. Applying it after a restore repeats the last step: it also lets go the one let go after the copy. **Letting go an offer whose property was removed closes it,** with its copy: removing had left it only for the hold.
 
 ## 8. Server
 
@@ -286,6 +287,18 @@ K1 to K3 go on the air together: without K3 somebody asks for the address in a c
 | `CatalogueLimits` | the limiter of `auth` | the 30 pages a minute of criterion 31 and the 20 searches of criterion 13 |
 
     **How the gate knows who takes part without a `JOIN`:** `catalogue` asks `BrokerDirectory` for the accounts of the list that take part now, and takes out the ones in its own `blocks`, and gives the ids to `OfferReader`. **The answer is never kept,** not even for seconds: a suspension has to work at the next request (criterion 1, S 12). Limit: it is good for some hundreds of accounts. Before 1,000, measure it, and change how the question is asked, not how long the answer lasts.
+
+### New texts of the API †
+
+They wait for the review of the owner, as the ones of the screens.
+
+| Where | Text |
+|---|---|
+| Accepting the rules, with an old page | "As regras do catálogo mudaram. Atualize a página e leia de novo." † |
+| WhatsApp para parceiros | "Informe um WhatsApp válido." † |
+| Offering without a place | "Escolha pelo menos um lugar." † |
+| Só quem eu escolher | "Adicione pelo menos um corretor." † "Escolha até 30 corretores." † "Este é o seu CRECI." † "Confira o estado e o número inteiro do CRECI." † "Não encontramos um destes CRECIs no catálogo. Confira com a pessoa." † |
+| Confirming after a plain restore | "Confirme de 1 a 200 imóveis." † |
 
 ### Tables
 
@@ -429,13 +442,20 @@ catalogue.blocks                            only read by the API
     - **Limit:** what was shown and opened after the copy is lost, so the totals of criterion 31 start lower.
     - **An obligatory step in `docs/ops/backup.md`,** written by part G with the code, in step 5 of "Restore", after the lists of closed and suspended accounts and **before the Deploy of step 7**:
 
-      > **Shut the catalogue, still before step 7, also when it is turned off.** The copy may show again who was taken out of "Quem vê", an offer that had left, or an address that was ended. `<copy>` is the day and time of the copy, as `2027-01-15 03:00-03`:
+      > **Shut the catalogue, still before step 7, also when it is turned off.** […] type the day and time of the copy, as `2027-01-15 03:00-03`, and press Enter:
       >
       > ```
-      > docker exec -i <postgres container> psql -U imobflix -d imobflix -qAt -v ON_ERROR_STOP=1 -v copy='<copy>' --single-transaction < catalogue-after-restore.sql
+      > read -r COPY
       > ```
       >
-      > **It must end with `CHECKED`. Without it, do not open the site: ask for help.** Then apply the list of blocked accounts and the list of offers held. **If it said that the copy is from before the catalogue, the two lists do not apply:** go on.
+      > ```
+      > docker exec -i <postgres container> psql -qAt -v ON_ERROR_STOP=1 -v copy="$COPY" -U imobflix -d imobflix < catalogue-after-restore.sql
+      > ```
+      >
+      > **It must end with `CHECKED`. Without it, nothing was shut: do not open the site, and ask for help.** […] Then apply the list of blocked accounts and the list of offers held.
+
+      The transaction is inside the script, so `CHECKED` is only said after it was kept. It refuses to run with the API connected: after the site opens it would take out what the captors already confirmed.
+    - **A copy from before the catalogue** has no table where to put a block, and the Deploy brings them empty. So the Deploy goes with `CATALOGUE_ENABLED` out, the list of blocked accounts is applied, and only then the variable comes back. The offers held do not exist any more: they are held again as each captor offers the property again. The same after going back to a version from before the catalogue and forward again.
 
       And in step 8, the same day: "tell each account that had something in the catalogue that its offers are out until it confirms them, and that who had a released address has to ask again".
 
@@ -553,7 +573,7 @@ Beside the rules above, which are criteria too:
 | `BrokerDirectory::member_of` and `member_names`, over `auth.members`: the member that is not deleted, of this person in this account; and the names of all of them, also of who left, for `answered_by` | C |
 | `OfferDesk::properties_of_codes`, the property and the title of a request received, also after the offer was taken out; and `to_confirm`, how many offers wait after a plain restore | B1 |
 | Ending every live request after the restore that keeps the data of now | T2, done in `restore-keep.sql` |
-| Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the lists of blocked accounts and of offers held, kept outside the database, are applied again before the site opens | G |
+| Going back to a version from before the catalogue and then forward again: the tables are new and empty, so the catalogue only turns on after the list of blocked accounts, kept outside the database, is applied again, and the offers held are held again as they come back (criterion 42) | G |
 | **B2 is not turned on without B1:** only B1 raises the number of a reader when the authorization, an owner, the address or "Quem vê" changes. Without it, an address released before goes on opening after them | Done: F has both |
 | The two tests that say that every route is 404 prove little. Each part takes its routes out of them and puts in their place the accounts A to E of section 9 | A1, A2 |
 
