@@ -100,10 +100,11 @@ test("both books are kept on the screens, and every total matches the count by h
     await button(page, "Mais ações").click();
     await button(page, "Transferência entre livros").click();
     const form = dialog(page, "Transferência entre livros");
-    await expect(form.getByLabel("Categoria em Empresa")).toHaveValue(company.category("Retiradas dos sócios"));
-    await expect(form.getByLabel("Categoria em Pessoal")).toHaveValue(personal.category("Outras receitas"));
     await form.getByLabel("Valor em reais").fill("2.000,00");
     await form.getByLabel("Data", { exact: true }).fill("2026-10-07");
+    await button(page, "Continuar").click();
+    await expect(form.getByLabel("Categoria em Empresa")).toHaveValue(company.category("Retiradas dos sócios"));
+    await expect(form.getByLabel("Categoria em Pessoal")).toHaveValue(personal.category("Outras receitas"));
     await expect(form.getByText(/^Sai R\$\s2\.000,00 de Empresa \(Retirada\) e entra em Pessoal \(Receita\)\.$/)).toBeVisible();
     await button(page, "Salvar").click();
     await expect(page.getByText("Transferência registrada.")).toBeVisible();

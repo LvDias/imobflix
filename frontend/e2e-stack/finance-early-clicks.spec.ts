@@ -50,6 +50,8 @@ test("a transfer saved before the lists of the other book arrive is saved with o
   const form = dialog(page, "Transferência entre livros");
   await form.getByLabel("Valor em reais").fill("500,00");
   await form.getByLabel("Data", { exact: true }).fill("2026-10-05");
+  await form.getByRole("button", { name: "Continuar" }).click();
+  await expect(form.getByRole("button", { name: "Salvar" })).toBeEnabled();
   await form.locator("button[type=submit]").click();
   release();
   await expect(page.getByText("Transferência registrada.")).toBeVisible();

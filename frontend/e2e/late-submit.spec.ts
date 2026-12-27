@@ -134,8 +134,10 @@ const forms: Form[] = [
     fill: async (sheet) => {
       await sheet.getByLabel("Valor em reais").fill("500,00");
       await sheet.getByLabel("Data", { exact: true }).fill("2026-12-05");
+      await sheet.getByRole("button", { name: "Continuar" }).click();
+      await expect(sheet.getByRole("button", { name: "Salvar" })).toBeEnabled();
     },
-    edit: (sheet) => sheet.getByLabel("Valor em reais").fill("700,00"),
+    edit: (sheet) => sheet.getByLabel("Descrição").fill("Outra"),
   },
   {
     name: "expense paid with personal money",

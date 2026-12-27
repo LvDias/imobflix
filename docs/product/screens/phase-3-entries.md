@@ -113,6 +113,8 @@ No steps here: a simple expense keeps its few taps. Under them, two closed group
 
 Title "Transferência entre livros". Text: "Registra a saída em um livro e a entrada no outro. O dinheiro não é movimentado."
 
+Two steps (`FormSteps`, as in `properties.md`, section 2), sent once at the end: "De onde para onde" † with the books, "Valor", "Data" and "Situação"; "Descrição e categorias" † with the rest and the summary. Changing a saved one has no steps.
+
 | Field | Behavior |
 |---|---|
 | "De" / "Para" | selects with the person's books; "De" starts on the open book. The same book twice: "Escolha dois livros diferentes." Button "Inverter" between them |
@@ -148,4 +150,4 @@ Title "Gasto pago com dinheiro pessoal". Text: "Cria um gasto da empresa e um ap
 
 ## Keyboard
 
-Opening the sheet to create puts the focus on "Valor" (a sheet the person asked for, so moving there is expected); to edit, on the title. Enter in a text field saves. The type options move with the arrow keys.
+Opening the sheet to create puts the focus on "Valor" (a sheet the person asked for, so moving there is expected); to edit, on the title. Enter in a text field saves, or goes to the next step where there is one. The type options move with the arrow keys.

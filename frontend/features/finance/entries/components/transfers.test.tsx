@@ -47,6 +47,11 @@ const openAction = async (name: string) => {
   await press(name);
 };
 const openTransfer = () => openAction("Transferência entre livros");
+const goOn = async (title: string) => {
+  await press("Continuar");
+  await waitFor(() => expect(screen.getByRole("heading", { level: 3, name: title })).toHaveFocus());
+};
+const toCategories = () => goOn("Descrição e categorias");
 const openPersonal = () => openAction("Gasto pago com dinheiro pessoal");
 
 const sheetCloses = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -90,10 +95,13 @@ describe("new transfer", () => {
     expect(screen.getByText("É pró-labore? Escolha Pessoas aqui e Trabalho no livro pessoal.")).toBeInTheDocument();
     expect(screen.getByLabelText("Descrição")).toHaveValue("Retirada para Pessoal Exemplo");
     await type("Valor em reais", "5000");
+    expect(screen.getByRole("radio", { name: "Efetivado" })).toBeVisible();
+    expect(screen.getByLabelText("Categoria em Pessoal Exemplo")).not.toBeVisible();
+    await toCategories();
     await choose("Conta bancária em Pessoal Exemplo (opcional)", "Banco Pessoal");
     expect(
       screen.getByText("Sai R$ 5.000,00 de Imobiliária Exemplo (Retirada) e entra em Pessoal Exemplo (Receita)."),
-    ).toBeInTheDocument();
+    ).toBeVisible();
     await press("Salvar");
     expect(await screen.findByText("Transferência registrada.")).toBeInTheDocument();
     expect(scene.sent).toEqual([
@@ -124,7 +132,11 @@ describe("new transfer", () => {
     expect(screen.getByLabelText("Categoria em Imobiliária Exemplo")).toHaveValue(contributions);
     expect(screen.getByLabelText("Conta bancária em Imobiliária Exemplo (opcional)")).toHaveValue(account);
     expect(screen.getByLabelText("Descrição")).toHaveValue("Aporte de Pessoal Exemplo");
+    await type("Valor em reais", "1");
+    await toCategories();
     await type("Descrição", "Reforço");
+    await press("Voltar");
+    expect(screen.getByLabelText("Valor em reais")).toHaveValue("1,00");
     await press("Inverter");
     expect(screen.getByLabelText("Descrição")).toHaveValue("Reforço");
   });
@@ -133,14 +145,15 @@ describe("new transfer", () => {
     await openTransfer();
     await screen.findByLabelText("Categoria em Pessoal Exemplo");
     await type("Valor em reais", "1");
+    await toCategories();
     await expectSameActionId();
   });
 
   it("refuses the same book twice, saying why", async () => {
     await openTransfer();
     await choose("Para", "Imobiliária Exemplo · Empresa (PJ)");
-    await press("Salvar");
-    expect(await screen.findByText(/^Escolha dois livros diferentes\. Mover dinheiro entre contas/)).toBeInTheDocument();
+    await press("Continuar");
+    expect(await screen.findByText(/^Escolha dois livros diferentes\. Mover dinheiro entre contas/)).toBeVisible();
     expect(scene.sent).toEqual([]);
   });
 
@@ -149,6 +162,7 @@ describe("new transfer", () => {
     await openTransfer();
     expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue("");
     await type("Valor em reais", "1");
+    await toCategories();
     await press("Salvar");
     expect(await screen.findByText("Escolha uma categoria.")).toBeInTheDocument();
   });
@@ -158,9 +172,21 @@ describe("new transfer", () => {
     await openTransfer();
     await screen.findByLabelText("Categoria em Pessoal Exemplo");
     await type("Valor em reais", "1");
+    await toCategories();
     await press("Salvar");
     await screen.findByText("Escolha uma opção deste livro.");
     expect(screen.getByLabelText("Conta bancária em Pessoal Exemplo (opcional)")).toBeInvalid();
+  });
+
+  it("goes back to the step of a refused amount, with the focus on it", async () => {
+    scene.refusal = { status: 422, code: "validation", message: "Valor recusado.", field: "amount" };
+    await openTransfer();
+    await screen.findByLabelText("Categoria em Pessoal Exemplo");
+    await type("Valor em reais", "1");
+    await toCategories();
+    await press("Salvar");
+    expect(await screen.findByText("Valor recusado.")).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText("Valor em reais")).toHaveFocus());
   });
 
   it("explains what is needed to whoever has one book", async () => {
@@ -314,6 +340,7 @@ describe("saved before the categories of the other book arrive", () => {
     scene.heldCatalog = held;
     await openTransfer();
     await type("Valor em reais", "5000");
+    await toCategories();
     return release;
   };
 
@@ -338,10 +365,10 @@ describe("saved before the categories of the other book arrive", () => {
     expect(scene.sent).toEqual([]);
   });
 
-  it("does not send an amount that is still being typed", async () => {
+  it("does not send a description that is still being typed", async () => {
     const release = await fill();
     await press("Salvar");
-    await userEvent.type(screen.getByLabelText("Valor em reais"), "0");
+    await userEvent.type(screen.getByLabelText("Descrição"), "0");
     release();
     expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue(otherIncome);
     expect(await screen.findByRole("button", { name: "Salvar" })).toBeInTheDocument();
@@ -352,8 +379,9 @@ describe("saved before the categories of the other book arrive", () => {
     const release = await fill();
     await press("Salvar");
     await screen.findByRole("button", { name: "Salvando…" });
+    await press("Voltar");
     await press("Inverter");
-    expect(screen.getByRole("button", { name: "Salvar" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar" })).toBeInTheDocument();
     release();
     expect(await screen.findByLabelText("Categoria em Pessoal Exemplo")).toHaveValue(company);
     expect(scene.sent).toEqual([]);
