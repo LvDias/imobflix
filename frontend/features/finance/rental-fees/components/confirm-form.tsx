@@ -106,8 +106,13 @@ export function ConfirmForm({
           <SimilarIncomeQuestion
             key={question.asked}
             income={question.income}
-            book={book}
-            texts={ofFee}
+            // The entry of a removed record may be in another book.
+            book={knownBooks.find(({ id }) => id === question.income.book_id) ?? book}
+            texts={
+              question.income.amount === fee.amount
+                ? ofFee
+                : { ...ofFee, waits: `${ofFee.waits} O valor no livro é outro: se for esta taxa, corrija o lançamento depois.` }
+            }
             isSame={false}
             onSame={() => {
               isSame.current = true;

@@ -66,6 +66,13 @@ pub trait RentalFeeRepository: Send + Sync {
         ids: &[Uuid],
     ) -> Result<Vec<(Uuid, Date)>, UseCaseError>;
 
+    /// The entries of these reviews that still count, in any book.
+    async fn live_entries(
+        &self,
+        workspace_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<Entry>, UseCaseError>;
+
     /// The incomes of one book with this amount that are of no transfer nor of another rental fee, unless it is of
     /// this rental and is worth nothing by now: its record was removed, and may have been recorded again.
     async fn income_like(

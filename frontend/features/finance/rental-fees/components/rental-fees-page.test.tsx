@@ -291,6 +291,19 @@ describe("the answers", () => {
     expect(sent[1]).toMatchObject({ path, body });
   });
 
+  it("names the book and says that the amount is another one, when the entry of a removed record is asked about", async () => {
+    books = [company, branch];
+    const similar_income = { id: "antiga", book_id: "filial", amount: 20_000, date: "2027-01-05", description: "Taxa", status: "settled", count: 1 };
+    answer = () => refuse(409, "similar_income", "Já existe uma receita parecida.", { similar_income });
+    open();
+    const sheet = await openSheet();
+    await userEvent.selectOptions(sheet.getByLabelText("Categoria"), "Outras receitas");
+    await press("Confirmar taxa");
+    const question = await sheet.findByRole("group", { name: "Este dinheiro já está no livro?" });
+    expect(question).toHaveTextContent("O livro Filial Exemplo já tem uma receita parecida");
+    expect(question).toHaveTextContent("O valor no livro é outro: se for esta taxa, corrija o lançamento depois.");
+  });
+
   it("saves nothing when the amount changed in the rental", async () => {
     answer = () => refuse(409, "conflict");
     open();

@@ -54,10 +54,10 @@ impl ConfirmRentalFeeUseCase {
             ));
         }
         let action = Action::new(actor, "rental_fee.confirm", request.id);
-        if !self.is_done(actor, &action).await? {
+        if !self.is_done(actor, &request, &action).await? {
             let similar = self.confirm(actor, &request, &action).await;
             if !matches!(similar, Ok(None))
-                && !self.is_done(actor, &action).await?
+                && !self.is_done(actor, &request, &action).await?
                 && let Some(similar) = similar?
             {
                 return Ok(ConfirmRentalFeeResponse::SimilarIncome(similar));
@@ -67,17 +67,25 @@ impl ConfirmRentalFeeUseCase {
         Ok(ConfirmRentalFeeResponse::Confirmed(Box::new(details)))
     }
 
-    /// The answer that was lost on the way, sent again. One that went back to the review is not done any more.
-    async fn is_done(&self, actor: &Actor, action: &Action) -> Result<bool, UseCaseError> {
+    /// The answer that was lost on the way, sent again. One that went back to the review is not done any more, nor one
+    /// that somebody else confirmed after that in another book.
+    async fn is_done(
+        &self,
+        actor: &Actor,
+        request: &ConfirmRentalFeeRequest,
+        action: &Action,
+    ) -> Result<bool, UseCaseError> {
         let registered = self.desk.entry_list_repository.registered_by(action);
         if registered.await?.is_none() {
             return Ok(false);
         }
         let (fee, _) = self.desk.find(actor, action.id).await?;
-        Ok(matches!(
-            fee.record().status,
-            RentalFeeStatus::Confirmed | RentalFeeStatus::Issue
-        ))
+        let record = fee.record();
+        Ok(record.book_id == Some(request.book_id)
+            && matches!(
+                record.status,
+                RentalFeeStatus::Confirmed | RentalFeeStatus::Issue
+            ))
     }
 
     async fn confirm(
@@ -94,14 +102,23 @@ impl ConfirmRentalFeeUseCase {
         }
         let (before, books) = self.desk.find(actor, request.id).await?;
         let after = before.confirmed(Some(request.book_id), request.amount.cents(), request.now)?;
-        let earned = self.earned_alone(&before, &books).await?;
+        let (earned, resolved) = self.earned_alone(&before, &books).await?;
         if earned.amount_cents != request.amount.cents() {
             return Err(changed());
         }
         let entry = self.entry(actor, request, &earned).await?;
-        if let Some(similar) = self.similar_income(request, &before, &earned).await?
-            && request.similar_income_id != Some(similar.id)
-        {
+        let left = self.left_in_the_book(&before, &resolved, &books).await?;
+        let nearest = self
+            .similar_income(request, &before, &earned, &left)
+            .await?;
+        // One question at a time: the answer to one also says that the ones before it are other money.
+        let left = left.iter().map(|entry| SimilarIncome::of(entry, 1));
+        let questions: Vec<SimilarIncome> = left.chain(nearest).collect();
+        let answered = questions
+            .iter()
+            .position(|similar| request.similar_income_id == Some(similar.id));
+        let next = answered.map_or(0, |answered| answered + 1);
+        if let Some(similar) = questions.into_iter().nth(next) {
             return Ok(Some(similar));
         }
         let batch = EntryBatch::new(actor).create([entry]);
@@ -113,11 +130,12 @@ impl ConfirmRentalFeeUseCase {
 
     /// A receipt removed and recorded again is another record, so while the first one is confirmed with an amount
     /// that is not the one of now, the same month would enter twice. Nobody is told of one in a book they do not open.
+    /// With it, the reviews of the same month and kind that a person resolved after their record was removed.
     async fn earned_alone(
         &self,
         fee: &RentalFee,
         books: &[Book],
-    ) -> Result<EarnedFee, UseCaseError> {
+    ) -> Result<(EarnedFee, Vec<Uuid>), UseCaseError> {
         let record = fee.record();
         let mut fees = self
             .desk
@@ -138,14 +156,43 @@ impl ConfirmRentalFeeUseCase {
         };
         let mut wrong = fees.iter().filter(|other| is_wrong(other)).peekable();
         if wrong.peek().is_none() {
-            return Ok(mine);
+            let is_same = |other: &&RentalFee| {
+                let removed = earned.get(&other.record().record_id);
+                other.record().amount_cents == Some(0)
+                    && removed.is_some_and(|it| (it.month, it.kind) == (mine.month, mine.kind))
+            };
+            let resolved = fees.iter().filter(is_same).map(|other| other.record().id);
+            let resolved = resolved.collect();
+            return Ok((mine, resolved));
         }
-        let told = if wrong.any(is_seen) {
-            "Antes, resolva a pendência desta locação: outra taxa dela foi confirmada com um valor que mudou."
-        } else {
-            "Esta taxa não pode ser confirmada agora. Fale com o titular da conta."
-        };
-        Err(UseCaseError::Refused(told.into()))
+        if wrong.any(is_seen) {
+            let told = "Antes, resolva a pendência desta locação: outra taxa dela foi confirmada com um valor que mudou.";
+            return Err(UseCaseError::Refused(told.into()));
+        }
+        Err(hidden())
+    }
+
+    /// What was resolved without removing its entry. The same month would enter twice whatever the amount, the day
+    /// or the book, so it is always asked about.
+    async fn left_in_the_book(
+        &self,
+        fee: &RentalFee,
+        resolved: &[Uuid],
+        books: &[Book],
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        if resolved.is_empty() {
+            return Ok(Vec::new());
+        }
+        let left = self
+            .desk
+            .rental_fee_repository
+            .live_entries(fee.record().workspace_id, resolved)
+            .await?;
+        let is_seen = |entry: &Entry| books.iter().any(|book| book.id() == entry.book_id());
+        match left.iter().all(is_seen) {
+            true => Ok(left),
+            false => Err(hidden()),
+        }
     }
 
     async fn entry(
@@ -193,6 +240,7 @@ impl ConfirmRentalFeeUseCase {
         request: &ConfirmRentalFeeRequest,
         fee: &RentalFee,
         earned: &EarnedFee,
+        left: &[Entry],
     ) -> Result<Option<SimilarIncome>, UseCaseError> {
         let (day, amount) = (request.date, request.amount);
         let within_days = earned.kind.similar_within_days();
@@ -209,6 +257,16 @@ impl ConfirmRentalFeeUseCase {
             )
             .await?;
         let part = InstallmentPart { date: day, amount };
-        Ok(SimilarIncome::nearest(&[part], entries.iter(), within_days))
+        let others = entries
+            .iter()
+            .filter(|entry| left.iter().all(|asked| asked.id() != entry.id()));
+        Ok(SimilarIncome::nearest(&[part], others, within_days))
     }
+}
+
+/// Nothing of a book that this person does not open.
+fn hidden() -> UseCaseError {
+    UseCaseError::Refused(
+        "Esta taxa não pode ser confirmada agora. Fale com o titular da conta.".into(),
+    )
 }

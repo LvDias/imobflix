@@ -181,6 +181,26 @@ impl RentalFeeRepository for PostgresRentalFeeRepository {
         .await?)
     }
 
+    async fn live_entries(
+        &self,
+        workspace_id: Uuid,
+        ids: &[Uuid],
+    ) -> Result<Vec<Entry>, UseCaseError> {
+        sqlx::query_as::<_, EntryRow>(concat!(
+            "SELECT ",
+            entry_columns!(),
+            " FROM finance.entries WHERE workspace_id = $1 AND origin = 'rental_fee' \
+             AND origin_id = ANY ($2) AND status <> 'cancelled' AND deleted_at IS NULL ORDER BY id"
+        ))
+        .bind(workspace_id)
+        .bind(ids)
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(TryInto::try_into)
+        .collect()
+    }
+
     async fn income_like(
         &self,
         workspace_id: Uuid,

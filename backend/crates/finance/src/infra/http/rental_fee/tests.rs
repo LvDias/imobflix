@@ -428,6 +428,86 @@ async fn the_entry_of_a_removed_record_is_asked_about_only_in_its_rental(pool: P
     assert_eq!(scene.count(ENTRIES).await, 4);
 }
 
+/// A receipt removed, its entry left in the book, and recorded again with another amount.
+#[sqlx::test(migrations = false)]
+async fn the_same_month_is_asked_about_with_another_amount_day_and_book(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let rental = Uuid::now_v7();
+    let resolved = json!({ "answer": "resolved", "amount": 0 });
+    let mut left: Vec<Uuid> = Vec::new();
+    for amount in [12_903, 11_000] {
+        let fee = scene
+            .new_fee(rental, RentalFeeKind::Administration, amount)
+            .await;
+        let uri = scene.uri(&fee).await;
+        let mut body = Scene::confirmation(&scene.branch, amount);
+        body["date"] = json!("2026-01-05");
+        // The second one is asked about the first.
+        if let Some(entry) = left.last() {
+            body["similar_income_id"] = json!(entry);
+        }
+        let (status, confirmed) = scene.confirm(&scene.caio, &uri, body).await;
+        assert_eq!(status, 200, "{confirmed}");
+        let entry = sqlx::query_scalar("SELECT id FROM finance.entries ORDER BY id DESC LIMIT 1");
+        left.push(entry.fetch_one(&pool).await.unwrap());
+        scene.worth(&fee, 0);
+        let changed = scene.event(RENTAL_FEE_CHANGED, &fee, rental);
+        scene.deliver(&changed).await;
+        let answered = scene.answer(&scene.caio, &uri, resolved.clone()).await;
+        assert_eq!(answered.0, 200, "{}", answered.1);
+    }
+    let pix = json!({ "action_id": Uuid::now_v7(), "date": "2026-02-10", "amount": 10_000,
+        "description": "Pix Inventado", "category": scene.company.category(EntryGroup::Income),
+        "payment_method": "pix", "status": "settled", "frequency": "once" });
+    let entries = format!("/books/{}/entries", scene.company.book.book_id);
+    let (status, pix) = scene.send(&scene.ana, "POST", &entries, pix).await;
+    assert_eq!(status, 201, "{pix}");
+
+    let again = scene
+        .new_fee(rental, RentalFeeKind::Administration, 10_000)
+        .await;
+    let again = scene.uri(&again).await;
+    let mut body = Scene::confirmation(&scene.company, 10_000);
+    // Bia does not open the book of the old entries, and is told nothing of it.
+    let (status, refused) = scene.confirm(&scene.bia, &again, body.clone()).await;
+    let told = "Esta taxa não pode ser confirmada agora. Fale com o titular da conta.";
+    assert_eq!((status, &refused["error"]["message"]), (409, &json!(told)));
+    assert!(refused["error"]["similar_income"].is_null());
+
+    // Ana opens both, and answers one at a time, the income of the same amount at the end.
+    let (branch, company) = (scene.branch.book.book_id, scene.company.book.book_id);
+    for (id, book) in [
+        (json!(left[0]), branch),
+        (json!(left[1]), branch),
+        (pix["data"][0]["id"].clone(), company),
+    ] {
+        let (status, asked) = scene.confirm(&scene.ana, &again, body.clone()).await;
+        let similar = &asked["error"]["similar_income"];
+        assert_eq!(
+            (status, &similar["id"], &similar["book_id"]),
+            (409, &id, &json!(book)),
+            "{asked}"
+        );
+        assert_eq!(scene.count(ENTRIES).await, 2);
+        body["similar_income_id"] = id;
+    }
+
+    // The brokerage and another month are other money.
+    let brokerage = scene.new_fee(rental, RentalFeeKind::Brokerage, 9_000).await;
+    let mut next_month = Scene::earned(RentalFeeKind::Administration, 8_000);
+    next_month.month = date!(2026 - 02 - 01);
+    scene.worth(&next_month, 8_000);
+    let recorded = scene.event(RENTAL_FEE_RECORDED, &next_month, rental);
+    scene.deliver(&recorded).await;
+    for (fee, amount) in [(&brokerage, 9_000), (&next_month, 8_000)] {
+        let uri = scene.uri(fee).await;
+        let other = Scene::confirmation(&scene.company, amount);
+        assert_eq!(scene.confirm(&scene.bia, &uri, other).await.0, 200);
+    }
+    assert_eq!(scene.confirm(&scene.ana, &again, body).await.0, 200);
+    assert_eq!(scene.count(ENTRIES).await, 5);
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_fee_is_only_of_who_opens_its_book(pool: PgPool) {
     let scene = Scene::new(&pool).await;
@@ -510,8 +590,8 @@ async fn a_confirmed_one_comes_back_only_without_an_entry_and_enters_once_more(p
     let uri = scene.uri(&fee).await;
     let back = json!({ "answer": "to_review" });
     let by_mistake = json!({ "answer": "already_recorded", "amount": 5_000 });
-    assert_eq!(scene.answer(&scene.bia, &uri, by_mistake).await.0, 200);
-    let (status, waiting) = scene.answer(&scene.bia, &uri, back.clone()).await;
+    assert_eq!(scene.answer(&scene.ana, &uri, by_mistake).await.0, 200);
+    let (status, waiting) = scene.answer(&scene.ana, &uri, back.clone()).await;
     assert_eq!(
         (status, &waiting["data"]["status"]),
         (200, &json!("to_review"))
@@ -521,14 +601,14 @@ async fn a_confirmed_one_comes_back_only_without_an_entry_and_enters_once_more(p
     for entries in [1, 0] {
         let body = Scene::confirmation(&scene.company, 5_000);
         for _ in 0..2 {
-            let (status, confirmed) = scene.confirm(&scene.bia, &uri, body.clone()).await;
+            let (status, confirmed) = scene.confirm(&scene.ana, &uri, body.clone()).await;
             assert_eq!(
                 (status, &confirmed["data"]["entry_on"]),
                 (200, &json!("2026-02-10"))
             );
         }
         assert_eq!(scene.count(ENTRIES).await, 1);
-        assert_eq!(scene.answer(&scene.bia, &uri, back.clone()).await.0, 409);
+        assert_eq!(scene.answer(&scene.ana, &uri, back.clone()).await.0, 409);
         if entries == 1 {
             let entry: Uuid = sqlx::query_scalar("SELECT id FROM finance.entries")
                 .fetch_one(&pool)
@@ -538,10 +618,19 @@ async fn a_confirmed_one_comes_back_only_without_an_entry_and_enters_once_more(p
             let entry = format!("/books/{book}/entries/{entry}?version=1");
             let removed = scene.send(&scene.ana, "DELETE", &entry, json!({})).await;
             assert_eq!(removed.0, 200, "{}", removed.1);
-            assert_eq!(scene.answer(&scene.bia, &uri, back.clone()).await.0, 200);
+            assert_eq!(scene.answer(&scene.ana, &uri, back.clone()).await.0, 200);
             assert_eq!(scene.count(ENTRIES).await, 0);
         }
     }
+
+    // An old tab, with another book: what is confirmed is not what this one asks for.
+    let elsewhere = Scene::confirmation(&scene.branch, 5_000);
+    let (status, refused) = scene.confirm(&scene.ana, &uri, elsewhere).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    assert_eq!(scene.count(ENTRIES).await, 1);
 }
 
 #[sqlx::test(migrations = false)]

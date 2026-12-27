@@ -29,7 +29,7 @@ Rules: `../rentals-monthly.md`, 27 to 27.14. Address: `/financeiro/taxas-de-alug
 2. "Livro", only the company ones; "Categoria", only of Receita; "Data", with the day of the record and "O dia em que o dinheiro ficou com você."; "Conta (opcional)", when the book has accounts.
 3. "Cria 1 receita efetivada no livro Empresa." Button "Confirmar taxa". Toast "Taxa confirmada."
 
-- **Similar income (409):** the question of Comissões, in its words for a fee: "Este dinheiro já está no livro?", the income found, "É esta taxa" (closes the review as "Já está no Financeiro") and "É outro dinheiro" (confirms).
+- **Similar income (409):** the question of Comissões, in its words for a fee: "Este dinheiro já está no livro?", the income found, "É esta taxa" (closes the review as "Já está no Financeiro") and "É outro dinheiro" (confirms, or asks about the next one). It names the book of the income, which for a removed record of the same month may be another one. When the amount is not the one of the fee: "O valor no livro é outro: se for esta taxa, corrija o lançamento depois."
 - **Another amount by now, or answered by somebody else (409):** the shared pattern, nothing was saved and the list is read again.
 - **Another of the same rental is wrong in the book (409):** "Antes, resolva a pendência desta locação: outra taxa dela foi confirmada com um valor que mudou." When that one is in a book the person does not open: "Esta taxa não pode ser confirmada agora. Fale com o titular da conta."
 

@@ -11820,6 +11820,11 @@ export interface components {
         SimilarIncomeDto: {
             /** Format: int64 */
             amount: number;
+            /**
+             * Format: uuid
+             * @description Always the chosen one in a commission. The entry of a fee may be in another one that this person opens.
+             */
+            book_id: string;
             /** @description How many there are, with this one, the nearest to an installment. */
             count: number;
             /** Format: date */
@@ -26588,7 +26593,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer */
+            /** @description Nothing was saved. refused: already reviewed, worth nothing any more, or another fee of the same rental was confirmed with an amount that is not the one of now. conflict: the fee is another one by now, or the book or the category was removed. similar_income: the chosen book already has an income with this amount, up to 10 days from date, or 60 for the brokerage, that is of no other rental fee nor transfer; or a removed record of the same rental, month and kind was resolved with its entry still in a book, whatever its amount, day and book. One income at a time: send the id of the last one */
             409: {
                 headers: {
                     [name: string]: unknown;
