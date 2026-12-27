@@ -508,6 +508,37 @@ async fn a_repeated_proposal_in_an_agency_holds_the_deal_once(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn a_counter_offer_in_an_agency_holds_the_deal_for_who_registered_it(pool: PgPool) {
+    let workspace_id = Uuid::now_v7();
+    let [author_member, colleague_member] = [Uuid::now_v7(), Uuid::now_v7()];
+    let author = actor(workspace_id, BROKER).in_agency(author_member);
+    let colleague = actor(workspace_id, BROKER).in_agency(colleague_member);
+    let app = app(&pool, &[]).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let deal = insert_deal(&pool, &[&ana]).await.id();
+    let first = offered(&app, &author, deal).await;
+    let counter = offer(deal, "owner", 110, json!({ "id": first, "version": 1 }));
+    let (status, counter) = send(&app, &colleague, "POST", "/activities", counter).await;
+    assert_eq!(status, 201, "{counter}");
+
+    let mut facts: Vec<(Uuid, Option<Uuid>, Uuid, bool)> = sqlx::query_as(
+        "SELECT deal_id, activity_id, member_id, ended_at IS NULL FROM customers.hold_facts",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let id = |id: &str| Some(id.parse::<Uuid>().unwrap());
+    let counter = id(counter["data"]["id"].as_str().unwrap());
+    let mut expected = [
+        (deal, id(&first), author_member, true),
+        (deal, counter, colleague_member, true),
+    ];
+    facts.sort();
+    expected.sort();
+    assert_eq!(facts, expected);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn the_same_action_at_the_same_time_registers_one_record(pool: PgPool) {
     let broker = actor(Uuid::now_v7(), BROKER);
     let app = app(&pool, &[(&broker, "Rui Inventado")]).await;
