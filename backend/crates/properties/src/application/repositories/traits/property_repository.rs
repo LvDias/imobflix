@@ -5,6 +5,7 @@ use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::ReferralReason;
 use crate::application::scope::SeenBy;
 use crate::enterprise::entities::{PriceChange, Property};
 use crate::enterprise::value_objects::{

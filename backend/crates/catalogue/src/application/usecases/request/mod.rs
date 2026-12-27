@@ -20,7 +20,7 @@ use crate::enterprise::entities::{AddressRequest, EndCause};
 pub use answering::Release;
 pub use asking::Ask;
 pub use opening::Opened;
-pub use reading::{News, NewsKind, Notices, ReceivedPage, ReceivedRequest, SentPage};
+pub use reading::{NewsKind, Notices, ReceivedRequest};
 
 /// What the asker may read. Without a captor, the offer is not for this account now.
 pub struct SentRequest {
