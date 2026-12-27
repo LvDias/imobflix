@@ -81,7 +81,8 @@ it("shows each floor plan with its price, its availability and the day of the ch
   }
   expect(within(second).getByText("Preço não informado")).toBeInTheDocument();
   expect(within(second).getByText("Indisponível")).toBeInTheDocument();
-  expect(within(await section()).queryByRole("button")).not.toBeInTheDocument();
+  const buttons = within(await section()).getAllByRole("button");
+  expect(buttons.map((each) => each.textContent)).toEqual([`Simular parcelas ${twoBedrooms.name}`]);
 });
 
 it("offers to send each floor plan, but the unavailable one, and gives the notices once", async () => {
@@ -96,7 +97,12 @@ it("offers to send each floor plan, but the unavailable one, and gives the notic
   };
   const { unmount } = show([twoBedrooms, few, store]);
   const buttons = within(await section()).getAllByRole("button");
-  expect(buttons.map((each) => each.textContent)).toEqual([`Enviar ${twoBedrooms.name}`, "Enviar Poucas"]);
+  expect(buttons.map((each) => each.textContent)).toEqual([
+    `Enviar ${twoBedrooms.name}`,
+    `Simular parcelas ${twoBedrooms.name}`,
+    "Enviar Poucas",
+    "Simular parcelas Poucas",
+  ]);
   expect(screen.getAllByText(`Avisos de ${inventado.name}`)).toHaveLength(1);
   unmount();
 
