@@ -134,6 +134,8 @@ mod tests {
             deal_ids: Vec::new(),
             contact_document_ids: vec![document],
             storage_keys: vec![KEY.into()],
+            unit_ids: Vec::new(),
+            reservation_ids: Vec::new(),
         };
         let repository = Arc::new(repository.with(&contact));
         let storage = storage(workspace_id).await;
