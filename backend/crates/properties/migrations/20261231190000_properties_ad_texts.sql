@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '3s';
 -- What the broker copies to each place where a property is announced by hand. Never the text of the site.
 CREATE TABLE properties.ad_texts (
     property_id UUID NOT NULL,
