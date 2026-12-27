@@ -160,4 +160,15 @@ async fn a_person_is_in_the_team_once_and_may_come_back(pool: PgPool) {
     let leave = "UPDATE auth.platform_members SET removed_at = now()";
     assert_eq!(answer(&pool, leave.into()).await, None);
     assert_eq!(answer(&pool, enter).await, None);
+
+    for (lasts, code) in [
+        ("4 hours", None),
+        ("4 hours 1 second", Some("23514")),
+        ("0 hours", Some("23514")),
+    ] {
+        let entry = format!(
+            "INSERT INTO auth.platform_entries VALUES (gen_random_uuid(), '{ana}', gen_random_uuid(), now(), now() + interval '{lasts}')"
+        );
+        assert_eq!(answer(&pool, entry).await.as_deref(), code, "{lasts}");
+    }
 }

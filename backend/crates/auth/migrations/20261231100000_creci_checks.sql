@@ -18,7 +18,7 @@ CREATE TABLE auth.platform_entries (
     session_id UUID NOT NULL,
     entered_at TIMESTAMPTZ NOT NULL,
     expires_at TIMESTAMPTZ NOT NULL,
-    CHECK (expires_at > entered_at)
+    CHECK (expires_at > entered_at AND expires_at <= entered_at + interval '4 hours')
 );
 CREATE INDEX platform_entries_session_idx ON auth.platform_entries (session_id, expires_at);
 

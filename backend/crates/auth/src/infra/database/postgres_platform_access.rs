@@ -4,7 +4,8 @@ use sqlx::PgPool;
 
 use crate::application::ports::PlatformAccess;
 
-/// Nobody is of the team until part B1 reads `auth.platform_members` and `auth.platform_entries` here.
+/// Nobody is of the team until part B1 reads `auth.platform_members` and `auth.platform_entries` here, with
+/// `entered_until` for the entry.
 pub struct PostgresPlatformAccess;
 
 impl PostgresPlatformAccess {
