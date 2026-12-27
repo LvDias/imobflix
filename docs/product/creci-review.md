@@ -256,7 +256,7 @@ auth.notices.kind  + 'creci_check_ended'
 
 39. **Erasing** (`erase-account.sql`): the four tables enter the list of the person. It refuses somebody who is still in the team: first `platform-team.sql`.
 40. **"Baixar meus dados":** what was checked, decisions, reasons, days and looks at the card. Never who, nor the session.
-41. **Restore.** The complete one keeps the four tables as they are now. The plain one goes back in time: somebody removed may be in the team again, and a suspension may be an approval again. So `docs/ops/` keeps two lists **outside the database**, as for suspended accounts, with ids and days only: who is of the team, and who is barred. Both are applied before the site opens, and every approval gets today as the day to check again. The complete one stops when somebody is barred and the version restored has no `creci_checks`, as it does for a suspended account.
+41. **Restore.** The complete one keeps the four tables as they are now. The plain one goes back in time: somebody removed may be in the team again, and a suspension may be an approval again. So `docs/ops/` keeps two lists **outside the database**, as for suspended accounts, with ids and days only: who is of the team, and who is barred. Both are applied before the site opens, and every approval gets today as the day to check again. The complete one stops when somebody is barred, also by a change of the data that no column says, and the version restored has no `creci_checks`, as it does for a suspended account. It also stops the other way around: the backup has checks, and the current database has no place for them.
 
 ## 7. Threats
 

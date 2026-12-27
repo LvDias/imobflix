@@ -881,14 +881,35 @@ async fn a_version_that_would_forget_who_is_barred_is_refused(pool: PgPool) {
     let (name, restored) = restored_database(&pool).await;
     run(&restored, include_str!("restore/backup.sql")).await;
     run(&pool, CRECI_CHECKS).await;
-    let refused = sqlx::raw_sql(sqlx::AssertSqlSafe(keep.clone()))
-        .execute(&restored)
-        .await
-        .unwrap_err();
-    assert!(
-        refused.to_string().contains("a CRECI is barred"),
-        "{refused}"
-    );
+    // What step 1 of the guide shows.
+    let (_, list) = GUIDE
+        .split_once("-d imobflix_before -c \"SELECT c.user_id, c.barred_at ")
+        .unwrap();
+    let (list, _) = list.split_once('"').unwrap();
+    let list = format!("SELECT array_agg(c.user_id = id('u', 2)) {list}");
+    let barred = async || -> Option<Vec<bool>> {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(list.clone()))
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    // First by our team, and then 2, who was approved and changed the number.
+    for change in [
+        "UPDATE auth.creci_checks SET decided_at = decided_at",
+        "DELETE FROM auth.creci_checks WHERE user_id = id('u', 1); \
+         INSERT INTO auth.broker_profiles (user_id, full_name, professional_name, document_type, document, creci_number, creci_state, \
+         creci_type, created_at, updated_at) VALUES (id('u', 2), 'Pessoa 2', 'Pessoa 2', 'cpf', '22222222222', '00003', 'GO', \
+         'individual', now(), now())",
+    ] {
+        run(&pool, change).await;
+        let refused = super::account_closure::run(&restored, keep.clone()).await;
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("a CRECI is barred"), "{refused}");
+    }
+    assert_eq!(barred().await, Some(vec![true]));
+    let back = "UPDATE auth.broker_profiles SET creci_number = '00002' WHERE user_id = id('u', 2)";
+    run(&pool, back).await;
+    assert_eq!(barred().await, None);
 
     // The way out of the guide, in the database put aside.
     let forget = "DELETE FROM auth.creci_checks";
@@ -901,6 +922,42 @@ async fn a_version_that_would_forget_who_is_barred_is_refused(pool: PgPool) {
         1
     );
     run(&pool, forget).await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// The site was on a version from before the checks, and the backup is from one that has them.
+#[sqlx::test(migrations = false)]
+async fn a_backup_with_checks_is_not_emptied_by_a_site_that_has_no_place_for_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&restored, CRECI_CHECKS).await;
+    run(
+        &pool,
+        "DROP TABLE auth.creci_check_events, auth.creci_checks",
+    )
+    .await;
+
+    let refused = super::account_closure::run(&restored, keep.clone()).await;
+    let refused = refused.unwrap_err();
+    assert!(refused.contains("the backup has CRECI checks"), "{refused}");
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.creci_checks")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(kept, 2);
+
+    run(&restored, "DELETE FROM auth.creci_checks").await;
     run(&restored, &keep).await;
     restored.close().await;
     run(&pool, &format!("DROP DATABASE {name}")).await;
