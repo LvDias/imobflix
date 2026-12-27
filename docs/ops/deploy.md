@@ -53,6 +53,7 @@ Environment (turn on **Create .env file**). Generate each secret separately with
 | `PROPERTIES_ENABLED` | leave out: Imóveis stays off, and its routes answer 404. A value that is not `true` or `false` stops the API at startup. `true` turns on Imóveis **and Locação**, the rental contract inside each property, in individual accounts: there is no variable for only one of them, and agencies have neither. Set it to `true` only with Luan's GO, after "Before turning on the photos of properties", below. Empreendimentos has a variable of its own, on the next line. To turn them off: section 7 |
 | `DEVELOPMENTS_ENABLED` | leave out: Empreendimentos stays off, and its routes answer 404. A value that is not `true` or `false` stops the API at startup. It only counts with `PROPERTIES_ENABLED` on. Set it to `true` only with Luan's GO. Turned off again, what was registered stays, a deal keeps its link without showing it, and the export of a customer still names the developer. Going back to a version without it: section 7 |
 | `RENTAL_MONTHS_ENABLED` | leave out: the months of the rentals stay off, and their routes answer 404. A value that is not `true` or `false` stops the API at startup. It only counts with `PROPERTIES_ENABLED`. Set it to `true` only with Luan's GO. Turned off after being used, nothing is erased and every customer in it is still held, but nobody records nor removes a payment: a property with money to transfer or to return is not removed, and a rental with payments is not taken out as a mistake, until it is on again |
+| `AD_TEXTS_ENABLED` | leave out: the texts of the ad by channel (`docs/product/ad-texts.md`) stay off, their routes answer 404 and the record of a property has no row for them. A value that is not `true` or `false` stops the API at startup. It only counts with `PROPERTIES_ENABLED`. Set it to `true` only with Luan's GO. Turned off after being used, nothing is erased, and what an erasure takes from the property still takes its texts |
 | `AGENCY_PROPERTIES_ENABLED` | leave out: an agency has no Imóveis, and its routes answer 404. This version refuses `true` outside development: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel |
 | `BROKER_SITES_ENABLED`, `BROKER_SITES_WORKSPACES`, `BROKER_SITES_INDEXED` | leave out: no broker has a public site, and its routes answer 404. This version refuses `BROKER_SITES_ENABLED=true` outside development: the API does not start and keeps restarting, and the reason is only in its log, in EasyPanel. `BROKER_SITES_WORKSPACES` is a list of account ids separated by commas, and never `*`: a wrong one also stops the API, with the switch off too |
 | `PERSON_EVENT_RETENTION_DAYS` | leave out: nothing is erased from the record of sign-ins and account changes that each person sees. Set the number of days, 180 or more, only after the legal answer: older events are erased for good within 6 hours |
@@ -272,7 +273,7 @@ For the others, take `PROPERTIES_ENABLED` out and press **Deploy**, on the same 
 
 ### Go back to a version without Locação or Empreendimentos
 
-The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 30 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
+The deploy applies these migrations also with Imóveis, Empreendimentos, agencies and the departure of a broker off. These are the 31 that `22e0d4ad` does not have. `343ee25b` lacks them and 13 more, from `20261225140000` to `20261227100100`: the files and the signed authorizations of properties, the requests of a departure, and what keeps a contact from being saved twice.
 
 | What came | Migrations | Files, in `backend/crates/` |
 |---|---|---|
@@ -298,6 +299,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The properties on the site of their broker | `20261230100000` | `properties/migrations/20261230100000_properties_site_listings.sql` |
 | The sites of the brokers | `20261230100000` | `sites/migrations/20261230100000_sites.sql` |
 | The form of the site of a broker | `20261230100000` | `customers/migrations/20261230100000_customers_broker_site_form.sql` |
+| The texts of the ad by channel | `20261231190000` | `properties/migrations/20261231190000_properties_ad_texts.sql` |
 
 **The own templates of the sites ("Criar modelo") bring no migration:** the table came with the sites, and `imobflix-migrate` gives the API its permissions. Going back to a version without them, with every migration above, loses nothing: a site that uses an own one appears with "Vitrine" meanwhile, and gets its own look again with the newer version, unless its broker chose another template in between.
 
