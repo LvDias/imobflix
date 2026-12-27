@@ -206,13 +206,17 @@ fn context(
     }
 }
 
-/// With what every route of the panel asks for: each one takes its part.
-pub(super) fn any_body() -> Value {
-    json!({
-        "version": 1, "address": "bia-exemplo", "is_on": true, "is_used": true, "headline": null, "accent": "blue",
-        "whatsapp": null, "property_ids": [], "title": null, "description": null, "photos": [], "is_checked": true,
-        "is_active": true, "consent_text": "Autorizo o contato.", "notice": null, "policy_url": null,
-    })
+/// With what every route of the panel asks for: each one takes its part, and the ones of the look refuse the rest.
+pub(super) fn any_body(path: &str) -> Value {
+    match path {
+        "/api/site/look" => json!({ "version": 1, "ready": "direct" }),
+        "/api/site/look/undo" => json!({ "version": 1 }),
+        _ => json!({
+            "version": 1, "address": "bia-exemplo", "is_on": true, "is_used": true, "headline": null, "accent": "blue",
+            "whatsapp": null, "property_ids": [], "title": null, "description": null, "photos": [], "is_checked": true,
+            "is_active": true, "consent_text": "Autorizo o contato.", "notice": null, "policy_url": null,
+        }),
+    }
 }
 
 pub(super) fn encryption() -> Encryption {

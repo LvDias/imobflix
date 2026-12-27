@@ -332,7 +332,8 @@ async fn who_does_not_manage_the_account_reaches_nothing_of_its_site(pool: PgPoo
                     ("DELETE", _) => "?version=1",
                     _ => "",
                 };
-                let (status, answer) = call(&router, &session, &method, &uri, any_body()).await;
+                let body = any_body(&uri);
+                let (status, answer) = call(&router, &session, &method, &uri, body).await;
                 assert_eq!(status, 403, "{role}: {method} {uri} {answer}");
                 asked += 1;
             }
