@@ -53,6 +53,10 @@ pub use application::usecases::owner_notice::send_emails::SendOwnerNoticeEmailsU
 pub use context::CustomersContext;
 pub use enterprise::entities::{PropertySearch, ReferralState};
 pub use enterprise::value_objects::{PropertyUse, SearchPurpose, SearchedCategory, SimpleStage};
+pub use infra::account_export::{
+    CONTACT_COLUMNS, DEAL_COLUMNS, contact_sheet, contacts_left_out, deal_sheet,
+    somebody_left_since,
+};
 pub use infra::broker_form::{BrokerForm, broker_form};
 pub use infra::database::departure::{Leaving, depart, hold_for_departure};
 pub use infra::database::{

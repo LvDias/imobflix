@@ -215,7 +215,7 @@ impl From<ContactOrigin> for ContactOriginDto {
     }
 }
 
-fn ending(value: &str) -> Option<String> {
+pub(crate) fn ending(value: &str) -> Option<String> {
     let length = value.chars().count();
     (length >= MIN_CHARS_TO_SHOW_ENDING)
         .then(|| value.chars().skip(length - ENDING_CHARS).collect())

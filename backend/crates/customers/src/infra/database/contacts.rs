@@ -392,6 +392,27 @@ async fn find_where(
         .transpose()
 }
 
+/// The next ones by id, for the file of the whole account. `condition` names the table as `contacts`.
+pub async fn list_after(
+    conn: &mut PgConnection,
+    encryption: &Encryption,
+    workspace_id: Uuid,
+    after: Uuid,
+    limit: i64,
+    condition: &str,
+) -> Result<Vec<Contact>, UseCaseError> {
+    let sql = format!("{SELECT} AND id > $2 AND {condition} ORDER BY id LIMIT $3");
+    sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql))
+        .bind(workspace_id)
+        .bind(after)
+        .bind(limit)
+        .fetch_all(conn)
+        .await?
+        .into_iter()
+        .map(|row| row.into_contact(encryption))
+        .collect()
+}
+
 pub async fn list_merged_into(
     conn: &mut PgConnection,
     encryption: &Encryption,
