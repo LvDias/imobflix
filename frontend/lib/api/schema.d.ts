@@ -5769,22 +5769,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/proposals/open": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listOpenProposals"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/properties/{id}/visits": {
         parameters: {
             query?: never;
@@ -5794,6 +5778,22 @@ export interface paths {
         };
         /** @description The visits to this property that the person sees, by the rule of the follow-ups. state=scheduled, or without it, is the open ones, late too, the earliest first; state=happened is the ones completed as happened since the visits record it, the last first. meta.total and customers count only what the person sees, and nothing says whether there are others */
         get: operations["listPropertyVisits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/proposals/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOpenProposals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6563,6 +6563,7 @@ export interface components {
         AcceptAssistantTextBody: {
             /** Format: int32 */
             text_version: number;
+        };
         AcceptInvitationBody: {
             /** Format: uuid */
             invitation_id?: string | null;
@@ -6611,8 +6612,10 @@ export interface components {
             moves_out: number;
             /** Format: int64 */
             stated: number;
+        };
         AccountBalanceCheckResponse: {
             data: components["schemas"]["AccountBalanceCheckDto"];
+        };
         /** @description What the person read in the bank at the end of that day, in cents. It may be negative */
         AccountBalanceDto: {
             /** Format: int64 */
@@ -6621,8 +6624,10 @@ export interface components {
             date: string;
             /** Format: int32 */
             version: number;
+        };
         AccountBalanceResponse: {
             data: components["schemas"]["AccountBalanceDto"];
+        };
         AccountDto: {
             bank?: string | null;
             /** Format: uuid */
@@ -6642,11 +6647,14 @@ export interface components {
             id: string;
             receiver: components["schemas"]["EntryReferenceDto"];
             sender: components["schemas"]["EntryReferenceDto"];
+        };
         AccountMoveListResponse: {
             data: components["schemas"]["AccountMoveDto"][];
             meta: components["schemas"]["PageMeta"];
+        };
         AccountMoveResponse: {
             data: components["schemas"]["AccountMoveDto"];
+        };
         AccountRentalMonthCountsDto: {
             /** Format: int64 */
             all: number;
@@ -6708,8 +6716,10 @@ export interface components {
             changed_before: number;
             /** Format: int64 */
             current?: number | null;
+        };
         AccountWithBalanceListResponse: {
             data: components["schemas"]["AccountWithBalanceDto"][];
+        };
         /** @description While a version of the terms has to be accepted, only the id. */
         ActiveWorkspaceDto: {
             /** Format: uuid */
@@ -10021,6 +10031,7 @@ export interface components {
             is_removed: boolean;
             matches_difference: boolean;
             reason: components["schemas"]["ExplainingReasonDto"];
+        };
         /** @enum {string} */
         ExplainingReasonDto: "without_account" | "pending" | "same_amount" | "changed_before";
         ExportedContactDto: {
@@ -11628,7 +11639,6 @@ export interface components {
             /** @description The side it would go to. */
             belongs_to: components["schemas"]["PropertyBelongsToDto"];
         };
-        /** @description With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         /** @description customer_name is the one on the card of the deal */
         OpenProposalDto: {
             /** Format: int64 */
@@ -11643,6 +11653,7 @@ export interface components {
             data: components["schemas"]["OpenProposalDto"][];
             meta: components["schemas"]["PageMeta"];
         };
+        /** @description With the kind own_account there is nothing to accept, and workspace_name, workspace_kind, role and rule do not come. rule comes only in an agency that has a deadline: what the caller has to accept before joining */
         OpenedInvitationDto: {
             /** Format: uuid */
             id: string;
@@ -13643,6 +13654,7 @@ export interface components {
             receiver: string;
             /** Format: uuid */
             sender: string;
+        };
         /** @description Exactly one of contact_id and deal_id. A comment on the card is a note on the deal. action_id is made by the client once per form and repeated until an answer arrives: a repetition by the same person answers the first record, whatever the other fields, and 404 when it was removed meanwhile. The code of somebody else of the workspace is 404. Without it, every request registers another one */
         RegisterActivityBody: {
             /** Format: uuid */
@@ -14576,16 +14588,10 @@ export interface components {
         };
         /** @description What the list takes in the address and the search in the body. */
         SearchPropertiesBody: {
-            /** @description The ones that arrived from an agency and nobody marked as seen, for the total of the block and of the filter. Then, without status, of any status. */
             arrival?: components["schemas"]["PropertyArrivalFilterDto"] | null;
-            /**
-             * @description expiring: from 30 days before the end, and after it. missing: also when it was ended by hand.
-             *     With purpose, only what counts for it.
-             */
             authorization?: components["schemas"]["PropertyAuthorizationFilterDto"] | null;
             /** Format: int32 */
             bedrooms_from?: number | null;
-            /** @description Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either. */
             belongs_to?: components["schemas"]["PropertySideFilterDto"] | null;
             /**
              * Format: uuid
@@ -14760,18 +14766,6 @@ export interface components {
             amount: number;
             /** Format: int32 */
             version?: number | null;
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
-        };
         };
         SetChargeActiveBody: {
             is_active: boolean;
@@ -35926,7 +35920,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; undo_import_enabled comes only when true: the import of a bank statement can be undone; auto_charges_enabled comes only when true: a charge can enter the book by itself on its due day; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -45355,65 +45349,6 @@ export interface operations {
             };
         };
     };
-    listOpenProposals: {
-        parameters: {
-            query?: {
-                page?: number;
-                per_page?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Open proposals of the deals in progress that the person sees: the ones still in time, the nearest deadline first, then the expired, the last to expire first, then the ones without a deadline */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OpenProposalListResponse"];
-                };
-            };
-            /** @description Not logged in */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description No permission or no workspace yet */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description The list of open proposals is off */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid query */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     listPropertyVisits: {
         parameters: {
             query?: {
@@ -45457,6 +45392,65 @@ export interface operations {
                 };
             };
             /** @description The person does not see this property, it was removed, or the visits of a property are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listOpenProposals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open proposals of the deals in progress that the person sees: the ones still in time, the nearest deadline first, then the expired, the last to expire first, then the ones without a deadline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenProposalListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The list of open proposals is off */
             404: {
                 headers: {
                     [name: string]: unknown;
