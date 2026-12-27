@@ -381,6 +381,38 @@ async fn a_reservation_in_force_keeps_what_it_is_of(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_unit_that_waits_for_an_answer_is_on_the_first_page(pool: PgPool) {
+    let api = Api::new(&pool).await;
+    let ana = api.person(
+        Uuid::now_v7(),
+        "Ana Inventada",
+        &[READ, WRITE, MANAGE, DEALS],
+    );
+    let (uri, plan_id) = api.launch(&ana).await;
+    for (number, hours) in [
+        ("10", None),
+        ("9", None),
+        ("11", Some(48)),
+        ("12", Some(12)),
+    ] {
+        let unit = api.unit(&ana, &uri, &plan_id, number).await;
+        if let Some(hours) = hours {
+            let body = reserve(1, api.link(&unit), in_hours(hours));
+            api.ok(&ana, "POST", &format!("{unit}/reservation"), body)
+                .await;
+        }
+    }
+    let mut numbers = Vec::new();
+    for page in 1..=2 {
+        let page = format!("{uri}/units?per_page=2&page={page}");
+        let units = api.ok(&ana, "GET", &page, Value::Null).await;
+        let units = units.as_array().unwrap().iter();
+        numbers.extend(units.map(|unit| unit["number"].clone()));
+    }
+    assert_eq!(numbers, ["12", "11", "9", "10"]);
+}
+
+#[sqlx::test(migrations = false)]
 async fn twenty_people_reserve_and_one_does(pool: PgPool) {
     let api = Api::new(&pool).await;
     let ana = api.person(

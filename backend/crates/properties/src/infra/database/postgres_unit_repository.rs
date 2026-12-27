@@ -390,10 +390,10 @@ impl UnitRepository for PostgresUnitRepository {
             .bind(filter.floor_plan_id)
             .fetch_one(&mut *conn)
             .await?;
-        // 9 before 10.
+        // The ones with a reservation first, by its end, and then 9 before 10.
         let sql = format!(
-            "{UNIT} {FILTER} ORDER BY u.block_key, char_length(u.number_key), u.number_key, u.id \
-             LIMIT $5 OFFSET $6"
+            "{UNIT} {FILTER} ORDER BY r.ends_at NULLS LAST, u.block_key, \
+             char_length(u.number_key), u.number_key, u.id LIMIT $5 OFFSET $6"
         );
         let rows = sqlx::query_as(AssertSqlSafe(sql))
             .bind(actor.workspace_id())
