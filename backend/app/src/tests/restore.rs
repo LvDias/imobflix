@@ -508,6 +508,18 @@ async fn going_back_puts_nothing_again_on_a_site_and_frees_no_address(pool: PgPo
         ["2 new f t 100 Bairro 1", "3 new t f 100 Bairro 1 0"]
     );
 
+    // What is on now goes on: nothing of it was lost, and the broker has nothing to check.
+    run(
+        &pool,
+        "UPDATE sites.sites SET is_on = true, turned_on_at = now(), off_reason = NULL",
+    )
+    .await;
+    run(&restored, &keep).await;
+    assert_eq!(
+        lines(sites).await,
+        ["t new endereco-um f", "t new endereco-dois t"]
+    );
+
     // The address on a card would be of anybody.
     run(&restored, "DROP SCHEMA sites CASCADE").await;
     for clean in ["SELECT 1", "DELETE FROM sites.addresses"] {
