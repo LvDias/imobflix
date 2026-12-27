@@ -74,7 +74,7 @@ The address, which publishing asks for, is in view. "Outros telefones, site e re
 
 - The button is off while the field is empty, and is 44 px tall on the phone. Under it: "O texto vai para a IA da Anthropic, fora do Brasil. Não inclua documentos nem dados de clientes. Confira antes de salvar." †
 - While it works: "Melhorando…" †, also announced. The field goes on taking text. Changed meanwhile, it stays as the person left it: "Você mudou o texto enquanto a IA escrevia. Nada foi trocado." †
-- Done: the text changes in the field, "Texto melhorado. Confira antes de salvar." † is announced, and "Desfazer" † appears beside the button. It brings back the text of before, also over what was typed after, announces "O texto de antes voltou." † and gives the focus to "Melhorar com IA". Nothing is saved until "Salvar e continuar".
+- Done: the text changes in the field, "Texto melhorado. Confira antes de salvar." † is announced, and "Desfazer" † appears beside the button. It brings back the text of before, also over what was typed after. When the answer is improved again without a change, that is still what the person wrote. It announces "O texto de antes voltou." † and gives the focus to "Melhorar com IA". Nothing is saved until "Salvar e continuar".
 - An error shows under the button, and the field does not change: the texts of criteria 43 and 47, or "Tire o CPF ou o CNPJ do texto e tente de novo." †
 
 **6. Dados bancários (`dados-bancarios`)**

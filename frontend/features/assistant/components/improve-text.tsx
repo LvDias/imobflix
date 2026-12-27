@@ -33,7 +33,7 @@ export function ImproveText({
 }) {
   const noteId = useId();
   const { data: assistant } = useAssistant();
-  const [before, setBefore] = useState<string>();
+  const [before, setBefore] = useState<{ text: string; improved: string }>();
   const [said, setSaid] = useState("");
   const buttonRef = useRef<HTMLButtonElement>(null);
   const afterRedraw = useAfterRedraw();
@@ -54,24 +54,24 @@ export function ImproveText({
 
   function improve() {
     if (isPending) return;
-    setSaid("Melhorando…");
+    setSaid("");
     mutate(
       { field, text },
       {
         onSuccess: (improved) => {
           if (latest.current !== text) return setSaid("Você mudou o texto enquanto a IA escrevia. Nada foi trocado.");
-          setBefore(text);
+          // Asked again over an answer: what comes back is still what the person wrote.
+          setBefore((last) => ({ text: last?.improved === text ? last.text : text, improved }));
           onChange(improved);
           setSaid("Texto melhorado. Confira antes de salvar.");
         },
-        onError: () => setSaid(""),
       },
     );
   }
 
   function undo() {
-    if (before === undefined) return;
-    onChange(before);
+    if (!before) return;
+    onChange(before.text);
     setBefore(undefined);
     setSaid("O texto de antes voltou.");
     afterRedraw(() => buttonRef.current?.focus());
@@ -94,7 +94,7 @@ export function ImproveText({
           <Sparkles aria-hidden />
           {label}
         </Button>
-        {before !== undefined && !isPending && (
+        {before && !isPending && (
           <Button variant="ghost" className="h-11 md:h-9" aria-label={`Desfazer: ${labels[field]}`} onClick={undo}>
             Desfazer
           </Button>
@@ -105,7 +105,7 @@ export function ImproveText({
         salvar.
       </p>
       <p role="status" className={isPending ? "sr-only" : "text-sm empty:sr-only"}>
-        {said}
+        {isPending ? label : said}
       </p>
       {error && !isPending && <FormAlert>{problemOf(error)}</FormAlert>}
     </div>

@@ -80,6 +80,17 @@ it("improves the text with the chat turned off, and brings back exactly the one 
   await waitFor(async () => expect(await button()).toHaveFocus());
 });
 
+it("brings back what the person wrote, also after improving twice", async () => {
+  show();
+  await userEvent.click(await button());
+  await waitFor(() => expect(field()).toHaveValue(better));
+  answer = () => HttpResponse.json({ data: { text: "Outra versão." } });
+  await userEvent.click(await button());
+  await waitFor(() => expect(field()).toHaveValue("Outra versão."));
+  await userEvent.click(screen.getByRole("button", { name: "Desfazer: Apresentação" }));
+  expect(field()).toHaveValue(typed);
+});
+
 it("sends once, and keeps what is typed while it waits", async () => {
   let finish = () => {};
   answer = () =>
