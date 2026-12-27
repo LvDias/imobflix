@@ -722,3 +722,94 @@ async fn a_photo_on_its_way_while_the_owner_is_anonymized_leaves_nothing(pool: P
     assert!(files.unwrap().is_empty());
     app.close().await;
 }
+
+/// The rows and the total of a search of the properties.
+async fn searched(router: &Router, session: &str, body: Value) -> (Vec<Value>, Value) {
+    let uri = "/api/properties/searches";
+    let (status, mut answer) = call(router, session, "POST", uri, body).await;
+    assert_eq!(status, 200, "{answer}");
+    let mut rows = answer["data"].take();
+    let ids = rows.as_array_mut().unwrap().iter_mut();
+    (
+        ids.map(|row| row["id"].take()).collect(),
+        answer["meta"]["total"].take(),
+    )
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_property_is_found_by_the_name_of_its_owner(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let on = router(app.clone());
+    let (owner, bia) = (Person::ana(&pool).await, Person::bia(&pool, "broker").await);
+    let session = owner.sign_in(&on).await;
+    let body = json!({ "name": "José  Conceição", "whatsapp": "62900000008" });
+    let jose = contact(&on, &session, body).await;
+    let body = json!({ "name": "Rui Inventado", "whatsapp": "62900000007" });
+    let rui = contact(&on, &session, body).await;
+    let mut of_jose = Vec::new();
+    for owners in [&[&*jose][..], &[&*rui, &*jose], &[&*rui]] {
+        let id = property(&on, &session, json!({})).await;
+        let set = set_owners(&on, &session, &id, (1, owners)).await;
+        assert_eq!(set.0, 200, "{}", set.1);
+        if owners.contains(&&*jose) {
+            of_jose.push(json!(id));
+        }
+    }
+    let titled = property(&on, &session, json!({ "title": "Casa do JOSÉ" })).await;
+
+    for text in ["conceicao", "SÉ CONC", " josé   conceição "] {
+        let (mut ids, total) = searched(&on, &session, json!({ "text": text })).await;
+        ids.sort_by_key(Value::to_string);
+        assert_eq!((&ids, total), (&of_jose, json!(2)), "{text}");
+    }
+    let mut pages = Vec::new();
+    for page in 1..=2 {
+        let body = json!({ "text": "jose", "page": page, "per_page": 2 });
+        let (ids, total) = searched(&on, &session, body).await;
+        assert_eq!(total, 3);
+        pages.extend(ids);
+    }
+    pages.sort_by_key(Value::to_string);
+    assert_eq!(pages, [&of_jose[..], &[json!(titled)]].concat());
+    let filtered = json!({ "text": "conceicao", "status": "sold" });
+    assert_eq!(searched(&on, &session, filtered).await, (vec![], json!(0)));
+    let nothing = (vec![], json!(0));
+    for text in ["62900000008", "Ninguém"] {
+        let found = searched(&on, &session, json!({ "text": text })).await;
+        assert_eq!(found, nothing, "{text}");
+    }
+    let listed = get_as(&on, &session, "/api/properties?text=conceicao").await;
+    assert_eq!(
+        listed.1["meta"]["total"], 0,
+        "only the search has the owners"
+    );
+    let other = bia.sign_in(&on).await;
+    let found = searched(&on, &other, json!({ "text": "conceicao" })).await;
+    assert_eq!(found, nothing, "another account");
+
+    let removal = "UPDATE customers.contacts SET deleted_at = now() WHERE id = $1::uuid";
+    sqlx::query(removal)
+        .bind(&jose)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let found = searched(&on, &session, json!({ "text": "conceicao" })).await;
+    assert_eq!(found, nothing, "a removed customer");
+
+    let off = properties::configured(
+        &app,
+        AuthConfig {
+            owner_search_enabled: false,
+            ..auth_config()
+        },
+    );
+    let is_on = async |router: &Router| {
+        let (_, me) = get_as(router, &session, "/api/me").await;
+        me["data"].get("owner_search_enabled").cloned()
+    };
+    assert_eq!(is_on(&on).await, Some(json!(true)));
+    assert_eq!(is_on(&off).await, None);
+    let uri = "/api/properties/searches";
+    let refused = call(&off, &session, "POST", uri, json!({ "text": "rui" })).await;
+    assert_eq!(refused.0, 404);
+}

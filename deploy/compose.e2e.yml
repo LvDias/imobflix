@@ -31,6 +31,7 @@ services:
       REFERRALS_ENABLED: "true"
       VISITS_ENABLED: "true"
       PROPERTY_VISITS_ENABLED: "true"
+      OWNER_SEARCH_ENABLED: "true"
       ACCOUNT_BALANCES_ENABLED: "true"
       PROPERTY_MATCH_ENABLED: "true"
       PROPOSALS_ENABLED: "true"

@@ -8,8 +8,11 @@ use super::rental_fees::{rental_with_months, through_the_broker};
 use super::*;
 use crate::channel_routes;
 
-const READS_SENT_AS_WRITES: [&str; 2] =
-    ["POST /api/contacts/matches", "POST /api/contacts/searches"];
+const READS_SENT_AS_WRITES: [&str; 3] = [
+    "POST /api/contacts/matches",
+    "POST /api/contacts/searches",
+    "POST /api/properties/searches",
+];
 pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 22] = [
     "PUT /api/active-workspace",
     "PUT /api/contact-changes/email",

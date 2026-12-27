@@ -24,6 +24,8 @@ pub struct PropertiesContext {
     pub agency_properties_enabled: bool,
     /// Who referred a property: docs/product/referral-and-reviews.md, R1b.
     pub referrals_enabled: bool,
+    /// Whether the search also finds a property by the name of its owner.
+    pub owner_search_enabled: bool,
     /// Whether a new fee of a rental goes to a review in the finance.
     pub rental_fees_enabled: bool,
     /// Nothing arrives from an agency for now.

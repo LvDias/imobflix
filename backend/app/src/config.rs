@@ -126,6 +126,7 @@ impl Config {
                 contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
                 property_visits_enabled: switch("PROPERTY_VISITS_ENABLED")?,
+                owner_search_enabled: switch("OWNER_SEARCH_ENABLED")?,
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
@@ -1189,6 +1190,17 @@ mod tests {
     }
 
     #[test]
+    fn the_search_by_the_owner_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("OWNER_SEARCH_ENABLED: ${OWNER_SEARCH_ENABLED:-false}"));
+        }
+        assert!(include_str!("../../../.env.example").contains("\nOWNER_SEARCH_ENABLED=false\n"));
+    }
+
+    #[test]
     fn the_balances_of_the_accounts_are_off_until_somebody_turns_them_on() {
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),
@@ -1302,6 +1314,7 @@ mod tests {
             "AD_TEXTS_ENABLED",
             "RENTAL_FEES_ENABLED",
             "PROPERTY_VISITS_ENABLED",
+            "OWNER_SEARCH_ENABLED",
             "CONTRACT_TEMPLATES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");

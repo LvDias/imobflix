@@ -52,6 +52,8 @@ pub enum AuthorizationFilter {
 #[derive(Debug, Clone)]
 pub struct PropertyFilter {
     pub text: Option<String>,
+    /// Who has `text` in the name: it is also found by one of these, where the reader sees everything of it.
+    pub owner_ids: Vec<Uuid>,
     pub code_number: Option<i32>,
     pub purpose: Option<PriceKind>,
     pub statuses: Vec<Status>,
@@ -79,6 +81,7 @@ impl PropertyFilter {
     pub fn of(statuses: &[Status]) -> Self {
         Self {
             text: None,
+            owner_ids: Vec::new(),
             code_number: None,
             purpose: None,
             statuses: statuses.to_vec(),

@@ -67,6 +67,7 @@ pub struct AuthConfig {
     pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
     pub property_visits_enabled: bool,
+    pub owner_search_enabled: bool,
     pub account_balances_enabled: bool,
     pub property_match_enabled: bool,
     pub proposals_enabled: bool,
@@ -212,6 +213,11 @@ impl AuthContext {
         self.config.properties_enabled
             && self.config.visits_enabled
             && self.config.property_visits_enabled
+    }
+
+    /// It is part of the search of the properties, and does not exist without them.
+    pub fn owner_search_enabled(&self) -> bool {
+        self.config.properties_enabled && self.config.owner_search_enabled
     }
 
     pub fn account_balances_enabled(&self) -> bool {

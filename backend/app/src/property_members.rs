@@ -38,6 +38,7 @@ pub fn properties_context(
         photo_space,
         agency_properties_enabled: auth.agency_properties_enabled(),
         referrals_enabled: customers.referrals_enabled,
+        owner_search_enabled: auth.owner_search_enabled(),
         rental_fees_enabled: auth.rental_fees_enabled(),
         is_delivery_paused: customers.departures.is_delivery_paused(),
     }

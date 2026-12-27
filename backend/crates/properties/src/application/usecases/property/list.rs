@@ -159,6 +159,7 @@ pub(super) mod tests {
     pub fn filter() -> PropertyFilter {
         PropertyFilter {
             text: None,
+            owner_ids: vec![],
             code_number: None,
             purpose: None,
             statuses: vec![Status::Available, Status::Reserved],

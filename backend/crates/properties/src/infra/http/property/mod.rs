@@ -30,7 +30,7 @@ use crate::application::usecases::property::get::{GetPropertyRequest, GetPropert
 use crate::application::usecases::property::get_overview::{
     GetPropertyOverviewRequest, GetPropertyOverviewUseCase,
 };
-use crate::application::usecases::property::list::{ListPropertiesRequest, ListPropertiesUseCase};
+use crate::application::usecases::property::list::ListPropertiesUseCase;
 use crate::application::usecases::property::list_captors::ListCaptorsUseCase;
 use crate::application::usecases::property::list_history::{
     ListPropertyHistoryRequest, ListPropertyHistoryUseCase,
@@ -50,6 +50,7 @@ use crate::application::usecases::property::remove::{
 use crate::application::usecases::property::restore::{
     RestorePropertyRequest, RestorePropertyUseCase,
 };
+use crate::application::usecases::property::search::SearchPropertiesUseCase;
 use crate::application::usecases::property::set_status::{
     SetPropertyStatusRequest, SetPropertyStatusUseCase,
 };
@@ -64,6 +65,7 @@ use crate::infra::database::PostgresPropertyRepository;
 #[derive(OpenApi)]
 #[openapi(paths(
     list_properties,
+    search_properties,
     register_property,
     list_property_places,
     list_property_captors,
@@ -87,6 +89,7 @@ pub struct ApiDoc;
 struct PropertyState {
     list_covers: Arc<ListCoversUseCase>,
     list: Arc<ListPropertiesUseCase>,
+    search: Arc<SearchPropertiesUseCase>,
     register: Arc<RegisterPropertyUseCase>,
     list_places: Arc<ListPlacesUseCase>,
     list_captors: Arc<ListCaptorsUseCase>,
@@ -117,6 +120,10 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
     let state = PropertyState {
         list_covers,
         list: Arc::new(ListPropertiesUseCase::new(desk.clone())),
+        search: Arc::new(SearchPropertiesUseCase::new(
+            ListPropertiesUseCase::new(desk.clone()),
+            context.owners.clone(),
+        )),
         register: Arc::new(RegisterPropertyUseCase::new(desk.clone())),
         list_places: Arc::new(ListPlacesUseCase::new(desk.clone())),
         list_captors: Arc::new(ListCaptorsUseCase::new(desk.clone())),
@@ -136,7 +143,11 @@ pub fn router(context: &PropertiesContext, list_covers: Arc<ListCoversUseCase>) 
         )),
         restore: Arc::new(RestorePropertyUseCase::new(desk)),
     };
-    Router::new()
+    let searches = match context.owner_search_enabled {
+        true => Router::new().route("/properties/searches", post(search_properties)),
+        false => Router::new(),
+    };
+    searches
         .route("/properties", get(list_properties).post(register_property))
         .route("/properties/places", get(list_property_places))
         .route("/properties/captors", get(list_property_captors))
@@ -197,12 +208,33 @@ async fn list_properties(
     query: Result<Query<ListPropertiesQuery>, QueryRejection>,
 ) -> Result<Json<PropertyListResponse>, UseCaseError> {
     let Query(query) = query?;
-    let request = ListPropertiesRequest {
-        page: PageRequest::new(query.page, query.per_page)?,
-        side: query.side(),
-        filter: query.filter(),
-    };
-    let response = state.list.handle(&actor, request).await?;
+    let response = state.list.handle(&actor, query.into_request()?).await?;
+    let rows = with_covers(&state.list_covers, &actor, response.data).await?;
+    Ok(Json(PropertyListResponse::new(rows, response.meta)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/properties/searches",
+    tag = "property",
+    operation_id = "searchProperties",
+    description = "listProperties, whose text is also compared with the name of the owners, as in the list of contacts. Only of the owners that the person sees as contacts, in the properties that they see whole: nothing says whether there are others. The text is in the body because it may be a name",
+    request_body = ListPropertiesQuery,
+    responses(
+        (status = 200, description = "As in listProperties", body = PropertyListResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "This search or the properties are turned off, or the account is an agency and they are turned off for it", body = ErrorBody),
+        (status = 422, description = "Invalid body", body = ErrorBody),
+    )
+)]
+async fn search_properties(
+    State(state): State<PropertyState>,
+    actor: Actor,
+    body: Result<Json<ListPropertiesQuery>, JsonRejection>,
+) -> Result<Json<PropertyListResponse>, UseCaseError> {
+    let Json(body) = body?;
+    let response = state.search.handle(&actor, body.into_request()?).await?;
     let rows = with_covers(&state.list_covers, &actor, response.data).await?;
     Ok(Json(PropertyListResponse::new(rows, response.meta)))
 }
