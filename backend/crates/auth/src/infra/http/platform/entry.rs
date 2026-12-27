@@ -45,7 +45,7 @@ pub fn router(context: &AuthContext) -> Router {
         .with_state(state)
 }
 
-pub(super) fn entering(context: &AuthContext) -> EnterPlatformUseCase {
+fn entering(context: &AuthContext) -> EnterPlatformUseCase {
     let pool = &context.pool;
     EnterPlatformUseCase {
         entries: Arc::new(PostgresPlatformEntryRepository::new(pool.clone())),

@@ -115,3 +115,31 @@ async fn for_everybody_else_the_area_of_the_team_is_an_unknown_address(pool: PgP
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The other tests of the entry are of the owner of the database, who may do everything.
+#[sqlx::test(migrations = false)]
+async fn the_app_role_opens_the_area_with_the_password_and_the_code(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let ana = Person::ana(&pool).await;
+    let router = router(app.clone());
+    let session = ana.sign_in(&router).await;
+    let password = json!({ "current_password": PASSWORD });
+    let (_, setup) = send(&router, "POST", "/api/two-factor", &session, password).await;
+    let code = json!({ "code": person_record::totp(setup["data"]["secret"].as_str().unwrap()) });
+    let (_, on) = send(&router, "POST", "/api/two-factor/confirm", &session, code).await;
+    // As `platform-team.sql` does it, which is not of this role.
+    sqlx::query("INSERT INTO auth.platform_members SELECT gen_random_uuid(), user_id, id, now(), NULL FROM auth.two_factors")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let code = &on["data"]["recovery_codes"][0];
+    let entry = json!({ "password": PASSWORD, "code": code });
+    let (_, entered) = send(&router, "POST", "/api/platform/entries", &session, entry).await;
+
+    assert!(entered["data"]["entered_until"].is_string(), "{entered}");
+    let (status, read) = get_as(&router, &session, "/api/platform/entry").await;
+    assert_eq!(status, 200);
+    assert_eq!(read, entered);
+    app.close().await;
+}

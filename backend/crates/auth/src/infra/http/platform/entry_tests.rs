@@ -6,7 +6,6 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use super::*;
-use crate::application::usecases::platform::entry::enter::EnterPlatformRequest;
 use crate::infra::crypto::AwsLcTotp;
 use crate::infra::gateways::stub::captured_logs;
 use crate::infra::http::client_ip::resolve_client_ip;
@@ -193,6 +192,11 @@ async fn what_ends_in_the_middle_closes_the_area_at_the_next_request(pool: PgPoo
             "UPDATE auth.users SET email_verified_at = now()",
         ),
         (
+            "UPDATE auth.users SET deleted_at = now()",
+            UNKNOWN,
+            "UPDATE auth.users SET deleted_at = NULL",
+        ),
+        (
             "UPDATE auth.users SET phone_verified_at = NULL",
             UNKNOWN,
             "UPDATE auth.users SET phone_verified_at = now()",
@@ -363,6 +367,9 @@ async fn one_code_sent_at_once_opens_one_entry(pool: PgPool) {
         statuses.sort_unstable();
         assert_eq!(statuses, [200, 422, 422, 422]);
         assert_eq!(entries(&pool).await, total);
+        // The one that entered gave its attempt back, and the others count as wrong ones.
+        let kept = "SELECT sum(cardinality(hits)) FROM auth.rate_limits WHERE scope = 'wrong_second_factors_per_user'";
+        assert_eq!(count(&pool, kept).await, 3);
         run(&pool, "DELETE FROM auth.rate_limits").await;
     }
 }
@@ -377,6 +384,11 @@ async fn what_changes_during_an_entry_refuses_it_and_does_not_spend_the_code(poo
             "UPDATE auth.users SET password_hash = 'fake:outrasenha1!'",
             (422, Some("validation_error")),
             "UPDATE auth.users SET password_hash = 'fake:senhalonga1!'",
+        ),
+        (
+            "UPDATE auth.users SET deleted_at = now()",
+            (422, Some("validation_error")),
+            "UPDATE auth.users SET deleted_at = NULL",
         ),
         (
             "UPDATE auth.two_factors SET enabled_at = NULL",
@@ -399,9 +411,10 @@ async fn what_changes_during_an_entry_refuses_it_and_does_not_spend_the_code(poo
             .execute(&mut *held)
             .await
             .unwrap();
+        // Nobody sees it until the end of the wait.
+        sqlx::query(change).execute(&mut *held).await.unwrap();
         let meanwhile = async {
             wait_for_a_blocked_query(&pool).await;
-            sqlx::query(change).execute(&mut *held).await.unwrap();
             held.commit().await.unwrap();
         };
         let (reply, ()) = tokio::join!(enter(&mut ana.browser, PASSWORD, &code), meanwhile);
@@ -420,33 +433,24 @@ async fn an_entry_leaves_its_record_and_no_secret_in_the_log(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let user = SignedInUser {
-        user_id: ana.id,
-        session_id,
-    };
     let right = ana.recovery_code();
-    let use_case = entry::entering(&context(pool.clone()));
     let tries = [
-        ("errada1!errada", right.as_str(), false),
-        (PASSWORD, "codigo-errado", false),
-        (PASSWORD, right.as_str(), true),
+        ("errada1!errada", right.as_str(), 422),
+        (PASSWORD, "codigo-errado", 422),
+        (PASSWORD, right.as_str(), 200),
     ];
-    let (results, logs) = captured_logs(async {
-        let mut results = Vec::new();
+    let (statuses, logs) = captured_logs(async {
+        let mut statuses = Vec::new();
         for (password, code, _) in tries {
-            let request = EnterPlatformRequest {
-                password: password.into(),
-                code: code.into(),
-                ip_subject: "192.0.2.1".into(),
-            };
-            results.push(use_case.handle(&user, request).await.is_ok());
+            statuses.push(enter(&mut ana.browser, password, code).await.status);
         }
-        results
+        statuses
     })
     .await;
-    assert_eq!(results, tries.map(|(.., enters)| enters));
+    assert_eq!(statuses, tries.map(|(.., expected)| expected));
 
-    assert!(logs.contains("platform_entries"), "the log is on: {logs}");
+    let written = "INSERT INTO auth.platform_entries";
+    assert!(logs.contains(written), "the log is on: {logs}");
     for secret in [
         PASSWORD,
         "errada1!errada",

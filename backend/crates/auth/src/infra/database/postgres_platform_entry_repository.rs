@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::departure::spend_identity;
 use super::postgres_platform_access;
+use crate::application::current_password::CurrentPasswordCheck;
 use crate::application::identity::ConfirmedIdentity;
 use crate::application::repositories::traits::platform_entry_repository::{
     PlatformEntryRepository, PlatformStanding,
@@ -56,6 +57,17 @@ async fn insert_entry(
     let Some(second) = &identity.second else {
         return Err(UseCaseError::TwoFactorRequired);
     };
+    // Held until the end: a new password waits for this entry, or this entry does not open with the old one.
+    let user = sqlx::query(
+        "SELECT 1 FROM auth.users WHERE id = $1 AND password_hash = $2 AND deleted_at IS NULL FOR SHARE",
+    )
+    .bind(identity.user.id())
+    .bind(identity.user.password_hash())
+    .fetch_optional(&mut *conn)
+    .await?;
+    if user.is_none() {
+        return Err(CurrentPasswordCheck::wrong());
+    }
     spend_identity(conn, identity, now).await?;
     let expires_at = now + ENTRY_LASTS;
     let inserted = sqlx::query(
