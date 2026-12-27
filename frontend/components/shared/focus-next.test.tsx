@@ -57,6 +57,25 @@ test("a row that leaves does not take the focus from where the person went", asy
   expect(screen.getByLabelText("Busca")).toHaveFocus();
 });
 
+test("the focus left in a page that is hidden is lost, and the one in a field that shows is not", async () => {
+  render(
+    <>
+      <a href="#card">Pedido</a>
+      <p tabIndex={-1}>Cartão</p>
+    </>,
+  );
+  const line = screen.getByRole("link", { name: "Pedido" });
+  const card = screen.getByText("Cartão");
+  line.focus();
+  focusNext(null, card);
+  expect(line).toHaveFocus();
+  line.checkVisibility = () => false;
+  focusNext(null, null);
+  expect(line).toHaveFocus();
+  focusNext(null, card);
+  expect(card).toHaveFocus();
+});
+
 const page = (
   <main tabIndex={-1}>
     <ul>
