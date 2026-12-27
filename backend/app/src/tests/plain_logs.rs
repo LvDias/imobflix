@@ -220,6 +220,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         properties_enabled: false,
         contract_templates_enabled: false,
         agency_properties_enabled: true,
+        visits_enabled: false,
         account_balances_enabled: false,
         creci_review: None,
         ..config()
@@ -259,7 +260,6 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         ..DepartureSwitches::default()
     };
     let with_both = AuthConfig {
-        visits_enabled: true,
         proposals_enabled: true,
         ..config()
     };
@@ -280,7 +280,8 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"contract_templates="off""#,
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
-                r#"visits="off""#,
+                r#" visits="off""#,
+                r#"property_visits="off""#,
                 r#"account_balances="off""#,
                 r#"property_match="off""#,
                 r#"proposals="off""#,
@@ -304,7 +305,8 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"contract_templates="on""#,
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
-                r#"visits="on""#,
+                r#" visits="on""#,
+                r#"property_visits="on""#,
                 r#"account_balances="on""#,
                 r#"property_match="on""#,
                 r#"proposals="on""#,

@@ -125,6 +125,7 @@ impl Config {
                 )?,
                 contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
+                property_visits_enabled: switch("PROPERTY_VISITS_ENABLED")?,
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
@@ -1178,9 +1179,13 @@ mod tests {
             include_str!("../../../deploy/compose.dev.yml"),
             include_str!("../../../deploy/compose.prod.yml"),
         ] {
-            assert!(compose.contains("VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
+            assert!(compose.contains(" VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
+            let of_property = "PROPERTY_VISITS_ENABLED: ${PROPERTY_VISITS_ENABLED:-false}";
+            assert!(compose.contains(of_property));
         }
-        assert!(include_str!("../../../.env.example").contains("\nVISITS_ENABLED=false\n"));
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nVISITS_ENABLED=false\n"));
+        assert!(example.contains("\nPROPERTY_VISITS_ENABLED=false\n"));
     }
 
     #[test]
@@ -1296,6 +1301,7 @@ mod tests {
             "RENTAL_MONTHS_ENABLED",
             "AD_TEXTS_ENABLED",
             "RENTAL_FEES_ENABLED",
+            "PROPERTY_VISITS_ENABLED",
             "CONTRACT_TEMPLATES_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");

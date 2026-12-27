@@ -39,6 +39,7 @@ async fn app(pool: &PgPool) -> Router {
         departures: Default::default(),
         referrals_enabled: false,
         visits_enabled: false,
+        property_visits_enabled: false,
         property_match_enabled: false,
         proposals_enabled: false,
         owner_notice_retention: None,

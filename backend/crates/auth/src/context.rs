@@ -66,6 +66,7 @@ pub struct AuthConfig {
     pub agency_properties_enabled: bool,
     pub contract_templates_enabled: bool,
     pub visits_enabled: bool,
+    pub property_visits_enabled: bool,
     pub account_balances_enabled: bool,
     pub property_match_enabled: bool,
     pub proposals_enabled: bool,
@@ -204,6 +205,13 @@ impl AuthContext {
 
     pub fn visits_enabled(&self) -> bool {
         self.config.visits_enabled
+    }
+
+    /// They are part of the visits and of the properties, and do not exist without both.
+    pub fn property_visits_enabled(&self) -> bool {
+        self.config.properties_enabled
+            && self.config.visits_enabled
+            && self.config.property_visits_enabled
     }
 
     pub fn account_balances_enabled(&self) -> bool {

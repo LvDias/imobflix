@@ -131,6 +131,7 @@ pub fn log(
         departure_wait_term = on(departures.waits),
         referrals = on(referrals_enabled),
         visits = on(auth.visits_enabled),
+        property_visits = of_properties(auth.visits_enabled && auth.property_visits_enabled),
         account_balances = on(auth.account_balances_enabled),
         property_match = of_properties(auth.property_match_enabled),
         proposals = on(auth.proposals_enabled),
