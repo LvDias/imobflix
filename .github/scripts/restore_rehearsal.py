@@ -971,7 +971,7 @@ class Agency:
 
     def ask_to_erase_zilda(self):
         leaves = self.leaves_with_zilda()
-        expect([len(ids) for ids in leaves.values()], [1, 0, 0], "one property leaves with Zilda")
+        expect([len(ids) for ids in leaves.values()], [1, 0, 0, 0, 0], "one property leaves with Zilda")
         ids = [(name, id) for name, ids in leaves.items() for id in ids]
         sent = form(("reason", "A pessoa pediu"), ("current_password", self.dora.password), *ids)
         self.erasure = self.dora.ok("POST", f"/contacts/{self.zilda}/erasure-requests", **sent)["id"]
