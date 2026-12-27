@@ -45,7 +45,7 @@
 - **A router of its own** (`infra/http/platform`), nested in `app/src/http.rs` beside `/api` and never part of `closed_api`, so the tools of the chat do not have it. From the outside in: `hide`, `protect`, the gate `only_the_team`, `terms_routes::close`, the routes.
 - **Who did not pass the gate gets the 404 of an unknown address,** whatever is wrong with the request: `hide` lets out only an answer that the gate marked. Never 401, 405 nor 500.
 - **Every route goes through `only(..)`,** or a wrong method answers with the `Allow` header, which axum writes outside every layer.
-- **Every use case behind the entry begins with `PlatformAccess::require`:** the gate only asks whether the person is in the list. An error of it is a refusal.
+- **The entry, password and code, is a second layer** (`only_who_entered`, `PlatformAccess::require`), around every route but the two of the entry: the gate only asks whether the person is in the list. A router of a new subject goes under it too. An error of any of them is a refusal.
 - `AuthContext::creci_check(user_id)` is the only question that other modules ask about a check. An error is a refusal too.
 
 ## Broker profile

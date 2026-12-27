@@ -2,6 +2,7 @@ use axum::Extension;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Request as HttpRequest, header};
 use axum::routing::get;
+use serde_json::Value;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -103,5 +104,70 @@ async fn who_is_of_the_team_reaches_the_routes_and_no_answer_lists_the_methods(p
         let (status, headers, _) = ask(&api, &cookie, site, method, "/platform/probe").await;
         assert_eq!(status, 404);
         assert!(!headers.contains_key(header::ALLOW), "{headers:?}");
+    }
+}
+
+/// The real routes, as in the contract: the method, and the address with an id.
+fn routes_of(doc: utoipa::openapi::OpenApi) -> Vec<(String, String)> {
+    let doc = serde_json::to_value(doc).unwrap();
+    let mut routes = Vec::new();
+    for (path, operations) in doc["paths"].as_object().unwrap() {
+        let path = path.replace("{user_id}", &Uuid::now_v7().to_string());
+        for method in operations.as_object().unwrap().keys() {
+            routes.push((method.to_uppercase(), path.clone()));
+        }
+    }
+    routes
+}
+
+fn real_api(pool: PgPool, access: FakePlatformAccess) -> Router {
+    let mut context = context(pool);
+    context.platform_access = Arc::new(access);
+    let area = for_the_team(platform_router(&context), &context);
+    Router::new().nest("/platform", area).fallback(no_route)
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn without_the_entry_only_the_routes_of_the_entry_answer(pool: PgPool) {
+    let cookie = signed_in(&pool).await;
+    let cases = routes_of(cases::ApiDoc::openapi());
+    assert_eq!(cases.len(), 8);
+    for (access, code) in [
+        (FakePlatformAccess::NotEntered, "platform_entry_required"),
+        (FakePlatformAccess::WithoutTwoSteps, "two_factor_required"),
+    ] {
+        let api = real_api(pool.clone(), access);
+        for (method, path) in &cases {
+            let (status, _, body) = ask(&api, &cookie, "same-origin", method, path).await;
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            let answer = (status, body["error"]["code"].as_str());
+            assert_eq!(answer, (403, Some(code)), "{method} {path}");
+        }
+    }
+
+    let api = real_api(pool, FakePlatformAccess::NotEntered);
+    for (method, path) in routes_of(entry::ApiDoc::openapi()) {
+        let (_, _, body) = ask(&api, &cookie, "same-origin", &method, &path).await;
+        let body = String::from_utf8(body).unwrap();
+        assert!(!body.contains("platform_entry_required"), "{method} {path}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn no_real_route_lists_its_methods_to_the_team(pool: PgPool) {
+    let cookie = signed_in(&pool).await;
+    let api = real_api(pool, FakePlatformAccess::Entered);
+    let routes = routes_of(ApiDoc::openapi());
+    assert_eq!(routes.len(), 10);
+    for (method, path) in &routes {
+        for other in METHODS {
+            // axum answers HEAD with the GET.
+            if other == method || (other == "HEAD" && method == "GET") {
+                continue;
+            }
+            let (status, headers, _) = ask(&api, &cookie, "same-origin", other, path).await;
+            let answer = (status, headers.contains_key(header::ALLOW));
+            assert_eq!(answer, (404, false), "{other} {path}");
+        }
     }
 }

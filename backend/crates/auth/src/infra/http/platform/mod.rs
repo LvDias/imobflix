@@ -24,9 +24,10 @@ use crate::infra::http::protect;
 
 /// Without the prefix `/platform`, which only the documents have: the API nests the area in it.
 pub fn platform_router(context: &AuthContext) -> Router {
+    let entered = middleware::from_fn_with_state(context.platform_access.clone(), only_who_entered);
     Router::new()
         .merge(entry::router(context))
-        .merge(cases::router(context))
+        .merge(cases::router(context).route_layer(entered))
         .fallback(no_route)
 }
 
@@ -68,6 +69,17 @@ async fn only_the_team(
     let mut response = next.run(request).await;
     response.extensions_mut().insert(InTheTeam);
     Ok(response)
+}
+
+/// Password and code. Here and not in each use case, where one could forget it.
+async fn only_who_entered(
+    State(access): State<Arc<dyn PlatformAccess>>,
+    user: SignedInUser,
+    request: Request,
+    next: Next,
+) -> Result<Response, UseCaseError> {
+    access.require(&user).await?;
+    Ok(next.run(request).await)
 }
 
 async fn hide(request: Request, next: Next) -> Response {
