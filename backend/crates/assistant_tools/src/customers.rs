@@ -90,7 +90,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "list_stages",
-            "Etapas do funil, na ordem, com o identificador que list_deals usa.",
+            "Etapas do funil, na ordem, com o identificador que list_deals usa. funnel rent: do funil de locação.",
             "/api/stages",
             &[],
             &[],
@@ -98,7 +98,7 @@ pub fn tools() -> Vec<Tool> {
         ),
         read(
             "list_deals",
-            "Negócios do funil. Valores em centavos de real. O total considera os filtros usados.",
+            "Negócios do funil. Valores em centavos de real; com funnel rent, é o aluguel por mês. O total considera os filtros usados.",
             "/api/deals",
             LIST,
             &[
@@ -265,7 +265,7 @@ fn follow_ups(body: &Value) -> Value {
 }
 
 fn stages(body: &Value) -> Value {
-    json!({ "stages": rows(body, |stage| pick(stage, &["id", "name", "kind"])) })
+    json!({ "stages": rows(body, |stage| pick(stage, &["id", "name", "kind", "funnel"])) })
 }
 
 fn deals(body: &Value) -> Value {
@@ -277,6 +277,7 @@ fn deals(body: &Value) -> Value {
                 "id",
                 "property_title",
                 "stage_id",
+                "funnel",
                 "value_cents",
                 "due_on",
                 "is_late",
@@ -310,6 +311,7 @@ fn deal(body: &Value) -> Value {
             "floor_plan",
             "description",
             "stage_id",
+            "funnel",
             "value_cents",
             "due_on",
             "is_late",

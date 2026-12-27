@@ -76,6 +76,7 @@ list_follow_ups
   without_assignee.link
   without_assignee.notice
 list_stages
+  stages.funnel
   stages.id
   stages.kind
   stages.name
@@ -85,6 +86,7 @@ list_deals
   deals.customer.contact_id
   deals.customer.name
   deals.due_on
+  deals.funnel
   deals.id
   deals.is_late
   deals.labels
@@ -110,6 +112,7 @@ read_deal
   deal.development
   deal.due_on
   deal.floor_plan
+  deal.funnel
   deal.id
   deal.is_late
   deal.labels
