@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 pub use super::catalogue_epoch::Cause;
 use super::catalogue_epoch::raise_offers;
+use super::catalogue_gate::{had_authorization_since, shown};
 use super::photo_row::{self, PhotoRow};
 use super::postgres_property_repository::current_authorization;
 use super::postgres_site_listing_repository::{held, lock_listings, write_copy};
@@ -690,38 +691,30 @@ pub struct AccessNumber {
     pub had_authorization: bool,
 }
 
-/// Makes the line of who asks, or reads the one that is there. Who asks already found the offer by the gate of the
-/// catalogue: here it is only refused to who is out of its audience.
+/// Makes the line of who asks, or reads the one that is there, of an offer that this account sees now.
 pub async fn open_access(
     pool: &PgPool,
     viewer: &CatalogueViewer,
     offer_id: Uuid,
 ) -> Result<i64, UseCaseError> {
     let mut tx = pool.begin().await?;
-    // First, and alone: whoever is changing the offer ends before, and the next statement sees the audience of now.
-    let captor: Option<Uuid> = sqlx::query_scalar(
-        "SELECT workspace_id FROM properties.catalogue_offers \
-         WHERE id = $1 AND workspace_id = ANY ($2) AND workspace_id <> $3 FOR KEY SHARE",
-    )
-    .bind(offer_id)
-    .bind(viewer.captors())
-    .bind(viewer.workspace_id())
-    .fetch_optional(&mut *tx)
-    .await?;
+    // First, and alone: whoever is changing the offer ends before, and the next statement sees what it is now.
+    sqlx::query("SELECT 1 FROM properties.catalogue_offers WHERE id = $1 FOR KEY SHARE")
+        .bind(offer_id)
+        .execute(&mut *tx)
+        .await?;
+    let sql = format!(
+        "SELECT o.workspace_id {} AND o.id = $4 AND o.workspace_id <> $1",
+        shown()
+    );
+    let captor: Option<Uuid> = sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(viewer.workspace_id())
+        .bind(viewer.captors())
+        .bind(today())
+        .bind(offer_id)
+        .fetch_optional(&mut *tx)
+        .await?;
     let captor = captor.ok_or_else(no_offer)?;
-    let is_seen: bool = sqlx::query_scalar(
-        "SELECT o.audience = 'everyone' OR EXISTS (SELECT 1 FROM properties.catalogue_audiences a \
-         WHERE a.offer_id = o.id AND a.reader_workspace_id = $3) \
-         FROM properties.catalogue_offers o WHERE o.workspace_id = $1 AND o.id = $2",
-    )
-    .bind(captor)
-    .bind(offer_id)
-    .bind(viewer.workspace_id())
-    .fetch_one(&mut *tx)
-    .await?;
-    if !is_seen {
-        return Err(no_offer());
-    }
     sqlx::query(
         "INSERT INTO properties.catalogue_accesses (offer_id, workspace_id, reader_workspace_id, epoch) \
          VALUES ($1, $2, $3, 0) ON CONFLICT DO NOTHING",
@@ -740,8 +733,7 @@ pub async fn open_access(
     Ok(epoch)
 }
 
-/// `None` when the offer was closed, or when this account never asked. The authorization that counts only moves forward
-/// with the day, and a write that changes which one it is raises the number: so the two ends prove the days between.
+/// `None` when the offer was closed, or when this account never asked.
 pub async fn access_number(
     pool: &PgPool,
     offer_id: Uuid,
@@ -749,15 +741,11 @@ pub async fn access_number(
     asked_on: Date,
 ) -> Result<Option<AccessNumber>, UseCaseError> {
     let sql = format!(
-        "SELECT s.epoch, s.epoch_cause, (SELECT bool_and(coalesce(current.id = o.partners_authorization_id \
-           AND current.storage_key = o.partners_file_key \
-           AND coalesce(current.ended_on, current.ends_on, day.at) >= day.at, false)) \
-           FROM unnest(ARRAY[$3, $4]::date[]) AS day (at) LEFT JOIN LATERAL ({}) current ON true) \
-         FROM properties.catalogue_accesses s \
+        "SELECT s.epoch, s.epoch_cause, {} FROM properties.catalogue_accesses s \
          JOIN properties.catalogue_offers o ON o.workspace_id = s.workspace_id AND o.id = s.offer_id \
          JOIN properties.properties p ON p.workspace_id = o.workspace_id AND p.id = o.property_id \
          WHERE s.offer_id = $1 AND s.reader_workspace_id = $2",
-        current_authorization("'sale'", "day.at")
+        had_authorization_since("$3", "$4")
     );
     let row: Option<(i64, Option<String>, bool)> = sqlx::query_as(AssertSqlSafe(sql))
         .bind(offer_id)

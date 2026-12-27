@@ -49,10 +49,11 @@ const ADDRESS: [&str; 9] = [
 fn writes(body: &str) -> bool {
     let verbs = ["INSERT INTO ", "UPDATE ", "DELETE FROM "];
     verbs.iter().any(|verb| {
-        let mut rests = body.split(&format!("{verb}properties.")).skip(1);
+        let write = format!("{verb}properties.");
+        let mut rests = body.split(&write).skip(1);
         rests.any(|rest| {
-            let table = rest.split(|one: char| !one.is_ascii_alphanumeric() && one != '_');
-            let table = table.into_iter().next().unwrap_or_default();
+            let mut words = rest.split(|one: char| !one.is_ascii_alphanumeric() && one != '_');
+            let table = words.next().unwrap_or_default();
             rest.starts_with('{') || ["owners", "authorizations", "properties"].contains(&table)
         })
     })

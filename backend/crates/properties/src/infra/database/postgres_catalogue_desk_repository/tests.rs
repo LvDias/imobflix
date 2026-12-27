@@ -16,7 +16,14 @@ use crate::infra::http::photo::tests::Api;
 use crate::{PublishedListings, SiteListingUseCases, published_listings, site_listings};
 
 const SITE: &str = "workspace:write";
-const WHOLE: [&str; 6] = [READ, WRITE, MANAGE, SITE, "customer:document", "customer:read"];
+const WHOLE: [&str; 6] = [
+    READ,
+    WRITE,
+    MANAGE,
+    SITE,
+    "customer:document",
+    "customer:read",
+];
 const PDF: &[u8] = b"%PDF-1.7 inventado";
 
 struct Scene {
@@ -116,8 +123,11 @@ impl Scene {
     }
 
     async fn version(&self, id: Uuid) -> i64 {
-        self.one("SELECT version FROM properties.properties WHERE id = $1", id)
-            .await
+        self.one(
+            "SELECT version FROM properties.properties WHERE id = $1",
+            id,
+        )
+        .await
     }
 
     async fn owners(&self, id: Uuid, contact_ids: &[Uuid]) {
@@ -320,7 +330,10 @@ async fn each_place_shows_the_property_and_leaves_it_by_itself(pool: PgPool) {
     let key = "SELECT public_key FROM properties.site_listing_photos WHERE property_id = $1";
     let public_key: Uuid = scene.one(key, id).await;
     let photo = scene.public.photo(public_key, 320).await.unwrap();
-    assert!(photo.is_none(), "a photo only of the catalogue is on the site");
+    assert!(
+        photo.is_none(),
+        "a photo only of the catalogue is on the site"
+    );
     let named = "SELECT count(*) FROM properties.catalogue_offer_photos WHERE property_id = $1";
     assert_eq!(scene.one::<i64>(named, id).await, 1);
 
@@ -345,7 +358,8 @@ async fn each_place_shows_the_property_and_leaves_it_by_itself(pool: PgPool) {
     assert_ne!(new.offer, first.offer);
     scene.save(id, true, None).await;
     assert_eq!(scene.places(id).await, (true, false));
-    let closed = [first.offer, new.offer].map(|offer| json!({ "offer_id": offer.unwrap().offer_id }));
+    let closed =
+        [first.offer, new.offer].map(|offer| json!({ "offer_id": offer.unwrap().offer_id }));
     assert_eq!(scene.told("property.offer_closed").await, closed);
 }
 
@@ -401,7 +415,9 @@ async fn another_owner_address_or_authorization_raises_the_number_of_every_reade
         one
     };
 
-    scene.change(id, json!({ "sale_price_cents": 60_000_000, "floor": 7 })).await;
+    scene
+        .change(id, json!({ "sale_price_cents": 60_000_000, "floor": 7 }))
+        .await;
     scene.status(id, "reserved").await;
     assert_eq!(numbers().await, (0, None));
 
@@ -438,7 +454,13 @@ async fn another_owner_address_or_authorization_raises_the_number_of_every_reade
 
     scene.replace_file(id, &given).await;
     assert!(numbers().await.0 > before);
-    assert!(scene.row(id).await.holds.contains(&OfferHold::PartnersNotConfirmed));
+    assert!(
+        scene
+            .row(id)
+            .await
+            .holds
+            .contains(&OfferHold::PartnersNotConfirmed)
+    );
 
     let before = numbers().await.0;
     scene.save(id, false, everyone()).await;
@@ -519,7 +541,11 @@ async fn only_who_leaves_the_audience_loses_the_address(pool: PgPool) {
     assert!(matches!(refused, Err(UseCaseError::NotFound(_))));
 
     scene.save(id, false, chosen(&[eva])).await;
-    assert_eq!(scene.number(offer_id, bruno).await, (1, audience), "already out");
+    assert_eq!(
+        scene.number(offer_id, bruno).await,
+        (1, audience),
+        "already out"
+    );
     assert_eq!(scene.number(offer_id, eva).await, (0, None));
 
     // Back in it, the old number stays old.
@@ -570,7 +596,10 @@ async fn the_list_says_everything_that_holds_an_offer_in_the_order_of_the_screen
     let (id, _, _) = scene.offered().await;
     let (other, _) = scene.property().await;
     let page = async |filter: DeskFilter| {
-        let list = scene.desk.list.handle(&scene.ana, filter, PageRequest::default());
+        let list = scene
+            .desk
+            .list
+            .handle(&scene.ana, filter, PageRequest::default());
         let (rows, total) = list.await.unwrap();
         assert_eq!(rows.len(), usize::try_from(total).unwrap());
         let ids = rows.into_iter().map(|one| one.row.property_id);
@@ -602,9 +631,24 @@ async fn the_list_says_everything_that_holds_an_offer_in_the_order_of_the_screen
             id,
         )
         .await;
-    scene.run("UPDATE properties.site_listings SET is_checked = false WHERE property_id = $1", id).await;
-    scene.run("DELETE FROM properties.site_listing_photos WHERE property_id = $1", id).await;
-    scene.run("UPDATE properties.properties SET sale_price_cents = NULL WHERE id = $1", id).await;
+    scene
+        .run(
+            "UPDATE properties.site_listings SET is_checked = false WHERE property_id = $1",
+            id,
+        )
+        .await;
+    scene
+        .run(
+            "DELETE FROM properties.site_listing_photos WHERE property_id = $1",
+            id,
+        )
+        .await;
+    scene
+        .run(
+            "UPDATE properties.properties SET sale_price_cents = NULL WHERE id = $1",
+            id,
+        )
+        .await;
     scene.run("UPDATE properties.authorizations SET storage_key = NULL, file_name = NULL, content_type = NULL, \
          size_bytes = NULL, sent_at = NULL WHERE property_id = $1", id).await;
     assert_eq!(
@@ -619,7 +663,7 @@ async fn the_list_says_everything_that_holds_an_offer_in_the_order_of_the_screen
             OfferHold::Held,
         ]
     );
-    assert_eq!(page(filter(true, true)).await, []);
+    assert!(page(filter(true, true)).await.is_empty());
     assert_eq!(page(filter(true, false)).await, [id]);
 }
 
@@ -669,7 +713,14 @@ async fn who_only_reads_changes_nothing_and_another_account_finds_nothing(pool: 
     let version = scene.row(id).await.version;
     let account = scene.account();
     let assistant = scene.api.person(account, &[READ]);
-    let list = scene.desk.list.handle(&assistant, DeskFilter { is_offered: true, ..DeskFilter::default() }, PageRequest::default());
+    let list = scene.desk.list.handle(
+        &assistant,
+        DeskFilter {
+            is_offered: true,
+            ..DeskFilter::default()
+        },
+        PageRequest::default(),
+    );
     assert_eq!(list.await.unwrap().1, 1);
     scene.desk.get_draft.handle(&assistant, id).await.unwrap();
 
@@ -680,8 +731,18 @@ async fn who_only_reads_changes_nothing_and_another_account_finds_nothing(pool: 
         let refused = [
             scene.desk.save.handle(who, request).await.err(),
             scene.desk.take_out.handle(who, id, version).await.err(),
-            scene.desk.confirm.everyone(who, &[(id, version)]).await.err(),
-            scene.desk.confirm.chosen(who, id, version, &[Uuid::now_v7()]).await.err(),
+            scene
+                .desk
+                .confirm
+                .everyone(who, &[(id, version)])
+                .await
+                .err(),
+            scene
+                .desk
+                .confirm
+                .chosen(who, id, version, &[Uuid::now_v7()])
+                .await
+                .err(),
         ];
         for refused in refused {
             assert!(matches!(refused, Some(UseCaseError::Forbidden)));
@@ -692,8 +753,18 @@ async fn who_only_reads_changes_nothing_and_another_account_finds_nothing(pool: 
     let refused = [
         scene.desk.get_draft.handle(&stranger, id).await.err(),
         scene.desk.save.handle(&stranger, request).await.err(),
-        scene.desk.take_out.handle(&stranger, id, version).await.err(),
-        scene.desk.confirm.everyone(&stranger, &[(id, version)]).await.err(),
+        scene
+            .desk
+            .take_out
+            .handle(&stranger, id, version)
+            .await
+            .err(),
+        scene
+            .desk
+            .confirm
+            .everyone(&stranger, &[(id, version)])
+            .await
+            .err(),
     ];
     for refused in refused {
         assert!(matches!(refused, Some(UseCaseError::NotFound(_))));
@@ -720,7 +791,10 @@ async fn after_a_restore_all_are_confirmed_or_none(pool: PgPool) {
         .map(|row| (row.property_id, row.version));
     let confirm = &scene.desk.confirm;
 
-    assert_eq!(field(confirm.everyone(&scene.ana, &[of_a, of_c]).await), "offers");
+    assert_eq!(
+        field(confirm.everyone(&scene.ana, &[of_a, of_c]).await),
+        "offers"
+    );
     assert_eq!(field(confirm.everyone(&scene.ana, &[]).await), "offers");
     let old = confirm.everyone(&scene.ana, &[of_a, (b, of_b.1 - 1)]).await;
     assert!(is_conflict(old));
@@ -729,16 +803,31 @@ async fn after_a_restore_all_are_confirmed_or_none(pool: PgPool) {
     // Saving the texts of one that waits does not confirm it.
     let saved = scene.save(a, false, everyone()).await;
     assert_eq!(saved.holds, [OfferHold::Restored]);
-    let rows = confirm.everyone(&scene.ana, &[of_b, (a, saved.version)]).await;
+    let rows = confirm
+        .everyone(&scene.ana, &[of_b, (a, saved.version)])
+        .await;
     let rows: Vec<_> = rows.unwrap().into_iter().map(|one| one.row).collect();
-    assert_eq!(rows.iter().map(|row| row.property_id).collect::<Vec<_>>(), [b, a]);
+    assert_eq!(
+        rows.iter().map(|row| row.property_id).collect::<Vec<_>>(),
+        [b, a]
+    );
     assert!(rows.iter().all(|row| row.holds.is_empty()));
     assert_eq!(rows[0].version, of_b.1 + 1);
 
-    let row = confirm.chosen(&scene.ana, c, of_c.1, &[eva]).await.unwrap().row;
-    assert_eq!(row.offer.unwrap().audience, OfferAudience::Chosen(vec![eva]));
+    let row = confirm
+        .chosen(&scene.ana, c, of_c.1, &[eva])
+        .await
+        .unwrap()
+        .row;
+    assert_eq!(
+        row.offer.unwrap().audience,
+        OfferAudience::Chosen(vec![eva])
+    );
     assert_eq!(waiting().await, 0);
-    assert_eq!(scene.number(offer_c, bruno).await, (1, Some(Cause::Audience)));
+    assert_eq!(
+        scene.number(offer_c, bruno).await,
+        (1, Some(Cause::Audience))
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -757,6 +846,9 @@ async fn the_audit_never_says_who_was_chosen_nor_the_texts(pool: PgPool) {
         .collect();
     assert_eq!(of_offer.len(), 2);
     for entry in of_offer {
-        assert!(!entry.contains(&bruno.to_string()) && !entry.contains("ventilado"), "{entry}");
+        assert!(
+            !entry.contains(&bruno.to_string()) && !entry.contains("ventilado"),
+            "{entry}"
+        );
     }
 }
