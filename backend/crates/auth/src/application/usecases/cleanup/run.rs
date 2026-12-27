@@ -22,9 +22,18 @@ impl RunCleanupUseCase {
     pub async fn handle(&self) {
         let now = clock::now();
         let repository = &self.cleanup_repository;
-        let (rate_limits, sessions, contact_changes, previous_emails, person_events, files) = tokio::join!(
+        let (
+            rate_limits,
+            sessions,
+            recovery_links,
+            contact_changes,
+            previous_emails,
+            person_events,
+            files,
+        ) = tokio::join!(
             repository.delete_rate_limits(now - RATE_LIMIT_RETENTION),
             repository.delete_sessions(Session::idle_cutoff(now)),
+            repository.delete_recovery_links(now),
             repository.delete_contact_changes(now - CONTACT_CHANGE_RETENTION),
             repository.delete_previous_emails(now - PREVIOUS_EMAIL_LIFETIME),
             self.delete_person_events(now),
@@ -33,6 +42,7 @@ impl RunCleanupUseCase {
         for (target, result) in [
             ("rate_limits", rate_limits),
             ("sessions", sessions),
+            ("recovery_links", recovery_links),
             ("contact_changes", contact_changes),
             ("previous_emails", previous_emails),
             ("person_events", person_events),
@@ -260,6 +270,7 @@ mod tests {
             days,
             [
                 ("sessions", 30),
+                ("recovery_links", 0),
                 ("contact_changes", 1),
                 ("previous_emails", 7),
                 ("person_events", 180)

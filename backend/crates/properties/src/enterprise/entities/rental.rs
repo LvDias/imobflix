@@ -336,12 +336,16 @@ impl Rental {
     /// An adjustment may be recorded before the day it starts, and one that starts after the ending was
     /// never the rent.
     pub fn rent_on(&self, day: Date) -> i64 {
+        self.adjusted_rent_on(day)
+            .unwrap_or(self.0.terms.rent_cents)
+    }
+
+    /// None before the first adjustment.
+    pub fn adjusted_rent_on(&self, day: Date) -> Option<i64> {
         let ending = self.0.ending.as_ref();
         let day = ending.map_or(day, |ending| day.min(ending.ended_on));
         let mut started = self.0.adjustments.iter().filter(|one| one.starts_on <= day);
-        started
-            .next_back()
-            .map_or(self.0.terms.rent_cents, |one| one.new_rent_cents)
+        started.next_back().map(|one| one.new_rent_cents)
     }
 
     /// In money, by the rent of that day.

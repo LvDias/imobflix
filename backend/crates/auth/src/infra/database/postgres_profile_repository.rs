@@ -125,12 +125,12 @@ fn context(user_id: Uuid, column: &str) -> String {
     format!("broker_profiles.{column}:{user_id}")
 }
 
-fn document(document_type: Option<String>, number: Option<String>) -> Option<Document> {
+pub(super) fn document(document_type: Option<String>, number: Option<String>) -> Option<Document> {
     let document_type = DocumentType::parse(&document_type?)?;
     Some(Document::restore(document_type, number?))
 }
 
-fn stored_file(workspace_id: Option<Uuid>, key: Option<String>) -> Option<StoredFile> {
+pub(super) fn stored_file(workspace_id: Option<Uuid>, key: Option<String>) -> Option<StoredFile> {
     Some(StoredFile {
         workspace_id: workspace_id?,
         key: key?,

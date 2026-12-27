@@ -34,12 +34,14 @@ impl CurrentPasswordCheck {
     ) -> Result<(), UseCaseError> {
         let email = user.email().normalized();
         let email_and_ip = format!("{email}|{ip_subject}");
+        // Apart from the sign-ins: only who is signed in counts here.
+        let signed_in = format!("{email}|signed_in");
         let reservation = self
             .rate_limiter
             .reserve(
                 &[
                     (self.limits.failed_sign_ins_per_email_and_ip, &email_and_ip),
-                    (self.limits.failed_sign_ins_per_email, email),
+                    (self.limits.failed_sign_ins_per_email, &signed_in),
                     (self.limits.failed_sign_ins_per_ip, ip_subject),
                 ],
                 clock::now(),

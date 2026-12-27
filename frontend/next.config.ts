@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   pageExtensions: process.env.E2E_FIXTURES ? ["e2e.tsx", "tsx", "ts"] : ["tsx", "ts"],
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: { globalNotFound: true },
   turbopack: {
     rules: {
       "*.css": {

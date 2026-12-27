@@ -9,7 +9,7 @@ mod floor_plan;
 mod followed_deal;
 mod options;
 mod owner;
-mod photo;
+pub(crate) mod photo;
 mod price_list;
 mod property;
 mod registry_number;
@@ -29,8 +29,10 @@ use utoipa::OpenApi;
 
 use crate::application::usecases::photo::PhotoDesk;
 use crate::application::usecases::photo::list_covers::ListCoversUseCase;
+use crate::application::usecases::site_listing::SiteListingDesk;
 use crate::context::PropertiesContext;
 use crate::infra::database::PostgresPhotoRepository;
+use crate::infra::database::PostgresSiteListingRepository;
 use crate::infra::images::WebpPreparer;
 
 /// What an agency reaches with `AGENCY_PROPERTIES_ENABLED` on. A new route stays closed until somebody writes it
@@ -153,6 +155,14 @@ impl OpenApi for ApiDoc {
         doc.merge(development_photo::ApiDoc::openapi());
         doc.merge(rental_month::ApiDoc::openapi());
         doc
+    }
+}
+
+pub fn site_listing_desk(context: &PropertiesContext) -> SiteListingDesk {
+    SiteListingDesk {
+        property_desk: property::desk(context),
+        site_listing_repository: Arc::new(PostgresSiteListingRepository::new(context.write_door())),
+        storage: context.storage.clone(),
     }
 }
 

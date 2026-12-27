@@ -1,6 +1,7 @@
 use auth::AuthConfig;
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
+use sites::SiteSwitches;
 use sqlx::PgPool;
 
 /// What the guide of the deploy asks about the server, as the API itself sees it.
@@ -69,14 +70,26 @@ pub fn log(
     departures: DepartureSwitches,
     photos: &PhotoSpace,
     has_chat: bool,
+    sites: &SiteSwitches,
     server: &Server,
 ) {
     let database = server.database.as_ref();
     let on = |is_on: bool| if is_on { "on" } else { "off" };
     let gigabytes = |bytes: i64| bytes / 1_000_000_000;
+    // In words: a misspelled name of the variable gives this same answer.
+    let inviters = auth.only_own_account_inviters().map_or_else(
+        || "all individual accounts".into(),
+        |accounts| accounts.len().to_string(),
+    );
+    if auth.own_account_inviters.is_empty() {
+        tracing::info!(
+            "OWN_ACCOUNT_INVITERS is not set: every individual account may invite somebody to create an account of their own"
+        );
+    }
     let of_properties = |is_on: bool| on(auth.properties_enabled && is_on);
     tracing::info!(
         sign_up = if auth.sign_up_open { "open" } else { "closed" },
+        own_account_inviters = inviters.as_str(),
         terms = %auth.terms,
         properties = on(auth.properties_enabled),
         developments = of_properties(auth.developments_enabled),
@@ -88,6 +101,9 @@ pub fn log(
         departure_originals_term = on(departures.originals),
         departure_wait_term = on(departures.waits),
         chat = on(has_chat),
+        broker_sites = on(sites.is_enabled),
+        broker_sites_accounts = sites.accounts.len(),
+        broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),
         person_events_kept_days = %auth
             .person_event_retention
             .map_or("all".into(), |term| term.whole_days().to_string()),

@@ -33,12 +33,13 @@ pub(super) const ONLY_THE_ROUTE_LOCK: [&str; 22] = [
     "POST /api/two-factor/disable",
     "POST /api/workspaces",
 ];
-const WITHOUT_ANY_PERSON: [&str; 11] = [
+const WITHOUT_ANY_PERSON: [&str; 12] = [
     "POST /api/opened-invitation",
     "DELETE /api/opened-invitation",
     "POST /api/password-recoveries",
     "POST /api/password-resets",
     "POST /api/public/lead-forms/{key}/leads",
+    "POST /api/public/sites/{address}/leads",
     "POST /api/sessions/refresh",
     "POST /api/sign-in",
     "POST /api/sign-in/second-step",
@@ -48,7 +49,7 @@ const WITHOUT_ANY_PERSON: [&str; 11] = [
 ];
 
 pub(super) fn operations() -> Vec<(String, String)> {
-    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let doc = contract();
     let mut found = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
         for method in operations.as_object().unwrap().keys() {
@@ -97,8 +98,8 @@ pub(super) fn contexts(pool: &PgPool) -> (AuthContext, CustomersContext) {
 
 fn without_the_route_lock(pool: &PgPool, actor: Actor) -> Router {
     let (auth, customers) = contexts(pool);
-    let api =
-        http::routes_without_the_lock(pool.clone(), &auth, customers, assistant_on(), roomy());
+    let configured = sites::configured(pool, [actor.workspace_id()]);
+    let api = http::routes_without_the_lock(pool.clone(), &auth, customers, configured, roomy());
     Router::new()
         .nest("/api", api)
         .layer(Extension(actor))
@@ -134,7 +135,7 @@ pub(super) async fn stored(pool: &PgPool) -> String {
         "SELECT string_agg(table_name || md5(query_to_xml(format( \
          'SELECT t::text FROM %I.%I t ORDER BY 1', table_schema, table_name), true, false, '')::text), ',' \
          ORDER BY table_schema, table_name) FROM information_schema.tables \
-         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'dashboards', 'properties') \
+         WHERE table_schema IN ('kernel', 'audit', 'auth', 'billing', 'customers', 'finance', 'assistant', 'dashboards', 'properties', 'sites') \
          AND table_type = 'BASE TABLE' AND table_name <> '_sqlx_migrations'",
     )
     .fetch_one(pool)
@@ -434,6 +435,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
     let acceptance = json!({ "text_version": 1 });
     let personal_books = json!({ "enabled": true });
     let dashboard = json!({ "name": "Painel", "cards": [] });
+    let site = sites::any_body();
     let mut refused = 0;
     let mut wrong = Vec::new();
     for (method, path) in operations() {
@@ -452,6 +454,7 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             "/api/assistant/acceptances" => Some(&acceptance),
             "/api/assistant/personal-books" => Some(&personal_books),
             "/api/dashboards" => Some(&dashboard),
+            path if path.starts_with("/api/site") => Some(&site),
             _ => bodies.iter().find(of_path).map(|(_, body)| body),
         };
         let body = body.map_or(json!({ "version": 1 }), Value::clone);
@@ -462,7 +465,11 @@ async fn refuses_every_write_outside_finance(pool: &PgPool, person: &Person, is_
             false if is_agency && of_properties(&path) => (&with_a_session, 404),
             false => (&with_a_session, 403),
         };
-        let (status, answer) = call(chat, "", &method, &with_ids(&path), body).await;
+        let mut uri = with_ids(&path);
+        if route == "DELETE /api/site/listings/{property_id}" {
+            uri += "?version=1";
+        }
+        let (status, answer) = call(chat, "", &method, &uri, body).await;
         if status != expected || before != stored(pool).await {
             wrong.push(format!("{route} {status} {answer}"));
         }

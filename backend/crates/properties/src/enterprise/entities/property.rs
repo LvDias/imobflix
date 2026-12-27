@@ -363,16 +363,7 @@ impl PropertyData {
     }
 
     pub fn automatic_title(&self) -> String {
-        let category = self.category.label();
-        let district = match self.district.is_empty() {
-            true => &self.city,
-            false => &self.district,
-        };
-        match self.bedrooms {
-            Some(1) => format!("{category} de 1 quarto, {district}"),
-            Some(count) if count > 1 => format!("{category} de {count} quartos, {district}"),
-            _ => format!("{category}, {district}"),
-        }
+        automatic_title(self.category, self.bedrooms, &self.district, &self.city)
     }
 
     pub fn title(&self) -> String {
@@ -503,6 +494,22 @@ impl PropertyData {
         .into_iter()
         .filter_map(|(section, is_changed)| is_changed.then_some(section))
         .collect()
+    }
+}
+
+/// Only of what the site of the broker also shows.
+pub fn automatic_title(
+    category: Category,
+    bedrooms: Option<i16>,
+    district: &str,
+    city: &str,
+) -> String {
+    let category = category.label();
+    let district = if district.is_empty() { city } else { district };
+    match bedrooms {
+        Some(1) => format!("{category} de 1 quarto, {district}"),
+        Some(count) if count > 1 => format!("{category} de {count} quartos, {district}"),
+        _ => format!("{category}, {district}"),
     }
 }
 

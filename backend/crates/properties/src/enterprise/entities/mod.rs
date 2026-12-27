@@ -30,7 +30,7 @@ pub use price_list::{
 };
 pub use property::{
     Listing, Missing, NOT_REMOVED_NOW, PriceChange, Property, PropertyData, PropertyRecord,
-    RENTAL_IN_FORCE, property_code,
+    RENTAL_IN_FORCE, automatic_title, property_code,
 };
 pub use rental::{
     Adjustment, AdjustmentForm, Ending, EndingForm, Management, NOT_THE_OWNER, NewRent, Rental,
@@ -38,8 +38,9 @@ pub use rental::{
 };
 pub use rental_file::{RentalFile, RentalFileRecord};
 pub use rental_month::{
-    MonthAccount, MonthAction, MonthAmounts, MonthChange, MonthControl, MonthLedger, MonthPart,
-    MonthPick, MonthRecords, MonthRefusal, MonthSheet, MonthSituation, MonthSums, Receipt,
-    RentalMonth, check_control, days_late, due_on, first_month_bounds,
+    Agreed, EarlierAmount, MonthAccount, MonthAction, MonthAmounts, MonthChange, MonthControl,
+    MonthLedger, MonthMove, MonthPart, MonthPick, MonthRecords, MonthRefusal, MonthSheet,
+    MonthSituation, MonthSums, Receipt, RentalItem, RentalMonth, check_control, days_late, due_on,
+    first_month_bounds,
 };
 pub use side_request::{SideChange, SideRequest, TeamMember};

@@ -111,11 +111,15 @@ services:
       DEPARTURE_WAIT_TERM_ENABLED: ${DEPARTURE_WAIT_TERM_ENABLED:-false}
       DEPARTURE_ORIGINALS_TERM_ENABLED: ${DEPARTURE_ORIGINALS_TERM_ENABLED:-false}
       SIGN_UP_OPEN: ${SIGN_UP_OPEN-true}
+      OWN_ACCOUNT_INVITERS: ${OWN_ACCOUNT_INVITERS:-}
       TERMS_VERSIONS: ${TERMS_VERSIONS:-}
       PROPERTIES_ENABLED: ${PROPERTIES_ENABLED:-false}
       DEVELOPMENTS_ENABLED: ${DEVELOPMENTS_ENABLED:-false}
       RENTAL_MONTHS_ENABLED: ${RENTAL_MONTHS_ENABLED:-false}
       AGENCY_PROPERTIES_ENABLED: ${AGENCY_PROPERTIES_ENABLED:-false}
+      BROKER_SITES_ENABLED: ${BROKER_SITES_ENABLED:-false}
+      BROKER_SITES_WORKSPACES: ${BROKER_SITES_WORKSPACES:-}
+      BROKER_SITES_INDEXED: ${BROKER_SITES_INDEXED:-false}
       PERSON_EVENT_RETENTION_DAYS: ${PERSON_EVENT_RETENTION_DAYS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ASSISTANT_MONTHLY_BUDGET_USD: ${ASSISTANT_MONTHLY_BUDGET_USD:-}
@@ -138,7 +142,7 @@ services:
       S3_BUCKET: ${S3_BUCKET:?}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?}
-      TRUSTED_PROXIES: 10.231.77.10/32
+      TRUSTED_PROXIES: 10.231.77.10/32,10.231.77.12/32
       EMAIL_GATEWAY: mailpit
       WHATSAPP_GATEWAY: mailpit
       MAILPIT_URL: http://mailpit:8025
@@ -161,6 +165,7 @@ services:
     networks:
       default:
         aliases: [imobflix-web]
+        ipv4_address: 10.231.77.12
     build:
       context: ../frontend
       args:
@@ -168,6 +173,8 @@ services:
     environment:
       WEB_URL: ${WEB_URL:?}
       S3_PUBLIC_ENDPOINT: http://localhost:${RUSTFS_PORT:-9000}
+      # The public sites are read from the server of the pages, straight from the API. Without it no site exists.
+      API_INTERNAL_URL: http://imobflix-api:8080
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s

@@ -10,7 +10,7 @@ use crate::application::people::{Entering, PropertyPeople};
 use crate::application::repositories::traits::{AdjustmentChange, RentalEvent, RentalUpdate};
 use crate::application::scope::Writer;
 use crate::application::usecases::property::{WRITE, require_documents};
-use crate::enterprise::entities::{Property, Rental};
+use crate::enterprise::entities::{MonthControl, Property, Rental};
 use crate::enterprise::value_objects::{RentalEventKind, RentalField, RentalRole, Status};
 
 pub(super) struct Found<'a> {
@@ -26,6 +26,8 @@ pub(super) struct Change {
     pub kind: Option<RentalEventKind>,
     pub fields: Vec<RentalField>,
     pub adjustment: Option<AdjustmentChange>,
+    /// Of the months, before and after.
+    pub control: Option<[MonthControl; 2]>,
     /// Of the property.
     pub status: Option<Status>,
     /// Whether everybody in it has to be a customer still, and every landlord an owner, and not only who
@@ -42,6 +44,7 @@ impl Change {
             kind: Some(kind),
             fields: Vec::new(),
             adjustment: None,
+            control: None,
             status: None,
             holds_everybody: false,
             people: PropertyPeople::default(),
@@ -66,6 +69,11 @@ fn audited(before: &Rental, change: &Change) -> AuditChanges {
     changes = changes.value("event", kind.unwrap_or("renewal_dismissed"));
     for field in &change.fields {
         changes = changes.changed(field.as_str());
+    }
+    if let Some([before, after]) = &change.control {
+        for field in before.changed_fields(after) {
+            changes = changes.changed(&format!("{field}_payer"));
+        }
     }
     // The 5 years of everybody in it are counted from this date.
     if change.fields.contains(&RentalField::EndedOn) {
@@ -161,6 +169,7 @@ impl RentalDesk {
             entering: &entering,
             added_landlords: &added_landlords,
             property: property_move(actor, found.property, property)?,
+            control: change.control.map(|[_, after]| after),
             event: change.kind.map(|kind| RentalEvent {
                 kind,
                 fields: change.fields,

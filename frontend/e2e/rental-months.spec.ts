@@ -57,7 +57,7 @@ const rentalOf = (receiver: Schemas["PropertyRentReceiverDto"]): Schemas["Proper
   state: "in_force",
   kind: "residential",
   landlords: [party],
-  tenants: [party],
+  tenants: [{ ...party, contact_id: "caio" }],
   guarantors: [],
   removed_parties: 0,
   starts_on: "2026-01-01",
@@ -138,7 +138,10 @@ async function serve(
   {
     isOn = true,
     hasRental = true,
+    // Null in a contract that got the charge without this choice.
+    payer = "tenant" as Schemas["PropertyRentalChargePayerDto"] | null,
     hasDevelopments = false,
+    isFeeOnCharges = false,
     receiver = "broker" as Schemas["PropertyRentReceiverDto"],
     month = {} as Partial<Detail>,
     // What happens to the first record sent: somebody recorded before, its answer is lost, or a person was anonymized.
@@ -149,6 +152,11 @@ async function serve(
   let hasRemovedParty = false;
   const recorded = new Set<string>();
   let on = isOn;
+  let condominiumPayer = payer;
+  const { management } = rentalOf(receiver);
+  let corrected: Partial<Schemas["PropertyRentalDto"]> = isFeeOnCharges
+    ? { management: { terms: { ...management!.terms, fee_base: "rent_and_charges" }, monthly_fee_cents: 29_800, rent_minus_fee_cents: 220_200 } }
+    : {};
   let isRegistered = hasRental;
   let november = monthOf("2026-11", { rent_receiver: receiver, ...month });
   let changes: Change[] = [];
@@ -242,7 +250,7 @@ async function serve(
         isRegistered = true;
         return route.fulfill({ status: 201, json: { data: rentalOf(receiver) } });
       }
-      const data = isRegistered ? [rentalOf(receiver)] : [];
+      const data = isRegistered ? [{ ...rentalOf(receiver), ...corrected }] : [];
       return route.fulfill({
         json: { data, meta: { page: 1, per_page: 20, total: data.length }, can_register: !isRegistered },
       });
@@ -251,8 +259,26 @@ async function serve(
     if (path === "properties/imovel/rentals/locacao/files") {
       return route.fulfill({ json: { data: [], can_send: true, can_remove: true } });
     }
+    if (path === "properties/imovel/rentals/locacao" && method === "PUT") {
+      const { property_tax_payer, terms } = request.postDataJSON() as Schemas["CorrectPropertyRentalBody"];
+      if (!property_tax_payer) {
+        return refuse(422, { code: "validation_error", field: "property_tax_payer", message: "Escolha quem paga o IPTU." });
+      }
+      corrected = { ...corrected, version: 2, property_tax_cents: terms.property_tax_cents };
+      return reply({ ...rentalOf(receiver), ...corrected });
+    }
+    if (path.startsWith("properties/imovel/rentals/locacao/") && path.endsWith("-previews")) {
+      const amounts = { old_total_cents: 250_000, new_total_cents: 260_000, old_fee_cents: 25_000, new_fee_cents: 26_000 };
+      const body = request.postDataJSON() as { amounts_from?: string; payers_from?: string };
+      const from = body.amounts_from ?? body.payers_from ?? "2026-12";
+      const months = ["2026-10", "2026-12", "2027-01"].filter((month) => month >= from);
+      return reply({ months: months.map((month) => ({ month, ...amounts })) });
+    }
     if (path === "properties/imovel/rentals/locacao/month-control") {
-      if (method === "PUT") on = true;
+      if (method === "PUT") {
+        on = true;
+        condominiumPayer = (request.postDataJSON() as Schemas["SetPropertyRentalMonthControlBody"]).condominium_fee ?? null;
+      }
       return reply({
         rental_version: 1,
         is_on: on,
@@ -265,8 +291,9 @@ async function serve(
         latest_month: "2027-12",
         charged_month: on ? "previous" : null,
         is_charged_month_fixed: changes.length > 0,
+        months_to_change_from: ["2026-09", "2026-10", "2026-12", "2027-01"],
         has_condominium_fee: true,
-        condominium_fee: on ? "tenant" : null,
+        condominium_fee: on ? condominiumPayer : null,
         has_property_tax: false,
         property_tax: null,
         brokerage_missing_cents: null,
@@ -409,6 +436,58 @@ for (const width of [320, 360, 768, 1280]) {
     await expect(page.getByText("Controle mês a mês ligado.")).toBeVisible();
     await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
     await expect(row(page)).toBeVisible();
+  });
+}
+
+for (const width of [320, 360, 1280]) {
+  test(`a charge without who pays it leads to the choice by keyboard at ${width}px`, async ({ page }) => {
+    await serve(page, { payer: null });
+    await open(page, address, width);
+    await expect(row(page)).toBeFocused();
+    const notice = page.getByText("O condomínio está fora do valor dos meses, porque falta escolher quem paga.");
+    await expect(notice).toBeVisible();
+    await expectAccessible(page, width);
+    await page.getByRole("button", { name: "Escolher quem paga" }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Ajustar controle" });
+    await expect(sheet.getByRole("radio", { name: /^(O inquilino|Vem com)/, checked: true })).toHaveCount(0);
+    await sheet.getByRole("radio", { name: /^Vem com o aluguel/ }).press("Space");
+    await expect(sheet.getByRole("combobox", { name: /a partir de qual mês/i })).toHaveValue("2026-12");
+    await expect(sheet.getByText("Ao salvar, estes meses mudam:")).toBeVisible();
+    await expectAccessible(page, width);
+    await sheet.getByRole("button", { name: "Salvar" }).press("Enter");
+    await expect(page.getByText("Controle ajustado.")).toBeVisible();
+    await expect(notice).toBeHidden();
+    await expect(page.getByRole("heading", { name: /^Meses/ })).toBeFocused();
+  });
+
+  test(`the correction asks who pays a new charge by keyboard at ${width}px`, async ({ page }) => {
+    await serve(page, { isFeeOnCharges: true });
+    await open(page, address, width);
+    await expect(row(page)).toBeFocused();
+    await page.getByRole("button", { name: /^Mais ações ?da locação/ }).press("Enter");
+    await page.getByRole("button", { name: /^Corrigir/ }).press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Corrigir locação" });
+    await sheet.getByRole("button", { name: /^Condomínio e IPTU/ }).press("Enter");
+    const question = sheet.getByRole("radiogroup", { name: "Quem paga o IPTU?" });
+    await expect(question).toBeHidden();
+    await sheet.getByLabel("IPTU por mês").fill("100");
+    await expect(question).toBeVisible();
+    await expect(sheet.getByRole("radiogroup", { name: "Quem paga o condomínio?" })).toBeHidden();
+    await sheet.getByRole("button", { name: "Salvar correção" }).press("Enter");
+    await expect(sheet.getByText("Escolha quem paga o IPTU.")).toBeVisible();
+    const from = sheet.getByRole("combobox", { name: /a partir de qual mês/i });
+    await expect(from).toHaveValue("2026-12");
+    await expect(sheet.getByText(/^A sua taxa é calculada sobre aluguel, condomínio e IPTU\. Ao salvar, ela passa de R\$ 298,00 por mês para R\$ 308,00 por mês, mesmo quando o inquilino paga direto\.$/)).toBeVisible();
+    await expectAccessible(page, width);
+    await question.getByRole("radio", { name: /^O inquilino paga direto/ }).press("Space");
+    await from.selectOption("2026-10");
+    const save = sheet.getByRole("button", { name: "Salvar correção" });
+    await save.press("Enter");
+    await expect(sheet.getByText("Ao salvar, estes meses mudam:")).toBeInViewport();
+    await expect(page.getByText("Locação corrigida.")).toBeHidden();
+    await expectAccessible(page, width);
+    await save.press("Enter");
+    await expect(page.getByText("Locação corrigida.")).toBeVisible();
   });
 }
 

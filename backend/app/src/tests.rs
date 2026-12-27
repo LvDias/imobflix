@@ -79,6 +79,8 @@ mod rental_money;
 mod restore;
 mod restore_owners;
 mod site_forms;
+mod site_ports;
+mod sites;
 mod stuck_queue;
 mod suspended_accounts;
 mod terms;
@@ -255,10 +257,10 @@ fn router_with_limits(
         .try_init();
     let customers = customers_context(&pool, &auth);
     http::router(
-        pool,
+        pool.clone(),
         auth,
         customers,
-        assistant_on(),
+        sites::configured(&pool, []),
         roomy(),
         upload_limits,
         body_limits,
@@ -342,6 +344,7 @@ fn auth_config() -> AuthConfig {
         agency_creation_enabled: false,
         departures_enabled: false,
         sign_up_open: true,
+        own_account_inviters: Vec::new(),
         properties_enabled: true,
         developments_enabled: true,
         rental_months_enabled: true,
@@ -502,7 +505,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 19] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 20] = [
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
@@ -522,14 +525,19 @@ const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 19] = [
     "/api/password",
     "/api/two-factor",
     "/api/public/lead-forms",
+    "/api/public/site",
 ];
+
+fn contract() -> Value {
+    serde_json::to_value(http::ApiDoc::openapi()).unwrap()
+}
 
 async fn answers_of_every_account_route(
     router: &Router,
     session: &str,
     shown: Option<Uuid>,
 ) -> Vec<(String, u16, Value)> {
-    let doc = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
+    let doc = contract();
     let mut answers = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
         if path == "/api/me"
@@ -1649,6 +1657,12 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "UPDATE assistant.spend_warnings SET warned_at = now()",
         "DELETE FROM assistant.spend_warnings",
         "UPDATE dashboards.dashboards SET member_id = id",
+        "DELETE FROM sites.sites",
+        "DELETE FROM sites.addresses",
+        "UPDATE sites.addresses SET site_id = workspace_id",
+        "INSERT INTO sites.retired_addresses VALUES ('x', now())",
+        "DELETE FROM sites.retired_addresses",
+        "SELECT count(*) FROM sites.templates",
         "UPDATE dashboards.dashboards SET workspace_id = id",
         "SELECT * FROM auth._sqlx_migrations",
         "ALTER TABLE audit.records ADD COLUMN x INT",
@@ -1694,11 +1708,12 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
         "SELECT oid::regclass::text FROM pg_class \
          WHERE relkind IN ('r', 'p') AND relname <> '_sqlx_migrations' \
          AND relnamespace::regnamespace::text NOT IN ('pg_catalog', 'information_schema') \
-         AND oid <> 'auth.account_closures'::regclass \
+         AND oid NOT IN ('auth.account_closures'::regclass, 'sites.templates'::regclass) \
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
          AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
-         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass)))",
+         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass, \
+         'sites.retired_addresses'::regclass)))",
     )
     .fetch_all(&app)
     .await

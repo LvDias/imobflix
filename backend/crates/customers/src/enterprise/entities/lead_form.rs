@@ -6,6 +6,8 @@ use crate::enterprise::value_objects::{LeadIntent, SiteAddress};
 
 const MAX_SITES: usize = 10;
 pub const SITE_FORM_NOTICE: &str = "Com o envio, também ficam guardados o endereço desta página e a campanha que trouxe você até ela.";
+/// The form of the site that we host does not store the campaign.
+pub const BROKER_SITE_NOTICE: &str = "Com o envio, também ficam guardados o endereço desta página e, se for de um imóvel, qual é ele.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeadFormData {
@@ -65,6 +67,18 @@ pub struct LeadForm {
 
 impl LeadForm {
     pub fn new(workspace_id: Uuid, data: LeadFormData) -> Result<Self, UseCaseError> {
+        Self::with_notice(workspace_id, data, SITE_FORM_NOTICE)
+    }
+
+    pub fn of_broker_site(workspace_id: Uuid, data: LeadFormData) -> Result<Self, UseCaseError> {
+        Self::with_notice(workspace_id, data, BROKER_SITE_NOTICE)
+    }
+
+    fn with_notice(
+        workspace_id: Uuid,
+        data: LeadFormData,
+        notice: &str,
+    ) -> Result<Self, UseCaseError> {
         Ok(Self {
             id: Uuid::now_v7(),
             workspace_id,
@@ -72,7 +86,7 @@ impl LeadForm {
             key: Uuid::now_v7(),
             consent_version: 1,
             data: LeadFormData {
-                notice: Some(SITE_FORM_NOTICE.into()),
+                notice: Some(notice.into()),
                 ..data.validated()?
             },
         })
@@ -101,10 +115,28 @@ impl LeadForm {
         data: LeadFormData,
         public_name: Option<String>,
     ) -> Result<Self, UseCaseError> {
+        self.changed_to(data, public_name, SITE_FORM_NOTICE)
+    }
+
+    pub fn updated_of_broker_site(
+        &self,
+        data: LeadFormData,
+        public_name: Option<String>,
+    ) -> Result<Self, UseCaseError> {
+        self.changed_to(data, public_name, BROKER_SITE_NOTICE)
+    }
+
+    /// Every new number has the `notice` of today.
+    fn changed_to(
+        &self,
+        data: LeadFormData,
+        public_name: Option<String>,
+        notice: &str,
+    ) -> Result<Self, UseCaseError> {
         let mut data = data.validated()?;
         let new_text = data.shown() != self.data.shown();
         if new_text {
-            data.notice = Some(SITE_FORM_NOTICE.into());
+            data.notice = Some(notice.into());
             data.policy_name = public_name.filter(|_| data.policy_url.is_some());
         }
         Ok(Self {

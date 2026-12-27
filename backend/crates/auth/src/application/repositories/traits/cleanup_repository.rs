@@ -14,6 +14,8 @@ pub trait CleanupRepository: Send + Sync {
 
     async fn delete_sessions(&self, over_before: OffsetDateTime) -> Result<(), UseCaseError>;
 
+    async fn delete_recovery_links(&self, expired_at: OffsetDateTime) -> Result<(), UseCaseError>;
+
     async fn delete_contact_changes(
         &self,
         created_before: OffsetDateTime,

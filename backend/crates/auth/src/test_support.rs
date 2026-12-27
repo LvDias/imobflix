@@ -67,6 +67,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         agency_creation_enabled: false,
         departures_enabled: false,
         sign_up_open: true,
+        own_account_inviters: Vec::new(),
         properties_enabled: false,
         developments_enabled: false,
         rental_months_enabled: false,
@@ -337,6 +338,7 @@ impl InvitationFixture {
             emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
             support_email: Some(Email::parse("suporte@example.com").unwrap()),
+            only_own_account_inviters: None,
         }
     }
 
@@ -352,6 +354,7 @@ impl InvitationFixture {
             emails_per_user: AuthLimits::default().invitation_emails_per_user,
             web_url: WEB_URL.into(),
             support_email: Some(Email::parse("suporte@example.com").unwrap()),
+            only_own_account_inviters: None,
         }
     }
 

@@ -97,8 +97,10 @@ describe("turning the control on", () => {
     hasCondominium: true,
     hasPropertyTax: false,
     isChargeFixed: false,
+    monthsToChangeFrom: [],
+    payersFrom: null,
   };
-  const typed: ControlValues = { month: "02", year: "2027", charges: "", condominium: "", propertyTax: "" };
+  const typed: ControlValues = { month: "02", year: "2027", charges: "", condominium: "", propertyTax: "", payersFrom: "2027-03" };
 
   it("asks only for what the contract has", () => {
     expect(problems(controlSchema(start).safeParse(typed))).toEqual({
@@ -113,6 +115,7 @@ describe("turning the control on", () => {
       charges: "previous",
       condominium: "tenant",
       propertyTax: null,
+      payersFrom: null,
     });
   });
 });

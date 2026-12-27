@@ -1,12 +1,14 @@
 import { z } from "zod";
 import { businessDate, invalidDate, isValidDate } from "@/components/shared/business-date";
 import { formatMoney, invalidMoney, parseMoney } from "@/components/shared/money";
-import { formatPercentage, parsePercentage, savedPercentage } from "@/features/customers/shared/schemas/fee";
+import { feeCents, formatPercentage, parsePercentage, savedPercentage } from "@/features/customers/shared/schemas/fee";
 import { text } from "@/features/customers/shared/schemas/text";
 import type { Rental, RentalProperty, RentalTerms } from "../api/use-rentals";
+import type { ControlChoices } from "./month";
 import type { Customer } from "./property";
 import { personId } from "../components/person-name";
 
+type ChargePayer = NonNullable<ControlChoices["condominium"]>;
 type Management = NonNullable<RentalTerms["management"]>;
 
 export const maxPeople = 10;
@@ -32,6 +34,10 @@ export type RentalValues = {
   due_day: string;
   condominium_fee_cents: string;
   property_tax_cents: string;
+  condominium_fee_payer: ChargePayer | "";
+  property_tax_payer: ChargePayer | "";
+  // The month that a corrected amount counts from.
+  amounts_from: string;
   guarantee: NonNullable<RentalTerms["guarantee"]> | "";
   guarantee_ends_on: string;
   adjustment_index: string;
@@ -56,9 +62,48 @@ const unfinished = "Termine de cadastrar esta pessoa ou volte para a busca.";
 export const hasTerm = ({ kind, term }: Pick<RentalValues, "kind" | "term">) => kind === "vacation" || term === "date";
 export const hasGuarantee = (guarantee: RentalValues["guarantee"]) => guarantee !== "" && guarantee !== "none";
 
+// One that the contract being corrected does not have yet.
+export const isNewCharge = (saved: Rental | undefined, name: "condominium_fee_cents" | "property_tax_cents", typed: string) =>
+  saved !== undefined && typeof saved[name] !== "number" && parseMoney(typed) !== undefined;
+
+// Who pays a charge matters only where there are new months.
+export const hasNewMonths = ({ kind, manages }: Pick<RentalValues, "kind" | "manages">) => manages === "yes" && kind !== "vacation";
+
+const chargeNames = ["condominium_fee_cents", "property_tax_cents"] as const;
+
+// An amount of the months that is not the one of the contract being corrected.
+export function hasOtherAmounts(saved: Rental, values: Pick<RentalValues, "rent_cents" | (typeof chargeNames)[number]>) {
+  const isOther = (name: "rent_cents" | (typeof chargeNames)[number]) => (parseMoney(values[name]) ?? null) !== (saved[name] ?? null);
+  return (!saved.last_adjustment && isOther("rent_cents")) || chargeNames.some(isOther);
+}
+
+const movingNames = [
+  "rent_cents", ...chargeNames, "condominium_fee_payer", "property_tax_payer", "amounts_from", "starts_on", "manages", "fee_kind", "fee", "fee_base", "ended_on",
+] as const;
+
+// What may change the amounts of the months.
+export const movesMonths = (start: RentalValues, values: RentalValues) => movingNames.some((name) => values[name] !== start[name]);
+
+export const hasOtherFee = (start: RentalValues, values: RentalValues) =>
+  (["fee_kind", "fee", "fee_base"] as const).some((name) => values[name] !== start[name]);
+
+// The fee per month when what is typed in the charges changes it, whoever pays them.
+export function feeOfNewCharges(saved: Rental, values: RentalValues) {
+  const { fee, fee_base, fee_kind, manages, rent_cents } = values;
+  if (manages !== "yes" || fee_kind !== "percentage" || fee_base !== "rent_and_charges") return undefined;
+  const charges = chargeNames.map((name) => parseMoney(values[name]) ?? 0);
+  if (chargeNames.every((name, index) => charges[index] === (saved[name] ?? 0))) return undefined;
+  const share = parsePercentage(fee);
+  const rent = saved.last_adjustment ? saved.rent_cents : parseMoney(rent_cents);
+  if (share === undefined || rent === undefined) return undefined;
+  const now = feeCents(share, charges.reduce((sum, cents) => sum + cents, rent));
+  // Above the rent, the API refuses it.
+  return now > rent || now === saved.management?.monthly_fee_cents ? undefined : now;
+}
+
 // What a choice hides is neither checked nor sent.
-// `saved`: the one being corrected.
-export const rentalSchema = (saved?: Rental) =>
+// `saved`: the one being corrected. `hasMonths`: with the control of its months on.
+export const rentalSchema = (saved?: Rental, hasMonths = false) =>
   z.custom<RentalValues>().superRefine((values, context) => {
     const refuse = (field: keyof RentalValues, message: string) =>
       context.addIssue({ code: "custom", path: [field], message });
@@ -88,6 +133,11 @@ export const rentalSchema = (saved?: Rental) =>
     else if (!isDay(values.due_day)) refuse("due_day", invalidDay);
     checkMoney("condominium_fee_cents");
     checkMoney("property_tax_cents");
+    const isAsked = (name: "condominium_fee_cents" | "property_tax_cents") =>
+      hasMonths && hasNewMonths(values) && isNewCharge(saved, name, values[name]);
+    if (isAsked("condominium_fee_cents") && !values.condominium_fee_payer)
+      refuse("condominium_fee_payer", "Escolha quem paga o condomínio.");
+    if (isAsked("property_tax_cents") && !values.property_tax_payer) refuse("property_tax_payer", "Escolha quem paga o IPTU.");
 
     if (hasGuarantee(guarantee) && values.guarantee_ends_on && !isValidDate(values.guarantee_ends_on))
       refuse("guarantee_ends_on", invalidDate);
@@ -149,6 +199,9 @@ export function newRental(property: RentalProperty, owners: string[]): RentalVal
     due_day: "",
     condominium_fee_cents: money(condominium_fee_cents),
     property_tax_cents: money(isYearly && typeof tax === "number" ? Math.round(tax / 12) : tax),
+    condominium_fee_payer: "",
+    property_tax_payer: "",
+    amounts_from: businessDate().slice(0, 7),
     guarantee: "",
     guarantee_ends_on: "",
     adjustment_index: "",
@@ -189,6 +242,9 @@ export function savedRental(rental: Rental): RentalValues {
     due_day: String(rental.due_day),
     condominium_fee_cents: money(rental.condominium_fee_cents),
     property_tax_cents: money(rental.property_tax_cents),
+    condominium_fee_payer: "",
+    property_tax_payer: "",
+    amounts_from: businessDate().slice(0, 7),
     guarantee: rental.guarantee ?? "",
     guarantee_ends_on: rental.guarantee_ends_on ?? "",
     adjustment_index: rental.adjustment_index ?? "",

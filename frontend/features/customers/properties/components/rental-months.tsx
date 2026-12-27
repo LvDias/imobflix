@@ -5,6 +5,7 @@ import { focusNext, useAfterRedraw } from "@/components/shared/focus-next";
 import { LoadMore } from "@/components/shared/load-more";
 import { RecordBlock } from "@/components/shared/record-block";
 import { useRowNote } from "@/components/shared/record-rows";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/features/customers/shared/components/dates";
 import { useDocumentSheet, type DocumentSheet } from "@/features/customers/shared/components/use-lost-documents";
@@ -92,15 +93,20 @@ export function RentalMonths({
           <RecordBlock query={query} headingRef={headingRef} what="os meses">
             {(data) =>
               data.is_on ? (
-                <Months
-                  property={property}
-                  rental={rental}
-                  control={data}
-                  canChange={canChange}
-                  wanted={wanted}
-                  headingRef={headingRef}
-                  onOpen={openSheet}
-                />
+                <>
+                  {canTurnOn && !data.has_removed_party && (
+                    <MissingPayers control={data} onChoose={canSet ? (opener) => showSetting(opener, true) : undefined} />
+                  )}
+                  <Months
+                    property={property}
+                    rental={rental}
+                    control={data}
+                    canChange={canChange}
+                    wanted={wanted}
+                    headingRef={headingRef}
+                    onOpen={openSheet}
+                  />
+                </>
               ) : canSet ? (
                 <div className="space-y-2">
                   <p className="text-sm text-muted-foreground">
@@ -127,6 +133,28 @@ export function RentalMonths({
       />
       {sheets}
     </>
+  );
+}
+
+// A charge that entered the contract without this choice.
+function MissingPayers({ control, onChoose }: { control: MonthControl; onChoose?: (opener: HTMLElement) => void }) {
+  const names = [
+    control.has_condominium_fee && !control.condominium_fee && "o condomínio",
+    control.has_property_tax && !control.property_tax && "o IPTU",
+  ].filter((name) => name !== false);
+  if (names.length === 0) return null;
+  const text = `${names.join(" e ")} ${names.length > 1 ? "estão" : "está"} fora do valor dos meses, porque falta escolher quem paga.`;
+  return (
+    <Alert>
+      <AlertDescription className="space-y-2 text-foreground">
+        <p>{text.replace(/^./, (first) => first.toUpperCase())}</p>
+        {onChoose && (
+          <Button variant="outline" className="h-11 md:h-9" onClick={(event) => onChoose(event.currentTarget)}>
+            Escolher quem paga
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -173,6 +201,8 @@ export function ControlSheet({
         <RentalControlForm
           {...props}
           start={toControlStart(start)}
+          about={start}
+          propertyId={propertyId}
           recordId={rentalId}
           fieldNames={controlFields}
           save={(choices) => setControl(start, choices)}

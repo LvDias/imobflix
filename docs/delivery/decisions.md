@@ -1254,3 +1254,16 @@ Decided by the Maestro; the product owner may review it:
 - **"Gerenciar" sends the role and the finance access it showed,** and the API refuses with 409 when they are no longer the saved ones, as the forms with a version do. The two values are enough: a member has nothing else to edit, so no version was added.
 - **Repeating a change already saved is still a success,** so who lost the answer and taps again sees no error.
 - **A page loaded before this change** gets "Atualize a página para continuar." when it saves a new role, and saves after a reload.
+
+## 2026-12-26 — Who invites with the sign-ups closed, and how wrong passwords are counted
+
+Decided by the Maestro; the product owner may review it:
+
+- **`OWN_ACCOUNT_INVITERS` empty changes nothing:** every individual account may invite somebody to create an account of their own. With ids, only those accounts may, while the sign-ups are closed. The log says at each start which of the two counts.
+- **The numbers of the limits stay.** A browser where the current password was already used has its own count by e-mail, and so do the forms of who is signed in. All the other browsers share one count for each e-mail.
+- **A new password starts over:** only the browser where it was set stays known.
+- **Accepted for now:** a person in a browser that was never used with that e-mail may have to wait for the shared count, or set a new password by the link of the e-mail.
+- **A recovery link is valid for 90 minutes and works once, and a new one leaves the others working.** Using one, or changing the password or the e-mail, ends them all. There is no ceiling besides the 3 e-mails an hour, so at most 6 work at the same time.
+- **Known limit of the links:** an e-mail that takes more than 29 minutes to arrive may leave some minutes without a link that works.
+- **In the Deploy of this change, the links already sent stop working:** they were valid for 30 minutes, and the page offers another one. The previous version refuses the new database, so going back needs the copy from before the Deploy, and the links sent since then do not work there.
+- **Look at it again** when somebody writes to the support because of that wait, when signing in without a password exists, or when the numbers of the limits change.

@@ -153,6 +153,19 @@ function failureText(error: Error, signUpAccess: ReturnType<typeof useSignUpAcce
       </>
     );
   }
-  if (error instanceof ApiError && status === 429) return tooManyAttempts(error.retryAfter);
+  if (error instanceof ApiError && status === 429) {
+    return (
+      <>
+        <p>{tooManyAttempts(error.retryAfter)}</p>
+        <p>
+          Não lembra a senha? Toque em{" "}
+          <Link href="/recuperar-senha" className={linkClass}>
+            Esqueci minha senha
+          </Link>
+          .
+        </p>
+      </>
+    );
+  }
   return status ? serverFailed : submitFailed;
 }

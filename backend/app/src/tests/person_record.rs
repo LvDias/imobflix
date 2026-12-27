@@ -62,7 +62,7 @@ impl Stack {
              (SELECT string_agg(t::text, ' ' ORDER BY t.id) FROM auth.notices t), \
              (SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM auth.broker_profiles t), \
              (SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM auth.contact_changes t), \
-             (SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM auth.password_recoveries t), \
+             (SELECT string_agg(t::text, ' ' ORDER BY t::text) FROM auth.recovery_links t), \
              (SELECT count(*) FROM auth.person_events))",
         )
         .fetch_one(&self.pool)

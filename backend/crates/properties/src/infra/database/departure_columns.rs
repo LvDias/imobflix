@@ -151,6 +151,12 @@ pub(super) const DECIDED: &[Decided] = &[
         stays: "created_at rental_id turned_on_by_member_id updated_at workspace_id",
     },
     Decided {
+        table: "rental_earlier_amounts",
+        goes: "amount_cents created_at fee_base fee_percentage from_month item payer position",
+        goes_on_a_condition: "",
+        stays: "has_arrived member_id rental_id workspace_id",
+    },
+    Decided {
         table: "rental_events",
         goes: "adjustment_id ended_on ends_on fields kind occurred_at penalty_cents",
         goes_on_a_condition: "",
@@ -196,6 +202,14 @@ pub(super) const DECIDED: &[Decided] = &[
         "side_requests",
         "answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
     ),
+    stays(
+        "site_listing_photos",
+        "caption photo_id property_id public_key workspace_id",
+    ),
+    stays(
+        "site_listings",
+        "accepts_exchange accepts_financing available_from bathrooms bedrooms built_in category changed_at checked_at checked_by_member_id city code_number condominium_fee_cents description district floors furnished guarantees highlight_position is_checked is_chosen parking_spaces private_area private_bathroom property_id property_tax_cents property_tax_period published_at rent_cents rooms sale_price_cents source_text_hash state suites title total_area version workspace_id",
+    ),
 ];
 
 #[cfg(test)]
@@ -236,7 +250,7 @@ mod tests {
         );
     }
 
-    /// One row as it arrives in each of the six tables. Without the mark, the database refuses every one.
+    /// One row as it arrives in each of the seven tables. Without the mark, the database refuses every one.
     #[sqlx::test(migrations = false)]
     async fn only_what_arrived_may_have_no_author(pool: PgPool) {
         migrated(&pool).await;
@@ -272,7 +286,9 @@ mod tests {
          INSERT INTO properties.rental_month_events (id, workspace_id, rental_id, month, action_id, kind, \
          old_rent_cents, old_fee_cents, new_rent_cents, new_fee_cents, occurred_at, has_arrived) \
          SELECT id, workspace_id, id, '2026-01-01', id, 'amounts_changed', 250000, 0, 240000, 0, now(), true \
-         FROM properties.properties",
+         FROM properties.properties; \
+         INSERT INTO properties.rental_earlier_amounts (workspace_id, rental_id, position, item, from_month, created_at, \
+         has_arrived) SELECT workspace_id, id, 0, 'property_tax', '2026-01-01', now(), true FROM properties.properties",
     )
     .execute(&pool)
     .await
@@ -288,6 +304,10 @@ mod tests {
                 "rental_month_records_recorded_by_check",
             ),
             ("rental_month_events", "rental_month_events_member_check"),
+            (
+                "rental_earlier_amounts",
+                "rental_earlier_amounts_member_check",
+            ),
         ] {
             let sql = format!("UPDATE properties.{table} SET has_arrived = false");
             let refused = sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&pool).await;

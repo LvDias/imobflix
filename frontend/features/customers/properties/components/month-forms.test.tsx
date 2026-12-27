@@ -415,15 +415,18 @@ describe("turning the control on", () => {
     hasCondominium: true,
     hasPropertyTax: false,
     isChargeFixed: false,
+    monthsToChangeFrom: [],
+    payersFrom: null,
   };
+  const ofRental = { ...shared, propertyId: "imovel", recordId: "locacao", about: { rental_version: 3 } };
 
   it("asks what the contract does not say", async () => {
-    show(<RentalControlForm {...shared} start={start} save={save} />);
+    show(<RentalControlForm {...ofRental} start={start} save={save} />);
     await press("Começar controle");
     expect(await screen.findByText("Escolha de qual mês é o aluguel.")).toBeInTheDocument();
     expect(screen.queryByText("Quem paga o IPTU?")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: /^De fevereiro/ }));
-    expect(screen.getByRole("status")).toHaveTextContent("A lei só permite cobrar adiantado em alguns casos.");
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent("A lei só permite cobrar adiantado em alguns casos.");
     await userEvent.click(screen.getByRole("radio", { name: /^Vem com o aluguel/ }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Mês" }), "janeiro");
     await press("Começar controle");
@@ -433,6 +436,7 @@ describe("turning the control on", () => {
         charges: "current",
         condominium: "withRent",
         propertyTax: null,
+        payersFrom: null,
       }),
     );
   });
@@ -447,7 +451,7 @@ describe("turning the control on", () => {
       text: "O controle não lança nada no Financeiro. Quando receber a sua taxa ou a comissão da locação, lance lá só se ela não veio pelo extrato.",
     },
   ])("says what goes to Financeiro ($way)", ({ way, text }) => {
-    show(<RentalControlForm {...shared} start={{ ...start, way }} save={save} />);
+    show(<RentalControlForm {...ofRental} start={{ ...start, way }} save={save} />);
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 
@@ -455,7 +459,7 @@ describe("turning the control on", () => {
     ["De janeiro", "previous"],
     ["De fevereiro", "current"],
   ])("saves the rent due in February as the one %s", async (name, charges) => {
-    show(<RentalControlForm {...shared} start={{ ...start, hasCondominium: false }} save={save} />);
+    show(<RentalControlForm {...ofRental} start={{ ...start, hasCondominium: false }} save={save} />);
     const month = screen.getByRole("radiogroup", { name: "O aluguel que vence em fevereiro é de qual mês?" });
     await userEvent.click(within(month).getByRole("radio", { name: new RegExp(`^${name}`) }));
     await press("Começar controle");
@@ -465,7 +469,7 @@ describe("turning the control on", () => {
   it("says why the month that is charged does not change now", () => {
     show(
       <RentalControlForm
-        {...shared}
+        {...ofRental}
         start={{ ...start, isOn: true, charges: "previous", condominium: "tenant", isChargeFixed: true }}
         save={save}
       />,

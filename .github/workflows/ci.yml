@@ -45,6 +45,9 @@ jobs:
       - run: python3 .github/scripts/backup_service_test.py
       - run: python3 .github/scripts/proxy_test.py
       - run: python3 .github/scripts/outside_checks_test.py
+      # A guide may name a commit that exists only after its merge: a mark holds its place, and never reaches main.
+      - name: The guides name every commit
+        run: "! grep -rn 'SHA_OF_PR_' docs/ops"
       - name: The image of the backup builds
         if: github.event_name == 'pull_request'
         run: git diff --quiet HEAD^1 HEAD -- deploy/backup || docker build deploy/backup

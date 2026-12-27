@@ -226,6 +226,7 @@ impl PropertyRepository for InMemoryPropertyRepository {
                     ..record.clone()
                 }),
                 has_price_history: false,
+                is_checked_for_site: None,
                 created_at: now,
                 updated_at: now,
             },

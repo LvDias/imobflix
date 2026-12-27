@@ -53,6 +53,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `leads` | moves | whole | emptied except intent, source and date |
 | `lead_submissions` | follows the lead | consents | `page_url` erased; date, form and text version stay as proof |
 | `lead_forms`, `lead_form_consents` | no | text accepted | belong to the broker |
+| `site_lead_notices` | no | no | only when the e-mail about new requests goes out: belongs to the broker |
 | `activities` | moves | of the person, and of the deals with nobody else | `body` erased, same rule |
 | `follow_ups` | moves | of the person | `action` erased; open ones removed |
 | `contact_documents` and the object in the bucket | moves | list, without the content | of the person, and of the deals with nobody else: name erased, row removed, object deleted after the commit. If that fails, the 6-hour cleanup deletes it |

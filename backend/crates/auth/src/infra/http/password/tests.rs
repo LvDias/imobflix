@@ -14,6 +14,7 @@ use super::*;
 use crate::application::gateways::{EmailMessage, InMemoryEmailGateway};
 use crate::application::usecases::notice::send_due::SendDueNoticesUseCase;
 use crate::enterprise::value_objects::Role;
+use crate::infra::http::session::tests::others_fail;
 use crate::infra::http::{protect, router as auth_router};
 use crate::infra::jobs::notices;
 use crate::test_support::{
@@ -99,15 +100,20 @@ impl Client {
     }
 
     async fn recovery_token(&self) -> String {
-        let links = || {
-            let mut messages = self.emails.sent();
-            messages.retain(|message| message.text.contains("#token="));
-            messages
-        };
-        let already_sent = links().len();
+        let already_sent = self.links().len();
         assert_eq!(self.request_recovery("ana@example.com").await.status, 204);
+        self.next_link(already_sent).await
+    }
+
+    fn links(&self) -> Vec<EmailMessage> {
+        let mut messages = self.emails.sent();
+        messages.retain(|message| message.text.contains("#token="));
+        messages
+    }
+
+    async fn next_link(&self, already_sent: usize) -> String {
         for _ in 0..500 {
-            if let Some(message) = links().get(already_sent) {
+            if let Some(message) = self.links().get(already_sent) {
                 let (_, rest) = message.text.split_once("#token=").unwrap();
                 return rest.lines().next().unwrap().to_string();
             }
@@ -152,7 +158,9 @@ async fn changing_ends_the_other_sessions_and_pending_links_and_keeps_the_curren
 
     let changed = client.change(&laptop, OLD, NEW).await;
 
-    assert_eq!((changed.status, changed.cookies.as_str()), (204, ""));
+    assert_eq!(changed.status, 204);
+    assert!(changed.cookies.starts_with("__Host-known_browser="));
+    assert!(!changed.cookies.contains("; "), "no session cookie");
     assert!(client.is_signed_in(&laptop).await);
     assert!(!client.is_signed_in(&phone).await);
     let refresh = |cookies: String| {
@@ -211,7 +219,7 @@ async fn a_reset_ends_every_session_and_does_not_sign_in(pool: PgPool) {
     let client = Client::new(&pool);
     let session = client.sign_in(OLD).await.cookies;
     let token = client.recovery_token().await;
-    let stored: String = sqlx::query_scalar("SELECT r::text FROM auth.password_recoveries r")
+    let stored: String = sqlx::query_scalar("SELECT r::text FROM auth.recovery_links r")
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -223,27 +231,44 @@ async fn a_reset_ends_every_session_and_does_not_sign_in(pool: PgPool) {
     assert!(client.is_signed_in(&session).await);
     let reset = client.reset(&token, NEW).await;
 
-    assert_eq!((reset.status, reset.cookies.as_str()), (204, ""));
+    assert_eq!(reset.status, 204);
+    assert!(reset.cookies.starts_with("__Host-known_browser="));
+    assert!(!client.is_signed_in(&reset.cookies).await);
     assert!(!client.is_signed_in(&session).await);
     assert_eq!(client.sign_in(OLD).await.status, 401);
     assert_eq!(client.sign_in(NEW).await.status, 200);
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn expired_used_replaced_and_invalid_links_return_one_single_error(pool: PgPool) {
+async fn whoever_resets_the_password_signs_in_despite_the_failures_of_others(pool: PgPool) {
     database(&pool).await;
     let client = Client::new(&pool);
-    let replaced = client.recovery_token().await;
+    let token = client.recovery_token().await;
+    others_fail(&pool, "ana@example.com").await;
+    let reset = client.reset(&token, NEW).await;
+    let sign_in = async |cookies: &str| {
+        let body = json!({ "email": "ana@example.com", "password": NEW });
+        let reply = client.send("POST", "/sign-in", cookies, "same-origin", body);
+        reply.await.status
+    };
+
+    assert_eq!(sign_in("").await, 429);
+    assert_eq!(sign_in(&reset.cookies).await, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn expired_used_unused_and_invalid_links_return_one_single_error(pool: PgPool) {
+    database(&pool).await;
+    let client = Client::new(&pool);
     let used = client.recovery_token().await;
-    let mut replies = vec![client.reset(&replaced, NEW).await];
+    let unused = client.recovery_token().await;
     assert_eq!(client.reset(&used, NEW).await.status, 204);
+    let mut replies = vec![client.reset(&unused, "terceirasenha3#").await];
     let expired = client.recovery_token().await;
-    sqlx::query(
-        "UPDATE auth.password_recoveries SET expires_at = expires_at - interval '30 minutes'",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::query("UPDATE auth.recovery_links SET expires_at = expires_at - interval '90 minutes'")
+        .execute(&pool)
+        .await
+        .unwrap();
     for token in [used.as_str(), expired.as_str(), "desconhecido", ""] {
         replies.push(client.reset(token, "terceirasenha3#").await);
     }
@@ -537,4 +562,54 @@ async fn a_reset_does_not_turn_two_step_verification_off(pool: PgPool) {
 
     assert_eq!(reply.body["data"]["status"], "second_step_required");
     assert!(!client.is_signed_in(&reply.cookies).await);
+}
+
+/// The minutes in which no link that already arrived works, when links are asked for all the time, as many as the
+/// limits accept, and each e-mail takes `delay` minutes. The wait for the first e-mail does not count.
+async fn minutes_without_a_link(pool: &PgPool, delay: usize) -> Vec<usize> {
+    let client = Client::new(pool);
+    let mut links: Vec<(usize, String)> = Vec::new();
+    let mut without = Vec::new();
+    for minute in 0..=200_usize {
+        for sql in [
+            "UPDATE auth.rate_limits SET hits = ARRAY(SELECT hit - interval '1 minute' FROM unnest(hits) AS hit ORDER BY hit)",
+            "UPDATE auth.recovery_links SET created_at = created_at - interval '1 minute', \
+             expires_at = expires_at - interval '1 minute'",
+        ] {
+            sqlx::query(sql).execute(pool).await.unwrap();
+        }
+        sqlx::query("DELETE FROM auth.rate_limits WHERE scope LIKE '%\\_per\\_ip'")
+            .execute(pool)
+            .await
+            .unwrap();
+        while client.request_recovery("ana@example.com").await.status == 204 {
+            let sent = client.next_link(links.len()).await;
+            links.push((minute + delay, sent));
+        }
+        let mut works = false;
+        for (_, token) in links.iter().filter(|(arrives, _)| *arrives <= minute) {
+            // A refused password does not use the link up.
+            works |= client.reset(token, "fraca").await.status == 422;
+        }
+        if minute >= delay && !works {
+            without.push(minute);
+        }
+    }
+    assert_eq!(links.len(), 12, "3 an hour");
+    without
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_link_that_arrived_works_until_the_next_one_arrives(pool: PgPool) {
+    database(&pool).await;
+    for delay in [0, 1, 29] {
+        for sql in [
+            "DELETE FROM auth.rate_limits",
+            "DELETE FROM auth.recovery_links",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let without = minutes_without_a_link(&pool, delay).await;
+        assert_eq!(without, [0_usize; 0], "e-mails take {delay} minutes");
+    }
 }

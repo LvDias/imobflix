@@ -684,13 +684,14 @@ async fn the_payments_of_the_rentals_come_back_as_they_are_now_and_to_who_receiv
             (to_newer, None),
         ]
     );
-    let counts: (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM properties.rental_months), (SELECT count(*) FROM properties.rental_controls)",
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM properties.rental_months), (SELECT count(*) FROM properties.rental_controls), \
+         (SELECT count(*) FROM properties.rental_earlier_amounts)",
     )
     .fetch_one(&restored)
     .await
     .unwrap();
-    assert_eq!(counts, (2, 2));
+    assert_eq!(counts, (2, 2, 2));
 
     // A version from before the months has nowhere to put them, and stops before changing anything.
     run(

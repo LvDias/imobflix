@@ -146,7 +146,7 @@ export function fromRecord(record: NewRecord): Schemas["PropertyRentalMonthRecor
 }
 
 const payers = { tenant: "tenant", with_rent: "withRent" } as const;
-const payersOfApi = { tenant: "tenant", withRent: "with_rent" } as const;
+export const payersOfApi = { tenant: "tenant", withRent: "with_rent" } as const;
 
 export const toControlStart = (control: MonthControl): ControlStart => ({
   isOn: control.is_on,
@@ -156,18 +156,29 @@ export const toControlStart = (control: MonthControl): ControlStart => ({
   hasCondominium: control.has_condominium_fee,
   hasPropertyTax: control.has_property_tax,
   isChargeFixed: control.is_charged_month_fixed,
+  monthsToChangeFrom: control.months_to_change_from,
   firstMonth: control.first_month,
   charges: control.charged_month,
   condominium: control.condominium_fee && payers[control.condominium_fee],
   propertyTax: control.property_tax && payers[control.property_tax],
+  payersFrom: null,
 });
 
-export const fromChoices = ({ charges, condominium, firstMonth, propertyTax }: ControlChoices) => ({
+export const toMove = (move: Schemas["PropertyRentalMonthMoveDto"]) => ({
+  month: move.month,
+  oldTotal: move.old_total_cents,
+  newTotal: move.new_total_cents,
+  oldFee: move.old_fee_cents,
+  newFee: move.new_fee_cents,
+});
+
+export const fromChoices = ({ charges, condominium, firstMonth, payersFrom, propertyTax }: ControlChoices) => ({
   first_month: firstMonth,
   // The form requires it.
   charged_month: charges ?? "previous",
   condominium_fee: condominium && payersOfApi[condominium],
   property_tax: propertyTax && payersOfApi[propertyTax],
+  payers_from: payersFrom,
 });
 
 // From the names of the API to the ones of the forms.
@@ -191,4 +202,5 @@ export const controlFields = {
   charged_month: "charges",
   condominium_fee: "condominium",
   property_tax: "propertyTax",
+  payers_from: "payersFrom",
 };

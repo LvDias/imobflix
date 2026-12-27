@@ -16,6 +16,8 @@ pub struct MonthControlView {
     pub first_month: RentalMonth,
     pub bounds: [RentalMonth; 2],
     pub can_change: bool,
+    /// From which a change may count. Empty while the months are off.
+    pub months_to_change_from: Vec<RentalMonth>,
 }
 
 pub struct GetMonthControlUseCase {
@@ -46,7 +48,12 @@ impl GetMonthControlUseCase {
         let bounds = first_month_bounds(&rental, ledger.as_ref(), today);
         let chosen = ledger.as_ref().map(|ledger| ledger.control.first_month);
         let [earliest, latest] = bounds;
+        let months_to_change_from = ledger.as_ref().map_or(vec![], |ledger| {
+            let control = &ledger.control;
+            control.months_to_change_from(&rental, &ledger.stored, today)
+        });
         Ok(MonthControlView {
+            months_to_change_from,
             first_month: chosen
                 .unwrap_or(RentalMonth::of(today))
                 .clamp(earliest, latest),

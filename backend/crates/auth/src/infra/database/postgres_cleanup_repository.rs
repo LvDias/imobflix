@@ -56,6 +56,24 @@ impl CleanupRepository for PostgresCleanupRepository {
         Ok(())
     }
 
+    async fn delete_recovery_links(&self, expired_at: OffsetDateTime) -> Result<(), UseCaseError> {
+        // The former table has no use anymore, and a later version may drop it.
+        let has_former: bool =
+            sqlx::query_scalar("SELECT to_regclass('auth.password_recoveries') IS NOT NULL")
+                .fetch_one(&self.pool)
+                .await?;
+        let former =
+            has_former.then_some("DELETE FROM auth.password_recoveries WHERE expires_at <= $1");
+        let current = "DELETE FROM auth.recovery_links WHERE expires_at <= $1";
+        for statement in [Some(current), former].into_iter().flatten() {
+            sqlx::query(statement)
+                .bind(expired_at)
+                .execute(&self.pool)
+                .await?;
+        }
+        Ok(())
+    }
+
     async fn delete_contact_changes(
         &self,
         created_before: OffsetDateTime,
@@ -191,6 +209,51 @@ mod tests {
         assert_eq!(left(&pool, tokens).await, ["live current", "live replaced"]);
         let sessions = "SELECT device FROM auth.sessions";
         assert_eq!(left(&pool, sessions).await, ["live"]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn only_expired_recovery_links_are_deleted_with_or_without_the_former_table(
+        pool: PgPool,
+    ) {
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        let add = async |table: &str, user: Uuid, link: &str, expires_in: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "INSERT INTO auth.{table} (user_id, token_hash, email_normalized, created_at, expires_at) \
+                 VALUES ($1, $2, 'a@example.com', now() - interval '90 minutes', now() + $3::interval)"
+            )))
+            .bind(user)
+            .bind(link)
+            .bind(expires_in)
+            .execute(&pool)
+            .await
+            .unwrap();
+        };
+        add("recovery_links", ana, "expired", "-1 second").await;
+        add("recovery_links", ana, "valid", "1 minute").await;
+        add("password_recoveries", ana, "former expired", "-1 second").await;
+        add("password_recoveries", bia, "former valid", "1 minute").await;
+        let repository = PostgresCleanupRepository::new(pool.clone());
+
+        repository
+            .delete_recovery_links(clock::now())
+            .await
+            .unwrap();
+        let links = "SELECT token_hash FROM auth.recovery_links";
+        assert_eq!(left(&pool, links).await, ["valid"]);
+        let former = "SELECT token_hash FROM auth.password_recoveries";
+        assert_eq!(left(&pool, former).await, ["former valid"]);
+
+        sqlx::query("DROP TABLE auth.password_recoveries")
+            .execute(&pool)
+            .await
+            .unwrap();
+        add("recovery_links", bia, "expired later", "-1 second").await;
+        repository
+            .delete_recovery_links(clock::now())
+            .await
+            .unwrap();
+        assert_eq!(left(&pool, links).await, ["valid"]);
     }
 
     #[sqlx::test(migrations = "./migrations")]

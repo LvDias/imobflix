@@ -60,6 +60,7 @@ const entityLabels: Record<string, string> = {
   property_photo: "Foto de imóvel",
   property_document: "Arquivo de imóvel",
   property_authorization: "Autorização para anunciar",
+  site_listing: "Imóvel no site",
   development: "Empreendimento",
   developer: "Construtora",
   floor_plan: "Planta",

@@ -487,6 +487,7 @@ fn the_overview_says_nothing_of_the_owner_the_address_and_the_notes() {
         stored: StoredProperty {
             property,
             has_price_history: true,
+            is_checked_for_site: None,
             created_at: now,
             updated_at: now,
         },

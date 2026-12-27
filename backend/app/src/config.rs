@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::env;
 use std::net::{IpAddr, Ipv4Addr};
 use std::num::{NonZeroU32, NonZeroUsize};
@@ -9,7 +10,9 @@ use auth::{
 use axum::http::Uri;
 use customers::DepartureSwitches;
 use shared_kernel::S3Config;
+use sites::SiteSwitches;
 use time::Duration;
+use uuid::Uuid;
 
 use crate::gateways::{Gateways, gateways};
 use crate::photo_space::ServerDisk;
@@ -33,6 +36,7 @@ pub struct Config {
     pub upload_limits: UploadLimits,
     pub photo_space: PhotoSpace,
     pub departures: DepartureSwitches,
+    pub sites: SiteSwitches,
 }
 
 impl Config {
@@ -62,6 +66,7 @@ impl Config {
             agency_creation_enabled,
             env::var("DEPARTURES_ENABLED").ok().as_deref(),
         )?;
+        let sites = site_switches(development, |name| env::var(name).ok())?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
@@ -99,6 +104,9 @@ impl Config {
                 agency_creation_enabled,
                 departures_enabled,
                 sign_up_open: sign_up_open(env::var("SIGN_UP_OPEN").ok().as_deref())?,
+                own_account_inviters: own_account_inviters(
+                    &env::var("OWN_ACCOUNT_INVITERS").unwrap_or_default(),
+                )?,
                 properties_enabled: switch("PROPERTIES_ENABLED")?,
                 developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
@@ -115,6 +123,7 @@ impl Config {
             upload_limits: upload_limits(|name| env::var(name).ok())?,
             photo_space: photo_space(|name| env::var(name).ok())?,
             departures,
+            sites,
         })
     }
 }
@@ -337,12 +346,55 @@ fn departure_switches(
     Ok(switches)
 }
 
+/// The list is read also with the switch off, so that a wrong one never waits for the day it is turned on.
+fn site_switches(
+    development: bool,
+    read: impl Fn(&str) -> Option<String>,
+) -> Result<SiteSwitches, String> {
+    let switch = |name| is_on(name, read(name).as_deref());
+    let accounts = site_accounts(&read("BROKER_SITES_WORKSPACES").unwrap_or_default())?;
+    let is_indexed = switch("BROKER_SITES_INDEXED")?;
+    let is_enabled = switch("BROKER_SITES_ENABLED")?;
+    // The screens and the address of the visitor behind the server of the pages come in another version.
+    if is_enabled && !development {
+        return Err(
+            "BROKER_SITES_ENABLED: this version only accepts it when APP_ENV=development"
+                .to_string(),
+        );
+    }
+    Ok(SiteSwitches {
+        is_enabled,
+        accounts,
+        is_indexed,
+    })
+}
+
+/// Never every account, as `ASSISTANT_WORKSPACES` lets: each one enters after its CRECI was checked.
+fn site_accounts(value: &str) -> Result<BTreeSet<Uuid>, String> {
+    if value.trim().is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let ids = value.split(',').map(|id| Uuid::parse_str(id.trim()));
+    ids.collect::<Result<_, _>>()
+        .map_err(|_| "BROKER_SITES_WORKSPACES must be empty or a list of account ids".to_string())
+}
+
 fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
     match value {
         None | Some("true") => Ok(true),
         Some("false") => Ok(false),
         Some(_) => Err("SIGN_UP_OPEN must be true or false".to_string()),
     }
+}
+
+fn own_account_inviters(value: &str) -> Result<Vec<Uuid>, String> {
+    if value.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids = value.split(',').map(|id| Uuid::parse_str(id.trim()));
+    ids.collect::<Result<_, _>>().map_err(|_| {
+        "OWN_ACCOUNT_INVITERS must be empty or account ids separated by commas".to_string()
+    })
 }
 
 fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
@@ -597,6 +649,29 @@ mod tests {
     }
 
     #[test]
+    fn who_invites_to_create_an_account_is_an_optional_list_of_account_ids() {
+        for everybody in ["", " "] {
+            assert_eq!(own_account_inviters(everybody), Ok(Vec::new()));
+        }
+        let [one, two] = [1, 2].map(Uuid::from_u128);
+        assert_eq!(own_account_inviters(&one.to_string()), Ok(vec![one]));
+        let list = format!(" {one}, {two} ");
+        assert_eq!(own_account_inviters(&list), Ok(vec![one, two]));
+        for wrong in [",", "*", "ana@example.com", "019b", &format!("{one},")] {
+            assert_eq!(
+                own_account_inviters(wrong).unwrap_err(),
+                "OWN_ACCOUNT_INVITERS must be empty or account ids separated by commas",
+                "{wrong}"
+            );
+        }
+        let compose = include_str!("../../../deploy/compose.prod.yml");
+        let dev = include_str!("../../../deploy/compose.dev.yml");
+        for compose in [compose, dev] {
+            assert!(compose.contains("OWN_ACCOUNT_INVITERS: ${OWN_ACCOUNT_INVITERS:-}"));
+        }
+    }
+
+    #[test]
     fn a_deploy_stops_when_nobody_said_whether_the_sign_up_is_open() {
         let compose = include_str!("../../../deploy/compose.prod.yml");
         assert!(compose.contains("SIGN_UP_OPEN: ${SIGN_UP_OPEN:?}"));
@@ -681,6 +756,67 @@ mod tests {
     }
 
     #[test]
+    fn a_site_is_only_for_the_accounts_of_the_list() {
+        let [one, other] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+        let read = |enabled: &str, accounts: Option<&str>| {
+            site_switches(true, |name| match name {
+                "BROKER_SITES_ENABLED" => Some(enabled.to_string()),
+                "BROKER_SITES_WORKSPACES" => accounts.map(String::from),
+                _ => None,
+            })
+        };
+        let accounts = |value| read("false", value).map(|switches| switches.accounts);
+
+        for nobody in [None, Some(""), Some("  ")] {
+            assert_eq!(accounts(nobody), Ok(BTreeSet::new()), "{nobody:?}");
+        }
+        let list = format!("{one}");
+        assert_eq!(accounts(Some(&list)), Ok(BTreeSet::from([one])));
+        let list = format!(" {one} ,{other} ");
+        assert_eq!(accounts(Some(&list)), Ok(BTreeSet::from([one, other])));
+
+        for wrong in [
+            "*".to_string(),
+            format!("*,{one}"),
+            format!("{one}, *"),
+            "**".to_string(),
+            "conta".to_string(),
+            format!("{one},"),
+            format!(",{one}"),
+            format!("{one},,{other}"),
+            format!("{one} {other}"),
+        ] {
+            for enabled in ["false", "true"] {
+                let error = read(enabled, Some(&wrong)).unwrap_err();
+                assert!(error.starts_with("BROKER_SITES_WORKSPACES must"), "{error}");
+                for value in ["*", "conta", &one.to_string()] {
+                    assert!(!error.contains(value), "{error}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_site_is_off_and_only_turned_on_in_development() {
+        let read = |name: &'static str, value: &str| {
+            site_switches(false, |asked| (asked == name).then(|| value.to_string()))
+        };
+        for off in ["", "false"] {
+            let switches = read("BROKER_SITES_ENABLED", off).unwrap();
+            assert!(!switches.is_enabled && !switches.is_indexed);
+        }
+        let refused = read("BROKER_SITES_ENABLED", "true").unwrap_err();
+        assert!(refused.contains("APP_ENV=development"), "{refused}");
+        let on = |name: &str| (name == "BROKER_SITES_ENABLED").then(|| "true".to_string());
+        assert!(site_switches(true, on).unwrap().is_enabled);
+        assert!(read("BROKER_SITES_INDEXED", "true").unwrap().is_indexed);
+        for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
+            let error = read(name, "yes").unwrap_err();
+            assert_eq!(error, format!("{name} must be true or false"));
+        }
+    }
+
+    #[test]
     fn a_switch_is_off_unless_turned_on_and_a_wrong_value_names_it() {
         for off in [None, Some(""), Some("false")] {
             assert_eq!(is_on("PROPERTIES_ENABLED", off), Ok(false), "{off:?}");
@@ -689,6 +825,49 @@ mod tests {
         for wrong in ["1", "True", "TRUE", "on", " true", "true "] {
             let refused = is_on("PROPERTIES_ENABLED", Some(wrong)).unwrap_err();
             assert_eq!(refused, "PROPERTIES_ENABLED must be true or false");
+        }
+    }
+
+    #[test]
+    fn compose_says_where_the_api_is_to_the_server_of_the_pages() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            let web = compose.split("frontend\n").nth(1).unwrap();
+            assert!(web.contains("\n      API_INTERNAL_URL: http://imobflix-api:8080\n"));
+            // With that name, Next writes it in what goes to the browser.
+            assert!(!compose.contains("NEXT_PUBLIC_API"));
+        }
+    }
+
+    /// The server of the pages repeats who the visitor is: without this, all of them share one limit.
+    #[test]
+    fn compose_trusts_only_the_proxy_and_the_server_of_the_pages() {
+        for (compose, agency) in [
+            (include_str!("../../../deploy/compose.prod.yml"), ""),
+            (include_str!("../../../deploy/compose.dev.yml"), ""),
+            (
+                include_str!("../../../deploy/compose.e2e.yml"),
+                include_str!("../../../deploy/compose.e2e-agency.yml"),
+            ),
+        ] {
+            let values = |text: &str, key: &str| -> Vec<String> {
+                text.lines()
+                    .filter_map(|line| line.trim().strip_prefix(key).map(str::to_string))
+                    .collect()
+            };
+            let mut fixed = values(compose, "ipv4_address: ");
+            fixed.sort();
+            assert_eq!(fixed.len(), 2);
+            let trusted = [compose, agency].map(|text| values(text, "TRUSTED_PROXIES: "));
+            assert!(!trusted[0].is_empty());
+            for list in trusted.iter().flatten() {
+                let list = trusted_proxies(list, false).unwrap();
+                assert!(list.iter().all(|network| network.prefix_len() == 32));
+                let list: Vec<String> = list.iter().map(|net| net.addr().to_string()).collect();
+                assert_eq!(list, fixed);
+            }
         }
     }
 

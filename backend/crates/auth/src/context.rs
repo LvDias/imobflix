@@ -21,15 +21,16 @@ use crate::application::session_starter::SessionStarter;
 use crate::application::two_factor_codes::TwoFactorCodes;
 use crate::application::usecases::sign_up::code_delivery::{CodeDelivery, CodeFlow};
 use crate::application::usecases::terms::TermsCheck;
-use crate::enterprise::entities::{ActiveAccount, TermsSchedule};
+use crate::enterprise::entities::{ActiveAccount, PublicBroker, TermsSchedule};
 use crate::enterprise::value_objects::{Email, Role};
 use crate::infra::crypto::{
     AccessTokenKeys, Argon2PasswordHasher, AuthKeys, AwsLcSecrets, AwsLcTotp,
 };
 use crate::infra::database::{
-    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository, PostgresRateLimitRepository,
-    PostgresSessionRepository, PostgresSignUpRepository, PostgresTermsRepository,
-    PostgresTwoFactorRepository, PostgresUserRepository,
+    ManagerGuard, PostgresMemberRepository, PostgresNoticeRepository,
+    PostgresPublicBrokerRepository, PostgresRateLimitRepository, PostgresSessionRepository,
+    PostgresSignUpRepository, PostgresTermsRepository, PostgresTwoFactorRepository,
+    PostgresUserRepository,
 };
 
 #[derive(Clone)]
@@ -46,11 +47,20 @@ pub struct AuthConfig {
     pub agency_creation_enabled: bool,
     pub departures_enabled: bool,
     pub sign_up_open: bool,
+    pub own_account_inviters: Vec<Uuid>,
     pub properties_enabled: bool,
     pub developments_enabled: bool,
     pub rental_months_enabled: bool,
     pub agency_properties_enabled: bool,
     pub person_event_retention: Option<Duration>,
+}
+
+impl AuthConfig {
+    /// The accounts that may invite somebody to create an account of their own. None: every individual one.
+    pub fn only_own_account_inviters(&self) -> Option<Vec<Uuid>> {
+        (!self.sign_up_open && !self.own_account_inviters.is_empty())
+            .then(|| self.own_account_inviters.clone())
+    }
 }
 
 pub struct MemberSummary {
@@ -74,6 +84,7 @@ pub struct AuthContext {
     pub(crate) storage: Arc<dyn Storage>,
     pub(crate) manager_guard: Option<Arc<dyn ManagerGuard>>,
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
+    pub(crate) site_accounts: Arc<[Uuid]>,
 }
 
 impl AuthContext {
@@ -100,6 +111,7 @@ impl AuthContext {
             storage,
             manager_guard: None,
             own_dashboards: None,
+            site_accounts: Arc::default(),
         }
     }
 
@@ -110,6 +122,12 @@ impl AuthContext {
 
     pub fn with_own_dashboards(mut self, dashboards: Arc<dyn OwnDashboards>) -> Self {
         self.own_dashboards = Some(dashboards);
+        self
+    }
+
+    /// The accounts that may have a site. None while the sites are turned off.
+    pub fn with_site_accounts(mut self, accounts: Vec<Uuid>) -> Self {
+        self.site_accounts = accounts.into();
         self
     }
 
@@ -149,6 +167,27 @@ impl AuthContext {
     /// The same account, read through another set of connections.
     pub fn reading_through(self, pool: PgPool) -> Self {
         Self { pool, ..self }
+    }
+
+    /// The owner of an individual account that is neither suspended nor closed.
+    pub async fn public_broker(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Option<PublicBroker>, UseCaseError> {
+        PostgresPublicBrokerRepository::new(self.pool.clone())
+            .find(workspace_id)
+            .await
+    }
+
+    /// The photo of the same person as it was sent, with its metadata: never to be shown like that.
+    pub async fn broker_photo(&self, workspace_id: Uuid) -> Result<Option<Vec<u8>>, UseCaseError> {
+        let photo = PostgresPublicBrokerRepository::new(self.pool.clone())
+            .photo(workspace_id)
+            .await?;
+        match photo {
+            Some(photo) => self.storage.read(photo.workspace_id, &photo.key).await,
+            None => Ok(None),
+        }
     }
 
     pub async fn members_with(

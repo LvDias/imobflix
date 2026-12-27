@@ -1113,6 +1113,9 @@ describe("the correction of a rental", () => {
           version: 3,
           ended_on: null,
           confirms_new_ended_on: false,
+          condominium_fee_payer: null,
+          property_tax_payer: null,
+          amounts_from: null,
           terms: {
             kind: "residential",
             landlord_ids: ["davi"],
@@ -1503,6 +1506,7 @@ describe("the monthly control right after registering", () => {
     latest_month: "2028-02",
     charged_month: null,
     is_charged_month_fixed: false,
+    months_to_change_from: [],
     has_condominium_fee: false,
     condominium_fee: null,
     has_property_tax: false,

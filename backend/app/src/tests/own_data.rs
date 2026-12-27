@@ -349,7 +349,7 @@ async fn every_role_and_who_has_no_account_download_only_their_own(pool: PgPool)
 /// Columns outside `auth` that name a person. Only the dashboards go in the file: the others are data of an account,
 /// or, in `assistant`, of the chat: neither the conversations nor the acceptance of its text go.
 /// `customers.departure*`: the person reads them in /departures; to be decided with the lawyer before departures are turned on.
-const NAMES_A_PERSON: [&str; 20] = [
+const NAMES_A_PERSON: [&str; 21] = [
     "assistant.account_choices.member_id",
     "assistant.conversations.member_id",
     "assistant.model_calls.user_id",
@@ -370,6 +370,7 @@ const NAMES_A_PERSON: [&str; 20] = [
     "finance.actions.user_id",
     "finance.charge_emails.user_id",
     "finance.statement_imports.user_id",
+    "sites.sites.user_id",
 ];
 
 #[sqlx::test(migrations = false)]

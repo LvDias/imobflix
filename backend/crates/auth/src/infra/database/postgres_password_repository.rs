@@ -30,7 +30,7 @@ async fn replace_password(
         .bind(new.now)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM auth.password_recoveries WHERE user_id = $1")
+    sqlx::query("DELETE FROM auth.recovery_links WHERE user_id = $1")
         .bind(new.user_id)
         .execute(&mut *tx)
         .await?;
@@ -52,19 +52,24 @@ async fn replace_password(
 #[async_trait]
 impl PasswordRepository for PostgresPasswordRepository {
     async fn save_recovery(&self, recovery: &PasswordRecovery) -> Result<(), UseCaseError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("DELETE FROM auth.recovery_links WHERE user_id = $1 AND expires_at <= $2")
+            .bind(recovery.user_id())
+            .bind(recovery.created_at())
+            .execute(&mut *tx)
+            .await?;
         sqlx::query(
-            "INSERT INTO auth.password_recoveries (user_id, email_normalized, token_hash, created_at, expires_at) \
-             VALUES ($1, $2, $3, $4, $5) \
-             ON CONFLICT (user_id) DO UPDATE SET email_normalized = excluded.email_normalized, \
-             token_hash = excluded.token_hash, created_at = excluded.created_at, expires_at = excluded.expires_at",
+            "INSERT INTO auth.recovery_links (token_hash, user_id, email_normalized, created_at, expires_at) \
+             VALUES ($1, $2, $3, $4, $5)",
         )
+        .bind(recovery.token_hash())
         .bind(recovery.user_id())
         .bind(recovery.email().normalized())
-        .bind(recovery.token_hash())
         .bind(recovery.created_at())
         .bind(recovery.expires_at())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -74,7 +79,7 @@ impl PasswordRepository for PostgresPasswordRepository {
         now: OffsetDateTime,
     ) -> Result<Option<Uuid>, UseCaseError> {
         Ok(sqlx::query_scalar(
-            "SELECT r.user_id FROM auth.password_recoveries r JOIN auth.users u ON u.id = r.user_id \
+            "SELECT r.user_id FROM auth.recovery_links r JOIN auth.users u ON u.id = r.user_id \
              WHERE r.token_hash = $1 AND r.expires_at > $2 AND u.deleted_at IS NULL \
              AND u.email_normalized = r.email_normalized AND u.email_verified_at IS NOT NULL",
         )
@@ -112,7 +117,7 @@ impl PasswordRepository for PostgresPasswordRepository {
             .execute(&mut *tx)
             .await?;
         let recovery = sqlx::query(
-            "SELECT 1 FROM auth.password_recoveries r JOIN auth.users u ON u.id = r.user_id \
+            "SELECT 1 FROM auth.recovery_links r JOIN auth.users u ON u.id = r.user_id \
              WHERE r.user_id = $1 AND r.token_hash = $2 AND r.expires_at > $3 AND u.deleted_at IS NULL \
              AND u.email_normalized = r.email_normalized AND u.email_verified_at IS NOT NULL",
         )
@@ -216,7 +221,69 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "./migrations")]
-    async fn a_link_dies_with_a_new_request_a_new_email_or_a_deleted_user(pool: PgPool) {
+    async fn every_link_works_until_one_is_used(pool: PgPool) {
+        let repository = PostgresPasswordRepository::new(pool.clone());
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let links = ["1", "2", "3", "4", "5", "6", "7"];
+        for hash in links {
+            let recovery = recovery(&pool, ana, hash).await;
+            repository.save_recovery(&recovery).await.unwrap();
+        }
+        let working = async || {
+            let mut working = Vec::new();
+            for hash in links {
+                let found = repository.find_recovering_user(hash, clock::now()).await;
+                working.extend(found.unwrap().map(|_| hash));
+            }
+            working
+        };
+        assert_eq!(working().await, links);
+
+        let notice = notice(ana);
+        let event = person_event(ana);
+        let new = new_password(&notice, &event);
+        assert!(repository.reset(&new, "1").await.unwrap());
+        assert!(working().await.is_empty());
+
+        for hash in links {
+            let recovery = recovery(&pool, ana, hash).await;
+            repository.save_recovery(&recovery).await.unwrap();
+        }
+        let notice = self::notice(ana);
+        let event = person_event(ana);
+        let new = new_password(&notice, &event);
+        let changed = repository.change(&new, "new", Uuid::now_v7()).await;
+        assert!(changed.unwrap());
+        assert!(working().await.is_empty());
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_new_link_takes_the_expired_ones_of_its_person_out(pool: PgPool) {
+        let repository = PostgresPasswordRepository::new(pool.clone());
+        let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
+        let bia = insert_user(&pool, "bia@example.com", "62900000002").await;
+        for (user_id, hash) in [(ana, "old"), (bia, "of bia")] {
+            let recovery = recovery(&pool, user_id, hash).await;
+            repository.save_recovery(&recovery).await.unwrap();
+        }
+        sqlx::query("UPDATE auth.recovery_links SET expires_at = now() - interval '1 second'")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let recovery = recovery(&pool, ana, "new").await;
+        repository.save_recovery(&recovery).await.unwrap();
+
+        let kept: Vec<String> =
+            sqlx::query_scalar("SELECT token_hash FROM auth.recovery_links ORDER BY token_hash")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(kept, ["new", "of bia"]);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn a_link_dies_with_a_new_email_or_a_deleted_user(pool: PgPool) {
         let repository = PostgresPasswordRepository::new(pool.clone());
         let ana = insert_user(&pool, "ana@example.com", "62900000001").await;
         for hash in ["first", "second"] {
@@ -227,7 +294,7 @@ mod tests {
             let found = repository.find_recovering_user(hash, clock::now()).await;
             found.unwrap()
         };
-        assert_eq!(find("first").await, None);
+        assert_eq!(find("first").await, Some(ana));
         assert_eq!(find("second").await, Some(ana));
 
         for (broken, restored) in [

@@ -11,10 +11,11 @@ use super::*;
 const TABLES: &str = "SELECT format('%I.%I', schemaname, tablename) FROM pg_tables \
      WHERE schemaname IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel') \
      AND tablename NOT LIKE '\\_%' ORDER BY 1";
-/// Created after the backup, by the closed accounts, the copy of the own data and the versions of the terms: they come empty.
-const NEW_TABLES: [&str; 5] = [
+/// Created after the backup, by the closed accounts, the copy of the own data, the recovery links and the versions of the terms: they come empty.
+const NEW_TABLES: [&str; 6] = [
     "auth.account_closures",
     "auth.previous_emails",
+    "auth.recovery_links",
     "auth.terms_acceptances",
     "auth.terms_emails",
     "auth.terms_notices",

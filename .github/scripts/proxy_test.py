@@ -1,4 +1,4 @@
-"""Run from the root of the repository, with Docker and port 8080 free: python3 -B .github/scripts/proxy_test.py
+"""Run from the root of the repository, with Docker and the ports 8080 and 3000 free: python3 -B .github/scripts/proxy_test.py
 
 The Caddy and the Caddyfile of production, in front of an API that closes a connection as soon as it is used again.
 The real one does it only in the instant after an answer that did not read the whole body.
@@ -17,7 +17,7 @@ from http.client import HTTPConnection
 COMPOSE, CADDYFILE = "deploy/compose.prod.yml", "deploy/Caddyfile"
 LOST = "/api/lost"
 SECRET = "Pessoa-Inventada"
-received = []
+received, visitors = [], []
 
 
 def docker(*args, stderr=subprocess.PIPE):
@@ -38,6 +38,7 @@ def answer(connection):
             headers[name.lower()] = value.strip()
         sent.read(int(headers.get("content-length", 0)))
         received.append(line)
+        visitors.append(headers.get("x-forwarded-for"))
         if LOST in line:
             return
         connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
@@ -51,10 +52,10 @@ def serve(listener):
         threading.Thread(target=answer, args=(connection,), daemon=True).start()
 
 
-def ask(port, method, path):
+def ask(port, method, path, headers=None):
     connection = HTTPConnection("127.0.0.1", port, timeout=10)
     try:
-        connection.request(method, path, body=b"{}" if method == "POST" else None)
+        connection.request(method, path, body=b"{}" if method == "POST" else None, headers=headers or {})
         return connection.getresponse().status
     finally:
         connection.close()
@@ -114,9 +115,11 @@ if service["environment"].get("CADDYFILE_SHA256") != expected:
     )
 check_deploys(service, caddyfile)
 
-threading.Thread(target=serve, args=(socket.create_server(("0.0.0.0", 8080)),), daemon=True).start()
+for port in (8080, 3000):
+    threading.Thread(target=serve, args=(socket.create_server(("0.0.0.0", port)),), daemon=True).start()
 caddy = docker(
     "run", "--detach", "--publish", "127.0.0.1::80", "--add-host", "imobflix-api:host-gateway",
+    "--add-host", "imobflix-web:host-gateway",
     "--volume", f"{os.path.abspath(CADDYFILE)}:/etc/caddy/Caddyfile:ro", image,
 ).strip()
 try:
@@ -132,10 +135,17 @@ try:
     assert ask(port, "POST", f"{LOST}?text={SECRET}") == 502
     assert len(received) == 1, "a POST that may have been saved was sent again"
 
+    # As EasyPanel sends it, with the last address its own finding: what the visitor wrote before it is not believed.
+    visitors.clear()
+    for path in ("/api/health", "/corretor/ana-inventada"):
+        for sent in ("203.0.113.7", "198.51.100.9, 203.0.113.8"):
+            assert ask(port, "GET", path, {"X-Forwarded-For": sent}) == 200
+    assert visitors == ["203.0.113.7", "203.0.113.8"] * 2, visitors
+
     log = docker("logs", caddy, stderr=subprocess.STDOUT)
     lines = [json.loads(line) for line in log.splitlines() if '"http.log.error' in line]
     assert [line["status"] for line in lines] == [502], log
     assert "request" not in lines[0] and SECRET not in log, log
 finally:
     docker("rm", "--force", caddy)
-print("Caddy: no POST meets a closed connection, none is sent twice, a 502 says why, and a new Caddyfile is read")
+print("Caddy: no POST meets a closed connection, none is sent twice, a 502 says why, the API and the site get only the address of the visitor, and a new Caddyfile is read")

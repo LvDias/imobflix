@@ -32,6 +32,9 @@ pub(super) async fn stored_month(pool: &PgPool, rental: &str) {
          contract_rent_cents, contract_fee_cents, rent_receiver, due_on, created_at) \
          SELECT workspace_id, id, '2018-03-01', 250000, 25000, 250000, 25000, 'broker', '2018-03-05', now() \
          FROM properties.rentals WHERE id = $1",
+        "INSERT INTO properties.rental_earlier_amounts (workspace_id, rental_id, position, item, from_month, member_id, \
+         created_at) SELECT workspace_id, id, 0, 'property_tax', '2018-03-01', id, now() \
+         FROM properties.rentals WHERE id = $1",
     ] {
         let stored = sqlx::query(sql).bind(id_of(rental)).execute(pool).await;
         assert_eq!(stored.unwrap().rows_affected(), 1);

@@ -1,5 +1,6 @@
 import { AppShell } from "@/components/shared/app-shell";
 import { PagePermission } from "@/components/shared/page-permission";
+import { PageProviders } from "@/components/shared/page-providers";
 import { TermsPageNotice, TermsWatch } from "@/components/shared/terms-watch";
 import { AssistantEntry, AssistantProvider } from "@/features/assistant/components/assistant-entry";
 import { ErasureWatch } from "@/features/customers/privacy/components/erasure-watch";
@@ -14,29 +15,31 @@ import { PeopleWatch } from "@/features/workspace/components/people-watch";
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <TermsWatch>
-      <AssistantProvider>
-        <AppShell
-          counters={{ "/financeiro": <FinanceMenuCount />, "/imoveis": <LateRentsCount /> }}
-          help={{
-            sidebar: <AssistantEntry place="sidebar" />,
-            bar: <AssistantEntry place="bar" />,
-            more: <AssistantEntry place="more" />,
-          }}
-        >
-          <TermsPageNotice />
-          <SessionGuard>
-            <CustomersWatch />
-            <PropertiesWatch />
-            <FinanceWatch />
-            <DashboardsWatch />
-            <PeopleWatch />
-            <PagePermission>
-              <ErasureWatch>{children}</ErasureWatch>
-            </PagePermission>
-          </SessionGuard>
-        </AppShell>
-      </AssistantProvider>
-    </TermsWatch>
+    <PageProviders>
+      <TermsWatch>
+        <AssistantProvider>
+          <AppShell
+            counters={{ "/financeiro": <FinanceMenuCount />, "/imoveis": <LateRentsCount /> }}
+            help={{
+              sidebar: <AssistantEntry place="sidebar" />,
+              bar: <AssistantEntry place="bar" />,
+              more: <AssistantEntry place="more" />,
+            }}
+          >
+            <TermsPageNotice />
+            <SessionGuard>
+              <CustomersWatch />
+              <PropertiesWatch />
+              <FinanceWatch />
+              <DashboardsWatch />
+              <PeopleWatch />
+              <PagePermission>
+                <ErasureWatch>{children}</ErasureWatch>
+              </PagePermission>
+            </SessionGuard>
+          </AppShell>
+        </AssistantProvider>
+      </TermsWatch>
+    </PageProviders>
   );
 }

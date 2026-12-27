@@ -3,6 +3,7 @@ use std::sync::Arc;
 use shared_kernel::{UseCaseError, clock};
 
 use super::RECOVERY_TOKEN;
+use crate::application::known_browser;
 use crate::application::ports::{PasswordHasher, Secrets};
 use crate::application::repositories::traits::{NewPassword, PasswordRepository, UserRepository};
 use crate::enterprise::entities::{Notice, NoticeKind, PersonEvent, PersonEventKind};
@@ -15,6 +16,10 @@ pub struct ResetPasswordRequest {
     pub password: String,
 }
 
+pub struct ResetPasswordResponse {
+    pub known_browser: String,
+}
+
 pub struct ResetPasswordUseCase {
     pub user_repository: Arc<dyn UserRepository>,
     pub password_repository: Arc<dyn PasswordRepository>,
@@ -23,7 +28,10 @@ pub struct ResetPasswordUseCase {
 }
 
 impl ResetPasswordUseCase {
-    pub async fn handle(&self, request: ResetPasswordRequest) -> Result<(), UseCaseError> {
+    pub async fn handle(
+        &self,
+        request: ResetPasswordRequest,
+    ) -> Result<ResetPasswordResponse, UseCaseError> {
         let token_hash = self.secrets.hash(RECOVERY_TOKEN, &request.token);
         let user_id = self
             .password_repository
@@ -42,6 +50,9 @@ impl ResetPasswordUseCase {
         let password = Password::new(request.password)?;
         let password_hash = self.password_hasher.hash(&password).await?;
         let now = clock::now();
+        // The link arrived in the e-mail of this person.
+        let known_browser =
+            known_browser::issue(self.secrets.as_ref(), user.email(), &password_hash, now)?;
         let event = PersonEvent::new(PersonEventKind::PasswordRecovered, user_id, None, now);
         let was_reset = self
             .password_repository
@@ -59,7 +70,7 @@ impl ResetPasswordUseCase {
         if !was_reset {
             return Err(INVALID_LINK);
         }
-        Ok(())
+        Ok(ResetPasswordResponse { known_browser })
     }
 }
 
@@ -99,7 +110,7 @@ mod tests {
                 password: password.into(),
             };
             let result = use_case.handle(request).await;
-            result.map_err(|error| error.status().as_u16())
+            result.map(|_| ()).map_err(|error| error.status().as_u16())
         };
 
         let of_another_user = format!("{}.good", uuid::Uuid::now_v7().simple());

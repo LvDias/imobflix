@@ -4,18 +4,35 @@ mod enterprise;
 mod infra;
 
 pub use application::people::Entering;
+pub use application::ports::PreparedVersion;
 pub use application::ports::{
     Disk, DiskSpace, FollowedDeal, FollowedDeals, Member, MemberDirectory, OwnerContact,
     OwnerDirectory, PhotoSpace, RevealLimit, SpaceAlert, SpaceWarning, UnseenPerson,
+};
+pub use application::repositories::traits::{
+    ChosenPhoto, DraftPhoto, FoundListings, ListingAddress, ListingCard, ListingCounts,
+    ListingDraft, ListingFacets, ListingFilter, ListingRow, ListingRowFilter, ListingSort,
+    PlaceCount, PropertyTax, PurposeState, RentTerms, SaleTerms, ShownCounts, SiteListing,
+    SitePhoto,
 };
 pub use application::usecases::property::numbers::{
     Counted, PropertyMeasure, PropertyNumbers, PropertyNumbersUseCase,
 };
 pub use application::usecases::rental_month::numbers::RentalMonthNumbersUseCase;
 pub use application::usecases::rental_month::sum_account::SumAccountMonthsResponse;
+pub use application::usecases::site_listing::get_draft::GetSiteListingDraftResponse;
+pub use application::usecases::site_listing::list::ListSiteListingsResponse;
+pub use application::usecases::site_listing::published::PublishedListings;
+pub use application::usecases::site_listing::save::SaveSiteListingRequest;
+pub use application::usecases::site_listing::{
+    ListingRowView, SiteListingUseCases, TemporaryImages,
+};
 pub use context::PropertiesContext;
-pub use enterprise::entities::{MonthSums, RentalMonth};
-pub use enterprise::value_objects::{BuildingUse, Category, FollowedStage};
+pub use enterprise::entities::{MonthSums, Photo, PhotoRecord, RentalMonth};
+pub use enterprise::value_objects::{
+    AreaUnit, BuildingUse, Category, FollowedStage, Guarantee, PhotoVersion, PriceKind,
+    PropertyHold, PurposeHold, TaxPeriod,
+};
 pub use infra::database::ownership::{
     AllAuthorizationsGiven, ArrivedFiles, ArrivingFile, ArrivingPhoto, ArrivingProperty,
     AuthorizationsGiven, CaptorLeaving, CapturedProperty, CopiedPropertyFile, DepartedProperty,
@@ -59,6 +76,30 @@ pub fn rental_month_numbers(pool: sqlx::PgPool) -> RentalMonthNumbersUseCase {
     use application::usecases::rental_month::sum_account::SumAccountMonthsUseCase;
     let months = infra::database::PostgresRentalMonthRepository::new(pool);
     RentalMonthNumbersUseCase::new(SumAccountMonthsUseCase::new(std::sync::Arc::new(months)))
+}
+
+/// The properties of the site of a broker, for the public. `pool` has the time limit and the connections of the site.
+/// Who asks also checks that the site is on.
+pub fn published_listings(
+    pool: sqlx::PgPool,
+    storage: std::sync::Arc<dyn shared_kernel::Storage>,
+) -> PublishedListings {
+    let listings = infra::database::PostgresSiteListingRepository::new(pool);
+    PublishedListings::new(std::sync::Arc::new(listings), storage)
+}
+
+/// The same properties, for who chooses them in the panel. Who asks also checks that the account may have a site.
+pub fn site_listings(context: &PropertiesContext) -> SiteListingUseCases {
+    SiteListingUseCases::new(&infra::http::site_listing_desk(context))
+}
+
+/// WebP of the photo of a person, without the metadata of the file: one for each width, never larger than the photo.
+pub async fn prepare_portrait(
+    photo: Vec<u8>,
+    widths: Vec<u32>,
+) -> Result<Vec<PreparedVersion>, shared_kernel::UseCaseError> {
+    use application::usecases::site_listing::prepare_portrait::prepare;
+    prepare(move || infra::images::prepare_portrait(photo, &widths)).await
 }
 
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {

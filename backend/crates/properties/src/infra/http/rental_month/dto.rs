@@ -17,8 +17,8 @@ use crate::application::usecases::rental_month::list_of_account::{
 use crate::application::usecases::rental_month::set_control::SetMonthControlRequest;
 use crate::application::usecases::rental_month::sum_account::SumAccountMonthsResponse;
 use crate::enterprise::entities::{
-    MonthAction, MonthAmounts, MonthChange, MonthControl, MonthPart, MonthPick, MonthRefusal,
-    MonthSheet, MonthSituation, Receipt, RentalMonth, days_late,
+    MonthAction, MonthAmounts, MonthChange, MonthControl, MonthMove, MonthPart, MonthPick,
+    MonthRefusal, MonthSheet, MonthSituation, Receipt, RentalMonth, days_late,
 };
 use crate::infra::http::authorization::dto::date;
 use crate::infra::http::options::{
@@ -49,6 +49,9 @@ struct PropertyRentalMonthControlDto {
     #[schema(required)]
     charged_month: Option<PropertyRentalChargedMonthDto>,
     is_charged_month_fixed: bool,
+    /// The ones that payers_from and, in the correction of the rental, amounts_from take, the oldest first.
+    #[schema(example = json!(["2027-01", "2027-02"]))]
+    months_to_change_from: Vec<String>,
     has_condominium_fee: bool,
     #[schema(required)]
     condominium_fee: Option<PropertyRentalChargePayerDto>,
@@ -68,7 +71,7 @@ impl From<MonthControlView> for PropertyRentalMonthControlResponse {
     fn from(view: MonthControlView) -> Self {
         let record = view.rental.record();
         let terms = &record.terms;
-        let control = view.ledger.as_ref().map(|ledger| ledger.control);
+        let control = view.ledger.as_ref().map(|ledger| &ledger.control);
         let paid_cents = view
             .ledger
             .as_ref()
@@ -96,6 +99,11 @@ impl From<MonthControlView> for PropertyRentalMonthControlResponse {
                 charged_month: control.map(|control| control.charged_month.into()),
                 is_charged_month_fixed: view.ledger.is_some_and(|ledger| ledger.has_records),
                 has_condominium_fee,
+                months_to_change_from: view
+                    .months_to_change_from
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
                 condominium_fee: condominium_fee
                     .filter(|_| has_condominium_fee)
                     .map(Into::into),
@@ -109,9 +117,58 @@ impl From<MonthControlView> for PropertyRentalMonthControlResponse {
     }
 }
 
+pub fn chosen_month(
+    field: &str,
+    value: Option<String>,
+) -> Result<Option<RentalMonth>, UseCaseError> {
+    let parsed = |value: String| {
+        RentalMonth::parse(&value).ok_or_else(|| UseCaseError::validation(field, "Informe o mês."))
+    };
+    value.map(parsed).transpose()
+}
+
+/// Before and after: the total that the tenant owes, and the fee.
+#[derive(Serialize, ToSchema)]
+struct PropertyRentalMonthMoveDto {
+    #[schema(example = "2027-01")]
+    month: String,
+    old_total_cents: i64,
+    new_total_cents: i64,
+    old_fee_cents: i64,
+    new_fee_cents: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+struct PropertyRentalMonthMovesDto {
+    /// The oldest first. Only months without a record, and only the ones that change.
+    months: Vec<PropertyRentalMonthMoveDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyRentalMonthMovesResponse {
+    data: PropertyRentalMonthMovesDto,
+}
+
+impl From<Vec<MonthMove>> for PropertyRentalMonthMovesResponse {
+    fn from(moves: Vec<MonthMove>) -> Self {
+        let months = moves.into_iter().map(|one| PropertyRentalMonthMoveDto {
+            month: one.month.to_string(),
+            old_total_cents: one.before.total_cents(),
+            new_total_cents: one.after.total_cents(),
+            old_fee_cents: one.before.fee_cents,
+            new_fee_cents: one.after.fee_cents,
+        });
+        Self {
+            data: PropertyRentalMonthMovesDto {
+                months: months.collect(),
+            },
+        }
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Every choice, also the ones that do not change. first_month: never before the month of the start, at most 120 months before the current one, and never after the oldest month already stored. condominium_fee and property_tax are required when the contract has the amount, and refused without it"
+    description = "Every choice, also the ones that do not change. first_month: never before the month of the start, at most 120 months before the current one, and never after the oldest month already stored. condominium_fee and property_tax are required when the contract has the amount, and refused without it. payers_from is the month that a change in them counts from, one of months_to_change_from, and the current one when empty: the months before it stay as they are"
 )]
 pub struct SetPropertyRentalMonthControlBody {
     rental_version: i64,
@@ -120,6 +177,8 @@ pub struct SetPropertyRentalMonthControlBody {
     charged_month: PropertyRentalChargedMonthDto,
     condominium_fee: Option<PropertyRentalChargePayerDto>,
     property_tax: Option<PropertyRentalChargePayerDto>,
+    #[schema(example = "2027-02")]
+    payers_from: Option<String>,
 }
 
 impl SetPropertyRentalMonthControlBody {
@@ -130,6 +189,7 @@ impl SetPropertyRentalMonthControlBody {
         let first_month = RentalMonth::parse(&self.first_month)
             .ok_or_else(|| UseCaseError::validation("first_month", "Informe o mês."))?;
         Ok(SetMonthControlRequest {
+            payers_from: chosen_month("payers_from", self.payers_from)?,
             property_id,
             rental_id,
             rental_version: self.rental_version,
@@ -138,6 +198,7 @@ impl SetPropertyRentalMonthControlBody {
                 charged_month: self.charged_month.into(),
                 condominium_fee: self.condominium_fee.map(Into::into),
                 property_tax: self.property_tax.map(Into::into),
+                earlier: vec![],
             },
         })
     }
@@ -437,7 +498,7 @@ impl From<MonthView> for PropertyRentalMonthResponse {
                 summary: PropertyRentalMonthDto::new(sheet, view.today),
                 rental_version: rental.record().version,
                 amounts: amounts.into(),
-                contract_fee_cents: amounts.fee_by_contract(rental, sheet.month),
+                contract_fee_cents: amounts.fee_by_contract(rental, &ledger.control, sheet.month),
                 parts: sheet
                     .parts(rental, &ledger.control)
                     .into_iter()

@@ -17,8 +17,11 @@ mod postgres_rental_file_repository;
 mod postgres_rental_month_repository;
 mod postgres_rental_repository;
 mod postgres_side_request_repository;
+mod postgres_site_listing_repository;
 mod property_row;
 mod seen_by;
+mod site_listing_copy;
+mod site_listing_gate;
 mod write_door;
 
 pub use deal_copies::{
@@ -40,4 +43,5 @@ pub use postgres_rental_file_repository::PostgresRentalFileRepository;
 pub use postgres_rental_month_repository::PostgresRentalMonthRepository;
 pub use postgres_rental_repository::PostgresRentalRepository;
 pub use postgres_side_request_repository::PostgresSideRequestRepository;
+pub use postgres_site_listing_repository::PostgresSiteListingRepository;
 pub use write_door::{MemberLock, WriteDoor, refuse_own_properties};

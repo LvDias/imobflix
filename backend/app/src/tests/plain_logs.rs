@@ -1,6 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
+use ::sites::SiteSwitches;
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
 use tracing::instrument::WithSubscriber;
@@ -168,12 +169,18 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
 #[tokio::test]
 async fn the_start_says_what_counts_and_nothing_secret() {
     let line = async |auth: AuthConfig, departures, has_chat| {
+        let sites = SiteSwitches {
+            is_enabled: has_chat,
+            accounts: [Uuid::now_v7()].into(),
+            is_indexed: true,
+        };
         let (_, logs) = logs_of(async {
             settings::log(
                 &auth,
                 departures,
                 &roomy(),
                 has_chat,
+                &sites,
                 &settings::Server::default(),
             )
         })
@@ -204,6 +211,29 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         ..config()
     };
     let off = line(without_properties, DepartureSwitches::default(), false).await;
+    let inviters = async |count: usize, sign_up_open| {
+        let auth = AuthConfig {
+            sign_up_open,
+            own_account_inviters: (0..count).map(|_| Uuid::now_v7()).collect(),
+            ..config()
+        };
+        let ids = auth.own_account_inviters.clone();
+        let logs = line(auth, DepartureSwitches::default(), false).await;
+        assert!(ids.iter().all(|id| !logs.contains(&id.to_string())));
+        logs
+    };
+    let everybody = r#"own_account_inviters="all individual accounts""#;
+    for (count, sign_up_open, said) in [
+        (0, false, everybody),
+        (1, false, r#"own_account_inviters="1""#),
+        (2, false, r#"own_account_inviters="2""#),
+        (1, true, everybody),
+    ] {
+        let logs = inviters(count, sign_up_open).await;
+        assert!(logs.contains(said), "{said}: {logs}");
+        let not_set = "OWN_ACCOUNT_INVITERS is not set: every individual account may invite";
+        assert_eq!(logs.contains(not_set), count == 0, "{logs}");
+    }
     let packages = DepartureSwitches {
         packages: true,
         ..DepartureSwitches::default()
@@ -221,6 +251,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"agency_properties="off""#,
                 r#"departure_packages="off""#,
                 r#"chat="off""#,
+                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off""#,
             ],
         ),
         (
@@ -234,6 +265,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"departure_packages="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
+                r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,
             ],
         ),
     ] {
@@ -287,9 +319,17 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
     let line = async |pool: &PgPool| {
         let server = settings::Server::read(pool).await;
         let departures = DepartureSwitches::default();
-        let (_, logs) =
-            logs_of(async { settings::log(&auth_config(), departures, &roomy(), false, &server) })
-                .await;
+        let (_, logs) = logs_of(async {
+            settings::log(
+                &auth_config(),
+                departures,
+                &roomy(),
+                false,
+                &SiteSwitches::default(),
+                &server,
+            )
+        })
+        .await;
         logs
     };
 

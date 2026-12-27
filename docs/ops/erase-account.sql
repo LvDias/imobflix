@@ -29,9 +29,10 @@ DO $$ DECLARE
         'properties.arrivals', 'properties.authorization_events', 'properties.authorization_signers',
         'properties.departure_losses', 'properties.departure_package_files', 'properties.departure_package_people',
         'properties.departure_package_rentals', 'properties.departure_properties', 'properties.development_history',
-        'properties.documents', 'properties.history', 'properties.owners', 'properties.photos',
+        'properties.documents', 'properties.history', 'properties.owners', 'properties.site_listing_photos',
+        'properties.site_listings', 'properties.photos',
         'properties.price_changes', 'properties.price_list_changes', 'properties.price_list_prices',
-        'properties.rental_controls', 'properties.rental_events', 'properties.rental_files',
+        'properties.rental_controls', 'properties.rental_earlier_amounts', 'properties.rental_events', 'properties.rental_files',
         'properties.rental_month_events', 'properties.rental_month_records', 'properties.rental_parties',
         'properties.side_requests', 'properties.authorizations', 'properties.departure_packages',
         'properties.floor_plans', 'properties.price_lists', 'properties.rental_adjustments',
@@ -56,13 +57,13 @@ DO $$ DECLARE
         'customers.departure_contacts', 'customers.departure_packages', 'customers.departure_settlements',
         'customers.erasure_requests', 'customers.follow_ups', 'customers.labels', 'customers.lead_form_consents',
         'customers.leads', 'customers.contacts', 'customers.deals', 'customers.departures', 'customers.lead_forms',
-        'customers.stages',
+        'customers.site_lead_notices', 'customers.stages',
         'billing.subscriptions', 'billing.usage_records',
         'auth.invitations', 'auth.rule_acceptances'
     ];
     of_person CONSTANT text[] := ARRAY[
         'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.notices',
-        'auth.password_recoveries', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
+        'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
         'auth.terms_notices', 'auth.two_factors', 'auth.verification_codes', 'auth.previous_emails', 'auth.sessions'
     ];
 BEGIN
@@ -201,6 +202,12 @@ BEGIN
         IF EXISTS (SELECT 1 FROM properties.rentals WHERE workspace_id = account
              AND (ended_on IS NULL OR ended_on > (now() AT TIME ZONE 'America/Sao_Paulo')::date - interval '5 years')) THEN
             blocks := blocks || 'a rental is in force or ended less than 5 years ago'::text;
+        END IF;
+        -- Only the API has the key of the hash that keeps an address from everybody else.
+        IF EXISTS (SELECT 1 FROM sites.sites WHERE workspace_id = account)
+            OR EXISTS (SELECT 1 FROM sites.addresses WHERE workspace_id = account)
+            OR EXISTS (SELECT 1 FROM sites.templates WHERE workspace_id = account) THEN
+            blocks := blocks || 'the account has a site: run erase-site first, as erase-account.md says'::text;
         END IF;
         IF cardinality(blocks) > 0 THEN
             RAISE EXCEPTION 'nothing changed: %', array_to_string(blocks, '; ');

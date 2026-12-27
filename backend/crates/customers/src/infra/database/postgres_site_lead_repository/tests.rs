@@ -39,7 +39,11 @@ impl Site {
             pool: pool.clone(),
             form,
             owner,
-            repository: PostgresSiteLeadRepository::new(pool.clone(), encryption()),
+            repository: PostgresSiteLeadRepository::new(
+                pool.clone(),
+                encryption(),
+                Arc::new(InMemoryPropertyDirectory::default()),
+            ),
         }
     }
 
@@ -75,10 +79,12 @@ impl Site {
             owner: self.owner.clone(),
             contact,
             lead: Lead::new(workspace_id, lead).unwrap(),
+            property: None,
             submission: SiteSubmission {
                 id: Uuid::now_v7(),
                 form_id: self.form.id(),
                 form_name: self.form.data().name.clone(),
+                is_broker_site: false,
                 consent_version: Some(1),
                 page_url: "https://www.exemplo.com.br/casa".into(),
             },
@@ -319,7 +325,11 @@ async fn simultaneous_submissions_make_one_person_one_card_and_no_repeated_lead(
             if index % 2 == 0 {
                 lead.submission.id = repeated;
             }
-            let repository = PostgresSiteLeadRepository::new(pool.clone(), encryption());
+            let repository = PostgresSiteLeadRepository::new(
+                pool.clone(),
+                encryption(),
+                Arc::new(InMemoryPropertyDirectory::default()),
+            );
             tokio::spawn(async move { repository.receive(&lead).await })
         })
         .collect();
@@ -327,4 +337,6 @@ async fn simultaneous_submissions_make_one_person_one_card_and_no_repeated_lead(
         task.await.unwrap().unwrap();
     }
     assert_eq!(site.counts().await, [1, 1, 5, 5]);
+    // The e-mail is only of the form of the site that we host.
+    assert_eq!(site.count("site_lead_notices").await, 0);
 }

@@ -63,6 +63,14 @@ pub const WITHOUT_SIGNING_IN: OpenRoutes = &[
     ("POST", "/api/opened-invitation"),
     ("DELETE", "/api/opened-invitation"),
     ("POST", "/api/public/lead-forms/{key}/leads"),
+    ("GET", "/api/public/sites/{address}"),
+    ("GET", "/api/public/sites/{address}/listings"),
+    ("GET", "/api/public/sites/{address}/listings/{code}"),
+    ("GET", "/api/public/sites/{address}/resolution"),
+    ("GET", "/api/public/sites/{address}/sitemap"),
+    ("POST", "/api/public/sites/{address}/leads"),
+    ("GET", "/api/public/site-photos/{public_key}/{width}"),
+    ("GET", "/api/public/site-portraits/{portrait_key}/{width}"),
 ];
 
 pub fn close(api: Router) -> Router {

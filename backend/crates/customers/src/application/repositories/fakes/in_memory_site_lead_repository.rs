@@ -15,6 +15,8 @@ pub struct InMemorySiteLeadRepository {
     open_deal: Option<Uuid>,
     submissions: Mutex<Vec<(Uuid, Uuid)>>,
     arrivals: Mutex<Vec<Arrival>>,
+    /// How many times a property is refused, as one that changed.
+    conflicts: Mutex<usize>,
     dismissed: Mutex<Vec<(Uuid, Uuid)>>,
 }
 
@@ -23,6 +25,13 @@ impl InMemorySiteLeadRepository {
         Self {
             same_whatsapp,
             open_deal,
+            ..Self::default()
+        }
+    }
+
+    pub fn conflicting(times: usize) -> Self {
+        Self {
+            conflicts: Mutex::new(times),
             ..Self::default()
         }
     }
@@ -49,6 +58,13 @@ impl SiteLeadRepository for InMemorySiteLeadRepository {
     }
 
     async fn receive(&self, lead: &SiteLead) -> Result<(), UseCaseError> {
+        if lead.property.is_some() {
+            let mut left = self.conflicts.lock().unwrap();
+            if *left > 0 {
+                *left -= 1;
+                return Err(UseCaseError::Conflict("property".into()));
+            }
+        }
         let arrival = lead.arrive(Uuid::now_v7(), &self.same_whatsapp, self.open_deal)?;
         self.submissions
             .lock()

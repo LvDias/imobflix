@@ -267,6 +267,30 @@ describe("invite", () => {
     expect(within(list).getByRole("button", { name: /^Reenviar/ })).toBeInTheDocument();
   });
 
+  it("does not offer an account of their own while the sign-up is closed for this account, and says why", async () => {
+    const workspace = { id: "conta", role: "owner", permissions: manager };
+    const user = { id: "ana", name: ana.name, email: ana.email, workspace, own_account_invitations_closed: true };
+    server.use(http.get("*/api/me", () => HttpResponse.json({ data: user })));
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    expect(radios(sheet)).toEqual(["assistant", "finance", "broker", "admin"]);
+    expect(within(sheet).getByRole("radiogroup")).toHaveAccessibleDescription(
+      "“Criar a própria conta” não aparece porque o cadastro está fechado e só algumas contas podem fazer esse convite.",
+    );
+  });
+
+  it("says what the API answers when the choice was still on the screen", async () => {
+    const message = "Com o cadastro fechado, esta conta não convida alguém para criar a própria conta.";
+    server.use(http.post("*/api/invitations", () => fail(422, "kind", message)));
+    renderPage(<MembersPage />);
+    const sheet = await invite();
+    expect(within(sheet).queryByText(/não aparece porque/)).not.toBeInTheDocument();
+    await userEvent.type(within(sheet).getByLabelText("E-mail"), "davi@exemplo.com");
+    await userEvent.click(within(sheet).getByRole("radio", { name: /^Criar a própria conta/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Enviar convite" }));
+    expect(await within(sheet).findByText(message)).toBeInTheDocument();
+  });
+
   it.each([
     ["Esta pessoa já é membro da conta.", ""],
     ["Já existe um convite pendente para este e-mail.", " Use “Reenviar” na lista de convites."],

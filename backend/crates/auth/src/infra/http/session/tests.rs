@@ -62,6 +62,10 @@ impl Browser {
             .map(|(_, value)| value.as_str())
     }
 
+    fn has_no_session_cookie(&self) -> bool {
+        ["access", "refresh"].map(|name| self.cookie(name)) == [None, None]
+    }
+
     pub async fn send(&mut self, request: request::Builder, body: Option<Value>) -> Reply {
         let cookies: Vec<String> = self
             .cookies
@@ -152,8 +156,8 @@ async fn sign_in_sets_only_protected_cookies_and_no_token_in_the_body(pool: PgPo
 
     assert_eq!(reply.status, 200);
     assert_eq!(reply.body, json!({ "data": { "status": "signed_in" } }));
-    assert_eq!(reply.set_cookies.len(), 2);
-    for (cookie, max_age) in reply.set_cookies.iter().zip(["900", "2592000"]) {
+    assert_eq!(reply.set_cookies.len(), 3);
+    for (cookie, max_age) in reply.set_cookies.iter().zip(["900", "2592000", "15552000"]) {
         assert!(cookie.starts_with("__Host-"), "{cookie}");
         assert!(
             cookie.ends_with(&format!(
@@ -226,7 +230,7 @@ async fn a_phone_still_to_verify_gets_the_sign_up_cookie_and_no_session(pool: Pg
 
     assert_eq!(reply.status, 200);
     assert_eq!(reply.body["data"]["status"], "verification_required");
-    assert_eq!(reply.set_cookies.len(), 1);
+    assert_eq!(reply.set_cookies.len(), 2);
     let token = browser.cookie("sign_up").unwrap();
     let user = pending_flow::SIGN_UP.read(secrets().as_ref(), token, clock::now());
     assert_eq!(user.unwrap(), id);
@@ -345,7 +349,7 @@ async fn missing_or_unknown_refresh_tokens_return_401(pool: PgPool) {
     assert_eq!(browser.refresh().await.status, 401);
     browser.cookies = vec![("__Host-refresh".into(), "desconhecido".into())];
     assert_eq!(browser.refresh().await.status, 401);
-    assert!(browser.cookies.is_empty());
+    assert!(browser.has_no_session_cookie());
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -480,7 +484,7 @@ async fn an_ended_session_stops_on_the_next_request(pool: PgPool) {
     let laptop_id = laptop.get("/sessions").await.body["data"][0]["id"].clone();
     let uri = format!("/sessions/{}", laptop_id.as_str().unwrap());
     assert_eq!(laptop.write("DELETE", &uri, None).await.status, 200);
-    assert!(laptop.cookies.is_empty());
+    assert!(laptop.has_no_session_cookie());
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -494,7 +498,7 @@ async fn ending_all_includes_the_current_one_and_spares_other_users(pool: PgPool
 
     assert_eq!(laptop.write("DELETE", "/sessions", None).await.status, 204);
 
-    assert!(laptop.cookies.is_empty());
+    assert!(laptop.has_no_session_cookie());
     assert_eq!(kept_cookies.get("/me").await.status, 401);
     assert_eq!(kept_cookies.refresh().await.status, 401);
     assert_eq!(phone.get("/me").await.status, 401);
@@ -510,7 +514,7 @@ async fn signing_out_ends_the_current_session_only(pool: PgPool) {
 
     assert_eq!(laptop.write("POST", "/sign-out", None).await.status, 204);
 
-    assert!(laptop.cookies.is_empty());
+    assert!(laptop.has_no_session_cookie());
     assert_eq!(copied.get("/me").await.status, 401);
     assert_eq!(copied.write("POST", "/sign-out", None).await.status, 204);
     assert_eq!(phone.get("/me").await.status, 200);
@@ -649,6 +653,109 @@ async fn failures_from_many_addresses_stop_at_20_per_email_in_any_spelling(pool:
     }
 }
 
+/// 20 failures of others in one hour, the most that an e-mail takes, from 10 addresses.
+pub async fn others_fail(pool: &PgPool, email: &str) {
+    let mut others = Browser::new(pool);
+    for attempt in 0..20 {
+        others.ip = [198, 51, 100, attempt % 10];
+        assert_eq!(others.sign_in(email, "errada1!errada").await.status, 401);
+    }
+    others.ip = [203, 0, 113, 1];
+    assert_eq!(others.sign_in(email, PASSWORD).await.status, 429);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_failures_of_others_do_not_keep_out_a_browser_that_signed_in_before(pool: PgPool) {
+    database(&pool).await;
+    insert_user(&pool, "bia@example.com", "62900000002").await;
+    let mut known = signed_in(&pool, "ana@example.com").await;
+    let mut of_bia = signed_in(&pool, "bia@example.com").await;
+    assert_eq!(known.write("POST", "/sign-out", None).await.status, 204);
+
+    others_fail(&pool, "ana@example.com").await;
+
+    known.ip = [203, 0, 113, 2];
+    of_bia.ip = [203, 0, 113, 3];
+    let ana = known.sign_in("ana@example.com", PASSWORD).await;
+    assert_eq!(ana.status, 200);
+    let other_person = of_bia.sign_in("ana@example.com", PASSWORD).await;
+    assert_eq!(other_person.status, 429);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_known_browser_has_the_same_limits_by_itself(pool: PgPool) {
+    database(&pool).await;
+    let mut known = signed_in(&pool, "ana@example.com").await;
+    let mut another = signed_in(&pool, "ana@example.com").await;
+    for host in 1..=4 {
+        known.ip = [198, 51, 100, host];
+        for _ in 0..5 {
+            let wrong = known.sign_in("ana@example.com", "errada1!errada").await;
+            assert_eq!(wrong.status, 401);
+        }
+        let sixth = known.sign_in("ana@example.com", PASSWORD).await;
+        assert_eq!(sixth.status, 429, "per e-mail and address");
+    }
+
+    known.ip = [203, 0, 113, 1];
+    let refused = known.sign_in("ana@example.com", PASSWORD).await;
+    assert_eq!(refused.status, 429, "per e-mail");
+    another.ip = [203, 0, 113, 2];
+    let accepted = another.sign_in("ana@example.com", PASSWORD).await;
+    assert_eq!(accepted.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_new_password_leaves_only_the_browser_that_changed_it_known(pool: PgPool) {
+    database(&pool).await;
+    let mut old = Vec::new();
+    for _ in 0..3 {
+        old.push(signed_in(&pool, "ana@example.com").await);
+    }
+    let mut owner = signed_in(&pool, "ana@example.com").await;
+    let new = "outrasenha2?";
+    let body = json!({ "current_password": PASSWORD, "password": new });
+    let changed = owner.write("PUT", "/password", Some(body)).await;
+    assert_eq!(changed.status, 204);
+
+    let mut tried = 0;
+    for (number, browser) in (0..).zip(&mut old) {
+        for attempt in 0..20 {
+            browser.ip = [10, number, 0, attempt / 5];
+            let reply = browser.sign_in("ana@example.com", "errada1!errada").await;
+            tried += u32::from(reply.status == 401);
+        }
+    }
+
+    assert_eq!(tried, 20, "one count for all of them");
+    old[0].ip = [203, 0, 113, 1];
+    let previous = old[0].sign_in("ana@example.com", new).await;
+    assert_eq!(previous.status, 429);
+    owner.ip = [203, 0, 113, 2];
+    let current = owner.sign_in("ana@example.com", new).await;
+    assert_eq!(current.status, 200);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_failures_of_others_do_not_stop_the_forms_of_who_is_signed_in(pool: PgPool) {
+    database(&pool).await;
+    let mut browser = signed_in(&pool, "ana@example.com").await;
+    others_fail(&pool, "ana@example.com").await;
+    let mut change = async |current: &str, host: u8| {
+        browser.ip = [203, 0, 113, host];
+        let body = json!({ "current_password": current, "password": "outrasenha2?" });
+        browser.write("PUT", "/password", Some(body)).await.status
+    };
+
+    for attempt in 0..20 {
+        assert_eq!(change("errada1!errada", 10 + attempt % 10).await, 422);
+    }
+    assert_eq!(change(PASSWORD, 30).await, 429);
+    execute(&pool, "DELETE FROM auth.rate_limits").await;
+    others_fail(&pool, "ana@example.com").await;
+    assert_eq!(change(PASSWORD, 30).await, 204);
+}
+
 #[sqlx::test(migrations = "./migrations")]
 async fn failures_with_many_emails_stop_at_30_per_ip(pool: PgPool) {
     database(&pool).await;
@@ -700,7 +807,7 @@ async fn signing_out_works_after_the_access_token_expired(pool: PgPool) {
 
     assert_eq!(browser.write("POST", "/sign-out", None).await.status, 204);
 
-    assert!(browser.cookies.is_empty());
+    assert!(browser.has_no_session_cookie());
     assert_eq!(copied.get("/me").await.status, 401);
     assert_eq!(copied.refresh().await.status, 401);
     let again = browser.write("POST", "/sign-out", None).await;
@@ -714,7 +821,7 @@ async fn a_deleted_user_cannot_refresh(pool: PgPool) {
     execute(&pool, "UPDATE auth.users SET deleted_at = now()").await;
 
     assert_eq!(browser.refresh().await.status, 401);
-    assert!(browser.cookies.is_empty());
+    assert!(browser.has_no_session_cookie());
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -33,6 +33,47 @@ export function moveMonth(month: string, by: number) {
   return date.toISOString().slice(0, 7);
 }
 
+export const currentMonth = (today: string) => today.slice(0, 7);
+
+export type MonthMove = { month: string; oldTotal: number; newTotal: number; oldFee: number; newFee: number };
+
+// Months in a row with the same change are said together.
+export function moveTexts(moves: MonthMove[]) {
+  const groups: MonthMove[][] = [];
+  const amounts = ({ newFee, newTotal, oldFee, oldTotal }: MonthMove) => [oldTotal, newTotal, oldFee, newFee].join();
+  for (const move of moves) {
+    const group = groups.at(-1);
+    const last = group?.at(-1);
+    if (group && last && moveMonth(last.month, 1) === move.month && amounts(last) === amounts(move)) group.push(move);
+    else groups.push([move]);
+  }
+  return groups.map((group) => {
+    const [first] = group;
+    const { newFee, newTotal, oldFee, oldTotal } = first;
+    const last = group[group.length - 1];
+    return {
+      months:
+        group.length === 1
+          ? monthTitle(first.month)
+          : `De ${monthText(first.month)} a ${monthText(last.month)} (${group.length} meses)`,
+      changes: [
+        oldTotal !== newTotal && `Valor do mês: de ${reais(oldTotal)} para ${reais(newTotal)}`,
+        oldFee !== newFee && `Sua taxa: de ${reais(oldFee)} para ${reais(newFee)}`,
+      ].filter((change) => change !== false),
+    };
+  });
+}
+
+export const payerQuestions = { condominium: "Quem paga o condomínio?", propertyTax: "Quem paga o IPTU?" };
+export const payerOptions = (receiver: "broker" | "landlord") => [
+  { value: "tenant", label: "O inquilino paga direto", description: "Fica fora do valor do mês." },
+  {
+    value: "withRent",
+    label: "Vem com o aluguel",
+    description: `Soma ao que o inquilino paga ${receiver === "broker" ? "para você" : "ao proprietário"}.`,
+  },
+];
+
 const situations: Record<MonthSummary["situation"], Status> = {
   due: { label: "A vencer", icon: Clock, tone: "muted" },
   late: { label: "Em atraso", icon: CircleAlert, tone: "warning" },

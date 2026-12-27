@@ -253,7 +253,7 @@ const DECIDED: &[Decided] = &[
         table: "lead_forms",
         goes: "",
         goes_on_a_condition: "",
-        stays: "consent_version created_at id intent is_active name public_key sites updated_at version workspace_id",
+        stays: "consent_version created_at id intent is_active is_broker_site name public_key sites updated_at version workspace_id",
     },
     Decided {
         table: "lead_submissions",
@@ -284,6 +284,12 @@ const DECIDED: &[Decided] = &[
         goes: "",
         goes_on_a_condition: "",
         stays: "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
+    },
+    Decided {
+        table: "site_lead_notices",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "last_sent_at waiting_since workspace_id",
     },
     Decided {
         table: "stages",
