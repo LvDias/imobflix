@@ -333,6 +333,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
+        property_visits_enabled: auth.property_visits_enabled(),
         property_match_enabled: auth.property_match_enabled(),
         proposals_enabled: auth.proposals_enabled(),
         owner_notice_retention: None,
@@ -380,7 +381,9 @@ fn auth_config() -> AuthConfig {
         agency_properties_enabled: false,
         contract_templates_enabled: true,
         contract_extra_fields_enabled: false,
-        visits_enabled: false,
+        visits_enabled: true,
+        property_visits_enabled: true,
+        owner_search_enabled: true,
         account_balances_enabled: true,
         property_match_enabled: true,
         proposals_enabled: false,
@@ -858,9 +861,11 @@ fn openapi_documents_every_route() {
         "/api/properties/{id}/referral/remove",
         "/api/properties/{id}/referral/validity",
         "/api/properties/referred-by/{contact_id}",
+        "/api/properties/searches",
         "/api/contacts/{id}/property-search",
         "/api/contacts/{id}/matching-properties",
         "/api/properties/{id}/matching-contacts",
+        "/api/properties/{id}/visits",
     ] {
         assert!(doc["paths"].get(path).is_some(), "missing {path}");
     }

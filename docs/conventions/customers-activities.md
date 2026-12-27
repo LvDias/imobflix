@@ -72,6 +72,10 @@ A visit (`../product/visits.md`) is a follow-up with `visit` (`property_id`, `no
 - `complete` takes `visit_outcome` (`happened`, `missed`, `cancelled`), a `text` up to 500, and `seen`, with the 409 `refused` of `PUT`. `happened` before the day of the visit is 422. The place, the day and the hour go into the text of the timeline; only `happened` is of the kind `visit`.
 - Switched off, only `visit` in `POST` is refused, with 422. The visits already scheduled answer, change and complete as before.
 
+`GET /properties/{id}/visits?state=scheduled|happened` (operation `listPropertyVisits`, behind `PROPERTY_VISITS_ENABLED`) gives the visits to a property, with `meta` and `customers`, how many different ones. Every row, `total` and `customers` go through the same scope as `/follow-ups`; nothing says that there are others. 404 for a property that the person does not see or that was removed, and while it is off.
+
+- `follow_ups.result_id` is the activity that the completion made, of any visit or follow-up, also with the switch off. "Happened" is not a column: it is that activity being there and of the kind `visit`, so that who corrects the timeline corrects the count. It has no foreign key, because `restore-keep.sql` copies the two tables in no order.
+
 ## Proposals
 
 A proposal with a state (`../product/proposals.md`) is the record of the kind `proposal`, of a deal, with `proposal` (`made_by`, `valid_until`, `status`, `answers_id`), behind `PROPOSALS_ENABLED`. It is in `activities.details`, and the entries without it are the ones from before, or from "Registrar contato": they have no state and nothing gives them one.

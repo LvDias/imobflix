@@ -81,6 +81,7 @@ impl Api {
             photo_space: space.clone(),
             agency_properties_enabled: false,
             referrals_enabled: true,
+            owner_search_enabled: true,
             rental_fees_enabled: false,
             transfer_shares_enabled: false,
             is_delivery_paused: false,

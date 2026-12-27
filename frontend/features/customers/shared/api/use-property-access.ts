@@ -24,5 +24,6 @@ export function usePropertyAccess() {
     seesOnlySome,
     // What a customer looks for is compared with them.
     matchesCustomers: canRead && Boolean(user?.property_match_enabled),
+    showsVisits: canRead && Boolean(user?.property_visits_enabled),
   };
 }

@@ -127,6 +127,8 @@ impl Config {
                 contract_templates_enabled: switch("CONTRACT_TEMPLATES_ENABLED")?,
                 contract_extra_fields_enabled: switch("CONTRACT_EXTRA_FIELDS_ENABLED")?,
                 visits_enabled: switch("VISITS_ENABLED")?,
+                property_visits_enabled: switch("PROPERTY_VISITS_ENABLED")?,
+                owner_search_enabled: switch("OWNER_SEARCH_ENABLED")?,
                 account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
                 property_match_enabled: switch("PROPERTY_MATCH_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
@@ -1183,9 +1185,24 @@ mod tests {
             include_str!("../../../deploy/compose.dev.yml"),
             include_str!("../../../deploy/compose.prod.yml"),
         ] {
-            assert!(compose.contains("VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
+            assert!(compose.contains(" VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
+            let of_property = "PROPERTY_VISITS_ENABLED: ${PROPERTY_VISITS_ENABLED:-false}";
+            assert!(compose.contains(of_property));
         }
-        assert!(include_str!("../../../.env.example").contains("\nVISITS_ENABLED=false\n"));
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nVISITS_ENABLED=false\n"));
+        assert!(example.contains("\nPROPERTY_VISITS_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_search_by_the_owner_is_off_until_somebody_turns_it_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("OWNER_SEARCH_ENABLED: ${OWNER_SEARCH_ENABLED:-false}"));
+        }
+        assert!(include_str!("../../../.env.example").contains("\nOWNER_SEARCH_ENABLED=false\n"));
     }
 
     #[test]
@@ -1338,6 +1355,8 @@ mod tests {
             "AD_TEXTS_ENABLED",
             "RENTAL_FEES_ENABLED",
             "TRANSFER_SHARES_ENABLED",
+            "PROPERTY_VISITS_ENABLED",
+            "OWNER_SEARCH_ENABLED",
             "CONTRACT_TEMPLATES_ENABLED",
             "CONTRACT_EXTRA_FIELDS_ENABLED",
         ] {

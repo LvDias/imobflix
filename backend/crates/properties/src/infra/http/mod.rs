@@ -76,6 +76,7 @@ const OPEN_TO_AGENCIES: &[(&str, &str)] = &[
     ("GET", "/properties/{id}/rentals/{rental_id}/files"),
     ("POST", "/properties/matches"),
     ("POST", "/properties/matches/registry-number"),
+    ("POST", "/properties/searches"),
     (
         "POST",
         "/properties/{id}/rentals/{rental_id}/penalty-previews",

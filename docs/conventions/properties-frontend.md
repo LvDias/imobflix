@@ -48,4 +48,4 @@ With `anonymized_at` the page shows a notice and only what is in `staysErased` (
 
 - The address is never in a URL, a tab title, a notice nor the history: the history says "Localização alterada" and nothing else.
 - The pages left behind stay in the document, hidden, with the same ids: to find a title or a section by the document use `shownTitle` and `shownElement` (`components/shared/shown-element.ts`).
-- `staysOutOfAddress` decides what the search may put in the address, as in customers.
+- `staysOutOfAddress` decides what the search may put in the address, as in customers. With `useSearchesOwners` nothing typed goes there: it may be the name of an owner, and `useProperties` sends it in the body of `POST /properties/searches`, whose answer is not kept in memory after the page is left.

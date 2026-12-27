@@ -1,6 +1,6 @@
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use shared_kernel::{PageMeta, UseCaseError};
+use shared_kernel::{PageMeta, PageRequest, UseCaseError};
 use time::macros::format_description;
 use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
@@ -13,7 +13,7 @@ use crate::application::repositories::traits::{
 use crate::application::usecases::photo::PhotoView;
 use crate::application::usecases::property::changes::PropertyChanges;
 use crate::application::usecases::property::get_overview::GetPropertyOverviewResponse;
-use crate::application::usecases::property::list::SideFilter;
+use crate::application::usecases::property::list::ListPropertiesRequest;
 use crate::application::usecases::property::list_captors::Captor;
 use crate::application::usecases::property::list_matches::ListPropertyMatchesRequest;
 use crate::application::usecases::property::register::RegisterPropertyRequest;
@@ -352,11 +352,13 @@ pub struct RemovePropertyQuery {
     pub version: Option<i64>,
 }
 
-#[derive(Deserialize, IntoParams)]
+/// What the list takes in the address and the search in the body.
+#[derive(Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
+#[schema(as = SearchPropertiesBody)]
 pub struct ListPropertiesQuery {
-    pub page: Option<u32>,
-    pub per_page: Option<u32>,
+    page: Option<u32>,
+    per_page: Option<u32>,
     #[param(max_length = 200)]
     text: Option<String>,
     purpose: Option<PropertyPriceKindDto>,
@@ -393,17 +395,22 @@ pub struct ListPropertiesQuery {
 }
 
 impl ListPropertiesQuery {
-    pub fn side(&self) -> Option<SideFilter> {
-        self.belongs_to.map(Into::into)
+    pub fn into_request(self) -> Result<ListPropertiesRequest, UseCaseError> {
+        Ok(ListPropertiesRequest {
+            page: PageRequest::new(self.page, self.per_page)?,
+            side: self.belongs_to.map(Into::into),
+            filter: self.filter(),
+        })
     }
 
-    pub fn filter(self) -> PropertyFilter {
+    fn filter(self) -> PropertyFilter {
         let default = || match self.arrival {
             Some(PropertyArrivalFilterDto::Pending) => Status::ALL.to_vec(),
             None => Status::ON_OFFER.to_vec(),
         };
         PropertyFilter {
             text: self.text,
+            owner_ids: Vec::new(),
             code_number: None,
             purpose: self.purpose.map(Into::into),
             statuses: self

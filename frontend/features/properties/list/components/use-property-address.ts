@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { parseAsOption } from "@/components/shared/option-parser";
 import { staysOutOfAddress } from "@/components/shared/private-search";
 import { useCurrentUser } from "@/lib/session";
-import { useCaptors, useInAgency, usePlaces, usePropertyPermissions, type PropertyFilters } from "../../shared/api/use-properties";
+import { useCaptors, useInAgency, usePlaces, usePropertyPermissions, useSearchesOwners, type PropertyFilters } from "../../shared/api/use-properties";
 import { categoryLabels, keysOf, priceKindLabels, statuses, type PropertyStatus } from "../../shared/options";
 import { knownPlace, nobody, parseAsCaptor, parseAsCity, parseAsSearch, parseAsText, validBedrooms, validRange } from "./address-parts";
 
@@ -67,13 +67,14 @@ const noChoices = {
 
 export function usePropertyAddress() {
   const [address, setAddress] = useQueryStates(parsers);
-  // What cannot be in the address of the page stays only here, to be shown with the reason.
+  // What cannot be in the address of the page stays only here.
   const [hiddenSearch, setHiddenSearch] = useState("");
-  // The page stays hidden after leaving: a link that brings its own filters must not find the refused search.
+  // The page stays hidden after leaving: a link that brings its own filters must not find this search.
   useEffect(() => () => setHiddenSearch(""), []);
   const places = usePlaces();
   const inAgency = useInAgency();
   const { canManage } = usePropertyPermissions();
+  const searchesOwners = useSearchesOwners();
   const captors = useCaptors(inAgency);
 
   const search = hiddenSearch || address.busca;
@@ -139,13 +140,14 @@ export function usePropertyAddress() {
     isAssistant,
     search,
     refused: staysOutOfAddress(search),
+    searchesOwners,
     filters,
     chosen,
     change(next: Parameters<typeof setAddress>[0] & object) {
       return setAddress({ ...next, pagina: null });
     },
     applySearch(text: string) {
-      const hidden = staysOutOfAddress(text);
+      const hidden = searchesOwners || staysOutOfAddress(text);
       setHiddenSearch(hidden ? text : "");
       void setAddress({ busca: hidden ? null : text || null, pagina: null });
     },

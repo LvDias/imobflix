@@ -954,8 +954,9 @@ async fn every_customer_route_hides_the_customer_of_another_broker(pool: PgPool)
 
     covered.extend(ABOUT_NO_CUSTOMER.map(String::from));
     covered.extend(OF_A_DEPARTURE.map(String::from));
-    // Proved in property_match.rs, where the agency has properties.
+    // Proved in property_match.rs and customer_visits.rs, where the agency has properties.
     covered.insert("GET /api/properties/{id}/matching-contacts".into());
+    covered.insert("GET /api/properties/{id}/visits".into());
     let routes = customer_routes();
     assert!(routes.len() > 50, "{}", routes.len());
     assert_eq!(

@@ -4680,6 +4680,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/properties/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description listProperties, whose text is also compared with the name of the owners, as in the list of contacts. Only of the owners that the person sees as contacts, in the properties that they see whole: nothing says whether there are others. The text is in the body because it may be a name */
+        post: operations["searchProperties"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/properties/side-requests": {
         parameters: {
             query?: never;
@@ -5712,6 +5729,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listOpenProposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/properties/{id}/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The visits to this property that the person sees, by the rule of the follow-ups. state=scheduled, or without it, is the open ones, late too, the earliest first; state=happened is the ones completed as happened since the visits record it, the last first. meta.total and customers count only what the person sees, and nothing says whether there are others */
+        get: operations["listPropertyVisits"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8818,10 +8852,12 @@ export interface components {
             morning_email_enabled?: boolean;
             name: string;
             own_account_invitations_closed?: boolean;
+            owner_search_enabled?: boolean;
             pending_terms?: components["schemas"]["PendingTermsDto"] | null;
             phone: string;
             properties_enabled: boolean;
             property_match_enabled?: boolean;
+            property_visits_enabled?: boolean;
             proposals_enabled?: boolean;
             proposals_on_home_enabled?: boolean;
             rental_fees_enabled: boolean;
@@ -12041,6 +12077,8 @@ export interface components {
             /** Format: date-time */
             reviewed_at: string | null;
         };
+        /** @enum {string} */
+        PropertyArrivalFilterDto: "pending";
         /** @description data is null when the property did not arrive from an agency. */
         PropertyArrivalResponse: {
             data: components["schemas"]["PropertyArrivalDto"] | null;
@@ -12114,6 +12152,8 @@ export interface components {
             /** Format: int64 */
             size_bytes: number;
         };
+        /** @enum {string} */
+        PropertyAuthorizationFilterDto: "in_force" | "expiring" | "missing";
         PropertyAuthorizationListResponse: {
             data: components["schemas"]["PropertyAuthorizationDto"][];
         };
@@ -13150,6 +13190,8 @@ export interface components {
         };
         /** @enum {string} */
         PropertySectionDto: "purpose_and_title" | "prices" | "features" | "location" | "description" | "private_notes" | "owners" | "registry_number" | "captor" | "side" | "referral";
+        /** @enum {string} */
+        PropertySideFilterDto: "agency" | "captors" | "mine";
         /** @description belongs_to is the side asked. captor is who captured the property when it was asked. A name is null when the person left the account. answered_by is null too while it is open, and when it was cancelled because the data of the owner was erased */
         PropertySideRequestDto: {
             /** Format: date-time */
@@ -13183,7 +13225,11 @@ export interface components {
             is_checked: boolean;
         };
         /** @enum {string} */
+        PropertySortDto: "updated" | "price_asc" | "price_desc" | "area_asc" | "area_desc";
+        /** @enum {string} */
         PropertyStatusDto: "available" | "reserved" | "sold" | "rented" | "off_market";
+        /** @enum {string} */
+        PropertyStatusFilterDto: "available" | "reserved" | "sold" | "rented" | "off_market" | "all";
         PropertySummaryDto: {
             /** Format: int32 */
             bedrooms?: number | null;
@@ -13224,6 +13270,12 @@ export interface components {
         PropertyTaxPeriodDto: "monthly" | "yearly";
         /** @enum {string} */
         PropertyUseDto: "residential" | "commercial";
+        PropertyVisitListResponse: {
+            /** Format: int64 */
+            customers: number;
+            data: components["schemas"]["FollowUpDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         /** @enum {string} */
         ProposalAnswerDto: "accepted" | "refused" | "withdrawn" | "open";
         /** @description Only of a proposal with a state. A null or omitted valid_until takes the deadline away */
@@ -14422,6 +14474,47 @@ export interface components {
         SearchKnownCustomerBody: {
             /** @description A whole CPF, CNPJ or WhatsApp. */
             number: string;
+        };
+        /** @description What the list takes in the address and the search in the body. */
+        SearchPropertiesBody: {
+            /** @description The ones that arrived from an agency and nobody marked as seen, for the total of the block and of the filter. Then, without status, of any status. */
+            arrival?: components["schemas"]["PropertyArrivalFilterDto"] | null;
+            /**
+             * @description expiring: from 30 days before the end, and after it. missing: also when it was ended by hand.
+             *     With purpose, only what counts for it.
+             */
+            authorization?: components["schemas"]["PropertyAuthorizationFilterDto"] | null;
+            /** Format: int32 */
+            bedrooms_from?: number | null;
+            /** @description Only in an agency. agency and captors: whose it is. mine: the ones the person is the captor of, of either. */
+            belongs_to?: components["schemas"]["PropertySideFilterDto"] | null;
+            /**
+             * Format: uuid
+             * @description Only in an agency: a member_id of /properties/captors. Another one finds nothing.
+             */
+            captor?: string | null;
+            category?: components["schemas"]["PropertyCategoryDto"] | null;
+            city?: string | null;
+            district?: string | null;
+            /** @description Only for the owner and the admins of an agency. Another person finds nothing with true. */
+            may_be_repeated?: boolean | null;
+            /** Format: int32 */
+            page?: number | null;
+            /** Format: int32 */
+            per_page?: number | null;
+            /** Format: int64 */
+            price_from?: number | null;
+            /** Format: int64 */
+            price_to?: number | null;
+            purpose?: components["schemas"]["PropertyPriceKindDto"] | null;
+            sort?: components["schemas"]["PropertySortDto"] | null;
+            state?: string | null;
+            status?: components["schemas"]["PropertyStatusFilterDto"] | null;
+            text?: string | null;
+            /** @description Leaves out, also from the total, the ones emptied with an anonymized owner, which no deal can take. */
+            without_anonymized?: boolean | null;
+            /** @description Only for the owner and the admins of an agency: the ones whose captor left. Another person finds nothing with true. */
+            without_captor?: boolean | null;
         };
         /** @enum {string} */
         SearchPurposeDto: "sale" | "rent";
@@ -35561,7 +35654,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; rental_fees_enabled whether the fees of those months wait for a review in the finance too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; contract_templates_enabled whether the templates of contracts are turned on; site_enabled comes only when true: the active account, an individual one that is not suspended, may have a site; catalogue_enabled comes only when true: the active account, an individual one, is in the list of the catalogue between brokers; ad_texts_enabled comes only when true: the properties of the active account have the texts of the ad by channel; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; visits_enabled comes only when true: a follow-up can be a visit; property_visits_enabled comes only when true: the page of a property has its visits; owner_search_enabled comes only when true: searchProperties exists, and also finds a property by the name of its owner; account_balances_enabled comes only when true: the finance has the balance of each account; property_match_enabled comes only when true: the active account has properties, and what a customer looks for is compared with them; proposals_enabled comes only when true: a proposal of a deal can have a state; contract_extra_fields_enabled comes only when true: the templates of contracts have the address of the property and the amounts in words; proposals_on_home_enabled comes only when true: the open ones are listed too; authorization_fee_hint_enabled comes only when true: the active account has properties, and the closing of a deal shows the agreed fee of the authorization of its property; morning_email_enabled comes only when true: the person may turn on the e-mail of the morning; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -39672,6 +39765,66 @@ export interface operations {
                 };
             };
             /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    searchProperties: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchPropertiesBody"];
+            };
+        };
+        responses: {
+            /** @description As in listProperties */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description This search or the properties are turned off, or the account is an agency and they are turned off for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid body */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -44970,6 +45123,68 @@ export interface operations {
                 };
             };
             /** @description The list of open proposals is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listPropertyVisits: {
+        parameters: {
+            query?: {
+                state?: "scheduled" | "happened";
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PropertyVisitListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The person does not see this property, it was removed, or the visits of a property are off */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -59,6 +59,29 @@ async fn names(
     .await?)
 }
 
+/// The registered customers that the actor sees with `text` in the name, compared as in the list of customers. Nobody
+/// for who does not read customers.
+pub async fn contacts_named(
+    pool: &PgPool,
+    actor: &Actor,
+    text: &str,
+) -> Result<Vec<Uuid>, UseCaseError> {
+    if actor.require("customer:read").is_err() {
+        return Ok(Vec::new());
+    }
+    let scope = Scope::from(actor);
+    let sees = sees_contact("c", 3);
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT c.id FROM customers.contacts c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL \
+         AND {STILL_STORED} AND strpos(c.name_key, (SELECT customers.search_key($2))) > 0 AND {sees}"
+    )))
+    .bind(scope.workspace_id())
+    .bind(text)
+    .bind(scope.only_member())
+    .fetch_all(pool)
+    .await?)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct HeldContact {
     pub id: Uuid,

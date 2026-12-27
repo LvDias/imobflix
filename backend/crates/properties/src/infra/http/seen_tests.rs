@@ -308,6 +308,7 @@ impl Hidden {
             "POST /properties/matches/registry-number" => {
                 with(json!({ "registry_number": "54321" }))
             }
+            "POST /properties/searches" => with(json!({})),
             route if route.starts_with("GET ") => only(""),
             _ => panic!("say in Hidden::sample_of_list what {route} takes"),
         }
@@ -839,6 +840,7 @@ async fn every_list_leaves_out_what_the_reader_does_not_see(pool: PgPool) {
                 "GET /properties",
                 "GET /properties/captors",
                 "GET /properties/places",
+                "POST /properties/searches",
             ];
             let is_seen = belongs_to == "agency" && of_the_team.contains(&route.as_str());
             for (who, expected) in [

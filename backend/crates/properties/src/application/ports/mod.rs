@@ -76,6 +76,9 @@ pub trait OwnerDirectory: Send + Sync {
     /// Only the ones the actor sees, by name. An anonymized or merged one is never here.
     async fn list(&self, actor: &Actor, ids: &[Uuid]) -> Result<Vec<OwnerContact>, UseCaseError>;
 
+    /// The ids of the customers of the account that the actor sees, by a part of the name. Never of a hidden one.
+    async fn named(&self, actor: &Actor, text: &str) -> Result<Vec<Uuid>, UseCaseError>;
+
     /// The owners, signers and parties of a property that the actor sees everything of: in an agency, also
     /// the customers of another broker. As `list` for the rest.
     async fn list_of_property(

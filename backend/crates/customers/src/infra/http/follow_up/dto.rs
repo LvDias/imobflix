@@ -5,9 +5,10 @@ use time::{Date, Time};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::application::repositories::traits::FollowUpWhen;
+use crate::application::repositories::traits::{FollowUpWhen, VisitState};
 use crate::application::usecases::follow_up::complete::{CompleteFollowUpRequest, FollowUpResult};
 use crate::application::usecases::follow_up::list::{ListFollowUpsRequest, WhoseFollowUps};
+use crate::application::usecases::follow_up::list_of_property::ListPropertyVisitsResponse;
 use crate::application::usecases::follow_up::register::RegisterFollowUpRequest;
 use crate::application::usecases::follow_up::{FollowUpFields, FollowUpView};
 use crate::enterprise::entities::Visit;
@@ -66,6 +67,31 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
             page: PageRequest::new(query.page, query.per_page)?,
         })
     }
+}
+
+#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VisitStateDto {
+    Scheduled,
+    Happened,
+}
+
+impl From<Option<VisitStateDto>> for VisitState {
+    fn from(state: Option<VisitStateDto>) -> Self {
+        match state {
+            None | Some(VisitStateDto::Scheduled) => Self::Scheduled,
+            Some(VisitStateDto::Happened) => Self::Happened,
+        }
+    }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListPropertyVisitsQuery {
+    #[param(inline)]
+    pub state: Option<VisitStateDto>,
+    pub page: Option<u32>,
+    pub per_page: Option<u32>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -345,6 +371,23 @@ impl FollowUpListResponse {
         Self {
             data: follow_ups.into_iter().map(Into::into).collect(),
             meta,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PropertyVisitListResponse {
+    data: Vec<FollowUpDto>,
+    meta: PageMeta,
+    customers: u64,
+}
+
+impl From<ListPropertyVisitsResponse> for PropertyVisitListResponse {
+    fn from(response: ListPropertyVisitsResponse) -> Self {
+        Self {
+            data: response.data.into_iter().map(Into::into).collect(),
+            meta: response.meta,
+            customers: response.customers,
         }
     }
 }

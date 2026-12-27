@@ -181,3 +181,132 @@ async fn a_visit_names_what_the_broker_sees_in_the_overview_and_nothing_else(poo
         assert_eq!(shown().await, Value::Null);
     }
 }
+
+async fn visits_of(team: &Team, session: &str, property: Uuid, state: &str) -> Value {
+    let uri = format!("/api/properties/{property}/visits?state={state}");
+    let (status, answer) = team.call(session, "GET", &uri, json!({})).await;
+    assert_eq!(status, 200, "{answer}");
+    answer
+}
+
+/// How many visits happened, of how many customers.
+async fn happened(team: &Team, session: &str, property: Uuid) -> [Value; 2] {
+    let answer = visits_of(team, session, property, "happened").await;
+    let rows = answer["data"].as_array().unwrap().len();
+    assert_eq!(answer["meta"]["total"], rows, "{answer}");
+    [answer["meta"]["total"].clone(), answer["customers"].clone()]
+}
+
+/// A past visit, with its result: none leaves it open, and null completes it without saying what happened.
+async fn past_visit(
+    team: &Team,
+    (session, member): (&str, Uuid),
+    contact: Uuid,
+    property: Uuid,
+    outcome: Option<Value>,
+) -> String {
+    let mut asked = visit(member, contact, Some(&property.to_string()));
+    asked["due_on"] = json!("2026-01-10");
+    let (status, made) = team.call(session, "POST", "/api/follow-ups", asked).await;
+    assert_eq!(status, 201, "{made}");
+    let id = made["data"]["id"].as_str().unwrap().to_owned();
+    if let Some(outcome) = outcome {
+        let uri = format!("/api/follow-ups/{id}/complete");
+        let body = json!({ "visit_outcome": outcome });
+        let (status, answer) = team.call(session, "POST", &uri, body).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+    id
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_page_of_a_property_counts_only_the_visits_that_the_reader_sees(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let property = team.property("agency", team.bia_id, &[]).await;
+    let (bia, caio) = ((&*team.of_bia, team.bia_id), (&*team.of_caio, team.caio_id));
+    let eva = team.customer(caio.0, "Eva Inventada").await;
+    let rui = team.customer(caio.0, "Rui Inventado").await;
+    let hidden = team.customer(bia.0, "Lia Reservada").await;
+    let took_place = || Some(json!("happened"));
+    let first = past_visit(&team, caio, eva, property, took_place()).await;
+    past_visit(&team, caio, eva, property, took_place()).await;
+    for outcome in [json!("missed"), json!("cancelled"), Value::Null] {
+        past_visit(&team, caio, rui, property, Some(outcome)).await;
+    }
+    let open = past_visit(&team, caio, rui, property, None).await;
+    past_visit(&team, bia, hidden, property, took_place()).await;
+
+    assert_eq!(happened(&team, caio.0, property).await, [2, 1]);
+    assert_eq!(happened(&team, bia.0, property).await, [1, 1]);
+    assert_eq!(happened(&team, &team.of_ana, property).await, [3, 2]);
+    let scheduled = visits_of(&team, caio.0, property, "scheduled").await;
+    assert_eq!(scheduled["meta"]["total"], 1);
+    assert_eq!(scheduled["data"][0]["id"], open);
+    assert_eq!(scheduled["data"][0]["contact"]["name"], "Rui Inventado");
+
+    // Nothing tells one that only others visited from one that nobody did.
+    let [of_others, of_nobody] = [
+        team.property("agency", team.bia_id, &[]).await,
+        team.property("agency", team.bia_id, &[]).await,
+    ];
+    past_visit(&team, bia, hidden, of_others, took_place()).await;
+    past_visit(&team, bia, hidden, of_others, None).await;
+    for state in ["scheduled", "happened"] {
+        let nothing = visits_of(&team, caio.0, of_nobody, state).await;
+        assert_eq!(nothing["customers"], 0);
+        assert_eq!(visits_of(&team, caio.0, of_others, state).await, nothing);
+    }
+
+    let removed = sqlx::query(
+        "UPDATE customers.activities SET deleted_at = now() \
+         WHERE id = (SELECT result_id FROM customers.follow_ups WHERE id = $1::uuid)",
+    )
+    .bind(first)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(removed.rows_affected(), 1);
+    assert_eq!(happened(&team, caio.0, property).await, [1, 1]);
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_visits_of_a_property_that_is_not_seen_do_not_exist(pool: PgPool) {
+    let team = Team::new(&pool).await;
+    let caio = &team.of_caio;
+    let seen = team.property("agency", team.bia_id, &[]).await;
+    let (_, me) = team.call(caio, "GET", "/api/me", json!({})).await;
+    assert_eq!(me["data"]["property_visits_enabled"], true);
+    assert_eq!(happened(&team, caio, seen).await, [0, 0]);
+
+    let removed = team.property("agency", team.bia_id, &[]).await;
+    let removal = "UPDATE properties.properties SET deleted_at = now(), removed_by_member_id = $2 WHERE id = $1";
+    let removal = sqlx::query(removal).bind(removed).bind(team.bia_id);
+    removal.execute(&pool).await.unwrap();
+    let mut answers = Vec::new();
+    for id in [
+        Uuid::now_v7(),
+        removed,
+        team.property("captor", team.bia_id, &[]).await,
+        property_of(&pool, Uuid::now_v7(), &[]).await,
+    ] {
+        let uri = format!("/api/properties/{id}/visits");
+        answers.push(team.call(caio, "GET", &uri, json!({})).await);
+    }
+    assert_eq!(answers[0].0, 404, "{}", answers[0].1);
+    assert!(answers.iter().all(|answer| *answer == answers[0]));
+
+    let app = app_role_pool(&pool).await;
+    for (visits_enabled, property_visits_enabled) in [(true, false), (false, true)] {
+        let config = AuthConfig {
+            agency_properties_enabled: true,
+            visits_enabled,
+            property_visits_enabled,
+            ..auth_config()
+        };
+        let off = configured(&app, config);
+        let (_, me) = get_as(&off, caio, "/api/me").await;
+        assert_eq!(me["data"].get("property_visits_enabled"), None);
+        let uri = format!("/api/properties/{seen}/visits");
+        assert_eq!(get_as(&off, caio, &uri).await.0, 404);
+    }
+}

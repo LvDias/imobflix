@@ -205,6 +205,35 @@ describe("list", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("");
   });
 
+  it("searches by the owner without the text in any address", async () => {
+    const bodies: unknown[] = [];
+    const onUrlUpdate = vi.fn<OnUrlUpdateFunction>();
+    server.use(
+      http.post("*/api/properties/searches", async ({ request }) => {
+        expect(new URL(request.url).search).toBe("");
+        bodies.push(await request.json());
+        return list([summary()]);
+      }),
+    );
+    const { client } = open("?finalidade=venda", [...broker, "customer:read"], onUrlUpdate);
+    expect(screen.queryByRole("searchbox", { name: /proprietário/ })).not.toBeInTheDocument();
+    act(() => {
+      client.setQueryData(currentUserKey, (user: object | undefined) => user && { ...user, owner_search_enabled: true });
+    });
+    const search = await screen.findByRole("searchbox", { name: "Buscar por título, bairro, código ou proprietário" });
+    await userEvent.type(search, "conceição");
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ text: "conceição", purpose: "sale", page: 1, per_page: 20 }));
+    expect(search).toHaveValue("conceição");
+    expect(asked.some(({ text }) => text)).toBe(false);
+    expect(onUrlUpdate.mock.calls.some(([{ queryString }]) => queryString.includes("busca"))).toBe(false);
+
+    const before = bodies.length;
+    await userEvent.clear(search);
+    await userEvent.type(search, "529.982.247-25");
+    expect(await screen.findByText(/Aqui não dá para buscar por CPF ou CNPJ/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(before);
+  });
+
   it("ignores in the address what the API would refuse", async () => {
     open("?de=200&ate=100&ordem=maior-preco&quartos=9&cidade=Goiânia&bairro=Centro&situacao=outra");
     await screen.findByRole("table");

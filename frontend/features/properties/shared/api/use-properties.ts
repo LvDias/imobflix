@@ -49,6 +49,12 @@ export function useInAgency() {
   return Boolean(user && isInAgency(user));
 }
 
+// Then the text may be the name of a customer, and goes in no address.
+export function useSearchesOwners() {
+  const { data: user } = useCurrentUser();
+  return Boolean(user?.owner_search_enabled && user.workspace?.permissions.includes("customer:read"));
+}
+
 export function useProperties({
   filters,
   page,
@@ -61,17 +67,21 @@ export function useProperties({
   enabled?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const queryKey = [...propertiesKey, "list", filters, page, perPage];
+  const byOwner = useSearchesOwners() && Boolean(filters.text);
+  const queryKey = [...propertiesKey, "list", filters, page, perPage, byOwner];
   return useQuery({
     queryKey,
     queryFn: async ({ signal }) => {
       const query = { ...filters, page, per_page: perPage };
-      const { data, error, response } = await api.GET("/api/properties", { params: { query }, signal });
+      const { data, error, response } = byOwner
+        ? await api.POST("/api/properties/searches", { body: query, signal })
+        : await api.GET("/api/properties", { params: { query }, signal });
       if (!data) throw new ApiError(response, error);
       return keepCovers(data, queryClient.getQueryData<WithAddresses<Schemas["PropertyListResponse"]>>(queryKey));
     },
     refetchInterval: ({ state }) => coversWait(state.data),
     placeholderData: keepPreviousData,
+    gcTime: byOwner ? 0 : undefined,
     enabled,
   });
 }

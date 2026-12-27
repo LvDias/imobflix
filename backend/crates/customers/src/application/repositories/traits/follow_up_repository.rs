@@ -43,6 +43,19 @@ pub struct FollowUpFilter {
     pub deal_id: Option<Uuid>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisitState {
+    Scheduled,
+    Happened,
+}
+
+pub struct Visits {
+    pub records: Vec<FollowUpRecord>,
+    /// Of every page, as the next one.
+    pub total: u64,
+    pub customers: u64,
+}
+
 #[async_trait]
 pub trait FollowUpRepository: Send + Sync {
     async fn find(&self, scope: Scope, id: Uuid) -> Result<Option<FollowUpRecord>, UseCaseError>;
@@ -53,6 +66,16 @@ pub trait FollowUpRepository: Send + Sync {
         filter: &FollowUpFilter,
         page: PageRequest,
     ) -> Result<(Vec<FollowUpRecord>, u64), UseCaseError>;
+
+    /// The ones to this property, of the scope as in `list_open`: scheduled, the earliest first, or happened, the
+    /// last first. One happened while its line of the timeline is there and is a visit.
+    async fn list_visits(
+        &self,
+        scope: Scope,
+        property_id: Uuid,
+        state: VisitState,
+        page: PageRequest,
+    ) -> Result<Visits, UseCaseError>;
 
     /// What the attempt already registered. 404 when it was removed, is out of the scope or came from somebody else.
     async fn registered_by(
