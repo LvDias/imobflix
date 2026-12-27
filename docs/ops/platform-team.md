@@ -14,7 +14,7 @@ Open the terminal of the server and run this. It finds the database of Imobflix,
 P=$(docker ps -q --filter label=com.docker.compose.service=imobflix-postgres); echo "$P" | wc -w
 ```
 
-**It must show `1`.** With another number, stop and ask for help. If you close the terminal, run it again, and the block of step 3 too.
+**It must show `1`.** With another number, stop and ask for help. If you close the terminal, run it again, and the blocks of step 3 too.
 
 Copy `docs/ops/platform-team.sql`, of the version that is on the air, to an empty folder on the server, and go into that folder with `cd`.
 
@@ -34,14 +34,26 @@ A common call, to a number that you already had, never to one that came in the m
 
 ### 3. Find the person
 
-Change the e-mail and the phone of the first two lines, and copy everything. The phone is the one you called, with `+55` and the area code, only numbers after the `+`:
+**The e-mail was written by somebody else, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
 
 ```
-E_MAIL='pessoa@example.com'
-PHONE='+5562900000000'
+read -r E_MAIL
+```
+
+The same for the phone. It is the one you called, with `+55` and the area code, only numbers after the `+`, as in `+5562900000000`:
+
+```
+read -r PHONE
+```
+
+Now copy everything of this one, without changing it. It also forgets the person of the time before:
+
+```
+PERSON='' TWO_STEPS=''
 docker exec -i "$P" psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -v phone="$PHONE" -U imobflix -d imobflix <<'SQL'
 SELECT u.id, u.phone = :'phone' AND u.phone_verified_at IS NOT NULL AS is_the_phone_called,
        to_char(t.enabled_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS two_steps_since,
+       t.id AS two_steps,
        (SELECT count(*) FROM auth.person_events e WHERE e.user_id = u.id AND e.occurred_at > now() - interval '7 days'
            AND e.event IN ('password_changed', 'password_recovered', 'email_changed', 'phone_changed')) AS changes_in_7_days,
        EXISTS (SELECT 1 FROM auth.platform_members m WHERE m.user_id = u.id AND m.removed_at IS NULL) AS in_the_team
@@ -61,27 +73,28 @@ It shows one line. Compare each column:
 
 `(0 rows)` means that no confirmed login has this e-mail: check how it is written.
 
-Now put the `id` of that line here. The next steps use only it:
+Now put here the `id` and the `two_steps` of that line. The next steps use only them. `two_steps` is the one that the person told you about in the call: if it changes before the end, the script refuses.
 
 ```
 PERSON='<id>'
+TWO_STEPS='<two_steps>'
 ```
 
 ### 4. See what would change
 
 ```
-grep -qx 'COMMIT;' platform-team.sql && sed -e 's/^COMMIT;$/ROLLBACK;/' platform-team.sql | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=add -v person="$PERSON" -U imobflix -d imobflix
+grep -qx 'COMMIT;' platform-team.sql && sed -e 's/^COMMIT;$/ROLLBACK;/' platform-team.sql | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=add -v person="$PERSON" -v two_steps="$TWO_STEPS" -U imobflix -d imobflix
 ```
 
-It must show `added`, and in `people_in_the_team` how many there would be. Nothing was written yet. Anything else: the table "What it may say", below.
+It must show `added`, and in `people_in_the_team` how many there would be. **`person` must be the `id` of step 3.** Nothing was written yet. Anything else: the table "What it may say", below.
 
 ### 5. Add
 
 ```
-grep -qx 'COMMIT;' platform-team.sql && { cat platform-team.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=add -v person="$PERSON" -U imobflix -d imobflix
+grep -qx 'COMMIT;' platform-team.sql && { cat platform-team.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=add -v person="$PERSON" -v two_steps="$TWO_STEPS" -U imobflix -d imobflix && PERSON='' TWO_STEPS=''
 ```
 
-**It worked if it ends with `APPLIED`.** Without it, or if the connection fell, run the same block again: it never adds twice.
+**It worked if it ends with `APPLIED`.** Without it, or if the connection fell, run the same block again: it never adds twice. When it works, it also empties `PERSON` and `TWO_STEPS`, so that the next use does not take this person by mistake.
 
 ### 6. Write it down
 
@@ -91,17 +104,17 @@ At once, as below in "The list of the team". Then tell the person: "Seu acesso e
 
 On the day the person stops doing this work, before closing or erasing their login, and **at once, without waiting for anybody,** if their phone or computer was lost or stolen, or if a session of theirs may be with somebody else.
 
-1. Step 3 of "Add somebody", only to find the `id` and to fill in `PERSON`. The other columns do not matter here.
-2. See what would change. It must show `removed`:
+1. Step 3 of "Add somebody", only to find the `id` and to fill in `PERSON`. The other columns do not matter here, and `TWO_STEPS` stays empty. **If it shows no line, do not look further:** take everybody out with the block of "After a restore", below, and add the others again, from step 2 of "Add somebody". Then go to item 4.
+2. See what would change. It must show `removed`, and **`person` must be the `id` of step 3**:
 
    ```
-   grep -qx 'COMMIT;' platform-team.sql && sed -e 's/^COMMIT;$/ROLLBACK;/' platform-team.sql | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=remove -v person="$PERSON" -U imobflix -d imobflix
+   grep -qx 'COMMIT;' platform-team.sql && sed -e 's/^COMMIT;$/ROLLBACK;/' platform-team.sql | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=remove -v person="$PERSON" -v two_steps= -U imobflix -d imobflix
    ```
 
-3. Remove. It worked if it ends with `APPLIED`. It may be run again:
+3. Remove. It worked if it ends with `APPLIED`, and then it also empties `PERSON`. Without `APPLIED`, it may be run again:
 
    ```
-   grep -qx 'COMMIT;' platform-team.sql && { cat platform-team.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=remove -v person="$PERSON" -U imobflix -d imobflix
+   grep -qx 'COMMIT;' platform-team.sql && { cat platform-team.sql; printf '%s\n' '\echo APPLIED'; } | docker exec -i "$P" psql -q -v ON_ERROR_STOP=1 -v step=remove -v person="$PERSON" -v two_steps= -U imobflix -d imobflix && PERSON='' TWO_STEPS=''
    ```
 
 4. Update "The list of the team".
@@ -129,7 +142,8 @@ An `ERROR` with `nothing changed` changed nothing.
 | `was already in the team, nothing to do`, `was not in the team, nothing to do` | nothing: it is already so |
 | `the e-mail is not confirmed`, `the phone is not confirmed`, `the two steps are off` | the person does it, as in step 1, and you start again |
 | `the two steps were set up again since this person was added` | "The two steps changed", above |
-| `nobody has this id`, or `invalid input syntax for type uuid` | the `id` was cut when copying: fill in `PERSON` again |
+| `the two steps are not the ones of step 3` | they changed after the call, or `TWO_STEPS` is empty or of somebody else. Do step 3 again. If `two_steps` is now another one, call again, from step 2 |
+| `nobody has this id`, or `invalid input syntax for type uuid` | `PERSON` or `TWO_STEPS` was cut when copying, or is empty because the step already worked. See "Who is in the team now", and fill them in again if it did not |
 | `the login is closed` | the person asked to leave Imobflix, and does not enter the team |
 | `relation "auth.platform_members" does not exist` | the version on the air is older than the team. Nothing to do on it |
 | `lock timeout` | run the same block again |
@@ -159,6 +173,8 @@ Kept outside the database, where the lists of closed and suspended accounts are:
 ## After a restore
 
 After the **complete** restore (`restore-after-changes.md`), with the current database readable, there is nothing to do: the team stays as it was just before it. Compare with "Who is in the team now" all the same.
+
+**Except when it stopped with `the backup has CRECI checks`:** the database from just before it had no team, so nobody is in it now. Add each person of the list again, from step 2, after the site opens.
 
 After the **plain** restore (`backup.md`), and after a complete one when the current database was lost, the copy may bring back somebody who was removed, or the two steps of a phone that was stolen since. **Before the site opens, and before the lists of closed and suspended accounts, take everybody out:**
 

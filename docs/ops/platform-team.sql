@@ -3,7 +3,7 @@
 -- The API may only read this table: nobody enters the team by a flaw in it.
 BEGIN;
 SET LOCAL lock_timeout = '10s';
-CREATE TEMP TABLE asked ON COMMIT DROP AS SELECT :'step'::text AS step, :'person'::uuid AS person;
+CREATE TEMP TABLE asked ON COMMIT DROP AS SELECT :'step'::text AS step, :'person'::uuid AS person, nullif(:'two_steps', '')::uuid AS two_steps;
 CREATE TEMP TABLE done (result text) ON COMMIT DROP;
 
 DO $$ DECLARE
@@ -45,6 +45,10 @@ BEGIN
     END IF;
     IF cardinality(missing) > 0 THEN
         RAISE EXCEPTION 'nothing changed: %', array_to_string(missing, '; ');
+    END IF;
+    -- The person said when they turned these on, in the call: who was called is who is added.
+    IF request.two_steps IS DISTINCT FROM enrolment THEN
+        RAISE EXCEPTION 'nothing changed: the two steps are not the ones of step 3';
     END IF;
     -- Never taken in silence: it may be of somebody who has the mailbox and the password.
     IF written <> enrolment THEN

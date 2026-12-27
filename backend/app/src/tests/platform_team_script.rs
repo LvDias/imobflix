@@ -1,6 +1,6 @@
 use sqlx::Row;
 
-use super::account_closure::{preview, run};
+use super::account_closure::{self, preview, run};
 use super::*;
 
 const SCRIPT: &str = include_str!("../../../../docs/ops/platform-team.sql");
@@ -18,8 +18,15 @@ fn with(sql: &str, values: &[(&str, &str)]) -> String {
     sql
 }
 
-fn script(step: &str, person: Uuid) -> String {
-    with(SCRIPT, &[("step", step), ("person", &person.to_string())])
+/// `two_steps` is the enrolment that the guide shows in step 3. Empty to remove.
+fn script(step: &str, person: Uuid, two_steps: &str) -> String {
+    let person = person.to_string();
+    let values = [
+        ("step", step),
+        ("person", &person),
+        ("two_steps", two_steps),
+    ];
+    with(SCRIPT, &values)
 }
 
 /// The only block of the guide with this text, without the commands of psql.
@@ -63,12 +70,15 @@ async fn team(pool: &PgPool) -> Value {
     stored(pool, "auth.platform_members").await
 }
 
-async fn turn_on_two_steps(pool: &PgPool, person: Uuid) {
+/// The id of the enrolment.
+async fn turn_on_two_steps(pool: &PgPool, person: Uuid) -> String {
+    let id = Uuid::now_v7().to_string();
     let sql = format!(
         "INSERT INTO auth.two_factors (id, user_id, encrypted_secret, last_used_step, created_at, enabled_at) \
-         VALUES (gen_random_uuid(), '{person}', 'x', 1, now(), now())"
+         VALUES ('{id}', '{person}', 'x', 1, now(), now())"
     );
     change(pool, &sql).await;
+    id
 }
 
 #[test]
@@ -84,6 +94,17 @@ fn the_commands_of_the_guide_send_nothing_when_the_file_was_cut() {
             command.starts_with("grep -qx 'COMMIT;' platform-team.sql && "),
             "{command}"
         );
+        // The next use does not take the person of this one by mistake.
+        let forgets = command.ends_with("imobflix && PERSON='' TWO_STEPS=''");
+        assert_eq!(forgets, command.contains("APPLIED"), "{command}");
+    }
+    // What somebody else wrote never goes inside a command.
+    for name in ["E_MAIL", "PHONE"] {
+        assert!(
+            TEAM.contains(&format!("```\nread -r {name}\n```")),
+            "{name}"
+        );
+        assert!(!TEAM.contains(&format!("{name}=")), "{name}");
     }
     let undone = "sed -e 's/^COMMIT;$/ROLLBACK;/' platform-team.sql";
     assert_eq!(TEAM.matches(undone).count(), 2);
@@ -94,9 +115,11 @@ fn the_commands_of_the_guide_send_nothing_when_the_file_was_cut() {
 async fn only_who_has_everything_confirmed_enters_the_team_and_twice_is_once(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let ana = Person::ana(&pool).await.user_id;
-    let refused = async |step: &str, person: Uuid, reasons: &[&str]| {
+    let refused = async |step: &str, person: Uuid, two_steps: &str, reasons: &[&str]| {
         let before = team(&pool).await;
-        let error = run(&pool, script(step, person)).await.unwrap_err();
+        let error = run(&pool, script(step, person, two_steps))
+            .await
+            .unwrap_err();
         for reason in reasons {
             assert!(error.contains(reason), "{reason}: {error}");
         }
@@ -110,33 +133,43 @@ async fn only_who_has_everything_confirmed_enters_the_team_and_twice_is_once(poo
         "phone is not confirmed",
         "two steps are off",
     ];
-    refused("add", ana, &all).await;
+    refused("add", ana, "", &all).await;
     change(&pool, "UPDATE auth.users SET email_verified_at = now()").await;
-    refused("add", ana, &all[1..]).await;
+    refused("add", ana, "", &all[1..]).await;
     change(&pool, "UPDATE auth.users SET phone_verified_at = now()").await;
-    refused("add", ana, &all[2..]).await;
-    turn_on_two_steps(&pool, ana).await;
+    refused("add", ana, "", &all[2..]).await;
+    let first = turn_on_two_steps(&pool, ana).await;
     change(&pool, "UPDATE auth.two_factors SET enabled_at = NULL").await;
-    refused("add", ana, &all[2..]).await;
+    refused("add", ana, &first, &all[2..]).await;
     change(&pool, "UPDATE auth.two_factors SET enabled_at = now()").await;
     change(&pool, "UPDATE auth.users SET deleted_at = now()").await;
-    refused("add", ana, &["the login is closed"]).await;
+    refused("add", ana, &first, &["the login is closed"]).await;
     change(&pool, "UPDATE auth.users SET deleted_at = NULL").await;
-    refused("add", Uuid::now_v7(), &["nobody has this id"]).await;
-    refused("give", ana, &["the step is add or remove"]).await;
+    refused("add", Uuid::now_v7(), &first, &["nobody has this id"]).await;
+    refused("give", ana, &first, &["the step is add or remove"]).await;
+    let another = Uuid::now_v7().to_string();
+    for two_steps in ["", &another] {
+        let reason = ["the two steps are not the ones of step 3"];
+        refused("add", ana, two_steps, &reason).await;
+    }
 
-    for (step, done, again) in [
-        ("add", "added", "was already in the team, nothing to do"),
-        ("remove", "removed", "was not in the team, nothing to do"),
-        ("add", "added", "was already in the team, nothing to do"),
+    let (already, was_not) = (
+        "was already in the team, nothing to do",
+        "was not in the team, nothing to do",
+    );
+    for (step, two_steps, done, again) in [
+        ("add", first.as_str(), "added", already),
+        ("remove", "", "removed", was_not),
+        ("add", first.as_str(), "added", already),
     ] {
+        let sql = script(step, ana, two_steps);
         let before = team(&pool).await;
-        assert_eq!(shown(&pool, preview(&script(step, ana))).await, [done]);
+        assert_eq!(shown(&pool, preview(&sql)).await, [done]);
         assert_eq!(team(&pool).await, before);
-        assert_eq!(shown(&pool, script(step, ana)).await, [done]);
+        assert_eq!(shown(&pool, sql.clone()).await, [done]);
         let after = team(&pool).await;
         assert_ne!(after, before);
-        assert_eq!(shown(&pool, script(step, ana)).await, [again]);
+        assert_eq!(shown(&pool, sql.clone()).await, [again]);
         assert_eq!(team(&pool).await, after);
     }
     let rows = team(&pool).await;
@@ -144,7 +177,7 @@ async fn only_who_has_everything_confirmed_enters_the_team_and_twice_is_once(poo
 
     // Whoever has the mailbox and the password may do the same.
     change(&pool, "DELETE FROM auth.two_factors").await;
-    turn_on_two_steps(&pool, ana).await;
+    let second = turn_on_two_steps(&pool, ana).await;
     let who = block(TEAM, "AS can_enter");
     let can_enter = async || -> bool {
         sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -156,14 +189,14 @@ async fn only_who_has_everything_confirmed_enters_the_team_and_twice_is_once(poo
         .unwrap()
     };
     assert!(!can_enter().await);
-    refused("add", ana, &["set up again since"]).await;
-    change(&pool, &script("remove", ana)).await;
-    change(&pool, &script("add", ana)).await;
+    refused("add", ana, &second, &["set up again since"]).await;
+    change(&pool, &script("remove", ana, "")).await;
+    change(&pool, &script("add", ana, &second)).await;
     assert!(can_enter().await);
 
     // Also with the login closed: a restore may bring somebody back to the team.
     change(&pool, "UPDATE auth.users SET deleted_at = now()").await;
-    assert_eq!(shown(&pool, script("remove", ana)).await, ["removed"]);
+    assert_eq!(shown(&pool, script("remove", ana, "")).await, ["removed"]);
 }
 
 #[sqlx::test(migrations = false)]
@@ -171,7 +204,7 @@ async fn the_guide_finds_the_person_without_showing_their_data(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let ana = Person::ana(&pool).await;
     Person::bia(&pool, "owner").await;
-    turn_on_two_steps(&pool, ana.user_id).await;
+    let two_steps = turn_on_two_steps(&pool, ana.user_id).await;
     let find = block(TEAM, "AS is_the_phone_called");
     for (phone, is_it) in [("+5562900000001", true), ("+5562900000002", false)] {
         let sql = with(&find, &[("email", "ANA@example.com"), ("phone", phone)]);
@@ -187,12 +220,35 @@ async fn the_guide_finds_the_person_without_showing_their_data(pool: PgPool) {
         assert!(row.get::<Option<String>, _>("two_steps_since").is_some());
         assert_eq!(row.get::<i64, _>("changes_in_7_days"), 0);
         assert!(!row.get::<bool, _>("in_the_team"));
-        assert_eq!(row.len(), 5);
+        assert_eq!(row.get::<Uuid, _>("two_steps").to_string(), two_steps);
+        assert_eq!(row.len(), 6);
     }
 
-    change(&pool, &script("add", ana.user_id)).await;
+    change(&pool, &script("add", ana.user_id, &two_steps)).await;
     change(&pool, &block(TEAM, "UPDATE auth.platform_members")).await;
     assert!(!team(&pool).await[0]["removed_at"].is_null());
+}
+
+/// Why the team comes before the list of closed accounts in a restore.
+#[sqlx::test(migrations = false)]
+async fn who_a_copy_put_back_in_the_team_closes_after_everybody_is_taken_out(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let two_steps = turn_on_two_steps(&pool, ana.user_id).await;
+    change(&pool, &script("add", ana.user_id, &two_steps)).await;
+    change(&pool, &script("remove", ana.user_id, "")).await;
+    let back = "UPDATE auth.platform_members SET removed_at = NULL";
+    change(&pool, back).await;
+
+    let close = account_closure::script("close", &ana, "now");
+    let refused = run(&pool, close.clone()).await.unwrap_err();
+    assert!(refused.contains("the person is in our team"), "{refused}");
+    change(&pool, &block(TEAM, "UPDATE auth.platform_members")).await;
+    change(&pool, &close).await;
+    let closed = "SELECT deleted_at IS NOT NULL FROM auth.users WHERE id = $1";
+    let closed = sqlx::query_scalar(closed).bind(ana.user_id);
+    let closed: bool = closed.fetch_one(&pool).await.unwrap();
+    assert!(closed);
 }
 
 /// Everybody has the six data but Dora: Ana and Bia are approved, and Caio never asked.
