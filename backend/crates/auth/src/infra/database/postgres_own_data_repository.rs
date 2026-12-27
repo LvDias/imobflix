@@ -489,7 +489,7 @@ mod tests {
         stays: &'static str,
     }
 
-    const DECIDED: [Decided; 26] = [
+    const DECIDED: [Decided; 27] = [
         // Written by whoever answers the request to leave, for a person who no longer signs in.
         Decided {
             table: "account_closures",
@@ -505,6 +505,12 @@ mod tests {
             table: "contact_changes",
             goes: "address channel created_at",
             stays: "address_normalized session_id user_id",
+        },
+        // The work of our team, and not a datum of the person: what it looked at of the card is in the next one.
+        Decided {
+            table: "creci_case_views",
+            goes: "",
+            stays: "id occurred_at session_id team_user_id user_id what",
         },
         Decided {
             table: "creci_check_events",

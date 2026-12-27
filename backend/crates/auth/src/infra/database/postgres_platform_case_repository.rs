@@ -10,8 +10,8 @@ use super::creci_check_rows::{self as rows, COMPARABLE_NUMBER, Compared};
 use super::postgres_notice_repository::insert_notice;
 use super::postgres_profile_repository::stored_file;
 use crate::application::repositories::traits::platform_case_repository::{
-    CaseEvent, CaseFacts, CaseFile, CheckList, CheckPage, ChooseCard, Decide, PersonCheck,
-    PlatformCaseRepository,
+    CaseEvent, CaseFacts, CaseFile, CaseView, CheckList, CheckPage, ChooseCard, Decide,
+    PersonCheck, PlatformCaseRepository,
 };
 use crate::enterprise::entities::creci_check::{CreciCheck, CreciCheckEvent, comparable_number};
 use crate::enterprise::entities::{Notice, NoticeKind, StoredFile};
@@ -45,6 +45,58 @@ impl PostgresPlatformCaseRepository {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
             .await?)
+    }
+
+    /// Who of these is still there, each with their row in the record. Nobody whose account closed meanwhile.
+    async fn record_view(
+        &self,
+        view: CaseView,
+        user_ids: &[Uuid],
+        team: &SignedInUser,
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let what = match view {
+            CaseView::Case => "case",
+            CaseView::Photo => "photo",
+            CaseView::Search => "search",
+        };
+        Ok(sqlx::query_scalar(
+            "INSERT INTO auth.creci_case_views (id, user_id, team_user_id, what, session_id, occurred_at) \
+             SELECT uuidv7(), id, $2, $3, $4, $5 FROM auth.users WHERE id = ANY($1) AND deleted_at IS NULL \
+             ORDER BY id FOR KEY SHARE RETURNING user_id",
+        )
+        .bind(user_ids)
+        .bind(team.user_id)
+        .bind(what)
+        .bind(team.session_id)
+        .bind(clock::now())
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
+    async fn record_one(
+        &self,
+        view: CaseView,
+        user_id: Uuid,
+        team: &SignedInUser,
+    ) -> Result<(), UseCaseError> {
+        match self.record_view(view, &[user_id], team).await?.is_empty() {
+            true => Err(not_found()),
+            false => Ok(()),
+        }
+    }
+
+    async fn record_empty_search(&self, team: &SignedInUser) -> Result<(), UseCaseError> {
+        sqlx::query(
+            "INSERT INTO auth.creci_case_views (id, team_user_id, what, session_id, occurred_at) \
+             VALUES ($1, $2, 'search', $3, $4)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(team.user_id)
+        .bind(team.session_id)
+        .bind(clock::now())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }
 
@@ -206,7 +258,12 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
         })
     }
 
-    async fn search(&self, state: &str, number: &str) -> Result<Vec<PersonCheck>, UseCaseError> {
+    async fn search(
+        &self,
+        state: &str,
+        number: &str,
+        team: &SignedInUser,
+    ) -> Result<Vec<PersonCheck>, UseCaseError> {
         let mut tx = self.snapshot().await?;
         let found = format!(
             "SELECT c.user_id FROM auth.creci_checks c \
@@ -222,10 +279,17 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
             .bind(FOUND_BY_NUMBER)
             .fetch_all(&mut *tx)
             .await?;
-        person_checks(&mut tx, user_ids).await
+        let mut checks = person_checks(&mut tx, user_ids.clone()).await?;
+        tx.commit().await?;
+        let seen = self.record_view(CaseView::Search, &user_ids, team).await?;
+        if seen.is_empty() {
+            self.record_empty_search(team).await?;
+        }
+        checks.retain(|person| seen.contains(&person.check.user_id));
+        Ok(checks)
     }
 
-    async fn find(&self, user_id: Uuid, team_user_id: Uuid) -> Result<CaseFile, UseCaseError> {
+    async fn find(&self, user_id: Uuid, team: &SignedInUser) -> Result<CaseFile, UseCaseError> {
         let mut tx = self.snapshot().await?;
         let has_photo: Option<bool> = sqlx::query_scalar(
             "SELECT p.photo_key IS NOT NULL FROM auth.users u \
@@ -236,16 +300,19 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
         .await?;
         let has_photo = has_photo.ok_or_else(not_found)?;
         let compared = rows::read(&mut tx, user_id).await?;
-        let facts = facts(&mut tx, compared, team_user_id).await?;
+        let facts = facts(&mut tx, compared, team.user_id).await?;
         let events = rows::last_events(&mut tx, user_id).await?;
+        let history = with_names(&mut tx, events).await?;
+        tx.commit().await?;
+        self.record_one(CaseView::Case, user_id, team).await?;
         Ok(CaseFile {
             facts,
             has_photo,
-            history: with_names(&mut tx, events).await?,
+            history,
         })
     }
 
-    async fn photo(&self, user_id: Uuid) -> Result<StoredFile, UseCaseError> {
+    async fn photo(&self, user_id: Uuid, team: &SignedInUser) -> Result<StoredFile, UseCaseError> {
         let photo: Option<(Option<Uuid>, Option<String>)> = sqlx::query_as(
             "SELECT p.photo_workspace_id, p.photo_key FROM auth.creci_checks c \
              JOIN auth.users u ON u.id = c.user_id AND u.deleted_at IS NULL \
@@ -254,9 +321,10 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
         .bind(user_id)
         .fetch_optional(&self.pool)
         .await?;
-        photo
-            .and_then(|(workspace_id, key)| stored_file(workspace_id, key))
-            .ok_or_else(not_found)
+        let photo = photo.and_then(|(workspace_id, key)| stored_file(workspace_id, key));
+        let photo = photo.ok_or_else(not_found)?;
+        self.record_one(CaseView::Photo, user_id, team).await?;
+        Ok(photo)
     }
 
     async fn record_card_opened(

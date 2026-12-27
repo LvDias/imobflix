@@ -26,6 +26,14 @@ pub struct CheckPage {
     pub due: u64,
 }
 
+/// What somebody of the team read, for the record of who looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaseView {
+    Case,
+    Photo,
+    Search,
+}
+
 /// What a decision is made with. For one, it is read with the profile and the check locked.
 pub struct CaseFacts {
     pub check: CreciCheck,
@@ -68,11 +76,17 @@ pub trait PlatformCaseRepository: Send + Sync {
     ) -> Result<CheckPage, UseCaseError>;
 
     /// `number` as `comparable_number` gives it. Only who was already decided, up to 20, the last decision first.
-    async fn search(&self, state: &str, number: &str) -> Result<Vec<PersonCheck>, UseCaseError>;
+    /// This one, `find` and `photo` leave the record of who looked before they answer.
+    async fn search(
+        &self,
+        state: &str,
+        number: &str,
+        team: &SignedInUser,
+    ) -> Result<Vec<PersonCheck>, UseCaseError>;
 
-    async fn find(&self, user_id: Uuid, team_user_id: Uuid) -> Result<CaseFile, UseCaseError>;
+    async fn find(&self, user_id: Uuid, team: &SignedInUser) -> Result<CaseFile, UseCaseError>;
 
-    async fn photo(&self, user_id: Uuid) -> Result<StoredFile, UseCaseError>;
+    async fn photo(&self, user_id: Uuid, team: &SignedInUser) -> Result<StoredFile, UseCaseError>;
 
     /// The look is recorded when this answers, whatever happens to the photo later. It proves nothing by itself.
     async fn record_card_opened(

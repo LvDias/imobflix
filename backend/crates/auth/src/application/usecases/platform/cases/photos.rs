@@ -38,7 +38,7 @@ impl OpenPhotosUseCase {
     ) -> Result<Vec<u8>, UseCaseError> {
         let cleaner = self.cleaner()?;
         self.count(self.photos_per_team_user, team).await?;
-        let photo = self.repository.photo(user_id).await?;
+        let photo = self.repository.photo(user_id, team).await?;
         self.clean(cleaner, &photo, PHOTO_WIDTH).await
     }
 

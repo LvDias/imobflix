@@ -233,6 +233,17 @@ impl World {
         .unwrap()
     }
 
+    /// What each person of the team opened, by the order of time, and of whom.
+    async fn views(&self) -> Vec<(Uuid, Uuid, String, Option<Uuid>)> {
+        sqlx::query_as(
+            "SELECT team_user_id, session_id, what, user_id FROM auth.creci_case_views \
+             WHERE abs(extract(epoch FROM now() - occurred_at)) < 60 ORDER BY occurred_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
     /// The looks whose photo was ready to go.
     async fn shown(&self, person: Uuid) -> i64 {
         sqlx::query_scalar(
@@ -429,6 +440,50 @@ async fn without_the_record_there_is_no_photo_and_without_the_photo_the_record_s
     // Never the bytes as they were stored.
     world.context.photo_cleaner = None;
     assert_eq!(world.team(bruno).open_card(ana).await.status, 500);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn whatever_somebody_opens_of_a_person_leaves_its_record_before_the_answer(pool: PgPool) {
+    let world = World::new(&pool).await;
+    let bruno = world.bruno().await;
+    let ana = world.asking(1, "12345").await;
+    let bia = world.asking(2, "12345").await;
+    let decided = "UPDATE auth.creci_checks SET asked_at = NULL, card_workspace_id = NULL, card_key = NULL, \
+        decision = 'approved', source = 'council_search', decided_at = now(), decided_by_user_id = gen_random_uuid(), \
+        check_again_on = '2030-01-01'";
+    sqlx::query(decided).execute(&pool).await.unwrap();
+    let found = "/search?state=GO&number=12345";
+    let case = format!("/{ana}");
+    let photo = format!("/{ana}/photo");
+
+    // The list is the work itself, and who is not there is nobody.
+    bruno.get("?list=due").await;
+    bruno.get(&format!("/{}", Uuid::now_v7())).await;
+    assert!(world.views().await.is_empty());
+
+    for uri in [&case, &photo] {
+        assert_eq!(bruno.get(uri).await.status, 200);
+    }
+    assert_eq!(people(&bruno.get(found).await).len(), 2);
+    let nobody = bruno.get("/search?state=GO&number=9").await;
+    assert!(people(&nobody).is_empty());
+    let mut views = world.views().await;
+    let (team, session) = (bruno.user.user_id, bruno.user.session_id);
+    assert!(views.iter().all(|view| (view.0, view.1) == (team, session)));
+    let last = views.split_off(2);
+    let of = |what: &str, person| (team, session, what.to_string(), person);
+    assert_eq!(views, [of("case", Some(ana)), of("photo", Some(ana))]);
+    assert_eq!(last.len(), 3);
+    for person in [Some(ana), Some(bia), None] {
+        assert!(last.contains(&of("search", person)));
+    }
+
+    let refuse = "ALTER TABLE auth.creci_case_views ADD CONSTRAINT nothing CHECK (false) NOT VALID";
+    sqlx::query(refuse).execute(&pool).await.unwrap();
+    for uri in [case.as_str(), &photo, found, "/search?state=GO&number=9"] {
+        let answer = bruno.get(uri).await;
+        assert_eq!(answer.error(), (500, "internal_error".into()), "{uri}");
+    }
 }
 
 /// Counts the files that were read and not cleaned yet.
@@ -805,6 +860,7 @@ async fn an_account_closed_or_erased_in_the_middle_is_nobody(pool: PgPool) {
     let hold = "SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE";
     let close = vec!["UPDATE auth.users SET deleted_at = now() WHERE id = $1"];
     let erase = vec![
+        "DELETE FROM auth.creci_case_views WHERE user_id = $1",
         "DELETE FROM auth.creci_check_events WHERE user_id = $1",
         "DELETE FROM auth.creci_checks WHERE user_id = $1",
         "DELETE FROM auth.broker_profiles WHERE user_id = $1",

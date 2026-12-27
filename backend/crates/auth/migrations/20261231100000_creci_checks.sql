@@ -105,6 +105,21 @@ CREATE INDEX creci_check_events_team_idx ON auth.creci_check_events (team_user_i
 CREATE INDEX creci_check_events_number_idx ON auth.creci_check_events
     (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'));
 
+-- Who of the team opened which case, also without a decision. A search has one row for each person it found, and one
+-- without a person when it found nobody. The API may only add to it.
+CREATE TABLE auth.creci_case_views (
+    id UUID PRIMARY KEY,
+    user_id UUID REFERENCES auth.users (id),
+    -- Without a foreign key, as above.
+    team_user_id UUID NOT NULL,
+    what TEXT NOT NULL CHECK (what IN ('case', 'photo', 'search')),
+    session_id UUID NOT NULL,
+    occurred_at TIMESTAMPTZ NOT NULL,
+    CHECK (user_id IS NOT NULL OR what = 'search')
+);
+CREATE INDEX creci_case_views_user_idx ON auth.creci_case_views (user_id);
+CREATE INDEX creci_case_views_team_idx ON auth.creci_case_views (team_user_id, occurred_at);
+
 ALTER TABLE auth.notices
     DROP CONSTRAINT notices_kind_check,
     ADD CONSTRAINT notices_kind_check CHECK (kind IN (

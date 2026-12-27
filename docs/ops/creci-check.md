@@ -47,7 +47,21 @@ No command: it is all in the area. Nobody is told when a request arrives, so som
 
 - Save "The list of who is off the air", below, also without a refusal or a suspension: nobody is told when a broker changes the profile.
 - Compare who is in the team with the list: `platform-team.md`.
+- See who of the team opened what, below. Many more cases or searches than decisions, or a search that finds nobody again and again, is a question to ask that person.
 - Open the link of each council in the area and see that it still leads to the search. If not, tell whoever keeps the system, and enter by the official site meanwhile.
+
+### Who of the team opened what
+
+Of the last 31 days. `people` is of how many brokers, and `times` less `people` is what was opened again. A search that found nobody has a line of its own, with `nobody`.
+
+```
+docker exec -i "$P" psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
+SELECT team_user_id AS team, CASE WHEN user_id IS NULL THEN 'nobody' ELSE what END AS opened,
+       count(*) AS times, count(DISTINCT user_id) AS people
+  FROM auth.creci_case_views WHERE occurred_at > now() - interval '31 days'
+ GROUP BY 1, 2 ORDER BY 1, 2;
+SQL
+```
 
 ## The list of who is off the air
 

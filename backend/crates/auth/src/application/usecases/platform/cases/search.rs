@@ -42,7 +42,7 @@ impl SearchCreciChecksUseCase {
             )
             .await?;
         self.repository
-            .search(&state, &comparable_number(&number))
+            .search(&state, &comparable_number(&number), team)
             .await
     }
 }

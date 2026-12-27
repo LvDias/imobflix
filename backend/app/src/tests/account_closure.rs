@@ -657,6 +657,7 @@ const STAYS: &[&str] = &[
     "audit.records.actor_id",
     "auth.account_closures.member_ids",
     "auth.account_closures.user_id",
+    "auth.creci_case_views.team_user_id",
     "auth.creci_check_events.team_user_id",
     "auth.creci_checks.decided_by_user_id",
     "auth.invitations.invited_by",
@@ -852,7 +853,8 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
         &pool,
         &format!(
             "UPDATE auth.creci_checks SET decided_by_user_id = '{0}' WHERE user_id = '{1}'; \
-             UPDATE auth.creci_check_events SET team_user_id = '{0}' WHERE user_id = '{1}'",
+             UPDATE auth.creci_check_events SET team_user_id = '{0}' WHERE user_id = '{1}'; \
+             UPDATE auth.creci_case_views SET team_user_id = '{0}' WHERE user_id = '{1}'",
             ana.user_id, bia.user_id
         ),
     )

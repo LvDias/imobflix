@@ -94,6 +94,7 @@ Read on 2026-12-26. No broker was searched and no form was sent.
 
 22. **Only in a waiting request.** Not when checking again, not in the search: there the page of the council is enough.
 23. **One look, one record.** `POST …/card-views` writes `card_opened`, with who, whose, when and in which session, **and only then** reads the photo. Without the record there is no photo. If the storage fails afterwards, the record stays: it says more than what happened, never less. **It proves no look by itself:** a second event, `card_shown`, is written when the clean photo is ready, before its bytes are answered, and without it there is no photo either. It has the moment of its `card_opened`, so that a photo that took long does not prove the card that took its place. It is in no list, not even the one of the broker: there it would be the same look twice.
+    **Every case opened has its record too,** also without a decision: `auth.creci_case_views` says who, whose, when and in which session, for the case, the profile photo and each person that a search showed. A search that found nobody is a row without a person, and never says the number. It is written before the answer: refused, nothing is answered. Without it, who opens case after case for no reason would only be seen in the cards. The queue leaves no row, because it is the work itself, nor does an id that is of nobody, which the limits of 25 hold. `docs/ops/creci-check.md` reads it once a month.
 24. **The photo comes in the answer itself,** not as a signed link: a link works for anyone who receives it, and its address has the id of the account. The same goes for the profile photo. **Both leave without their metadata,** turned the right way up: a photo of a phone says where it was taken. The stored file does not change. One that cannot be read is a 422 on `card`. It is not kept by the page, and closing the case drops it. Nothing stops a photo of the screen: the area says that each look is recorded. [R]
 25. Up to **30 looks, 30 searches, 60 opened cases, 60 profile photos and 30 decisions an hour** for each person of the team. Without the last one, a stolen entry could take every site down in minutes.
 
@@ -160,7 +161,7 @@ There is **no internal note:** all that the team writes about a person, that per
 
 ### Tables
 
-One migration: four new tables, and one more value in the `CHECK` of `auth.notices`. It begins with `SET LOCAL lock_timeout = '3s';`.
+One migration: five new tables, and one more value in the `CHECK` of `auth.notices`. It begins with `SET LOCAL lock_timeout = '3s';`.
 
 ```
 auth.platform_members
@@ -207,13 +208,19 @@ auth.creci_check_events                       -- only grows
   INDEX (user_id, occurred_at DESC, id DESC) · INDEX (team_user_id, occurred_at DESC, id DESC)
   INDEX (creci_state, ltrim(upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')), '0'))   -- the search, by an old number
 
+auth.creci_case_views                         -- only grows: criterion 23
+  id UUID PK · user_id NULL → auth.users (whose case; null: a search that found nobody)
+  team_user_id UUID · what TEXT CHECK (case, photo, search) · session_id UUID · occurred_at
+  CHECK (user_id IS NOT NULL OR what = 'search')
+  INDEX (user_id) · INDEX (team_user_id, occurred_at)
+
 auth.notices.kind  + 'creci_check_ended'
 ```
 
-- **Grants** (`grants.sql`): `platform_members`, only `SELECT`. `platform_entries` and `creci_check_events`, `SELECT, INSERT`. `creci_checks`, `SELECT, INSERT, UPDATE`. The record of who looked cannot be changed nor erased by the API.
+- **Grants** (`grants.sql`): `platform_members`, only `SELECT`. `platform_entries`, `creci_check_events` and `creci_case_views`, `SELECT, INSERT`. `creci_checks`, `SELECT, INSERT, UPDATE`. The record of who looked cannot be changed nor erased by the API.
 - **The record is not `audit.records`** nor `person_events`. The first belongs to an account, and the profile does not; the second belongs to the caller, and here somebody looks at another. `data-conventions.md` gets this exception.
 - **Who of the team decided or looked has no foreign key:** a restore may lose the sign-up of somebody of the team, and must not lose with it who is barred.
-- **Locks,** always in this order: profile, check. The change, its event and its notice are one transaction. **One file writes these two tables,** `infra/database/creci_check_rows.rs`: `lock` begins the transaction, `save` stores the row with its event, and `insert_event` alone is for the two events of the look at the card. Nobody else has an `INSERT` or an `UPDATE` of them.
+- **Locks,** always in this order: profile, check. The change, its event and its notice are one transaction. **One file writes `creci_checks` and `creci_check_events`,** `infra/database/creci_check_rows.rs`: `lock` begins the transaction, `save` stores the row with its event, and `insert_event` alone is for the two events of the look at the card. Nobody else has an `INSERT` or an `UPDATE` of them.
 - **`barred_at`** is written by a suspension, by a refusal for any reason but `card_unreadable`, and by asking again after a change of the data ended an approval. The last one goes in the transaction of the request, before the copy takes the new data.
 - **Later, with the catalogue, which is not in this build,** a suspension, and a refusal that writes `barred_at`, also raise `access_epoch` of the individual account of that person, in the same transaction: the released addresses end at once, and approving again does not bring them back (K 29). Changing the data by their own hand does not raise it: there the tolerance of K 29 is the one that counts.
 - **`platform_entries` is never cleaned,** and the API may not delete from it: it is a record.
@@ -255,10 +262,11 @@ auth.notices.kind  + 'creci_check_ended'
 | Photo of the card | while the broker wants. After the decision the screen offers "Remover a foto" |
 | Copy of the six data, decision, history | while the login exists; erased with it. Whether a refusal or a suspension has to outlive it, against who comes back with another login **[confirmar]**. Here it does not |
 | Who of the team looked | with the history. If that person's login is erased, the id stays, without a name, as in other records |
+| Who of the team opened the case | as the line above: with the login of whose case it is, and erased with it. A search that found nobody says nothing of anybody, and is never cleaned. Whether a shorter time is enough **[confirmar]** |
 
-39. **Erasing** (`erase-account.sql`): the four tables enter the list of the person. It refuses somebody who is still in the team: first `platform-team.sql`.
-40. **"Baixar meus dados":** what was checked, decisions, reasons, days and looks at the card. Never who, nor the session.
-41. **Restore.** The complete one keeps the four tables as they are now. The plain one goes back in time: somebody removed may be in the team again, and a suspension may be an approval again. So `docs/ops/` keeps two lists **outside the database**, as for suspended accounts, with ids and days only: who is of the team, and who is barred. Both are applied before the site opens, and every approval gets today as the day to check again. The complete one stops when somebody is barred, also by a change of the data that no column says, and the version restored has no `creci_checks`, as it does for a suspended account. It also stops the other way around: the backup has checks, and the current database has no place for them.
+39. **Erasing** (`erase-account.sql`): the five tables enter the list of the person. It refuses somebody who is still in the team: first `platform-team.sql`.
+40. **"Baixar meus dados":** what was checked, decisions, reasons, days and looks at the card. Never who, nor the session. Nor that a case was opened (`creci_case_views`): it is the control of our team **[confirmar]**.
+41. **Restore.** The complete one keeps the five tables as they are now. The plain one goes back in time, and what was opened since the copy is lost: somebody removed may be in the team again, and a suspension may be an approval again. So `docs/ops/` keeps two lists **outside the database**, as for suspended accounts, with ids and days only: who is of the team, and who is barred. Both are applied before the site opens, and every approval gets today as the day to check again. The complete one stops when somebody is barred, also by a change of the data that no column says, and the version restored has no `creci_checks`, as it does for a suspended account. It also stops the other way around: the backup has checks, and the current database has no place for them.
 
 ## 7. Threats
 
@@ -271,7 +279,7 @@ auth.notices.kind  + 'creci_check_ended'
 | Changes the photo between the look and the decision | criterion 31: the key of the card is one of the things compared while it waits |
 | Session of a team person stolen | password and code to enter, 4 hours, that session only, the limits of 25 |
 | Mailbox and password of a team person taken | another enrolment of the two steps does not open the area (14) |
-| Someone of the team looks out of curiosity | only who asked, only while waiting; the look is recorded, and its owner reads it |
+| Someone of the team looks out of curiosity | the card only of who asked, and only while waiting; the look is recorded, and its owner reads it. Every case, profile photo and search is recorded too, and we read it each month |
 | Someone approves a friend, or without looking | not their own; card opened by them; source written; the record is not erasable by the API. Two people for each approval was left out [Q1] |
 | A flaw in the API gives the role | the API has no permission to write that table |
 | The area is found by an outsider | with the known limits of 17, 404 everywhere, in body, status and headers, also with a wrong method, a wrong body, a write from another site or new Terms to accept |
@@ -295,7 +303,7 @@ Beside the rules above, which are criteria too:
 47. With the insert in `creci_check_events` refused, of `card_opened` or of `card_shown`, no byte of the card is answered.
 48. Nobody approves without having opened that card after that request, and a look whose photo failed does not count: `CreciCheck::approve` asks for the proof (`Evidence`) and refuses without it. Nor their own request, by the API or by SQL: the database has a `CHECK` for the own one, and none for the card.
 49. With every column of the person filled with a marked text, no answer of the area has a link to a file, the metadata of a photo, e-mail, phone, address, bank data, full CPF or the id of an account. The e-mail and the logs have none of the marks.
-50. The role of the API in the database fails to insert, change or delete in `platform_members`, and to change or delete in `creci_check_events` and `platform_entries`.
+50. The role of the API in the database fails to insert, change or delete in `platform_members`, and to change or delete in `creci_check_events`, `creci_case_views` and `platform_entries`.
 51. The four rows of the table of criterion 33 for the list of the site, with an account in the list and one out of it (part H). And a wrong value in each variable.
     - Barred by each of the four ways, with the review on and off: out. A refusal for `card_unreadable`: nobody leaves.
     - Suspended, then changes a letter and puts it back, asks again, is refused for a bad photo, or the review is turned off: still out. Approved again: back.
