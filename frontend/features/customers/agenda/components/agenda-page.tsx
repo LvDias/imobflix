@@ -2,6 +2,7 @@
 
 import { createParser, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef, useState } from "react";
+import { cn } from "cn";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
 import { pageForbidden } from "@/components/shared/messages";
@@ -41,6 +42,10 @@ const personParser = createParser({
 }).withDefault(mine);
 
 const address = { ver: parseAsStringLiteral(["follow-ups", "aniversarios"]), responsavel: personParser };
+
+// In one line with the tabs: the calendar needs the height.
+const besideTheTabs =
+  "md:w-72 md:pb-1 md:[&_[data-slot=field-label]]:w-auto md:[&_[data-slot=field-label]]:shrink-0 md:[&_[data-slot=field]]:flex-row md:[&_[data-slot=field]]:items-center";
 
 function resultText(count: number, one: string, many: string) {
   return count === 0 ? `Nenhum ${one}.` : `${count} ${count === 1 ? one : many}.`;
@@ -133,70 +138,68 @@ function Agenda({
             </div>
           }
         />
-        <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
-          <ViewLink href={{ pathname: "/agenda", query: ofPerson }} active={showsCalendar}>
-            Calendário
-          </ViewLink>
-          <ViewLink href={{ pathname: "/agenda", query: { ver: "follow-ups", ...ofPerson } }} active={showsList}>
-            Follow-ups
-          </ViewLink>
-          <ViewLink
-            href={{ pathname: "/agenda", query: { ver: "aniversarios", ...ofPerson } }}
-            active={showsBirthdays}
-          >
-            Aniversários
-          </ViewLink>
-        </nav>
+        <div className={showsCalendar ? "space-y-4 md:flex md:items-end md:justify-between md:gap-4 md:space-y-0 md:border-b" : "space-y-6"}>
+          <nav aria-label="Agenda" className={cn("flex border-b large-text:flex-wrap", showsCalendar && "md:shrink-0 md:border-b-0")}>
+            <ViewLink href={{ pathname: "/agenda", query: ofPerson }} active={showsCalendar}>
+              Calendário
+            </ViewLink>
+            <ViewLink href={{ pathname: "/agenda", query: { ver: "follow-ups", ...ofPerson } }} active={showsList}>
+              Follow-ups
+            </ViewLink>
+            <ViewLink
+              href={{ pathname: "/agenda", query: { ver: "aniversarios", ...ofPerson } }}
+              active={showsBirthdays}
+            >
+              Aniversários
+            </ViewLink>
+          </nav>
+          {asksWhose && !showsBirthdays && (
+            <div className={showsCalendar ? besideTheTabs : "md:max-w-xs"}>
+              <FormField label="De quem">
+                {(control) => (
+                  <NativeSelect
+                    {...control}
+                    ref={personRef}
+                    value={person}
+                    onChange={(event) => choose(event.currentTarget.value)}
+                  >
+                    <NativeSelectOption value={mine}>Meus</NativeSelectOption>
+                    {others?.map(({ id, name }) => (
+                      <NativeSelectOption key={id} value={id}>
+                        {name}
+                      </NativeSelectOption>
+                    ))}
+                    <NativeSelectOption value={everyone}>Todos</NativeSelectOption>
+                    {managesOthers && (
+                      <NativeSelectOption value={unassigned}>
+                        {left > 0 ? `Sem responsável (${left})` : "Sem responsável"}
+                      </NativeSelectOption>
+                    )}
+                  </NativeSelect>
+                )}
+              </FormField>
+            </div>
+          )}
+        </div>
         <ResultMessage scope={`${ver} ${person}`} text={result} />
         {showsBirthdays ? (
           <BirthdaysView query={birthdays} />
+        ) : showsCalendar ? (
+          <CalendarView assignee={assignee} />
         ) : (
-          <>
-            {asksWhose && (
-              <div className="md:max-w-xs">
-                <FormField label="De quem">
-                  {(control) => (
-                    <NativeSelect
-                      {...control}
-                      ref={personRef}
-                      value={person}
-                      onChange={(event) => choose(event.currentTarget.value)}
-                    >
-                      <NativeSelectOption value={mine}>Meus</NativeSelectOption>
-                      {others?.map(({ id, name }) => (
-                        <NativeSelectOption key={id} value={id}>
-                          {name}
-                        </NativeSelectOption>
-                      ))}
-                      <NativeSelectOption value={everyone}>Todos</NativeSelectOption>
-                      {managesOthers && (
-                        <NativeSelectOption value={unassigned}>
-                          {left > 0 ? `Sem responsável (${left})` : "Sem responsável"}
-                        </NativeSelectOption>
-                      )}
-                    </NativeSelect>
-                  )}
-                </FormField>
-              </div>
-            )}
-            {showsCalendar ? (
-              <CalendarView assignee={assignee} />
-            ) : (
-              <FollowUpsView
-                key={person}
-                late={late}
-                today={today}
-                next={next}
-                filtered={person !== mine && person !== everyone}
-                unassigned={person === unassigned}
-                inAgency={inAgency}
-                onShowMine={() => {
-                  choose(mine);
-                  personRef.current?.focus();
-                }}
-              />
-            )}
-          </>
+          <FollowUpsView
+            key={person}
+            late={late}
+            today={today}
+            next={next}
+            filtered={person !== mine && person !== everyone}
+            unassigned={person === unassigned}
+            inAgency={inAgency}
+            onShowMine={() => {
+              choose(mine);
+              personRef.current?.focus();
+            }}
+          />
         )}
       </div>
     </FollowUpProvider>

@@ -56,13 +56,13 @@ export function CalendarHours({
     // On a computer only the hours roll, and the page stays.
     <div
       ref={scrollerRef}
-      className={cn("p-1 md:min-h-80 md:grow md:basis-0 md:scroll-pt-28 md:overflow-y-auto", isWeek ? "max-md:overflow-x-auto" : "overflow-x-auto")}
+      className={cn("p-1 md:min-h-80 md:grow md:basis-0 md:scroll-pt-42 md:overflow-y-auto", isWeek ? "max-md:overflow-x-auto" : "overflow-x-auto")}
     >
       <div
         className={cn("border-b", isWeek && "max-md:min-w-[52.5rem]")}
         style={isWeek || lanes === 1 ? undefined : { minWidth: `${3.5 + lanes * 5}rem` }}
       >
-        <div className={cn(isPinned && "z-20 bg-background md:sticky md:top-0")}>
+        <div className={cn(isPinned && "z-20 bg-background md:sticky md:-top-1 md:pt-1")}>
           {isWeek && (
             <div className="grid border-b" style={grid}>
               <span />
