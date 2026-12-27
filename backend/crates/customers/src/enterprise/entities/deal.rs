@@ -20,6 +20,8 @@ pub struct Property {
     pub development_id: Option<Uuid>,
     /// Only with `development_id`.
     pub floor_plan_id: Option<Uuid>,
+    /// Only with `floor_plan_id`. Its number is copied nowhere.
+    pub unit_id: Option<Uuid>,
     pub title: Option<String>,
     pub development: Option<String>,
     pub floor_plan: Option<String>,

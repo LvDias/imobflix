@@ -70,6 +70,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         own_account_inviters: Vec::new(),
         properties_enabled: false,
         developments_enabled: false,
+        development_units_enabled: false,
         rental_months_enabled: false,
         agency_properties_enabled: false,
         person_event_retention: None,

@@ -60,6 +60,7 @@ mod customer_privacy;
 mod dashboard_numbers;
 mod deal_developments;
 mod deal_properties;
+mod deal_units;
 mod followed_deals;
 mod grants;
 mod old_data;
@@ -290,6 +291,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         is_enabled: auth.properties_enabled(),
         is_open_to_agencies: auth.agency_properties_enabled(),
         has_developments: auth.developments_enabled(),
+        has_units: auth.development_units_enabled(),
     });
     let encryption = Encryption::from_hex(&"01".repeat(32)).unwrap();
     CustomersContext {
@@ -345,6 +347,7 @@ fn auth_config() -> AuthConfig {
         own_account_inviters: Vec::new(),
         properties_enabled: true,
         developments_enabled: true,
+        development_units_enabled: true,
         rental_months_enabled: true,
         agency_properties_enabled: false,
         person_event_retention: None,
@@ -1633,6 +1636,10 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM properties.development_history",
         "UPDATE properties.price_list_changes SET to_price_cents = 1",
         "DELETE FROM properties.price_list_changes",
+        "DELETE FROM properties.units",
+        "DELETE FROM properties.unit_reservations",
+        "UPDATE properties.unit_history SET kind = 'removed'",
+        "DELETE FROM properties.unit_history",
         "UPDATE finance.actions SET record_ids = '{}'",
         "UPDATE finance.book_access SET member_id = book_id",
         "UPDATE kernel.outbox SET payload = '{}'",

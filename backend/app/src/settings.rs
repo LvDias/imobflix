@@ -91,6 +91,7 @@ pub fn log(
         terms = %auth.terms,
         properties = on(auth.properties_enabled),
         developments = of_properties(auth.developments_enabled),
+        development_units = of_properties(auth.developments_enabled && auth.development_units_enabled),
         rental_months = of_properties(auth.rental_months_enabled),
         agency_properties = of_properties(auth.agency_properties_enabled),
         agency_creation = on(auth.agency_creation_enabled),

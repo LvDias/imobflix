@@ -49,6 +49,7 @@ pub struct AuthConfig {
     pub own_account_inviters: Vec<Uuid>,
     pub properties_enabled: bool,
     pub developments_enabled: bool,
+    pub development_units_enabled: bool,
     pub rental_months_enabled: bool,
     pub agency_properties_enabled: bool,
     pub person_event_retention: Option<Duration>,
@@ -148,6 +149,11 @@ impl AuthContext {
     /// They are part of the properties, and do not exist without them.
     pub fn developments_enabled(&self) -> bool {
         self.config.properties_enabled && self.config.developments_enabled
+    }
+
+    /// Part of the developments, and only with them.
+    pub fn development_units_enabled(&self) -> bool {
+        self.developments_enabled() && self.config.development_units_enabled
     }
 
     /// They are part of the properties, and do not exist without them.

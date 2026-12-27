@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::enterprise::entities::{
     Authorization, Developer, Development, Document, FloorPlan, Photo, Property, PropertyData,
-    Rental, RentalFile,
+    Rental, RentalFile, Unit, UnitAction,
 };
 use crate::enterprise::value_objects::PhotoOwner;
 
@@ -158,6 +158,35 @@ pub fn price_list_event(
 ) -> Result<OutboxEvent, UseCaseError> {
     let changes = changes.value("development_id", json!(development_id));
     AuditEntry::new(actor, action, "price_list", id, changes).into_event(actor.workspace_id())
+}
+
+/// Never the number, a price nor a day.
+pub fn unit_event(
+    actor: &Actor,
+    action: AuditAction,
+    unit: &Unit,
+    changes: AuditChanges,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = unit.record();
+    let changes = changes.value("development_id", json!(record.development_id));
+    AuditEntry::new(actor, action, "unit", record.id, changes).into_event(actor.workspace_id())
+}
+
+/// By the id of the unit, and never the one of the deal: the audit is not erased with a customer.
+pub fn reservation_event(
+    actor: &Actor,
+    unit: &Unit,
+    action: &UnitAction,
+) -> Result<OutboxEvent, UseCaseError> {
+    let record = unit.record();
+    let done = match action {
+        UnitAction::Reserve { .. } => AuditAction::Created,
+        UnitAction::Release => AuditAction::Deleted,
+        _ => AuditAction::Updated,
+    };
+    let changes = AuditChanges::new().value("development_id", json!(record.development_id));
+    AuditEntry::new(actor, done, "unit_reservation", record.id, changes)
+        .into_event(actor.workspace_id())
 }
 
 pub fn photo_event(

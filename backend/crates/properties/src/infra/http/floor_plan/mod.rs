@@ -149,7 +149,7 @@ async fn update_floor_plan(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, development registered by someone else, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, developments are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first; refused: it still has units", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]

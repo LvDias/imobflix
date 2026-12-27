@@ -105,6 +105,7 @@ impl Config {
                 )?,
                 properties_enabled: switch("PROPERTIES_ENABLED")?,
                 developments_enabled: switch("DEVELOPMENTS_ENABLED")?,
+                development_units_enabled: switch("DEVELOPMENT_UNITS_ENABLED")?,
                 rental_months_enabled: switch("RENTAL_MONTHS_ENABLED")?,
                 agency_properties_enabled: agency_properties_enabled(
                     development,
@@ -746,6 +747,7 @@ mod tests {
             "DEPARTURES_ENABLED",
             "PROPERTIES_ENABLED",
             "DEVELOPMENTS_ENABLED",
+            "DEVELOPMENT_UNITS_ENABLED",
             "RENTAL_MONTHS_ENABLED",
         ] {
             assert!(keys.contains(&name), "{name}");

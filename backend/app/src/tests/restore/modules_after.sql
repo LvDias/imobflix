@@ -91,6 +91,17 @@ INSERT INTO properties.price_lists (id, workspace_id, development_id, action_id,
 VALUES (id('pl', 3), id('a', 1), id('dv', 1), id('la', 3), '2026-02-01', id('m', 3), now());
 INSERT INTO properties.price_list_prices (workspace_id, development_id, price_list_id, floor_plan_id, price_cents)
 VALUES (id('a', 1), id('dv', 1), id('pl', 3), id('fp', 1), 200);
+-- The customer of deal 2 is anonymized, unit 2 is sold and then removed, and unit 3 is reserved for a deal that the backup does not have.
+UPDATE properties.unit_reservations SET deal_id = NULL WHERE id = id('ur', 1);
+UPDATE customers.deals SET unit_id = NULL WHERE id = id('d', 2);
+UPDATE properties.unit_reservations SET closed_at = now(), closed_as = 'sold' WHERE id = id('ur', 2);
+UPDATE properties.units SET sold_at = now(), deleted_at = now(), removed_by_member_id = id('m', 3), version = 3 WHERE id = id('un', 2);
+INSERT INTO customers.deals (id, workspace_id, stage_id, position, development_id, floor_plan_id, unit_id, version, created_at, updated_at)
+VALUES (id('d', 20), id('a', 1), id('g', 1), 20, id('dv', 1), id('fp', 1), id('un', 3), 1, now(), now());
+INSERT INTO properties.units (id, workspace_id, development_id, floor_plan_id, action_id, added_by_member_id, number, checked_on, created_at)
+VALUES (id('un', 3), id('a', 1), id('dv', 1), id('fp', 1), id('uo', 3), id('m', 3), '103', '2026-01-01', now());
+INSERT INTO properties.unit_reservations (id, workspace_id, unit_id, deal_id, action_id, reserved_by_member_id, created_at, ends_at)
+VALUES (id('ur', 3), id('a', 1), id('un', 3), id('d', 20), id('up', 3), id('m', 3), now(), '2999-01-01T12:00Z');
 -- 2 was registered after the backup, and stays. 3 is of an account that is lost.
 INSERT INTO properties.developers (id, workspace_id, name, created_at) VALUES (id('dd', 3), id('a', 99), 'lost', now());
 INSERT INTO properties.developments (id, workspace_id, action_id, developer_id, registered_by_member_id, name, category, state, city, district, created_at, updated_at)

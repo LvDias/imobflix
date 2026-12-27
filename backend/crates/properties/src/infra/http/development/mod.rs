@@ -146,7 +146,10 @@ pub fn desk(context: &PropertiesContext) -> DevelopmentDesk {
     let pool = &context.pool;
     DevelopmentDesk {
         property_desk: super::property::desk(context),
-        development_repository: Arc::new(PostgresDevelopmentRepository::new(pool.clone())),
+        development_repository: Arc::new(PostgresDevelopmentRepository::new(
+            pool.clone(),
+            context.reserved_deals.clone(),
+        )),
         floor_plan_repository: Arc::new(PostgresFloorPlanRepository::new(pool.clone())),
         price_list_repository: Arc::new(PostgresPriceListRepository::new(pool.clone())),
         storage: context.storage.clone(),
@@ -399,7 +402,7 @@ async fn update_development(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission, registered by someone else, or not the web channel", body = ErrorBody),
         (status = 404, description = "Not found in this workspace, developments are turned off, or the account is an agency", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first; refused: a unit of it is reserved", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]

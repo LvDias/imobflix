@@ -336,6 +336,23 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
             "new after 2 0 0 0",
         ]
     );
+    // The units too: nobody anonymized is back in one, and a lost deal leaves its reservation.
+    let units: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ', u.number, u.sold_at IS NOT NULL, u.deleted_at IS NOT NULL, r.closed_as, \
+         r.deal_id = id('d', 3), (SELECT count(*) FROM properties.unit_history h WHERE h.unit_id = u.id)) \
+         FROM properties.units u JOIN properties.unit_reservations r ON r.unit_id = u.id ORDER BY u.number",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(units, ["101 f f 1", "102 t t sold t 1", "103 f f 0"]);
+    let linked: Vec<bool> = sqlx::query_scalar(
+        "SELECT unit_id IS NOT NULL FROM customers.deals WHERE id IN (id('d', 2), id('d', 3)) ORDER BY id = id('d', 3)",
+    )
+    .fetch_all(&restored)
+    .await
+    .unwrap();
+    assert_eq!(linked, [false, true]);
     let images: Vec<bool> = sqlx::query_scalar(
         "SELECT CASE batch_place WHEN 2 THEN development_id = id('dv', 1) \
          WHEN 3 THEN floor_plan_id = id('fp', 1) WHEN 5 THEN development_id = id('dv', 2) ELSE false END \
@@ -427,6 +444,40 @@ async fn going_back_keeps_the_chat_as_it_is_and_the_removed_property_removed(poo
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_version_without_units_goes_on_and_lists_the_ones_that_were_lost(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, include_str!("restore/modules_backup.sql")).await;
+    }
+    run(
+        &restored,
+        "DROP TABLE properties.unit_history, properties.unit_reservations, properties.units; \
+         ALTER TABLE customers.deals DROP COLUMN unit_id CASCADE",
+    )
+    .await;
+    let lists = run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+    let lost = lists.iter().filter(|row| {
+        row.try_get::<String, _>("lost")
+            .is_ok_and(|lost| lost == "unit of a development that was lost")
+    });
+    assert_eq!(lost.count(), 2);
+    let developments: i64 = sqlx::query_scalar("SELECT count(*) FROM properties.developments")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(developments, 1);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let current: String = sqlx::query_scalar("SELECT current_database()")
@@ -444,7 +495,8 @@ async fn a_version_without_developments_or_sides_goes_on_only_without_agencies(p
         "ALTER TABLE properties.properties DROP COLUMN belongs_to CASCADE, DROP COLUMN captor_member_id CASCADE; \
          DELETE FROM properties.photos WHERE property_id IS NULL; \
          ALTER TABLE properties.photos DROP COLUMN development_id CASCADE, DROP COLUMN floor_plan_id CASCADE; \
-         DROP TABLE properties.development_history, properties.price_list_changes, properties.price_list_prices, \
+         DROP TABLE properties.unit_history, properties.unit_reservations, properties.units, \
+         properties.development_history, properties.price_list_changes, properties.price_list_prices, \
          properties.price_lists, properties.floor_plans, properties.developments, properties.developers, \
          properties.side_requests",
     )

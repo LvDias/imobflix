@@ -174,6 +174,10 @@ fn routes(
         true => properties::developments_router(&properties_context),
         false => Router::new(),
     };
+    let units = match auth.development_units_enabled() {
+        true => properties::units_router(&properties_context),
+        false => Router::new(),
+    };
     let rental_months = match auth.rental_months_enabled() {
         true => properties::rental_months_router(&properties_context),
         false => Router::new(),
@@ -198,6 +202,7 @@ fn routes(
         .merge(finance::router(finance))
         .merge(properties)
         .merge(developments)
+        .merge(units)
         .merge(rental_months)
 }
 

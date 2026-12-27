@@ -10,6 +10,7 @@ mod rental;
 mod rental_file;
 mod rental_month;
 mod side_request;
+mod unit;
 
 pub use authorization::{
     Authorization, AuthorizationRecord, Fee, SignedFile, Situation, Standing, Terms, is_replaced,
@@ -44,3 +45,6 @@ pub use rental_month::{
     first_month_bounds,
 };
 pub use side_request::{SideChange, SideRequest, TeamMember};
+pub use unit::{
+    Reservation, Unit, UnitAction, UnitData, UnitRecord, UnitSituation, deal_ended, not_reserved,
+};

@@ -202,6 +202,18 @@ pub(super) const DECIDED: &[Decided] = &[
         "side_requests",
         "answered_at answered_by_member_id belongs_to captor_member_id created_at id property_id requested_by_member_id status workspace_id",
     ),
+    stays(
+        "unit_history",
+        "changed_at changed_by_member_id from_ends_at id kind to_ends_at unit_id workspace_id",
+    ),
+    stays(
+        "unit_reservations",
+        "action_id closed_as closed_at created_at deal_id ends_at id reserved_by_member_id unit_id workspace_id",
+    ),
+    stays(
+        "units",
+        "action_id added_by_member_id block block_key checked_on created_at deleted_at development_id floor floor_plan_id id number number_key price_cents removed_by_member_id sold_at version workspace_id",
+    ),
 ];
 
 #[cfg(test)]

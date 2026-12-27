@@ -782,11 +782,7 @@ pub(super) async fn seen_items(
         confirmed_erasures::items_to_erase(conn, properties, workspace_id, contact_id, today)
             .await?
             .ids();
-    shown.require(
-        &items.property_ids,
-        &items.authorization_ids,
-        &items.rental_file_ids,
-    )?;
+    shown.require(&items)?;
     Ok(items)
 }
 

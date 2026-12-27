@@ -6,7 +6,7 @@ use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ContactExport, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
+    ContactExport, DealUnit, Exported, ExportedActivity, ExportedAuthorization, ExportedDeal,
     ExportedErasureRequest, ExportedFollowUp, ExportedOwnershipRequest, ExportedPreviousContact,
     ExportedProperty, ExportedPropertyDocument, ExportedPropertyPhoto, ExportedRental,
     ExportedRentalFile, ExportedRentalMonth, ExportedRentalTransfer, ExportedTenantReceipt,
@@ -109,6 +109,12 @@ pub struct AnonymizeContactBody {
     /// The ids of every line of erased_rental_files, as the preview showed them. Without it, a customer with any file of a rental to erase answers 409 conflict.
     #[serde(default)]
     pub erased_rental_file_ids: Vec<Uuid>,
+    /// The ids of every line of leaving_units, as the preview showed them. Without it, a customer whose deal leaves any unit answers 409 conflict.
+    #[serde(default)]
+    pub leaving_unit_ids: Vec<Uuid>,
+    /// The reservation_ids of every line of leaving_units.
+    #[serde(default)]
+    pub leaving_reservation_ids: Vec<Uuid>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -429,11 +435,37 @@ impl From<PersonRentalFile> for ErasedRentalFileDto {
 }
 
 #[derive(Serialize, ToSchema)]
+#[schema(
+    description = "Of a development. The deals erased with the customer leave it, with every reservation of theirs, open or closed; the unit, its situation and its dates stay"
+)]
+pub struct LeavingUnitDto {
+    id: Uuid,
+    block: Option<String>,
+    number: String,
+    development_name: String,
+    reservation_ids: Vec<Uuid>,
+}
+
+impl From<DealUnit> for LeavingUnitDto {
+    fn from(unit: DealUnit) -> Self {
+        Self {
+            id: unit.id,
+            block: unit.block,
+            number: unit.number,
+            development_name: unit.development_name,
+            reservation_ids: unit.reservations.into_iter().map(|one| one.id).collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 struct AnonymizationPreviewDto {
     /// The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer.
     rentals: Vec<HoldingRentalDto>,
     /// The signed contracts and the inspections of rentals that ended 5 years ago or more: they have the documents of every party, so the first one to be erased takes them, also when they had left the contract after receiving a transfer.
     erased_rental_files: Vec<ErasedRentalFileDto>,
+    /// The units that lose the deals of the customer.
+    leaving_units: Vec<LeavingUnitDto>,
     /// The rentals with money to transfer to a landlord, or to return to the tenant, where nothing more can be recorded after erasing. It refuses nothing. Null without customer:document: the page says nothing about money.
     rentals_with_money: Option<Vec<PendingRentalDto>>,
     deals_with_other_people: Vec<SharedDealDto>,
@@ -501,6 +533,12 @@ impl From<PreviewAnonymizationResponse> for AnonymizationPreviewResponse {
             data: AnonymizationPreviewDto {
                 rentals: rentals.collect(),
                 erased_rental_files: rental_files.map(Into::into).collect(),
+                leaving_units: preview
+                    .in_properties
+                    .leaving_units
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
                 rentals_with_money: preview
                     .reads_documents
                     .then(|| pending.map(Into::into).collect()),
@@ -636,6 +674,45 @@ struct ExportedChecklistItemDto {
 }
 
 #[derive(Serialize, ToSchema)]
+struct ExportedUnitDto {
+    development: String,
+    block: Option<String>,
+    number: String,
+    /// Only the ones of this deal, closed ones too.
+    reservations: Vec<ExportedReservationDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedReservationDto {
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    ends_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    closed_at: Option<OffsetDateTime>,
+    /// released, replaced by the one of another deal, or sold. Null while it is open.
+    closed_as: Option<String>,
+}
+
+impl From<DealUnit> for ExportedUnitDto {
+    fn from(unit: DealUnit) -> Self {
+        let reservations = unit.reservations.into_iter();
+        let reservations = reservations.map(|one| ExportedReservationDto {
+            created_at: one.created_at,
+            ends_at: one.ends_at,
+            closed_at: one.closed_at,
+            closed_as: one.closed_as,
+        });
+        Self {
+            development: unit.development_name,
+            block: unit.block,
+            number: unit.number,
+            reservations: reservations.collect(),
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
 #[schema(
     description = "With another person in the deal, loss_reason, description, contract_url, external_reference and checklist are left out, because they may speak of that person"
 )]
@@ -648,6 +725,8 @@ struct ExportedDealDto {
     /// Of the registered development, as it is now. Null when the deal is not linked to one.
     developer: Option<String>,
     floor_plan: Option<String>,
+    /// Of developments: the linked one, and every one that this deal reserved.
+    units: Vec<ExportedUnitDto>,
     property_use: Option<PropertyUseDto>,
     property_type: Option<String>,
     value_cents: Option<i64>,
@@ -682,6 +761,7 @@ impl ExportedDealDto {
             development: deal.property.development,
             developer: exported.developer,
             floor_plan: deal.property.floor_plan,
+            units: exported.units.into_iter().map(Into::into).collect(),
             property_use: deal.property.property_use.map(Into::into),
             property_type: deal.property.property_type,
             value_cents: deal.value_cents,

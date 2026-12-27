@@ -65,6 +65,8 @@ const entityLabels: Record<string, string> = {
   developer: "Construtora",
   floor_plan: "Planta",
   price_list: "Tabela de preços",
+  unit: "Unidade",
+  unit_reservation: "Reserva",
   development_photo: "Imagem de empreendimento",
   property_rental: "Locação de imóvel",
   property_rental_file: "Arquivo de locação",

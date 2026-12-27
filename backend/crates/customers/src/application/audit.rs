@@ -552,6 +552,10 @@ fn deal_changes(before: Option<&Deal>, after: &Deal) -> AuditChanges {
             changes = changes.changed(field);
         }
     }
+    // Never which one: the audit stays when the customer of the deal is anonymized.
+    if old.and_then(|data| data.property.unit_id) != new.property.unit_id {
+        changes = changes.changed("unit");
+    }
     if old.and_then(|data| data.fee) != new.fee {
         changes = changes.changed("fee");
     }

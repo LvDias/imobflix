@@ -204,6 +204,19 @@ options!(DevelopmentEventKind {
     PriceListCorrected = "price_list_corrected",
     PriceListRemoved = "price_list_removed",
 });
+options!(UnitEventKind {
+    Added = "added",
+    Changed = "changed",
+    Checked = "checked",
+    Reserved = "reserved",
+    Renewed = "renewed",
+    Released = "released",
+    Replaced = "replaced",
+    Sold = "sold",
+    SaleUndone = "sale_undone",
+    Removed = "removed",
+    Restored = "restored",
+});
 options!(DevelopmentSection {
     Data = "data",
     Location = "location",

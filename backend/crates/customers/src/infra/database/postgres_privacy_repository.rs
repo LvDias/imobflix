@@ -13,7 +13,7 @@ use super::departure_package::request::kept_by_rental;
 use super::departure_requests::asked_before_arriving;
 use super::erasure::{
     Cause, Closings, ONLY_PERSON, Reach, came_from, deals_of, erase, last_closing, lock_deals,
-    refuse_open_erasure, rented,
+    refuse_open_erasure, rented, units_to_leave,
 };
 use super::membership;
 use super::owned_properties::{OwnedProperties, refuse_named_by_another_captor};
@@ -420,6 +420,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 item: ExportedDeal {
                     deal,
                     developer: None,
+                    units: Vec::new(),
                     stage,
                     is_only_person,
                     checklist,
@@ -440,6 +441,29 @@ impl PrivacyRepository for PostgresPrivacyRepository {
                 let id = development_of(one);
                 one.item.developer = id.and_then(|id| developers.get(&id).cloned());
             }
+        }
+
+        let deal_ids: Vec<Uuid> = exported_deals
+            .iter()
+            .map(|one| one.item.deal.id())
+            .collect();
+        let unit_of = |one: &ExportedDeal| one.deal.data().property.unit_id;
+        let unit_ids: Vec<Uuid> = exported_deals
+            .iter()
+            .filter_map(|one| unit_of(&one.item))
+            .collect();
+        let units = self
+            .properties
+            .units_of(&mut tx, workspace_id, &deal_ids, &unit_ids)
+            .await?;
+        for one in &mut exported_deals {
+            let (id, linked) = (one.item.deal.id(), unit_of(&one.item));
+            let of_deal = units.iter().filter_map(|unit| {
+                let mut unit = unit.clone();
+                unit.reservations.retain(|kept| kept.deal_id == id);
+                (linked == Some(unit.id) || !unit.reservations.is_empty()).then_some(unit)
+            });
+            one.item.units = of_deal.collect();
         }
 
         let sees = sees_deal_of("t", 4);
@@ -818,6 +842,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         let mut preview = properties
             .preview(&mut conn, workspace_id, id, &left_as)
             .await?;
+        preview.leaving_units = units_to_leave(&mut conn, properties, workspace_id, id).await?;
         for departed in came_from {
             let kept = kept_by_rental(&mut conn, properties, departed, clock::now()).await?;
             preview.kept_on_the_way = preview.kept_on_the_way.max(kept);

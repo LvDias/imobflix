@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use shared_kernel::{Actor, Channel, UseCaseError};
 use sqlx::PgPool;
@@ -9,7 +9,7 @@ use crate::application::ports::fakes::InMemoryOwnerDirectory;
 use crate::application::ports::{Disk, DiskSpace, OwnerDirectory, PhotoSpace};
 use crate::enterprise::entities::{DevelopmentData, FloorPlanData, PropertyData};
 use crate::enterprise::value_objects::{Availability, Category, Purpose};
-use crate::infra::database::{HeldCustomer, MemberLock, NamedCustomer, OwnerLock};
+use crate::infra::database::{HeldCustomer, MemberLock, NamedCustomer, OwnerLock, ReservedDeals};
 
 pub fn actor(workspace_id: Uuid, permissions: &[&str]) -> Actor {
     let permissions = permissions.iter().map(|name| name.to_string()).collect();
@@ -93,6 +93,61 @@ impl MemberLock for SteadyMembers {
     ) -> Result<Option<Actor>, UseCaseError> {
         assert!(actor.agency_member_id().is_some());
         Ok(receiver.map(|id| actor.clone().in_agency(id)))
+    }
+}
+
+/// The open deals and the unit of each one. Everybody sees them, except the hidden ones.
+#[derive(Default)]
+pub struct DealsOfUnits {
+    pub open: Mutex<Vec<(Uuid, Uuid)>>,
+    pub hidden: Mutex<Vec<Uuid>>,
+}
+
+impl DealsOfUnits {
+    pub fn link(&self, unit_id: Uuid) -> Uuid {
+        let deal_id = Uuid::now_v7();
+        self.open.lock().unwrap().push((deal_id, unit_id));
+        deal_id
+    }
+
+    pub fn end(&self, deal_id: Uuid) {
+        self.open.lock().unwrap().retain(|(id, _)| *id != deal_id);
+    }
+}
+
+#[async_trait::async_trait]
+impl ReservedDeals for DealsOfUnits {
+    async fn hold(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        actor: &Actor,
+        deal_id: Uuid,
+        unit_id: Uuid,
+    ) -> Result<bool, UseCaseError> {
+        let is_open = self.open.lock().unwrap().contains(&(deal_id, unit_id));
+        Ok(is_open && !self.seen(conn, actor, &[deal_id]).await?.is_empty())
+    }
+
+    async fn open(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: Uuid,
+        reserved: &[(Uuid, Uuid)],
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let open = self.open.lock().unwrap();
+        let still = reserved.iter().filter(|pair| open.contains(pair));
+        Ok(still.map(|(deal_id, _)| *deal_id).collect())
+    }
+
+    async fn seen(
+        &self,
+        _: &mut sqlx::PgConnection,
+        _: &Actor,
+        deal_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, UseCaseError> {
+        let hidden = self.hidden.lock().unwrap();
+        let seen = deal_ids.iter().filter(|id| !hidden.contains(id));
+        Ok(seen.copied().collect())
     }
 }
 

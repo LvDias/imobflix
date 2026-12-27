@@ -12,7 +12,7 @@ pub use options::{
     DevelopmentEventKind, DevelopmentSection, DocumentKind, FollowedStage, Guarantee, HistoryKind,
     MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind, Purpose, RentReceiver, RentalEventKind,
     RentalFeeBase, RentalField, RentalFileKind, RentalGuarantee, RentalKind, RentalRole, Section,
-    SideRequestStatus, Status, TaxPeriod, Works,
+    SideRequestStatus, Status, TaxPeriod, UnitEventKind, Works,
 };
 pub use photo::{
     CAPTION, MAX_PHOTO_BYTES, MAX_VERSIONS_BYTES, PhotoFile, PhotoKind, PhotoOwner, PhotoType,

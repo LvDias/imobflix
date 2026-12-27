@@ -163,6 +163,22 @@ async fn the_simple_stages_give_up_on_a_busy_table(pool: PgPool) {
     gives_up_on(&pool, "customers", migrator, version, tables, created).await;
 }
 
+#[sqlx::test(migrations = false)]
+async fn the_unit_of_a_deal_gives_up_on_a_busy_table(pool: PgPool) {
+    let migrator = customers_migrator();
+    let version = 20261231140100;
+    let tables = "customers.deals";
+    gives_up_on(
+        &pool,
+        "customers",
+        migrator,
+        version,
+        tables,
+        "deals.unit_id",
+    )
+    .await;
+}
+
 /// The last of the seven tables it alters: the new ones were already created when it stops.
 #[sqlx::test(migrations = false)]
 async fn the_packages_of_the_properties_give_up_on_a_busy_table(pool: PgPool) {

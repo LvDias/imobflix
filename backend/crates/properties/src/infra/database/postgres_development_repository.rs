@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, outbox};
 use sqlx::{AssertSqlSafe, PgConnection, PgPool};
@@ -5,7 +7,9 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::postgres_property_repository::{places, places_sql};
+use super::postgres_unit_repository::close_reservations;
 use super::property_row::stored;
+use super::reserved_deals::ReservedDeals;
 use crate::application::repositories::traits::{
     DevelopmentChange, DevelopmentEvent, DevelopmentFilter, DevelopmentRepository, DevelopmentSort,
     RemovedDevelopment, SameName, StatePlaces, StoredDevelopment,
@@ -28,11 +32,12 @@ const DEVELOPER: &str = "v.id, v.workspace_id, v.version, v.name, (SELECT count(
 
 pub struct PostgresDevelopmentRepository {
     pool: PgPool,
+    deals: Arc<dyn ReservedDeals>,
 }
 
 impl PostgresDevelopmentRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(pool: PgPool, deals: Arc<dyn ReservedDeals>) -> Self {
+        Self { pool, deals }
     }
 
     /// The rows with their floor plans, prices and price lists.
@@ -563,6 +568,10 @@ impl DevelopmentRepository for PostgresDevelopmentRepository {
         let written = bind_data!(query, after.data).execute(&mut *tx).await?;
         if written.rows_affected() == 0 {
             return Err(UseCaseError::Conflict("development".into()));
+        }
+        if change.kind == DevelopmentEventKind::Removed {
+            let ids = (after.workspace_id, after.id);
+            close_reservations(&mut tx, self.deals.as_ref(), ids).await?;
         }
         if let Some((previous, _)) = chosen {
             sqlx::query(

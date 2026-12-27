@@ -726,6 +726,10 @@ const STAYS: &[&str] = &[
     "properties.side_requests.answered_by_member_id",
     "properties.side_requests.captor_member_id",
     "properties.side_requests.requested_by_member_id",
+    "properties.unit_history.changed_by_member_id",
+    "properties.unit_reservations.reserved_by_member_id",
+    "properties.units.added_by_member_id",
+    "properties.units.removed_by_member_id",
 ];
 
 /// What stays of an erased account. No row has anything that the person wrote.

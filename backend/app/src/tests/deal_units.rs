@@ -1,0 +1,331 @@
+use super::deal_developments::{card, id, launch, linked, sent};
+use super::deal_properties::{read, spawn};
+use super::property_owners::{anonymize, contact, shown_to_go};
+use super::*;
+
+const END: &str = "2999-01-05T14:00:00-03:00";
+
+/// Who is signed in, with a development and its floor plan.
+struct Launch<'a> {
+    router: &'a Router,
+    session: String,
+    development: String,
+    plan: String,
+}
+
+impl<'a> Launch<'a> {
+    async fn new(router: &'a Router, pool: &PgPool) -> Self {
+        let session = Person::ana(pool).await.sign_in(router).await;
+        let (development, plan) = launch(router, &session, "Torre Inventada").await;
+        Self {
+            router,
+            session,
+            development,
+            plan,
+        }
+    }
+
+    async fn sent(&self, method: &str, uri: &str, body: Value) -> Value {
+        sent(self.router, &self.session, method, uri, body).await
+    }
+
+    async fn unit(&self, number: &str) -> String {
+        let units = format!("/api/developments/{}/units", self.development);
+        let body = json!({ "action_id": Uuid::now_v7(),
+            "unit": { "floor_plan_id": self.plan, "block": "A", "number": number } });
+        let unit = id(&self.sent("POST", &units, body).await);
+        format!("{units}/{unit}")
+    }
+
+    async fn deal(&self, number: u8, name: &str) -> String {
+        let mut card = card(number, &self.development, Some(&self.plan));
+        card["name"] = json!(name);
+        linked(self.router, &self.session, card).await
+    }
+
+    async fn customer(&self, deal: &str) -> String {
+        let deal = read(self.router, &self.session, deal).await;
+        let customer = &deal["data"]["parties"][0]["contact_id"];
+        customer.as_str().unwrap().into()
+    }
+
+    async fn version(&self, uri: &str) -> Value {
+        read(self.router, &self.session, uri).await["data"]["version"].clone()
+    }
+
+    async fn link(&self, deal: &str, unit: &str) {
+        let version = self.version(deal).await;
+        let body = json!({ "version": version, "unit_id": last(unit) });
+        self.sent("PATCH", deal, body).await;
+    }
+
+    async fn reservation(&self, deal: &str, unit: &str) -> Value {
+        json!({ "version": self.version(unit).await, "action_id": Uuid::now_v7(), "deal_id": last(deal),
+            "ends_at": END, "accepts_missing_registration": true })
+    }
+
+    async fn reserve(&self, deal: &str, unit: &str) {
+        self.link(deal, unit).await;
+        let body = self.reservation(deal, unit).await;
+        self.sent("POST", &format!("{unit}/reservation"), body)
+            .await;
+    }
+
+    async fn release(&self, unit: &str) {
+        let version = self.version(unit).await;
+        let uri = format!("{unit}/reservation?version={version}");
+        self.sent("DELETE", &uri, Value::Null).await;
+    }
+
+    /// The situation, and the deal of its reservation.
+    async fn shown(&self, unit: &str) -> (Value, Value) {
+        let unit = read(self.router, &self.session, unit).await["data"].clone();
+        (
+            unit["situation"].clone(),
+            unit["reservation"]["deal_id"].clone(),
+        )
+    }
+}
+
+fn last(uri: &str) -> &str {
+    uri.rsplit('/').next().unwrap()
+}
+
+/// The reservations that have a deal, and the deals that have a unit.
+async fn links(pool: &PgPool) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(deal_id) FROM properties.unit_reservations), \
+         (SELECT count(unit_id) FROM customers.deals)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn anonymizing_takes_the_deal_out_of_every_reservation_open_or_closed(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let deal = launch.deal(1, "Ana Cliente").await;
+    let customer = launch.customer(&deal).await;
+    let mut units = Vec::new();
+    for number in ["101", "102", "103"] {
+        let unit = launch.unit(number).await;
+        launch.reserve(&deal, &unit).await;
+        if number != "103" {
+            launch.release(&unit).await;
+        }
+        units.push(unit);
+    }
+
+    let exports = format!("/api/contacts/{customer}/exports");
+    let exported = launch.sent("POST", &exports, json!({})).await;
+    let exported = exported["deals"][0]["units"].as_array().unwrap().clone();
+    let numbers: Vec<_> = exported.iter().map(|unit| &unit["number"]).collect();
+    assert_eq!(numbers, ["101", "102", "103"]);
+    let ended = exported.iter().map(|unit| {
+        assert_eq!(unit["reservations"].as_array().unwrap().len(), 1);
+        &unit["reservations"][0]["closed_as"]
+    });
+    let expected = [json!("released"), json!("released"), Value::Null];
+    assert!(ended.eq(&expected));
+
+    // The number leads to the buyer: the audit, which is not erased, has no way from the deal to the unit.
+    let told: Vec<String> = sqlx::query_scalar("SELECT payload::text FROM kernel.outbox")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    for line in &told {
+        let has_unit = units.iter().any(|unit| line.contains(last(unit)));
+        assert!(!has_unit || !line.contains(last(&deal)), "{line}");
+    }
+
+    // One less than what goes: 409, and nothing changes.
+    let uri = format!("/api/contacts/{customer}/anonymize");
+    let shown = shown_to_go(&router, &launch.session, &customer, "Ana Cliente").await;
+    assert_eq!(shown["leaving_unit_ids"].as_array().unwrap().len(), 3);
+    for list in ["leaving_unit_ids", "leaving_reservation_ids"] {
+        let mut fewer = shown.clone();
+        fewer[list].as_array_mut().unwrap().pop().unwrap();
+        let (status, answer) = call(&router, &launch.session, "POST", &uri, fewer).await;
+        assert_eq!(
+            (status, &answer["error"]["code"]),
+            (409, &json!("conflict"))
+        );
+        assert_eq!(links(&pool).await, (3, 1));
+    }
+    let (status, answer) = call(&router, &launch.session, "POST", &uri, shown).await;
+    assert_eq!(status, 204, "{answer}");
+
+    assert_eq!(links(&pool).await, (0, 0));
+    // The open one stays, and asks for an answer.
+    let left = launch.shown(&units[2]).await;
+    assert_eq!(left, (json!("deal_ended"), Value::Null));
+    let audited: String =
+        sqlx::query_scalar("SELECT string_agg(payload::text, ' ') FROM kernel.outbox WHERE payload::text LIKE '%anonymized%'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(!units.iter().any(|unit| audited.contains(last(unit))));
+    let other = launch.deal(2, "Rui Cliente").await;
+    launch.reserve(&other, &units[2]).await;
+    let taken = launch.shown(&units[2]).await;
+    assert_eq!(taken, (json!("reserved"), json!(last(&other))));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_reservation_made_after_the_preview_stops_the_erasure(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let deal = launch.deal(1, "Ana Cliente").await;
+    let customer = launch.customer(&deal).await;
+    let unit = launch.unit("101").await;
+    launch.link(&deal, &unit).await;
+    let seen = shown_to_go(&router, &launch.session, &customer, "Ana Cliente").await;
+    launch.reserve(&deal, &unit).await;
+
+    let uri = format!("/api/contacts/{customer}/anonymize");
+    let (status, answer) = call(&router, &launch.session, "POST", &uri, seen).await;
+    assert_eq!(
+        (status, &answer["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+    assert_eq!(links(&pool).await, (1, 1));
+    let name = read(
+        &router,
+        &launch.session,
+        &format!("/api/contacts/{customer}"),
+    )
+    .await["data"]["name"]
+        .clone();
+    assert_eq!(name, "Ana Cliente");
+    app.close().await;
+}
+
+/// A known limit of the product: the other buyer still needs it.
+#[sqlx::test(migrations = false)]
+async fn with_another_buyer_the_unit_stays_and_a_merge_moves_nothing(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let deal = launch.deal(1, "Ana Cliente").await;
+    let customer = launch.customer(&deal).await;
+    let unit = launch.unit("101").await;
+    launch.reserve(&deal, &unit).await;
+    let person = |name: &str, whatsapp: &str| json!({ "name": name, "whatsapp": whatsapp });
+    let rui = contact(
+        &router,
+        &launch.session,
+        person("Rui Cliente", "62900000002"),
+    )
+    .await;
+    let twin = contact(
+        &router,
+        &launch.session,
+        person("Rui Repetido", "62900000003"),
+    )
+    .await;
+    let parties = json!([{ "contact_id": customer, "role": "buyer" }, { "contact_id": twin, "role": "buyer" }]);
+    let body = json!({ "version": launch.version(&deal).await, "parties": parties });
+    launch.sent("PATCH", &deal, body).await;
+    let reserved = (json!("reserved"), json!(last(&deal)));
+
+    let body = json!({ "version": 1, "other_id": twin, "other_version": 1 });
+    launch
+        .sent("POST", &format!("/api/contacts/{rui}/merge"), body)
+        .await;
+    assert_eq!(launch.shown(&unit).await, reserved);
+
+    let shown = shown_to_go(&router, &launch.session, &customer, "Ana Cliente").await;
+    assert_eq!(shown["leaving_unit_ids"], json!([]));
+    let status = anonymize(&router, &launch.session, &customer, "Ana Cliente").await;
+    assert_eq!(status, 204);
+    assert_eq!(launch.shown(&unit).await, reserved);
+    let status = anonymize(&router, &launch.session, &rui, "Rui Cliente").await;
+    assert_eq!(status, 204);
+    assert_eq!(links(&pool).await, (0, 0));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_deal_that_ends_or_leaves_the_unit_lets_another_one_reserve(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let unit = launch.unit("101").await;
+    let mut before = launch.deal(1, "Ana Cliente").await;
+    launch.reserve(&before, &unit).await;
+    for (number, ending) in [(2, "removed"), (3, "lost"), (4, "unlinked")] {
+        let next = launch.deal(number, "Outro Cliente").await;
+        launch.link(&next, &unit).await;
+        let body = launch.reservation(&next, &unit).await;
+        let reservation = format!("{unit}/reservation");
+        let early = call(&router, &launch.session, "POST", &reservation, body.clone()).await;
+        assert_eq!(early.0, 409, "{}", early.1);
+        let version = launch.version(&before).await;
+        let (method, uri, end) = match ending {
+            "removed" => ("DELETE", format!("{before}?version={version}"), Value::Null),
+            "lost" => (
+                "POST",
+                format!("{before}/lose"),
+                json!({ "version": version, "reason": "price" }),
+            ),
+            _ => (
+                "PATCH",
+                before.clone(),
+                json!({ "version": version, "unit_id": null }),
+            ),
+        };
+        launch.sent(method, &uri, end).await;
+        let (situation, _) = launch.shown(&unit).await;
+        assert_eq!(situation, "deal_ended", "{ending}");
+        let notices = "/api/developments/reservation-notices";
+        let notices = read(&router, &launch.session, notices).await;
+        assert_eq!(notices["data"][0]["unit"]["id"], last(&unit), "{ending}");
+        launch.sent("POST", &reservation, body).await;
+        let taken = launch.shown(&unit).await;
+        assert_eq!(taken, (json!("reserved"), json!(last(&next))), "{ending}");
+        before = next;
+    }
+    app.close().await;
+}
+
+/// Who writes a unit takes the deal before it, and so does who erases: neither waits for the other in a circle.
+#[sqlx::test(migrations = false)]
+async fn answering_a_reservation_while_its_customer_is_erased_never_deadlocks(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    for round in 0..20_u8 {
+        let deal = launch.deal(round + 1, "Ana Cliente").await;
+        let customer = launch.customer(&deal).await;
+        let unit = launch.unit(&round.to_string()).await;
+        launch.reserve(&deal, &unit).await;
+        let version = launch.version(&unit).await;
+        let shown = shown_to_go(&router, &launch.session, &customer, "Ana Cliente").await;
+        let (method, uri, body) = match round % 3 {
+            0 => (
+                "PUT",
+                format!("{unit}/reservation"),
+                json!({ "version": version, "ends_at": "2999-02-01T10:00:00-03:00" }),
+            ),
+            1 => (
+                "DELETE",
+                format!("{unit}/reservation?version={version}"),
+                Value::Null,
+            ),
+            _ => ("PUT", format!("{unit}/sale"), json!({ "version": version })),
+        };
+        let answered = spawn(&router, &launch.session, method, uri, body);
+        let erasure = format!("/api/contacts/{customer}/anonymize");
+        let erased = spawn(&router, &launch.session, "POST", erasure, shown);
+        let (answered, erased) = (answered.await.unwrap(), erased.await.unwrap());
+        assert_eq!(erased.0, 204, "{round}: {}", erased.1);
+        assert!([200, 409].contains(&answered.0), "{round}: {}", answered.1);
+        assert_eq!(links(&pool).await, (0, 0), "{round}");
+    }
+    app.close().await;
+}

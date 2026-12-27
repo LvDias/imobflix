@@ -259,6 +259,8 @@ async fn confirm_erasure_items(
             property_ids: body.erased_property_ids,
             authorization_ids: body.erased_authorization_ids,
             rental_file_ids: body.erased_rental_file_ids,
+            unit_ids: body.leaving_unit_ids,
+            reservation_ids: body.leaving_reservation_ids,
         },
         current_password: body.current_password,
         ip_subject: client_ip.limit_subject(),

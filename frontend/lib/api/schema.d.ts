@@ -1302,6 +1302,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/developments/reservation-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listReservationNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/developments/{id}": {
         parameters: {
             query?: never;
@@ -1569,6 +1585,118 @@ export interface paths {
         put?: never;
         post: operations["restoreDevelopment"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listUnits"];
+        put?: never;
+        post: operations["addUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getUnit"];
+        put: operations["updateUnit"];
+        post?: never;
+        delete: operations["removeUnit"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["checkUnit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listUnitHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/reservation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["renewUnitReservation"];
+        post: operations["reserveUnit"];
+        delete: operations["releaseUnitReservation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/restoration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/developments/{id}/units/{unit_id}/sale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["sellUnit"];
+        post?: never;
+        delete: operations["undoUnitSale"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5065,6 +5193,12 @@ export interface components {
             action_id: string;
             floor_plan: components["schemas"]["FloorPlanTerms"];
         };
+        /** @description action_id is made once per form: a repetition by the same person answers the first unit */
+        AddUnitBody: {
+            /** Format: uuid */
+            action_id: string;
+            unit: components["schemas"]["UnitTerms"];
+        };
         /** @description One of percentage, with up to 4 decimal places and maybe negative, and agreed_rent_cents. from_rent_cents is the rent it started from on the page: the new one of last_adjustment, or rent_cents without any. The new rent is rounded to the cent, half up. starts_on may be a day to come, is never before the start of the rental, and is always after the last adjustment. next_adjustment_on may be empty, and then there is no notice */
         AdjustPropertyRentalBody: {
             /** Format: int64 */
@@ -5118,6 +5252,8 @@ export interface components {
              * @description Anonymizing is refused before this day: a rental that ended less than 5 years ago, of a property still on the way from the agency this person left. Null without one, and with waits_for_rental.
              */
             kept_until?: string | null;
+            /** @description The units that lose the deals of the customer. */
+            leaving_units: components["schemas"]["LeavingUnitDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. With other owners it stays, and its texts have to be reviewed by hand. */
             properties: components["schemas"]["OwnedPropertyDto"][];
             /** @description The rentals that do not let the customer be erased today, in force or ended less than 5 years ago: the ones they are in, and the ones they left after receiving a transfer. */
@@ -5140,6 +5276,10 @@ export interface components {
             erased_property_ids?: string[];
             /** @description The ids of every line of erased_rental_files, as the preview showed them. Without it, a customer with any file of a rental to erase answers 409 conflict. */
             erased_rental_file_ids?: string[];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description The ids of every line of leaving_units, as the preview showed them. Without it, a customer whose deal leaves any unit answers 409 conflict. */
+            leaving_unit_ids?: string[];
             name: string;
         };
         /** @description closed_on, allowed_on, as_owner and of_rental come only with the code retention_period; every other 409 has the usual shape */
@@ -5171,6 +5311,10 @@ export interface components {
             erased_property_ids?: string[];
             /** @description Only when done erases: every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description Only when done erases: every one of leaving_units. */
+            leaving_unit_ids?: string[];
             /** @description Required to refuse. */
             reason?: string | null;
             /** @description Required when done erases: whether the page showed place held, where everything is erased. */
@@ -6055,6 +6199,10 @@ export interface components {
             erased_property_ids?: string[];
             /** @description Every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description Every one of leaving_units. */
+            leaving_unit_ids?: string[];
         };
         ConfirmStatementImportBody: {
             lines: components["schemas"]["ChosenLineBody"][];
@@ -6501,6 +6649,7 @@ export interface components {
             agency_creation_enabled: boolean;
             can_register_properties: boolean;
             departures_enabled: boolean;
+            development_units_enabled: boolean;
             developments_enabled: boolean;
             email: string;
             /** Format: uuid */
@@ -7513,6 +7662,8 @@ export interface components {
             kept_property_authorizations: components["schemas"]["PropertyAuthorizationCountDto"][];
             kept_property_files: components["schemas"]["KeptPropertyFileDto"][];
             kept_property_photos: components["schemas"]["KeptPropertyPhotosDto"][];
+            /** @description The units that lose the deals of the customer. */
+            leaving_units: components["schemas"]["LeavingUnitDto"][];
             /** @description What the person owns, removed ones too. Without other owners it is erased, except code, purpose, category, city, status and prices. */
             properties: components["schemas"]["OwnedPropertyDto"][];
         };
@@ -7666,6 +7817,8 @@ export interface components {
             property_use?: components["schemas"]["PropertyUseDto"] | null;
             role?: components["schemas"]["PartyRoleDto"] | null;
             stage: string;
+            /** @description Of developments: the linked one, and every one that this deal reserved. */
+            units: components["schemas"]["ExportedUnitDto"][];
             /** Format: int64 */
             value_cents?: number | null;
         } & {
@@ -7912,6 +8065,16 @@ export interface components {
             rent_cents: number;
             tenant?: components["schemas"]["ExportedTenantMonthDto"] | null;
         };
+        ExportedReservationDto: {
+            /** @description released, replaced by the one of another deal, or sold. Null while it is open. */
+            closed_as?: string | null;
+            /** Format: date-time */
+            closed_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            ends_at: string;
+        };
         ExportedTenantMonthDto: {
             receipts: components["schemas"]["ExportedTenantReceiptDto"][];
             /** Format: int64 */
@@ -7924,6 +8087,13 @@ export interface components {
             late_charges_cents: number;
             /** Format: date */
             received_on: string;
+        };
+        ExportedUnitDto: {
+            block?: string | null;
+            development: string;
+            number: string;
+            /** @description Only the ones of this deal, closed ones too. */
+            reservations: components["schemas"]["ExportedReservationDto"][];
         };
         /** @description Only the one that was typed; percentage is a text such as 2.6 */
         FeeBody: {
@@ -8398,6 +8568,15 @@ export interface components {
         };
         /** @enum {string} */
         LeadSourceDto: "organic" | "ad" | "repurchase" | "action" | "agency_list" | "capture" | "site" | "other";
+        /** @description Of a development. The deals erased with the customer leave it, with every reservation of theirs, open or closed; the unit, its situation and its dates stay */
+        LeavingUnitDto: {
+            block?: string | null;
+            development_name: string;
+            /** Format: uuid */
+            id: string;
+            number: string;
+            reservation_ids: string[];
+        };
         /** @enum {string} */
         LegalBasisDto: "consent" | "pre_contract" | "legitimate_interest";
         /** @enum {string} */
@@ -8410,6 +8589,11 @@ export interface components {
             id: string;
             is_removed: boolean;
             name: string;
+            /**
+             * Format: uuid
+             * @description Its number and situation are in getUnit, and the text of the deal never has them. Null while units are turned off.
+             */
+            unit_id?: string | null;
         };
         /** @description Of the last price list that started. This deal does not follow it. */
         LinkedDevelopmentPriceDto: {
@@ -10506,6 +10690,10 @@ export interface components {
             /** @description Only for an erasure: every one of erased_rental_files. */
             erased_rental_file_ids?: string[];
             kind: components["schemas"]["CustomerRequestKindDto"];
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[];
+            /** @description Only for an erasure: every one of leaving_units. */
+            leaving_unit_ids?: string[];
             /** @description What to correct, without the new value. Required for a correction, and refused for an erasure. */
             note?: string | null;
         };
@@ -10930,6 +11118,15 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        RenewReservationBody: {
+            /**
+             * Format: date-time
+             * @description In the future.
+             */
+            ends_at: string;
+            /** Format: int64 */
+            version: number;
+        };
         /** @enum {string} */
         RentalFileKindDto: "contract" | "inspection";
         ReopenDealBody: {
@@ -10980,7 +11177,7 @@ export interface components {
             /** @description This person had removed the customer before leaving: the answer counts as for a held one. */
             was_removed: boolean;
         };
-        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The three lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
+        /** @description Without block and document_id, the whole customer. block is never name, whatsapp or email. file is the written request of the person: PDF, JPG, PNG or WebP up to 20 MB. The five lists only count for the whole customer: each id is a field of its own, with the name repeated, and comes from getErasureItems. 409 conflict when something else would leave */
         RequestErasureBody: {
             block?: components["schemas"]["DataBlockDto"] | null;
             current_password: string;
@@ -10994,6 +11191,10 @@ export interface components {
             erased_rental_file_ids?: string[] | null;
             /** Format: binary */
             file?: string | null;
+            /** @description The reservation_ids of every line of leaving_units. */
+            leaving_reservation_ids?: string[] | null;
+            /** @description Every one of leaving_units. */
+            leaving_unit_ids?: string[] | null;
             reason: string;
         };
         RequestErasureResponseDto: {
@@ -11041,6 +11242,14 @@ export interface components {
         };
         /** @enum {string} */
         ResendBlockDto: "daily_limit_reached" | "sending_unavailable";
+        ReservationNoticeDto: {
+            development_name: string;
+            unit: components["schemas"]["UnitDto"];
+        };
+        ReservationNoticeListResponse: {
+            data: components["schemas"]["ReservationNoticeDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
         ReserveDto: {
             missing_target?: components["schemas"]["MissingTargetDto"] | null;
             /** Format: int32 */
@@ -11065,6 +11274,21 @@ export interface components {
             /** Format: int64 */
             missing: number;
             percentage: string;
+        };
+        /** @description What the developer already confirmed: nothing is reserved there. The deal is open and linked to this unit. action_id is made once per form: a repetition by the same person writes nothing. accepts_missing_registration is only asked when the development has no registration_number */
+        ReserveUnitBody: {
+            accepts_missing_registration?: boolean;
+            /** Format: uuid */
+            action_id: string;
+            /** Format: uuid */
+            deal_id: string;
+            /**
+             * Format: date-time
+             * @description In the future.
+             */
+            ends_at: string;
+            /** Format: int64 */
+            version: number;
         };
         ResetPasswordBody: {
             password?: string;
@@ -11821,6 +12045,83 @@ export interface components {
             type?: string;
             value?: string;
         };
+        /** @description What the broker was told: the official situation is the one of the developer. reservation is the one that nobody answered yet, also after its end */
+        UnitDto: {
+            block?: string | null;
+            /**
+             * Format: date
+             * @description The day of the last check with the developer.
+             */
+            checked_on: string;
+            /** Format: uuid */
+            development_id: string;
+            floor?: string | null;
+            /** Format: uuid */
+            floor_plan_id: string;
+            /** Format: uuid */
+            id: string;
+            is_removed: boolean;
+            number: string;
+            /** Format: int64 */
+            price_cents?: number | null;
+            reservation?: components["schemas"]["UnitReservationDto"] | null;
+            situation: components["schemas"]["UnitSituationDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description from_ends_at and to_ends_at are the end of the reservation before and after. changed_by is null when the person left the account. Never a deal nor a customer */
+        UnitHistoryDto: {
+            /** Format: date-time */
+            changed_at: string;
+            changed_by?: components["schemas"]["PropertyAuthorDto"] | null;
+            /** Format: date-time */
+            from_ends_at?: string | null;
+            kind: components["schemas"]["UnitHistoryKindDto"];
+            /** Format: date-time */
+            to_ends_at?: string | null;
+        };
+        /** @enum {string} */
+        UnitHistoryKindDto: "added" | "changed" | "checked" | "reserved" | "renewed" | "released" | "replaced" | "sold" | "sale_undone" | "removed" | "restored";
+        UnitHistoryListResponse: {
+            data: components["schemas"]["UnitHistoryDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        UnitListResponse: {
+            data: components["schemas"]["UnitDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description deal_id is null for who does not see the deal and once its customer was anonymized. Nothing here says who the customer is */
+        UnitReservationDto: {
+            /** Format: uuid */
+            deal_id?: string | null;
+            /** Format: date-time */
+            ends_at: string;
+            /** @description The deal goes on, and with this unit. */
+            is_deal_open: boolean;
+        };
+        UnitResponse: {
+            data: components["schemas"]["UnitDto"];
+        };
+        /**
+         * @description `expired`: the end passed, and nobody answered. `deal_ended`: the deal is not open any more, or left without this
+         *     unit. Neither stops a new reservation.
+         * @enum {string}
+         */
+        UnitSituationDto: "available" | "reserved" | "expired" | "deal_ended" | "sold";
+        /** @description The whole unit: a field left out is saved empty. Block and number are unique in the development. Without price_cents, the price is the one of the floor plan */
+        UnitTerms: {
+            block?: string | null;
+            floor?: string | null;
+            /** Format: uuid */
+            floor_plan_id: string;
+            number: string;
+            /** Format: int64 */
+            price_cents?: number | null;
+        };
+        UnitVersionBody: {
+            /** Format: int64 */
+            version: number;
+        };
         UpdateAccountBody: {
             bank?: string | null;
             last_digits?: string | null;
@@ -11963,7 +12264,7 @@ export interface components {
              */
             version: number;
         };
-        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id and floor_plan_id are refused even when null, and nothing changes: leave both out */
+        /** @description Every field but version: omit to keep the saved value, null to clear it. assignee_ids and parties are whole lists; the first buyer, or else the first seller, is the main customer. property_id links a registered property and copies its title, use and type, and its price when the deal has no value; a field sent together wins over the copy. null takes the link away and keeps what was copied. development_id is the same for a development, with floor_plan_id for one of its floor plans, which may come later and leaves with development_id null; the price of the floor plan is copied only when the deal has no value and the price list is in force. A deal has a property or a development: send null in the other one to change. Outside the web, without property:read or while developments are turned off, development_id, floor_plan_id and unit_id are refused even when null, and nothing changes: leave them out. unit_id is one of the units of that floor plan: it leaves with the floor plan, its own price fills an empty value, its number is never copied, and it is refused while units are turned off */
         UpdateDealBody: {
             assignee_ids?: string[] | null;
             /** @example https://exemplo.com/contrato */
@@ -11984,6 +12285,8 @@ export interface components {
             property_title?: string | null;
             property_type?: string | null;
             property_use?: components["schemas"]["PropertyUseDto"] | null;
+            /** Format: uuid */
+            unit_id?: string | null;
             /** Format: int64 */
             value_cents?: number | null;
             /** Format: int64 */
@@ -12175,6 +12478,11 @@ export interface components {
             sender: components["schemas"]["ChangedTransferSideBody"] | null;
             status: components["schemas"]["EntryStatusDto"];
             version: string;
+        };
+        UpdateUnitBody: {
+            unit: components["schemas"]["UnitTerms"];
+            /** Format: int64 */
+            version: number;
         };
         UsageDto: {
             /** @example 2026-12 */
@@ -14594,7 +14902,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids or a file that is not in erased_rental_file_ids, and nothing changed; read the preview again */
+            /** @description retention_period: in a deal closed less than 5 years ago, with the close date and the day from which it is allowed, or in a rental that ended less than 5 years ago. refused, with the message to show: in a rental in force. conflict: it would erase a property that is not in erased_property_ids, an authorization that is not in erased_authorization_ids, a file that is not in erased_rental_file_ids, or a unit or reservation that is not in leaving_unit_ids or leaving_reservation_ids would lose its deal, and nothing changed; read the preview again */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18302,6 +18610,65 @@ export interface operations {
             };
         };
     };
+    listReservationNotices: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reservations that end in 24 hours, ended, or whose deal is not open any more, until somebody answers. By their end */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationNoticeListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getDevelopment: {
         parameters: {
             query?: never;
@@ -18398,7 +18765,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first */
+            /** @description conflict: someone else saved it first; refused: a unit of it is reserved */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18680,7 +19047,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: someone else saved it first */
+            /** @description conflict: someone else saved it first; refused: it still has units */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20019,6 +20386,886 @@ export interface operations {
             };
             /** @description Not found in this workspace, developments are turned off, or the account is an agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listUnits: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                floor_plan_id?: string;
+                /** @description Only the removed ones, instead of the others. */
+                removed?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description By block and number. The removed ones only with removed=true */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    addUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddUnitBody"];
+            };
+        };
+        responses: {
+            /** @description Added, available and checked today */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field: missing, too long, a floor plan that is not of this development, or a block and number that another unit has */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A removed one too, with is_removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUnitBody"];
+            };
+        };
+        responses: {
+            /** @description Saved. No deal changes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The name of the field: missing, too long, a floor plan that is not of this development, or a block and number that another unit has */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeUnit: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, and may be restored. The deals keep the text they have. version is the one of the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, development registered by someone else, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: it is reserved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    checkUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitVersionBody"];
+            };
+        };
+        responses: {
+            /** @description Checked with the developer today */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listUnitHistory: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitHistoryListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:read, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid page */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    renewUnitReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenewReservationBody"];
+            };
+        };
+        responses: {
+            /** @description With the new end. The history keeps both */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: there is no reservation, or its deal is not open any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description ends_at that is not in the future */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reserveUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReserveUnitBody"];
+            };
+        };
+        responses: {
+            /** @description Reserved, or the answer of an earlier request with the same action_id. One that expired, or whose deal ended, is closed in the same write */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused, with the message to show: it is reserved, it was sold, the deal is not open with this unit, or the deal still has a reservation of another unit */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description ends_at that is not in the future, or accepts_missing_registration when the development has no registration */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    releaseUnitReservation: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available again. version is the one of the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write or customer:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: there is no reservation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    restoreUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitVersionBody"];
+            };
+        };
+        responses: {
+            /** @description Back in the development */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission, development registered by someone else, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Its floor plan was removed, or another unit has its block and number */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    sellUnit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnitVersionBody"];
+            };
+        };
+        responses: {
+            /** @description Sold, by anybody. It closes a reservation that expired or whose deal ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first; refused: it is reserved for a deal that goes on */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoUnitSale: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available again. version is the one of the unit */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without property:write, no workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, units are turned off, or the account is an agency */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: someone else changed the unit first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -27111,7 +28358,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
+            /** @description Signed-in user. workspace is the active account of this session, null when there is none or when one must be chosen; workspaces lists every account of the person and is left out when there is none, each with is_suspended: every route of a suspended account answers 403 account_suspended, and signing out, the security of the person, the copy of their data and switching to another account stay open; agency_creation_enabled says whether the creation of agencies is turned on; departures_enabled whether somebody can leave an agency or be removed from it; properties_enabled whether the active account has properties, which an agency only has when they are turned on for agencies; developments_enabled whether it has developments too; development_units_enabled whether it has the units of the developments too; rental_months_enabled whether it has the months of the rentals too; can_register_properties whether the person may register a property in the active account, which property:write alone does not say; own_account_invitations_closed comes only when true: with the sign-up closed, the active account, an individual one, may not invite somebody to create an account of their own; pending_terms comes only while there is a version of the terms to accept, and once it is required workspace is null and workspaces is left out; terms_notice comes only while there is a notice to dismiss, never together with pending_terms */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -27827,7 +29074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description conflict: the properties, authorizations or files of a rental that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again */
+            /** @description conflict: the properties, authorizations, files of a rental, units or reservations that would leave are not all in the lists; nothing was recorded, and the page reads getErasureItems again */
             409: {
                 headers: {
                     [name: string]: unknown;

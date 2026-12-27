@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use crate::application::ports::{
     FollowedDeals, MemberDirectory, OwnerDirectory, PhotoSpace, RevealLimit,
 };
-use crate::infra::database::{MemberLock, OwnerLock, WriteDoor};
+use crate::infra::database::{MemberLock, OwnerLock, ReservedDeals, WriteDoor};
 
 #[derive(Clone)]
 pub struct PropertiesContext {
@@ -18,6 +18,7 @@ pub struct PropertiesContext {
     pub followed_deals: Arc<dyn FollowedDeals>,
     pub owner_lock: Arc<dyn OwnerLock>,
     pub member_lock: Arc<dyn MemberLock>,
+    pub reserved_deals: Arc<dyn ReservedDeals>,
     pub reveal_limit: Arc<dyn RevealLimit>,
     pub encryption: Encryption,
     pub agency_properties_enabled: bool,

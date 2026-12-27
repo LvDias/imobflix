@@ -331,6 +331,7 @@ async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(p
         let mut context = context(pool.clone());
         context.config.properties_enabled = is_on;
         context.config.developments_enabled = developments;
+        context.config.development_units_enabled = true;
         context.config.rental_months_enabled = months;
         context.config.agency_properties_enabled = in_agency;
         let api = Api::with(context).await;
@@ -351,6 +352,8 @@ async fn properties_show_only_when_turned_on_and_in_an_agency_with_its_own_key(p
                 expected && person != bia && developments,
                 "{is_on} {part}"
             );
+            // Only with the developments.
+            assert_eq!(&me["data"]["development_units_enabled"], shown);
             let shown = &me["data"]["rental_months_enabled"];
             assert_eq!(shown, expected && person != bia && months, "{is_on} {part}");
         }

@@ -7,14 +7,15 @@ use crate::application::repositories::traits::{
 use crate::application::usecases::property::list::SideFilter;
 use crate::enterprise::entities::{
     DevelopmentMissing, Missing, MonthSituation, PriceListState, RentalNoticeKind, RentalState,
-    Standing,
+    Standing, UnitSituation,
 };
 use crate::enterprise::value_objects::{
     AreaUnit, AuthorizationEventKind, AuthorizationField, Availability, BelongsTo, Category,
     ChargePayer, ChargedMonth, DeductionReason, DevelopmentEventKind, DevelopmentSection,
     DocumentKind, FollowedStage, Guarantee, MonthFeeKind, MonthRecordKind, PhotoStatus, PriceKind,
     Purpose, RentReceiver, RentalEventKind, RentalFeeBase, RentalField, RentalFileKind,
-    RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status, TaxPeriod, Works,
+    RentalGuarantee, RentalKind, RentalRole, Section, SideRequestStatus, Status, TaxPeriod,
+    UnitEventKind, Works,
 };
 
 macro_rules! option_dtos {
@@ -102,6 +103,10 @@ option_dtos! {
     /// `address`: the zip code or the number.
     impl shown DevelopmentMissingDto = DevelopmentMissing { FloorPlans, PriceList, Registration, Works, Delivery, Address, Photos, Description }
     impl shown DevelopmentHistoryKindDto = DevelopmentEventKind { Registered, Updated, Removed, Restored, FloorPlanAdded, FloorPlanChanged, FloorPlanRemoved, PriceListAdded, PriceListCorrected, PriceListRemoved }
+    impl shown UnitHistoryKindDto = UnitEventKind { Added, Changed, Checked, Reserved, Renewed, Released, Replaced, Sold, SaleUndone, Removed, Restored }
+    /// `expired`: the end passed, and nobody answered. `deal_ended`: the deal is not open any more, or left without this
+    /// unit. Neither stops a new reservation.
+    impl shown UnitSituationDto = UnitSituation { Available, Reserved, Expired, DealEnded, Sold }
     impl shown DevelopmentSectionDto = DevelopmentSection { Data, Location, Description, PrivateNotes }
     /// By calendar days in `America/Sao_Paulo`. `in_force` and `expired` are of the last one that started; the ones before it
     /// are `earlier` and never come back.

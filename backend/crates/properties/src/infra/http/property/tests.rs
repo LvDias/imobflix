@@ -13,7 +13,7 @@ use crate::application::ports::fakes::{
     InMemoryFollowedDeals, InMemoryMemberDirectory, InMemoryOwnerDirectory, InMemoryRevealLimit,
 };
 use crate::application::usecases::property::{MANAGE, READ, WRITE};
-use crate::test_support::{NoCustomers, SteadyMembers, actor, ample_space, migrated};
+use crate::test_support::{DealsOfUnits, NoCustomers, SteadyMembers, actor, ample_space, migrated};
 
 struct Api {
     router: Router,
@@ -35,6 +35,7 @@ impl Api {
             followed_deals: Arc::new(InMemoryFollowedDeals::default()),
             owner_lock: Arc::new(NoCustomers),
             member_lock: Arc::new(SteadyMembers),
+            reserved_deals: Arc::new(DealsOfUnits::default()),
             reveal_limit: Arc::new(InMemoryRevealLimit::default()),
             encryption: Encryption::from_hex(&"02".repeat(32)).unwrap(),
         });

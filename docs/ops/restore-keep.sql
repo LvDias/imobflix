@@ -390,7 +390,7 @@ UPDATE customers.deals t SET stage_id = w.stage_id, position = w.place
   FROM (SELECT d.id, d.stage_id, (SELECT max(position) FROM customers.deals) + row_number() OVER (ORDER BY d.id) AS place
           FROM was_customers.deals d JOIN customers.stages s ON s.id = d.stage_id WHERE d.transferred_at IS NOT NULL) w
  WHERE w.id = t.id;
-CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference}');
+CALL pg_temp.keep_empty('customers.deals', '{description,contract_url,external_reference,unit_id}');
 DELETE FROM customers.deal_parties t USING customers.contacts c
  WHERE c.id = t.contact_id AND c.deleted_at IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM was_customers.deal_parties w WHERE w.deal_id = t.deal_id AND w.contact_id = t.contact_id);
@@ -640,6 +640,7 @@ CREATE TEMP TABLE sale_only_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_rental_parties (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_developments (id uuid) ON COMMIT DROP;
+CREATE TEMP TABLE lost_units (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE lost_paid_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE receiverless_rentals (id uuid) ON COMMIT DROP;
 CREATE TEMP TABLE guessed_transfers (id uuid) ON COMMIT DROP;
@@ -653,6 +654,8 @@ WITH RECURSIVE undone AS (
     SELECT u.merged_id, w.merged_into_id FROM undone u JOIN was_customers.contacts w ON w.id = u.kept_id WHERE w.merged_into_id IS NOT NULL)
 SELECT * FROM undone;
 -- Developments: all of them as they are now, so that no old price is in force again. They have nobody's personal data.
+-- The units and the reservations too: a customer anonymized after the backup is in none of them. The deals that the
+-- backup does not have leave their reservations, which ask for an answer.
 DO $$ BEGIN
     IF to_regclass('was_properties.developments') IS NULL THEN
         RETURN;
@@ -662,6 +665,11 @@ DO $$ BEGIN
         RETURN;
     END IF;
     DELETE FROM properties.photos WHERE development_id IS NOT NULL OR floor_plan_id IS NOT NULL;
+    IF to_regclass('properties.units') IS NOT NULL THEN
+        DELETE FROM properties.unit_history;
+        DELETE FROM properties.unit_reservations;
+        DELETE FROM properties.units;
+    END IF;
     DELETE FROM properties.development_history;
     DELETE FROM properties.price_lists;
     DELETE FROM properties.floor_plans;
@@ -673,6 +681,15 @@ DO $$ BEGIN
     CALL pg_temp.replace_rows('properties.price_list_prices', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.price_list_changes', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
     CALL pg_temp.replace_rows('properties.development_history', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+    IF to_regclass('properties.units') IS NOT NULL THEN
+        CALL pg_temp.replace_rows('properties.units', 'EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.development_id)');
+        CALL pg_temp.replace_rows('properties.unit_reservations', 'EXISTS (SELECT 1 FROM properties.units u WHERE u.id = w.unit_id)');
+        CALL pg_temp.replace_rows('properties.unit_history', 'EXISTS (SELECT 1 FROM properties.units u WHERE u.id = w.unit_id)');
+        UPDATE properties.unit_reservations r SET deal_id = NULL
+         WHERE deal_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM customers.deals d WHERE d.id = r.deal_id);
+    ELSIF to_regclass('was_properties.units') IS NOT NULL THEN
+        INSERT INTO lost_units SELECT w.id FROM was_properties.units w;
+    END IF;
     INSERT INTO lost_developments
     SELECT w.id FROM was_properties.developments w WHERE NOT EXISTS (SELECT 1 FROM properties.developments d WHERE d.id = w.id);
     UPDATE properties.developments SET photos_version = photos_version + 1;
@@ -1134,6 +1151,8 @@ UNION ALL
 SELECT 'property only for sale with a rental in force', id FROM sale_only_rentals
 UNION ALL
 SELECT 'development that was lost', id FROM lost_developments
+UNION ALL
+SELECT 'unit of a development that was lost', id FROM lost_units
 UNION ALL
 SELECT 'property that arrived in an individual account and has nowhere to come from', property_id FROM properties_again WHERE comes_from = 'nowhere'
 UNION ALL

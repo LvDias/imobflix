@@ -17,6 +17,7 @@ mod rental;
 mod rental_file;
 mod rental_month;
 mod side_request;
+mod unit;
 
 use std::sync::Arc;
 
@@ -156,6 +157,7 @@ impl OpenApi for ApiDoc {
         doc.merge(floor_plan::ApiDoc::openapi());
         doc.merge(price_list::ApiDoc::openapi());
         doc.merge(development_photo::ApiDoc::openapi());
+        doc.merge(unit::ApiDoc::openapi());
         doc.merge(rental_month::ApiDoc::openapi());
         doc
     }
@@ -204,6 +206,11 @@ pub fn developments_router(context: &PropertiesContext) -> Router {
         .merge(price_list::router(desk))
         .merge(development_photo::router(photos))
         .layer(middleware::from_fn(hide_from_agencies))
+}
+
+/// Apart from the developments, because `DEVELOPMENT_UNITS_ENABLED` also has to be on.
+pub fn units_router(context: &PropertiesContext) -> Router {
+    unit::router(context).layer(middleware::from_fn(hide_from_agencies))
 }
 
 /// Apart from the other routes, because `RENTAL_MONTHS_ENABLED` turns it on alone.

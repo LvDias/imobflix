@@ -32,6 +32,7 @@ mod personal_books;
 mod photo_space;
 mod property_members;
 mod property_owners;
+mod reserved_deals;
 mod routines;
 mod settings;
 mod shutdown;
@@ -204,6 +205,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         is_enabled: auth.properties_enabled(),
         is_open_to_agencies: auth.agency_properties_enabled(),
         has_developments: auth.developments_enabled(),
+        has_units: auth.development_units_enabled(),
     });
     let customers = CustomersContext {
         property_directory: properties.clone(),
