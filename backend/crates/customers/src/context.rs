@@ -25,4 +25,6 @@ pub struct CustomersContext {
     pub site_form_limits: SiteFormLimits,
     /// The routines and what the pages promise read the same ones.
     pub departures: DepartureSwitches,
+    /// Who referred a customer: docs/product/referral-and-reviews.md, R1a.
+    pub referrals_enabled: bool,
 }

@@ -110,6 +110,10 @@ struct ContactDto {
     /// Only from getContact, while a deal of a broker who left the agency holds the customer.
     #[serde(skip_serializing_if = "Option::is_none")]
     hold: Option<ContactHoldDto>,
+    /// Only when true, from getContact, registerContact and updateContact: the referrals are on, and getReferral answers.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    has_referrals: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -264,6 +268,7 @@ impl From<ContactRecord> for ContactResponse {
                 anonymized_on: record.anonymized_on.map(|date| date.to_string()),
                 origin: record.origin.map(Into::into),
                 hold: None,
+                has_referrals: false,
             },
         }
     }
@@ -275,6 +280,11 @@ impl ContactResponse {
             until: hold.until.to_string(),
             broker_name: hold.broker_name,
         });
+        self
+    }
+
+    pub fn with_referrals(mut self, has_referrals: bool) -> Self {
+        self.data.has_referrals = has_referrals;
         self
     }
 }
@@ -296,6 +306,10 @@ struct ContactSummaryDto {
 pub struct ContactListResponse {
     data: Vec<ContactSummaryDto>,
     meta: PageMeta,
+    /// Only from listContacts and only when true: the filter referrals is on.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    has_referrals: bool,
 }
 
 impl ContactListResponse {
@@ -313,7 +327,16 @@ impl ContactListResponse {
                 first_contact_on: contact.first_contact_on.to_string(),
             })
             .collect();
-        Self { data, meta }
+        Self {
+            data,
+            meta,
+            has_referrals: false,
+        }
+    }
+
+    pub fn with_referrals(mut self, has_referrals: bool) -> Self {
+        self.has_referrals = has_referrals;
+        self
     }
 }
 
@@ -409,6 +432,14 @@ pub struct ListContactsQuery {
     pub source: Option<LeadSourceDto>,
     #[param(inline)]
     pub arrival: Option<ArrivalFilterDto>,
+    #[param(inline)]
+    pub referrals: Option<ReferralFilterDto>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReferralFilterDto {
+    Made,
 }
 
 #[derive(Deserialize, ToSchema)]

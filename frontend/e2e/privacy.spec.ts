@@ -12,6 +12,7 @@ type Contact = components["schemas"]["ContactDto"];
 
 const longName = "Bia Inventada de Sobrenome Bastante Comprido Para Caber";
 const cpf = "529.982.247-25";
+const exported = { contact: { name: longName, document: { number: cpf } }, activities: [] };
 const bia: Contact = {
   id: "0193e0a0-0000-7000-8000-0000000000b1",
   version: 3,
@@ -71,7 +72,7 @@ const file = {
   deal_id: null,
 };
 
-async function serve(context: BrowserContext, { retained = false, limited = false } = {}) {
+async function serve(context: BrowserContext, { retained = false, limited = false, typed }: { retained?: boolean; limited?: boolean; typed?: object } = {}) {
   const people = new Map([bia, other].map((contact) => [contact.id, contact]));
   const merges: unknown[] = [];
   const restored = new Set<string>();
@@ -130,7 +131,7 @@ async function serve(context: BrowserContext, { retained = false, limited = fals
     }
     if (action === "exports") {
       if (limited) return refuse(429, { code: "rate_limited" }, { "Retry-After": "600" });
-      return route.fulfill({ json: { data: { contact: { name: longName, document: { number: cpf } } } } });
+      return route.fulfill({ json: { data: { ...exported, ...(typed && { referral: typed }) } } });
     }
     if (action === "anonymize" && method === "GET") {
       const deals_with_other_people = [
@@ -244,6 +245,22 @@ for (const width of [360, 1280]) {
       await dialog.getByRole("textbox").press("Enter");
       await expect(dialog.getByRole("heading", { name: "Ainda não é possível anonimizar" })).toBeFocused();
       await expect(dialog.getByText(/até 22\/12\/2031/)).toBeVisible();
+      await expectAccessible(page, width);
+    });
+
+    test(`what the file says about who referred is beside the button at ${width}px ${colorScheme}`, async ({ page, context }) => {
+      const typed = { recorded_at: "2026-12-10T13:30:00Z", note: "Prima da Rosa. ".repeat(33), invalid_reason: "R".repeat(500) };
+      await serve(context, { typed });
+      await open(page, record, width, colorScheme);
+      await start(page, "Exportar dados");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Baixar arquivo" }).press("Enter");
+      const download = dialog.getByRole("button", { name: "Baixar mesmo assim" });
+      const warning = dialog.getByText(/^O arquivo não diz quem indicou, mas leva a observação e o motivo de não valer/);
+      await expect(warning).toBeInViewport({ ratio: 1 });
+      await expect(download).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByText(typed.note.trim())).toBeVisible();
+      await expectNothingCut(page);
       await expectAccessible(page, width);
     });
 
@@ -575,9 +592,7 @@ test("the export is a file with no name in it, and nothing stays in the browser"
   await page.getByRole("button", { name: "Baixar arquivo" }).press("Enter");
   const download = await waiting;
   expect(download.suggestedFilename()).toBe("dados-do-cliente.json");
-  expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual({
-    contact: { name: longName, document: { number: cpf } },
-  });
+  expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual(exported);
   await expect(page.getByText("Arquivo baixado.")).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { revoked: number }).revoked)).toBe(1);
   const stored = await page.evaluate(async () =>
@@ -585,6 +600,45 @@ test("the export is a file with no name in it, and nothing stays in the browser"
   );
   expect(stored).not.toContain("529");
   expect(await page.content()).not.toContain(cpf);
+});
+
+test("a file that waits to be read is only saved by the second press, and closing leaves nothing of it", async ({ page, context }) => {
+  const typed = { recorded_at: "2026-12-10T13:30:00Z", note: "Prima da Rosa Exemplo.", invalid_reason: null };
+  await serve(context, { typed });
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL.bind(URL);
+    Object.assign(window, { files: 0 });
+    URL.createObjectURL = (file) => {
+      if (file instanceof Blob && file.type === "application/json") Object.assign(window, { files: 1 });
+      return create(file);
+    };
+  });
+  const files = () => page.evaluate(() => (window as unknown as { files: number }).files);
+  const downloads: unknown[] = [];
+  page.on("download", (download) => downloads.push(download));
+  await open(page, record, 360);
+  const dialog = page.getByRole("dialog");
+  const prepare = async () => {
+    await start(page, "Exportar dados");
+    await expect(dialog.getByText(typed.note)).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Baixar arquivo" }).press("Enter");
+    await expect(dialog.getByText(typed.note)).toBeVisible();
+  };
+  await prepare();
+  await dialog.getByRole("button", { name: "Cancelar" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  expect(await page.content()).not.toContain(typed.note);
+  const stored = await page.evaluate(async () =>
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state, location.href, await caches.keys()]),
+  );
+  expect(stored).not.toContain(typed.note);
+  expect([downloads.length, await files()]).toEqual([0, 0]);
+
+  await prepare();
+  expect([downloads.length, await files()]).toEqual([0, 0]);
+  const waiting = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Baixar mesmo assim" }).press("Enter");
+  expect(JSON.parse(await readFile(await (await waiting).path(), "utf8"))).toEqual({ ...exported, referral: typed });
 });
 
 test("an export cancelled while the sheet is still closing downloads nothing", async ({ page, context }) => {

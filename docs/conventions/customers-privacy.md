@@ -82,6 +82,7 @@ The test `every_column_was_looked_at_by_the_erasure_the_export_and_the_merge` fa
 | `arrivals` | moves, unless the kept one also arrived; `repeated_document_of` follows the merge | no | `missing_files` emptied: a file name may say who the person is. The rest is ids, days and names of items, never which account they came from |
 | `departure_losses` | nothing: who left is not merged | no | stays: ids, days and who of the operation decided, no data of the customer |
 | `departure_wait_emails` | nothing | no | nothing: the person who waits and the day, never a customer |
+| `referrals` (`product/referral-and-reviews.md`) | moves on both sides, going up in `version`; of two of the same customer, the older valid one stays; one between the two is deleted | of who was referred, in `referral`: the date, the note and the reason of not valid, and never who referred. Of who referred, in `referrals_made`: dates and states, without a name. Only what the reader sees | of who was referred, deleted; of who referred, stays with `Pessoa removida`, without `note` and `invalid_reason`. The reasons typed to change or remove one (`body` of `referral_changed` and `referral_removed`) go with either side. Also in the merged ones |
 | `stages`, `labels`, `deal_labels`, `deal_assignees` | no | stage name | no data of the person |
 
 Rows already removed are treated too. Outside `customers`, the outbox and the audit only ever had masked values, and keep them.
@@ -94,13 +95,14 @@ Rows already removed are treated too. Outside `customers`, the outbox and the au
 
 - **One transaction each.** Order of the locks: contacts by id, then deals by id. The checks (5 years, who else is in the deal) run after the locks.
 - **A customer and the records merged into them are held together,** in one statement by id, before any other lock on a customer: `contacts::hold_with_merged`. Merging, anonymizing, the routine of the requests to erase and what goes with a broker (`hold_people`) use it. A new write that changes the merged records too calls it first. After waiting for a merge it lets them go and starts again, because there is one more record to hold.
+- **Referrals after the customers, all at once:** what merges or erases holds every referral that the person made or received, by the id of who was referred, before the first change of any (`hold` in `referrals.rs`), and only then changes the history, by id. Two customers may have referred each other, and each would wait for the other. The history of who is erased and what mentions them go in one statement (`erase_history`): no index finds a mention, so each search reads the whole history of the account.
 - **Every edit of a text about a person carries the version that the screen read,** or a form opened before the erasure writes the text back: contacts, leads, deals, checklist and activities do, and anonymizing moves them all. Follow-ups have no version and need none: the open ones are removed, and a completed one refuses edits.
 - **A deal where everybody was anonymized takes no new comment, checklist item or file** (409 `refused`), or an upload or a form already open would leave data that nothing erases anymore. The check is `deals::refuse_erased`, always after locking the deal; `deals::hold` already calls it. With a new person in the deal, it takes them again. The object of a refused upload leaves the bucket with the cleanup.
 - **A merge touches only the rows of the two merged people** in `deal_parties`. Rewriting the others would wait for their contacts, and two operations in the same deal could deadlock.
 - **`contacts::hold_parties`** lets an anonymized person stay in a deal being edited, never enter one.
 - **Chain:** merging repoints `merged_into_id` of the older ones to the one that stays, so it is always one step.
 - **Never automatic:** nothing anonymizes by date or in a migration.
-- Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed`; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
+- Audit: a merge writes `updated` (`merged_contact_id`), `deleted` (`merged_into_id`) and one `updated` per deal; an export writes `revealed` when the data leaves the server, which means that it was asked for, not that a file was saved: the screen may still wait for "Baixar mesmo assim"; anonymizing writes `deleted` with `anonymized` and the ids; restoring writes `updated` with `restored`, without the name or a number.
 
 ## Known limits
 

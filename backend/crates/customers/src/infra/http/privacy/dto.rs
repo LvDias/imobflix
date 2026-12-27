@@ -27,6 +27,7 @@ use crate::infra::http::options::{
     LegalBasisDto, LossReasonDto, MaritalStatusDto, OwnershipDto, PartyRoleDto, PropertyUseDto,
     RequestStatusDto, iso_date,
 };
+use crate::infra::http::referral::dto::ReferralStateDto;
 
 #[derive(Deserialize, ToSchema)]
 #[schema(description = "The versions are the ones shown in the comparison")]
@@ -793,6 +794,29 @@ pub struct ContactExportDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     rental_transfers: Vec<ExportedDto<ExportedRentalTransferDto>>,
+    /// Somebody referred the person, and the account knows who. The name is not here: who asks for it is answered by the account.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    referral: Option<ExportedReferralDto>,
+    /// The customers that the person referred, without their names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    referrals_made: Vec<ExportedMadeReferralDto>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedReferralDto {
+    #[serde(with = "time::serde::rfc3339")]
+    recorded_at: OffsetDateTime,
+    note: Option<String>,
+    invalid_reason: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ExportedMadeReferralDto {
+    #[serde(with = "time::serde::rfc3339")]
+    recorded_at: OffsetDateTime,
+    state: ReferralStateDto,
 }
 
 /// month is the one of the rent, and transferred_on the day of the transfer.
@@ -1312,6 +1336,19 @@ impl From<ContactExport> for ContactExportResponse {
                     .ownership_requests
                     .into_iter()
                     .map(Into::into)
+                    .collect(),
+                referral: export.referral.map(|referral| ExportedReferralDto {
+                    recorded_at: referral.recorded_at,
+                    note: referral.note,
+                    invalid_reason: referral.invalid_reason,
+                }),
+                referrals_made: export
+                    .referrals_made
+                    .into_iter()
+                    .map(|referral| ExportedMadeReferralDto {
+                        recorded_at: referral.recorded_at,
+                        state: referral.state.into(),
+                    })
                     .collect(),
                 files: exported(export.documents, |document| (&document).into()),
             },

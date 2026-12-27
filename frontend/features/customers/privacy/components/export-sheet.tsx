@@ -16,14 +16,16 @@ import { RecordBlock } from "@/features/customers/shared/components/record-block
 import type { SheetControl } from "@/features/customers/shared/components/use-sheet";
 import { ApiError } from "@/lib/api/client";
 import { exportContact } from "../api/use-privacy";
+import { ReferralTexts, referralTexts, type ReferralText } from "./referral-texts";
 import { customers, goneText, type CustomerList } from "./use-final-write";
 
 const listed = (codes: string[]) => new Intl.ListFormat("pt-BR").format(codes);
 const listsRentalFiles = "O contrato e as vistorias das locações entram só como lista, com o tipo e a data.";
 const opensRentalFiles = "Se a pessoa pedir o arquivo, abra e cubra os dados das outras pessoas antes de entregar.";
+type Content = Awaited<ReturnType<typeof exportContact>>;
 const revokeAfterMs = 40_000;
 
-function download(content: unknown) {
+function download(content: Content) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
@@ -93,6 +95,10 @@ function ExportForm({
   // The codes of the properties whose rental has a text that the file leaves out.
   const [unread, setUnread] = useState<string[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
+  const [wasReferred, setWasReferred] = useState(false);
+  const [typed, setTyped] = useState<ReferralText[]>([]);
+  // Waits for "Baixar mesmo assim", only here: closing the sheet or leaving the page lets go of it.
+  const [waiting, setWaiting] = useState<Content>();
   // With the area off nothing speaks of rentals before the file shows that there is one.
   const [hasRentals, setHasRentals] = useState(false);
 
@@ -101,9 +107,24 @@ function ExportForm({
       runningRef.current?.abort();
       runningRef.current = undefined;
       setPending(false);
+      setWaiting(undefined);
+      setTyped([]);
     },
     [runningRef],
   );
+
+  function save(content: Content) {
+    download(content);
+    toast.success("Arquivo baixado.");
+    setWaiting(undefined);
+    setUnopenable(content.files_of_removed_deals);
+    setHasRentals(!hasProperties && Boolean(content.rentals?.length));
+    setWasReferred(Boolean(content.referral));
+    const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index) ?? [];
+    const codesOf = (some: typeof rentals) => [...new Set(some.map(({ property_code }) => property_code))];
+    setUnread(codesOf(rentals));
+    setRemoved(codesOf(rentals.filter(({ is_removed }) => is_removed)));
+  }
 
   async function prepare() {
     if (runningRef.current) return;
@@ -114,17 +135,15 @@ function ExportForm({
     setUnopenable(0);
     setUnread([]);
     setHasRentals(false);
+    setWasReferred(false);
+    setTyped([]);
     try {
       const content = await exportContact(contactId, attempt.signal);
       if (!attempt.signal.aborted) {
-        download(content);
-        toast.success("Arquivo baixado.");
-        setUnopenable(content.files_of_removed_deals);
-        setHasRentals(!hasProperties && Boolean(content.rentals?.length));
-        const rentals = content.rentals?.filter((rental) => rental.has_ending_reason || rental.has_adjustment_index) ?? [];
-        const codesOf = (some: typeof rentals) => [...new Set(some.map(({ property_code }) => property_code))];
-        setUnread(codesOf(rentals));
-        setRemoved(codesOf(rentals.filter(({ is_removed }) => is_removed)));
+        const texts = referralTexts(content);
+        setTyped(texts);
+        if (texts.length > 0) setWaiting(content);
+        else save(content);
       }
     } catch (error) {
       if (!attempt.signal.aborted && error instanceof Error) setFailure(exportFailure(error, inAgency, list));
@@ -140,7 +159,8 @@ function ExportForm({
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void prepare();
+        if (waiting) save(waiting);
+        else void prepare();
       }}
     >
       {failure && (
@@ -148,8 +168,8 @@ function ExportForm({
           <FormAlert>{failure}</FormAlert>
         </div>
       )}
-      {(unopenable > 0 || unread.length > 0 || hasRentals) && (
-        <div ref={focusOnMount} tabIndex={-1} className="space-y-3">
+      {(unopenable > 0 || unread.length > 0 || hasRentals || wasReferred || typed.length > 0) && (
+        <div key={waiting ? "before" : "after"} ref={focusOnMount} tabIndex={-1} className="space-y-3">
           {unopenable > 0 && (
             <Alert role="note">
               <TriangleAlert className="text-warning!" aria-hidden />
@@ -167,6 +187,16 @@ function ExportForm({
               <AlertDescription className="text-foreground">{listsRentalFiles}</AlertDescription>
             </Alert>
           )}
+          {wasReferred && (
+            <Alert role="note">
+              <TriangleAlert className="text-warning!" aria-hidden />
+              <AlertDescription className="text-foreground">
+                Esta pessoa chegou por indicação. O arquivo diz que a conta sabe quem indicou, mas não traz o nome. Se ela
+                perguntar quem foi, responda.
+              </AlertDescription>
+            </Alert>
+          )}
+          {typed.length > 0 && <ReferralTexts texts={typed} />}
           {unread.length > 0 && (
             <Alert role="note">
               <TriangleAlert className="text-warning!" aria-hidden />
@@ -215,8 +245,9 @@ function ExportForm({
       </div>
       {/* The files of a removed customer cannot be listed. */}
       {list === customers && <Files contactId={contactId} />}
-      <FormSheetFooter dirty={false} pending={pending} pendingLabel="Preparando…">
-        Baixar arquivo
+      {/* Another button, which does not take the second press of a double one. */}
+      <FormSheetFooter key={waiting ? "anyway" : "first"} dirty={false} pending={pending} pendingLabel="Preparando…">
+        {waiting ? "Baixar mesmo assim" : "Baixar arquivo"}
       </FormSheetFooter>
     </form>
   );

@@ -149,6 +149,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     settings::log(
         &config.auth,
         config.departures,
+        config.referrals_enabled,
         &config.photo_space,
         chat.is_some(),
         &settings::Server::read(&pool).await,
@@ -222,6 +223,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         storage,
         site_form_limits: SiteFormLimits::default(),
         departures: config.departures,
+        referrals_enabled: config.referrals_enabled,
     };
     routines::start(
         "security notices",

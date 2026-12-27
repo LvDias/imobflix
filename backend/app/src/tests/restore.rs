@@ -792,6 +792,7 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
 /// The last migration of the customers before each of these tables: some of the others have fewer columns there.
 const BEFORE_DEPARTURE_REQUESTS: i64 = 20261226100700;
 const BEFORE_BROKER_REQUESTS: i64 = 20261226101000;
+const BEFORE_REFERRALS: i64 = 20261229150000;
 
 async fn migrate_customers_to(pool: &PgPool, version: i64) {
     shared_kernel::migrate(pool).await.unwrap();
@@ -1534,4 +1535,78 @@ async fn a_plain_restore_stops_before_anything_while_a_property_was_copied(pool:
     // It is the first thing that is read, and what it stops is only written after it.
     let first = command_between("-qAt \\\n     -c \"", "\" \\\n     -c \"SELECT");
     assert!(first.ends_with(stop), "{first}");
+}
+
+fn referred(rows: &str) -> String {
+    format!(
+        "INSERT INTO customers.referrals (workspace_id, contact_id, referrer_id, note, recorded_at, recorded_by_user_id) \
+         SELECT id('a', 1), id('c', referred), id('c', referrer), note, now(), id('u', 1) \
+         FROM (VALUES {rows}) rows (referred, referrer, note)"
+    )
+}
+
+/// Going back to a backup keeps the referrals of now: one changed, emptied or removed since does not come back.
+#[sqlx::test(migrations = false)]
+async fn a_restored_backup_brings_back_no_referral_changed_since(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = restored_database(&pool).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        run(database, &referred("(5, 6, 'old'), (8, 9, 'old')")).await;
+    }
+    let since = "DELETE FROM customers.referrals WHERE contact_id = id('c', 8); \
+                 UPDATE customers.referrals SET note = NULL, version = 2";
+    run(&pool, since).await;
+    run(&pool, &referred("(4, 5, 'new')")).await;
+    // Registered after the backup, on one side and on the other: lost, and so are their referrals.
+    let after = "INSERT INTO customers.contacts (id, workspace_id, contact_type, name, whatsapp, profiles, \
+                 first_contact_on, legal_basis, version, created_at, updated_at, ownership) \
+                 SELECT id('c', n), id('a', 1), 'person', 'Cliente', '', '{}', current_date, 'consent', 1, now(), now(), 'agency' \
+                 FROM generate_series(901, 902) n";
+    run(&pool, after).await;
+    run(&pool, &referred("(901, 6, 'lost'), (9, 902, 'lost')")).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = "SELECT format('%s %s %s', contact_id = id('c', 4), note, version) AS found \
+                FROM customers.referrals ORDER BY version";
+    let left: Vec<String> = run(&restored, rows)
+        .await
+        .iter()
+        .map(|row| row.get("found"))
+        .collect();
+    assert_eq!(left, ["t new 1", "f  2"]);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_without_referrals_goes_on_and_loses_only_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate_customers_to(&restored, BEFORE_REFERRALS).await;
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&pool, &referred("(5, 6, 'lost')")).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let left = "SELECT to_regclass('customers.referrals') IS NULL AS is_absent, \
+                (SELECT count(*) FROM customers.contacts WHERE id IN (id('c', 5), id('c', 6))) AS customers";
+    let left = &run(&restored, left).await[0];
+    assert_eq!(
+        (left.get("is_absent"), left.get("customers")),
+        (true, 2_i64)
+    );
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
 }

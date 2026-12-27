@@ -88,7 +88,7 @@ export function RemovePage({ memberId }: { memberId: string }) {
 
 function Preview({ preview, name }: { preview: DeparturePreview; name: string }) {
   const { goes, held, stays, held_until, hold_days, held_deals, ownership_reviews } = preview;
-  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total, is_delivery_paused, properties } = preview;
+  const { attended_by_colleagues, removed_customers, held_customers, held_customers_total, is_delivery_paused, properties, has_referrals } = preview;
   return (
     <>
       <DepartureSummary
@@ -159,6 +159,9 @@ function Preview({ preview, name }: { preview: DeparturePreview; name: string })
             </li>
           )}
           <PropertiesLeftBehind properties={properties} who={name} />
+          {has_referrals && (goes.customers > 0 || held.customers > 0) && (
+            <li>Quem indicou cada cliente que sai não vai para o corretor.</li>
+          )}
           <li>{name} recebe um e-mail e vê o que foi e o que ficou, sem dados que não podia ver.</li>
         </ul>
       </Section>

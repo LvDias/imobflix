@@ -67,6 +67,7 @@ fn open_files(limits: &str) -> Option<String> {
 pub fn log(
     auth: &AuthConfig,
     departures: DepartureSwitches,
+    referrals_enabled: bool,
     photos: &PhotoSpace,
     has_chat: bool,
     server: &Server,
@@ -98,6 +99,7 @@ pub fn log(
         departure_packages = on(departures.packages),
         departure_originals_term = on(departures.originals),
         departure_wait_term = on(departures.waits),
+        referrals = on(referrals_enabled),
         chat = on(has_chat),
         person_events_kept_days = %auth
             .person_event_retention

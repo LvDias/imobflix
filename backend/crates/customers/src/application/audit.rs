@@ -6,7 +6,8 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::{
-    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, RequestStep, ShownToErase,
+    ArrivalStep, CustomerRequestKind, Erased, LabelTarget, ReferralChange, ReferralStep,
+    RequestStep, ShownToErase,
 };
 use crate::application::repositories::traits::{ErasureChange, SettledErasure, SettlementKey};
 use crate::enterprise::entities::{
@@ -53,6 +54,27 @@ pub fn contact_assigned(
     let changes = AuditChanges::new()
         .value("previous_assignee_member_id", before)
         .value("assignee_member_id", after);
+    AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
+        .into_event(actor.workspace_id())
+}
+
+/// The ids and the names of what changed, never the note, a reason or a name.
+pub fn referral_event(actor: &Actor, change: ReferralChange) -> Result<OutboxEvent, UseCaseError> {
+    let (step, fields): (_, &[&str]) = match change.step {
+        ReferralStep::Recorded => ("recorded", &["referrer_id", "note"]),
+        ReferralStep::Changed => ("changed", &["referrer_id", "note"]),
+        ReferralStep::NoteChanged => ("changed", &["note"]),
+        ReferralStep::Removed => ("removed", &["referrer_id", "note"]),
+        ReferralStep::Invalidated => ("marked_not_valid", &["is_valid"]),
+        ReferralStep::Validated => ("marked_valid", &["is_valid"]),
+    };
+    let id = |id: Option<Uuid>| id.map(|id| id.to_string());
+    let changes = AuditChanges::new()
+        .value("referral", step)
+        .value("referral_fields", json!(fields))
+        .value("previous_referrer_id", id(change.previous_referrer_id))
+        .value("referrer_id", id(change.referrer_id));
+    let contact_id = change.contact_id;
     AuditEntry::new(actor, AuditAction::Updated, "contact", contact_id, changes)
         .into_event(actor.workspace_id())
 }

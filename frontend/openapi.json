@@ -2169,11 +2169,22 @@
                 "pending"
               ]
             }
+          },
+          {
+            "name": "referrals",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "made"
+              ]
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts",
+            "description": "By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet; referrals=made, who referred a customer that the reader sees. A CPF or CNPJ goes to searchContacts",
             "content": {
               "application/json": {
                 "schema": {
@@ -2203,7 +2214,7 @@
             }
           },
           "422": {
-            "description": "Invalid query",
+            "description": "Invalid query. Field referrals: the referrals are off",
             "content": {
               "application/json": {
                 "schema": {
@@ -4095,6 +4106,408 @@
           },
           "404": {
             "description": "Not found, or a contact of the agency",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referral": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "getReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who referred the customer. data is null when nobody was recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "saveReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReferralBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Records, changes who referred, or changes the note. The date is of the server, and a change keeps it"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: somebody saved it first; refused: the reader does not see who referred, the same whoever they are",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field referrer_id: a customer that this person does not see, or the customer itself; reason: missing to change who referred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referral/remove": {
+      "post": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "removeReferral",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveReferralBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Removed. The history of the customer keeps who and when"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "As in saveReferral",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field reason: missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referral/validity": {
+      "put": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "setReferralValidity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReferralValidityBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Marked as not valid, or valid again, which forgets the reason"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "As in saveReferral",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Field reason: missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/contacts/{id}/referrals-made": {
+      "get": {
+        "tags": [
+          "contact"
+        ],
+        "operationId": "listMadeReferrals",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customers that this one referred and that the reader sees, the newest first. meta.total is how many were sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MadeReferralListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found in this workspace, or the referrals are off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
             "content": {
               "application/json": {
                 "schema": {
@@ -36488,6 +36901,10 @@
             "type": "string",
             "format": "date"
           },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only when true, from getContact, registerContact and updateContact: the referrals are on, and getReferral answers."
+          },
           "hold": {
             "oneOf": [
               {
@@ -36727,6 +37144,24 @@
               "$ref": "#/components/schemas/ExportedDto_ExportedAuthorizationDto"
             }
           },
+          "referral": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExportedReferralDto",
+                "description": "Somebody referred the person, and the account knows who. The name is not here: who asks for it is answered by the account."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "referrals_made": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportedMadeReferralDto"
+            },
+            "description": "The customers that the person referred, without their names."
+          },
           "rental_transfers": {
             "type": "array",
             "items": {
@@ -36784,6 +37219,10 @@
             "items": {
               "$ref": "#/components/schemas/ContactSummaryDto"
             }
+          },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only from listContacts and only when true: the filter referrals is on."
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
@@ -39610,6 +40049,10 @@
           "has_mixed_deal": {
             "type": "boolean"
           },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only when true, as in the preview."
+          },
           "stays": {
             "type": "array",
             "items": {
@@ -39766,6 +40209,10 @@
           },
           "goes": {
             "$ref": "#/components/schemas/DepartureAmountDto"
+          },
+          "has_referrals": {
+            "type": "boolean",
+            "description": "Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral."
           },
           "held": {
             "$ref": "#/components/schemas/DepartureAmountDto"
@@ -42917,6 +43364,22 @@
           }
         }
       },
+      "ExportedMadeReferralDto": {
+        "type": "object",
+        "required": [
+          "recorded_at",
+          "state"
+        ],
+        "properties": {
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReferralStateDto"
+          }
+        }
+      },
       "ExportedOwnerClosingDto": {
         "type": "object",
         "required": [
@@ -43017,6 +43480,30 @@
             ]
           },
           "sent_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExportedReferralDto": {
+        "type": "object",
+        "required": [
+          "recorded_at"
+        ],
+        "properties": {
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
             "type": "string",
             "format": "date-time"
           }
@@ -45284,6 +45771,57 @@
           "no_answer",
           "other"
         ]
+      },
+      "MadeReferralDto": {
+        "type": "object",
+        "required": [
+          "contact_id",
+          "name",
+          "recorded_at",
+          "state"
+        ],
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Of the customer who was referred."
+          },
+          "name": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReferralStateDto"
+          }
+        }
+      },
+      "MadeReferralListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "succeeded",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MadeReferralDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of every page, with the state succeeded.",
+            "minimum": 0
+          }
+        }
       },
       "MaritalStatusDto": {
         "type": "string",
@@ -52577,6 +53115,125 @@
           }
         }
       },
+      "ReferralDetailsDto": {
+        "type": "object",
+        "required": [
+          "version",
+          "state",
+          "referrer",
+          "recorded_at",
+          "is_old"
+        ],
+        "properties": {
+          "invalid_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only while the state is invalid. Null too when who referred was anonymized."
+          },
+          "is_old": {
+            "type": "boolean",
+            "description": "In progress for more than 12 months."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recorded_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null when that person is not in the account any more."
+          },
+          "referrer": {
+            "$ref": "#/components/schemas/ReferrerDto"
+          },
+          "registered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the customer was registered, when it was before the one of the referral."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReferralStateDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReferralDto": {
+        "type": "object",
+        "description": "details is null when the reader does not see the record of who referred: only that there is a referral, which that reader cannot change",
+        "properties": {
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferralDetailsDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReferralResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferralDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReferralStateDto": {
+        "type": "string",
+        "description": "Worked out from the deals of the customer that the reader sees, except invalid, which somebody marked. A deal closed before the referral was recorded does not count",
+        "enum": [
+          "received",
+          "in_progress",
+          "succeeded",
+          "not_advanced",
+          "invalid"
+        ]
+      },
+      "ReferrerDto": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "RegisterAccountBody": {
         "type": "object",
         "required": [
@@ -53926,6 +54583,23 @@
           }
         }
       },
+      "RemoveReferralBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "RemovedContactDto": {
         "type": "object",
         "required": [
@@ -54991,6 +55665,41 @@
           }
         }
       },
+      "SaveReferralBody": {
+        "type": "object",
+        "required": [
+          "referrer_id"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to change who referred. It is erased with the note.",
+            "maxLength": 500
+          },
+          "referrer_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of the referral on the screen. Null when there was none."
+          }
+        }
+      },
       "SavedDealDto": {
         "type": "object",
         "required": [
@@ -55465,6 +56174,30 @@
         "properties": {
           "status": {
             "$ref": "#/components/schemas/PropertyStatusDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SetReferralValidityBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "is_valid"
+        ],
+        "properties": {
+          "is_valid": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required to mark as not valid.",
+            "maxLength": 500
           },
           "version": {
             "type": "integer",
@@ -57073,6 +57806,35 @@
                 "type": "string",
                 "enum": [
                   "deal_edited"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Neither who referred nor the reason.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "referral_changed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "referral_removed"
                 ]
               }
             }

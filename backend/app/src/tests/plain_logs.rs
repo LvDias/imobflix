@@ -167,11 +167,12 @@ async fn an_event_that_fails_says_why_and_nothing_of_what_it_carries(pool: PgPoo
 
 #[tokio::test]
 async fn the_start_says_what_counts_and_nothing_secret() {
-    let line = async |auth: AuthConfig, departures, has_chat| {
+    let line = async |auth: AuthConfig, departures, has_referrals, has_chat| {
         let (_, logs) = logs_of(async {
             settings::log(
                 &auth,
                 departures,
+                has_referrals,
                 &roomy(),
                 has_chat,
                 &settings::Server::default(),
@@ -203,7 +204,13 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         agency_properties_enabled: true,
         ..config()
     };
-    let off = line(without_properties, DepartureSwitches::default(), false).await;
+    let off = line(
+        without_properties,
+        DepartureSwitches::default(),
+        true,
+        false,
+    )
+    .await;
     let inviters = async |count: usize, sign_up_open| {
         let auth = AuthConfig {
             sign_up_open,
@@ -211,7 +218,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
             ..config()
         };
         let ids = auth.own_account_inviters.clone();
-        let logs = line(auth, DepartureSwitches::default(), false).await;
+        let logs = line(auth, DepartureSwitches::default(), true, false).await;
         assert!(ids.iter().all(|id| !logs.contains(&id.to_string())));
         logs
     };
@@ -231,7 +238,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         packages: true,
         ..DepartureSwitches::default()
     };
-    let on = line(config(), packages, true).await;
+    let on = line(config(), packages, false, true).await;
     for (logs, parts) in [
         (
             &off,
@@ -243,6 +250,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"rental_months="off""#,
                 r#"agency_properties="off""#,
                 r#"departure_packages="off""#,
+                r#"referrals="on""#,
                 r#"chat="off""#,
             ],
         ),
@@ -255,6 +263,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"developments="on""#,
                 r#"rental_months="on""#,
                 r#"departure_packages="on""#,
+                r#"referrals="off""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
             ],
@@ -310,9 +319,10 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
     let line = async |pool: &PgPool| {
         let server = settings::Server::read(pool).await;
         let departures = DepartureSwitches::default();
-        let (_, logs) =
-            logs_of(async { settings::log(&auth_config(), departures, &roomy(), false, &server) })
-                .await;
+        let (_, logs) = logs_of(async {
+            settings::log(&auth_config(), departures, false, &roomy(), false, &server)
+        })
+        .await;
         logs
     };
 

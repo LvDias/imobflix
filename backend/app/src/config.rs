@@ -34,6 +34,7 @@ pub struct Config {
     pub upload_limits: UploadLimits,
     pub photo_space: PhotoSpace,
     pub departures: DepartureSwitches,
+    pub referrals_enabled: bool,
 }
 
 impl Config {
@@ -119,6 +120,7 @@ impl Config {
             upload_limits: upload_limits(|name| env::var(name).ok())?,
             photo_space: photo_space(|name| env::var(name).ok())?,
             departures,
+            referrals_enabled: switch("REFERRALS_ENABLED")?,
         })
     }
 }
@@ -715,6 +717,17 @@ mod tests {
                 assert!(compose.contains(&format!("{name}: ${{{name}:-false}}")));
             }
         }
+    }
+
+    #[test]
+    fn the_referrals_are_off_until_somebody_turns_them_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("REFERRALS_ENABLED: ${REFERRALS_ENABLED:-false}"));
+        }
+        assert!(include_str!("../../../.env.example").contains("\nREFERRALS_ENABLED=false\n"));
     }
 
     #[test]

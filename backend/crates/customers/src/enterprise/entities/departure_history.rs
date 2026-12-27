@@ -64,7 +64,9 @@ impl EntryAtDeparture {
             | HistoryChange::ContactEdited { .. }
             | HistoryChange::ContactMerged { .. }
             | HistoryChange::ContactAssigned { .. }
-            | HistoryChange::DealEdited { .. } => EntryFate::Stays,
+            | HistoryChange::DealEdited { .. }
+            | HistoryChange::ReferralChanged { .. }
+            | HistoryChange::ReferralRemoved { .. } => EntryFate::Stays,
         }
     }
 }

@@ -12,6 +12,7 @@ use super::hold_facts;
 use super::owned_properties::OwnedProperties;
 use super::owner_notices::tell_member;
 use super::postgres_departure_repository::{PASSED_ON, people_of};
+use super::referrals;
 use crate::application::repositories::traits::{Departed, Erased, ErasedProperties};
 use crate::enterprise::entities::{DataBlock, OwnerNoticeKind};
 
@@ -392,6 +393,8 @@ pub async fn erase_contact(
     cause: Cause<'_>,
     now: OffsetDateTime,
 ) -> Result<(), UseCaseError> {
+    referrals::erase(conn, workspace_id, id).await?;
+    referrals::erase_history(conn, workspace_id, id, now).await?;
     for sql in [
         "UPDATE customers.contacts SET name = 'Pessoa removida', whatsapp = '', email = NULL, \
          document_type = NULL, document = NULL, rg = NULL, rg_issuer = NULL, birth_date = NULL, \
@@ -404,8 +407,6 @@ pub async fn erase_contact(
          utm_campaign = NULL, utm_term = NULL, utm_content = NULL, property_of_interest = NULL, \
          down_payment_cents = NULL, desired_installment_cents = NULL, message = NULL, \
          external_reference = NULL, version = version + 1, updated_at = $3 \
-         WHERE workspace_id = $1 AND contact_id = $2",
-        "UPDATE customers.activities SET body = NULL, version = version + 1, updated_at = $3 \
          WHERE workspace_id = $1 AND contact_id = $2",
         "UPDATE customers.follow_ups SET action = '', updated_at = $3, \
          deleted_at = CASE WHEN completed_at IS NULL THEN coalesce(deleted_at, $3) ELSE deleted_at END \

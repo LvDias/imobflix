@@ -42,6 +42,7 @@ async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         departures: Default::default(),
+        referrals_enabled: false,
     })
 }
 

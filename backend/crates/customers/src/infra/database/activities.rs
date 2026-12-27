@@ -63,6 +63,9 @@ enum Details {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         status: Option<String>,
     },
+    Referral {
+        referrer_ids: Vec<Uuid>,
+    },
 }
 
 #[derive(Default)]
@@ -112,6 +115,9 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
         };
         let role = |role: &PartyRole| Details::Role {
             role: role.as_str().into(),
+        };
+        let referral = |referrer_ids: &Vec<Uuid>| Details::Referral {
+            referrer_ids: referrer_ids.clone(),
         };
         match change {
             HistoryChange::DealCreated => Self {
@@ -241,6 +247,22 @@ impl<'a> From<&'a ActivityContent> for Columns<'a> {
                     fields: fields.clone(),
                 }),
                 ..base
+            },
+            HistoryChange::ReferralChanged {
+                contact_id,
+                referrer_ids,
+                reason,
+            } => Self {
+                body: reason.as_deref(),
+                ..party("referral_changed", contact_id, referral(referrer_ids))
+            },
+            HistoryChange::ReferralRemoved {
+                contact_id,
+                referrer_ids,
+                reason,
+            } => Self {
+                body: reason.as_deref(),
+                ..party("referral_removed", contact_id, referral(referrer_ids))
             },
         }
     }
@@ -415,6 +437,20 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
         ("deal_edited", Some(Details::Fields { fields })) => HistoryChange::DealEdited {
             fields: fields.clone(),
         },
+        ("referral_changed", Some(Details::Referral { referrer_ids })) => {
+            HistoryChange::ReferralChanged {
+                contact_id: row.contact_id?,
+                referrer_ids: referrer_ids.clone(),
+                reason: row.body.clone(),
+            }
+        }
+        ("referral_removed", Some(Details::Referral { referrer_ids })) => {
+            HistoryChange::ReferralRemoved {
+                contact_id: row.contact_id?,
+                referrer_ids: referrer_ids.clone(),
+                reason: row.body.clone(),
+            }
+        }
         _ => return None,
     };
     let is_of_contact = matches!(
@@ -424,6 +460,8 @@ fn content(row: &ActivityRow) -> Option<ActivityContent> {
             | HistoryChange::ContactEdited { .. }
             | HistoryChange::ContactMerged { .. }
             | HistoryChange::ContactAssigned { .. }
+            | HistoryChange::ReferralChanged { .. }
+            | HistoryChange::ReferralRemoved { .. }
     );
     (is_of_contact == row.deal_id.is_none()).then_some(ActivityContent::History {
         deal_id: row.deal_id,
@@ -661,6 +699,16 @@ mod tests {
                         to: Ownership::Broker,
                         status: RequestStatus::Refused,
                     },
+                    HistoryChange::ReferralChanged {
+                        contact_id,
+                        referrer_ids: vec![user_id, contact_id],
+                        reason: Some("Era a irmã".into()),
+                    },
+                    HistoryChange::ReferralRemoved {
+                        contact_id,
+                        referrer_ids: vec![user_id],
+                        reason: None,
+                    },
                 ]
                 .map(|change| ActivityContent::History {
                     deal_id: None,
@@ -699,7 +747,7 @@ mod tests {
         let (on_contact, on_deal): (Vec<_>, Vec<_>) = stored
             .into_iter()
             .partition(|activity: &Activity| activity.deal_id().is_none());
-        assert_eq!(of_contact.len(), 2);
+        assert_eq!(of_contact.len(), 4);
         assert!(of_contact == on_contact);
         assert!(found[1..] == on_deal);
 

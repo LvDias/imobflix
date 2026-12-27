@@ -708,6 +708,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contacts/{id}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReferral"];
+        put: operations["saveReferral"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/referral/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["removeReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/referral/validity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setReferralValidity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/contacts/{id}/referrals-made": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMadeReferrals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contacts/{id}/restoration": {
         parameters: {
             query?: never;
@@ -6148,6 +6212,8 @@ export interface components {
             external_reference?: string | null;
             /** Format: date */
             first_contact_on: string;
+            /** @description Only when true, from getContact, registerContact and updateContact: the referrals are on, and getReferral answers. */
+            has_referrals?: boolean;
             hold?: components["schemas"]["ContactHoldDto"] | null;
             /** Format: uuid */
             id: string;
@@ -6191,6 +6257,9 @@ export interface components {
             previous_contacts?: components["schemas"]["ExportedPreviousContactDto"][];
             properties?: components["schemas"]["ExportedDto_ExportedPropertyDto"][];
             property_authorizations?: components["schemas"]["ExportedDto_ExportedAuthorizationDto"][];
+            referral?: components["schemas"]["ExportedReferralDto"] | null;
+            /** @description The customers that the person referred, without their names. */
+            referrals_made?: components["schemas"]["ExportedMadeReferralDto"][];
             /** @description Every transfer of a rent made to the person, also of a rental that they left. */
             rental_transfers?: components["schemas"]["ExportedDto_ExportedRentalTransferDto"][];
             rentals?: components["schemas"]["ExportedDto_ExportedRentalDto"][];
@@ -6208,6 +6277,8 @@ export interface components {
         };
         ContactListResponse: {
             data: components["schemas"]["ContactSummaryDto"][];
+            /** @description Only from listContacts and only when true: the filter referrals is on. */
+            has_referrals?: boolean;
             meta: components["schemas"]["PageMeta"];
         };
         ContactMatchDto: {
@@ -6982,6 +7053,8 @@ export interface components {
             agency_copy_days?: number | null;
             goes: components["schemas"]["GoingItemDto"][];
             has_mixed_deal: boolean;
+            /** @description Only when true, as in the preview. */
+            has_referrals?: boolean;
             stays: components["schemas"]["StayingItemDto"][];
         };
         /** @description closed_deals stay in the agency, and the person keeps these two facts. The first 20: closed_deals_total counts all */
@@ -7021,6 +7094,8 @@ export interface components {
             /** Format: date */
             documents_kept_until?: string | null;
             goes: components["schemas"]["DepartureAmountDto"];
+            /** @description Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral. */
+            has_referrals?: boolean;
             held: components["schemas"]["DepartureAmountDto"];
             held_customers: components["schemas"]["HeldCustomerDto"][];
             held_customers_total: number;
@@ -7846,6 +7921,11 @@ export interface components {
             /** Format: int32 */
             transfer_day?: number | null;
         };
+        ExportedMadeReferralDto: {
+            /** Format: date-time */
+            recorded_at: string;
+            state: components["schemas"]["ReferralStateDto"];
+        };
         ExportedOwnerClosingDto: {
             /** Format: date */
             closed_on: string;
@@ -7876,6 +7956,12 @@ export interface components {
             caption?: string | null;
             /** Format: date-time */
             sent_at: string;
+        };
+        ExportedReferralDto: {
+            invalid_reason?: string | null;
+            note?: string | null;
+            /** Format: date-time */
+            recorded_at: string;
         };
         ExportedRentAdjustmentDto: {
             /** Format: int64 */
@@ -8527,6 +8613,26 @@ export interface components {
         };
         /** @enum {string} */
         LossReasonDto: "price" | "credit_denied" | "bought_elsewhere" | "gave_up" | "no_answer" | "other";
+        MadeReferralDto: {
+            /**
+             * Format: uuid
+             * @description Of the customer who was referred.
+             */
+            contact_id: string;
+            name: string;
+            /** Format: date-time */
+            recorded_at: string;
+            state: components["schemas"]["ReferralStateDto"];
+        };
+        MadeReferralListResponse: {
+            data: components["schemas"]["MadeReferralDto"][];
+            meta: components["schemas"]["PageMeta"];
+            /**
+             * Format: int64
+             * @description Of every page, with the state succeeded.
+             */
+            succeeded: number;
+        };
         /** @enum {string} */
         MaritalStatusDto: "single" | "married" | "stable_union" | "divorced" | "separated" | "widowed";
         MarkOwnerNoticesSeenBody: {
@@ -10537,6 +10643,46 @@ export interface components {
         RecoveryCodesResponseBody: {
             data: components["schemas"]["RecoveryCodesDto"];
         };
+        ReferralDetailsDto: {
+            /** @description Only while the state is invalid. Null too when who referred was anonymized. */
+            invalid_reason?: string | null;
+            /** @description In progress for more than 12 months. */
+            is_old: boolean;
+            note?: string | null;
+            /** Format: date-time */
+            recorded_at: string;
+            /** @description Null when that person is not in the account any more. */
+            recorded_by?: string | null;
+            referrer: components["schemas"]["ReferrerDto"];
+            /**
+             * Format: date
+             * @description The day the customer was registered, when it was before the one of the referral.
+             */
+            registered_on?: string | null;
+            state: components["schemas"]["ReferralStateDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        /** @description details is null when the reader does not see the record of who referred: only that there is a referral, which that reader cannot change */
+        ReferralDto: {
+            details?: components["schemas"]["ReferralDetailsDto"] | null;
+        };
+        ReferralResponse: {
+            data?: components["schemas"]["ReferralDto"] | null;
+        };
+        /**
+         * @description Worked out from the deals of the customer that the reader sees, except invalid, which somebody marked. A deal closed before the referral was recorded does not count
+         * @enum {string}
+         */
+        ReferralStateDto: "received" | "in_progress" | "succeeded" | "not_advanced" | "invalid";
+        ReferrerDto: {
+            /**
+             * Format: uuid
+             * @description Null when the record does not open any more: removed, anonymized or gone with a broker. The note does not change then.
+             */
+            id?: string | null;
+            name: string;
+        };
         RegisterAccountBody: {
             bank?: string | null;
             last_digits?: string | null;
@@ -10876,6 +11022,11 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        RemoveReferralBody: {
+            reason: string;
+            /** Format: int64 */
+            version: number;
+        };
         RemovedContactDto: {
             /** @description There already is an open request to erase the whole customer: another one is refused. */
             has_open_request: boolean;
@@ -11196,6 +11347,18 @@ export interface components {
             /** Format: date */
             starts_on: string;
         };
+        SaveReferralBody: {
+            note?: string | null;
+            /** @description Required to change who referred. It is erased with the note. */
+            reason?: string | null;
+            /** Format: uuid */
+            referrer_id: string;
+            /**
+             * Format: int64
+             * @description Of the referral on the screen. Null when there was none.
+             */
+            version?: number | null;
+        };
         SavedDealDto: {
             /** Format: uuid */
             id: string;
@@ -11329,6 +11492,13 @@ export interface components {
         };
         SetPropertyStatusBody: {
             status: components["schemas"]["PropertyStatusDto"];
+            /** Format: int64 */
+            version: number;
+        };
+        SetReferralValidityBody: {
+            is_valid: boolean;
+            /** @description Required to mark as not valid. */
+            reason?: string | null;
             /** Format: int64 */
             version: number;
         };
@@ -11741,6 +11911,12 @@ export interface components {
             fields: string[];
             /** @enum {string} */
             kind: "deal_edited";
+        } | {
+            /** @enum {string} */
+            kind: "referral_changed";
+        } | {
+            /** @enum {string} */
+            kind: "referral_removed";
         };
         TimelineContentDto: {
             /** Format: int64 */
@@ -13966,6 +14142,7 @@ export interface operations {
                 label_id?: string;
                 source?: components["schemas"]["LeadSourceDto"];
                 arrival?: "pending";
+                referrals?: "made";
             };
             header?: never;
             path?: never;
@@ -13973,7 +14150,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet. A CPF or CNPJ goes to searchContacts */
+            /** @description By name. text looks at name, WhatsApp and e-mail; source at the contact and its leads; arrival=pending, who came with the broker from an agency and is not told and checked yet; referrals=made, who referred a customer that the reader sees. A CPF or CNPJ goes to searchContacts */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14000,7 +14177,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid query */
+            /** @description Invalid query. Field referrals: the referrals are off */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -15490,6 +15667,323 @@ export interface operations {
             };
             /** @description Not found, or a contact of the agency */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who referred the customer. data is null when nobody was recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    saveReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveReferralBody"];
+            };
+        };
+        responses: {
+            /** @description Records, changes who referred, or changes the note. The date is of the server, and a change keeps it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: somebody saved it first; refused: the reader does not see who referred, the same whoever they are */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field referrer_id: a customer that this person does not see, or the customer itself; reason: missing to change who referred */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveReferralBody"];
+            };
+        };
+        responses: {
+            /** @description Removed. The history of the customer keeps who and when */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in saveReferral */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    setReferralValidity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetReferralValidityBody"];
+            };
+        };
+        responses: {
+            /** @description Marked as not valid, or valid again, which forgets the reason */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description As in saveReferral */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field reason: missing or too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMadeReferrals: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customers that this one referred and that the reader sees, the newest first. meta.total is how many were sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MadeReferralListResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No permission or no workspace yet */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this workspace, or the referrals are off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

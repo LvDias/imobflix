@@ -128,6 +128,7 @@ pub struct PreviewDepartureResponse {
     pub contestable_total: usize,
     pub agency_copy_days: Option<i64>,
     pub is_delivery_paused: bool,
+    pub has_referrals: bool,
     pub properties: PropertiesAtDeparture,
 }
 
@@ -136,6 +137,7 @@ pub struct PreviewDepartureUseCase {
     members: Arc<dyn MemberDirectory>,
     agency_copy_days: Option<i64>,
     is_delivery_paused: bool,
+    has_referrals: bool,
 }
 
 impl PreviewDepartureUseCase {
@@ -144,12 +146,14 @@ impl PreviewDepartureUseCase {
         members: Arc<dyn MemberDirectory>,
         agency_copy_days: Option<i64>,
         is_delivery_paused: bool,
+        has_referrals: bool,
     ) -> Self {
         Self {
             departure_repository,
             members,
             agency_copy_days,
             is_delivery_paused,
+            has_referrals,
         }
     }
 
@@ -254,6 +258,7 @@ impl PreviewDepartureUseCase {
             contestable_total,
             agency_copy_days: self.agency_copy_days,
             is_delivery_paused: self.is_delivery_paused,
+            has_referrals: self.has_referrals,
             properties: PropertiesAtDeparture {
                 goes: plan.going_properties().collect(),
                 held: plan.waiting_properties().collect(),

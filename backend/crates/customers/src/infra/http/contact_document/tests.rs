@@ -53,6 +53,7 @@ async fn app(pool: &PgPool) -> Router {
         properties: crate::test_support::no_properties(),
         site_form_limits: Default::default(),
         departures: Default::default(),
+        referrals_enabled: false,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),

@@ -44,6 +44,7 @@ import { FilesBlock } from "./files-block";
 import { OwnershipSection } from "./ownership-section";
 import { PropertiesBlock, RentalsBlock, useOwnBlock } from "./properties-block";
 import { DealsBlock, newDealPath, TimelineBlock } from "./record-lists";
+import { MadeReferralsBlock, ReferralSection } from "./referral-section";
 import { RepeatedNotice } from "./repeated-notice";
 
 export function ContactPage({ id, PrivacyActions }: { id: string; PrivacyActions?: PrivacyActionsType }) {
@@ -173,12 +174,14 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
       : [{ id: "sobre", title: "Sobre a pessoa", Section: PersonalSection }]),
     { id: "endereco", title: "Endereço", Section: AddressSection },
     { id: "perfil", title: "Perfil e origem", Section: ProfileSection },
+    ...(contact.has_referrals ? [{ id: "indicado-por", title: "Indicado por", Section: ReferralSection }] : []),
   ];
   const followUps = { id: "follow-ups", title: "Follow-ups" };
   const deals = { id: "negocios", title: "Negócios" };
   const properties = { id: "imoveis", title: "Imóveis" };
   const rentals = { id: "locacoes", title: "Locações" };
   const files = { id: "arquivos", title: "Arquivos" };
+  const referrals = { id: "indicacoes", title: "Indicações feitas" };
   const history = { id: "linha-do-tempo", title: "Linha do tempo" };
   const privacy = { id: "privacidade", title: "Dados e privacidade" };
 
@@ -210,6 +213,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
             ...(showsProperties ? [properties] : []),
             ...(showsRentals ? [rentals] : []),
             ...(canSeeDocuments ? [files] : []),
+            ...(contact.has_referrals ? [referrals] : []),
             ...data,
             privacy,
           ]}
@@ -227,6 +231,7 @@ function Record({ contact, PrivacyActions }: { contact: Contact; PrivacyActions?
                 {showsProperties && <PropertiesBlock {...properties} query={owned} hadFocusRef={propertiesHadFocus} />}
                 {showsRentals && <RentalsBlock {...rentals} query={rented} hadFocusRef={rentalsHadFocus} />}
                 {canSeeDocuments && <FilesBlock {...files} contactId={contactId} name={contact.name} />}
+                {contact.has_referrals && <MadeReferralsBlock {...referrals} contactId={contactId} />}
               </RowGroup>
             </div>
             <div className="min-w-0">

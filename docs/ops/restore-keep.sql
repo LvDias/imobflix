@@ -432,6 +432,9 @@ DO $$ BEGIN
         SELECT workspace_id, deal_id, closing_id, contact_id, recorded_at FROM kept_owners ON CONFLICT DO NOTHING;
     END IF;
 END $$;
+-- Who referred each customer, as it is now: one removed or erased after the backup does not come back.
+CALL pg_temp.replace_rows('customers.referrals',
+    'EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id) AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.referrer_id)');
 DO $$ BEGIN
     IF to_regclass('customers.ownership_requests') IS NOT NULL THEN
         DELETE FROM customers.ownership_requests;

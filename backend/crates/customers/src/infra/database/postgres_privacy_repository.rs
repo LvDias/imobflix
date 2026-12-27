@@ -26,7 +26,7 @@ use super::scope::{sees_contact, sees_deal, sees_deal_of};
 use super::targets::LIVE;
 use super::{
     closing_owners, contacts, data_facts, deals, leads, ownership_requests,
-    postgres_erasure_request_repository,
+    postgres_erasure_request_repository, referrals,
 };
 use crate::application::repositories::traits::{
     AnonymizeResult, ArrivedFrom, ContactExport, ContactMerge, ErasureAudit, Exported,
@@ -147,8 +147,11 @@ async fn move_to(
          SELECT $1, deal_id, closing_id, $2, recorded_at FROM gone ON CONFLICT DO NOTHING",
         "UPDATE customers.leads SET contact_id = $2, updated_at = now() \
          WHERE workspace_id = $1 AND contact_id = $3",
-        "UPDATE customers.activities SET contact_id = $2, updated_at = now() \
-         WHERE workspace_id = $1 AND contact_id = $3",
+        // By id: erasing who is in this history changes some of the same lines.
+        "WITH held AS MATERIALIZED (SELECT id FROM customers.activities \
+         WHERE workspace_id = $1 AND contact_id = $3 ORDER BY id FOR UPDATE) \
+         UPDATE customers.activities a SET contact_id = $2, updated_at = now() \
+         FROM held WHERE a.id = held.id",
         "UPDATE customers.follow_ups SET contact_id = $2, updated_at = now() \
          WHERE workspace_id = $1 AND contact_id = $3",
         "UPDATE customers.contact_documents SET contact_id = $2, updated_at = now() \
@@ -313,6 +316,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .fetch_optional(&mut *tx)
         .await
         .map_err(contacts::document_taken)?;
+        referrals::merge(&mut tx, workspace_id, kept_id, removed_id).await?;
         move_to(&mut tx, workspace_id, kept_id, removed_id).await?;
         let pair = [kept_id, removed_id];
         let moved = self.properties.move_owner(&mut tx, workspace_id, pair, now);
@@ -443,8 +447,9 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         }
 
         let sees = sees_deal_of("t", 4);
+        let body = referrals::exported_body(5);
         let activities: Vec<ActivityRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT t.kind, t.deal_id, t.occurred_at, t.body, t.amount_cents, \
+            "SELECT t.kind, t.deal_id, t.occurred_at, {body} AS body, t.amount_cents, \
              t.deleted_at IS NOT NULL OR NOT {LIVE} AS is_removed FROM customers.activities t \
              WHERE t.workspace_id = $1 AND (t.contact_id = $2 OR t.deal_id = ANY ($3)) \
              AND {sees} ORDER BY t.occurred_at, t.id"
@@ -453,6 +458,7 @@ impl PrivacyRepository for PostgresPrivacyRepository {
         .bind(id)
         .bind(&own_deals)
         .bind(scope.only_user())
+        .bind(scope.only_member())
         .fetch_all(&mut *tx)
         .await?;
         let sees = sees_deal_of("t", 3);
@@ -528,6 +534,8 @@ impl PrivacyRepository for PostgresPrivacyRepository {
             leads: leads::list_even_removed(&mut tx, scope, id).await?,
             consents: consents(&mut tx, workspace_id, id, None).await?,
             deals: exported_deals,
+            referral: referrals::received(&mut tx, scope, id).await?,
+            referrals_made: referrals::made(&mut tx, scope, id).await?,
             activities: activities
                 .into_iter()
                 .map(|row| Exported {

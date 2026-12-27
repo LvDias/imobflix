@@ -68,6 +68,10 @@ struct DeparturePreviewDto {
     contestable_total: usize,
     agency_copy_days: Option<i64>,
     is_delivery_paused: bool,
+    /// Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    has_referrals: bool,
     ownership_reviews: Option<DepartureReviewsDto>,
     properties: DeparturePropertiesDto,
 }
@@ -306,6 +310,7 @@ impl From<PreviewDepartureResponse> for DeparturePreviewResponse {
                 contestable_total: preview.contestable_total,
                 agency_copy_days: preview.agency_copy_days,
                 is_delivery_paused: preview.is_delivery_paused,
+                has_referrals: preview.has_referrals,
                 properties: preview.properties.into(),
                 held_customers_total: preview.held_customers_total,
                 contestable_deals: preview
@@ -385,6 +390,10 @@ struct DepartureCustomerDetailDto {
     stays: Vec<StayingItemDto>,
     has_mixed_deal: bool,
     agency_copy_days: Option<i64>,
+    /// Only when true, as in the preview.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    has_referrals: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -458,6 +467,7 @@ impl From<GetDepartureCustomerResponse> for DepartureCustomerResponse {
                 stays,
                 has_mixed_deal: response.has_mixed_deal,
                 agency_copy_days: response.agency_copy_days,
+                has_referrals: response.has_referrals,
             },
         }
     }

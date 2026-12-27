@@ -342,6 +342,35 @@ describe("leaving", () => {
   });
 
   it.each([
+    ["when the referrals are on and a customer goes", { has_referrals: true }, 1],
+    ["when the only customer waits", { has_referrals: true, goes: { customers: 0, deals: 0 } }, 1],
+    ["not when no customer goes", { has_referrals: true, goes: { customers: 0, deals: 0 }, held: { customers: 0, deals: 0 } }, 0],
+    ["not while the referrals are off", {}, 0],
+  ])("says that who referred does not go: %s", async (_, more, times) => {
+    preview = { ...base, ...more };
+    const { unmount } = renderSignedIn(<LeavePage />, broker, "agency");
+    await screen.findByRole("region", { name: "O que não vai com você" });
+    expect(screen.queryAllByText("Quem indicou cada cliente não vai com você.")).toHaveLength(times);
+    unmount();
+    preview = { ...preview, member: { id: "membro-caio", name: "Caio Teste" } };
+    renderSignedIn(<RemovePage memberId="membro-caio" />, admin, "agency");
+    await screen.findByRole("region", { name: "O que acontece" });
+    expect(screen.queryAllByText("Quem indicou cada cliente que sai não vai para o corretor.")).toHaveLength(times);
+  });
+
+  it.each([
+    [true, 1],
+    [undefined, 0],
+  ])("says it in the sheet of a customer, without saying that there was one (%s)", async (has_referrals, times) => {
+    parts = { ...parts, has_referrals };
+    renderSignedIn(<LeavePage />, broker, "agency");
+    await opened("Clientes que vão com você");
+    await userEvent.click(await screen.findByRole("button", { name: "Ver o que vai e o que fica de Bia Inventada" }));
+    const staying = within(await screen.findByRole("region", { name: "Fica na imobiliária" }));
+    expect(staying.queryAllByText("Quem indicou o cliente, se alguém registrou.")).toHaveLength(times);
+  });
+
+  it.each([
     ["the term, when something erases the copy", 30, 1],
     ["no term, when nothing does", null, 0],
     ["no term, from an API without the field", undefined, 0],

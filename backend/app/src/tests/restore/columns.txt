@@ -76,6 +76,7 @@ customers.leads: campaign contact_id created_at deal_id deleted_at desired_insta
 customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
 customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id
 customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
+customers.referrals: contact_id invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
 customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
 dashboards.dashboards: cards created_at id member_id name updated_at version workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id

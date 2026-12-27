@@ -52,7 +52,7 @@ DO $$ DECLARE
         'customers.departure_package_fields', 'customers.departure_package_files', 'customers.departure_requests',
         'customers.erasure_closings', 'customers.erasure_request_emails', 'customers.hold_facts',
         'customers.lead_submissions', 'customers.owner_notice_emails', 'customers.owner_notices',
-        'customers.ownership_requests', 'customers.activities', 'customers.contact_documents',
+        'customers.ownership_requests', 'customers.referrals', 'customers.activities', 'customers.contact_documents',
         'customers.departure_contacts', 'customers.departure_packages', 'customers.departure_settlements',
         'customers.erasure_requests', 'customers.follow_ups', 'customers.labels', 'customers.lead_form_consents',
         'customers.leads', 'customers.contacts', 'customers.deals', 'customers.departures', 'customers.lead_forms',

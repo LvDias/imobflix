@@ -27,6 +27,7 @@ const preview: Schemas["DeparturePreviewDto"] = {
   hold_days: 90,
   documents_kept_until: null,
   is_delivery_paused: false,
+  has_referrals: true,
   attended_by_colleagues: 2,
   removed_customers: 1,
   held_deals: [
@@ -67,6 +68,7 @@ const customer: Schemas["DepartureCustomerDto"] = {
 };
 const parts: Schemas["DepartureCustomerDetailDto"] = {
   agency_copy_days: 30,
+  has_referrals: true,
   goes: [
     { field: "rg", document: null, changed_on: "2026-12-15", is_my_value: true },
     {
@@ -157,6 +159,7 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByText("21 clientes e 8 negócios que você vê")).toBeVisible();
         // The lists are closed, and what has to be known before the button is not.
         await expect(page.getByText("2 imóveis removidos não vão. Para levar, restaure antes de sair.")).toBeVisible();
+        await expect(page.getByText("Quem indicou cada cliente não vai com você.")).toBeVisible();
         await expect(page.getByText("130 imóveis. Há imóveis com locação em vigor, que por enquanto não chegam à sua conta.")).toBeVisible();
         await expect(page.getByText(longName)).toHaveCount(0);
         await expectAccessible(page, width);
@@ -174,6 +177,7 @@ for (const width of [320, 360, 1280]) {
         const sheet = page.getByRole("dialog", { name: "O que vai e o que fica" });
         await expect(sheet.getByText(/^Pode haver outros dados que você não via/)).toBeVisible();
         await expect(sheet.getByText(/é apagado depois de 30 dias da saída do cliente/)).toBeVisible();
+        await expect(sheet.getByText("Quem indicou o cliente, se alguém registrou.")).toBeVisible();
         await expectAccessible(page, width);
         await shot(page, `sair-cliente-${width}-${colorScheme}`);
         await page.keyboard.press("Escape");
@@ -225,6 +229,7 @@ for (const width of [320, 360, 1280]) {
         await expect(page.getByRole("heading", { level: 1, name: "Remover Caio Teste" })).toBeVisible();
         await expect(page.getByText("21 clientes e 8 negócios", { exact: true })).toBeVisible();
         await expect(page.getByText("2 imóveis que Caio Teste removeu não saem. Só Caio Teste pode restaurar, e só antes da saída.")).toBeVisible();
+        await expect(page.getByText("Quem indicou cada cliente que sai não vai para o corretor.")).toBeVisible();
         await expect(page.getByRole("link", { name: "Revisar quem trouxe" })).toBeVisible();
         await expectAccessible(page, width);
         await openLines(page);
