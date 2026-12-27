@@ -212,7 +212,7 @@ export function PanelEditor({
     // Not the callbacks of the mutation: they do not run on a page left behind.
     let saved: Panel;
     try {
-      saved = await saving.mutateAsync({ name: base?.name ?? "Painel", cards, base, sending: sending.current });
+      saved = await saving.mutateAsync({ name: base?.name ?? "Painel", cards, base, remakes: true, sending: sending.current });
     } catch (error) {
       return void lateFailure(error);
     }

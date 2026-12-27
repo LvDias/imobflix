@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useQueryState } from "nuqs";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import { downloadCsv } from "@/lib/formula/csv";
@@ -1034,6 +1035,21 @@ describe("several panels", () => {
     expect(await screen.findByRole("button", { name: "Editar painel" })).toBeInTheDocument();
     expect(openName()).toBe(name);
     expect(saved).toEqual([]);
+  });
+
+  it("does not bring back, with a new name, a panel that was erased in another place", async () => {
+    const said = vi.spyOn(toast, "error");
+    panels = two();
+    open("?painel=b");
+    await userEvent.click(await screen.findByRole("button", { name: "Opções do painel" }));
+    await rename("Meus clientes");
+    panels = [panels[0]];
+    await press("Salvar");
+    await waitForPanel("Vendas");
+    expect(said).toHaveBeenCalledWith("Este painel foi excluído em outro lugar.");
+    expect(saved.map(({ method }) => method)).toEqual(["PUT"]);
+    expect(screen.queryByRole("link", { name: "Clientes" })).not.toBeInTheDocument();
+    said.mockRestore();
   });
 
   it("asks for a name before it sends", async () => {

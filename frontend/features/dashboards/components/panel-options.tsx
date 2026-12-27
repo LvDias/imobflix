@@ -8,8 +8,11 @@ import { FormSheet, FormSheetFooter, useAfterSuccess, useLateFailure, useRereadA
 import { SaveFailure } from "@/components/shared/save-failure";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/client";
 import { useForgetPanel, useRemovePanel, useSavePanel, type Panel, type Sending } from "../api/use-saved-panel";
 import { longestName, oneLine } from "../panels";
+
+const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 type Props = {
   panels: Panel[];
@@ -93,6 +96,11 @@ function OptionsForm({ panels, panel, isFirst, titleRef, onReload, onSaved, onRe
       try {
         saved = await saving.mutateAsync({ base, name: clean, cards: base.cards, sending: sending.current });
       } catch (error) {
+        if (isGone(error)) {
+          lateFailure.answered();
+          toast.error("Este painel foi excluído em outro lugar.");
+          return leaveErased();
+        }
         rereadAfter(error);
         return void lateFailure(error);
       }
@@ -116,6 +124,10 @@ function OptionsForm({ panels, panel, isFirst, titleRef, onReload, onSaved, onRe
     }
     lateFailure.answered();
     toast.success("Painel excluído.");
+    leaveErased();
+  }
+
+  function leaveErased() {
     afterSuccess(onRemoved, onRemoved);
     void forget(start.panel.id);
   }
@@ -129,7 +141,7 @@ function OptionsForm({ panels, panel, isFirst, titleRef, onReload, onSaved, onRe
         void submit();
       }}
     >
-      {saving.error && (
+      {saving.error && !isGone(saving.error) && (
         <SaveFailure
           key={saving.submittedAt}
           error={saving.error}

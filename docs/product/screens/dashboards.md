@@ -143,7 +143,7 @@ Up to ten for each person in each account, which is the limit of the server. The
 10. **What is not saved is safe.** While a panel is edited, the list, "Novo painel" and "Opções" are not there. "Voltar" of the browser changes only the address: the editing goes on, of the same panel. "Pronto" stays in it, and "Cancelar" opens the one of the address. A sheet with something typed asks before closing.
 11. **The limit.** With ten, "Novo painel" says so and has no form. When the tenth was made in another place, the server refuses, its text is shown and what was typed stays.
 12. **Without an answer,** the second try looks for a panel that was not there before the first, equal to what was sent, and makes no second one. When the person changed the name meanwhile, that panel takes the new name.
-13. **Changed in another place** (409): the name is not saved, "Recarregar" reads the panel again and what was typed stays. A panel erased in another place is a success for "Excluir painel".
+13. **Changed in another place** (409): the name is not saved, "Recarregar" reads the panel again and what was typed stays. A panel erased in another place is a success for "Excluir painel". For its name it is not made again: "Este painel foi excluído em outro lugar." †, and the one that opens first is shown. Only "Pronto", which has what was arranged, makes it again.
 14. At 360 px, and at 320 px with the text at 200%, nothing is cut. Light, dark and keyboard have no axe violation.
 
 ### Not here
