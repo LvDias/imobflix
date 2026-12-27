@@ -311,6 +311,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         site_form_limits: SiteFormLimits::default(),
         departures: DepartureSwitches::default(),
         referrals_enabled: true,
+        owner_notice_retention: None,
     }
 }
 

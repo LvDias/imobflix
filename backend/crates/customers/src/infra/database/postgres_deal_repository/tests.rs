@@ -459,6 +459,7 @@ fn app(pool: &PgPool, members: InMemoryMemberDirectory) -> Router {
         site_form_limits: Default::default(),
         departures: Default::default(),
         referrals_enabled: false,
+        owner_notice_retention: None,
         limits: Arc::new(crate::application::ports::fakes::InMemoryLimits::default()),
     };
     crate::infra::http::router(&context)

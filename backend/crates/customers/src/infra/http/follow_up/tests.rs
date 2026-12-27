@@ -60,6 +60,7 @@ async fn app(pool: &PgPool, members: &[(Uuid, &Member)]) -> Router {
         site_form_limits: Default::default(),
         departures: Default::default(),
         referrals_enabled: false,
+        owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(directory),

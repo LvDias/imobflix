@@ -173,6 +173,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 &auth,
                 departures,
                 has_referrals,
+                None,
                 &roomy(),
                 has_chat,
                 &settings::Server::default(),
@@ -251,6 +252,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"agency_properties="off""#,
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
+                "owner_notices_kept_days=all",
                 r#"chat="off""#,
             ],
         ),
@@ -266,6 +268,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"referrals="off""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
+                "owner_notices_kept_days=all",
             ],
         ),
     ] {
@@ -320,7 +323,15 @@ async fn the_start_says_what_the_role_of_the_api_may_do_and_how_many_came(pool: 
         let server = settings::Server::read(pool).await;
         let departures = DepartureSwitches::default();
         let (_, logs) = logs_of(async {
-            settings::log(&auth_config(), departures, false, &roomy(), false, &server)
+            settings::log(
+                &auth_config(),
+                departures,
+                false,
+                None,
+                &roomy(),
+                false,
+                &server,
+            )
         })
         .await;
         logs
