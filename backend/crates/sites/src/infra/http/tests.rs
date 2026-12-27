@@ -1,4 +1,5 @@
 mod contract;
+mod look;
 mod panel;
 mod public;
 
@@ -200,7 +201,7 @@ async fn an_account_without_a_site_gets_the_same_404_from_every_route() {
         }
         visited += 1;
     }
-    assert_eq!(visited, 26);
+    assert_eq!(visited, 29);
     for scene in [off, out_of_the_list] {
         assert!(scene.world.leads.lock().unwrap().is_empty());
         assert!(scene.world.desk_calls.lock().unwrap().is_empty());

@@ -4,10 +4,12 @@ use shared_kernel::{PageMeta, PageRequest, UseCaseError};
 use uuid::Uuid;
 
 use super::door::no_site;
+use super::look::{ShownLook, arrange};
 use super::ports::{
-    Category, Highlights, ListingCard, ListingFilter, ListingPage, ListingSort, Purpose,
+    Broker, Category, Highlights, ListingCard, ListingFilter, ListingPage, ListingSort, Purpose,
     ShownCounts, SiteListing, SiteListings,
 };
+use crate::enterprise::entities::Site;
 use crate::enterprise::value_objects::listing_code::number_at_the_end;
 
 const PER_PAGE: u32 = 12;
@@ -25,6 +27,12 @@ pub struct ListingsRequest {
     pub min_parking_spaces: Option<i16>,
     pub sort: ListingSort,
     pub page: Option<u32>,
+}
+
+pub struct ShownHome {
+    pub counts: ShownCounts,
+    pub highlights: Highlights,
+    pub look: ShownLook,
 }
 
 pub struct ListedPage {
@@ -50,13 +58,15 @@ impl SitePages {
         Self { listings }
     }
 
-    pub async fn home(
-        &self,
-        workspace_id: Uuid,
-    ) -> Result<(ShownCounts, Highlights), UseCaseError> {
-        let counts = self.listings.counts(workspace_id).await?;
-        let highlights = self.listings.highlights(workspace_id).await?;
-        Ok((counts, highlights))
+    pub async fn home(&self, site: &Site, broker: &Broker) -> Result<ShownHome, UseCaseError> {
+        let counts = self.listings.counts(site.workspace_id).await?;
+        let mut highlights = self.listings.highlights(site.workspace_id).await?;
+        let look = arrange(site, broker, &counts, &mut highlights);
+        Ok(ShownHome {
+            counts,
+            highlights,
+            look,
+        })
     }
 
     pub async fn list(

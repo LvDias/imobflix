@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use shared_kernel::{Encryption, OutboxEvent, UseCaseError, outbox};
 use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool};
@@ -7,17 +8,47 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::application::repositories::traits::SiteRepository;
-use crate::enterprise::entities::{OffReason, Portrait, PortraitSize, Site};
-use crate::enterprise::value_objects::{Accent, SiteAddress, WhatsApp};
+use crate::enterprise::entities::{OffReason, Portrait, PortraitSize, PreviousLook, Site};
+use crate::enterprise::value_objects::{Accent, Look, SiteAddress, WhatsApp};
 
 const SELECT: &str = "SELECT s.*, (SELECT c.address FROM sites.addresses c \
      WHERE c.site_id = s.id AND c.is_current) AS address FROM sites.sites s";
+/// It goes up only when an old look could be read wrong.
+const LOOK_FORMAT: u32 = 1;
 const RETIRED_ADDRESS: &str = "sites.retired_addresses";
 
 #[derive(Serialize, Deserialize)]
 struct StoredSize {
     width: u32,
     height: u32,
+}
+
+fn store_look(look: &Look) -> Result<Value, UseCaseError> {
+    let mut stored = serde_json::to_value(look)
+        .map_err(|error| UseCaseError::Internal(format!("a look of a site: {error}")))?;
+    stored["format"] = LOOK_FORMAT.into();
+    Ok(stored)
+}
+
+fn store_previous(previous: &PreviousLook) -> Result<Value, UseCaseError> {
+    let mut stored = store_look(&previous.look)?;
+    stored["accent"] = previous.accent.as_str().into();
+    Ok(stored)
+}
+
+/// `None` for one of a later version of the product.
+fn read_look(mut stored: Value) -> Option<Look> {
+    let format = stored.as_object_mut()?.remove("format")?;
+    let look: Look = serde_json::from_value(stored).ok()?;
+    (format == LOOK_FORMAT && look.is_sound()).then_some(look)
+}
+
+fn read_previous(mut stored: Value) -> Option<PreviousLook> {
+    let accent = stored.as_object_mut()?.remove("accent")?;
+    Some(PreviousLook {
+        accent: Accent::parse(accent.as_str()?)?,
+        look: read_look(stored)?,
+    })
 }
 
 #[derive(sqlx::FromRow)]
@@ -28,6 +59,8 @@ struct SiteRow {
     is_on: bool,
     headline: Option<String>,
     accent: String,
+    look: Option<Json<Value>>,
+    previous_look: Option<Json<Value>>,
     whatsapp: Option<String>,
     portrait_key: Option<Uuid>,
     portrait_source: Option<String>,
@@ -52,6 +85,13 @@ impl TryFrom<SiteRow> for Site {
             height: size.height,
         });
         let portrait = row.portrait_key.zip(row.portrait_source);
+        // A page never fails because of it, and only another choice of the broker writes over it.
+        let look = row.look.map(|stored| {
+            read_look(stored.0).unwrap_or_else(|| {
+                tracing::warn!(site_id = %row.id, "the look of a site cannot be read, and it shows the first ready one");
+                Look::default()
+            })
+        });
         Ok(Self {
             id: row.id,
             workspace_id: row.workspace_id,
@@ -62,6 +102,8 @@ impl TryFrom<SiteRow> for Site {
             address_changes: row.address_changes,
             headline: row.headline,
             accent,
+            look: look.unwrap_or_default(),
+            previous_look: row.previous_look.and_then(|stored| read_previous(stored.0)),
             whatsapp: row.whatsapp.map(WhatsApp::restore),
             portrait: portrait.map(|(key, source)| Portrait {
                 key,
@@ -262,6 +304,24 @@ impl SiteRepository for PostgresSiteRepository {
     async fn save(&self, site: &Site, event: &OutboxEvent) -> Result<(), UseCaseError> {
         let mut tx = self.pool.begin().await?;
         store(&mut tx, site).await?;
+        outbox::publish(&mut tx, event).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn save_look(&self, site: &Site, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        let previous = site.previous_look.as_ref().map(store_previous);
+        let mut tx = self.pool.begin().await?;
+        store(&mut tx, site).await?;
+        sqlx::query(
+            "UPDATE sites.sites SET look = $3, previous_look = $4 WHERE id = $1 AND workspace_id = $2",
+        )
+        .bind(site.id)
+        .bind(site.workspace_id)
+        .bind(Json(store_look(&site.look)?))
+        .bind(previous.transpose()?.map(Json))
+        .execute(&mut *tx)
+        .await?;
         outbox::publish(&mut tx, event).await?;
         tx.commit().await?;
         Ok(())

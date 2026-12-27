@@ -1,11 +1,12 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::application::look::LookNotice;
 use crate::application::ports::{
     AreaUnit, Category, Guarantee, ListingSort, MissingItem, PropertyHold, Purpose, PurposeHold,
     TaxPeriod,
 };
-use crate::enterprise::value_objects::Accent;
+use crate::enterprise::value_objects::{Accent, HighlightsSize, OpeningSize, ReadyLook};
 
 macro_rules! option_dtos {
     ($($(#[$meta:meta])* $dto:ident = $option:ident { $($variant:ident),+ $(,)? })+) => {
@@ -51,4 +52,10 @@ option_dtos! {
     SitePurposeHoldDto = PurposeHold { NoPrice, NoAuthorization, AuthorizationForOtherPurpose, AuthorizationNotStarted, AuthorizationOver, AuthorizationWithoutFile }
     /// The colours that already have enough contrast with the text on them. A new site starts with `black`.
     SiteAccentDto = Accent { Black, Gray, Red, Orange, Mustard, Green, Blue, Purple, Pink }
+    /// The templates of the product. A new site starts with `showcase`.
+    SiteReadyLookDto = ReadyLook { Showcase, Portrait, Direct, Districts }
+    SiteOpeningSizeDto = OpeningSize { Large, Small }
+    SiteHighlightsSizeDto = HighlightsSize { FirstLarge, Equal, List }
+    /// Why something of the template does not appear now. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.
+    SiteLookNoticeKindDto = LookNotice { NoPortrait, NoListings, FewListings, SmallFirstPhoto, NoPresentation, NoAreas }
 }

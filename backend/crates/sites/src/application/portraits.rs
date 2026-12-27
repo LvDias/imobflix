@@ -9,7 +9,8 @@ use super::door::no_site;
 use super::ports::PortraitPreparer;
 use crate::enterprise::entities::{Portrait, PortraitSize, Site};
 
-const WIDTHS: [u32; 2] = [160, 480];
+/// The largest is for a large opening.
+const WIDTHS: [u32; 3] = [160, 480, 960];
 const CONTENT_TYPE: &str = "image/webp";
 const IMAGES_AT_A_TIME: usize = 20;
 
@@ -81,7 +82,7 @@ impl PortraitFiles {
                 width: image.size.width,
                 height: image.size.height,
             };
-            // A small photo gives the same copy for both widths.
+            // A small photo gives the same copy for more than one width.
             if portrait.file(size.width).is_some() {
                 continue;
             }

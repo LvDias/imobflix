@@ -21,11 +21,15 @@ pub trait SiteRepository: Send + Sync {
         addresses: &[SiteAddress],
     ) -> Result<Vec<SiteAddress>, UseCaseError>;
 
-    /// A conflict when it is not the version right after the stored one. Without the address.
+    /// A conflict when it is not the version right after the stored one. Without the address and the
+    /// look.
     async fn save(&self, site: &Site, event: &OutboxEvent) -> Result<(), UseCaseError>;
 
     /// As `save`, with the address. `false`, and nothing saved, when it is not available.
     async fn save_address(&self, site: &Site, event: &OutboxEvent) -> Result<bool, UseCaseError>;
+
+    /// As `save`, with the look and the one before.
+    async fn save_look(&self, site: &Site, event: &OutboxEvent) -> Result<(), UseCaseError>;
 
     async fn record(&self, event: &OutboxEvent) -> Result<(), UseCaseError>;
 }

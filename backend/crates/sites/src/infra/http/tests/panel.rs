@@ -77,6 +77,12 @@ async fn who_may_not_take_care_of_the_account_changes_and_reads_nothing() {
         "is_on": false, "is_used": false, "is_active": false, "consent_text": "x", "policy_url": null,
         "title": null, "description": null, "photos": [], "is_checked": true, "property_ids": [],
     });
+    // The ones that refuse a field of another route.
+    let body_of = |path: &str| match path {
+        "/site/look?version=1" => json!({ "version": 1, "ready": "direct" }),
+        "/site/look/undo?version=1" => json!({ "version": 1 }),
+        _ => body.clone(),
+    };
     let panel = |routes: Vec<(String, String)>| {
         let routes = routes.into_iter();
         routes.filter(|(_, path)| path.starts_with("/site"))
@@ -88,15 +94,19 @@ async fn who_may_not_take_care_of_the_account_changes_and_reads_nothing() {
     let mut visited = 0;
     for (method, path) in panel(every_route()) {
         let path = with_query(path);
-        let refused = scene.signed_in(&agent, &method, &path, body.clone()).await;
+        let refused = scene
+            .signed_in(&agent, &method, &path, body_of(&path))
+            .await;
         assert_eq!(refused.error().1, "forbidden", "{method} {path}");
         visited += 1;
     }
-    assert_eq!(visited, 18);
+    assert_eq!(visited, 21);
     scene.world.brokers.lock().unwrap().remove(&scene.ana);
     for (method, path) in panel(every_route()) {
         let path = with_query(path);
-        let refused = scene.signed_in(&owner, &method, &path, body.clone()).await;
+        let refused = scene
+            .signed_in(&owner, &method, &path, body_of(&path))
+            .await;
         assert_eq!(refused.error().1, "not_found", "{method} {path}");
     }
     assert_eq!(scene.sites.site(scene.ana), before);
@@ -435,6 +445,17 @@ async fn the_portrait_is_a_copy_and_the_old_one_leaves() {
         .change_broker(scene.ana, |broker| broker.photo_key = None);
     let refused = use_photo(4, true).await;
     assert_eq!(refused.error().2.as_deref(), Some("is_used"));
+}
+
+#[tokio::test]
+async fn a_large_photo_has_a_copy_for_a_large_opening() {
+    let scene = Scene::new();
+    *scene.world.profile_photo.lock().unwrap() = Some(vec![9; 2000]);
+    let body = json!({ "version": 1, "is_used": true });
+    let saved = scene.as_ana("PUT", "/site/portrait", body).await.data();
+    let images = saved["portrait"]["images"].as_array().unwrap().iter();
+    let widths: Vec<_> = images.map(|image| image["width"].clone()).collect();
+    assert_eq!(widths, [160, 480, 960]);
 }
 
 #[tokio::test]

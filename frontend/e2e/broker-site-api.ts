@@ -115,7 +115,7 @@ const purposesOf = (all: Listing[]) =>
     .map((purpose) => ({ purpose, count: inPurpose(all, purpose).length }))
     .filter(({ count }) => count > 0);
 
-const base: Omit<Site, "address"> = {
+const base: Omit<Site, "address" | "look"> = {
   name: "Ana Exemplo",
   creci: { state: "GO", number: "00000", is_company: false },
   accent: "green",
@@ -137,6 +137,31 @@ const base: Omit<Site, "address"> = {
   total: 0,
 };
 
+const firstCover = { images: listings[0].cover.images, listing: { title: listings[0].title, slug: listings[0].slug } };
+const ownPhoto = { images: base.portrait, listing: null };
+const looks = {
+  showcase: {
+    opening: { size: "large", picture: ownPhoto },
+    home: [{ block: "search" }, { block: "highlights", size: "first_large" }, { block: "areas" }, { block: "contact" }],
+    contact_page: { picture: firstCover },
+  },
+  portrait: {
+    opening: { size: "large", picture: ownPhoto },
+    home: [{ block: "about" }, { block: "highlights", size: "equal" }, { block: "areas" }, { block: "contact" }],
+    contact_page: { picture: ownPhoto },
+  },
+  direct: {
+    opening: { size: "small", picture: null },
+    home: [{ block: "search" }, { block: "highlights", size: "equal" }, { block: "contact" }],
+    contact_page: { picture: null },
+  },
+  districts: {
+    opening: { size: "small", picture: ownPhoto },
+    home: [{ block: "areas" }, { block: "search" }, { block: "highlights", size: "list" }, { block: "contact" }],
+    contact_page: { picture: firstCover },
+  },
+} satisfies Record<string, Site["look"]>;
+
 const sites: Record<string, { listings: Listing[]; site?: Partial<Site> }> = {
   "ana-exemplo": { listings },
   "precos-longos": { listings: longPrices },
@@ -145,6 +170,12 @@ const sites: Record<string, { listings: Listing[]; site?: Partial<Site> }> = {
   "so-venda": { listings: listings.filter(({ rent }) => !rent) },
   "so-whatsapp": { listings, site: { form: null } },
   "sem-whatsapp": { listings, site: { whatsapp: null } },
+  ...Object.fromEntries(Object.entries(looks).map(([key, look]) => [`modelo-${key}`, { listings, site: { look } }])),
+  ...Object.fromEntries(
+    Object.entries(looks).flatMap(([key, look]) =>
+      accents.map((accent) => [`modelo-${key}-${accent}`, { listings, site: { look, accent } }]),
+    ),
+  ),
   empresa: { listings, site: { name: "Exemplo Imóveis Ltda", creci: { state: "GO", number: "00000", is_company: true } } },
   ...Object.fromEntries(accents.map((accent) => [`cor-${accent}`, { listings, site: { accent } }])),
 };
@@ -204,13 +235,14 @@ export function answerOf({ pathname, searchParams }: URL): { status: number; bod
     const data: Schemas["SiteResolutionDto"] = { outcome: isFound ? "found" : "not_found", is_indexed: false, path: null };
     return { status: 200, body: { data } };
   }
-  const { highlights, ...rest } = { ...base, ...site };
+  const { highlights, look, ...rest } = { ...base, look: looks.showcase as Site["look"], ...site };
   const data: Site = {
+    look,
     ...rest,
     address,
     total: all.length,
     purposes: purposesOf(all),
-    highlights: { are_chosen: highlights.are_chosen && all.length > 0, listings: all.slice(0, 6).map(asCard) },
+    highlights: { are_chosen: highlights.are_chosen && all.length > 0, listings: all.slice(0, look === looks.portrait ? 3 : 6).map(asCard) },
   };
   return { status: 200, body: { data } };
 }

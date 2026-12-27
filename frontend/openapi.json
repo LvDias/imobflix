@@ -32662,6 +32662,156 @@
         }
       }
     },
+    "/api/site/look": {
+      "put": {
+        "tags": [
+          "site"
+        ],
+        "operationId": "changeSiteLook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeSiteLookBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved: the site has a copy of the template, and its texts, colour and properties are the same. On the air it changes at the next request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MySiteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account may not have a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone else saved it first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a template",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/site/look/undo": {
+      "post": {
+        "tags": [
+          "site"
+        ],
+        "operationId": "undoSiteLook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoSiteLookBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved: the look and the colour of before the last change of template. Again, it goes back to the other",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MySiteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account may not have a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: someone else saved it first. refused, with the message to show: there is none before",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/site/portrait": {
       "put": {
         "tags": [
@@ -32748,9 +32898,27 @@
           "site"
         ],
         "operationId": "previewSite",
+        "parameters": [
+          {
+            "name": "ready",
+            "in": "query",
+            "description": "Left out: the template that the site has.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The templates of the product. A new site starts with `showcase`.",
+              "enum": [
+                "showcase",
+                "portrait",
+                "direct",
+                "districts"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing",
+            "description": "What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing. With ready, in that template, and nothing is saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -32781,6 +32949,16 @@
           },
           "404": {
             "description": "The account may not have a site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not a template",
             "content": {
               "application/json": {
                 "schema": {
@@ -33241,6 +33419,56 @@
           },
           "409": {
             "description": "conflict: someone else saved it first. refused, with the message to show: something is missing to turn it on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/site/templates": {
+      "get": {
+        "tags": [
+          "site"
+        ],
+        "operationId": "listSiteTemplates",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteTemplatesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No permission or no workspace yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The account may not have a site",
             "content": {
               "application/json": {
                 "schema": {
@@ -36662,6 +36890,23 @@
             "format": "int64"
           }
         }
+      },
+      "ChangeSiteLookBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "ready"
+        ],
+        "properties": {
+          "ready": {
+            "$ref": "#/components/schemas/SiteReadyLookDto"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
       },
       "ChangedDataDto": {
         "type": "object",
@@ -47871,6 +48116,10 @@
           "missing",
           "address_changes_left",
           "accent",
+          "look",
+          "look_name",
+          "has_previous_look",
+          "look_notices",
           "has_active_form",
           "listings",
           "is_indexed"
@@ -47895,6 +48144,10 @@
           "has_active_form": {
             "type": "boolean"
           },
+          "has_previous_look": {
+            "type": "boolean",
+            "description": "Whether undoSiteLook has where to go back to."
+          },
           "headline": {
             "type": [
               "string",
@@ -47906,6 +48159,20 @@
           },
           "listings": {
             "$ref": "#/components/schemas/MySiteListingCountsDto"
+          },
+          "look": {
+            "$ref": "#/components/schemas/SiteTemplateLookDto"
+          },
+          "look_name": {
+            "type": "string",
+            "example": "Vitrine"
+          },
+          "look_notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteLookNoticeDto"
+            },
+            "description": "What of the look does not appear now. Empty: everything appears."
           },
           "missing": {
             "type": "array",
@@ -58437,6 +58704,24 @@
           "farm"
         ]
       },
+      "SiteContactPageDto": {
+        "type": "object",
+        "required": [
+          "picture"
+        ],
+        "properties": {
+          "picture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteLookPictureDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SiteContentDto": {
         "type": "object",
         "description": "What the public page and the preview have alike.",
@@ -58449,7 +58734,8 @@
           "languages",
           "total",
           "purposes",
-          "highlights"
+          "highlights",
+          "look"
         ],
         "properties": {
           "accent": {
@@ -58479,13 +58765,17 @@
             ]
           },
           "highlights": {
-            "$ref": "#/components/schemas/SiteHighlightsDto"
+            "$ref": "#/components/schemas/SiteHighlightsDto",
+            "description": "As many as the look shows."
           },
           "languages": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "look": {
+            "$ref": "#/components/schemas/SiteLookDto"
           },
           "neighborhoods": {
             "type": "array",
@@ -58700,6 +58990,93 @@
             }
           }
         }
+      },
+      "SiteHighlightsSizeDto": {
+        "type": "string",
+        "enum": [
+          "first_large",
+          "equal",
+          "list"
+        ]
+      },
+      "SiteHomeBlockDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "search"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "size",
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "highlights"
+                ]
+              },
+              "size": {
+                "$ref": "#/components/schemas/SiteHighlightsSizeDto"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "about"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "areas"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "contact"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The highlights without any property say that new ones come soon."
       },
       "SiteImageDto": {
         "type": "object",
@@ -59167,6 +59544,106 @@
           }
         }
       },
+      "SiteLookDto": {
+        "type": "object",
+        "description": "How to arrange the pages, with only what there is to show now. The opening comes first, and home has the other blocks in their order",
+        "required": [
+          "opening",
+          "home",
+          "contact_page"
+        ],
+        "properties": {
+          "contact_page": {
+            "$ref": "#/components/schemas/SiteContactPageDto"
+          },
+          "home": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteHomeBlockDto"
+            }
+          },
+          "opening": {
+            "$ref": "#/components/schemas/SiteOpeningDto"
+          }
+        }
+      },
+      "SiteLookListingDto": {
+        "type": "object",
+        "required": [
+          "title",
+          "slug"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "example": "apartamento-de-3-quartos-setor-exemplo-im-0042"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteLookNoticeDto": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SiteLookNoticeKindDto"
+          }
+        }
+      },
+      "SiteLookNoticeKindDto": {
+        "type": "string",
+        "description": "Why something of the template does not appear now. `few_listings`: fewer than 4, so without the search. `small_first_photo`: narrower than 1,024 px, so not large.",
+        "enum": [
+          "no_portrait",
+          "no_listings",
+          "few_listings",
+          "small_first_photo",
+          "no_presentation",
+          "no_areas"
+        ]
+      },
+      "SiteLookOriginDto": {
+        "type": "object",
+        "required": [
+          "ready"
+        ],
+        "properties": {
+          "ready": {
+            "$ref": "#/components/schemas/SiteReadyLookDto"
+          }
+        }
+      },
+      "SiteLookPictureDto": {
+        "type": "object",
+        "required": [
+          "images",
+          "listing"
+        ],
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteImageDto"
+            },
+            "description": "From the smallest to the largest, never empty."
+          },
+          "listing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteLookListingDto",
+                "description": "The property of the photo, which goes with its title and leads to it. Null: the photo of the broker."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "SiteMapDto": {
         "type": "object",
         "required": [
@@ -59235,6 +59712,35 @@
           "restore"
         ]
       },
+      "SiteOpeningDto": {
+        "type": "object",
+        "required": [
+          "size",
+          "picture"
+        ],
+        "properties": {
+          "picture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SiteLookPictureDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "$ref": "#/components/schemas/SiteOpeningSizeDto"
+          }
+        }
+      },
+      "SiteOpeningSizeDto": {
+        "type": "string",
+        "enum": [
+          "large",
+          "small"
+        ]
+      },
       "SitePhotoDto": {
         "type": "object",
         "required": [
@@ -59255,6 +59761,39 @@
             "description": "From the smallest to the largest, never empty."
           }
         }
+      },
+      "SitePictureSourceDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "portrait"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "source"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "first_highlight"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "`portrait`: the photo of the broker. `first_highlight`: the cover of the first highlight."
       },
       "SitePlaceCountDto": {
         "type": "object",
@@ -59383,6 +59922,16 @@
           "authorization_without_file"
         ]
       },
+      "SiteReadyLookDto": {
+        "type": "string",
+        "description": "The templates of the product. A new site starts with `showcase`.",
+        "enum": [
+          "showcase",
+          "portrait",
+          "direct",
+          "districts"
+        ]
+      },
       "SiteRentDto": {
         "type": "object",
         "required": [
@@ -59501,6 +60050,199 @@
           "monthly",
           "yearly"
         ]
+      },
+      "SiteTemplateBlockDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "search"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "size",
+              "up_to",
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "highlights"
+                ]
+              },
+              "size": {
+                "$ref": "#/components/schemas/SiteHighlightsSizeDto"
+              },
+              "up_to": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "about"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "areas"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "block"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "enum": [
+                  "contact"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "SiteTemplateContactPageDto": {
+        "type": "object",
+        "required": [
+          "picture"
+        ],
+        "properties": {
+          "picture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SitePictureSourceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SiteTemplateDto": {
+        "type": "object",
+        "required": [
+          "name",
+          "look"
+        ],
+        "properties": {
+          "look": {
+            "$ref": "#/components/schemas/SiteTemplateLookDto"
+          },
+          "name": {
+            "type": "string",
+            "example": "Vitrine"
+          }
+        }
+      },
+      "SiteTemplateLookDto": {
+        "type": "object",
+        "description": "The blocks as they were chosen, also the ones without anything to show now. from says which template it is a copy of",
+        "required": [
+          "from",
+          "opening",
+          "home",
+          "contact_page"
+        ],
+        "properties": {
+          "contact_page": {
+            "$ref": "#/components/schemas/SiteTemplateContactPageDto"
+          },
+          "from": {
+            "$ref": "#/components/schemas/SiteLookOriginDto"
+          },
+          "home": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteTemplateBlockDto"
+            }
+          },
+          "opening": {
+            "$ref": "#/components/schemas/SiteTemplateOpeningDto"
+          }
+        }
+      },
+      "SiteTemplateOpeningDto": {
+        "type": "object",
+        "required": [
+          "size",
+          "picture"
+        ],
+        "properties": {
+          "picture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SitePictureSourceDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "$ref": "#/components/schemas/SiteOpeningSizeDto"
+          }
+        }
+      },
+      "SiteTemplatesDto": {
+        "type": "object",
+        "required": [
+          "ready"
+        ],
+        "properties": {
+          "ready": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteTemplateDto"
+            },
+            "description": "The ones of the product, the same for everybody."
+          }
+        }
+      },
+      "SiteTemplatesResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SiteTemplatesDto"
+          }
+        }
       },
       "SocialLinkDto": {
         "type": "object",
@@ -60845,6 +61587,19 @@
             "type": "string"
           }
         }
+      },
+      "UndoSiteLookBody": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateAccountBody": {
         "type": "object",

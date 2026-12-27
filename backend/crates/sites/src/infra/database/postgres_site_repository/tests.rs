@@ -1,8 +1,9 @@
 use shared_kernel::{AuditAction, AuditEntry};
 
 use super::*;
-use crate::application::audit::site_changed;
+use crate::application::audit::{LookStep, look_changed, site_changed};
 use crate::application::fakes::{address, encryption, open_site, owner};
+use crate::enterprise::value_objects::ReadyLook;
 
 fn event(site: &Site) -> OutboxEvent {
     let before = Site::not_saved(site.workspace_id, site.user_id, site.created_at);
@@ -257,4 +258,97 @@ async fn the_database_refuses_an_address_out_of_the_rule_and_a_colour_that_does_
     }
     let result = sqlx::query("UPDATE sites.sites SET accent = 'teal'");
     assert!(result.execute(&pool).await.is_err());
+}
+
+async fn stored_looks(pool: &PgPool) -> (Option<Value>, Option<Value>) {
+    sqlx::query_as("SELECT look, previous_look FROM sites.sites")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn change_look(repository: &PostgresSiteRepository, before: &Site, after: Site) -> Site {
+    let actor = owner(before.workspace_id);
+    let event = look_changed(&actor, before, &after, LookStep::Used).unwrap();
+    let after = after.next_version(before.updated_at);
+    let saved = repository.save_look(&after, &event.unwrap()).await;
+    saved.unwrap();
+    after
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_look_is_a_copy_that_comes_back_as_it_was(pool: PgPool) {
+    let repository = ready(&pool).await;
+    let first = open_site(Uuid::now_v7(), "ana-exemplo");
+    let is_saved = repository.save_address(&first, &event(&first)).await;
+    assert!(is_saved.unwrap());
+    assert_eq!(stored_looks(&pool).await, (None, None));
+
+    let mut site = first;
+    let mut stored = Vec::new();
+    for look in ReadyLook::ALL.into_iter().rev().map(ReadyLook::look) {
+        site = change_look(&repository, &site, site.clone().with_look(look)).await;
+        let found = repository.find(site.workspace_id).await.unwrap();
+        assert_eq!(found.as_ref(), Some(&site));
+        stored.push(stored_looks(&pool).await.0.unwrap());
+    }
+    let showcase = serde_json::json!({
+        "format": 1,
+        "from": { "ready": "showcase" },
+        "opening": { "size": "large", "picture": { "source": "portrait" } },
+        "home": [
+            { "block": "search" },
+            { "block": "highlights", "size": "first_large", "up_to": 6 },
+            { "block": "areas" },
+            { "block": "contact" },
+        ],
+        "contact_page": { "picture": { "source": "first_highlight" } },
+    });
+    assert_eq!(stored[3], showcase);
+
+    for expected in [&stored[2], &stored[3]] {
+        let undone = site.clone().with_look_undone().unwrap();
+        site = change_look(&repository, &site, undone).await;
+        let (look, previous) = stored_looks(&pool).await;
+        assert_eq!(look.as_ref(), Some(expected));
+        assert_eq!(previous.unwrap()["accent"], "black");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_look_that_cannot_be_read_shows_the_first_one_and_stays_as_it_was(pool: PgPool) {
+    let repository = ready(&pool).await;
+    let first = open_site(Uuid::now_v7(), "ana-exemplo");
+    let is_saved = repository.save_address(&first, &event(&first)).await;
+    assert!(is_saved.unwrap());
+    let direct = store_look(&ReadyLook::Direct.look()).unwrap();
+    let with = |change: fn(&mut Value)| {
+        let mut look = direct.clone();
+        change(&mut look);
+        look
+    };
+    let mut site = first;
+    for unreadable in [
+        with(|look| look["format"] = 2.into()),
+        with(|look| look["home"][0]["block"] = "video".into()),
+        with(|look| look["home"][0] = look["home"][1].clone()),
+        with(|look| look["home"] = serde_json::json!([{ "block": "search" }])),
+        with(|look| look["html"] = "<b>".into()),
+        with(|look| look["opening"]["picture"] = serde_json::json!({ "source": "photo" })),
+    ] {
+        let mut previous = unreadable.clone();
+        previous["accent"] = "blue".into();
+        sqlx::query("UPDATE sites.sites SET look = $1, previous_look = $2")
+            .bind(&unreadable)
+            .bind(&previous)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let found = repository.find(site.workspace_id).await.unwrap().unwrap();
+        assert_eq!(found, site, "{unreadable}");
+        site = found.next_version(site.updated_at);
+        repository.save(&site, &event(&site)).await.unwrap();
+        let stored = stored_looks(&pool).await;
+        assert_eq!(stored, (Some(unreadable), Some(previous)));
+    }
 }

@@ -3,8 +3,10 @@ use std::sync::Arc;
 use shared_kernel::{Actor, UseCaseError, clock};
 use time::Date;
 
-use super::audit::site_changed;
+use super::audit::{LookStep, look_changed, site_changed};
 use super::door::{OwnSite, is_open};
+use super::look::LookNotice;
+use super::pages::SitePages;
 use super::ports::{Broker, ListingCounts, ListingDesk, SiteForm};
 use super::repositories::traits::SiteRepository;
 use crate::enterprise::entities::Site;
@@ -26,6 +28,7 @@ pub struct MySite {
     pub next_address_change_on: Option<Date>,
     pub has_active_form: bool,
     pub counts: ListingCounts,
+    pub look_notices: Vec<LookNotice>,
     pub is_indexed: bool,
 }
 
@@ -43,6 +46,7 @@ pub struct MySiteDesk {
     sites: Arc<dyn SiteRepository>,
     forms: Arc<dyn SiteForm>,
     listings: Arc<dyn ListingDesk>,
+    pages: SitePages,
     is_indexed: bool,
 }
 
@@ -51,12 +55,14 @@ impl MySiteDesk {
         sites: Arc<dyn SiteRepository>,
         forms: Arc<dyn SiteForm>,
         listings: Arc<dyn ListingDesk>,
+        pages: SitePages,
         is_indexed: bool,
     ) -> Self {
         Self {
             sites,
             forms,
             listings,
+            pages,
             is_indexed,
         }
     }
@@ -77,6 +83,7 @@ impl MySiteDesk {
             next_address_change_on: site.next_address_change_on(now),
             has_active_form,
             counts: self.listings.counts(actor).await?,
+            look_notices: self.pages.home(&site, &broker).await?.look.notices,
             is_indexed: self.is_indexed,
             site,
             broker,
@@ -87,7 +94,7 @@ impl MySiteDesk {
         Ok(self.forms.shown(site.workspace_id).await?.is_some())
     }
 
-    /// Saves nothing when nothing changed. The address goes by `SiteRepository::save_address`.
+    /// Saves nothing when nothing changed. The address goes by `SiteRepository::save_address`, and the look by `save_look`.
     pub async fn save(
         &self,
         actor: &Actor,
@@ -99,6 +106,21 @@ impl MySiteDesk {
         };
         let after = after.next_version(clock::now());
         self.sites.save(&after, &event).await?;
+        Ok(after)
+    }
+
+    pub async fn save_look(
+        &self,
+        actor: &Actor,
+        before: Site,
+        after: Site,
+        step: LookStep,
+    ) -> Result<Site, UseCaseError> {
+        let Some(event) = look_changed(actor, &before, &after, step)? else {
+            return Ok(before);
+        };
+        let after = after.next_version(clock::now());
+        self.sites.save_look(&after, &event).await?;
         Ok(after)
     }
 

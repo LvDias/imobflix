@@ -54,16 +54,20 @@ pub struct SitePhotoDto {
 
 impl SitePhotoDto {
     fn new(photo: SitePhoto, place: PhotoPlace) -> Self {
-        let images = photo.sizes.iter().map(|size| SiteImageDto {
-            width: size.width,
-            height: size.height,
-            url: place.url(photo.public_key, size.width),
-        });
         Self {
-            images: images.collect(),
+            images: photo_images(&photo, place),
             caption: photo.caption,
         }
     }
+}
+
+pub fn photo_images(photo: &SitePhoto, place: PhotoPlace) -> Vec<SiteImageDto> {
+    let images = photo.sizes.iter().map(|size| SiteImageDto {
+        width: size.width,
+        height: size.height,
+        url: place.url(photo.public_key, size.width),
+    });
+    images.collect()
 }
 
 #[derive(Serialize, ToSchema)]

@@ -16,12 +16,13 @@ use super::listing::{
     PhotoPlace, SiteHighlightsDto, SiteImageDto, SiteListingPageResponse, SiteListingResponse,
     SitePurposeCountDto,
 };
+use super::look::SiteLookDto;
 use super::options::{SiteAccentDto, SiteCategoryDto, SiteListingSortDto, SitePurposeDto};
 use super::{found, portrait_files, webp};
 use crate::application::door::{OpenSite, PublicDoor, no_site};
-use crate::application::pages::{ListingsRequest, SitePages};
+use crate::application::pages::{ListingsRequest, ShownHome, SitePages};
 use crate::application::portraits::ImageRoom;
-use crate::application::ports::{Broker, BrokerCreci, Highlights, ShownCounts, ShownForm};
+use crate::application::ports::{Broker, BrokerCreci, ShownForm};
 use crate::application::repositories::traits::SiteRepository;
 use crate::application::usecases::public::read::{PublicReading, PublicSite, SiteMap};
 use crate::application::usecases::public::receive_lead::{LeadFields, ReceiveLeadUseCase};
@@ -169,7 +170,9 @@ pub struct SiteContentDto {
     total: u64,
     /// Only the ones that have something now. One for sale and for rent counts in both.
     purposes: Vec<SitePurposeCountDto>,
+    /// As many as the look shows.
     highlights: SiteHighlightsDto,
+    look: SiteLookDto,
 }
 
 impl SiteContentDto {
@@ -177,7 +180,7 @@ impl SiteContentDto {
         site: &Site,
         broker: Broker,
         form: Option<ShownForm>,
-        (counts, highlights): (ShownCounts, Highlights),
+        home: ShownHome,
         place: PhotoPlace,
     ) -> Self {
         let portrait = site.portrait.as_ref();
@@ -192,9 +195,10 @@ impl SiteContentDto {
             languages: broker.languages,
             whatsapp: site.whatsapp.as_ref().map(|one| one.digits().to_string()),
             form: form.map(Into::into),
-            total: counts.total,
-            purposes: counts.purposes.into_iter().map(Into::into).collect(),
-            highlights: SiteHighlightsDto::new(highlights, place),
+            total: home.counts.total,
+            purposes: home.counts.purposes.into_iter().map(Into::into).collect(),
+            highlights: SiteHighlightsDto::new(home.highlights, place),
+            look: SiteLookDto::new(home.look, place),
         }
     }
 }
@@ -225,13 +229,12 @@ impl TryFrom<PublicSite> for SiteDto {
     /// The door lets none of them be missing.
     fn try_from(found: PublicSite) -> Result<Self, Self::Error> {
         let OpenSite { site, broker, form } = found.open;
-        let shown = (found.counts, found.highlights);
         let address = site.address.as_ref().ok_or_else(no_site)?;
         Ok(Self {
             address: address.to_string(),
             name: broker.professional_name.clone().ok_or_else(no_site)?,
             creci: broker.creci.clone().ok_or_else(no_site)?.into(),
-            content: SiteContentDto::new(&site, broker, form, shown, PhotoPlace::Public),
+            content: SiteContentDto::new(&site, broker, form, found.home, PhotoPlace::Public),
         })
     }
 }

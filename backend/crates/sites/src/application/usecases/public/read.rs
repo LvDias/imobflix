@@ -4,14 +4,15 @@ use shared_kernel::UseCaseError;
 use uuid::Uuid;
 
 use crate::application::door::{OpenSite, PublicDoor, no_site};
-use crate::application::pages::{ListedPage, ListingWithSimilar, ListingsRequest, SitePages};
+use crate::application::pages::{
+    ListedPage, ListingWithSimilar, ListingsRequest, ShownHome, SitePages,
+};
 use crate::application::portraits::{ImageRoom, PortraitFiles};
-use crate::application::ports::{Highlights, ListingAddress, Purpose, ShownCounts, SiteListings};
+use crate::application::ports::{ListingAddress, Purpose, SiteListings};
 
 pub struct PublicSite {
     pub open: OpenSite,
-    pub counts: ShownCounts,
-    pub highlights: Highlights,
+    pub home: ShownHome,
 }
 
 pub struct SiteMap {
@@ -31,12 +32,8 @@ pub struct PublicReading {
 impl PublicReading {
     pub async fn home(&self, address: &str) -> Result<PublicSite, UseCaseError> {
         let open = self.door.by_address(address).await?;
-        let (counts, highlights) = self.pages.home(open.site.workspace_id).await?;
-        Ok(PublicSite {
-            open,
-            counts,
-            highlights,
-        })
+        let home = self.pages.home(&open.site, &open.broker).await?;
+        Ok(PublicSite { open, home })
     }
 
     pub async fn list(

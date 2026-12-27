@@ -7,7 +7,7 @@ import { Toaster } from "@/components/ui/sonner";
 import type { components } from "@/lib/api/schema";
 import { currentUserKey } from "@/lib/session";
 import { FormSheet, FormSheetFooter } from "./form-sheet";
-import { PagePermission, RentalMonthsOnly } from "./page-permission";
+import { PagePermission, RentalMonthsOnly, SiteOnly } from "./page-permission";
 import { PageHeader } from "./page-header";
 import { createQueryClient } from "./providers";
 
@@ -111,4 +111,14 @@ it("says nothing when the page was never open", () => {
   open(sheet({ dirty: true, pending: false }), as("customer:read"));
   expect(screen.getByText("Acesso não permitido")).toBeInTheDocument();
   expect(screen.queryByText(lost)).not.toBeInTheDocument();
+});
+
+it.each([
+  ["without a site", false, ["workspace:write"], "Página não encontrada"],
+  ["without the permission", true, ["finance:access"], "Acesso não permitido"],
+  ["with both", true, ["workspace:write"], "Escolha"],
+])("opens a page of “Meu site” %s", async (_name, site_enabled, permissions, text) => {
+  open(<SiteOnly title="Modelos"><p>Escolha</p></SiteOnly>, { ...as("finance:access", ...permissions), site_enabled });
+  expect((await screen.findAllByText(text))[0]).toBeInTheDocument();
+  expect(screen.queryAllByText("Escolha")).toHaveLength(text === "Escolha" ? 1 : 0);
 });

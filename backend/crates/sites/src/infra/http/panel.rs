@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::response::Response;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use shared_kernel::{Actor, ErrorBody, UseCaseError};
@@ -12,7 +12,10 @@ use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
 use super::listing::{PhotoPlace, SiteImageDto, SiteListingPageResponse, SiteListingResponse};
-use super::options::{SiteAccentDto, SiteMissingItemDto};
+use super::look::{
+    SiteLookNoticeDto, SiteTemplateLookDto, SiteTemplatesDto, SiteTemplatesResponse,
+};
+use super::options::{SiteAccentDto, SiteMissingItemDto, SiteReadyLookDto};
 use super::public::{SiteContentDto, SiteCreciDto, SiteListingsQuery, portrait_images};
 use super::{found, panel_door, portrait_files, webp};
 use crate::application::door::OwnSite;
@@ -25,11 +28,14 @@ use crate::application::usecases::preview::{PreviewUseCase, SitePreview};
 use crate::application::usecases::site::change_address::{
     ChangeAddressRequest, ChangeAddressUseCase,
 };
+use crate::application::usecases::site::change_look::{ChangeLookRequest, ChangeLookUseCase};
 use crate::application::usecases::site::check_address::{CheckAddressRequest, CheckAddressUseCase};
 use crate::application::usecases::site::get::GetSiteUseCase;
 use crate::application::usecases::site::get_form::GetFormUseCase;
+use crate::application::usecases::site::list_templates::ListTemplatesUseCase;
 use crate::application::usecases::site::set_portrait::{SetPortraitRequest, SetPortraitUseCase};
 use crate::application::usecases::site::set_state::{SetStateRequest, SetStateUseCase};
+use crate::application::usecases::site::undo_look::{UndoLookRequest, UndoLookUseCase};
 use crate::application::usecases::site::update::{UpdateSiteRequest, UpdateSiteUseCase};
 use crate::application::usecases::site::update_form::{UpdateFormRequest, UpdateFormUseCase};
 use crate::context::SitesContext;
@@ -43,6 +49,9 @@ use crate::enterprise::entities::OffReason;
     change_site_address,
     set_site_state,
     set_site_portrait,
+    list_site_templates,
+    change_site_look,
+    undo_site_look,
     get_site_form,
     update_site_form,
     preview_site,
@@ -61,6 +70,9 @@ struct PanelState {
     change_address: Arc<ChangeAddressUseCase>,
     set_state: Arc<SetStateUseCase>,
     set_portrait: Arc<SetPortraitUseCase>,
+    list_templates: Arc<ListTemplatesUseCase>,
+    change_look: Arc<ChangeLookUseCase>,
+    undo_look: Arc<UndoLookUseCase>,
     get_form: Arc<GetFormUseCase>,
     update_form: Arc<UpdateFormUseCase>,
     preview: Arc<PreviewUseCase>,
@@ -75,6 +87,7 @@ impl PanelState {
             sites.clone(),
             ports.forms.clone(),
             context.desk.clone(),
+            SitePages::new(ports.listings.clone()),
             context.switches.is_indexed,
         );
         Self {
@@ -95,6 +108,9 @@ impl PanelState {
                 desk.clone(),
                 ports.forms.clone(),
             )),
+            list_templates: Arc::new(ListTemplatesUseCase::new(door.clone())),
+            change_look: Arc::new(ChangeLookUseCase::new(door.clone(), desk.clone())),
+            undo_look: Arc::new(UndoLookUseCase::new(door.clone(), desk.clone())),
             set_portrait: Arc::new(SetPortraitUseCase::new(
                 door.clone(),
                 desk,
@@ -126,6 +142,9 @@ pub fn router(context: &SitesContext, sites: Arc<dyn SiteRepository>, room: Imag
         .route("/site/address", put(change_site_address))
         .route("/site/state", put(set_site_state))
         .route("/site/portrait", put(set_site_portrait))
+        .route("/site/templates", get(list_site_templates))
+        .route("/site/look", put(change_site_look))
+        .route("/site/look/undo", post(undo_site_look))
         .route("/site/form", get(get_site_form).put(update_site_form))
         .route("/site/preview", get(preview_site))
         .route("/site/preview/listings", get(preview_site_listings))
@@ -230,6 +249,13 @@ pub struct MySiteDto {
     next_address_change_on: Option<String>,
     headline: Option<String>,
     accent: SiteAccentDto,
+    look: SiteTemplateLookDto,
+    #[schema(example = "Vitrine")]
+    look_name: &'static str,
+    /// Whether undoSiteLook has where to go back to.
+    has_previous_look: bool,
+    /// What of the look does not appear now. Empty: everything appears.
+    look_notices: Vec<SiteLookNoticeDto>,
     #[schema(example = "5562999990000")]
     whatsapp: Option<String>,
     has_active_form: bool,
@@ -261,6 +287,10 @@ impl From<MySite> for MySiteDto {
             next_address_change_on: mine.next_address_change_on.map(|day| day.to_string()),
             headline: site.headline,
             accent: site.accent.into(),
+            look: (&site.look).into(),
+            look_name: site.look.name(),
+            has_previous_look: site.previous_look.is_some(),
+            look_notices: mine.look_notices.into_iter().map(Into::into).collect(),
             whatsapp: site.whatsapp.map(|whatsapp| whatsapp.digits().to_string()),
             has_active_form: mine.has_active_form,
             portrait,
@@ -296,14 +326,27 @@ pub struct SitePreviewDto {
 impl From<SitePreview> for SitePreviewDto {
     fn from(preview: SitePreview) -> Self {
         let OwnSite { site, broker } = preview.own;
-        let shown = (preview.counts, preview.highlights);
         Self {
             address: site.address.as_ref().map(ToString::to_string),
             name: broker.professional_name.clone(),
             creci: broker.creci.clone().map(Into::into),
-            content: SiteContentDto::new(&site, broker, preview.form, shown, PhotoPlace::Preview),
+            content: SiteContentDto::new(
+                &site,
+                broker,
+                preview.form,
+                preview.home,
+                PhotoPlace::Preview,
+            ),
         }
     }
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct SitePreviewQuery {
+    /// Left out: the template that the site has.
+    #[param(inline)]
+    ready: Option<SiteReadyLookDto>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -360,6 +403,19 @@ pub struct SetSitePortraitBody {
     pub version: i64,
     /// True again takes the photo that the profile has now.
     pub is_used: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeSiteLookBody {
+    pub version: i64,
+    pub ready: SiteReadyLookDto,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UndoSiteLookBody {
+    pub version: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -570,6 +626,79 @@ async fn set_site_portrait(
 
 #[utoipa::path(
     get,
+    path = "/site/templates",
+    tag = "site",
+    operation_id = "listSiteTemplates",
+    responses(
+        (status = 200, description = "OK", body = SiteTemplatesResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "The account may not have a site", body = ErrorBody),
+    )
+)]
+async fn list_site_templates(
+    State(state): State<PanelState>,
+    actor: Actor,
+) -> Result<Json<SiteTemplatesResponse>, UseCaseError> {
+    let ready = state.list_templates.handle(&actor).await?.ready;
+    let data = SiteTemplatesDto {
+        ready: ready.iter().map(Into::into).collect(),
+    };
+    Ok(Json(SiteTemplatesResponse { data }))
+}
+
+#[utoipa::path(
+    put,
+    path = "/site/look",
+    tag = "site",
+    operation_id = "changeSiteLook",
+    request_body = ChangeSiteLookBody,
+    responses(
+        (status = 200, description = "Saved: the site has a copy of the template, and its texts, colour and properties are the same. On the air it changes at the next request", body = MySiteResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "The account may not have a site", body = ErrorBody),
+        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 422, description = "Not a template", body = ErrorBody),
+    )
+)]
+async fn change_site_look(
+    State(state): State<PanelState>,
+    actor: Actor,
+    body: Result<Json<ChangeSiteLookBody>, JsonRejection>,
+) -> Result<Json<MySiteResponse>, UseCaseError> {
+    let Json(ChangeSiteLookBody { version, ready }) = body?;
+    let ready = ready.into();
+    let request = ChangeLookRequest { version, ready };
+    Ok(mine(state.change_look.handle(&actor, request).await?.data))
+}
+
+#[utoipa::path(
+    post,
+    path = "/site/look/undo",
+    tag = "site",
+    operation_id = "undoSiteLook",
+    request_body = UndoSiteLookBody,
+    responses(
+        (status = 200, description = "Saved: the look and the colour of before the last change of template. Again, it goes back to the other", body = MySiteResponse),
+        (status = 401, description = "Not logged in", body = ErrorBody),
+        (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
+        (status = 404, description = "The account may not have a site", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: there is none before", body = ErrorBody),
+    )
+)]
+async fn undo_site_look(
+    State(state): State<PanelState>,
+    actor: Actor,
+    body: Result<Json<UndoSiteLookBody>, JsonRejection>,
+) -> Result<Json<MySiteResponse>, UseCaseError> {
+    let Json(UndoSiteLookBody { version }) = body?;
+    let request = UndoLookRequest { version };
+    Ok(mine(state.undo_look.handle(&actor, request).await?.data))
+}
+
+#[utoipa::path(
+    get,
     path = "/site/form",
     tag = "site",
     operation_id = "getSiteForm",
@@ -619,18 +748,22 @@ async fn update_site_form(
     path = "/site/preview",
     tag = "site",
     operation_id = "previewSite",
+    params(SitePreviewQuery),
     responses(
-        (status = 200, description = "What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing", body = SitePreviewResponse),
+        (status = 200, description = "What the public would get with the site on, also while it is off or closed. address, name and creci are null while they are missing. With ready, in that template, and nothing is saved", body = SitePreviewResponse),
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account may not have a site", body = ErrorBody),
+        (status = 422, description = "Not a template", body = ErrorBody),
     )
 )]
 async fn preview_site(
     State(state): State<PanelState>,
     actor: Actor,
+    query: Result<Query<SitePreviewQuery>, QueryRejection>,
 ) -> Result<Json<SitePreviewResponse>, UseCaseError> {
-    let data = state.preview.home(&actor).await?.into();
+    let ready = query?.0.ready.map(Into::into);
+    let data = state.preview.home(&actor, ready).await?.into();
     Ok(Json(SitePreviewResponse { data }))
 }
 

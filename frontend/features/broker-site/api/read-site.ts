@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import createClient from "openapi-fetch";
 import type { paths } from "@/lib/api/schema";
+import { codeOf } from "../links";
 import type { Purpose } from "../types";
 
 // "busy": too many pages from this visitor. "down": the API did not answer.
@@ -67,8 +68,7 @@ const readListingsOnce = cache(async (address: string, asked: string) => {
 export const readListings = (address: string, query: ListingsQuery) => readListingsOnce(address, JSON.stringify(query));
 
 export const readListing = cache(async (address: string, slug: string) => {
-  // Only the code at the end finds the property.
-  const code = /[a-z]{2}-\d+$/i.exec(slug)?.[0].toUpperCase();
+  const code = codeOf(slug);
   if (!code) return undefined;
   const api = await publicApi();
   const listing = await read((signal) =>

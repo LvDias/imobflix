@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Images, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { cn } from "cn";
+import { FrameContext } from "../preview/frame-context";
 import type { Photo } from "../types";
 import { buttonClass } from "./site-button";
 import { SitePhoto } from "./site-photo";
@@ -14,6 +15,7 @@ const ghost = buttonClass("outline", "border-white/50 bg-transparent text-white 
 // Without JavaScript each photo is a link to all of them, one below the other.
 export function Gallery({ photos, title }: { photos: Photo[]; title: string }) {
   const [shown, setShown] = useState<number>();
+  const frame = useContext(FrameContext);
   const opener = useRef<HTMLElement>(null);
   const total = photos.length;
   const altOf = (index: number) => photos[index].caption || `Foto ${index + 1} de ${total} de ${title}`;
@@ -63,7 +65,7 @@ export function Gallery({ photos, title }: { photos: Photo[]; title: string }) {
         </ul>
       </noscript>
       <Dialog.Root open={shown !== undefined} onOpenChange={(isOpen) => !isOpen && setShown(undefined)}>
-        <Dialog.Portal>
+        <Dialog.Portal container={frame ?? undefined}>
           <Dialog.Content
             aria-describedby={undefined}
             className="fixed inset-0 z-50 bg-[#111] text-white scheme-dark"

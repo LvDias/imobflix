@@ -5,16 +5,18 @@ use uuid::Uuid;
 
 use crate::application::audit::{ReadPart, site_read};
 use crate::application::door::{OwnSite, PanelDoor, no_site};
-use crate::application::pages::{ListedPage, ListingWithSimilar, ListingsRequest, SitePages};
+use crate::application::pages::{
+    ListedPage, ListingWithSimilar, ListingsRequest, ShownHome, SitePages,
+};
 use crate::application::portraits::{ImageRoom, PortraitFiles};
-use crate::application::ports::{Highlights, ShownCounts, ShownForm, SiteForm, SiteListings};
+use crate::application::ports::{ShownForm, SiteForm, SiteListings};
 use crate::application::repositories::traits::SiteRepository;
+use crate::enterprise::value_objects::ReadyLook;
 
 pub struct SitePreview {
     pub own: OwnSite,
     pub form: Option<ShownForm>,
-    pub counts: ShownCounts,
-    pub highlights: Highlights,
+    pub home: ShownHome,
 }
 
 /// What the public would get with the site on, only for who takes care of it.
@@ -29,14 +31,21 @@ pub struct PreviewUseCase {
 }
 
 impl PreviewUseCase {
-    pub async fn home(&self, actor: &Actor) -> Result<SitePreview, UseCaseError> {
-        let own = self.open(actor).await?;
-        let (counts, highlights) = self.pages.home(actor.workspace_id()).await?;
+    /// With another template, to see it before choosing: nothing is saved.
+    pub async fn home(
+        &self,
+        actor: &Actor,
+        ready: Option<ReadyLook>,
+    ) -> Result<SitePreview, UseCaseError> {
+        let mut own = self.open(actor).await?;
+        if let Some(ready) = ready {
+            own.site.look = ready.look();
+        }
+        let home = self.pages.home(&own.site, &own.broker).await?;
         Ok(SitePreview {
             form: self.forms.shown(actor.workspace_id()).await?,
             own,
-            counts,
-            highlights,
+            home,
         })
     }
 

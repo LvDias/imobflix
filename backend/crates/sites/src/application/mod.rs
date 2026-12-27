@@ -2,6 +2,7 @@ pub mod audit;
 pub mod door;
 #[cfg(test)]
 pub mod fakes;
+pub mod look;
 pub mod my_site;
 pub mod pages;
 pub mod portraits;

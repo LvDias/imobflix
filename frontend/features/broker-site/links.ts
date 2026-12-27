@@ -15,6 +15,9 @@ export function siteLinks(base: string) {
 
 export type SiteLinks = ReturnType<typeof siteLinks>;
 
+// Of the last part of the address of a property: only the code at the end finds it.
+export const codeOf = (slug: string) => /[a-z]{2}-\d+$/i.exec(slug)?.[0].toUpperCase();
+
 export function whatsappLink(number: string, listing?: { code: string; isOnlyToRent: boolean }) {
   const text = listing
     ? `Olá! Vi o imóvel ${listing.code} ${listing.isOnlyToRent ? "para alugar " : ""}no seu site.`

@@ -73,6 +73,17 @@ export function RentalMonthsOnly({ children }: { children: React.ReactNode }) {
   );
 }
 
+// "Meu site": the account has to have one, and only who takes care of the account opens it.
+export function SiteOnly({ title, children }: { title: string; children: React.ReactNode }) {
+  const { data: user } = useCurrentUser();
+  const canManage = user?.workspace?.permissions.includes("workspace:write");
+  return (
+    <Allowed page={children} alone>
+      {!user?.site_enabled ? <TurnedOff /> : !canManage && <Forbidden title={title} />}
+    </Allowed>
+  );
+}
+
 function TurnedOff() {
   useTabTitle("Página não encontrada");
   return <PageNotFound />;

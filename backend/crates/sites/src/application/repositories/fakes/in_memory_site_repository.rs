@@ -117,6 +117,10 @@ impl SiteRepository for InMemorySiteRepository {
         self.store(site, event)
     }
 
+    async fn save_look(&self, site: &Site, event: &OutboxEvent) -> Result<(), UseCaseError> {
+        self.store(site, event)
+    }
+
     async fn save_address(&self, site: &Site, event: &OutboxEvent) -> Result<bool, UseCaseError> {
         let address = site.address.clone().unwrap();
         if self

@@ -216,6 +216,7 @@ async fn the_home_has_only_these_fields_and_nothing_private() {
         "headline",
         "highlights",
         "languages",
+        "look",
         "name",
         "neighborhoods",
         "portrait",

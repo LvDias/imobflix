@@ -2,7 +2,7 @@ use shared_kernel::{UseCaseError, clock};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::enterprise::value_objects::{Accent, SiteAddress, WhatsApp};
+use crate::enterprise::value_objects::{Accent, Look, SiteAddress, WhatsApp};
 
 const MAX_ADDRESS_CHANGES: u32 = 5;
 const CHANGES_ARE_COUNTED_FOR: Duration = Duration::days(365);
@@ -56,6 +56,13 @@ impl OffReason {
     }
 }
 
+/// Kept once, with the colour of that time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviousLook {
+    pub look: Look,
+    pub accent: Accent,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Site {
     pub id: Uuid,
@@ -69,6 +76,8 @@ pub struct Site {
     pub address_changes: Vec<OffsetDateTime>,
     pub headline: Option<String>,
     pub accent: Accent,
+    pub look: Look,
+    pub previous_look: Option<PreviousLook>,
     pub whatsapp: Option<WhatsApp>,
     pub portrait: Option<Portrait>,
     pub turned_on_at: Option<OffsetDateTime>,
@@ -90,6 +99,8 @@ impl Site {
             address_changes: Vec::new(),
             headline: None,
             accent: Accent::default(),
+            look: Look::default(),
+            previous_look: None,
             whatsapp: None,
             portrait: None,
             turned_on_at: None,
@@ -125,6 +136,33 @@ impl Site {
             off_reason,
             is_on,
             turned_on_at: is_on.then_some(self.turned_on_at.unwrap_or(now)),
+            ..self
+        }
+    }
+
+    /// With the colour that it has. The same look again keeps the one before it.
+    pub fn with_look(self, look: Look) -> Self {
+        if self.look == look {
+            return self;
+        }
+        let accent = self.accent;
+        self.change_look(PreviousLook { look, accent })
+    }
+
+    /// The two change places, so that it may be undone too. `None` without one before.
+    pub fn with_look_undone(self) -> Option<Self> {
+        let previous = self.previous_look.clone()?;
+        Some(self.change_look(previous))
+    }
+
+    fn change_look(self, to: PreviousLook) -> Self {
+        Self {
+            previous_look: Some(PreviousLook {
+                look: self.look,
+                accent: self.accent,
+            }),
+            look: to.look,
+            accent: to.accent,
             ..self
         }
     }

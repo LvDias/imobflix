@@ -1,9 +1,12 @@
 pub mod change_address;
+pub mod change_look;
 pub mod check_address;
 pub mod get;
 pub mod get_form;
+pub mod list_templates;
 pub mod set_portrait;
 pub mod set_state;
+pub mod undo_look;
 pub mod update;
 pub mod update_form;
 
