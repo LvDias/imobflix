@@ -235,6 +235,7 @@ for (const width of [360, 768, 1280]) {
     await sheet.getByRole("button", { name: "Aplicar" }).click();
     await expect(page.getByRole("button", { name: "Ajustar Resultado" })).toBeFocused();
     await page.getByRole("button", { name: "Pôr cartão" }).click();
+    await expect(page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("listitem").filter({ hasText: "Gastos por categoria" }).locator("svg")).toBeVisible();
     await expectAccessible(page, width);
     await page.getByRole("dialog", { name: "Pôr cartão" }).getByRole("button", { name: /^Pôr ?: Receitas por categoria$/ }).click();
     const added = page.getByRole("region", { name: "Receitas por categoria" });

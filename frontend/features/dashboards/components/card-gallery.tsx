@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { MAX_FORMULAS } from "@/lib/formula/panel";
 import type { useCreditCards } from "../api/use-dashboard";
 import { entryOf, type Card, type Entry, type Offer } from "../catalog";
+import { ChartExample } from "./chart-example";
 import type { Point } from "./hold-card";
 
 const nameOf = ({ title, creditCard }: Offer) => (creditCard ? `${title}: ${creditCard.name}` : title);
@@ -132,12 +133,17 @@ function Offers({
           onPointerDown={(event) => onPointerDown(event, offer)}
           className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 md:cursor-grab md:select-none"
         >
-          <div className="min-w-0 flex-[1_1_12rem] text-sm">
-            <p className="wrap-anywhere">{nameOf(offer)}</p>
-            <p className="text-muted-foreground">
-              {offer.about}
-              {isThere(offer) && " Já está no painel."}
-            </p>
+          <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-3 text-sm">
+            <span className="w-14 shrink-0 large-text:hidden">
+              <ChartExample chart={offer.chart} isByMonth={offer.shows === "month"} />
+            </span>
+            <div className="min-w-0">
+              <p className="wrap-anywhere">{nameOf(offer)}</p>
+              <p className="text-muted-foreground">
+                {offer.about}
+                {isThere(offer) && " Já está no painel."}
+              </p>
+            </div>
           </div>
           <Button
             variant="outline"

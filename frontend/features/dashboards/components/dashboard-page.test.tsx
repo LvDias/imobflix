@@ -442,6 +442,16 @@ describe("the editing", () => {
     }
   });
 
+  it("shows in the list how each card is drawn", async () => {
+    await edit();
+    await press("Pôr cartão");
+    const drawingOf = (name: string) => screen.getByRole("button", { name: `Pôr: ${name}` }).closest("li")?.querySelector("svg")?.innerHTML;
+    const drawings = ["Receitas", "Receitas e gastos por mês", "Gastos por categoria", "Perdidos por motivo"].map(drawingOf);
+    expect(drawings.every(Boolean)).toBe(true);
+    expect(new Set(drawings).size).toBe(4);
+    expect(drawingOf("Perdidos por mês")).toBe(drawingOf("Receitas e gastos por mês"));
+  });
+
   it("is dragged from its row in the list, and not from the button, which has its click", async () => {
     vi.mocked(window.matchMedia).mockImplementation((query) => Object.assign(new EventTarget(), { matches: query.includes("hover") }) as unknown as MediaQueryList);
     await edit();
