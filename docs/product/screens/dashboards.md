@@ -1,6 +1,6 @@
 # Panel (`/painel`)
 
-The numbers of the work of a person on one page. Who never assembled one gets the **ready panel**, the same for everyone, and changes it in "Editar painel" †. Texts marked † wait for the owner of the product.
+The numbers of the work of a person on one page. Who never assembled one gets the **ready panel**, the same for everyone, and changes it in "Editar painel" †. A person may have up to ten of their own ("Several panels"). Texts marked † wait for the owner of the product.
 
 ## Menu
 
@@ -79,7 +79,6 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 - **Numbers while editing:** the ones already read stay. A card that is new, or that asks for something else, says "O número aparece quando você tocar em Pronto." †: each reading counts for the limit of a minute, and an arrangement half done would spend them.
 - **A formula is written, not calculated**, so that a heavy one can always be changed. A card that a formula uses leaves with the formula, after a question that names it: the server refuses a formula that cites a card that is not there.
 - Without a change, "Pronto" sends nothing.
-- **"Voltar ao painel pronto"** †, below the cards and only for who already saved one, erases the panel of the person after a question. It does not wait for "Pronto". A second try after a lost answer finds nothing to erase, and that is a success.
 
 ### By hand
 
@@ -109,20 +108,47 @@ The whole reading: "Não foi possível ler os números do painel." †; after to
 
 ### Saving
 
-- The first saving makes the panel of the person, and from then on the ready one is not shown. The book is of each card, and "Livro" leaves the top of the page; with more than one book, each card says its own.
+- The first saving makes the panel of the person, and from then on the ready one is not shown: it is one of the arrangements of "Novo painel". The book is of each card, and "Livro" leaves the top of the page; with more than one book, each card says its own.
 - **Changed in another place** (409): "Nada foi salvo: este painel mudou em outro lugar." † with "Recarregar". The version is the one of when the editing began, and not of a later reading.
-- **Erased in another place** (404): "Pronto" makes the panel again. When another one was already made there, it is the case above. Limit: two devices that save at the same instant may make two, and the page shows one.
+- **Erased in another place** (404): "Pronto" makes the panel again, beside the ones that there are. With ten of them nothing is saved, the page says so and what was changed stays.
 - **While it is sent**, the cards, "Pôr cartão" and "Cancelar" stand still: a change made then would be lost without a word.
 - **Without an answer:** "Não deu para confirmar se o painel foi salvo." † On the second try the page reads the panel first: if it is already the one that was sent, it is done, and no second panel is made. If the person changed something meanwhile, what they had sent before is not a change of somebody else.
 - **After a lost answer,** "Pronto" sends even when everything is back to how it began, and "Cancelar" reads the panel again and says "O último envio pode ter sido salvo." †
 - **Limit:** "Excluir painel" carries no version, so it also erases a panel that was changed meanwhile in another place.
-- **Limit:** two devices that make the first panel at the same instant make two, and the page shows the older one.
+- Two devices that change the ready panel make one each, and both are in the list: nothing that was arranged is lost.
 - A card of a newer version of the site only offers "Tirar": the server does not save a panel with it.
 - The code of a new card is short (`c9`), because a formula cites cards by their codes and has a ceiling.
 
+## Several panels
+
+Up to ten for each person in each account, which is the limit of the server. The title of the page is the name of the open one.
+
+1. **Switching.** With two or more, all of them are above the cards, the oldest first: a list, "Painel aberto" †, on a phone, and links in a line from 768 px. Both work by keyboard. With one or none there is nothing to choose, and nothing is shown.
+2. **Address.** `painel` keeps which one is open: loading again, "Voltar" of the browser and a saved link open the same. An address without it, or with one that is not of the person any more, opens the one that opens first.
+3. **"Novo painel"** † is there also for who has none. "Começar com" † has a block for each ready arrangement, one for a copy of the open panel and "Vazio" †. Each has a small drawing made from the arrangement itself: the places and sizes of its cards, with the drawing of each chart. Below, the names of the cards that come.
+4. **Ready arrangements,** made only of cards that exist, and only the ones of the areas that the person opens:
+
+| Name | Cards |
+|---|---|
+| "Visão geral" † | the ready panel |
+| "Dinheiro do mês" † | "Receitas", "Gastos", "Resultado", "Quanto sobra de cada receita", the invoice of the credit card that is due first, "Receitas e gastos por mês", "Gastos por categoria" and "Receitas por categoria" |
+| "Vendas e clientes" † | "Negócios fechados", "Clientes novos", "Negócios abertos por etapa", "Negócios fechados por mês", "Perdidos por motivo" and "Clientes por origem" |
+| "Imóveis" † | the four numbers of the rentals, when the person opens them, "Imóveis por situação" and "Negócios abertos por etapa" |
+
+5. **Name.** It comes from the arrangement, with a number when it is already taken, until the person writes another. Up to 60 characters. Two may have the same name when the person wants it.
+6. **Book.** With more than one, "Livro" says of which book are the cards of the arrangement. A copy keeps its own books, and "Vazio" has none.
+7. **Copy.** It has everything that is saved in the open panel, except a card of a newer version and what calculates with it, which the server does not save.
+8. **"Opções"** †, only for a panel that is saved: its name; "Abrir este painel primeiro" †, with two or more; and "Excluir painel" †, after a question with its name. Without any other, the ready panel comes back, and the question says so.
+9. **Which one opens first** is kept in the browser, and not in the account: the server has no field for it, and a migration for only this was avoided. The page says "neste aparelho" †. Without a choice, or when the chosen one was erased, it is the oldest.
+10. **What is not saved is safe.** While a panel is edited, the list, "Novo painel" and "Opções" are not there. "Voltar" of the browser changes only the address: the editing goes on, of the same panel. "Pronto" stays in it, and "Cancelar" opens the one of the address. A sheet with something typed asks before closing.
+11. **The limit.** With ten, "Novo painel" says so and has no form. When the tenth was made in another place, the server refuses, its text is shown and what was typed stays.
+12. **Without an answer,** the second try looks for a panel that was not there before the first, equal to what was sent, and makes no second one. When the person changed the name meanwhile, that panel takes the new name.
+13. **Changed in another place** (409): the name is not saved, "Recarregar" reads the panel again and what was typed stays. A panel erased in another place is a success for "Excluir painel".
+14. At 360 px, and at 320 px with the text at 200%, nothing is cut. Light, dark and keyboard have no axe violation.
+
 ### Not here
 
-One panel for each person, although the server keeps up to ten; and the ready arrangements to choose from.
+Panels shared between people, another order for the list, and new kinds of card.
 
 ## "Baixar em planilha" †
 
