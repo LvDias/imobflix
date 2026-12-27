@@ -49,6 +49,12 @@ DO $$ BEGIN
             RAISE EXCEPTION 'an account is suspended: restore a version that has auth.workspaces.suspended_at';
         END IF;
     END IF;
+    -- What our team took off the air would come back when the site is on that version again.
+    IF to_regclass('auth.creci_checks') IS NULL AND to_regclass('was_auth.creci_checks') IS NOT NULL THEN
+        IF EXISTS (SELECT 1 FROM was_auth.creci_checks WHERE barred_at IS NOT NULL) THEN
+            RAISE EXCEPTION 'a CRECI is barred: restore a version that has auth.creci_checks';
+        END IF;
+    END IF;
     IF to_regclass('properties.rental_months') IS NULL AND to_regclass('was_properties.rental_months') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_properties.rental_months) THEN
             RAISE EXCEPTION 'payments of rentals were recorded: restore a version that has properties.rental_months';
@@ -304,6 +310,11 @@ SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
     ON CONFLICT DO NOTHING;
 -- The addresses that still hear about a copy of the data.
 CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+-- Who is in our team, who looked at each card and what was decided: nobody comes back to the team, and nobody leaves a suspension.
+CALL pg_temp.replace_rows('auth.platform_members', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.platform_entries', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_checks', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_check_events', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;

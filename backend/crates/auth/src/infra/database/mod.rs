@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod creci_check_table_tests;
 pub mod departure;
 mod postgres_agency_rule_repository;
 mod postgres_cleanup_repository;

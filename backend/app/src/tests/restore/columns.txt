@@ -10,11 +10,15 @@ audit.records: action actor_id changes channel entity entity_id event_id id occu
 auth.account_closures: asked_at erase_from erased_at form_ids id member_ids user_id withdrawn_at workspace_id
 auth.broker_profiles: agency bank_account bank_account_type bank_branch bank_details_version bank_name cities city complement contact_version created_at creci_card_key creci_card_workspace_id creci_number creci_state creci_status creci_type creci_version district document document_type experience full_name identification_version languages neighborhoods phones photo_key photo_workspace_id pix_key pix_key_type position presentation presentation_version professional_name service_area_version social_links specialties state street street_number updated_at user_id website zip_code
 auth.contact_changes: address address_normalized channel created_at session_id user_id
+auth.creci_check_events: creci_number creci_state event id message occurred_at reason session_id source team_user_id user_id
+auth.creci_checks: asked_at barred_at card_key card_workspace_id check_again_on created_at creci_number creci_state creci_type decided_at decided_by_user_id decision document document_type full_name message professional_name reason source updated_at user_id version
 auth.invitations: accepted_at created_at deleted_at email email_normalized expires_at id invited_by role token_hash updated_at workspace_id
 auth.members: created_at deleted_at finance_granted id kind role updated_at user_id workspace_id
 auth.notices: attempts departure_id ended_by_member_id id kind left_member_id next_attempt_at occurred_at recipient user_id
 auth.password_recoveries: created_at email_normalized expires_at token_hash user_id
 auth.person_events: channel event id occurred_at session_id user_id
+auth.platform_entries: entered_at expires_at id session_id user_id
+auth.platform_members: added_at id removed_at two_factor_id user_id
 auth.previous_emails: email replaced_at user_id
 auth.rate_limits: hits scope subject_hash
 auth.recovery_codes: code_hash created_at id two_factor_id used_at

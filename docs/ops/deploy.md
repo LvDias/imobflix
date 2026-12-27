@@ -298,6 +298,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The properties on the site of their broker | `20261230100000` | `properties/migrations/20261230100000_properties_site_listings.sql` |
 | The sites of the brokers | `20261230100000` | `sites/migrations/20261230100000_sites.sql` |
 | The form of the site of a broker | `20261230100000` | `customers/migrations/20261230100000_customers_broker_site_form.sql` |
+| The check of the CRECI of a broker, and who is in our team | `20261231100000` | `auth/migrations/20261231100000_creci_checks.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 

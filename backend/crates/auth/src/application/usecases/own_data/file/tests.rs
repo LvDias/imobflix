@@ -1,6 +1,6 @@
 use std::io::Read;
 
-use time::macros::datetime;
+use time::macros::{date, datetime};
 use zip::ZipArchive;
 
 use super::*;
@@ -9,7 +9,8 @@ use crate::enterprise::entities::{
     Registration, ServiceArea, SocialLink,
 };
 use crate::enterprise::value_objects::{
-    AccountType, CreciStatus, CreciType, DocumentType, PixKey, ProfileStep,
+    AccountType, CreciCheckDecision, CreciCheckEventKind, CreciCheckReason, CreciCheckSource,
+    CreciStatus, CreciType, DocumentType, PixKey, ProfileStep,
 };
 
 const NOW: OffsetDateTime = datetime!(2026-12-25 17:05 UTC);
@@ -36,6 +37,7 @@ fn data(name: &str) -> OwnData {
             .map(|kind| PersonEvent::new(kind, Uuid::nil(), None, NOW))
             .to_vec(),
         dashboards: Vec::new(),
+        creci_check: None,
     }
 }
 
@@ -44,8 +46,12 @@ fn read(name: &str) -> (String, Value) {
 }
 
 fn read_profile(name: &str, data_of_profile: ProfileData) -> (String, Value) {
+    read_data(&data(name), data_of_profile)
+}
+
+fn read_data(data: &OwnData, data_of_profile: ProfileData) -> (String, Value) {
     let registration = Registration {
-        name: name.into(),
+        name: data.registration.name.clone(),
         holder_document: None,
     };
     let profile = Profile::restore(registration, data_of_profile);
@@ -56,7 +62,7 @@ fn read_profile(name: &str, data_of_profile: ProfileData) -> (String, Value) {
         },
         creci_card: StoredImage::NotSent,
     };
-    let archive = build(&data(name), &profile, images, Uuid::nil(), NOW).unwrap();
+    let archive = build(data, &profile, images, Uuid::nil(), NOW).unwrap();
     let mut archive = ZipArchive::new(Cursor::new(archive)).unwrap();
     let mut text = |file: &str| {
         let mut text = String::new();
@@ -324,4 +330,62 @@ fn each_field_of_the_profile_is_in_its_place_in_the_json_and_on_the_page() {
             assert_eq!(page.matches(&line).count(), 1, "{line}");
         }
     }
+}
+
+#[test]
+fn the_check_of_the_creci_goes_only_when_there_is_one() {
+    let mut data = data("Ana Inventada");
+    let (page, json) = read_data(&data, ProfileData::default());
+    assert!(json.get("creci_check").is_none());
+    assert!(!page.contains("Conferência do CRECI"));
+
+    let events = CreciCheckEventKind::ALL
+        .iter()
+        .zip(CreciCheckReason::ALL)
+        .map(|(kind, reason)| OwnCreciCheckEvent {
+            kind: *kind,
+            creci_number: "E-122".into(),
+            creci_state: "GO".into(),
+            reason: Some(*reason),
+            message: None,
+            source: None,
+            occurred_at: NOW,
+        });
+    data.creci_check = Some(OwnCreciCheck {
+        full_name: "Nome conferido".into(),
+        professional_name: "Nome profissional conferido".into(),
+        document: Document::parse(DocumentType::Cpf, "52998224725").unwrap(),
+        creci_number: "E-123".into(),
+        creci_state: "GO".into(),
+        creci_type: CreciType::Individual,
+        asked_at: None,
+        decision: Some(CreciCheckDecision::Approved),
+        reason: None,
+        message: None,
+        source: Some(CreciCheckSource::CouncilSearch),
+        decided_at: Some(NOW),
+        check_again_on: Some(date!(2027 - 06 - 23)),
+        barred_at: None,
+        events: events.collect(),
+    });
+    let (page, json) = read_data(&data, ProfileData::default());
+
+    let check = &json["creci_check"];
+    assert_eq!(check["full_name"], "Nome conferido");
+    assert_eq!(check["decision"], "approved");
+    assert_eq!(check["check_again_on"], "2027-06-23");
+    assert_eq!(check["asked_at"], Value::Null);
+    for line in [
+        "<dt>Resultado</dt><dd>Conferido</dd>",
+        "<dt>Conferir de novo em</dt><dd>23/06/2027</dd>",
+        "<dt>Onde foi conferido</dt><dd>Consulta no site do conselho</dd>",
+    ] {
+        assert_eq!(page.matches(line).count(), 1, "{line}");
+    }
+    let events = json["creci_check_events"].as_array().unwrap();
+    for (event, kind) in events.iter().zip(CreciCheckEventKind::ALL) {
+        assert_eq!(event["event"], kind.as_str());
+        assert!(!page.contains(kind.as_str()), "{kind:?}");
+    }
+    assert_eq!(events.len(), CreciCheckEventKind::ALL.len());
 }

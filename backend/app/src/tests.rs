@@ -1627,6 +1627,14 @@ async fn the_app_role_cannot_alter_the_schema_nor_rewrite_the_audit(pool: PgPool
         "DELETE FROM auth.terms_acceptances",
         "DELETE FROM auth.terms_notices",
         "UPDATE auth.terms_emails SET version = 'x'",
+        "INSERT INTO auth.platform_members VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), now(), NULL)",
+        "UPDATE auth.platform_members SET removed_at = NULL",
+        "DELETE FROM auth.platform_members",
+        "UPDATE auth.platform_entries SET expires_at = now()",
+        "DELETE FROM auth.platform_entries",
+        "UPDATE auth.creci_check_events SET team_user_id = NULL",
+        "DELETE FROM auth.creci_check_events",
+        "DELETE FROM auth.creci_checks",
         "TRUNCATE audit.records",
         "DELETE FROM kernel.outbox",
         "DELETE FROM finance.entries",
@@ -1713,7 +1721,7 @@ async fn every_table_has_a_grant_for_the_app_role(pool: PgPool) {
          AND NOT (has_schema_privilege('imobflix_app', relnamespace, 'USAGE') \
          AND has_table_privilege('imobflix_app', oid, 'SELECT') \
          AND (has_table_privilege('imobflix_app', oid, 'INSERT') \
-         OR oid IN ('billing.plans'::regclass, 'customers.erased_accounts'::regclass, \
+         OR oid IN ('billing.plans'::regclass, 'auth.platform_members'::regclass, 'customers.erased_accounts'::regclass, \
          'sites.retired_addresses'::regclass)))",
     )
     .fetch_all(&app)

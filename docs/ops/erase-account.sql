@@ -62,8 +62,8 @@ DO $$ DECLARE
         'auth.invitations', 'auth.rule_acceptances'
     ];
     of_person CONSTANT text[] := ARRAY[
-        'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.notices',
-        'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
+        'customers.departure_wait_emails', 'auth.broker_profiles', 'auth.contact_changes', 'auth.creci_check_events',
+        'auth.creci_checks', 'auth.notices', 'auth.platform_entries', 'auth.platform_members', 'auth.password_recoveries', 'auth.recovery_links', 'auth.person_events', 'auth.terms_acceptances', 'auth.terms_emails',
         'auth.terms_notices', 'auth.two_factors', 'auth.verification_codes', 'auth.previous_emails', 'auth.sessions'
     ];
 BEGIN
@@ -86,6 +86,9 @@ BEGIN
         SELECT suspended_at IS NOT NULL INTO is_suspended FROM auth.workspaces WHERE id = account FOR SHARE;
         IF is_suspended THEN
             blocks := blocks || 'the account is suspended'::text;
+        END IF;
+        IF EXISTS (SELECT 1 FROM auth.platform_members WHERE user_id = request.person AND removed_at IS NULL) THEN
+            blocks := blocks || 'the person is in our team'::text;
         END IF;
         IF EXISTS (SELECT 1 FROM auth.members WHERE user_id = request.person AND kind = 'agency') THEN
             blocks := blocks || 'the person is or was in an agency'::text;
@@ -177,6 +180,10 @@ BEGIN
         SELECT suspended_at IS NOT NULL INTO is_suspended FROM auth.workspaces WHERE id = account FOR UPDATE;
         IF is_suspended THEN
             blocks := blocks || 'the account is suspended'::text;
+        END IF;
+        -- Again: they may have entered the team since, or a restore brought them back to it.
+        IF EXISTS (SELECT 1 FROM auth.platform_members WHERE user_id = request.person AND removed_at IS NULL) THEN
+            blocks := blocks || 'the person is in our team'::text;
         END IF;
         -- After a restore the table may have an earlier request, withdrawn since.
         IF greatest(closure.asked_at, request.asked_at) + interval '30 days' > now() THEN

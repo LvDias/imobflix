@@ -151,6 +151,7 @@ An `ERROR` with `nothing changed` says everything that holds the data:
 | `the wait ends on …` | wait until that day |
 | `an event of the account was not delivered yet` | wait a few minutes and run it again; if it stays, follow the alert of the stuck queue |
 | `the account is suspended` | nothing is erased, and a `close` is refused too, until the suspension is lifted: `suspend-account.md`. Tell the person that the request was received and is waiting; ask for help on what to say of the reason |
+| `the person is in our team` | nothing is closed nor erased while they may open the area of the team: they are removed from it first, by `platform-team.sql`, and then the step runs again |
 | `a customer has an open request to be erased` | it is answered first: ask for help |
 | `a deal closed less than 5 years ago`, `a rental is in force or ended less than 5 years ago` | nothing is erased. The account stays closed, and somebody tells the person until when |
 

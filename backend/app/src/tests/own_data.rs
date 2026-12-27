@@ -107,6 +107,20 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
          INSERT INTO auth.previous_emails SELECT id, 'antigo.' || email, now() FROM auth.users",
     )
     .await;
+    // Bia, of our team, refused Ana. The check of the others is of the others.
+    run(
+        &pool,
+        "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, creci_number, \
+         creci_state, creci_type, decision, reason, message, decided_at, decided_by_user_id, barred_at, version, created_at, updated_at) \
+         SELECT u.id, 'CRECI de ' || split_part(u.email, '@', 1), 'x', 'cpf', '00000000000', 'F-4321', 'GO', 'individual', 'refused', \
+         'other', 'Motivo para ' || split_part(u.email, '@', 1), now(), team.id, now(), 1, now(), now() \
+         FROM auth.users u JOIN auth.users team ON team.email = CASE WHEN u.email = 'bia@example.com' THEN 'duda@example.com' \
+         ELSE 'bia@example.com' END; \
+         INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, session_id, occurred_at) \
+         SELECT gen_random_uuid(), user_id, decided_by_user_id, 'card_opened', creci_number, creci_state, gen_random_uuid(), now() \
+         FROM auth.creci_checks",
+    )
+    .await;
     sqlx::query(
         "UPDATE auth.members SET deleted_at = now() WHERE user_id = $1 AND workspace_id = $2",
     )
@@ -245,6 +259,9 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
         ["nova.ana@example.com"]
     );
     assert_eq!(listed("sessions", "current"), [true]);
+    assert_eq!(json["creci_check"]["full_name"], "CRECI de ana");
+    assert_eq!(json["creci_check"]["message"], "Motivo para ana");
+    assert_eq!(listed("creci_check_events", "event"), ["card_opened"]);
     let events = listed("security_events", "event");
     assert!(
         events.contains(&json!("bank_details_changed")),
@@ -255,7 +272,8 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
         "SELECT password_hash FROM auth.users UNION SELECT token_hash FROM auth.refresh_tokens \
          UNION SELECT code_hash FROM auth.verification_codes \
          UNION SELECT id::text FROM auth.users UNION SELECT id::text FROM auth.sessions \
-         UNION SELECT id::text FROM auth.members UNION SELECT id::text FROM auth.workspaces",
+         UNION SELECT id::text FROM auth.members UNION SELECT id::text FROM auth.workspaces \
+         UNION SELECT session_id::text FROM auth.creci_check_events",
     )
     .fetch_all(&pool)
     .await
@@ -265,6 +283,8 @@ async fn the_file_has_all_of_the_person_and_nothing_of_anybody_else(pool: PgPool
     let of_others = [
         "Colega",
         "Regra de Conta de caio",
+        "CRECI de bia",
+        "Motivo para caio",
         "bia@example.com",
         "caio@example.com",
         "duda",

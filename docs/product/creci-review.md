@@ -182,7 +182,7 @@ auth.creci_checks                             -- one row for each person: how it
   decision TEXT NULL CHECK (approved, refused, suspended)
   reason TEXT NULL CHECK (the seven codes) · message TEXT NULL (10..300)
   source TEXT NULL CHECK (council_search, council_certificate, council_contact)
-  decided_at NULL · decided_by_user_id NULL → auth.users · check_again_on DATE NULL
+  decided_at NULL · decided_by_user_id NULL · check_again_on DATE NULL
   barred_at TIMESTAMPTZ NULL                  -- criterion 33: only an approval empties it
   version BIGINT · created_at · updated_at
   CHECK (decision <> 'approved' OR barred_at IS NULL OR asked_at IS NOT NULL)
@@ -190,13 +190,13 @@ auth.creci_checks                             -- one row for each person: how it
   CHECK (decided_by_user_id <> user_id)
   CHECK (asked_at IS NOT NULL OR decision IS NOT NULL)
   CHECK ((decision IS NOT DISTINCT FROM 'approved') = (check_again_on IS NOT NULL))
-  CHECK (reason is there only for refused and suspended; message only, and always, for 'other')
+  CHECK (reason is there only for refused and suspended; message only, and always, for 'other'; source only for approved)
   INDEX (asked_at, user_id) WHERE asked_at IS NOT NULL
   INDEX (check_again_on, user_id) WHERE decision = 'approved' AND asked_at IS NULL
   INDEX (creci_state, upper(regexp_replace(creci_number, '[^[:alnum:]]', '', 'g')))
 
 auth.creci_check_events                       -- only grows
-  id UUID PK · user_id → auth.users (whose CRECI) · team_user_id NULL → auth.users (null: the person)
+  id UUID PK · user_id → auth.users (whose CRECI) · team_user_id NULL (null: the person)
   event TEXT CHECK (asked, card_opened, approved, refused, suspended)
   creci_number · creci_state · reason NULL · message NULL · source NULL
   session_id UUID · occurred_at
@@ -209,6 +209,7 @@ auth.notices.kind  + 'creci_check_ended'
 
 - **Grants** (`grants.sql`): `platform_members`, only `SELECT`. `platform_entries` and `creci_check_events`, `SELECT, INSERT`. `creci_checks`, `SELECT, INSERT, UPDATE`. The record of who looked cannot be changed nor erased by the API.
 - **The record is not `audit.records`** nor `person_events`. The first belongs to an account, and the profile does not; the second belongs to the caller, and here somebody looks at another. `data-conventions.md` gets this exception.
+- **Who of the team decided or looked has no foreign key:** a restore may lose the sign-up of somebody of the team, and must not lose with it who is barred.
 - **Locks,** always in this order: profile, check. The change, its event and its notice are one transaction.
 - **`barred_at`** is written by a suspension, by a refusal for any reason but `card_unreadable`, and by asking again after a change of the data ended an approval. The last one goes in the transaction of the request, before the copy takes the new data.
 - **Later, with the catalogue, which is not in this build,** a suspension, and a refusal that writes `barred_at`, also raise `access_epoch` of the individual account of that person, in the same transaction: the released addresses end at once, and approving again does not bring them back (K 29). Changing the data by their own hand does not raise it: there the tolerance of K 29 is the one that counts.
