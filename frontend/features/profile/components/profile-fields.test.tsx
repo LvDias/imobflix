@@ -139,12 +139,16 @@ describe("lists", () => {
     await userEvent.type(input, "Cidade Inventada{Enter}");
     // Another city has the same letters without the accent.
     await userEvent.type(input, "iporã");
-    await userEvent.click(await screen.findByRole("option", { name: "Iporã PR" }));
+    await screen.findByRole("option", { name: "Iporã PR" });
+    await userEvent.click(screen.getByRole("button", { name: "Adicionar em Cidades" }));
+    await userEvent.type(input, "Montenegro");
+    await screen.findByRole("option", { name: "Montenegro RS" });
+    await userEvent.type(input, "{Enter}");
     // Typed and not added: it is saved as the list writes it.
     await userEvent.type(input, "anapolis");
     await save();
     await waitFor(() => expect(api.bodies).toHaveLength(1));
-    expect(api.bodies[0].body.cities).toEqual(["Goiânia", "Cidade Inventada", "Iporã", "Anápolis"]);
+    expect(api.bodies[0].body.cities).toEqual(["Goiânia", "Cidade Inventada", "Iporã", "Montenegro", "Anápolis"]);
   });
 
   it("chooses the common specialties by a touch and keeps the ones the person writes", async () => {
