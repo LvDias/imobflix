@@ -1,4 +1,5 @@
 pub mod answer;
+pub mod list_open_proposals;
 pub mod list_timeline;
 pub mod register;
 pub mod remove;

@@ -381,6 +381,8 @@ fn auth_config() -> AuthConfig {
         account_balances_enabled: true,
         property_match_enabled: true,
         proposals_enabled: false,
+        proposals_on_home_enabled: false,
+        authorization_fee_hint_enabled: false,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
     }
@@ -816,6 +818,7 @@ fn openapi_documents_every_route() {
         "/api/deals/{id}/timeline",
         "/api/activities",
         "/api/activities/{id}",
+        "/api/proposals/open",
         "/api/follow-ups",
         "/api/follow-ups/{id}",
         "/api/follow-ups/{id}/complete",

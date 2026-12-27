@@ -34,6 +34,8 @@ services:
       ACCOUNT_BALANCES_ENABLED: "true"
       PROPERTY_MATCH_ENABLED: "true"
       PROPOSALS_ENABLED: "true"
+      PROPOSALS_ON_HOME_ENABLED: "true"
+      AUTHORIZATION_FEE_HINT_ENABLED: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e

@@ -15,6 +15,7 @@ mod follow_up;
 mod label;
 mod lead;
 mod lead_form;
+mod open_proposal;
 mod options;
 mod owner_notice;
 mod ownership;
@@ -39,6 +40,7 @@ impl OpenApi for ApiDoc {
             .merge_from(deal::ApiDoc::openapi())
             .merge_from(lead::ApiDoc::openapi())
             .merge_from(activity::ApiDoc::openapi())
+            .merge_from(open_proposal::ApiDoc::openapi())
             .merge_from(follow_up::ApiDoc::openapi())
             .merge_from(contact_document::ApiDoc::openapi())
             .merge_from(label::ApiDoc::openapi())
@@ -62,6 +64,7 @@ impl OpenApi for ApiDoc {
 }
 
 pub use contract_template::router as contract_templates_router;
+pub use open_proposal::router as open_proposals_router;
 
 pub fn router(context: &CustomersContext) -> Router {
     Router::new()

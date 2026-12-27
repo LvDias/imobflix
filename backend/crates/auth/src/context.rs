@@ -70,6 +70,8 @@ pub struct AuthConfig {
     pub account_balances_enabled: bool,
     pub property_match_enabled: bool,
     pub proposals_enabled: bool,
+    pub proposals_on_home_enabled: bool,
+    pub authorization_fee_hint_enabled: bool,
     pub person_event_retention: Option<Duration>,
     /// None: turned off, without the block of the profile nor the area of the team.
     pub creci_review: Option<CreciReviewAccounts>,
@@ -217,6 +219,10 @@ impl AuthContext {
 
     pub fn proposals_enabled(&self) -> bool {
         self.config.proposals_enabled
+    }
+
+    pub fn proposals_on_home_enabled(&self) -> bool {
+        self.config.proposals_enabled && self.config.proposals_on_home_enabled
     }
 
     pub fn departures_enabled(&self) -> bool {

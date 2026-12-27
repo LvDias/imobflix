@@ -10,6 +10,7 @@ Built by C3 (`usecases/activity`, `usecases/follow_up`). Types: `frontend/lib/ap
 | `POST /activities` | exactly one of `contact_id` and `deal_id`; `kind`, `occurred_at`, `text`, `amount_cents`. A comment on the card is a `note` on the deal. Takes an `action_id`, below |
 | `PUT`, `DELETE /activities/{id}` | the whole record, `PUT` with the `version` that was read (409 `conflict` when it changed or was erased): an omitted text or amount is erased. The author and the contact or deal stay |
 | `POST /activities/{id}/answer` | the answer of a proposal, below |
+| `GET /proposals/open` | the open proposals of the deals in progress, for Início, below; `page`, `per_page` |
 | `GET /follow-ups` | open ones only. `when`, `assignee`, `contact_id`, `deal_id`, `page`, `per_page` (up to 100). `contact.whatsapp`, below |
 | `POST /follow-ups`, `PUT`, `DELETE /follow-ups/{id}` | the whole follow-up: an omitted `due_time` or `deal_id` is erased. `POST` takes an `action_id`, below. `PUT` takes `seen`, below |
 | `POST /follow-ups/{id}/complete` | `{}`, or `kind` and `text`; a text without `kind` is a note |
@@ -83,6 +84,7 @@ A proposal with a state (`../product/proposals.md`) is the record of the kind `p
 - One accepted in each deal is `activities_accepted_proposal_unique`. `targets::hold` does not serialize two answers: the version and this index do.
 - What holds a deal in a departure looks at the kind, so both hold it and the state changes nothing (`customers-ownership.md`).
 - Switched off, `proposal`, `type=proposal` and the answer are refused with 422, and no answer has `proposal`. The 409 of one with an answer still holds.
+- `GET /proposals/open` (`ActivityRepository::open_proposals`) is of who sees the deal (`sees_deal`), by deadline: still in time, expired, without one. `activities_open_proposals_idx` finds them. A deal whose people were all erased is out. It is always mounted, and answers 404 unless `PROPOSALS_ENABLED` and `PROPOSALS_ON_HOME_ENABLED` are both on. The chat does not have it.
 
 An id inside a body that is not in this workspace is always 422 on its field, never 404, so that 404 and 409 `conflict` mean "Este follow-up já foi concluído ou removido". The contact must take part in the deal, checked when either of them changes. `due_time` is `HH:MM`.
 

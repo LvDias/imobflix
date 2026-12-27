@@ -218,6 +218,19 @@ Both stay behind `PROPERTIES_ENABLED`. Whichever of P1b and P2a comes second mak
 
     Tests: an authorization without an end, which never gives a notice and is in force until it is ended by hand; one whose exclusivity ended and which goes on; an authorization that ends today, ended yesterday, in 30, 31, 7 and 8 days, and across the turn of the year; two in force, one per purpose; a new one that starts before the end of the current one; an assistant reading the API answer field by field; the owner anonymized while a photo is being sent and while one is being prepared, with nothing left in the storage; a former owner anonymized, with an authorization given alone and one given with somebody else; simultaneous uploads at the limit of the account and of the server.
 
+### The agreed fee at the closing
+
+Written on 2026-12-27 with its code, waiting for review. Behind `AUTHORIZATION_FEE_HINT_ENABLED`, off.
+
+- **F1.** In "Fechar negócio", when the property linked to the deal has an agreed fee in its authorization, and the deal has no fee saved, a line under the fee says "Na autorização: 5%" † or "Na autorização: R$ 9.100,00" †, with a button, "Usar 5%" † or "Usar R$ 9.100,00" †.
+- **F2.** **Nothing is filled by itself.** The button fills the field of what was agreed, percentage or amount, and the other one is calculated from the sale value, as when somebody types. It takes the place of a fee that was typed, because the person asked for it. Nothing is saved before "Fechar negócio", and the checks of the closing are the same.
+- **F3.** **Which authorization** [R]: the closing is a sale, so only one for sale, or for sale and rent, counts. For sale and rent, the line says so: "Na autorização, para venda e locação: 5%" †. Among them, only the one in force today, also in its last days.
+- **F4.** **Expired, ended, replaced or not started yet: no line** [R]. What it says may not be what is in force now, and the fee of an earlier one is never used in its place. The person still sees it in the page of the property, and types it if it is the agreement.
+- **F5.** **A deal that already has a fee, also zero, has no line,** and neither has one without a property, with a removed one, or whose authorization has no fee.
+- **F6.** **Who sees:** who already reads the authorization, with `property:read` and `customer:document`, and in an agency only in the properties whose documents they may see. For anybody else nothing shows. The reading is the one of criterion 40: no new route, and the switch gives nobody anything new to read.
+- **F7.** When it cannot be read, no line shows, and the closing goes on.
+- **F8.** **Switch.** With `AUTHORIZATION_FEE_HINT_ENABLED` or `PROPERTIES_ENABLED` off, the line is not there, the closing asks for no authorization, and `/api/me` has no `authorization_fee_hint_enabled`. There is no route for the API to refuse.
+
 ## P3. In an agency
 
 ### Whose property it is
