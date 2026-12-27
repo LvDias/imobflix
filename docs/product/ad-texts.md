@@ -52,7 +52,7 @@ A character is one code point, as in every other text of the product.
 **The data**
 
 19. **Export to the owner of the property:** not included, as the texts of the site **[confirmar]**.
-20. **Erasure:** erased with the data of the property when nobody else owns it. With another owner it stays, and is one of the texts to be reviewed by hand. The screen that confirms it names them among what goes, while the texts are on. Merging customers changes nothing.
+20. **Erasure:** erased with the data of the property when nobody else owns it. With another owner it stays, and is one of the texts to be reviewed by hand. The screen that confirms it names them among what goes, while the texts are on. With `AD_TEXTS_ENABLED` turned off after some were saved, they are erased all the same and the screen does not name them. Merging customers changes nothing.
 21. **Departure:** the texts do not go with the broker, as the ones of the site; they stay with the original of the agency and are erased with it by the term. **Closing the account** erases them. A removed property keeps them, and brings them back when restored.
 22. **Restore:** the texts are the ones of the backup, so one that was corrected or removed since comes back as it was, except of a property that was erased after it. By `backup.md`, which only hides such a property, they go when its owner is erased again (step 8 there).
 
