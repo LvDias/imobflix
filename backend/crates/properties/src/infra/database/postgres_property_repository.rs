@@ -564,7 +564,7 @@ impl PropertyRepository for PostgresPropertyRepository {
         if change.kind == HistoryKind::Removed {
             let member_id = Some(change.member_id);
             cancel_open(&mut tx, after.workspace_id, &[after.id], member_id).await?;
-            site_listing_copy::erase(&mut tx, after.workspace_id, &[after.id]).await?;
+            site_listing_copy::remove(&mut tx, after.workspace_id, after.id).await?;
         }
         site_listing_copy::refresh(&mut tx, after.workspace_id, after.id).await?;
         let (before, after) = (&change.before, &change.after);

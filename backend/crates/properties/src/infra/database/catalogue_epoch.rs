@@ -45,7 +45,7 @@ pub async fn raise(
     raise_offers(conn, workspace_id, &offers, None, cause).await
 }
 
-/// After the data of a property was written. Every part of the address that a release shows counts, but the floor.
+/// After the data of a property was written. Every part of the address that a release shows counts.
 pub async fn raise_moved(
     conn: &mut PgConnection,
     before: &Property,
@@ -58,7 +58,7 @@ pub async fn raise_moved(
     raise(conn, record.workspace_id, &[record.id], Cause::Address).await
 }
 
-fn address(property: &Property) -> ([&str; 3], [Option<&str>; 7]) {
+fn address(property: &Property) -> ([&str; 3], [Option<&str>; 7], Option<i16>) {
     let data = property.data();
     let place = [&data.state, &data.city, &data.district].map(String::as_str);
     let rest = [
@@ -70,7 +70,7 @@ fn address(property: &Property) -> ([&str; 3], [Option<&str>; 7]) {
         &data.block,
         &data.unit,
     ];
-    (place, rest.map(Option::as_deref))
+    (place, rest.map(Option::as_deref), data.floor)
 }
 
 /// Beside a write of an authorization: for every reader of the offers whose authorization for sale, or its signed file,
