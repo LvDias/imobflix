@@ -171,8 +171,9 @@ async fn a_search_is_checked_and_needs_to_write_customers() {
             search,
             version: None,
         };
-        let saved = use_case.handle(&actor(Uuid::now_v7(), permissions), request);
-        saved.await.map_err(|error| error.status().as_u16())
+        let who = actor(Uuid::now_v7(), permissions);
+        let saved = use_case.handle(&who, request).await;
+        saved.map_err(|error| error.status().as_u16())
     };
     let without_a_state = PropertySearch {
         city: Some("Goiânia".into()),

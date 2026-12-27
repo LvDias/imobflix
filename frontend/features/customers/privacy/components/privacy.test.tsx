@@ -271,15 +271,15 @@ describe("merging", () => {
 
   it.each([
     [true, "says before and in the question which search stays"],
-    [undefined, "says nothing of a search while it is off"],
+    [false, "says nothing of a search while it is off"],
   ])("with the match with properties %s, %s", async (isOn) => {
-    open(undefined, undefined, true, isOn);
+    open(undefined, undefined, true, isOn || undefined);
     await toResult();
     const text = "Se os dois tiverem o que procuram preenchido, fica o do cadastro mantido.";
     const says = (element: HTMLElement) => Boolean(element.textContent?.includes(text));
-    expect(says(screen.getByRole("region", { name: "Resultado" }))).toBe(Boolean(isOn));
+    expect(says(screen.getByRole("region", { name: "Resultado" }))).toBe(isOn);
     await press("Unir cadastros");
-    expect(says(await screen.findByRole("alertdialog"))).toBe(Boolean(isOn));
+    expect(says(await screen.findByRole("alertdialog"))).toBe(isOn);
   });
 
   it("shows who stays, sends the versions that were shown and reloads the page", async () => {

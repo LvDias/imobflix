@@ -160,7 +160,7 @@ function ChannelText({
         )}
         {canEdit && saved && <RemoveText property={property} channel={channel} version={saved.version} headingRef={headingRef} />}
       </div>
-      {canEdit && (
+      {canEdit && signature !== undefined && (
         <RecordSheet
           title={`Texto do anúncio: ${channel.name}`}
           record={recordOf(data)}
