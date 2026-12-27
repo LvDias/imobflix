@@ -4,12 +4,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { EditButton } from "@/components/shared/edit-button";
 import { ErrorState } from "@/components/shared/error-state";
-import { FormSheet, SheetPage } from "@/components/shared/form-sheet";
+import { failureText, isStale } from "@/components/shared/failure-text";
+import { FormSheet, isUnconfirmed, SheetPage } from "@/components/shared/form-sheet";
 import { formatDay } from "@/components/shared/dates";
 import { formatInternationalPhone } from "@/components/shared/international-phone";
 import { LoadingRows } from "@/components/shared/loading-rows";
 import { LoadFailure } from "@/components/shared/load-failure";
-import { pageForbidden } from "@/components/shared/messages";
+import { changeNotSaved, pageForbidden } from "@/components/shared/messages";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageNotFound } from "@/components/shared/page-not-found";
 import { OpenAllButton, RecordRows, RowGroup, RowNote } from "@/components/shared/record-rows";
@@ -234,20 +235,28 @@ function NewAddress({ site, ...place }: FormPlace & { site: MySite }) {
   );
 }
 
+function portraitFailure(error: Error) {
+  if (isUnconfirmed(error)) return "Não deu para confirmar a troca da foto. Confira antes de repetir.";
+  return isStale(error) ? changeNotSaved : failureText(error);
+}
+
 function Look({ site, broker }: { site: MySite; broker: Broker }) {
   const { usePortrait: savePortrait } = useSiteWrites();
-  const [state, setState] = useState<"pending" | "failed">();
+  const [isPending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string>();
   const image = site.portrait?.images[0];
 
   async function takeNew() {
-    if (state === "pending") return;
-    setState("pending");
+    if (isPending) return;
+    setPending(true);
+    setFailure(undefined);
     try {
       await savePortrait({ version: site.version, is_used: true });
-      setState(undefined);
       shownElement("#aparencia")?.focus();
-    } catch {
-      setState("failed");
+    } catch (error) {
+      if (error instanceof Error) setFailure(portraitFailure(error));
+    } finally {
+      setPending(false);
     }
   }
 
@@ -269,11 +278,11 @@ function Look({ site, broker }: { site: MySite; broker: Broker }) {
       {site.portrait?.is_outdated && broker.photo_url && (
         <div className="space-y-2 text-sm">
           <p>A foto do seu perfil mudou. O site ainda mostra a anterior.</p>
-          <Button variant="outline" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={state === "pending"} onClick={() => void takeNew()}>
-            {state === "pending" ? "Trocando…" : "Usar a nova"}
+          <Button variant="outline" className="h-11 aria-disabled:opacity-50 md:h-9" aria-disabled={isPending} onClick={() => void takeNew()}>
+            {isPending ? "Trocando…" : "Usar a nova"}
           </Button>
           <p role="status" className="empty:sr-only">
-            {state === "failed" && "Não deu para confirmar a troca da foto. Confira antes de repetir."}
+            {failure}
           </p>
         </div>
       )}

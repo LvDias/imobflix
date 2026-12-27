@@ -349,6 +349,19 @@ describe("the page after it", () => {
   });
 });
 
+it.each([
+  ["changed in another device", () => refuse(409, "Mudou", null, "conflict"), /Sua alteração não foi salva/],
+  ["too many tries", () => refuse(429, "Aguarde", null, "rate_limited"), /Muitas tentativas/],
+  ["no answer", () => HttpResponse.error(), /Não deu para confirmar a troca da foto/],
+])("says why the new photo was not taken: %s", async (_why, answer, text) => {
+  serveSite({ site: { ...readySite, portrait: { images: [], is_outdated: true } } });
+  server.use(http.put("*/api/site/portrait", answer));
+  open();
+  await click(/Aparência/);
+  await click("Usar a nova");
+  expect(await screen.findByText(text)).toBeInTheDocument();
+});
+
 it("when somebody turns it off, is a page that does not exist", async () => {
   serveSite();
   server.use(http.get("*/api/site", () => refuse(404, "Não encontrado", null, "not_found")), http.get("*/api/me", () => refuse(500)));
