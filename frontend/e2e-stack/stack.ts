@@ -1,7 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { expect, type BrowserContext } from "@playwright/test";
+import { createServer, type AddressInfo } from "node:net";
+import { expect } from "@playwright/test";
 
 const port = Number(process.env.WEB_PORT ?? 3400);
 export const webUrl = `http://localhost:${port}`;
@@ -151,64 +153,70 @@ export const withTerms = (versions: string, work: (apiUrl: string) => Promise<vo
     await work(apiUrl);
   });
 
-type ServerUrls = { apiUrl: string; siteUrl: string };
+/** Removes it also when it did not start, which `docker run` would leave behind. */
+async function withContainer(args: string[], work: (id: string) => Promise<void>) {
+  const id = docker("create", "--network", `${project}_default`, ...args).trim();
+  try {
+    docker("start", id);
+    await work(id);
+  } finally {
+    docker("rm", "-fv", id);
+  }
+}
+
+const ipOf = (id: string) => docker("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", id).trim();
 
 /**
- * One more API with these switches, which a server reads when it starts, and pages of its own, because they ask the API
- * that their own server knows. The two are not behind Caddy.
+ * One more API with these switches, which a server reads when it starts, pages of its own, because they ask the API that
+ * their own server knows, and a Caddy like that of the stack in front of the two: one address, as in production. The
+ * browser sends it the session of the stack, since the cookies of localhost are of every port.
  */
-const withServers = (switches: string[], work: (urls: ServerUrls) => Promise<void>) => {
-  const name = `servers-${randomUUID()}`;
-  const addressOf = (id: string, port: number) =>
-    `http://${new URL(webUrl).hostname}:${docker("port", id, `${port}/tcp`).trim().split(":").pop()}`;
-  return withOneMoreApi([...switches, "--network-alias", name, "-p", "127.0.0.1::8080"], async (api) => {
-    const [{ Config }] = JSON.parse(docker("inspect", `${project}-web-1`));
-    const environment = (Config.Env as string[]).flatMap((entry) => ["-e", entry]);
-    const pages = docker("run", "-d", "--network", `${project}_default`, ...environment, "-e", `API_INTERNAL_URL=http://${name}:8080`,
-      "-p", "127.0.0.1::3000", Config.Image).trim();
-    try {
-      const [apiUrl, siteUrl] = [`${addressOf(api, 8080)}/api`, addressOf(pages, 3000)];
-      const answers = (url: string) => fetch(url).then(({ status }) => status, () => 0);
-      await expect.poll(() => answers(`${apiUrl}/health`), { timeout: 30_000 }).toBe(200);
-      await expect.poll(() => answers(`${siteUrl}/entrar`), { timeout: 30_000 }).toBe(200);
-      await work({ apiUrl, siteUrl });
-    } finally {
-      docker("rm", "-fv", pages);
-    }
-  });
-};
+async function withServers(switches: string[], work: (url: string) => Promise<void>) {
+  // The API and the pages are told the address when they start. Held until Caddy takes it, so that nobody else does.
+  const held = createServer().listen(0, "127.0.0.1");
+  try {
+    await once(held, "listening");
+    const { port: free } = held.address() as AddressInfo;
+    const url = `http://localhost:${free}`;
+    const name = `servers-${randomUUID()}`;
+    // The addresses that Docker gives in `compose.e2e.yml`, of this Caddy and of these pages. Never the one of the visitor.
+    const ofApi = ["-e", `WEB_URL=${url}`, "-e", "TRUSTED_PROXIES=10.231.78.128/25", "--network-alias", name];
+    await withOneMoreApi([...switches, ...ofApi], async (api) => {
+      const [web, caddy] = JSON.parse(docker("inspect", `${project}-web-1`, `${project}-caddy-1`)) as { Config: { Env: string[]; Image: string } }[];
+      const like = ({ Config }: typeof web, ...args: string[]) => [...Config.Env.flatMap((entry) => ["-e", entry]), ...args, Config.Image];
+      await withContainer(like(web, "-e", `WEB_URL=${url}`, "-e", `API_INTERNAL_URL=http://${name}:8080`), async (pages) => {
+        // The names that the Caddyfile has are of the stack in the network, and the file of hosts comes first.
+        const hosts = ["--add-host", `imobflix-api:${ipOf(api)}`, "--add-host", `imobflix-web:${ipOf(pages)}`];
+        held.close();
+        await once(held, "close");
+        await withContainer(like(caddy, "--volumes-from", `${project}-caddy-1:ro`, ...hosts, "-p", `127.0.0.1:${free}:80`), async () => {
+          const answers = (path: string) => fetch(url + path).then(({ status }) => status, () => 0);
+          await expect.poll(() => answers("/api/health"), { timeout: 30_000 }).toBe(200);
+          await expect.poll(() => answers("/entrar"), { timeout: 30_000 }).toBe(200);
+          await work(url);
+        });
+      });
+    });
+  } finally {
+    if (held.listening) held.close();
+  }
+}
 
 /** The public sites only for this account. */
-export const withSite = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
+export const withSite = (workspaceId: string, work: (url: string) => Promise<void>) =>
   withServers(["-e", "BROKER_SITES_ENABLED=true", "-e", `BROKER_SITES_WORKSPACES=${workspaceId}`], work);
 
 /** The check of the CRECI only for this account, and the area of the team. */
-export const withCreciReview = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
+export const withCreciReview = (workspaceId: string, work: (url: string) => Promise<void>) =>
   withServers(["-e", "CRECI_REVIEW_ENABLED=true", "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`], work);
 
 /** The two together, with the sites of every broker of the stack whom the team checked. Only this account asks for the check. */
-export const withCheckedSites = (workspaceId: string, work: (urls: ServerUrls) => Promise<void>) =>
+export const withCheckedSites = (workspaceId: string, work: (url: string) => Promise<void>) =>
   withServers(
     ["-e", "BROKER_SITES_ENABLED=true", "-e", "BROKER_SITES_WORKSPACES=*", "-e", "CRECI_REVIEW_ENABLED=true",
       "-e", `CRECI_REVIEW_WORKSPACES=${workspaceId}`],
     work,
   );
-
-/**
- * As behind Caddy, this browser sees one address, and it is that of the product: the API refuses what a page of any other
- * sends.
- */
-export async function openAt(context: BrowserContext, { apiUrl, siteUrl }: ServerUrls) {
-  // Chromium takes a page that comes from `fulfill` as one of the internet, which asks before it reads from this computer.
-  await context.grantPermissions(["local-network-access"], { origin: webUrl });
-  await context.route(`${webUrl}/**`, async (route) => {
-    const { pathname, search } = new URL(route.request().url());
-    const url = new URL(pathname + search, pathname.startsWith("/api/") ? apiUrl : siteUrl).href;
-    if (route.request().resourceType() !== "document") return route.continue({ url });
-    // With `continue`, Chromium takes the other address as the 'self' of the policy of the page, which then blocks its own files.
-    return route.fulfill({ response: await route.fetch({ url, maxRedirects: 0 }) });
-  });
-}
 
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
 export const routinesUntil = (holds: () => Promise<boolean>) =>
