@@ -10,6 +10,8 @@ text_enum!(FinanceEntity {
     Book = "book",
     BookAccess = "book_access",
     Account = "account",
+    AccountBalance = "account_balance",
+    AccountMove = "account_move",
     Card = "card",
     Category = "category",
     Subcategory = "subcategory",

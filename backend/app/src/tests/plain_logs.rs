@@ -203,6 +203,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),
         properties_enabled: false,
         agency_properties_enabled: true,
+        account_balances_enabled: false,
         ..config()
     };
     let off = line(
@@ -257,6 +258,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"departure_packages="off""#,
                 r#"referrals="on""#,
                 r#"visits="off""#,
+                r#"account_balances="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
             ],
@@ -272,6 +274,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"departure_packages="on""#,
                 r#"referrals="off""#,
                 r#"visits="on""#,
+                r#"account_balances="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
                 "owner_notices_kept_days=all",

@@ -46,7 +46,7 @@ Reading the balance from the bank or from the statement file; a balance per card
 
 ### What was changed behind a typed balance
 
-11. An entry on or before the day of the typed balance does not change the number, because the balance came from the bank and has it already. If one was recorded, changed or removed **after** the person typed the balance, the account says how many. If it is of that same day, and happened after the person looked at the bank, typing the balance again solves it. An entry taken out of that account, or moved to a later day, is not among them: the trace is in Auditoria.
+11. An entry on or before the day of the typed balance does not change the number, because the balance came from the bank and has it already. If one was recorded, changed or removed **after** the person typed the balance, the account says how many. If it is of that same day, and happened after the person looked at the bank, typing the balance again solves it. An entry taken out of that account, or moved to a later day, is not among them, and neither is an invoice paid or a movement recorded with an earlier day: the trace is in Auditoria.
 
 ### Conferir saldo
 

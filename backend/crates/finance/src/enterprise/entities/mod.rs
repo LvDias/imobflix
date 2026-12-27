@@ -1,4 +1,5 @@
 mod account;
+mod account_balance;
 mod asset;
 mod book;
 mod book_catalog;
@@ -23,6 +24,9 @@ mod subcategory;
 mod transfer;
 
 pub use account::{Account, AccountData};
+pub use account_balance::{
+    AccountBalance, AccountBalanceData, AccountMove, AccountMoveData, AccountMovement,
+};
 pub use asset::{Asset, AssetData};
 pub use book::Book;
 pub use book_catalog::BookCatalog;

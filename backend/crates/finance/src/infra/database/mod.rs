@@ -1,4 +1,5 @@
 pub mod entry_store;
+mod postgres_account_balance_repository;
 mod postgres_book_repository;
 mod postgres_budget_repository;
 mod postgres_catalog_repository;
@@ -17,6 +18,7 @@ mod postgres_transfer_repository;
 pub mod references;
 pub mod uses;
 
+pub use postgres_account_balance_repository::PostgresAccountBalanceRepository;
 pub use postgres_book_repository::PostgresBookRepository;
 pub use postgres_budget_repository::PostgresBudgetRepository;
 pub use postgres_catalog_repository::{PostgresCatalogRepository, StoredRecord};

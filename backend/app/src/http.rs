@@ -138,6 +138,7 @@ fn finance_context(pool: &PgPool, auth: &AuthContext) -> FinanceContext {
             pool: pool.clone(),
             auth: auth.clone(),
         }))
+        .with_account_balances(auth.account_balances_enabled())
 }
 
 fn assistant_context(

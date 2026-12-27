@@ -113,6 +113,7 @@ impl Config {
                     env::var("AGENCY_PROPERTIES_ENABLED").ok().as_deref(),
                 )?,
                 visits_enabled: switch("VISITS_ENABLED")?,
+                account_balances_enabled: switch("ACCOUNT_BALANCES_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
@@ -756,6 +757,20 @@ mod tests {
             assert!(compose.contains("VISITS_ENABLED: ${VISITS_ENABLED:-false}"));
         }
         assert!(include_str!("../../../.env.example").contains("\nVISITS_ENABLED=false\n"));
+    }
+
+    #[test]
+    fn the_balances_of_the_accounts_are_off_until_somebody_turns_them_on() {
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(
+                compose.contains("ACCOUNT_BALANCES_ENABLED: ${ACCOUNT_BALANCES_ENABLED:-false}")
+            );
+        }
+        let example = include_str!("../../../.env.example");
+        assert!(example.contains("\nACCOUNT_BALANCES_ENABLED=false\n"));
     }
 
     #[test]

@@ -15,6 +15,8 @@ pub const BOOK_USES: &[&str] = &[
      WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
     "SELECT EXISTS (SELECT 1 FROM finance.assets \
      WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
+    "SELECT EXISTS (SELECT 1 FROM finance.account_moves \
+     WHERE workspace_id = $1 AND book_id = $2 AND deleted_at IS NULL)",
 ];
 
 pub const CATEGORY_USES: &[&str] = &[
@@ -51,6 +53,7 @@ mod tests {
     use crate::test_support::migrated;
 
     const REMOVABLE_WITH_THE_BOOK: &[&str] = &[
+        "account_balances",
         "accounts",
         "cards",
         "categories",

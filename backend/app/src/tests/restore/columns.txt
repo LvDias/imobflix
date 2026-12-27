@@ -80,6 +80,8 @@ customers.ownership_requests: answered_at answered_by_member_id contact_id creat
 customers.referrals: contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
 customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
 dashboards.dashboards: cards created_at id member_id name updated_at version workspace_id
+finance.account_balances: account_id amount_cents balance_on book_id created_at deleted_at id updated_at version workspace_id
+finance.account_moves: amount_cents book_id created_at deleted_at from_account_id id moved_on to_account_id workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
 finance.actions: created_at id operation record_ids user_id workspace_id
 finance.assets: book_id created_at deleted_at external_reference id kind name note updated_at value_cents valued_on version workspace_id

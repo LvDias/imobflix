@@ -39,6 +39,7 @@ use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
 use crate::{dispatcher, grant_app_role, healthcheck, http, migrate};
 
+mod account_balances;
 mod account_closure;
 mod agency_deal_links;
 mod agency_property_people;
@@ -353,6 +354,7 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         agency_properties_enabled: false,
         visits_enabled: false,
+        account_balances_enabled: true,
         person_event_retention: None,
     }
 }

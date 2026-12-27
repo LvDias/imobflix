@@ -1,3 +1,4 @@
+mod account_balance;
 mod asset;
 mod book;
 mod budget;
@@ -36,6 +37,7 @@ pub struct ApiDoc;
 impl OpenApi for ApiDoc {
     fn openapi() -> utoipa::openapi::OpenApi {
         let mut doc = book::ApiDoc::openapi();
+        doc.merge(account_balance::ApiDoc::openapi());
         doc.merge(budget::ApiDoc::openapi());
         doc.merge(catalog::ApiDoc::openapi());
         doc.merge(charge::ApiDoc::openapi());
@@ -58,6 +60,7 @@ pub fn router(context: FinanceContext) -> Router {
     guarded(
         Router::new()
             .merge(book::router(&context))
+            .merge(account_balance::router(&context))
             .merge(budget::router(&context))
             .merge(catalog::router(&context))
             .merge(charge::router(&context))
