@@ -42,6 +42,7 @@ impl UpdateTransferUseCase {
         actor: &Actor,
         request: UpdateTransferRequest,
     ) -> Result<UpdateTransferResponse, UseCaseError> {
+        actor.require_change()?;
         let (transfer, _) = self
             .desk
             .find_to_change(actor, request.id, &request.version)

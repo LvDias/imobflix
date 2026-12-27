@@ -27,6 +27,7 @@ impl UnpairTransferUseCase {
         actor: &Actor,
         request: UnpairTransferRequest,
     ) -> Result<UnpairTransferResponse, UseCaseError> {
+        actor.require_change()?;
         let (transfer, books) = self
             .desk
             .find_to_change(actor, request.id, &request.version)

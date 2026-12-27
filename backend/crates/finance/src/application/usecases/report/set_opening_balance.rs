@@ -38,6 +38,7 @@ impl SetOpeningBalanceUseCase {
         actor: &Actor,
         request: SetOpeningBalanceRequest,
     ) -> Result<SetOpeningBalanceResponse, UseCaseError> {
+        actor.require_change()?;
         let book = self.book_access.open(actor, request.book_id).await?;
         let workspace_id = actor.workspace_id();
         let data = OpeningBalanceData {
