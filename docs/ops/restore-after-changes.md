@@ -448,7 +448,46 @@ Before giving anyone access back, ask the owner of each account [confirm with le
 - which customers and properties were removed since the backup, because they are visible again. The codes of properties given after it will be given again, to other ones;
 - which developments and floor plans were removed since the backup, and what the price lists are now: an old one may be in force again.
 
-Then, for each person: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. Only then write their confirmed e-mail back in `email` and, in lower case, in `email_normalized`; they choose a new password at `/recuperar-senha`. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account.
+Then the people. Do not take off the verification of an e-mail instead of locking it: someone else could sign up over the account. This shows who is locked, with the `id` that the last command uses:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -U imobflix -d imobflix <<'SQL'
+SELECT id, name, phone FROM auth.users WHERE email = 'locked-' || id || '@example.invalid' AND deleted_at IS NULL ORDER BY name;
+SQL
+```
+
+For each person, one at a time: confirm who they are by a way that does not come from this database, as in `two-factor-reset.md`, step 1. The phone above is from the day of the backup, and does not count as that way. Only then write their confirmed e-mail back.
+
+**Somebody else chose this e-mail, and an address may carry commands for the server. Never put it inside a command.** Copy this line alone and press Enter. Nothing shows. Then type the e-mail, by hand, and press Enter:
+
+```
+read -r E_MAIL
+```
+
+This shows what you typed. **Compare it letter by letter:** whoever reads that mailbox gets the account. If it is wrong, do the block above again:
+
+```
+printf '%s\n' "$E_MAIL"
+```
+
+Now this one, changing only `<postgres>` and `<id>`:
+
+```
+docker exec -i <postgres> psql -v ON_ERROR_STOP=1 -v email="$E_MAIL" -U imobflix -d imobflix <<'SQL'
+UPDATE auth.users
+   SET email = :'email', updated_at = now(),
+       email_normalized = CASE WHEN lower(:'email') ~ '@(gmail|googlemail)[.]com$'
+           THEN replace(split_part(split_part(lower(:'email'), '@', 1), '+', 1), '.', '') || '@gmail.com'
+           ELSE lower(:'email') END
+ WHERE id = '<id>' AND email = 'locked-' || id || '@example.invalid' AND deleted_at IS NULL
+   AND :'email' ~ '^[^@ ]+@[^@ ]+[.][^@ ]+$'
+RETURNING id, email;
+SQL
+```
+
+- **One line with the `id` and the e-mail, and `UPDATE 1`:** done. The person chooses a new password at `/recuperar-senha`.
+- **`UPDATE 0`:** nothing changed. The `id` is wrong, the e-mail is not whole, or this person already has theirs back.
+- **`ERROR`:** nothing changed. If it says `users_verified_email_key`, another login already has this e-mail: stop and ask for help.
 
 ## A file that nobody can read
 
