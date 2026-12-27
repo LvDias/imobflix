@@ -11,7 +11,8 @@ type Site = Schemas["MySiteDto"];
 type Listing = Schemas["MySiteListingRowDto"];
 type Draft = Schemas["MySiteListingDto"];
 
-const picture = "/icon.svg";
+// It has to open: a photo that does not is not offered.
+const picture = "/icon1.png";
 const id = (index: number) => `0193e0a0-0000-7000-8000-e${String(index).padStart(11, "0")}`;
 const late = "Quem já abriu o site pode ver a foto por até 1 hora.";
 
