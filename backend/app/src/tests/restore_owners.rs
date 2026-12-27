@@ -711,6 +711,47 @@ async fn the_payments_of_the_rentals_come_back_as_they_are_now_and_to_who_receiv
     drop_copy(&pool, restored).await;
 }
 
+/// A name that it does not know would keep it from showing the history.
+#[sqlx::test(migrations = false)]
+async fn a_version_from_before_the_percentages_reads_the_history_of_a_rental(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let ana = Person::ana(&pool).await;
+    let old = router(pool.clone());
+    let session = ana.sign_in(&old).await;
+    let person = |name: &str| json!({ "name": name, "whatsapp": "62900000008" });
+    let rui = contact(&old, &session, person("Rui")).await;
+    let lia = contact(&old, &session, person("Lia")).await;
+    let flat = property(&old, &session, json!({ "purpose": "sale_and_rent" })).await;
+    let set = set_owners(&old, &session, &flat, (1, &[&rui])).await;
+    assert_eq!(set.0, 200, "{}", set.1);
+    rent((&old, &session), &flat, &[&rui, &lia]).await;
+
+    let (pool, restored) = copy(pool).await;
+    run(
+        &pool,
+        "UPDATE properties.rental_events SET kind = 'corrected', fields = '{rent,landlord_shares}'",
+    )
+    .await;
+    run(
+        &restored,
+        "ALTER TABLE properties.rental_parties DROP COLUMN share CASCADE; \
+         ALTER TABLE properties.rentals DROP COLUMN shares_set_at",
+    )
+    .await;
+    run(
+        &restored,
+        &KEEP.replace("imobflix_before", &name_of(&pool).await),
+    )
+    .await;
+    let fields: Vec<Vec<String>> =
+        sqlx::query_scalar("SELECT fields FROM properties.rental_events")
+            .fetch_all(&restored)
+            .await
+            .unwrap();
+    assert_eq!(fields, [["rent"]]);
+    drop_copy(&pool, restored).await;
+}
+
 /// Whose each property is and who looks after it.
 async fn sides(pool: &PgPool) -> Vec<(Uuid, String, Option<Uuid>)> {
     let sides = "SELECT id, belongs_to, captor_member_id FROM properties.properties ORDER BY id";

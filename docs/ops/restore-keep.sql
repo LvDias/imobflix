@@ -983,6 +983,10 @@ BEGIN
             CALL pg_temp.replace_rows('properties.rentals', 'EXISTS (SELECT 1 FROM properties.properties p WHERE p.id = w.property_id)');
             CALL pg_temp.replace_rows('properties.rental_adjustments', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
             CALL pg_temp.replace_rows('properties.rental_events', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
+            -- A version from before the percentages does not know this name, and could not show the history.
+            IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'properties.rental_parties'::regclass AND attname = 'share') THEN
+                UPDATE properties.rental_events SET fields = array_remove(fields, 'landlord_shares') WHERE 'landlord_shares' = ANY (fields);
+            END IF;
             CALL pg_temp.replace_rows('properties.rental_files', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)');
             CALL pg_temp.replace_rows('properties.rental_parties', 'EXISTS (SELECT 1 FROM properties.rentals r WHERE r.id = w.rental_id)
                 AND EXISTS (SELECT 1 FROM customers.contacts c WHERE c.id = w.contact_id)');

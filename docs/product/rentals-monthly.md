@@ -135,9 +135,9 @@ Approved by the product owner on 2026-12-27, switched off until he turns it on. 
 20.2. **What is kept.** In the rental, one percentage for each landlord, from 0 to 100 with up to 4 decimals, that together make **exactly 100%.** Another sum is refused (422) saying how much they make now. Four decimals because three equal parts are 33,3334, 33,3333 and 33,3333. Only when the rent goes through the account of the broker (`rent_receiver` = `broker`): in the second way there is no transfer to divide. Optional: a rental with none of them works as before.
 
 20.3. **The proposal is of the API, in cents, and is never stored.** For each landlord of today the month answers what to propose now:
-    - What is each one's of the month: the percentage over everything transferred until now plus "A repassar". **The cents that are left go one by one to the first ones,** in the order of the ids of the customers and never to who has 0%: R$ 1.161,29 in three equal parts is 387,10, 387,10 and 387,09.
-    - What is missing for each one: that part, less what they already received in the month, and never below zero.
-    - **The proposals always add up to "A repassar".** When somebody received more than their part, what is left is divided among the others by what is missing for each.
+    - What is each one's of the month: the percentage over what the landlords of today already received in the month plus "A repassar". What went to who left the rental is not in it. **The cents that are left go one by one to the first ones,** in the order of the ids of the customers and never to who has 0%: R$ 1.161,29 in three equal parts is 387,10, 387,10 and 387,09.
+    - What is missing for each one: that part, less what they already received in the month, and never below zero. Who received more than their part gets nothing more, and **what they received above it is taken off the parts of the others by the percentages,** from the last ones when a cent is left, again until nobody is above.
+    - **The proposals always add up to "A repassar", and paying one as proposed never changes another.** With the three equal parts above, the first one paid and then a discount of R$ 300,00: 237,10 and 237,09, in any order.
 
 20.4. **Each transfer is still confirmed by the person, one by one.** Choosing who receives fills the amount with the proposal of that landlord, and the person can type another one. Nothing is refused for not following the percentage, and 19 goes on counting over the whole "A repassar". A part paid today leaves the rest proposed for the next time.
 

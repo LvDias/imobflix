@@ -1,5 +1,6 @@
 //! What the customers need of the rentals that a person is in.
 
+use rust_decimal::Decimal;
 use shared_kernel::{UseCaseError, clock};
 use sqlx::{AssertSqlSafe, PgConnection};
 use time::{Date, OffsetDateTime};
@@ -216,7 +217,7 @@ struct PartyRentalFileRow {
     ended_on: Option<Date>,
 }
 
-fn landlord_terms(rental: &Rental, contact_id: Uuid) -> LandlordTerms {
+fn landlord_terms(rental: &Rental, share: Option<Decimal>) -> LandlordTerms {
     let terms = &rental.record().terms;
     let management = terms.management.as_ref();
     let (fee_cents, fee_percentage, fee_base) = match management.and_then(|one| one.fee) {
@@ -235,10 +236,7 @@ fn landlord_terms(rental: &Rental, contact_id: Uuid) -> LandlordTerms {
         fee_base,
         transfer_day: management.and_then(|one| one.transfer_day),
         brokerage_cents: terms.brokerage_cents,
-        transfer_percentage: terms
-            .shares()
-            .get(&contact_id)
-            .map(|share| share.normalize().to_string()),
+        transfer_percentage: share.map(|share| share.normalize().to_string()),
     }
 }
 
@@ -462,6 +460,17 @@ pub async fn export_party_rentals(
         .bind(rental.record().id)
         .fetch_all(&mut *conn)
         .await?;
+        // Also when the ones of the rental do not make 100 any more.
+        let share: Option<Decimal> = sqlx::query_scalar(
+            "SELECT share FROM properties.rental_parties \
+             WHERE workspace_id = $1 AND rental_id = $2 AND contact_id = $3 AND role = 'landlord'",
+        )
+        .bind(workspace_id)
+        .bind(rental.record().id)
+        .bind(contact_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .flatten();
         let record = rental.record();
         let terms = &record.terms;
         let ending = record.ending.as_ref();
@@ -501,7 +510,7 @@ pub async fn export_party_rentals(
             has_ending_reason: ending.is_some_and(|ending| ending.reason.is_some()),
             landlord: roles
                 .contains(&RentalRole::Landlord)
-                .then(|| landlord_terms(&rental, contact_id)),
+                .then(|| landlord_terms(&rental, share)),
             months: months.map(|sheet| month_of(sheet, &roles)).collect(),
             files,
             roles: roles.iter().map(|role| role.as_str().to_owned()).collect(),
