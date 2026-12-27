@@ -223,6 +223,8 @@ pub struct SiteListingChange {
     pub title: Option<String>,
     pub description: Option<String>,
     pub photos: Vec<ChosenPhoto>,
+    /// The photos that came after the last check go on being new.
+    pub keeps_new_photos: bool,
     pub member_id: Uuid,
 }
 

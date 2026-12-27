@@ -10,7 +10,7 @@ import type { components } from "@/lib/api/schema";
 import { server } from "@/test/server";
 import { useMySite } from "../api/use-my-site";
 import { ListingsSection } from "./listings-section";
-import { draft, listing, refuse, renderPanel, serveSite, takenOff } from "./test-support";
+import { draft, listing, page, refuse, renderPanel, serveSite, takenOff } from "./test-support";
 
 type Listing = components["schemas"]["MySiteListingRowDto"];
 type Draft = components["schemas"]["MySiteListingDto"];
@@ -243,6 +243,27 @@ describe("a property on the site", () => {
     expect(await screen.findByText("Imóvel de volta ao site.")).toBeInTheDocument();
     expect(sent.map(({ what }) => what)).toEqual(["DELETE f1", "PUT f1"]);
     expect(sent[0].body).toBe("3");
+    // The photos that came after the check are still to be seen.
+    expect(sent[1].body).toMatchObject({ is_checked: true, keeps_new_photos: true });
+  });
+
+  it.each<[string, number, string[] | undefined, string | undefined]>([
+    ["with room", 1, ["f2", "f1", "a1"], undefined],
+    ["with 6 others now", 5, undefined, "Confira os destaques: ele pode ter ficado fora."],
+  ])("comes back to its place in the highlights, %s", async (_when, others, order, warning) => {
+    const more = Array.from({ length: others }, (_, place) =>
+      listing({ property_id: `0193e0a0-0000-7000-8000-0000000000a${place + 1}`, code: `IM-000${place}`, highlight_position: place + 3 }),
+    );
+    const first = { ...house, highlight_position: 1 };
+    open({ chosen: [first, listing({ highlight_position: 2 }), ...more] });
+    await click("Mais ações de IM-0042");
+    await click("Tirar do site");
+    expect(await screen.findByText("Imóvel fora do site.")).toBeInTheDocument();
+    server.use(http.get("*/api/site/listings", () => page([first, listing(), ...more])));
+    await click("Desfazer");
+    expect(await screen.findByText("Imóvel de volta ao site.")).toBeInTheDocument();
+    if (warning) expect(screen.getByText(warning)).toBeInTheDocument();
+    expect(sent.find(({ what }) => what === "highlights")?.body).toEqual(order);
   });
 
   it.each<[string, () => Draft]>([

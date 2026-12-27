@@ -36,7 +36,7 @@ export function ListingsSection({
 }) {
   const { chosen, waiting_check: waiting } = site.listings;
   const query = useListings({ is_chosen: true });
-  const { putBack, takeOff } = useSiteWrites();
+  const { highlightAgain, putBack, takeOff } = useSiteWrites();
   const order = useHighlightOrder(chosen > 0);
   const control = useSheet(headingRef);
   const [task, setTask] = useState<Task>({ done: 0 });
@@ -57,14 +57,17 @@ export function ListingsSection({
     control.show(opener);
   }
 
-  async function undo(out: Listing) {
+  async function undo(out: Listing, position: Listing["highlight_position"]) {
     const id = out.property_id;
     giveFocusBack();
     try {
       const isBack = await putBack(out);
       dropDoubt(id);
       if (!isBack) return void toast.error(changeNotSaved);
-      toast.success("Imóvel de volta ao site.");
+      const isPlaced = typeof position !== "number" || (await highlightAgain(id, position).catch(() => false));
+      toast.success("Imóvel de volta ao site.", {
+        description: isPlaced ? undefined : "Confira os destaques: ele pode ter ficado fora.",
+      });
     } catch (error) {
       if (!saidDoubt(error, id, "o imóvel voltou para o site", "confira na lista antes de repetir")) saidFailure(error);
     }
@@ -81,7 +84,7 @@ export function ListingsSection({
         description: photoLate,
         duration: 10_000,
         classNames: lastingNotice.classNames,
-        ...(mayUndo && { action: { label: "Desfazer", onClick: () => void undo(out) } }),
+        ...(mayUndo && { action: { label: "Desfazer", onClick: () => void undo(out, listing.highlight_position) } }),
       });
       return true;
     } catch (error) {

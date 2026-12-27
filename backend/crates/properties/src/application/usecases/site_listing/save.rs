@@ -20,6 +20,7 @@ pub struct SaveSiteListingRequest {
     pub is_checked: bool,
     /// The person read what was found, and it is right as it is.
     pub accepts_findings: bool,
+    pub keeps_new_photos: bool,
 }
 
 pub struct SaveSiteListingUseCase {
@@ -77,6 +78,7 @@ impl SaveSiteListingUseCase {
             title,
             description,
             photos,
+            keeps_new_photos: request.keeps_new_photos,
             member_id: desk.member_id(actor).await?,
         };
         self.desk

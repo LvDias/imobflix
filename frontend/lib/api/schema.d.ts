@@ -11707,6 +11707,8 @@ export interface components {
             accepts_findings?: boolean;
             description: string | null;
             is_checked: boolean;
+            /** @description It only comes back as it was: the photos that came after the last check go on being new. */
+            keeps_new_photos?: boolean;
             photos: components["schemas"]["ChosenSitePhotoBody"][];
             title: string | null;
             /** Format: int64 */

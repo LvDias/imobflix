@@ -979,7 +979,8 @@ impl SiteListingRepository for PostgresSiteListingRepository {
              sha256(convert_to(coalesce(p.description, ''), 'UTF8')), now(), now(), 1, {} \
              FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
              ON CONFLICT (property_id) DO UPDATE SET title = excluded.title, \
-             description = excluded.description, is_chosen = true, is_checked = true, checked_at = excluded.checked_at, \
+             description = excluded.description, is_chosen = true, is_checked = true, \
+             checked_at = CASE WHEN $6 THEN l.checked_at ELSE excluded.checked_at END, \
              checked_by_member_id = excluded.checked_by_member_id, \
              source_text_hash = excluded.source_text_hash, \
              published_at = CASE WHEN l.is_chosen THEN l.published_at ELSE excluded.published_at END, \
@@ -996,6 +997,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
             .bind(&change.title)
             .bind(&change.description)
             .bind(change.member_id)
+            .bind(change.keeps_new_photos)
             .execute(&mut *tx)
             .await?;
         if write_photos(&mut tx, workspace_id, &change, was_chosen).await? {

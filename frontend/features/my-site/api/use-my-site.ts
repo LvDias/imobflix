@@ -48,7 +48,7 @@ export const useBroker = () =>
 
 type ListingFilters = { is_chosen?: boolean; only_ready?: boolean; has_hold?: boolean; search?: string };
 
-async function readListings(query: ListingFilters & { page: number; per_page: number }, signal: AbortSignal) {
+async function readListings(query: ListingFilters & { page: number; per_page: number }, signal?: AbortSignal) {
   const { data, error, response } = await api.GET("/api/site/listings", { params: { query }, signal });
   if (!data) throw new ApiError(response, error);
   return data;
@@ -66,24 +66,22 @@ export const useListings = (filters: ListingFilters) =>
 // A new order names all of them, and they may be in any page of the list.
 type Highlight = Pick<Listing, "code" | "property_id" | "title">;
 
+async function readHighlights(signal?: AbortSignal) {
+  const rows: Listing[] = [];
+  for (let page = 1; ; page++) {
+    const { data, meta } = await readListings({ is_chosen: true, page, per_page: 100 }, signal);
+    rows.push(...data);
+    if (page * meta.per_page >= meta.total) break;
+  }
+  return rows
+    .flatMap(({ code, highlight_position, property_id, title }) =>
+      typeof highlight_position === "number" ? { code, highlight_position, property_id, title } : [],
+    )
+    .toSorted((a, b) => a.highlight_position - b.highlight_position);
+}
+
 export const useHighlights = (enabled: boolean) =>
-  useQuery({
-    queryKey: highlightsKey,
-    queryFn: async ({ signal }) => {
-      const rows: Listing[] = [];
-      for (let page = 1; ; page++) {
-        const { data, meta } = await readListings({ is_chosen: true, page, per_page: 100 }, signal);
-        rows.push(...data);
-        if (page * meta.per_page >= meta.total) break;
-      }
-      return rows
-        .flatMap(({ code, highlight_position, property_id, title }) =>
-          typeof highlight_position === "number" ? { code, highlight_position, property_id, title } : [],
-        )
-        .toSorted((a, b) => a.highlight_position - b.highlight_position);
-    },
-    enabled,
-  });
+  useQuery({ queryKey: highlightsKey, queryFn: ({ signal }) => readHighlights(signal), enabled });
 
 export const useHeldListings = (enabled: boolean) =>
   useQuery({
@@ -162,6 +160,17 @@ export function useSiteWrites() {
       ),
     );
 
+  // In the new order at once: the row that moves takes the focus with it. A new one comes with the next reading.
+  const highlight = (property_ids: string[]) =>
+    thenRead(
+      highlightsKey,
+      api.PUT("/api/site/highlights", { body: { property_ids } }).then(({ error, response }) => {
+        if (!response.ok) throw new ApiError(response, error);
+        const rows = client.getQueryData<Highlight[]>(highlightsKey);
+        return rows && property_ids.flatMap((id) => rows.filter(({ property_id }) => property_id === id));
+      }),
+    );
+
   return {
     update: (body: Schemas["UpdateSiteBody"]) => thenRead(settingsKey, answer(api.PUT("/api/site", { body }))),
     changeAddress: (body: Schemas["ChangeSiteAddressBody"]) =>
@@ -186,19 +195,19 @@ export function useSiteWrites() {
         photos: photos.filter(({ is_chosen }) => is_chosen).map(({ caption, photo_id }) => ({ caption, photo_id })),
         is_checked: true,
         accepts_findings: true,
+        keeps_new_photos: true,
       });
       return true;
     },
-    // In the new order at once: the row that moves takes the focus with it. A new one comes with the next reading.
-    highlight: (property_ids: string[]) =>
-      thenRead(
-        highlightsKey,
-        api.PUT("/api/site/highlights", { body: { property_ids } }).then(({ error, response }) => {
-          if (!response.ok) throw new ApiError(response, error);
-          const rows = client.getQueryData<Highlight[]>(highlightsKey);
-          return rows && property_ids.flatMap((id) => rows.filter(({ property_id }) => property_id === id));
-        }),
-      ),
+    highlight,
+    // In the place where it was, among the ones of now. False when there is no more room.
+    async highlightAgain(id: string, position: number) {
+      const ids = (await readHighlights()).map(({ property_id }) => property_id);
+      if (ids.includes(id)) return true;
+      if (ids.length >= maxHighlights) return false;
+      await highlight(ids.toSpliced(position - 1, 0, id));
+      return true;
+    },
     reload: () => Promise.all([readAgain(client, settingsKey), readAgain(client, formKey)]),
     reloadDraft: (id: string) => readAgain<ListingDraft>(client, [...siteKey, "draft", id]),
   };

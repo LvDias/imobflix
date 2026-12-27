@@ -203,6 +203,7 @@ impl Scene {
             photos: photos.collect(),
             is_checked: true,
             accepts_findings: false,
+            keeps_new_photos: false,
         }
     }
 
@@ -491,6 +492,25 @@ async fn without_a_ready_photo_it_is_out_and_the_photo_leaves_with_it(pool: PgPo
     let after = scene.found(id).await.unwrap();
     assert!(after.changed_at > before);
     assert_eq!(after.published_at, listing.published_at);
+}
+
+#[sqlx::test(migrations = false)]
+async fn undoing_the_removal_keeps_the_new_photos_as_new(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.property(json!({})).await;
+    let photo = scene.photo(id).await;
+    scene.save(Scene::request(id, 0, &[photo])).await;
+    scene.photo(id).await;
+    for (version, keeps_new_photos, new_photos) in [(1, true, 1), (3, false, 0)] {
+        let off = scene.panel.take_off.handle(&scene.ana, id, version).await;
+        off.unwrap();
+        let request = Scene::request(id, version + 1, &[photo]);
+        let back = SaveSiteListingRequest {
+            keeps_new_photos,
+            ..request
+        };
+        assert_eq!(scene.save(back).await.row.new_photos, new_photos);
+    }
 }
 
 #[sqlx::test(migrations = false)]
