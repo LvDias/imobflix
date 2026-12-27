@@ -2,6 +2,7 @@
 
 import { createParser, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useRef, useState } from "react";
+import { cn } from "cn";
 import { ErrorState } from "@/components/shared/error-state";
 import { FormField } from "@/components/shared/form-field";
 import { pageForbidden } from "@/components/shared/messages";
@@ -20,6 +21,7 @@ import {
   useUnassignedCount,
 } from "../api/use-agenda";
 import { BirthdaysView } from "./birthdays-view";
+import { CalendarView } from "./calendar-view";
 import { FollowUpsView } from "./follow-ups-view";
 import { ResultMessage } from "@/features/customers/shared/components/result-message";
 import { ViewLink } from "@/components/shared/view-link";
@@ -39,7 +41,7 @@ const personParser = createParser({
   serialize: String,
 }).withDefault(mine);
 
-const address = { ver: parseAsStringLiteral(["aniversarios"]), responsavel: personParser };
+const address = { ver: parseAsStringLiteral(["follow-ups", "aniversarios"]), responsavel: personParser };
 
 function resultText(count: number, one: string, many: string) {
   return count === 0 ? `Nenhum ${one}.` : `${count} ${count === 1 ? one : many}.`;
@@ -92,16 +94,20 @@ function Agenda({
     inAgency || person !== mine || hasChosen || membersFailed || leftFailed || Boolean(others?.length) || left > 0;
 
   const showsBirthdays = ver === "aniversarios";
-  const late = useLateFollowUps(assignee, !showsBirthdays);
-  const today = useTodayFollowUps(assignee, !showsBirthdays);
-  const next = useNextFollowUps(assignee, !showsBirthdays);
+  const showsList = ver === "follow-ups";
+  const showsCalendar = ver === null;
+  const late = useLateFollowUps(assignee, showsList);
+  const today = useTodayFollowUps(assignee, showsList);
+  const next = useNextFollowUps(assignee, showsList);
   const birthdays = useBirthdays(showsBirthdays);
   const followUps = late.data && today.data && next.data && late.data.total + today.data.length + next.data.total;
   const result = showsBirthdays
     ? birthdays.data && resultText(birthdays.data.length, "aniversário", "aniversários")
-    : followUps === undefined
+    : followUps === undefined || showsCalendar
       ? undefined
       : resultText(followUps, "follow-up", "follow-ups");
+
+  const ofPerson: { responsavel?: string } = person === mine ? {} : { responsavel: person };
 
   const choose = (value: string) => {
     setHasChosen(true);
@@ -110,7 +116,7 @@ function Agenda({
 
   return (
     <FollowUpProvider source={source} PropertySearch={PropertySearch}>
-      <div className="max-w-3xl space-y-6">
+      <div data-full-width={showsCalendar || undefined} className={cn("space-y-6", !showsCalendar && "max-w-3xl")}>
         <PageHeader
           title="Agenda"
           actions={
@@ -121,14 +127,14 @@ function Agenda({
           }
         />
         <nav aria-label="Agenda" className="flex border-b large-text:flex-wrap">
-          <ViewLink href={{ pathname: "/agenda", query: person === mine ? {} : { responsavel: person } }} active={!showsBirthdays}>
+          <ViewLink href={{ pathname: "/agenda", query: ofPerson }} active={showsCalendar}>
+            Calendário
+          </ViewLink>
+          <ViewLink href={{ pathname: "/agenda", query: { ver: "follow-ups", ...ofPerson } }} active={showsList}>
             Follow-ups
           </ViewLink>
           <ViewLink
-            href={{
-              pathname: "/agenda",
-              query: { ver: "aniversarios", ...(person !== mine && { responsavel: person }) },
-            }}
+            href={{ pathname: "/agenda", query: { ver: "aniversarios", ...ofPerson } }}
             active={showsBirthdays}
           >
             Aniversários
@@ -166,19 +172,23 @@ function Agenda({
                 </FormField>
               </div>
             )}
-            <FollowUpsView
-              key={person}
-              late={late}
-              today={today}
-              next={next}
-              filtered={person !== mine && person !== everyone}
-              unassigned={person === unassigned}
-              inAgency={inAgency}
-              onShowMine={() => {
-                choose(mine);
-                personRef.current?.focus();
-              }}
-            />
+            {showsCalendar ? (
+              <CalendarView assignee={assignee} />
+            ) : (
+              <FollowUpsView
+                key={person}
+                late={late}
+                today={today}
+                next={next}
+                filtered={person !== mine && person !== everyone}
+                unassigned={person === unassigned}
+                inAgency={inAgency}
+                onShowMine={() => {
+                  choose(mine);
+                  personRef.current?.focus();
+                }}
+              />
+            )}
           </>
         )}
       </div>

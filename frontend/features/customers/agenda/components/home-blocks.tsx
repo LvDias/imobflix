@@ -289,7 +289,7 @@ export function TodayBlock({ PropertySearch }: { PropertySearch?: PropertySlots[
         }
         query={query}
         headingRef={headingRef}
-        action={<BlockLink href="/agenda">{withMore("Ver agenda", more)}</BlockLink>}
+        action={<BlockLink href="/agenda?ver=follow-ups">{withMore("Ver agenda", more)}</BlockLink>}
       >
         <ul className="divide-y">
           {[...today, ...late].map((followUp) => (

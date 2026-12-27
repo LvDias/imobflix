@@ -3006,7 +3006,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first */
+        /** @description Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first. With from and to, both or none and at most 42 days, only those of these days, and the completed ones too */
         get: operations["listFollowUps"];
         put?: never;
         post: operations["registerFollowUp"];
@@ -9452,6 +9452,8 @@ export interface components {
             due_time?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description Only when true: in the list of a period, one that was already completed. */
+            is_completed?: boolean;
             visit?: components["schemas"]["VisitDto"] | null;
         };
         FollowUpListResponse: {
@@ -16649,6 +16651,8 @@ export interface operations {
             query?: {
                 page?: number;
                 per_page?: number;
+                from?: string;
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -16656,7 +16660,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description From today to 30 days ahead, the nearest first. February 29 is on the 28th in common years */
+            /** @description From today to 30 days ahead, or from and to, both or none and at most 42 days. The nearest first. February 29 is on the 28th in common years */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30798,6 +30802,8 @@ export interface operations {
                 assignee?: string;
                 contact_id?: string;
                 deal_id?: string;
+                from?: string;
+                to?: string;
             };
             header?: never;
             path?: never;

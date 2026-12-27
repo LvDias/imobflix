@@ -2412,11 +2412,29 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "From today to 30 days ahead, the nearest first. February 29 is on the 28th in common years",
+            "description": "From today to 30 days ahead, or from and to, both or none and at most 42 days. The nearest first. February 29 is on the 28th in common years",
             "content": {
               "application/json": {
                 "schema": {
@@ -21528,7 +21546,7 @@
         "tags": [
           "follow_up"
         ],
-        "description": "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first",
+        "description": "Open follow-ups, the earliest first and, on the same day, those with a time first. assignee is a member id, me, or nobody for those left by who is no longer in the workspace (owner and admin only); without it, everyone's. when=late is of days before today, in São Paulo; when=today is the whole day, also what its time has passed; when=until_today is both, late first. With from and to, both or none and at most 42 days, only those of these days, and the completed ones too",
         "operationId": "listFollowUps",
         "parameters": [
           {
@@ -21589,6 +21607,24 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           }
         ],
@@ -51604,6 +51640,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "is_completed": {
+            "type": "boolean",
+            "description": "Only when true: in the list of a period, one that was already completed."
           },
           "visit": {
             "oneOf": [
