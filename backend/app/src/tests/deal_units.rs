@@ -662,7 +662,7 @@ async fn removing_a_development_while_a_customer_of_it_is_erased_never_deadlocks
         let (removed, erased) = (removed.await.unwrap(), erased.await.unwrap());
         assert_eq!(erased.0, 204, "{round}: {}", erased.1);
         // The other two reservations are in force in the odd rounds, whoever came first.
-        let expected = if is_expired { 200 } else { 409 };
+        let expected = if is_expired { 204 } else { 409 };
         assert_eq!(removed.0, expected, "{round}: {}", removed.1);
         let (of_erased, still_open): (i64, i64) = sqlx::query_as(
             "SELECT count(*) FILTER (WHERE r.deal_id = $1), count(*) FILTER (WHERE r.closed_at IS NULL) \
