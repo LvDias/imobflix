@@ -22,6 +22,18 @@ Newest first. Each entry: date, decision, who decided, why. Overrides `docs/prod
 - **While a fee of a rental is in the book with a wrong amount, no other of that rental is confirmed.** Why: a receipt removed and recorded again is another record, and without this the same month would have two entries. The cost: one more step before the next fee.
 - **After a complete return from a backup, every review of today is asked for again.** Why: the months stay as today and the finance goes back, so a fee would be lost in silence, or stay with an old amount.
 
+## 2026-12-27 — "Melhorar com IA" in the texts of the profile
+
+**Decided by the product owner:** a button with a glitter icon beside "Apresentação" and "Experiência", which sends the text to Claude with the key of EasyPanel and improves it.
+
+**Decided while building; reversible:**
+
+- **It works with the chat turned off by the owner, and without the acceptance of the chat.** Why: only the text that the person typed goes, when they ask, and nothing is read from the records. The notice stays beside the button. The cost: turning the chat off does not turn this off; only the server does, by the key or by the list of accounts.
+- **No variable of its own.** The five of the chat turn on both, for the same accounts.
+- **Each use counts as one of the 30 messages of the day, and in the same ceilings.** Why: one count needs no new table, and the spend is the same money.
+- **A text with a valid CPF or CNPJ is refused, not masked.** Why: a mask would end in the public presentation.
+- **What is typed while the AI writes wins, and the answer is dropped,** although it was charged.
+
 ## 2026-12-25 — Migrations over a database with data
 
 **Decided by the Maestro; reversible:**

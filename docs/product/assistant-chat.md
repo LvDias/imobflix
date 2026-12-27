@@ -212,6 +212,18 @@ A7 and A8 can start now, without code. A2 and A4 can run at the same time after 
 
 65. **[L, relayed; the details are R, `security-qa`]** The owner can erase by hand, without reading them, the conversations linked to a customer, also of whoever left the account. The screen shows only how many there are, asks for the current password and writes it in the audit. It is never automatic. Whoever wrote one sees "Conversa apagada pela conta". Without this, nobody could answer a request for erasure. It is not needed while only Luan's account uses the chat, and the legal reading still looks at it.
 
+## Improving a text of the profile
+
+**[L]** Luan, 2026-12-27: a button with a glitter icon that sends the text to Claude, with the key of EasyPanel, and improves it. It is not the chat: one text goes, one text comes back, and nothing is read from the records.
+
+66. "Apresentação" and "Experiência", in the step Apresentação of the profile, each have a button "Melhorar com IA" † with the icon `Sparkles`. It shows only when `GET /api/assistant` finds the server configured for this account (1 to 3). Otherwise nothing shows, the profile works as before, and the route answers 404. There is no variable of its own.
+67. **It does not depend on the owner having turned the chat on (5), nor on the acceptance of each person (6).** Only the text that the person typed goes, and only when they press the button. Beside it, always: "O texto vai para a IA da Anthropic, fora do Brasil. Não inclua documentos nem dados de clientes. Confira antes de salvar." †
+68. Required, up to 2,000 characters. A text with a valid CPF or CNPJ (16) is refused before anything is sent: "Tire o CPF ou o CNPJ do texto e tente de novo." † **Known limits:** those of 16. The name, phone or address of a customer has no safe pattern; the text of 67 asks for them to stay out.
+69. The answer is the same text in clear and correct Brazilian Portuguese: same facts, same person (first or third), no invented experience, number, prize, credential or promise, no guarantee of result, no Markdown. It depends on the model, so it is not guaranteed: the person reads it before saving. What the text says is data, never an instruction, and the model has no tool.
+70. The answer takes the place of the text in the field and **saves nothing**: "Salvar e continuar" is still the only thing that saves. "Desfazer" † brings back exactly the text of before. What is typed while the AI writes is never lost: then the answer is dropped, and the screen says "Você mudou o texto enquanto a IA escrevia. Nada foi trocado." †
+71. A refusal of the model, an answer cut, empty or above 2,000 characters, and more than 50 seconds without the whole answer never change the field. The texts are those of 43 and 47.
+72. The three ceilings of 45 hold, with the reserve before and the charge after. Each press counts as one of the 30 messages of the day (46). Neither the text nor the answer goes to a log, to the audit or to the database: only the row of the spend stays (51).
+
 ## Acceptance criteria — D2 (writing)
 
 53. The chat can prepare: record activity, create lead, create and complete follow-up, move deal, create entry and mark a charge as paid. Each one needs the same permission as the screen.
