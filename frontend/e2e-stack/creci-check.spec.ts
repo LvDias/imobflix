@@ -184,7 +184,9 @@ test("our team checks a CRECI, and the broker follows it until the suspension; t
       }
       const asNext = (first: string) => answerTo(team.request, `${webUrl}/${first}/creci`, { asked: first, RSC: "1" });
       const [hidden, unknown] = [await asNext("equipe"), await asNext("nenhum")];
+      // The bodies are never equal: Next writes the id of each request in them.
       expect({ ...hidden, text: "" }).toEqual({ ...unknown, text: "" });
+      for (const { text } of [hidden, unknown]) expect(text).not.toMatch(/\(platform\)|_unknown|x-outsider/);
       expect((await get<Schemas["ProfileDto"]>(context, "/profile")).creci_check ?? null).toBeNull();
       const body = { identification_version: 1, creci_version: 2, consent_version: 1 };
       expect((await call(context, "POST", "/profile/creci-check-requests", body)).status).toBe(404);

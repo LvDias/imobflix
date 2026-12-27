@@ -86,7 +86,7 @@ Write the day and put the whole answer in the place of the one before: it is alw
 
 `BROKER_SITES_WORKSPACES`, and later `CATALOGUE_WORKSPACES`, have the accounts chosen by hand. Changing one of them to `*` lets in every individual account whose owner is checked, and nobody else. **With `CRECI_REVIEW_ENABLED` out of the panel, `*` stops the API and the site goes down.** For each list, in this order:
 
-1. The review is on, and `CRECI_REVIEW_WORKSPACES` has every account of the list, or `*`. **Listing an agency opens the block to every broker in it, also to whoever enters later:** list individual accounts, unless the whole agency is wanted.
+1. The review is on, and `CRECI_REVIEW_WORKSPACES` has every account of the list. **Before `BROKER_SITES_WORKSPACES` becomes `*`, `CRECI_REVIEW_WORKSPACES` has to be `*` too:** with `*`, every individual account gets "Meu site", and one out of the review would be told that the check is missing with nowhere to ask for it. **Listing an agency opens the block to every broker in it, also to whoever enters later:** list individual accounts, unless the whole agency is wanted.
 2. Ask each broker of the list to ask for the check, in the profile, and check each one.
 3. Copy the value of the variable from the panel to the first line, and run everything:
 

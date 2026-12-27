@@ -426,6 +426,15 @@ Required before `PROPERTIES_ENABLED`, which also turns on Locação, in this ord
 
 If a photo ever takes more than the limit, the API stops and starts again by itself, up to three times, and then that photo is shown as failed. The others go on.
 
+## Before turning on the sites of brokers
+
+This version refuses `BROKER_SITES_ENABLED=true` outside development. When one accepts it, prove this before setting it, on a stack with the Caddyfile of production and never on the site itself:
+
+1. Signed in, in "Meu site", go to a missing site without reloading the page: in the console of the browser, `next.router.push("/corretor/nunca-existiu-aqui")`. The screen must say "Esta página não está disponível.", and "Voltar" must bring "Meu site" back.
+2. The same with a site that was turned off. The screen must be the same.
+
+Caddy takes out of the answer where Next sent an address, because for `/equipe` that says that the area exists. It does so for every page, and the page of a missing site is sent like that too: opened by its address it does not need those headers, and opened from inside the app it is proved only by `frontend/e2e-stack/broker-site.spec.ts`, with the switch off.
+
 ## Before turning on the properties of agencies
 
 This version refuses `AGENCY_PROPERTIES_ENABLED=true` outside development. When one accepts it, before setting it, and again after any restore, count the properties on the wrong kind of account: one of an agency that does not say whose it is, or one of an individual account that does. Removed ones count too:

@@ -138,6 +138,17 @@ test("a site opens with the real API, shows a property, takes a request for cont
   });
   // The API of the stack has the switch off, as production.
   expect((await call(context, "GET", "/site")).status).toBe(404);
+
+  await test.step("behind Caddy, a missing site also opens from inside the app", async () => {
+    const app = await context.newPage();
+    await app.goto("/configuracoes/perfil");
+    await expect(heading(app, "Perfil")).toBeVisible();
+    // No page of the app links to a site in the same tab.
+    await app.evaluate(() => (window as unknown as { next: { router: { push(path: string): void } } }).next.router.push("/corretor/nunca-existiu-aqui"));
+    await expect(heading(app, "Esta página não está disponível.")).toBeVisible();
+    await app.goBack();
+    await expect(heading(app, "Perfil")).toBeVisible();
+  });
 });
 
 test("a site is on the air only while our team has the CRECI checked", async ({ context, newContext }) => {
