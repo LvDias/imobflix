@@ -135,6 +135,32 @@ export const withTerms = (versions: string, work: (apiUrl: string) => Promise<vo
     await work(apiUrl);
   });
 
+/**
+ * The public sites only for this account: a server reads the list when it starts, and the pages ask the API that their own
+ * server knows. The two are not behind Caddy.
+ */
+export const withSite = (workspaceId: string, work: (urls: { apiUrl: string; siteUrl: string }) => Promise<void>) => {
+  const name = `sites-${randomUUID()}`;
+  const switches = ["-e", "BROKER_SITES_ENABLED=true", "-e", `BROKER_SITES_WORKSPACES=${workspaceId}`];
+  const addressOf = (id: string, port: number) =>
+    `http://${new URL(webUrl).hostname}:${docker("port", id, `${port}/tcp`).trim().split(":").pop()}`;
+  return withOneMoreApi([...switches, "--network-alias", name, "-p", "127.0.0.1::8080"], async (api) => {
+    const [{ Config }] = JSON.parse(docker("inspect", `${project}-web-1`));
+    const environment = (Config.Env as string[]).flatMap((entry) => ["-e", entry]);
+    const pages = docker("run", "-d", "--network", `${project}_default`, ...environment, "-e", `API_INTERNAL_URL=http://${name}:8080`,
+      "-p", "127.0.0.1::3000", Config.Image).trim();
+    try {
+      const [apiUrl, siteUrl] = [`${addressOf(api, 8080)}/api`, addressOf(pages, 3000)];
+      const answers = (url: string) => fetch(url).then(({ status }) => status, () => 0);
+      await expect.poll(() => answers(`${apiUrl}/health`), { timeout: 30_000 }).toBe(200);
+      await expect.poll(() => answers(`${siteUrl}/entrar`), { timeout: 30_000 }).toBe(200);
+      await work({ apiUrl, siteUrl });
+    } finally {
+      docker("rm", "-fv", pages);
+    }
+  });
+};
+
 /** Starts the routines until it holds: two of them run side by side, and one may need what the other just did. */
 export const routinesUntil = (holds: () => Promise<boolean>) =>
   expect(() => withErasuresApplied(() => expect.poll(holds, { timeout: 30_000 }).toBe(true))).toPass({ timeout: 120_000 });
