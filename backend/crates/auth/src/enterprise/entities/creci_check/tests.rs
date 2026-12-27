@@ -214,7 +214,8 @@ fn nobody_approves_without_having_seen_the_card_and_what_there_is_now() {
     let same = profile(complete());
     let waiting = ask(None, &same);
     let before = NOW - Duration::seconds(1);
-    let cases: [(&str, fn(&mut Evidence)); 4] = [
+    type Change = fn(&mut Evidence);
+    let cases: [(&str, Change); 4] = [
         ("refused", |seen| seen.card_opened_at = None),
         ("conflict", |seen| seen.version = 0),
         ("conflict", |seen| seen.same_number_now = true),
