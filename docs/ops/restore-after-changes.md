@@ -276,7 +276,21 @@ To go on, always with the site closed:
    docker exec <postgres> psql -U imobflix -d postgres -c 'ALTER ROLE imobflix_app LOGIN'
    ```
 
-   It enters by itself in up to a minute. If the Deploy had ended in an error, press it again.
+   It enters by itself, but Docker waits longer after each refusal, up to a minute. **Before pressing Deploy again, wait until this answers `healthy`.** It usually takes up to a minute and a half, and longer on a busy server. Repeat it for up to 5 minutes:
+
+   ```
+   docker inspect -f '{{.State.Health.Status}}' <api>
+   ```
+
+   A Deploy pressed before that ends at once in an error, `imobflix-api` `is unhealthy`, and does not make it enter sooner. If the Deploy had ended in an error, press it again after `healthy`: without it Caddy stays stopped.
+
+   **If it is not `healthy` after 5 minutes, do not press Deploy again.** The site stays closed, and nothing is lost by waiting. Ask whether the API may enter, with the command at the end of this item. With `f`, run `LOGIN` again and wait 5 more minutes. With `t`, something else stops the API: read why, and ask for help with what it shows:
+
+   ```
+   docker logs --tail 50 <api>
+   ```
+
+   Read the last lines: the older ones may still say `is not permitted to log in`, from before `LOGIN`.
 
    **`NOLOGIN` lasts until `LOGIN`, whatever database is put in place and however many times Deploy is pressed.** If you give up, run the command with `LOGIN` too, after suspending the accounts again in the database that stays.
 
