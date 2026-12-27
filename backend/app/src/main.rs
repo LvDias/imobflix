@@ -30,6 +30,7 @@ mod owner_notice_mailer;
 mod panics;
 mod passwords;
 mod personal_books;
+mod photo_cleaner;
 mod photo_space;
 mod property_members;
 mod property_owners;
@@ -70,6 +71,7 @@ use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
 use crate::passwords::AuthPasswords;
+use crate::photo_cleaner::PhotosWithoutMetadata;
 use crate::photo_space::OperatorAlert;
 use crate::property_members::properties_context;
 use crate::site_lead_mailer::EmailSiteLeadMailer;
@@ -194,7 +196,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         config.gateways.whatsapp,
         storage.clone(),
     )
-    .with_manager_guard(Arc::new(ManagersOfAccount));
+    .with_manager_guard(Arc::new(ManagersOfAccount))
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata));
     let operator_alert = Arc::new(OperatorAlert {
         to: alert_email,
         email_gateway: email_gateway.clone(),

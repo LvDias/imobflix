@@ -251,7 +251,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"agency_properties="off""#,
                 r#"departure_packages="off""#,
                 r#"chat="off""#,
-                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off""#,
+                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off" creci_review="off""#,
             ],
         ),
         (

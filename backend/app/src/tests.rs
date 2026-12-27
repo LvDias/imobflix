@@ -34,6 +34,7 @@ use crate::limits::AuthLimiter;
 use crate::members::{AuthMemberDirectory, ManagersOfAccount};
 use crate::owned_properties::PropertiesOfCustomers;
 use crate::owner_notice_mailer::EmailOwnerNoticeMailer;
+use crate::photo_cleaner::PhotosWithoutMetadata;
 use crate::photo_space::{OperatorAlert, ServerDisk};
 use crate::uploads::UploadLimits;
 use crate::waiting_mailer::EmailWaitingMailer;
@@ -54,6 +55,7 @@ mod captor_notices;
 mod cleanup;
 mod closing_owners;
 mod commissions;
+mod creci_checks;
 mod customer_labels;
 mod customer_ownership;
 mod customer_privacy;
@@ -68,6 +70,7 @@ mod person_dashboards;
 mod person_record;
 mod photo_space;
 mod plain_logs;
+mod platform_team;
 mod properties;
 mod property_authorizations;
 mod property_files;
@@ -350,6 +353,7 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         agency_properties_enabled: false,
         person_event_retention: None,
+        creci_review: None,
     }
 }
 
@@ -366,6 +370,7 @@ fn auth_context(
         Arc::new(InMemoryStorage::default()),
     )
     .with_manager_guard(Arc::new(ManagersOfAccount))
+    .with_photo_cleaner(Arc::new(PhotosWithoutMetadata))
 }
 
 async fn dispatch_all(pool: &PgPool) {
@@ -505,7 +510,9 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 20] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 21] = [
+    // Turned off in this router. Its own test is in `platform_team`.
+    "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
@@ -734,6 +741,11 @@ fn openapi_documents_every_route() {
         "/api/marketing-consent",
         "/api/profile",
         "/api/profile/photo",
+        "/api/profile/creci-check-requests",
+        "/api/platform/entry",
+        "/api/platform/entries",
+        "/api/platform/creci-checks",
+        "/api/platform/creci-checks/{user_id}/card-views",
         "/api/stages",
         "/api/contacts",
         "/api/contacts/searches",

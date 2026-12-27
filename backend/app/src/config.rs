@@ -5,7 +5,8 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::Arc;
 
 use auth::{
-    AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, Email, PhoneCodeBudget, TermsSchedule,
+    AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, CreciReviewAccounts, Email, PhoneCodeBudget,
+    TermsSchedule,
 };
 use axum::http::Uri;
 use customers::DepartureSwitches;
@@ -116,6 +117,11 @@ impl Config {
                 )?,
                 person_event_retention: person_event_retention(
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
+                )?,
+                creci_review: creci_review(
+                    development,
+                    env::var("CRECI_REVIEW_ENABLED").ok().as_deref(),
+                    &env::var("CRECI_REVIEW_WORKSPACES").unwrap_or_default(),
                 )?,
             },
             gateways,
@@ -377,6 +383,38 @@ fn site_accounts(value: &str) -> Result<BTreeSet<Uuid>, String> {
     let ids = value.split(',').map(|id| Uuid::parse_str(id.trim()));
     ids.collect::<Result<_, _>>()
         .map_err(|_| "BROKER_SITES_WORKSPACES must be empty or a list of account ids".to_string())
+}
+
+/// Refused in production until somebody else read the security of its code. The accounts are read also with the
+/// switch off, as the ones of the sites.
+fn creci_review(
+    development: bool,
+    enabled: Option<&str>,
+    accounts: &str,
+) -> Result<Option<CreciReviewAccounts>, String> {
+    let is_enabled = is_on("CRECI_REVIEW_ENABLED", enabled)?;
+    if is_enabled && !development {
+        return Err(
+            "CRECI_REVIEW_ENABLED: this version only accepts it when APP_ENV=development"
+                .to_string(),
+        );
+    }
+    let accounts = match accounts.trim() {
+        "" => None,
+        "*" => Some(CreciReviewAccounts::All),
+        ids => {
+            let ids = ids.split(',').map(|id| Uuid::parse_str(id.trim()));
+            let ids = ids.collect::<Result<_, _>>().map_err(|_| {
+                "CRECI_REVIEW_WORKSPACES must be * or a list of account ids".to_string()
+            })?;
+            Some(CreciReviewAccounts::Only(ids))
+        }
+    };
+    match (is_enabled, accounts) {
+        (false, _) => Ok(None),
+        (true, None) => Err("CRECI_REVIEW_ENABLED needs CRECI_REVIEW_WORKSPACES".to_string()),
+        (true, accounts) => Ok(accounts),
+    }
 }
 
 fn sign_up_open(value: Option<&str>) -> Result<bool, String> {
@@ -813,6 +851,44 @@ mod tests {
         for name in ["BROKER_SITES_ENABLED", "BROKER_SITES_INDEXED"] {
             let error = read(name, "yes").unwrap_err();
             assert_eq!(error, format!("{name} must be true or false"));
+        }
+    }
+
+    #[test]
+    fn the_creci_review_is_off_and_only_turned_on_in_development_with_its_accounts() {
+        let on = Some("true");
+        let [one, other] = [Uuid::from_u128(1), Uuid::from_u128(2)];
+        let list = format!(" {one} ,{other} ");
+        for off in [None, Some(""), Some("false")] {
+            for accounts in ["", "*", &list] {
+                assert_eq!(creci_review(false, off, accounts), Ok(None), "{off:?}");
+            }
+        }
+        let all = Ok(Some(CreciReviewAccounts::All));
+        assert_eq!(creci_review(true, on, "*"), all);
+        let only = Ok(Some(CreciReviewAccounts::Only([one, other].into())));
+        assert_eq!(creci_review(true, on, &list), only);
+
+        for (enabled, accounts, says) in [
+            (on, "", "needs CRECI_REVIEW_WORKSPACES"),
+            (on, " ", "needs CRECI_REVIEW_WORKSPACES"),
+            (Some("1"), "*", "CRECI_REVIEW_ENABLED must be true or false"),
+            (on, "conta", "CRECI_REVIEW_WORKSPACES must be"),
+            (None, "conta", "CRECI_REVIEW_WORKSPACES must be"),
+            (None, "*,conta", "CRECI_REVIEW_WORKSPACES must be"),
+            (None, ",", "CRECI_REVIEW_WORKSPACES must be"),
+        ] {
+            let error = creci_review(true, enabled, accounts).unwrap_err();
+            assert!(error.contains(says) && !error.contains("conta"), "{error}");
+        }
+        let refused = creci_review(false, on, "*").unwrap_err();
+        assert!(refused.contains("APP_ENV=development"), "{refused}");
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("CRECI_REVIEW_ENABLED: ${CRECI_REVIEW_ENABLED:-false}\n"));
+            assert!(compose.contains("CRECI_REVIEW_WORKSPACES: ${CRECI_REVIEW_WORKSPACES:-}\n"));
         }
     }
 

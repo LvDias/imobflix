@@ -1,3 +1,4 @@
+mod creci_check;
 mod dto;
 
 use std::sync::Arc;
@@ -45,7 +46,8 @@ use crate::infra::database::PostgresProfileRepository;
     upload_photo,
     remove_photo,
     upload_creci_card,
-    remove_creci_card
+    remove_creci_card,
+    creci_check::request_creci_check
 ))]
 pub struct ApiDoc;
 
@@ -98,6 +100,10 @@ pub fn router(context: &AuthContext) -> Router {
         .route("/profile/presentation", put(update_presentation))
         .route("/profile/bank-details", put(update_bank_details))
         .route("/profile/reveals", post(reveal_field))
+        .route(
+            "/profile/creci-check-requests",
+            post(creci_check::request_creci_check),
+        )
         .merge(files)
         .with_state(state)
 }

@@ -246,6 +246,10 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
     let mut others = Vec::new();
     let mut checked = 0;
     for (path, operations) in doc["paths"].as_object().unwrap() {
+        // Turned off here, and refused before any body arrives.
+        if path.starts_with("/api/platform") {
+            continue;
+        }
         for (method, operation) in operations.as_object().unwrap() {
             let Some(content) = operation["requestBody"]["content"].as_object() else {
                 continue;

@@ -1,0 +1,401 @@
+#![allow(
+    dead_code,
+    reason = "parts A and B2 of the CRECI check use it; this line leaves with the last of them"
+)]
+
+use shared_kernel::{UseCaseError, clock};
+use time::{Date, Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use super::{Identification, Profile, StoredFile};
+use crate::enterprise::value_objects::{
+    CreciCheckDecision, CreciCheckReason, CreciCheckSource, CreciStatus, CreciType, Document,
+    ProfileFile, ProfileStep,
+};
+
+const CHECK_AGAIN_AFTER: Duration = Duration::days(180);
+const MESSAGE_CHARS: std::ops::RangeInclusive<usize> = 10..=300;
+
+/// What the others ask: whether this person takes part in what depends on the check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreciCheckAnswer {
+    Checked {
+        on: Date,
+    },
+    /// Out also of a list written by hand, and with the review off.
+    Barred,
+    NotChecked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CreciCheckState {
+    NotAsked,
+    Waiting,
+    RequestChanged,
+    Checked,
+    DataChanged,
+    Refused,
+    Suspended,
+}
+
+impl CreciCheckState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotAsked => "not_asked",
+            Self::Waiting => "waiting",
+            Self::RequestChanged => "request_changed",
+            Self::Checked => "checked",
+            Self::DataChanged => "data_changed",
+            Self::Refused => "refused",
+            Self::Suspended => "suspended",
+        }
+    }
+}
+
+/// The six things of the profile that are compared, as they are stored. Personal data: it has no `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CheckedData {
+    pub full_name: String,
+    pub professional_name: String,
+    pub document: Document,
+    pub creci_number: String,
+    pub creci_state: String,
+    pub creci_type: CreciType,
+}
+
+impl CheckedData {
+    /// None while one of the six was not said. The name and the CPF of the sign-up, that
+    /// `Profile::restore` shows before the first save, were not said by the person.
+    pub fn of(profile: &Profile) -> Option<Self> {
+        let identification = said_identification(profile)?;
+        let creci = profile.creci();
+        Some(Self {
+            full_name: identification.full_name.clone()?,
+            professional_name: identification.professional_name.clone()?,
+            document: identification.document.clone()?,
+            creci_number: creci.number.clone()?,
+            creci_state: creci.state.clone()?,
+            creci_type: creci.creci_type?,
+        })
+    }
+}
+
+fn said_identification(profile: &Profile) -> Option<&Identification> {
+    (profile.version(ProfileStep::Identification) > 0).then(|| profile.identification())
+}
+
+/// The codes of what the person has to fill in before asking, in the order of the screen.
+pub fn missing_to_ask(profile: &Profile) -> Vec<&'static str> {
+    let identification = said_identification(profile);
+    let creci = profile.creci();
+    let allowed_type = matches!(
+        creci.creci_type,
+        Some(CreciType::Individual | CreciType::Company | CreciType::Secondary)
+    );
+    [
+        (
+            "full_name",
+            identification.is_some_and(|said| said.full_name.is_some()),
+        ),
+        (
+            "professional_name",
+            identification.is_some_and(|said| said.professional_name.is_some()),
+        ),
+        (
+            "document",
+            identification.is_some_and(|said| said.document.is_some()),
+        ),
+        ("creci_number", creci.number.is_some()),
+        ("creci_state", creci.state.is_some()),
+        ("creci_type", allowed_type),
+        ("creci_status", creci.status == Some(CreciStatus::Active)),
+        ("creci_card", profile.file(ProfileFile::CreciCard).is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(code, is_there)| (!is_there).then_some(code))
+    .collect()
+}
+
+/// Two numbers of the same state are the same without spaces, dots and case. The letters count.
+pub fn comparable_number(number: &str) -> String {
+    let kept: String = number.chars().filter(|c| c.is_alphanumeric()).collect();
+    kept.to_uppercase()
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Reason {
+    code: CreciCheckReason,
+    message: Option<String>,
+}
+
+impl Reason {
+    pub fn new(
+        decision: CreciCheckDecision,
+        code: CreciCheckReason,
+        message: Option<String>,
+    ) -> Result<Self, UseCaseError> {
+        let serves = match decision {
+            CreciCheckDecision::Approved => false,
+            CreciCheckDecision::Refused => code != CreciCheckReason::Reported,
+            CreciCheckDecision::Suspended => code != CreciCheckReason::CardUnreadable,
+        };
+        if !serves {
+            return Err(UseCaseError::validation(
+                "reason",
+                "Escolha uma opção da lista.",
+            ));
+        }
+        let message = message.map(|message| message.trim().to_string());
+        let message = message.filter(|message| !message.is_empty());
+        if code != CreciCheckReason::Other {
+            return match message {
+                None => Ok(Self { code, message }),
+                Some(_) => Err(UseCaseError::validation(
+                    "message",
+                    "Este motivo não leva explicação.",
+                )),
+            };
+        }
+        let chars = message.as_ref().map_or(0, |text| text.chars().count());
+        if !MESSAGE_CHARS.contains(&chars) {
+            return Err(UseCaseError::validation(
+                "message",
+                "Explique em 10 a 300 caracteres.",
+            ));
+        }
+        Ok(Self { code, message })
+    }
+
+    /// As it was stored: the database has the same rules.
+    pub fn restore(code: CreciCheckReason, message: Option<String>) -> Self {
+        Self { code, message }
+    }
+
+    pub fn code(&self) -> CreciCheckReason {
+        self.code
+    }
+
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Approved {
+        source: CreciCheckSource,
+        check_again_on: Date,
+    },
+    Refused(Reason),
+    Suspended(Reason),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Decision {
+    pub outcome: Outcome,
+    pub decided_at: OffsetDateTime,
+    pub decided_by_user_id: Uuid,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct WaitingRequest {
+    pub asked_at: OffsetDateTime,
+    /// Only to know whether the photo is still the one that was there.
+    pub card: StoredFile,
+}
+
+/// The row of one person. Every change gives back the row to be stored, one version ahead.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CreciCheck {
+    pub user_id: Uuid,
+    pub data: CheckedData,
+    pub waiting: Option<WaitingRequest>,
+    pub decision: Option<Decision>,
+    pub barred_at: Option<OffsetDateTime>,
+    pub version: i64,
+}
+
+impl CreciCheck {
+    /// Always against the profile of now, and never stored.
+    pub fn state(&self, said: Option<&CheckedData>, card: Option<&StoredFile>) -> CreciCheckState {
+        let is_same = said == Some(&self.data);
+        if let Some(waiting) = &self.waiting {
+            return match is_same && card == Some(&waiting.card) {
+                true => CreciCheckState::Waiting,
+                false => CreciCheckState::RequestChanged,
+            };
+        }
+        match self.decision.as_ref().map(|decision| &decision.outcome) {
+            Some(Outcome::Approved { .. }) if is_same => CreciCheckState::Checked,
+            Some(Outcome::Approved { .. }) => CreciCheckState::DataChanged,
+            Some(Outcome::Refused(_)) => CreciCheckState::Refused,
+            Some(Outcome::Suspended(_)) => CreciCheckState::Suspended,
+            None => CreciCheckState::NotAsked,
+        }
+    }
+
+    pub fn answer(&self, said: Option<&CheckedData>) -> CreciCheckAnswer {
+        // Without the card, that only counts while a request waits.
+        let state = self.state(said, None);
+        match (&self.decision, state) {
+            _ if self.barred_at.is_some() => CreciCheckAnswer::Barred,
+            (_, CreciCheckState::DataChanged) => CreciCheckAnswer::Barred,
+            (Some(decision), CreciCheckState::Checked) => CreciCheckAnswer::Checked {
+                on: clock::business_date(decision.decided_at),
+            },
+            _ => CreciCheckAnswer::NotChecked,
+        }
+    }
+
+    pub fn ask(
+        previous: Option<Self>,
+        user_id: Uuid,
+        profile: &Profile,
+        now: OffsetDateTime,
+    ) -> Result<Self, UseCaseError> {
+        if let Some(field) = missing_to_ask(profile).first() {
+            return Err(UseCaseError::validation(
+                field,
+                "Preencha para pedir a conferência.",
+            ));
+        }
+        // Nothing is missing, so both are there.
+        let (Some(data), Some(card)) = (
+            CheckedData::of(profile),
+            profile.file(ProfileFile::CreciCard).cloned(),
+        ) else {
+            return Err(UseCaseError::Internal("incomplete CRECI check".into()));
+        };
+        let state = previous
+            .as_ref()
+            .map(|previous| previous.state(Some(&data), Some(&card)));
+        let already = match state {
+            Some(CreciCheckState::Waiting) => Some("Você já pediu a conferência do CRECI."),
+            Some(CreciCheckState::Checked) => Some("O seu CRECI já foi conferido."),
+            _ => None,
+        };
+        if let Some(message) = already {
+            return Err(UseCaseError::Refused(message.into()));
+        }
+        // The copy is about to take the new data, and with it goes the proof that the approval ended.
+        let lost_an_approval = state == Some(CreciCheckState::DataChanged);
+        let barred_at = previous.as_ref().and_then(|previous| previous.barred_at);
+        let version = previous
+            .as_ref()
+            .map_or(1, |previous| previous.version.saturating_add(1));
+        Ok(Self {
+            user_id,
+            data,
+            waiting: Some(WaitingRequest {
+                asked_at: now,
+                card,
+            }),
+            decision: previous.and_then(|previous| previous.decision),
+            barred_at: barred_at.or(lost_an_approval.then_some(now)),
+            version,
+        })
+    }
+
+    /// `state` is the one of now, with the profile locked. The only way back for who is barred.
+    pub fn approve(
+        self,
+        state: CreciCheckState,
+        source: CreciCheckSource,
+        team_user_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Self, UseCaseError> {
+        self.refuse_the_own(team_user_id)?;
+        if !matches!(state, CreciCheckState::Waiting | CreciCheckState::Checked) {
+            return Err(changed());
+        }
+        let outcome = Outcome::Approved {
+            source,
+            check_again_on: check_again_on(now),
+        };
+        Ok(Self {
+            barred_at: None,
+            ..self.decided(outcome, team_user_id, now)
+        })
+    }
+
+    pub fn refuse(
+        self,
+        state: CreciCheckState,
+        code: CreciCheckReason,
+        message: Option<String>,
+        team_user_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Self, UseCaseError> {
+        self.refuse_the_own(team_user_id)?;
+        let reason = Reason::new(CreciCheckDecision::Refused, code, message)?;
+        if state != CreciCheckState::Waiting {
+            return Err(changed());
+        }
+        // A bad photo says nothing of the registration.
+        let bars = code != CreciCheckReason::CardUnreadable;
+        Ok(Self {
+            barred_at: self.barred_at.or(bars.then_some(now)),
+            ..self.decided(Outcome::Refused(reason), team_user_id, now)
+        })
+    }
+
+    /// Asks nothing about the data nor the version, so that no change of the profile holds it.
+    /// None when it was already suspended: neither an event nor a notice.
+    pub fn suspend(
+        self,
+        was_ever_approved: bool,
+        code: CreciCheckReason,
+        message: Option<String>,
+        team_user_id: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<Option<Self>, UseCaseError> {
+        self.refuse_the_own(team_user_id)?;
+        let reason = Reason::new(CreciCheckDecision::Suspended, code, message)?;
+        if !was_ever_approved {
+            return Err(UseCaseError::Refused(
+                "Só dá para suspender quem já foi conferido.".into(),
+            ));
+        }
+        let outcome = self.decision.as_ref().map(|decision| &decision.outcome);
+        if self.waiting.is_none() && matches!(outcome, Some(Outcome::Suspended(_))) {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            barred_at: self.barred_at.or(Some(now)),
+            ..self.decided(Outcome::Suspended(reason), team_user_id, now)
+        }))
+    }
+
+    fn refuse_the_own(&self, team_user_id: Uuid) -> Result<(), UseCaseError> {
+        match self.user_id == team_user_id {
+            true => Err(UseCaseError::Refused(
+                "É o seu CRECI. Outra pessoa da equipe precisa conferir.".into(),
+            )),
+            false => Ok(()),
+        }
+    }
+
+    fn decided(&self, outcome: Outcome, team_user_id: Uuid, now: OffsetDateTime) -> Self {
+        Self {
+            waiting: None,
+            decision: Some(Decision {
+                outcome,
+                decided_at: now,
+                decided_by_user_id: team_user_id,
+            }),
+            version: self.version.saturating_add(1),
+            ..self.clone()
+        }
+    }
+}
+
+pub fn check_again_on(now: OffsetDateTime) -> Date {
+    clock::business_date(now) + CHECK_AGAIN_AFTER
+}
+
+fn changed() -> UseCaseError {
+    UseCaseError::Conflict("creci_check".into())
+}
+
+#[cfg(test)]
+mod tests;

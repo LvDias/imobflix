@@ -52,6 +52,10 @@ pub(super) fn operations() -> Vec<(String, String)> {
     let doc = contract();
     let mut found = Vec::new();
     for (path, operations) in doc["paths"].as_object().unwrap() {
+        // Beside the rest of the API, with a gate of its own: `platform_team`.
+        if path.starts_with("/api/platform") {
+            continue;
+        }
         for method in operations.as_object().unwrap().keys() {
             if ["get", "post", "put", "patch", "delete"].contains(&method.as_str()) {
                 found.push((method.to_uppercase(), path.clone()));

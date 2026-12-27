@@ -3303,6 +3303,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/creci-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCreciChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchCreciChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCreciCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approveCreciCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/card-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["openCreciCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCreciCheckPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/refusal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refuseCreciCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/creci-checks/{user_id}/suspension": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["suspendCreciCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enterPlatform"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/entry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPlatformEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -3378,6 +3538,22 @@ export interface paths {
         put: operations["uploadProfileCreciCard"];
         post?: never;
         delete: operations["removeProfileCreciCard"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profile/creci-check-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestCreciCheck"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6831,6 +7007,24 @@ export interface components {
         CreatedOwnershipRequestResponse: {
             data: components["schemas"]["CreatedOwnershipRequestDto"];
         };
+        CreciApprovalBody: {
+            /** @description The council shows it as active. */
+            confirms_active: boolean;
+            /** @description The photo and the name of the card are of the person. Asked only when a request waits. */
+            confirms_card?: boolean;
+            confirms_name: boolean;
+            /** @description The number, the state and the type are the same. */
+            confirms_registration: boolean;
+            /** @description The sign that the person saw in the case. Another one now is a 409. */
+            same_number: boolean;
+            /**
+             * @description council_search, council_certificate or council_contact
+             * @example council_search
+             */
+            source: string;
+            /** Format: int64 */
+            version: number;
+        };
         CreciBody: {
             agency?: string | null;
             number?: string | null;
@@ -6842,6 +7036,190 @@ export interface components {
             type?: string | null;
             /** Format: int32 */
             version: number;
+        };
+        /** @description Never the whole number. */
+        CreciCaseDocumentDto: {
+            /** @example 25 */
+            ending?: string | null;
+            /** @example cpf */
+            type: string;
+        };
+        CreciCaseDto: {
+            /** Format: date-time */
+            asked_at?: string | null;
+            /** @description Was approved some day, and is not suspended now. */
+            can_be_suspended: boolean;
+            /** Format: date */
+            check_again_on?: string | null;
+            creci_number: string;
+            creci_state: string;
+            /** @example individual */
+            creci_type: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            document: components["schemas"]["CreciCaseDocumentDto"];
+            full_name: string;
+            has_photo: boolean;
+            /** @description The last 20, newest first. */
+            history: components["schemas"]["CreciCaseEventDto"][];
+            /** @description By who asks, after this request: without it there is no approval. */
+            is_card_opened: boolean;
+            is_own: boolean;
+            message?: string | null;
+            /**
+             * Format: date
+             * @description The day that an approval of today would write.
+             */
+            next_check_on: string;
+            professional_name: string;
+            /** @example not_found */
+            reason?: string | null;
+            /** @description Another person is checked with this number. Goes back in the approval. */
+            same_number: boolean;
+            /**
+             * @description The same of the list.
+             * @example waiting
+             */
+            state: string;
+            /** Format: uuid */
+            user_id: string;
+            /**
+             * Format: int64
+             * @description Goes back in the approval and in the refusal.
+             */
+            version: number;
+            was_refused_or_suspended: boolean;
+        };
+        CreciCaseEventDto: {
+            creci_number: string;
+            creci_state: string;
+            /**
+             * @description asked, card_opened, approved, refused or suspended
+             * @example approved
+             */
+            event: string;
+            message?: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+            reason?: string | null;
+            /** @example council_search */
+            source?: string | null;
+            /** @description Who of the team. Null when it was the broker, or somebody whose login was erased. */
+            team_user_name?: string | null;
+        };
+        CreciCaseResponse: {
+            data: components["schemas"]["CreciCaseDto"];
+        };
+        CreciCheckCountsDto: {
+            /** Format: int64 */
+            due: number;
+            /** Format: int64 */
+            waiting: number;
+        };
+        CreciCheckDto: {
+            /** @description The last 20, newest first. Never who of our team it was. */
+            history: components["schemas"]["CreciCheckEventDto"][];
+            /** @description The text of our team, only with the reason other. */
+            message?: string | null;
+            /**
+             * @description What to fill in before asking, in the order of the screen.
+             * @example [
+             *       "full_name",
+             *       "professional_name",
+             *       "document",
+             *       "creci_number",
+             *       "creci_state",
+             *       "creci_type",
+             *       "creci_status",
+             *       "creci_card"
+             *     ]
+             */
+            missing: string[];
+            /**
+             * @description Only of refused and suspended.
+             * @example not_found
+             */
+            reason?: string | null;
+            /**
+             * Format: date-time
+             * @description The day it was asked for, while it waits, or decided. Null for not_asked.
+             */
+            since?: string | null;
+            /**
+             * @description not_asked, waiting, request_changed, checked, data_changed, refused or suspended
+             * @example waiting
+             */
+            state: string;
+        };
+        CreciCheckEventDto: {
+            creci_number: string;
+            creci_state: string;
+            /**
+             * @description asked, card_opened, approved, refused or suspended
+             * @example asked
+             */
+            event: string;
+            message?: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+            reason?: string | null;
+        };
+        CreciCheckListResponse: {
+            counts: components["schemas"]["CreciCheckCountsDto"];
+            data: components["schemas"]["CreciCheckRowDto"][];
+            meta: components["schemas"]["PageMeta"];
+        };
+        /** @description The two versions that the screen shows: with another one, what would be compared is not what the person saw. */
+        CreciCheckRequestBody: {
+            /** Format: int32 */
+            creci_version: number;
+            /** Format: int32 */
+            identification_version: number;
+        };
+        CreciCheckRowDto: {
+            /** Format: date-time */
+            asked_at?: string | null;
+            /** Format: date */
+            check_again_on?: string | null;
+            creci_number: string;
+            creci_state: string;
+            /** @example individual */
+            creci_type: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            full_name: string;
+            /** @description One of the person who asks has no link. */
+            is_own: boolean;
+            /**
+             * @description waiting, request_changed, checked, data_changed, refused or suspended
+             * @example waiting
+             */
+            state: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        CreciCheckSearchResponse: {
+            data: components["schemas"]["CreciCheckRowDto"][];
+        };
+        CreciRefusalBody: {
+            /** @description Only, and always, with other: from 10 to 300 characters, that the broker reads. */
+            message?: string | null;
+            /**
+             * @description card_unreadable, registration_differs, name_differs, not_found, not_active or other
+             * @example not_found
+             */
+            reason: string;
+            /** Format: int64 */
+            version: number;
+        };
+        CreciSuspensionBody: {
+            /** @description Only, and always, with other: from 10 to 300 characters, that the broker reads. */
+            message?: string | null;
+            /**
+             * @description registration_differs, name_differs, not_found, not_active, reported or other
+             * @example reported
+             */
+            reason: string;
         };
         /** @description date and amount say how the system reads this text in a column of that kind, null when it cannot; amount is in cents, with the sign */
         CsvCellDto: {
@@ -9648,6 +10026,23 @@ export interface components {
             /** Format: int64 */
             received_leads_limit?: number | null;
         };
+        PlatformEntryBody: {
+            /** @description Of the app, or a recovery one. */
+            code?: string;
+            password?: string;
+        };
+        PlatformEntryDto: {
+            /**
+             * Format: date-time
+             * @description Null without a valid entry in this session.
+             */
+            entered_until: string | null;
+            /** @description The two steps are on, and are still the ones the person had when we added them. */
+            has_two_factor: boolean;
+        };
+        PlatformEntryResponse: {
+            data: components["schemas"]["PlatformEntryDto"];
+        };
         PresentationBody: {
             experience?: string | null;
             languages?: string[];
@@ -9797,6 +10192,7 @@ export interface components {
             zip_code?: string | null;
         };
         ProfileDto: {
+            creci_check: components["schemas"]["CreciCheckDto"] | null;
             /**
              * @example [
              *       "document",
@@ -29692,6 +30088,606 @@ export interface operations {
             };
         };
     };
+    listCreciChecks: {
+        parameters: {
+            query: {
+                /** @description waiting or due */
+                list: string;
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 20 in a page, the oldest first: the requests that wait and whose data did not change, or who has to be checked again today or before. The counts are of the two lists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreciCheckListResponse"];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    searchCreciChecks: {
+        parameters: {
+            query: {
+                /** @description The two letters of the state */
+                state: string;
+                /** @description The whole number. Spaces, dots and case do not matter */
+                number: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who was already decided with exactly this number, now or in their history. Up to 20 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreciCheckSearchResponse"];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Invalid query */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 searches in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What is compared, and nothing else of the person: no e-mail, phone, address, account nor link to a file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreciCaseResponse"];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 60 cases in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approveCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciApprovalBody"];
+            };
+        };
+        responses: {
+            /** @description Checked, and the person gets an e-mail */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: decided by somebody else, the data changed, or another person was checked with this number. refused: their own request, or a card that they did not open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Without a source, or without one of the confirmations */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 decisions in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    openCreciCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card, without metadata. The look is recorded before the photo is read, and stays when this answer fails */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No request of these data waits, or it is of the person who asks (refused) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The photo cannot be read, on card */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 cards in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getCreciCheckPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo of the profile, without metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": number[];
+                };
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, somebody who never asked, or without a photo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The photo cannot be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    refuseCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciRefusalBody"];
+            };
+        };
+        responses: {
+            /** @description Refused, and the person gets an e-mail */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: decided by somebody else, or the data changed. refused: their own request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A reason that does not serve, or the text of other */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 decisions in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    suspendCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciSuspensionBody"];
+            };
+        };
+        responses: {
+            /** @description Suspended whatever changed meanwhile, and the person gets an e-mail. Repeating is the same suspension */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description platform_entry_required, two_factor_required or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, or somebody who never asked */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description refused: their own, or somebody who was never approved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A reason that does not serve, or the text of other */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 30 decisions in an hour, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    enterPlatform: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformEntryBody"];
+            };
+        };
+        responses: {
+            /** @description Entered for 4 hours, only in this session. The code serves once */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformEntryResponse"];
+                };
+            };
+            /** @description two_factor_required before looking at the password, or terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Wrong password, on password; or a code that does not serve, on code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Too many attempts, with Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPlatformEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether this person of our team may enter, and until when they already did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformEntryResponse"];
+                };
+            };
+            /** @description terms_outdated */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not of our team, whatever is wrong with the request: never 401 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getProfile: {
         parameters: {
             query?: never;
@@ -30027,6 +31023,84 @@ export interface operations {
             };
             /** @description Storage unavailable */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    requestCreciCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreciCheckRequestBody"];
+            };
+        };
+        responses: {
+            /** @description Our team may open the card from now on; the whole profile comes back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No workspace yet, or not the web channel */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The review is off, or does not reach this account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the profile was saved by another session. refused: already waiting or checked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The first of the missing items, on its field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description More than 5 requests today, with Retry-After */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

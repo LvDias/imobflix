@@ -321,9 +321,9 @@ Part 0 is the tables and then the contract. After it A, B1, B2, C and D run at t
 | | Part | Files, only of this part | Waits for |
 |---|---|---|---|
 | **0** | Tables, contract, rule, gate, switches | done first; every shared file below stays with it | nothing |
-| **A** | Broker, in the server | in `crates/auth/src`: `application/creci_check.rs`, `application/usecases/{creci_check,profile}/**`, `infra/database/postgres_creci_check_repository.rs`, `infra/http/profile/{mod,tests}.rs`, `infra/http/profile/creci_check.rs` | 0 |
-| **B1** | Entry of the team, in the server | in `crates/auth/src`: `application/usecases/platform/{access.rs,entry/**}`, `infra/database/postgres_platform_entry_repository.rs`, `infra/http/platform/{entry,entry_tests}.rs` | 0 |
-| **B2** | Queue, case, photos, decisions, notice | in `crates/auth/src`: `application/usecases/platform/cases/**`, `application/usecases/notice/**`, `infra/database/{postgres_platform_case,postgres_notice}_repository.rs`, `infra/http/platform/{cases,cases_tests}.rs` | 0 |
+| **A** | Broker, in the server | in `crates/auth/src`: `application/usecases/{creci_check,profile}/**`, `application/repositories/{traits/,fakes/in_memory_}creci_check_repository.rs`, `infra/database/postgres_{creci_check,profile}_repository.rs`, `infra/http/profile/**` | 0 |
+| **B1** | Entry of the team, in the server | in `crates/auth/src`: `application/usecases/platform/entry/**`, `application/repositories/{traits/,fakes/in_memory_}platform_entry_repository.rs`, `infra/database/postgres_platform_{access,entry_repository}.rs`, `infra/http/platform/{entry,entry_tests}.rs` | 0 |
+| **B2** | Queue, case, photos, decisions | in `crates/auth/src`: `application/usecases/platform/cases/**`, `application/repositories/{traits/,fakes/in_memory_}platform_case_repository.rs`, `infra/database/postgres_platform_case_repository.rs`, `infra/http/platform/{cases,cases_tests}.rs` | 0 |
 | **C** | Block in the profile | `frontend/features/profile/**`, `frontend/e2e/profile.spec.ts` | 0 |
 | **D** | Area | `frontend/app/(platform)/**`, `frontend/features/platform/**`, `frontend/e2e/platform.spec.ts` | 0 |
 | **E** | Whole server | `backend/app/src/tests/{creci_checks,platform_team}.rs` | A, B1, B2, F |
@@ -331,7 +331,8 @@ Part 0 is the tables and then the contract. After it A, B1, B2, C and D run at t
 | **G** | Journey | `frontend/e2e-stack/creci-check.spec.ts` | all above |
 | **H** | The list of the site (criterion 33) | `crates/sites/src/application/door.rs`; `app/src/{site_ports,config}.rs`, `app/src/tests/{sites,site_ports}.rs`; in `crates/auth/src`: `infra/database/postgres_public_broker_repository.rs`, `enterprise/entities/public_broker.rs`, `infra/http/session/mod.rs`, `with_site_accounts` of `context.rs`; the text of the panel of the site | A, and the lot of the site merged |
 
-- **What 0 left ready, and what is still a 404:** every route is in the contract and answers 404; the gate lets nobody in until B1 writes `platform/access.rs`.
+- **What 0 left ready, and what is still a 404:** every route is in the contract and answers 404; the gate lets nobody in until B1 writes `postgres_platform_access.rs`; the rule is whole in `enterprise/entities/creci_check.rs`; the e-mail is written; `AuthContext::creci_check` answers an error until A writes `answer` in `postgres_creci_check_repository.rs`.
+- **Each part has its modules declared and empty.** It uses them by their path (`repositories::traits::creci_check_repository::…`), so that no `mod.rs` changes. Each file with `allow(dead_code)` says who takes that line out.
 - **Until H is in, nobody leaves a site by this rule:** our team takes the id out of the list by hand, as criterion 33 says of the time before the review.
 - **The switch:** `CRECI_REVIEW_ENABLED=true` stops the API out of `APP_ENV=development`. That line leaves `config.rs` only after `security-qa` reads the code of A, B1 and B2.
 - Whoever builds a part adds its documents: `broker-profile.md` with C, `access-shared.md` with D.

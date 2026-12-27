@@ -1,5 +1,6 @@
 mod active_account;
 mod contact_change;
+pub mod creci_check;
 mod invitation;
 mod marketing_consent;
 mod member;

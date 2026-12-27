@@ -546,6 +546,7 @@ async fn every_route_needs_a_session_a_workspace_and_the_same_origin(pool: PgPoo
         ("DELETE", "/profile/photo"),
         ("PUT", "/profile/creci-card"),
         ("DELETE", "/profile/creci-card"),
+        ("POST", "/profile/creci-check-requests"),
     ] {
         for (client, site, status, code) in [
             (&signed_out, "same-origin", 401, "unauthorized"),

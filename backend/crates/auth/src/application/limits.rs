@@ -25,6 +25,11 @@ pub struct AuthLimits {
     pub invitation_emails_per_user: RateLimit,
     pub departures_per_user: RateLimit,
     pub removals_per_admin: RateLimit,
+    pub creci_check_requests_per_user: RateLimit,
+    pub cards_opened_per_team_user: RateLimit,
+    pub creci_searches_per_team_user: RateLimit,
+    pub creci_cases_per_team_user: RateLimit,
+    pub creci_decisions_per_team_user: RateLimit,
     pub wrong_attempts_per_code: u16,
 }
 
@@ -90,6 +95,27 @@ impl Default for AuthLimits {
             invitation_emails_per_user: RateLimit::daily("invitation_emails_per_user", 40),
             departures_per_user: RateLimit::rolling("departures_per_user", 10, Duration::HOUR),
             removals_per_admin: RateLimit::daily("removals_per_admin", 10),
+            creci_check_requests_per_user: RateLimit::daily("creci_check_requests_per_user", 5),
+            cards_opened_per_team_user: RateLimit::rolling(
+                "cards_opened_per_team_user",
+                30,
+                Duration::HOUR,
+            ),
+            creci_searches_per_team_user: RateLimit::rolling(
+                "creci_searches_per_team_user",
+                30,
+                Duration::HOUR,
+            ),
+            creci_cases_per_team_user: RateLimit::rolling(
+                "creci_cases_per_team_user",
+                60,
+                Duration::HOUR,
+            ),
+            creci_decisions_per_team_user: RateLimit::rolling(
+                "creci_decisions_per_team_user",
+                30,
+                Duration::HOUR,
+            ),
             wrong_attempts_per_code: 5,
         }
     }

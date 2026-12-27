@@ -38,6 +38,16 @@
 - **New acceptance** (`usecases/terms`, `auth.terms_acceptances`): one row per person and version, which the API only reads and inserts; the sign-up writes its own. Accepting takes only the last version announced and covers the earlier ones. `auth::protect` marks the request of whoever has to accept (`TermsOutdated`) and `app/src/terms_routes.rs` answers 403 `terms_outdated` outside two exact lists: `OPEN`, what the person still does, and `WITHOUT_SIGNING_IN`, routes that need no session. A new route starts closed, and `app/src/tests/terms.rs` goes over all of them. `assistant_actor` refuses too. `GET /me` then leaves the accounts out; `pending_terms` brings only `active_workspace_id`, for the `X-Workspace-Id` of the writes still open, and `owns_an_account`. A version marked `:notice` never closes anything: `GET /me` brings `terms_notice` until `POST /me/terms-notices` (`auth.terms_notices`). `jobs::announce_terms` sends the e-mail of the other kind, and `auth.terms_emails` is what keeps it to one per person and version. Without `TERMS_VERSIONS` no query is made.
 - **Tests**: `test_support` has `context`, `secrets`, `insert_user`, `insert_unverified_user`, `insert_workspace`, `insert_member`, `account_store` and `InvitationFixture` (in-memory).
 
+## Area of our team
+
+`/api/platform`, for people of our team and not for a role of an account: `../product/creci-review.md`. It only exists with `CRECI_REVIEW_ENABLED`.
+
+- **A router of its own** (`infra/http/platform`), nested in `app/src/http.rs` beside `/api` and never part of `closed_api`, so the tools of the chat do not have it. From the outside in: `hide`, `protect`, the gate `only_the_team`, `terms_routes::close`, the routes.
+- **Who did not pass the gate gets the 404 of an unknown address,** whatever is wrong with the request: `hide` lets out only an answer that the gate marked. Never 401, 405 nor 500.
+- **Every route goes through `only(..)`,** or a wrong method answers with the `Allow` header, which axum writes outside every layer.
+- **Every use case behind the entry begins with `PlatformAccess::require`:** the gate only asks whether the person is in the list. An error of it is a refusal.
+- `AuthContext::creci_check(user_id)` is the only question that other modules ask about a check. An error is a refusal too.
+
 ## Broker profile
 
 - `auth.broker_profiles`, one row per user, created on the first write. The person comes from `Actor::user_id`; the workspace only scopes the files.

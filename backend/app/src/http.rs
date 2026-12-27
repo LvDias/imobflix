@@ -83,8 +83,18 @@ pub fn router(
         photo_space,
         upload_limits,
     );
+    // Beside `/api` and never part of `closed_api`, so that the tools of the chat do not have it. Off, nothing of
+    // it exists.
+    let team = match auth.creci_review_enabled() {
+        true => {
+            let area = terms_routes::close(auth::platform_router(&auth));
+            Router::new().nest("/api/platform", auth::for_the_team(area, &auth))
+        }
+        false => Router::new(),
+    };
     let router = Router::new()
         .nest("/api", auth::protect(terms_routes::close(api), &auth))
+        .merge(team)
         .fallback(async || UseCaseError::NotFound("route"))
         .method_not_allowed_fallback(async || UseCaseError::MethodNotAllowed);
     bodies::limit(router, body_limits)

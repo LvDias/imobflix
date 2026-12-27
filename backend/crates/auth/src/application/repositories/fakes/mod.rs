@@ -1,10 +1,13 @@
 mod in_memory_account_store;
 mod in_memory_cleanup_repository;
 mod in_memory_contact_change_repository;
+pub mod in_memory_creci_check_repository;
 mod in_memory_membership_repository;
 mod in_memory_notice_repository;
 mod in_memory_password_repository;
 mod in_memory_person_event_repository;
+pub mod in_memory_platform_case_repository;
+pub mod in_memory_platform_entry_repository;
 mod in_memory_profile_repository;
 mod in_memory_rate_limit_repository;
 mod in_memory_session_repository;
