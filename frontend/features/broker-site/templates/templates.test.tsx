@@ -296,6 +296,21 @@ describe("the own templates", () => {
     expect(sent[1]).toEqual({ version: 7, name: "Chácaras", accent: "pink", look: { opening, home, contact_page } });
   });
 
+  it("after a lost answer, a refusal does not say that somebody else changed it", async () => {
+    const replies = [() => HttpResponse.error(), () => refuse(409, "conflict")];
+    serve(mine, [own]);
+    server.use(http.put(saveUrl, () => replies.shift()!()));
+    page(`?editar=${id}`);
+    await sheet("Editar modelo");
+    await rename("Chácaras");
+    await press("Salvar modelo");
+    expect(await screen.findByText(/Não deu para confirmar se o modelo foi salvo\./)).toBeInTheDocument();
+    await press("Salvar modelo");
+    expect(await screen.findByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+    expect(screen.getByText(/Não deu para confirmar se o modelo foi salvo\./)).toBeInTheDocument();
+    expect(screen.queryByText(/em outro lugar/)).not.toBeInTheDocument();
+  });
+
   it("deleted in another tab: says so, and saves what is here as a new one", async () => {
     const created = vi.fn();
     serve(mine, [own]);

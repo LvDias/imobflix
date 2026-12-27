@@ -10,7 +10,7 @@ import { BlockField } from "@/components/shared/block-field";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
 import { ClosedSection } from "@/components/shared/folded-section";
 import { FormField } from "@/components/shared/form-field";
-import { FormSheetFooter, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
+import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
 import { FormSteps, useFormSteps } from "@/components/shared/form-steps";
 import { RadioField } from "@/components/shared/radio-field";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
@@ -282,6 +282,8 @@ export function TemplateForm({
   const afterSuccess = useAfterSuccess();
   const saidLate = useLateFailure(maybeSaved, { recordId: start.editing?.id });
   const [failure, setFailure] = useState<Error>();
+  // Of a try without an answer, which may be what refuses the next one.
+  const [isUnsure, setIsUnsure] = useState(false);
   const [saved, setSaved] = useState<OwnTemplate>();
   const [showsPreview, setShowsPreview] = useState(false);
   // The one that was read when it was opened: a newer one, read behind it, is of somebody else.
@@ -354,6 +356,7 @@ export function TemplateForm({
       if (showFieldFailure(form, error)) showProblem();
       else if (error instanceof Error) {
         const isMissing = editing && error instanceof ApiError && error.status === 404;
+        if (isUnconfirmed(error)) setIsUnsure(true);
         if (!isMissing || (await takeNewer().catch(() => true))) setFailure(error);
       }
     }
@@ -378,6 +381,7 @@ export function TemplateForm({
   async function reload() {
     await takeNewer();
     setFailure(undefined);
+    setIsUnsure(false);
     previewRef.current?.focus();
   }
 
@@ -405,7 +409,13 @@ export function TemplateForm({
         </div>
         <div className="min-w-0 space-y-6">
           {failure && (
-            <SaveFailure error={failure} unconfirmed={maybeSaved} keepsTyped="O que você mudou continua aqui." onReload={start.editing && reload} />
+            <SaveFailure
+              error={failure}
+              staleText={isUnsure ? maybeSaved : undefined}
+              unconfirmed={maybeSaved}
+              keepsTyped="O que você mudou continua aqui."
+              onReload={start.editing && reload}
+            />
           )}
           <p role="status" className="text-sm empty:sr-only">
             {isGone && gone}
