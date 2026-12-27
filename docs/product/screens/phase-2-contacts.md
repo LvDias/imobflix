@@ -89,6 +89,23 @@ Open ones as in `phase-2-agenda.md`, with "Novo follow-up" and, with `VISITS_ENA
 - "Remover": `ConfirmDialog` "Remover este arquivo?", "Ele será apagado de vez.".
 - Empty: "Nenhum arquivo.". Error: only in this block.
 
+### O que procura †
+
+`../property-match.md`. Two rows, only with `property_match_enabled` in `/api/me` and `property:read`. Every text here is new and waits for Luan.
+
+**"O que procura"**, after "Perfil e origem":
+
+- `Values` with only what is filled: "Quer" ("Comprar", "Alugar"), "Cidade" ("São Paulo, SP"), "Bairros", "Tipos de imóvel", "Quartos" ("2 ou mais"), "Preço" ("De R$ 300.000,00 a R$ 500.000,00", "A partir de …", "Até …"; with "Alugar", "por mês"). Empty: "Nada informado." + "Preencher o que procura". Filled: "Editar o que procura".
+- **Sheet "O que procura":** "Preencha só o que o cliente disse. Tudo é opcional." Then "O cliente quer" ("Comprar", "Alugar", "Não sei ainda"), "Cidade", "Estado", "Bairros" (tags, up to 10, "Digite um bairro e toque em Adicionar."), "Tipos de imóvel" (checkboxes, in the groups of the properties), "Quartos" ("Tanto faz", "1 ou mais" to "5 ou mais"), "Preço de", "Preço até". For "Alugar", under the prices: "Só o aluguel, sem condomínio e IPTU."
+- Errors: "Escolha comprar ou alugar para usar o preço.", "Escolha o estado da cidade.", "Escolha a cidade.", "Escolha a cidade dos bairros.", "O preço final deve ser igual ou maior que o inicial.". 409: the shared one, with what was typed kept. Toast "O que procura foi salvo."
+
+**"Imóveis que combinam"**, first of the closed rows on the left:
+
+- Each line: title (link), code, price, place, and the reasons in one list: "À venda" or "Para alugar", "Cidade: São Paulo", "Bairro: Moema", "Apartamento", "3 quartos", "Preço dentro do que procura". 10 at a time, "Carregar mais".
+- Nothing filled, or only comprar or alugar: "Preencha o que o cliente procura para ver os imóveis que combinam." None: "Nenhum imóvel disponível combina com o que ele procura."
+- Always, with something filled: "Só imóveis disponíveis. Imóvel sem preço ou sem quartos informados não aparece quando a busca pede isso."
+- The Imobflix sends nothing to the customer: "O Imobflix não avisa o cliente."
+
 ### Indicado por and Indicações feitas
 
 R1a of `../referral-and-reviews.md`, criteria 1 to 14. Both rows are there only when the server says `has_referrals`, that is, with `REFERRALS_ENABLED`.

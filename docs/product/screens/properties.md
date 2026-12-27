@@ -356,6 +356,15 @@ On saving "Localização" with the same CEP, number and complement (and, under a
 
 Rows: main customer (link to the deal), stage, people in charge, value. Open ones first. "Ver todos ({N})" after 5: only then the others are read, 20 at a time, with "Carregar mais" and the focus on the first new one. The API counts the open and the closed ones. Empty: "Nenhum negócio com este imóvel." + "Criar negócio".
 
+### "Quem procura um imóvel como este" †
+
+`../property-match.md`. After "Negócios", also for who reads only the overview; only with `property_match_enabled` in `/api/me` and `customer:read`. Every text here is new and waits for Luan.
+
+- Each line: the name (link to the customer) and the reasons, one for each thing that the customer asked for: "Quer comprar", "Cidade: São Paulo", "Bairro: Moema", "Quer apartamento", "Quer 2 quartos ou mais", "Pode pagar até R$ 500.000,00". The most recent search first, 10 at a time, "Carregar mais".
+- None: "Nenhum cliente seu procura um imóvel como este." The same for everybody, and it never says that there are others.
+- Not available: "Este imóvel não está disponível. Quando estiver, aqui aparece quem procura um como ele."
+- "Preencha O que procura no cadastro do cliente para ele aparecer aqui. O Imobflix não avisa o cliente."
+
 ### In an agency (P3, reading)
 
 Nothing here changes an individual account, which never asks for the overview.
