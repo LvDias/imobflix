@@ -328,7 +328,8 @@ describe("the own templates", () => {
     await sheet("Editar modelo");
     await rename("Chácaras");
     await press("Salvar modelo");
-    expect(await screen.findByText("Este modelo foi apagado. Se você salvar, ele vira um modelo novo.")).toBeInTheDocument();
+    const line = await screen.findByText("Este modelo foi apagado. Se você salvar, ele vira um modelo novo.");
+    await waitFor(() => expect(line).toHaveFocus());
     expect(created).not.toHaveBeenCalled();
     await press("Salvar modelo");
     expect(await screen.findByRole("heading", { name: "Modelo salvo." })).toBeInTheDocument();

@@ -8,6 +8,7 @@ import { flushSync } from "react-dom";
 import { Controller, useForm, useWatch, type FieldErrors, type UseFormReturn } from "react-hook-form";
 import { BlockField } from "@/components/shared/block-field";
 import { CheckboxRow } from "@/components/shared/checkbox-row";
+import { focusOnMount } from "@/components/shared/failure-text";
 import { ClosedSection } from "@/components/shared/folded-section";
 import { FormField } from "@/components/shared/form-field";
 import { FormSheetFooter, isUnconfirmed, useAfterSuccess, useLateFailure } from "@/components/shared/form-sheet";
@@ -379,10 +380,11 @@ export function TemplateForm({
   }
 
   async function reload() {
-    await takeNewer();
+    const isThere = await takeNewer();
     setFailure(undefined);
     setIsUnsure(false);
-    previewRef.current?.focus();
+    // The line that says that it was deleted takes the focus by itself.
+    if (isThere) previewRef.current?.focus();
   }
 
   if (saved) return <Saved template={saved} onClose={onClose} />;
@@ -417,9 +419,11 @@ export function TemplateForm({
               onReload={start.editing && reload}
             />
           )}
-          <p role="status" className="text-sm empty:sr-only">
-            {isGone && gone}
-          </p>
+          {isGone && (
+            <p ref={focusOnMount} tabIndex={-1} className="text-sm">
+              {gone}
+            </p>
+          )}
           {start.isGuided ? (
             <FormSteps
               control={stepsControl}
