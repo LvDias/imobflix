@@ -1,7 +1,7 @@
 import { CalendarClock, CircleAlert, Hourglass, ListChecks, Users } from "lucide-react";
 import { formatMoney } from "@/components/shared/money";
 import { dueText, formatDay, hasPassedToday } from "@/features/customers/shared/components/dates";
-import { lossReasonLabels } from "@/features/customers/shared/components/history-text";
+import { isRental, lossReasonsOf } from "@/features/customers/shared/components/history-text";
 import { HeldBadge } from "@/features/customers/shared/components/hold";
 import { LabelBadges, maxLabelsInCard } from "@/features/customers/shared/components/label-badge";
 import type { DealCard } from "../api/use-deals";
@@ -64,18 +64,19 @@ export function NextAction({ action }: { action: DealCard["next_action"] }) {
   );
 }
 
-export function Outcome({ deal: { closed_on, loss_reason } }: { deal: DealCard }) {
+export function Outcome({ deal }: { deal: DealCard }) {
+  const { closed_on, loss_reason } = deal;
   if (closed_on) {
     return (
       <span>
-        Fechado em{" "}
+        {isRental(deal) ? "Alugado" : "Fechado"} em{" "}
         <time dateTime={closed_on} className="tabular-nums">
           {formatDay(closed_on)}
         </time>
       </span>
     );
   }
-  return loss_reason && <span>Motivo: {lossReasonLabels[loss_reason]}</span>;
+  return loss_reason && <span>Motivo: {lossReasonsOf(deal)[loss_reason]}</span>;
 }
 
 function initials(name: string) {

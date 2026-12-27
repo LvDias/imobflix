@@ -24,12 +24,14 @@ import { CaptorWillFollow } from "@/features/customers/shared/components/captor-
 import { ContactSearch } from "@/features/customers/shared/components/contact-search";
 import { sourceLabels } from "@/features/customers/shared/components/lead-sources";
 import { expiredList, noPlan, titleHelp, unavailablePlan, valueNotFilled } from "@/features/customers/shared/components/development-texts";
+import type { Stage } from "@/features/customers/shared/api/use-stages";
 import type { ChosenPlan, FoundDevelopment } from "@/features/customers/shared/components/property-slots";
 import { OwnershipField, useOwnershipStart } from "@/features/customers/shared/components/ownership-field";
 import { PossibleMatches, usePossibleMatches } from "@/features/customers/shared/components/possible-matches";
 import { toOwnership } from "@/features/customers/shared/schemas/ownership";
 import { SaveFailure, showFieldFailure } from "@/components/shared/save-failure";
 import { mayBeSaved } from "@/components/shared/text-loss";
+import { useCurrentUser } from "@/lib/session";
 import { useRefreshDeals } from "../api/use-deals";
 import { newDealSchema } from "../schemas/deal";
 import { earlierDeal, useNewDeal } from "./use-new-deal";
@@ -51,10 +53,15 @@ const intents = [
   { value: "buy", label: "Comprar" },
   { value: "sell", label: "Vender" },
 ];
+const rentalIntents = [
+  { value: "buy", label: "Alugar" },
+  { value: "sell", label: "Colocar para alugar" },
+];
 const apiFields = { contact_id: "contact", value_cents: "value" };
 
 export function NewDealForm({
   customer,
+  rentStage,
   property,
   development,
   onCreated,
@@ -62,6 +69,8 @@ export function NewDealForm({
   onClose,
 }: {
   customer: Customer | null;
+  // The deal enters here, in the rental funnel, instead of the first stage of sales.
+  rentStage?: Stage;
   // The deal starts from this one, and takes its title.
   property?: FixedProperty;
   development?: FixedDevelopment;
@@ -80,7 +89,8 @@ export function NewDealForm({
   const earlierId = useId();
   const noOwnership = useOwnershipStart();
   const { canWrite: registersProperties } = usePropertyAccess();
-  const mayBeForRent = registersProperties && !development && property?.purpose !== "sale";
+  const hasRentals = useCurrentUser().data?.rent_funnel_enabled;
+  const mayBeForRent = registersProperties && !rentStage && !development && property?.purpose !== "sale";
   const takesTitle = Boolean(property ?? development);
   const price = development?.price?.expired_on ? undefined : (development?.price?.price_cents ?? property?.sale_price_cents);
   const nobody = useStartsWithNobody();
@@ -134,6 +144,7 @@ export function NewDealForm({
         const deal = await create(typed, again ?? {
           ...(chosen ? { contact_id: chosen.id } : { name, whatsapp, ownership: toOwnership(ownership) }),
           intent,
+          ...(rentStage && { stage_id: rentStage.id }),
           source: source || null,
           ...(property && { property_id: property.id }),
           ...(development && { development_id: development.id, floor_plan_id: development.plan?.id ?? null }),
@@ -290,10 +301,12 @@ export function NewDealForm({
             legend="O cliente quer"
             help={
               mayBeForRent
-                ? "Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel."
+                ? hasRentals
+                  ? "Para alugar, crie o negócio no funil Locação."
+                  : "Para alugar, marque follow-ups no cliente e, ao fechar, registre a locação na ficha do imóvel."
                 : undefined
             }
-            options={intents}
+            options={rentStage ? rentalIntents : intents}
             error={errors.intent?.message}
             onValueChange={onChange}
             className="gap-0"
@@ -320,7 +333,7 @@ export function NewDealForm({
         </FormField>
       )}
       <FormField
-        label="Valor em reais (opcional)"
+        label={rentStage ? "Aluguel por mês em reais (opcional)" : "Valor em reais (opcional)"}
         help={
           (development?.price && valueNotFilled(development.price)) ||
           (development?.list_expired_on && expiredList(development.list_expired_on)) ||

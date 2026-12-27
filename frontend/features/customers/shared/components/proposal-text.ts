@@ -13,8 +13,8 @@ const states: Record<ProposalState["status"], string> = {
   countered: "Teve contraproposta",
 };
 
-export function proposalTitle({ made_by, answers_id }: ProposalState, amountCents: number | null | undefined) {
-  const side = made_by === "buyer" ? "do comprador" : "do proprietário";
+export function proposalTitle({ made_by, answers_id }: ProposalState, amountCents: number | null | undefined, isRental = false) {
+  const side = made_by === "buyer" ? (isRental ? "do inquilino" : "do comprador") : "do proprietário";
   const amount = typeof amountCents === "number" ? `: ${reais(amountCents)}` : "";
   return `${answers_id ? "Contraproposta" : "Proposta"} ${side}${amount}`;
 }
