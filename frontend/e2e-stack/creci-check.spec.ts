@@ -49,9 +49,10 @@ async function expectNoArea(request: APIRequestContext, url: string, userId: str
     expect(unknown.status).toBe(404);
     expect(await answer(method, path), `${method} ${path}`).toEqual(unknown);
   }
-  for (const rest of ["", "/creci", `/creci/${userId}`, "/creci/%E0%A4%A"]) {
+  // Behind Caddy, the last one is not even an address: it is refused before Next chooses a page.
+  for (const [rest, status] of [["", 404], ["/creci", 404], [`/creci/${userId}`, 404], ["/creci/%E0%A4%A", 400]] as const) {
     const area = await answerTo(request, `${url}/equipe${rest}`, { asked: "equipe" });
-    expect(area.status, rest).toBe(404);
+    expect(area.status, rest).toBe(status);
     expect(area, rest).toEqual(await answerTo(request, `${url}/nenhum${rest}`, { asked: "nenhum" }));
   }
   const asNext = (first: string) => answerTo(request, `${url}/${first}/creci`, { asked: first, RSC: "1" });
