@@ -121,7 +121,7 @@ export function FollowUpItem({
         </Button>
       </div>
       {/* The three of a follow-up in one row, from 360 px. */}
-      <div className="flex flex-wrap gap-2 max-md:*:flex-1 max-md:*:gap-1.5">
+      <div className="flex flex-wrap gap-1 max-md:*:flex-1 max-md:*:gap-1.5 max-md:*:has-[>svg]:px-1.5 md:gap-2">
         <Button
           variant="secondary"
           type="button"
