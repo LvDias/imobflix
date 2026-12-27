@@ -295,7 +295,7 @@ async fn the_e_mail_of_the_departure_says_the_first_last_day_only_while_the_term
         let month = u8::from(day.month());
         format!(
             "{waits}Para receber tudo, crie a sua conta individual até o fim do dia {:02}/{month:02}/{}. Depois, \
-             os documentos e arquivos podem ser apagados, e não dá para desfazer. A conta é grátis:\n{account}",
+             os documentos e arquivos dos clientes podem ser apagados, e não dá para desfazer. A conta é grátis:\n{account}",
             day.day(),
             day.year()
         )
@@ -315,6 +315,33 @@ async fn the_e_mail_of_the_departure_says_the_first_last_day_only_while_the_term
         )
         .await;
     assert_eq!(told(true, true).await, until(ago(0)));
+
+    // Warned 8 days ago, the term of the first one ended yesterday. The routine did not erase the documents yet.
+    asked
+        .run("UPDATE customers.departure_packages SET documents_erased_on = NULL")
+        .await;
+    for (over, expected) in [(1_i64, until(ago(0))), (2, off)] {
+        let first =
+            "SELECT departure_id FROM customers.departure_contacts ORDER BY left_at LIMIT $1";
+        for (sql, day) in [
+            (
+                "UPDATE customers.departure_packages SET warned_on = $2::date, told_days = 7",
+                clock::business_date(ago(8)),
+            ),
+            (
+                "UPDATE customers.departure_contacts SET left_at = $2::date",
+                clock::business_date(ago(100)),
+            ),
+        ] {
+            let sql = format!("{sql} WHERE departure_id IN ({first})");
+            let sql = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(over).bind(day);
+            assert_eq!(
+                sql.execute(&asked.pool).await.unwrap().rows_affected(),
+                over as u64
+            );
+        }
+        assert_eq!(told(true, true).await, expected, "{over} over");
+    }
 }
 
 /// In the e-mail of the departure and in the one of the term, never how many nor which.

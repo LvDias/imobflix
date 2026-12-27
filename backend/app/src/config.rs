@@ -115,7 +115,6 @@ impl Config {
                 visits_enabled: switch("VISITS_ENABLED")?,
                 person_event_retention: retention(
                     "PERSON_EVENT_RETENTION_DAYS",
-                    180,
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
             },
@@ -127,7 +126,6 @@ impl Config {
             referrals_enabled: switch("REFERRALS_ENABLED")?,
             owner_notice_retention: retention(
                 "OWNER_NOTICE_RETENTION_DAYS",
-                30,
                 &env::var("OWNER_NOTICE_RETENTION_DAYS").unwrap_or_default(),
             )?,
         })
@@ -370,15 +368,15 @@ fn own_account_inviters(value: &str) -> Result<Vec<Uuid>, String> {
     })
 }
 
-/// `least`: under it, a typing mistake would erase for good what nobody meant to.
-fn retention(name: &str, least: u16, days: &str) -> Result<Option<Duration>, String> {
+/// Under 180, a typing mistake would erase for good what nobody meant to.
+fn retention(name: &str, days: &str) -> Result<Option<Duration>, String> {
     if days.is_empty() {
         return Ok(None);
     }
     match days.parse::<u16>() {
-        Ok(days) if days >= least => Ok(Some(Duration::days(days.into()))),
+        Ok(days) if days >= 180 => Ok(Some(Duration::days(days.into()))),
         _ => Err(format!(
-            "{name} must be empty or a number of days from {least} up"
+            "{name} must be empty or a number of days from 180 up"
         )),
     }
 }
@@ -553,15 +551,13 @@ mod tests {
 
     #[test]
     fn records_are_kept_for_good_unless_a_number_of_days_is_given() {
-        let kept = |days: &str| retention("PERSON_EVENT_RETENTION_DAYS", 180, days);
-        assert_eq!(kept(""), Ok(None));
-        assert_eq!(kept("180"), Ok(Some(Duration::days(180))));
-        for invalid in ["0", "179", "-1", "6 months", "180.5"] {
-            let refused = kept(invalid).unwrap_err();
-            assert!(
-                refused.starts_with("PERSON_EVENT_RETENTION_DAYS"),
-                "{refused}"
-            );
+        for name in ["PERSON_EVENT_RETENTION_DAYS", "OWNER_NOTICE_RETENTION_DAYS"] {
+            assert_eq!(retention(name, ""), Ok(None));
+            assert_eq!(retention(name, "180"), Ok(Some(Duration::days(180))));
+            for invalid in ["0", "179", "-1", "6 months", "180.5"] {
+                let refused = retention(name, invalid).unwrap_err();
+                assert!(refused.starts_with(name), "{refused}");
+            }
         }
         for compose in [
             include_str!("../../../deploy/compose.dev.yml"),

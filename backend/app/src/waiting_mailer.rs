@@ -77,7 +77,7 @@ impl WaitingMailer for EmailWaitingMailer {
         let account = match last_day {
             Some(day) => format!(
                 "Para receber tudo, crie a sua conta individual até o fim do dia {}. Depois, os documentos e \
-                 arquivos podem ser apagados, e não dá para desfazer. A conta é grátis",
+                 arquivos dos clientes podem ser apagados, e não dá para desfazer. A conta é grátis",
                 written(day)
             ),
             None => "Para receber, crie a sua conta individual. É grátis".into(),
