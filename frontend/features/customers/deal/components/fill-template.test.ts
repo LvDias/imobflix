@@ -55,6 +55,7 @@ describe("fields", () => {
   it("names what is not a field, once, and leaves it as it was written", () => {
     expect(unknownFields("{xpto} {comprador} {xpto} {constructor} {} {a\nb}")).toEqual(["{xpto}", "{constructor}", "{}", "{a\nb}"]);
     expect(unknownFields("{{comprador}} {comprador\n}")).toEqual(["{comprador\n}"]);
+    expect(unknownFields("{comprador, CPF {cpf_comprador}, { valorx e {{comprador}}")).toEqual(["{comprador,", "{ valorx"]);
     expect(fill("{xpto} {} {{comprador}}")).toBe("{xpto} {} {Bia Inventada}");
   });
 });
