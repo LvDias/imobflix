@@ -60,6 +60,7 @@ In the block of the state, with the site off: "O Imobflix voltou a uma cópia de
 |---|---|
 | Loading | four thumbnails in grey, after 200 ms |
 | Reading failed | "Não foi possível carregar os modelos." + "Tentar novamente" |
+| The saved one cannot be read | above the thumbnails and in the row "Modelo": "Não deu para ler o modelo salvo no seu site, e por isso ele aparece com o modelo Vitrine. Se você trocar, não dá para voltar ao que estava salvo." † |
 | No own one | "Você ainda não criou um modelo.", "Comece de um pronto e mude o que quiser.", "Criar modelo" |
 | 20 own ones | "Você já tem 20 modelos. Apague um para criar outro." |
 | Repeated name | "Você já tem um modelo com este nome." |

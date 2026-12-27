@@ -360,7 +360,15 @@ async fn a_look_that_cannot_be_read_is_told_to_the_account_and_not_logged_by_a_v
         assert_eq!(status, 200, "{mine}");
         assert_eq!(logs.matches(line).count(), 1, "{logs}");
         assert!(!logs.contains("inventado"), "{logs}");
+        assert_eq!(mine["data"]["is_look_unreadable"], look.is_some());
     }
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    let body = json!({ "version": mine["data"]["version"], "ready": "direct" });
+    let (status, chosen) = call(&router, &session, "PUT", "/api/site/look", body).await;
+    assert_eq!(status, 200, "{chosen}");
+    assert_eq!(chosen["data"]["is_look_unreadable"], false);
+    let (_, mine) = get_as(&router, &session, "/api/site").await;
+    assert_eq!(mine["data"], chosen["data"]);
     app.close().await;
 }
 

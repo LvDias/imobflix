@@ -252,6 +252,8 @@ pub struct MySiteDto {
     look: SiteTemplateLookDto,
     #[schema(example = "Vitrine")]
     look_name: &'static str,
+    /// The one that was saved cannot be read: look is the first template in its place, and choosing another one writes over it.
+    is_look_unreadable: bool,
     /// Whether undoSiteLook has where to go back to.
     has_previous_look: bool,
     /// What of the look does not appear now. Empty: everything appears.
@@ -289,6 +291,7 @@ impl From<MySite> for MySiteDto {
             accent: site.accent.into(),
             look: (&site.look).into(),
             look_name: site.look.name(),
+            is_look_unreadable: site.is_look_unreadable,
             has_previous_look: site.previous_look.is_some(),
             look_notices: mine.look_notices.into_iter().map(Into::into).collect(),
             whatsapp: site.whatsapp.map(|whatsapp| whatsapp.digits().to_string()),

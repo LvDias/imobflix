@@ -48398,6 +48398,7 @@
           "accent",
           "look",
           "look_name",
+          "is_look_unreadable",
           "has_previous_look",
           "look_notices",
           "has_active_form",
@@ -48436,6 +48437,10 @@
           },
           "is_indexed": {
             "type": "boolean"
+          },
+          "is_look_unreadable": {
+            "type": "boolean",
+            "description": "The one that was saved cannot be read: look is the first template in its place, and choosing another one writes over it."
           },
           "listings": {
             "$ref": "#/components/schemas/MySiteListingCountsDto"

@@ -9202,6 +9202,8 @@ export interface components {
             has_previous_look: boolean;
             headline?: string | null;
             is_indexed: boolean;
+            /** @description The one that was saved cannot be read: look is the first template in its place, and choosing another one writes over it. */
+            is_look_unreadable: boolean;
             listings: components["schemas"]["MySiteListingCountsDto"];
             look: components["schemas"]["SiteTemplateLookDto"];
             /** @example Vitrine */

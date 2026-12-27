@@ -33,6 +33,7 @@ const mine: MySite = {
   whatsapp: null,
   look: templates[0].look,
   look_name: "Vitrine",
+  is_look_unreadable: false,
   has_previous_look: false,
   look_notices: [],
   has_active_form: true,
@@ -64,6 +65,7 @@ function open(page: React.ReactNode, pathname = "/meu-site/previa/apresentacao")
   );
 }
 
+const unreadable = /Não deu para ler o modelo salvo no seu site, e por isso ele aparece com o modelo Vitrine\./;
 const use = () => screen.findByRole("button", { name: "Usar no meu site" });
 
 beforeEach(() => {
@@ -92,6 +94,17 @@ describe("the choice", () => {
     );
     expect(links.filter((link) => link.hasAttribute("aria-current"))).toEqual([links[0]]);
     expect(links[0]).toHaveTextContent("No seu site");
+  });
+
+  it("says that the saved one could not be read, before another one is chosen", async () => {
+    const { unmount } = open(<TemplatesPage />);
+    expect(await screen.findAllByRole("link")).toHaveLength(4);
+    expect(screen.queryByText(unreadable)).not.toBeInTheDocument();
+    unmount();
+
+    serve({ ...mine, is_look_unreadable: true });
+    open(<TemplatesPage />);
+    expect(await screen.findByText(unreadable)).toBeInTheDocument();
   });
 
   it("reads again what failed", async () => {
@@ -285,6 +298,11 @@ describe("the row “Modelo”", () => {
     await userEvent.click(screen.getByRole("button", { name: "Voltar ao anterior" }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.queryByText("Modelo trocado.")).not.toBeInTheDocument();
+  });
+
+  it("says that the saved one could not be read, before going back writes over it", async () => {
+    await openRow({ ...mine, is_look_unreadable: true, has_previous_look: true });
+    expect(screen.getByText(unreadable)).toBeInTheDocument();
   });
 
   it("a refusal after a lost answer does not say that nothing was saved", async () => {
