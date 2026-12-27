@@ -691,7 +691,7 @@ struct ExportedReservationDto {
     ends_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     closed_at: Option<OffsetDateTime>,
-    /// released, replaced by the one of another deal, or sold. Null while it is open.
+    /// released or sold. Null while it is open.
     closed_as: Option<String>,
 }
 

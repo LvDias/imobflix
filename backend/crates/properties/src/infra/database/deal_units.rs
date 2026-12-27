@@ -82,8 +82,10 @@ pub async fn units_of_deals(
     if units.is_empty() {
         return Ok(Vec::new());
     }
+    // "replaced" would tell this customer that another one wanted the unit.
     let mut reservations: Vec<DealReservation> = sqlx::query_as(
-        "SELECT id, unit_id, deal_id, created_at, ends_at, closed_at, closed_as \
+        "SELECT id, unit_id, deal_id, created_at, ends_at, closed_at, \
+         CASE closed_as WHEN 'replaced' THEN 'released' ELSE closed_as END AS closed_as \
          FROM properties.unit_reservations WHERE workspace_id = $1 AND deal_id = ANY ($2) \
          ORDER BY created_at, id",
     )

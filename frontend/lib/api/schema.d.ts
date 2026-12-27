@@ -8209,7 +8209,7 @@ export interface components {
             tenant?: components["schemas"]["ExportedTenantMonthDto"] | null;
         };
         ExportedReservationDto: {
-            /** @description released, replaced by the one of another deal, or sold. Null while it is open. */
+            /** @description released or sold. Null while it is open. */
             closed_as?: string | null;
             /** Format: date-time */
             closed_at?: string | null;

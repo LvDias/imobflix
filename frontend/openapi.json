@@ -45508,7 +45508,7 @@
               "string",
               "null"
             ],
-            "description": "released, replaced by the one of another deal, or sold. Null while it is open."
+            "description": "released or sold. Null while it is open."
           },
           "closed_at": {
             "type": [

@@ -89,6 +89,12 @@ impl<'a> Launch<'a> {
         self.sent("DELETE", &uri, Value::Null).await;
     }
 
+    async fn exported(&self, customer: &str) -> Value {
+        let exports = format!("/api/contacts/{customer}/exports");
+        let exported = self.sent("POST", &exports, json!({})).await;
+        exported["deals"][0]["units"].clone()
+    }
+
     /// The situation, and the deal of its reservation.
     async fn shown(&self, unit: &str) -> (Value, Value) {
         let unit = read(self.router, &self.session, unit).await["data"].clone();
@@ -101,6 +107,14 @@ impl<'a> Launch<'a> {
 
 fn last(uri: &str) -> &str {
     uri.rsplit('/').next().unwrap()
+}
+
+/// As if the day and time of every reservation had come.
+async fn expire(pool: &PgPool) {
+    sqlx::query("UPDATE properties.unit_reservations SET ends_at = now() - interval '1 second'")
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 /// The reservations that have a deal, and the deals that have a unit.
@@ -131,9 +145,8 @@ async fn anonymizing_takes_the_deal_out_of_every_reservation_open_or_closed(pool
         units.push(unit);
     }
 
-    let exports = format!("/api/contacts/{customer}/exports");
-    let exported = launch.sent("POST", &exports, json!({})).await;
-    let exported = exported["deals"][0]["units"].as_array().unwrap().clone();
+    let exported = launch.exported(&customer).await;
+    let exported = exported.as_array().unwrap();
     let numbers: Vec<_> = exported.iter().map(|unit| &unit["number"]).collect();
     assert_eq!(numbers, ["101", "102", "103"]);
     let ended = exported.iter().map(|unit| {
@@ -184,6 +197,33 @@ async fn anonymizing_takes_the_deal_out_of_every_reservation_open_or_closed(pool
     launch.reserve(&other, &units[2]).await;
     let taken = launch.shown(&units[2]).await;
     assert_eq!(taken, (json!("reserved"), json!(last(&other))));
+    app.close().await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_export_never_tells_that_another_customer_took_the_unit(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let router = router(app.clone());
+    let launch = Launch::new(&router, &pool).await;
+    let deal = launch.deal(1, "Ana Cliente").await;
+    let customer = launch.customer(&deal).await;
+    let unit = launch.unit("101").await;
+    launch.reserve(&deal, &unit).await;
+    expire(&pool).await;
+    let other = launch.deal(2, "Rui Cliente").await;
+    launch.reserve(&other, &unit).await;
+    let stored: Option<String> = sqlx::query_scalar(
+        "SELECT closed_as FROM properties.unit_reservations WHERE closed_at IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored.as_deref(), Some("replaced"));
+
+    let exported = launch.exported(&customer).await;
+    assert_eq!(exported[0]["reservations"].as_array().unwrap().len(), 1);
+    assert_eq!(exported[0]["reservations"][0]["closed_as"], "released");
+    assert!(!exported.to_string().contains("replaced"));
     app.close().await;
 }
 
