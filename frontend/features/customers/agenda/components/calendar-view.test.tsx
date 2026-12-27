@@ -64,11 +64,11 @@ describe("the calendar of the Agenda", () => {
     ];
     open("?responsavel=todos");
     await title("20 a 26 de dezembro de 2026");
-    expect(await screen.findByRole("button", { name: `14:30, Follow-up: Ação tarde, Bia Inventada, ${today}` })).toBeInTheDocument();
-    expect(button(`10:00, Passou da hora, Follow-up: Ação cedo, Bia Inventada, ${today}`)).toHaveTextContent("10:00 · Passou da hora");
-    expect(button(/^Atrasado, Follow-up: Ação ontem/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: `14:30, Ação tarde, Bia Inventada, Follow-up, ${today}` })).toBeInTheDocument();
+    expect(button(`10:00, Passou da hora, Ação cedo, Bia Inventada, Follow-up, ${today}`)).toHaveTextContent("10:00 · Passou da hora");
+    expect(button(/^Atrasado, Ação ontem/)).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /^16:00, Visita: Casa, Bia Inventada, Responsável: Caio Teste, quinta-feira/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^09:00, Concluído, Follow-up: Ação feito/ })).toHaveAttribute("href", "/negocios/negocio");
+    expect(screen.getByRole("link", { name: /^09:00, Concluído, Ação feito/ })).toHaveAttribute("href", "/negocios/negocio");
     expect(await screen.findByRole("link", { name: /^Aniversário: Cliente bia, quarta-feira/ })).toHaveAttribute("href", "/clientes/bia");
     expect(screen.getByRole("link", { name: "Calendário" })).toHaveAttribute("aria-current", "page");
     expect(asked.some((query) => query.has("when"))).toBe(false);
@@ -139,10 +139,10 @@ describe("the calendar of the Agenda", () => {
     rows = ["a", "b", "c", "d"].map((id) => followUp(id, 0));
     open("?visao=mes");
     const more = await screen.findByRole("button", { name: `+2 em ${today}: ver o dia` });
-    expect(screen.getAllByRole("button", { name: /^Follow-up: / })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^Ação [a-d], / })).toHaveLength(2);
     await userEvent.click(more);
     expect(await title(today)).toHaveFocus();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Follow-up: / })).toHaveLength(4));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: /^Ação [a-d], / })).toHaveLength(4));
   });
 
   it("opens in the day on a phone, and its month has the list of the chosen day", async () => {
@@ -153,7 +153,7 @@ describe("the calendar of the Agenda", () => {
     const chosen = await screen.findByRole("button", { name: `${today}, 2 compromissos` });
     expect(chosen).toHaveAttribute("aria-pressed", "true");
     expect(button("Concluir: Ação hoje")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /^Concluído, Follow-up: Ação feito/ })).toHaveAttribute("href", "/clientes/bia");
+    expect(screen.getByRole("link", { name: /^Concluído, Ação feito/ })).toHaveAttribute("href", "/clientes/bia");
     const next = button("quarta-feira, 23 de dezembro de 2026, 2 compromissos");
     await userEvent.click(next);
     const list = await screen.findByRole("region", { name: "quarta-feira, 23 de dezembro de 2026" });
@@ -176,7 +176,7 @@ describe("the calendar of the Agenda", () => {
     fails = false;
     await userEvent.click(button("Tentar novamente"));
     expect(screen.getByRole("region", { name: "Calendário" })).toHaveFocus();
-    expect(await screen.findByRole("button", { name: /^Follow-up: Ação hoje/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Ação hoje/ })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
