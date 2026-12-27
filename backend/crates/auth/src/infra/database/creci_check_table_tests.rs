@@ -86,6 +86,7 @@ async fn a_check_is_only_in_a_state_that_exists(pool: PgPool) {
             "card_key = 'x', card_workspace_id = gen_random_uuid()",
         ],
         &[APPROVED, barred],
+        &[APPROVED, WAITING],
         &[APPROVED, "check_again_on = NULL"],
         &[APPROVED, "source = NULL"],
         &[APPROVED, "decided_by_user_id = NULL"],
@@ -141,6 +142,8 @@ async fn an_event_says_who_did_it_and_nobody_acts_on_their_own(pool: PgPool) {
         (team, "'refused'", "NULL", "NULL", "NULL"),
         (team, "'refused'", "'other'", "NULL", "NULL"),
         (team, "'suspended'", "'not_found'", "'dez letras'", "NULL"),
+        (team, "'refused'", "'reported'", "NULL", "NULL"),
+        (team, "'suspended'", "'card_unreadable'", "NULL", "NULL"),
         (team, "'looked'", "NULL", "NULL", "NULL"),
     ] {
         let code = event(who, what, reason, message, source).await;

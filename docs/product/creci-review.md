@@ -186,7 +186,7 @@ auth.creci_checks                             -- one row for each person: how it
   decided_at NULL · decided_by_user_id NULL · check_again_on DATE NULL
   barred_at TIMESTAMPTZ NULL                  -- criterion 33: only an approval empties it
   version BIGINT · created_at · updated_at
-  CHECK (decision <> 'approved' OR barred_at IS NULL OR asked_at IS NOT NULL)
+  CHECK (decision <> 'approved' OR (barred_at IS NOT NULL) = (asked_at IS NOT NULL))   -- asked again after an approval: always barred
   CHECK (decision <> 'suspended' OR barred_at IS NOT NULL)
   CHECK (decided_by_user_id <> user_id)
   CHECK (asked_at IS NOT NULL OR decision IS NOT NULL)

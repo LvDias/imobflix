@@ -61,7 +61,8 @@ CREATE TABLE auth.creci_checks (
     CHECK ((reason IS NOT DISTINCT FROM 'other') = (message IS NOT NULL)),
     CHECK (NOT (decision = 'suspended' AND reason = 'card_unreadable')),
     CHECK (NOT (decision = 'refused' AND reason = 'reported')),
-    CHECK (decision <> 'approved' OR barred_at IS NULL OR asked_at IS NOT NULL),
+    -- Asking again after an approval is always because the data changed.
+    CHECK (decision <> 'approved' OR (barred_at IS NOT NULL) = (asked_at IS NOT NULL)),
     CHECK (decision <> 'suspended' OR barred_at IS NOT NULL),
     CHECK (decision <> 'refused' OR reason = 'card_unreadable' OR barred_at IS NOT NULL)
 );
@@ -91,7 +92,9 @@ CREATE TABLE auth.creci_check_events (
     CHECK ((event = 'asked') = (team_user_id IS NULL)),
     CHECK ((event IN ('refused', 'suspended')) = (reason IS NOT NULL)),
     CHECK ((reason IS NOT DISTINCT FROM 'other') = (message IS NOT NULL)),
-    CHECK ((event = 'approved') = (source IS NOT NULL))
+    CHECK ((event = 'approved') = (source IS NOT NULL)),
+    CHECK (NOT (event = 'suspended' AND reason = 'card_unreadable')),
+    CHECK (NOT (event = 'refused' AND reason = 'reported'))
 );
 CREATE INDEX creci_check_events_user_idx ON auth.creci_check_events (user_id, occurred_at DESC, id DESC);
 CREATE INDEX creci_check_events_team_idx ON auth.creci_check_events (team_user_id, occurred_at DESC, id DESC);
