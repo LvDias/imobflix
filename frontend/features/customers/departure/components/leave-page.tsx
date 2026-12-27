@@ -165,7 +165,9 @@ function Preview({ preview }: { preview: DeparturePreview }) {
             {leavesClosedDeals && (
               <li>Negócios fechados ficam na imobiliária. Dos clientes que vão para você, você guarda só o imóvel e a data.</li>
             )}
-            {leavesReferrals && <li>Quem indicou cada cliente não vai com você.</li>}
+            {leavesReferrals && (
+              <li>Quem indicou um cliente só vai com você se só você registrou e se quem indicou também for.</li>
+            )}
           </ul>
         </Section>
       )}

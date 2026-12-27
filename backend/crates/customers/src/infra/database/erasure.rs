@@ -467,6 +467,10 @@ pub async fn erase_contact(
          WHERE f.workspace_id = $1 AND c.workspace_id = $1 AND c.id = f.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
         "DELETE FROM customers.departure_fields WHERE workspace_id = $1 AND contact_id = $2",
+        // While one of the two is on the way, it still goes with them.
+        "DELETE FROM customers.departure_referrals l WHERE l.workspace_id = $1 AND $2 IN (l.contact_id, l.referrer_id) \
+         AND 2 = (SELECT count(*) FROM customers.departure_packages k WHERE k.departure_id = l.departure_id \
+         AND k.contact_id IN (l.contact_id, l.referrer_id) AND k.arrived_at IS NOT NULL)",
         "UPDATE customers.arrivals a SET missing_files = '{}' FROM customers.contacts c \
          WHERE a.workspace_id = $1 AND c.workspace_id = $1 AND c.id = a.contact_id \
          AND (c.id = $2 OR c.merged_into_id = $2)",
@@ -552,6 +556,7 @@ pub async fn erase_package(
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
         "DELETE FROM customers.departure_package_files f USING customers.departure_packages p \
          WHERE p.workspace_id = $1 AND p.contact_id = $2 AND f.package_id = p.id",
+        "DELETE FROM customers.departure_referrals WHERE workspace_id = $1 AND $2 IN (contact_id, referrer_id)",
     ] {
         sqlx::query(sqlx::AssertSqlSafe(sql.to_string()))
             .bind(workspace_id)

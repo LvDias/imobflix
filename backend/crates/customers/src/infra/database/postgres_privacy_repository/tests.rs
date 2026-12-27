@@ -136,6 +136,10 @@ const TREATED: &[(&str, &str)] = &[
         "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
     ),
     (
+        "departure_referrals",
+        "contact_id content departure_id referrer_id workspace_id",
+    ),
+    (
         "departure_requests",
         "answer answer_at_most answer_until answered_at block contact_id contest_reason contested_before copy_erased_at created_at customer_name departure_id document_id erasure_request_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at waits_for_hold workspace_id",
     ),

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::{
     PackagedContact, PackagedDeal, PackagedFile, PackagedLabel, activities, contacts, finish_deals,
-    hold_people, stored,
+    hold_people, referrals, stored,
 };
 use crate::application::audit::contact_arrived;
 use crate::application::repositories::traits::{ArrivedFile, Arriving, Departed, PackedFile};
@@ -26,7 +26,7 @@ use crate::infra::database::departure_requests::waits_to_be_erased;
 use crate::infra::database::postgres_departure_repository::people_of;
 use crate::infra::database::{places, stages};
 
-fn opened<T: DeserializeOwned>(
+pub(super) fn opened<T: DeserializeOwned>(
     encryption: &Encryption,
     context: &str,
     content: &[u8],
@@ -154,6 +154,7 @@ pub async fn insert(
     let Some(content) = content else {
         return Ok(Vec::new());
     };
+    referrals::hold(conn, departed).await?;
     let tainted = deals_with_someone_erased(conn, departed, workspace_id).await?;
     let context = format!("customers.departure_package:{package_id}");
     let package: PackagedContact = opened(encryption, &context, &content)?;
@@ -335,6 +336,8 @@ pub async fn insert(
         &deal_ids,
     )?;
     outbox::publish(conn, &audit).await?;
+    let there = (workspace_id, broker);
+    referrals::arrive(conn, encryption, departed, there, contact_id).await?;
     empty(conn, arriving, &files.unnamed, now).await
 }
 
@@ -358,9 +361,12 @@ async fn deals_with_someone_erased(
          LEFT JOIN customers.contacts own ON own.workspace_id = $4 AND own.id = a.contact_id \
          LEFT JOIN customers.contacts c ON c.workspace_id = $4 AND c.id = coalesce(own.merged_into_id, own.id)"
     );
-    // Another query after the lock: the one that waits still reads them as they were before.
+    // Another query after the lock: the one that waits still reads them as they were before. Together with who is
+    // in a referral with this customer, by id, as a merge there takes them.
+    let of_referrals = referrals::OTHER_THERE;
     let locked = format!(
-        "SELECT FROM customers.contacts WHERE workspace_id = $4 AND id IN (SELECT c.id {there}) ORDER BY id FOR SHARE"
+        "SELECT FROM customers.contacts WHERE workspace_id = $4 \
+         AND id IN (SELECT c.id {there} UNION SELECT c.id {of_referrals}) ORDER BY id FOR SHARE"
     );
     // After a restore, an arrival with no record is of who was erased or removed there.
     let erased = format!(

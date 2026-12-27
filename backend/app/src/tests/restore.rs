@@ -773,7 +773,7 @@ async fn a_version_without_departures_is_refused_only_after_someone_left(pool: P
     let tables = "DROP TABLE customers.departure_losses, customers.broker_requests, customers.departure_requests, customers.departure_contests, customers.departure_commissions, customers.departure_settlements, \
                   customers.arrivals, customers.departure_wait_emails, customers.departure_package_files, customers.departure_package_fields, \
                   customers.departure_package_deals, customers.departure_packages, \
-                  customers.departure_follow_ups, customers.departure_files, customers.departure_fields, \
+                  customers.departure_referrals, customers.departure_follow_ups, customers.departure_files, customers.departure_fields, \
                   customers.departure_deals, customers.departure_contacts, customers.departures";
     run(&restored, tables).await;
     run(&restored, include_str!("restore/backup.sql")).await;

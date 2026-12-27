@@ -40212,7 +40212,7 @@
           },
           "has_referrals": {
             "type": "boolean",
-            "description": "Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral."
+            "description": "Only when true: the referrals are on, and the page says when who referred a customer goes. It never says that one has a referral."
           },
           "held": {
             "$ref": "#/components/schemas/DepartureAmountDto"

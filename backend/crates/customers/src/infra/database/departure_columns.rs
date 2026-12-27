@@ -174,6 +174,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
     },
+    // The copy of the ones that go, on the way until both customers arrive.
+    Decided {
+        table: "departure_referrals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contact_id content departure_id referrer_id workspace_id",
+    },
     // What the customer asked for, which the page of the departure shows.
     Decided {
         table: "departure_requests",
@@ -285,12 +292,12 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
     },
-    // It speaks of another customer of the agency, and only the agency keeps it.
+    // It speaks of another customer: it goes when that one goes too, and nobody but who leaves wrote in it.
     Decided {
         table: "referrals",
         goes: "",
-        goes_on_a_condition: "",
-        stays: "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
+        goes_on_a_condition: "invalid_reason invalidated_at note recorded_at",
+        stays: "contact_id has_other_author recorded_by_user_id referrer_id version workspace_id",
     },
     Decided {
         table: "stages",

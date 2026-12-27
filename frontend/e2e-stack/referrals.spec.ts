@@ -181,7 +181,7 @@ test("an anonymized referrer leaves no name", async ({ page, context }) => {
   await expect.poll(() => databaseDump().includes(mark)).toBe(false);
 });
 
-test("a broker reads no name they may not see, and a departure does not take the referral", async ({ context, newContext }) => {
+test("a broker reads no name they may not see, and a departure takes only the referral they recorded", async ({ context, newContext }) => {
   await signUpAgency(context, "Ana");
   const bruno = await newContext();
   const { name, password } = await joinAccount(context, bruno, "Bruno", "broker");
@@ -189,7 +189,7 @@ test("a broker reads no name they may not see, and a departure does not take the
   const hidden = await register(context, `Rosa da Casa ${mark}`, "agency");
   const bia = await register(bruno, "Bia Inventada", "me");
   await refer(context, bia.id, hidden.id);
-  // One that Bruno recorded, between two customers of theirs: for now it does not go either.
+  // One that Bruno recorded, between two customers of theirs: it goes.
   const [caio, lia] = [await register(bruno, "Caio Inventado", "me"), await register(bruno, "Lia Inventada", "me")];
   await refer(bruno, lia.id, caio.id);
 
@@ -202,17 +202,17 @@ test("a broker reads no name they may not see, and a departure does not take the
 
   await test.step("the pages say it before", async () => {
     await page.goto("/configuracoes/membros/sair");
-    await expect(page.getByText("Quem indicou cada cliente não vai com você.")).toBeVisible();
+    await expect(page.getByText("Quem indicou um cliente só vai com você se só você registrou e se quem indicou também for.")).toBeVisible();
     await region(page, "Clientes que vão com você").getByRole("button", { expanded: false }).click();
     await button(page, "Ver o que vai e o que fica de Bia Inventada").click();
-    await expect(page.getByRole("dialog", { name: "O que vai e o que fica" }).getByText("Quem indicou o cliente, se alguém registrou.")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "O que vai e o que fica" }).getByText("Quem indicou o cliente, a não ser que só você tenha registrado e que essa pessoa também vá.")).toBeVisible();
     const members = await get<Schemas["MemberDto"][]>(context, "/members?per_page=100");
     const ana = await context.newPage();
     await ana.goto(`/configuracoes/membros/${members.find((member) => member.name === name)!.id}/remover`);
-    await expect(ana.getByText("Quem indicou cada cliente que sai não vai para o corretor.")).toBeVisible();
+    await expect(ana.getByText("Quem indicou um cliente só vai para o corretor se só ele registrou e se quem indicou também for.")).toBeVisible();
   });
 
-  await test.step("and they arrive without it", async () => {
+  await test.step("and only the one Bruno recorded arrives", async () => {
     const { version } = await get<Schemas["DeparturePreviewDto"]>(bruno, "/departure-preview");
     await send(bruno, "POST", "/member-departures/start", { version, current_password: password });
     await send(bruno, "POST", "/workspaces", { name: "Conta do Bruno", document_type: "cpf", document: newCpf() });
@@ -220,8 +220,12 @@ test("a broker reads no name they may not see, and a departure does not take the
     await routinesUntil(async () => (await arrived()).length === 3);
     const own = await arrived();
     expect(own.map((contact) => contact.name).sort()).toEqual(["Bia Inventada", "Caio Inventado", "Lia Inventada"]);
-    for (const { id } of own) expect(await referralOf(bruno, id)).toBeNull();
-    await page.goto(`/clientes/${own.find((contact) => contact.name === "Lia Inventada")!.id}`);
-    await expect(region(page, "Indicado por").getByRole("button", { name: "Registrar quem indicou" })).toBeVisible();
+    const idOf = (name: string) => own.find((contact) => contact.name === name)!.id;
+    for (const name of ["Bia Inventada", "Caio Inventado"]) expect(await referralOf(bruno, idOf(name))).toBeNull();
+    await page.goto(`/clientes/${idOf("Bia Inventada")}`);
+    await expect(block.getByRole("button", { name: "Registrar quem indicou" })).toBeVisible();
+    await page.goto(`/clientes/${idOf("Lia Inventada")}`);
+    await expect(block.getByRole("link", { name: "Caio Inventado" })).toHaveAttribute("href", `/clientes/${idOf("Caio Inventado")}`);
+    await expect(block.getByText("Anotação inventada")).toBeVisible();
   });
 });

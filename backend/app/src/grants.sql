@@ -93,6 +93,7 @@ GRANT SELECT, INSERT, UPDATE (customer_name, note, told_on, answer, answered_at,
     refuse_reason, waits_for_copy) ON customers.broker_requests TO imobflix_app;
 GRANT DELETE ON customers.departure_fields, customers.departure_files TO imobflix_app;
 GRANT SELECT, INSERT ON customers.departure_follow_ups TO imobflix_app;
+GRANT SELECT, INSERT, DELETE ON customers.departure_referrals TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (content, arrived_at, erased_at, told_days, refused_since, warned_on,
     documents_erased_on, erased_blocks) ON customers.departure_packages TO imobflix_app;
 GRANT SELECT, INSERT, UPDATE (attempts, next_attempt_at, sent_at, provider_worked)
