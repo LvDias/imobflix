@@ -51,7 +51,7 @@ Three steps, one decision in each (`FormSteps`), under "IM-0042, para Bruno Inve
 2. "Por quanto tempo?" radios "7 dias", "15 dias", "30 dias", none chosen: "Escolha por quanto tempo." And "O acesso também termina se a autorização, o proprietário ou o endereço mudar, se você tirar este corretor de Quem vê, ou se um de vocês deixar o catálogo."
 3. "O proprietário concordou?" † Checkbox, not marked: "O proprietário concordou em mostrar o endereço a este corretor." **[confirmar]** Without it: "Confirme com o proprietário antes de liberar." And "Você pode encerrar o acesso quando quiser, mas quem já leu o endereço pode ter anotado." Button "Liberar". Toast "Endereço liberado."
 
-The steps only open after the address and the WhatsApp were read. The address stays in the memory of the open sheet, and leaves with it.
+The steps only open after the address and the WhatsApp were read, both again at each opening: what was in the memory opens nothing, and a reading that failed is a failure. When one of them changes with the sheet open: "O endereço ou o seu WhatsApp para parceiros mudou. Feche e confira de novo antes de liberar." † takes the place of the steps, with "Fechar". The address stays in the memory of the open sheet, and leaves with it.
 
 - **"Não liberar",** `ConfirmDialog`: "Não liberar o endereço?", "Bruno Inventado vai ler só que não foi liberado, sem o motivo.", "Não liberar". Toast "Endereço não liberado." †
 - **"Encerrar acesso",** `ConfirmDialog`: "Encerrar o acesso?", "O endereço para de abrir agora para Bruno Inventado.", "Encerrar acesso". Toast "Acesso encerrado." †
@@ -77,4 +77,4 @@ The steps only open after the address and the WhatsApp were read. The address st
 
 ## Keyboard and screen readers
 
-Each button has the code and the name: "Liberar endereço do IM-0042 para Bruno Inventado". After an answer, the focus goes to the next card waiting, or to the title. Who comes from a line of Início lands on the card of that request.
+Each button has the code and the name: "Liberar endereço do IM-0042 para Bruno Inventado". After an answer, the focus goes to the next card waiting, or to the title. Who comes from a line of Início lands on the card of that request. **Known limit:** with more than 20 waiting, that card may be on page 2: the list opens on the first one, and the person turns the page.

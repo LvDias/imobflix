@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { afterEach, expect, it, vi } from "vitest";
 import { server } from "@/test/server";
 import { RequestsPage } from "./requests-page";
-import { offerId, received, refuse, renderCatalogue, sent, serveRequests } from "./test-support";
+import { offerId, ownProperty, received, refuse, renderCatalogue, sent, serveRequests } from "./test-support";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/imoveis/catalogo/pedidos" }));
 
@@ -114,6 +114,76 @@ it("with a request that ended in another tab, says it in place of the steps and 
   await press("Fechar", sheet);
   expect(await screen.findByText("Retirado por quem pediu")).toBeInTheDocument();
   expect(screen.queryByText("Endereço liberado.")).not.toBeInTheDocument();
+});
+
+it("releases once with a double press", async () => {
+  const api = serveRequests({ receivedOnes: [received()] });
+  renderCatalogue(<RequestsPage />);
+  const sheet = await openRelease();
+  await fillRelease(sheet);
+  const button = await sheet.findByRole("button", { name: "Liberar" });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.dblClick(button);
+  expect(await screen.findByText("Endereço liberado.")).toBeInTheDocument();
+  expect(api.written).toHaveLength(1);
+});
+
+it("does not release a request that expired with the sheet open", async () => {
+  const api = serveRequests({ receivedOnes: [received()] });
+  renderCatalogue(<RequestsPage />);
+  const sheet = await openRelease();
+  await fillRelease(sheet);
+  api.received = [
+    received({ status: "cancelled", end_cause: "date", expires_at: "2026-01-03T17:05:00Z", ended_at: "2026-01-03T17:06:00Z", version: 2 }),
+  ];
+  await next(sheet, "Liberar");
+  expect(await sheet.findByText("Este pedido mudou. Veja a situação de agora.")).toBeVisible();
+  await press("Fechar", sheet);
+  expect(await screen.findByText("Venceu sem resposta em 03/01/2026")).toBeInTheDocument();
+  expect(screen.queryByText("Endereço liberado.")).not.toBeInTheDocument();
+});
+
+const newWhatsapp = () =>
+  http.get("*/api/catalogue/participation", () =>
+    HttpResponse.json({
+      data: {
+        ...{ is_open: true, is_blocked: false, missing: [], rules_version: 1, accepted_rules_version: 1 },
+        ...{ has_offers: true, partner_whatsapp: "+5562999992222", version: 2 },
+      },
+    }),
+  );
+const newFloor = () => http.get("*/api/properties/:id", () => HttpResponse.json({ data: { ...ownProperty, floor: 4 } }));
+
+it.each([
+  ["WhatsApp", newWhatsapp, "WhatsApp para parceiros: (62) 99999-2222"],
+  ["address", newFloor, "Bloco B, Unidade 302, Andar 4"],
+])("asks to check again when the %s changed under the open sheet", async (_, change, line) => {
+  const api = serveRequests({ receivedOnes: [received()] });
+  const { client } = renderCatalogue(<RequestsPage />);
+  const sheet = await openRelease();
+  await fillRelease(sheet);
+  server.use(change());
+  await client.invalidateQueries({ queryKey: ["catalogue"] });
+  expect(await sheet.findByText(/^O endereço ou o seu WhatsApp para parceiros mudou\./)).toBeVisible();
+  expect(sheet.queryByRole("button", { name: "Liberar" })).not.toBeInTheDocument();
+  await press("Fechar", sheet);
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const again = await openRelease();
+  expect(again.getByText(line)).toBeVisible();
+  expect(api.written).toEqual([]);
+});
+
+it("shows no WhatsApp read before the sheet opened, also when it cannot be read again", async () => {
+  serveRequests({ receivedOnes: [received()] });
+  const { client } = renderCatalogue(<RequestsPage />);
+  client.setQueryData(["catalogue", "participation"], { partner_whatsapp: "+5562999993333" });
+  server.use(http.get("*/api/catalogue/participation", () => refuse(500), { once: true }));
+  await press(/^Liberar endereço/);
+  const sheet = within(await screen.findByRole("dialog", { name: "Liberar endereço" }));
+  expect(await sheet.findByText("Não foi possível carregar o endereço do imóvel.")).toBeVisible();
+  expect(document.body).not.toHaveTextContent("99999-3333");
+  await press("Tentar novamente", sheet);
+  expect(await sheet.findByText("WhatsApp para parceiros: (62) 99999-1111")).toBeVisible();
 });
 
 it("after a lost answer, sends to the list, which already says what happened", async () => {

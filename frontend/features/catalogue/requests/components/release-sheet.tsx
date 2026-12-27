@@ -27,6 +27,7 @@ import { changedText, hasChanged } from "./words";
 
 // The number goes up with any change of the text of the mark: the API keeps which one the person read.
 const ownerAgreed = { version: 1, text: "O proprietário concordou em mostrar o endereço a este corretor." };
+const outdatedText = "O endereço ou o seu WhatsApp para parceiros mudou. Feche e confira de novo antes de liberar.";
 const unsure = "Não deu para confirmar se o endereço foi liberado. Confira na lista antes de repetir.";
 
 const releaseSchema = z.object({
@@ -58,14 +59,16 @@ function Reading(props: Props) {
   const address = useOwnAddress(props.propertyId);
   const participation = useParticipation();
   const both = [address, participation];
-  if (address.data && participation.data) {
-    return <ReleaseForm {...props} address={address.data} whatsapp={participation.data.partner_whatsapp} />;
-  }
-  if (!both.some((query) => query.isLoadingError)) return <LoadingRows />;
+  // As they were when the steps opened. What the memory had from before may be old, so it opens nothing.
+  const [shown, setShown] = useState<{ address: Address; whatsapp?: string | null }>();
+  const now = address.data && participation.data && { address: address.data, whatsapp: participation.data.partner_whatsapp };
+  if (!shown && now && both.every((query) => query.isSuccess && query.isFetchedAfterMount)) setShown(now);
+  if (shown) return <ReleaseForm {...props} {...shown} isOutdated={JSON.stringify(now) !== JSON.stringify(shown)} />;
+  if (!both.some((query) => query.isError && query.isFetchedAfterMount)) return <LoadingRows />;
   return (
     <LoadFailure
       retrying={both.some((query) => query.isFetching)}
-      onRetry={() => both.forEach((query) => query.isLoadingError && void query.refetch())}
+      onRetry={() => both.forEach((query) => query.isError && void query.refetch())}
     >
       Não foi possível carregar o endereço do imóvel.
     </LoadFailure>
@@ -78,8 +81,9 @@ function ReleaseForm({
   nextCard,
   address,
   whatsapp,
+  isOutdated,
   onDone,
-}: Props & { address: Address; whatsapp?: string | null }) {
+}: Props & { address: Address; whatsapp?: string | null; isOutdated: boolean }) {
   const formRef = useRef<HTMLFormElement>(null);
   const { release, reload } = useRequestWrites();
   const isLate = useLateFailure(unsure, { recordId: request.id });
@@ -109,11 +113,12 @@ function ReleaseForm({
     if (formRef.current) onDone(next);
   }, steps.showProblem);
 
-  if (hasChanged(failure)) {
+  const ending = hasChanged(failure) ? changedText : isOutdated && !isSubmitting ? outdatedText : undefined;
+  if (ending) {
     return (
       <div className="space-y-4">
         <div ref={focusOnMount} tabIndex={-1}>
-          <FormAlert>{changedText}</FormAlert>
+          <FormAlert>{ending}</FormAlert>
         </div>
         <SheetClose asChild>
           <Button variant="outline" className="h-11 w-full md:h-9 md:w-auto">

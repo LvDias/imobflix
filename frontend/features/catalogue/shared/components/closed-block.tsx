@@ -47,8 +47,8 @@ export function ClosedBlock({ participation: { has_offers, is_blocked, missing }
       )}
       {way && has_offers && (
         <p className="text-sm text-muted-foreground">
-          Seus imóveis também saíram do catálogo, e voltam quando isso for resolvido. Os endereços liberados foram encerrados: será preciso
-          pedir de novo.
+          Seus imóveis também saíram do catálogo, e voltam quando isso for resolvido. Os endereços liberados não abrem agora, e
+          podem precisar de novo pedido.
         </p>
       )}
     </div>

@@ -49,7 +49,7 @@ export const sent = (data: Partial<SentRequest> = {}): SentRequest => ({
 export const refuse = (status: number, code = "error", message = "Erro", field: string | null = null) =>
   HttpResponse.json({ error: { code, field, message } }, { status });
 
-const ownProperty = {
+export const ownProperty = {
   id: propertyId,
   street: "Rua Inventada",
   number: "10",
