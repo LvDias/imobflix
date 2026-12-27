@@ -71,6 +71,7 @@ mod person_record;
 mod photo_space;
 mod plain_logs;
 mod platform_team;
+mod platform_team_script;
 mod properties;
 mod property_authorizations;
 mod property_files;
