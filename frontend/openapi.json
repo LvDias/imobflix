@@ -23175,7 +23175,7 @@
             }
           },
           "404": {
-            "description": "The review is off, or does not reach this account",
+            "description": "The review is off, or does not reach this person",
             "content": {
               "application/json": {
                 "schema": {

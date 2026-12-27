@@ -790,8 +790,52 @@ async fn out_of_the_review_there_is_no_check_nor_a_way_to_ask(pool: PgPool) {
     let response = off.response("POST", ASK, Body::empty()).await;
     assert_eq!(response.status().as_u16(), 404);
 
-    let hers = only(Some(workspace_of(&pool, &ana).await));
-    assert_eq!(check_of(&hers).await["state"], "not_asked");
+    let hers = workspace_of(&pool, &ana).await;
+    assert_eq!(check_of(&only(Some(hers))).await["state"], "not_asked");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_review_reaches_a_person_by_any_account_of_theirs(pool: PgPool) {
+    let (ana, bia) = ana_and_bia(&pool).await;
+    ready_to_ask(&ana).await;
+    let hers = workspace_of(&pool, &ana).await;
+    let agency = insert_agency(&pool, "11222333000181").await;
+    for client in [&ana, &bia] {
+        insert_member(&pool, agency, client.user_id, Role::Broker).await;
+        sqlx::query("UPDATE auth.sessions SET active_workspace_id = $1 WHERE user_id = $2")
+            .bind(agency)
+            .bind(client.user_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let mut context = context(pool.clone());
+    context.config.creci_review = Some(CreciReviewAccounts::Only([hers].into()));
+    let router = crate::infra::http::router(context.clone());
+    let router = showing_the_active_account(protect(router, &context));
+    let [ana, bia] = [ana, bia].map(|client| Client {
+        router: router.clone(),
+        ..client
+    });
+
+    // The agency is open, and only the individual account of ana is in the list.
+    assert_eq!(ask_for_the_check(&ana).await.0, 200);
+    assert_eq!(check_of(&ana).await["state"], "waiting");
+    // A colleague in the same agency learns nothing.
+    assert_eq!(check_of(&bia).await, Value::Null);
+    assert_eq!(bia.send("POST", ASK, "{}").await.0, 404);
+
+    for gone in [
+        "UPDATE auth.members SET deleted_at = now() WHERE workspace_id = $1",
+        "UPDATE auth.workspaces SET deleted_at = now() WHERE id = $1",
+    ] {
+        sqlx::query(gone).bind(hers).execute(&pool).await.unwrap();
+        assert_eq!(check_of(&ana).await, Value::Null, "{gone}");
+        let back = gone.replace("now()", "NULL");
+        let back = sqlx::query(sqlx::AssertSqlSafe(back)).bind(hers);
+        back.execute(&pool).await.unwrap();
+        assert_eq!(check_of(&ana).await["state"], "waiting", "{gone}");
+    }
 }
 
 #[sqlx::test(migrations = "./migrations")]

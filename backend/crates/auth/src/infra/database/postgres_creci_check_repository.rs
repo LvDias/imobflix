@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
 use sqlx::PgPool;
@@ -22,6 +24,23 @@ pub async fn answer(pool: &PgPool, user_id: Uuid) -> Result<CreciCheckAnswer, Us
         .map_or(CreciCheckAnswer::NotChecked, |check| {
             check.answer(said.as_ref())
         }))
+}
+
+/// Whether any account of this person is one of these.
+pub async fn takes_part(
+    pool: &PgPool,
+    user_id: Uuid,
+    accounts: &BTreeSet<Uuid>,
+) -> Result<bool, UseCaseError> {
+    let accounts: Vec<Uuid> = accounts.iter().copied().collect();
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+         WHERE m.user_id = $1 AND m.workspace_id = ANY($2) AND m.deleted_at IS NULL AND w.deleted_at IS NULL)",
+    )
+    .bind(user_id)
+    .bind(accounts)
+    .fetch_one(pool)
+    .await?)
 }
 
 pub struct PostgresCreciCheckRepository {

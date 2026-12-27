@@ -70,7 +70,7 @@ struct ProfileState {
 impl ProfileState {
     /// Every route gives the whole profile back, and with it what changed in the check.
     async fn answer(&self, actor: &Actor, view: ProfileView) -> ProfileResult {
-        let check = match self.context.creci_review_reaches(actor.workspace_id()) {
+        let check = match self.context.creci_review_reaches(actor.user_id()).await? {
             true => Some(self.get_check.handle(actor, &view.profile).await?),
             false => None,
         };

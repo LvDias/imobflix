@@ -151,7 +151,7 @@ There is **no internal note:** all that the team writes about a person, that per
 
 **Until the review is on,** our team looks only at the public page of the council and does not open the card (S 50). It bars nobody by this rule: it takes the id out of the list.
 
-34. **Opening little by little** (`marketplace-map.md`, "Every release"): `CRECI_REVIEW_WORKSPACES`, ids or `*`, is where the block of the profile appears. Required with the switch on, read as `ASSISTANT_WORKSPACES`. A wrong value of either variable stops the API.
+34. **Opening little by little** (`marketplace-map.md`, "Every release"): `CRECI_REVIEW_WORKSPACES`, ids or `*`, is for whom the block of the profile appears. The profile is of the person and not of the account, so what counts is that **any account of theirs** is in the list, whichever is open now; a membership in a listed agency counts too. Who has none learns nothing: no block, and the same 404 of a route that does not exist. Required with the switch on, read as `ASSISTANT_WORKSPACES`. A wrong value of either variable stops the API.
 35. **Turned off,** the block and the area do not exist, the routes answer 404, and nothing is erased. Who is barred stays barred.
 
 ## 5. Server
@@ -225,7 +225,7 @@ auth.notices.kind  + 'creci_check_ended'
 
 | Route | Who | Does |
 |---|---|---|
-| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or the account out of the list; else `state`, `is_barred` (criterion 33, in any state), `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
+| `GET /api/profile` | `Actor` | gains `creci_check`: null with the review off or without any account of the person in the list; else `state`, `is_barred` (criterion 33, in any state), `since`, `reason`, `message`, `missing`, and `history`, the last 20 |
 | `POST /api/profile/creci-check-requests` | `Actor`, web | asks. Body: `identification_version`, `creci_version`, the ones on the screen; another is 409. 422 with the first missing field; 409 `refused` when already waiting or checked |
 | `GET /api/platform/entry` | team, not entered yet | `has_two_factor`, `entered_until` or null |
 | `POST /api/platform/entries` | same | password and code; 403 `two_factor_required` without two steps |

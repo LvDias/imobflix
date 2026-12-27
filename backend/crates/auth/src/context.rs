@@ -63,7 +63,7 @@ pub struct AuthConfig {
     pub creci_review: Option<CreciReviewAccounts>,
 }
 
-/// Where the block of the profile appears.
+/// For whom the block of the profile appears: a person with any account of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CreciReviewAccounts {
     All,
@@ -193,12 +193,15 @@ impl AuthContext {
         self.config.creci_review.is_some()
     }
 
-    /// Whether the block of the profile exists in this account.
-    pub fn creci_review_reaches(&self, workspace_id: Uuid) -> bool {
+    /// Whether the block of the profile exists for this person. The profile is of the person, so the account that is
+    /// open now says nothing.
+    pub async fn creci_review_reaches(&self, user_id: Uuid) -> Result<bool, UseCaseError> {
         match &self.config.creci_review {
-            None => false,
-            Some(CreciReviewAccounts::All) => true,
-            Some(CreciReviewAccounts::Only(accounts)) => accounts.contains(&workspace_id),
+            None => Ok(false),
+            Some(CreciReviewAccounts::All) => Ok(true),
+            Some(CreciReviewAccounts::Only(accounts)) => {
+                postgres_creci_check_repository::takes_part(&self.pool, user_id, accounts).await
+            }
         }
     }
 

@@ -31074,7 +31074,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description The review is off, or does not reach this account */
+            /** @description The review is off, or does not reach this person */
             404: {
                 headers: {
                     [name: string]: unknown;

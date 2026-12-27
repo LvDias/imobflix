@@ -8,7 +8,7 @@ Ask for the check, know how it is, and see when the card was opened.
 
 ## Place
 
-A `Card` in the step "CRECI", above the form, `h3` "Conferência do CRECI". With `creci_check` null (switch off, or an account out of the list) nothing of this file exists, and the step is as today.
+A `Card` in the step "CRECI", above the form, `h3` "Conferência do CRECI". With `creci_check` null (switch off, or no account of the person in the list) nothing of this file exists, and the step is as today.
 
 It is about what is **saved**. With something typed and not saved, the button gives its place to "Salve esta etapa para pedir a conferência."
 
