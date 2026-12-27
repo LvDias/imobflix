@@ -17,7 +17,7 @@ use crate::infra::http::protect;
 use crate::infra::http::session_cookies::session_cookies;
 use crate::test_support::{
     context, insert_agency, insert_member, insert_user, insert_workspace, person_events,
-    showing_the_active_account,
+    showing_the_active_account, wait_for_a_blocked_query,
 };
 
 const JPG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
@@ -792,4 +792,39 @@ async fn out_of_the_review_there_is_no_check_nor_a_way_to_ask(pool: PgPool) {
 
     let hers = only(Some(workspace_of(&pool, &ana).await));
     assert_eq!(check_of(&hers).await["state"], "not_asked");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn only_what_reaches_our_team_counts_for_the_five_requests_of_a_day(pool: PgPool) {
+    let (ana, bia) = ana_and_bia(&pool).await;
+    ready_to_ask(&ana).await;
+    for turn in 0..5 {
+        // Another photo takes the request before it out of the queue.
+        ana.send("PUT", "/profile/creci-card", JPG).await;
+        if turn == 2 {
+            // The profile changes after the count and before the request is stored.
+            let mut held = pool.begin().await.unwrap();
+            let change = "UPDATE auth.broker_profiles SET creci_version = creci_version + 1";
+            sqlx::query(change).execute(&mut *held).await.unwrap();
+            let commit = async {
+                wait_for_a_blocked_query(&pool).await;
+                held.commit().await.unwrap();
+            };
+            let ((status, body), ()) = tokio::join!(ask_for_the_check(&ana), commit);
+            assert_eq!((status, &body["error"]["code"]), (409, &json!("conflict")));
+        }
+        assert_eq!(ask_for_the_check(&ana).await.0, 200, "{turn}");
+    }
+
+    ana.send("PUT", "/profile/creci-card", JPG).await;
+    let steps = ana.get().await["steps"].take();
+    let body = json!({ "identification_version": steps[0]["version"], "creci_version": steps[1]["version"] });
+    let refused = ana.response("POST", ASK, body.to_string().into()).await;
+    assert_eq!(refused.status().as_u16(), 429);
+    assert!(refused.headers().contains_key(header::RETRY_AFTER));
+    assert_eq!(check_of(&ana).await["state"], "request_changed");
+
+    // Each person has their own five.
+    ready_to_ask(&bia).await;
+    assert_eq!(ask_for_the_check(&bia).await.0, 200);
 }
