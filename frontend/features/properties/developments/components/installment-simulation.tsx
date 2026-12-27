@@ -116,12 +116,15 @@ function SimulationForm({ price }: { price: Price }) {
       </Button>
       <div role="status">
         {result && (
-          <Values>
-            <Value label="Entrada">R$ {formatMoney(result.down)}</Value>
-            <Value label="Parcelas">{installmentsText(result)}</Value>
-            <Value label="Total das parcelas">R$ {formatMoney(result.installments)}</Value>
-            <Value label="Saldo a pagar">R$ {formatMoney(result.balance)}</Value>
-          </Values>
+          <div className="space-y-4">
+            <Values>
+              <Value label="Entrada">R$ {formatMoney(result.down)}</Value>
+              <Value label="Parcelas">{installmentsText(result)}</Value>
+              <Value label="Total das parcelas">R$ {formatMoney(result.installments)}</Value>
+              <Value label="Saldo a pagar">R$ {formatMoney(result.balance)}</Value>
+            </Values>
+            <p className="text-sm">Sem juros nem correção.</p>
+          </div>
         )}
       </div>
     </form>

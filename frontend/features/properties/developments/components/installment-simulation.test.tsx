@@ -79,6 +79,7 @@ it("lets who only reads simulate from the price list, with nothing sent and noth
   await waitFor(() => expect(result).toHaveTextContent("36 de R$ 2.500,00"));
   expect(result).toHaveTextContent("Total das parcelasR$ 90.000,00");
   expect(result).toHaveTextContent("Saldo a pagarR$ 446.000,00");
+  expect(within(result).getByText("Sem juros nem correção.")).toBeInTheDocument();
 
   await userEvent.clear(sheet.getByLabelText("Parcela por mês (opcional)"));
   expect(result).toBeEmptyDOMElement();

@@ -173,7 +173,7 @@ Problems show after the first press of "Aplicar nos preços", with the focus on 
 - "Preço na tabela: R$ 596.000,00" and "Tabela de 01/01/2027 a 31/01/2027". Expired: "Tabela vencida em 31/01/2027. Confirme com a construtora." When the next one started with the page open: "Uma tabela nova começou em 01/02/2027. Atualize a página para usar os preços dela."
 - When the plan loses its price, or is removed, with the sheet open, only "Esta planta não tem mais preço na tabela." takes the place of the price, the form and the result. Another price, down payment or installment in the list starts the form over.
 - "Entrada (opcional)" and "Parcela por mês (opcional)" start with the ones of the list; "Quantas parcelas" starts empty. Help of the installment: "Vazia, o que falta é dividido pelas parcelas." Button "Simular"; Enter does the same.
-- Result, polite: "Entrada", "Parcelas" ("36 de R$ 2.500,00", or "2 de R$ 33,33 e a última de R$ 33,34"), "Total das parcelas" and "Saldo a pagar". Changing a field takes the result away.
+- Result, polite: "Entrada", "Parcelas" ("36 de R$ 2.500,00", or "2 de R$ 33,33 e a última de R$ 33,34"), "Total das parcelas" and "Saldo a pagar", and with them "Sem juros nem correção." † Changing a field takes the result away.
 - Always at the end: "É só uma simulação, sem juros nem correção. O que vale é a tabela da construtora: confirme com ela os valores e como o saldo é pago. Nada aqui é salvo nem enviado." **[confirmar]**
 
 | Problem | Text |
