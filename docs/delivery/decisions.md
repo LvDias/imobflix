@@ -1295,3 +1295,14 @@ Decided by who wrote it, from the rules that already existed; the product owner 
 - **Only a broker with a CRECI.** Paying anybody else waits for the answer of the council.
 - **The category starts on "Pessoas"** and can be changed. The system says nothing about taxes: whether the broker owes them on the whole amount or on their own part is a question for an accountant.
 - **Look at it again** when the council answers, when somebody shares a sale among three, or when the share has to be passed on in installments.
+
+## 2026-12-27 — The check of a broker's CRECI, written switched off
+
+Decided by the Maestro, over `creci-review.md`; the product owner may review it. Nothing here turns it on for real brokers: "What holds turning it on" of that file says what does.
+
+- **One person of the team decides alone, and the team has at least two,** because nobody checks their own CRECI. Entering the area asks for password and code, and lasts 4 hours in that session.
+- **The professional name is one of the six checked data.** It is the name in the ads.
+- **The row of the team keeps which enrolment of the two steps the person had.** Another one closes the area until our script runs again. The cost: somebody of the team who changes phones waits for us.
+- **The area is a router apart, and answers 404 to everybody else,** also to a write from another site and with the database down.
+- **The team receives both photos as bytes and without their metadata,** never by a link.
+- **The catalogue between brokers is out of this build.**

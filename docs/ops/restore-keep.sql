@@ -49,6 +49,22 @@ DO $$ BEGIN
             RAISE EXCEPTION 'an account is suspended: restore a version that has auth.workspaces.suspended_at';
         END IF;
     END IF;
+    -- What our team took off the air would come back when the site is on that version again.
+    IF to_regclass('auth.creci_checks') IS NULL AND to_regclass('was_auth.creci_checks') IS NOT NULL THEN
+        -- Also who changed one of the checked data since the approval, which no column says.
+        IF EXISTS (SELECT 1 FROM was_auth.creci_checks c LEFT JOIN was_auth.broker_profiles p ON p.user_id = c.user_id
+                    WHERE c.barred_at IS NOT NULL OR (c.decision = 'approved' AND
+                          (c.full_name, c.professional_name, c.document_type, c.document, c.creci_number, c.creci_state, c.creci_type)
+                          IS DISTINCT FROM (p.full_name, p.professional_name, p.document_type, p.document, p.creci_number, p.creci_state, p.creci_type))) THEN
+            RAISE EXCEPTION 'a CRECI is barred: restore a version that has auth.creci_checks';
+        END IF;
+    END IF;
+    -- The other way around: what this script copies would erase them, and nobody would know who was barred.
+    IF to_regclass('auth.creci_checks') IS NOT NULL AND to_regclass('was_auth.creci_checks') IS NULL THEN
+        IF EXISTS (SELECT 1 FROM auth.creci_checks) THEN
+            RAISE EXCEPTION 'the backup has CRECI checks and the current database has no place for them';
+        END IF;
+    END IF;
     IF to_regclass('properties.rental_months') IS NULL AND to_regclass('was_properties.rental_months') IS NOT NULL THEN
         IF EXISTS (SELECT 1 FROM was_properties.rental_months) THEN
             RAISE EXCEPTION 'payments of rentals were recorded: restore a version that has properties.rental_months';
@@ -304,6 +320,12 @@ SELECT w.* FROM was_auth.person_events w JOIN auth.users u ON u.id = w.user_id
     ON CONFLICT DO NOTHING;
 -- The addresses that still hear about a copy of the data.
 CALL pg_temp.replace_rows('auth.previous_emails', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+-- Who is in our team, who looked at each case and card and what was decided: nobody comes back to the team, and nobody leaves a suspension.
+CALL pg_temp.replace_rows('auth.platform_members', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.platform_entries', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_checks', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_check_events', 'EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
+CALL pg_temp.replace_rows('auth.creci_case_views', 'w.user_id IS NULL OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id = w.user_id)');
 
 -- Nothing opened by a link, a code or a session of the backup works again.
 DELETE FROM auth.password_recoveries;

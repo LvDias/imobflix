@@ -1,6 +1,7 @@
 pub mod agency_rule;
 pub mod cleanup;
 pub mod contact_change;
+pub mod creci_check;
 pub mod invitation;
 pub mod marketing_consent;
 pub mod member;
@@ -8,6 +9,7 @@ pub mod notice;
 pub mod own_data;
 pub mod password;
 pub mod person_event;
+pub mod platform;
 pub mod profile;
 pub mod session;
 pub mod sign_up;

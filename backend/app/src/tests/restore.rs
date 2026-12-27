@@ -832,6 +832,152 @@ async fn a_version_that_would_open_a_suspended_account_is_refused(pool: PgPool) 
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// 1 is barred, 2 was checked by somebody who signed up since, and 3 left the team.
+const CRECI_CHECKS: &str = "INSERT INTO auth.creci_checks (user_id, full_name, professional_name, document_type, document, \
+     creci_number, creci_state, creci_type, decision, reason, source, decided_at, decided_by_user_id, check_again_on, barred_at, \
+     version, created_at, updated_at) VALUES \
+     (id('u', 1), 'Pessoa 1', 'Pessoa 1', 'cpf', '11111111111', '00001', 'GO', 'individual', 'suspended', 'reported', NULL, now(), \
+     id('u', 3), NULL, now(), 1, now(), now()), \
+     (id('u', 2), 'Pessoa 2', 'Pessoa 2', 'cpf', '22222222222', '00002', 'GO', 'individual', 'approved', NULL, 'council_search', now(), \
+     id('u', 8), current_date, NULL, 1, now(), now()); \
+     INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, session_id, occurred_at) \
+     VALUES (id('ce', 1), id('u', 1), id('u', 8), 'card_opened', '00001', 'GO', id('s', 8), now()); \
+     INSERT INTO auth.creci_case_views VALUES (id('cv', 1), id('u', 1), id('u', 8), 'case', id('s', 8), now()), \
+     (id('cv', 2), NULL, id('u', 8), 'search', id('s', 8), now()); \
+     INSERT INTO auth.platform_entries VALUES (id('pe', 1), id('u', 3), id('s', 3), now(), now() + interval '4 hours'); \
+     UPDATE auth.platform_members SET removed_at = now()";
+
+#[sqlx::test(migrations = false)]
+async fn going_back_gives_nobody_the_team_again_and_keeps_who_is_barred(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+        let of_the_team = "INSERT INTO auth.platform_members VALUES (id('pm', 3), id('u', 3), id('t', 3), now(), NULL)";
+        run(database, of_the_team).await;
+    }
+    run(&pool, CRECI_CHECKS).await;
+
+    run(&restored, &KEEP.replace("imobflix_before", &current)).await;
+
+    let rows = async |database: &PgPool| -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT line FROM (SELECT 'member ' || t::text AS line FROM auth.platform_members t \
+             UNION ALL SELECT 'entry ' || t::text FROM auth.platform_entries t \
+             UNION ALL SELECT 'check ' || t::text FROM auth.creci_checks t \
+             UNION ALL SELECT 'view ' || t::text FROM auth.creci_case_views t \
+             UNION ALL SELECT 'event ' || t::text FROM auth.creci_check_events t) kept ORDER BY line",
+        )
+        .fetch_all(database)
+        .await
+        .unwrap()
+    };
+    let kept = rows(&restored).await;
+    assert_eq!(kept.len(), 7);
+    assert_eq!(kept, rows(&pool).await);
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_version_that_would_forget_who_is_barred_is_refused(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    run(&pool, include_str!("restore/backup.sql")).await;
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = restored_database(&pool).await;
+    run(&restored, include_str!("restore/backup.sql")).await;
+    run(&pool, CRECI_CHECKS).await;
+    // What step 1 of the guide shows.
+    let (_, list) = GUIDE
+        .split_once("-d imobflix_before -c \"SELECT c.user_id, c.barred_at ")
+        .unwrap();
+    let (list, _) = list.split_once('"').unwrap();
+    let list = format!("SELECT array_agg(c.user_id = id('u', 2)) {list}");
+    let barred = async || -> Option<Vec<bool>> {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(list.clone()))
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    // First by our team, and then 2, who was approved and changed the number.
+    for change in [
+        "UPDATE auth.creci_checks SET decided_at = decided_at",
+        "DELETE FROM auth.creci_checks WHERE user_id = id('u', 1); \
+         INSERT INTO auth.broker_profiles (user_id, full_name, professional_name, document_type, document, creci_number, creci_state, \
+         creci_type, created_at, updated_at) VALUES (id('u', 2), 'Pessoa 2', 'Pessoa 2', 'cpf', '22222222222', '00003', 'GO', \
+         'individual', now(), now())",
+    ] {
+        run(&pool, change).await;
+        let refused = super::account_closure::run(&restored, keep.clone()).await;
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("a CRECI is barred"), "{refused}");
+    }
+    assert_eq!(barred().await, Some(vec![true]));
+    let back = "UPDATE auth.broker_profiles SET creci_number = '00002' WHERE user_id = id('u', 2)";
+    run(&pool, back).await;
+    assert_eq!(barred().await, None);
+
+    // The way out of the guide, in the database put aside.
+    let forget = "DELETE FROM auth.creci_checks";
+    assert_eq!(
+        GUIDE
+            .matches(&format!(
+                "-d imobflix_before -v ON_ERROR_STOP=1 -c \"{forget}\""
+            ))
+            .count(),
+        1
+    );
+    run(&pool, forget).await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
+/// The site was on a version from before the checks, and the backup is from one that has them.
+#[sqlx::test(migrations = false)]
+async fn a_backup_with_checks_is_not_emptied_by_a_site_that_has_no_place_for_them(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let current: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let keep = KEEP.replace("imobflix_before", &current);
+    let (name, restored) = empty_database(&pool).await;
+    migrate(&restored).await.unwrap();
+    for database in [&pool, &restored] {
+        run(database, include_str!("restore/backup.sql")).await;
+    }
+    run(&restored, CRECI_CHECKS).await;
+    run(
+        &pool,
+        "DROP TABLE auth.creci_check_events, auth.creci_checks",
+    )
+    .await;
+
+    let refused = super::account_closure::run(&restored, keep.clone()).await;
+    let refused = refused.unwrap_err();
+    assert!(refused.contains("the backup has CRECI checks"), "{refused}");
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM auth.creci_checks")
+        .fetch_one(&restored)
+        .await
+        .unwrap();
+    assert_eq!(kept, 2);
+
+    run(&restored, "DELETE FROM auth.creci_checks").await;
+    run(&restored, &keep).await;
+    restored.close().await;
+    run(&pool, &format!("DROP DATABASE {name}")).await;
+}
+
 /// It was sent after the backup, so it is lost like any other, and its row fits no column of the old version.
 #[sqlx::test(migrations = false)]
 async fn a_version_without_invitations_to_create_an_account_loses_only_them(pool: PgPool) {

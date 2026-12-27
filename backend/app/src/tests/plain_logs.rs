@@ -210,6 +210,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         terms: TermsSchedule::parse("1.0@2027-01-15").unwrap(),
         properties_enabled: false,
         agency_properties_enabled: true,
+        creci_review: None,
         ..config()
     };
     let off = line(
@@ -266,7 +267,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"visits="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
-                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off""#,
+                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off" creci_review="off""#,
             ],
         ),
         (

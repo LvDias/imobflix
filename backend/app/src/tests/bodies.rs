@@ -240,6 +240,18 @@ async fn every_route_that_takes_a_body_has_the_limits(pool: PgPool) {
         UploadLimits::default(),
         closed,
     );
+    // Of our team, and entered, so that only what this test looks at can refuse her in that area.
+    let of_the_team = "WITH setup AS (INSERT INTO auth.two_factors (id, user_id, encrypted_secret, created_at, enabled_at, \
+                       last_used_step) VALUES (gen_random_uuid(), $1, 'x', now(), now(), 0) RETURNING id), \
+                       team AS (INSERT INTO auth.platform_members SELECT gen_random_uuid(), $1, id, now(), NULL FROM setup) \
+                       INSERT INTO auth.platform_entries VALUES (gen_random_uuid(), $1, $2, now(), now() + interval '4 hours')";
+    let of_the_session = super::assistant_locks::session_of(&pool, ana.user_id).await;
+    sqlx::query(of_the_team)
+        .bind(ana.user_id)
+        .bind(of_the_session.session_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     let doc = contract();
     let photo = format!("?action_id={0}&batch_id={0}&place=1", Uuid::now_v7());
     let authorization = format!("?action_id={}", Uuid::now_v7());

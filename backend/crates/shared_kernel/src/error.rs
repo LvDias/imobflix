@@ -49,6 +49,10 @@ pub enum UseCaseError {
     AgencyUnavailable,
     #[error("sign-up closed")]
     SignUpClosed,
+    #[error("two-factor required")]
+    TwoFactorRequired,
+    #[error("platform entry required")]
+    PlatformEntryRequired,
     #[error("page outdated")]
     PageOutdated,
     #[error("{0} not found")]
@@ -116,6 +120,8 @@ impl UseCaseError {
             | UseCaseError::TermsOutdated
             | UseCaseError::AgencyUnavailable
             | UseCaseError::SignUpClosed
+            | UseCaseError::TwoFactorRequired
+            | UseCaseError::PlatformEntryRequired
             | UseCaseError::WorkspaceChoiceRequired => StatusCode::FORBIDDEN,
             UseCaseError::NotFound(_) => StatusCode::NOT_FOUND,
             UseCaseError::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -229,6 +235,16 @@ impl UseCaseError {
             UseCaseError::SignUpClosed => (
                 "sign_up_closed",
                 "O cadastro está fechado no momento. Se você recebeu um convite, abra o link do e-mail neste navegador.".into(),
+                None,
+            ),
+            UseCaseError::TwoFactorRequired => (
+                "two_factor_required",
+                "Sua verificação em duas etapas mudou ou está desligada. Fale com quem cuida da equipe.".into(),
+                None,
+            ),
+            UseCaseError::PlatformEntryRequired => (
+                "platform_entry_required",
+                "Sua entrada terminou. Confirme que é você para continuar.".into(),
                 None,
             ),
             UseCaseError::PageOutdated => (
@@ -488,6 +504,18 @@ mod tests {
                 403,
                 "sign_up_closed",
                 "O cadastro está fechado no momento. Se você recebeu um convite, abra o link do e-mail neste navegador.",
+            ),
+            (
+                UseCaseError::TwoFactorRequired,
+                403,
+                "two_factor_required",
+                "Sua verificação em duas etapas mudou ou está desligada. Fale com quem cuida da equipe.",
+            ),
+            (
+                UseCaseError::PlatformEntryRequired,
+                403,
+                "platform_entry_required",
+                "Sua entrada terminou. Confirme que é você para continuar.",
             ),
             (
                 UseCaseError::PageOutdated,

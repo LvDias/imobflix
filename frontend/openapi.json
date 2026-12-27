@@ -22772,6 +22772,762 @@
         }
       }
     },
+    "/api/platform/creci-checks": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "listCreciChecks",
+        "parameters": [
+          {
+            "name": "list",
+            "in": "query",
+            "description": "waiting or due",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "20 in a page, the oldest first: the requests that wait and whose data did not change, or who has to be checked again today or before. The counts are of the two lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreciCheckListResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/search": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "searchCreciChecks",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "The two letters of the state",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "description": "The whole number. Spaces, dots, case and the zeros on the left do not matter",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who was already decided with exactly this number, now or in their history. Up to 20",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreciCheckSearchResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 searches in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "getCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What is compared, and nothing else of the person: no e-mail, phone, address, account nor link to a file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreciCaseResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 60 cases in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/approval": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "approveCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciApprovalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Checked, and the person gets an e-mail"
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: decided by somebody else, the data changed, or another person was checked with this number. refused: their own request, or a card that they did not open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Without a source, or without one of the confirmations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 decisions in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/card-views": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "openCreciCard",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card, without metadata. The look is recorded before the photo is read, and stays when this answer fails",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No request of these data waits, or it is of the person who asks (refused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The photo cannot be read, on card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 cards in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/photo": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "getCreciCheckPhoto",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The photo of the profile, without metadata",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, somebody who never asked, or without a photo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The photo cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 60 photos in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/refusal": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "refuseCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciRefusalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Refused, and the person gets an e-mail"
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: decided by somebody else, or the data changed. refused: their own request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A reason that does not serve, or the text of other",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 decisions in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/creci-checks/{user_id}/suspension": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "suspendCreciCheck",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciSuspensionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Suspended whatever changed meanwhile, and the person gets an e-mail. Repeating is the same suspension"
+          },
+          "403": {
+            "description": "platform_entry_required, two_factor_required or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, or somebody who never asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "refused: their own, or somebody who was never approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A reason that does not serve, or the text of other",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 30 decisions in an hour, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/entries": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "enterPlatform",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformEntryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Entered for 4 hours, only in this session. The code serves once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformEntryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "two_factor_required before looking at the password, or terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Wrong password, on password; or a code that does not serve, on code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts, with Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platform/entry": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "getPlatformEntry",
+        "responses": {
+          "200": {
+            "description": "Whether this person of our team may enter, and until when they already did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformEntryResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "terms_outdated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not of our team, whatever is wrong with the request: never 401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profile": {
       "get": {
         "tags": [
@@ -23150,6 +23906,96 @@
           },
           "502": {
             "description": "Storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profile/creci-check-requests": {
+      "post": {
+        "tags": [
+          "profile"
+        ],
+        "operationId": "requestCreciCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreciCheckRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Our team may open the card from now on; the whole profile comes back",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No workspace yet, or not the web channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The review is off, or does not reach this person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the profile was saved by another session. refused: already waiting or checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The first of the missing items, on its field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "More than 5 requests today, with Retry-After",
             "content": {
               "application/json": {
                 "schema": {
@@ -41363,6 +42209,47 @@
           }
         }
       },
+      "CreciApprovalBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "source",
+          "confirms_registration",
+          "confirms_name",
+          "confirms_active",
+          "same_number"
+        ],
+        "properties": {
+          "confirms_active": {
+            "type": "boolean",
+            "description": "The council shows it as active."
+          },
+          "confirms_card": {
+            "type": "boolean",
+            "description": "The photo and the name of the card are of the person. Asked only when a request waits."
+          },
+          "confirms_name": {
+            "type": "boolean"
+          },
+          "confirms_registration": {
+            "type": "boolean",
+            "description": "The number, the state and the type are the same."
+          },
+          "same_number": {
+            "type": "boolean",
+            "description": "The sign that the person saw in the case. Another one now is a 409."
+          },
+          "source": {
+            "type": "string",
+            "description": "council_search, council_certificate or council_contact",
+            "example": "council_search"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "CreciBody": {
         "type": "object",
         "required": [
@@ -41410,6 +42297,497 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CreciCaseDocumentDto": {
+        "type": "object",
+        "description": "Never the whole number.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "ending": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "25"
+          },
+          "type": {
+            "type": "string",
+            "example": "cpf"
+          }
+        }
+      },
+      "CreciCaseDto": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "version",
+          "is_own",
+          "state",
+          "full_name",
+          "professional_name",
+          "document",
+          "creci_number",
+          "creci_state",
+          "creci_type",
+          "has_photo",
+          "next_check_on",
+          "same_number",
+          "was_refused_or_suspended",
+          "can_be_suspended",
+          "is_card_opened",
+          "history"
+        ],
+        "properties": {
+          "asked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "can_be_suspended": {
+            "type": "boolean",
+            "description": "Was approved some day, and is not suspended now."
+          },
+          "check_again_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "creci_type": {
+            "type": "string",
+            "example": "individual"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "document": {
+            "$ref": "#/components/schemas/CreciCaseDocumentDto"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "has_photo": {
+            "type": "boolean"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCaseEventDto"
+            },
+            "description": "The last 20, newest first."
+          },
+          "is_card_opened": {
+            "type": "boolean",
+            "description": "By who asks, after this request, and the photo came: without it there is no approval."
+          },
+          "is_own": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_check_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The day that an approval of today would write."
+          },
+          "professional_name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "not_found"
+          },
+          "same_number": {
+            "type": "boolean",
+            "description": "Another person is checked with this number. Goes back in the approval."
+          },
+          "state": {
+            "type": "string",
+            "description": "The same of the list.",
+            "example": "waiting"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Goes back in the approval and in the refusal."
+          },
+          "was_refused_or_suspended": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreciCaseEventDto": {
+        "type": "object",
+        "required": [
+          "event",
+          "creci_number",
+          "creci_state",
+          "occurred_at"
+        ],
+        "properties": {
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "description": "asked, card_opened, approved, refused or suspended",
+            "example": "approved"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "council_search"
+          },
+          "team_user_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who of the team. Null when it was the broker, or somebody whose login was erased."
+          }
+        }
+      },
+      "CreciCaseResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CreciCaseDto"
+          }
+        }
+      },
+      "CreciCheckCountsDto": {
+        "type": "object",
+        "required": [
+          "waiting",
+          "due"
+        ],
+        "properties": {
+          "due": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "CreciCheckDto": {
+        "type": "object",
+        "required": [
+          "state",
+          "is_barred",
+          "missing",
+          "history"
+        ],
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCheckEventDto"
+            },
+            "description": "The last 20, newest first. Never who of our team it was."
+          },
+          "is_barred": {
+            "type": "boolean",
+            "description": "What depends on the check is off, in any state: also while a new request waits after a suspension."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text of our team, only with the reason other."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to fill in before asking, in the order of the screen.",
+            "example": [
+              "full_name",
+              "professional_name",
+              "document",
+              "creci_number",
+              "creci_state",
+              "creci_type",
+              "creci_status",
+              "creci_card"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only of refused and suspended.",
+            "example": "not_found"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The day it was asked for, while it waits, or decided. Null for not_asked."
+          },
+          "state": {
+            "type": "string",
+            "description": "not_asked, waiting, request_changed, checked, data_changed, refused or suspended",
+            "example": "waiting"
+          }
+        }
+      },
+      "CreciCheckEventDto": {
+        "type": "object",
+        "required": [
+          "event",
+          "creci_number",
+          "creci_state",
+          "occurred_at"
+        ],
+        "properties": {
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "description": "asked, card_opened, approved, refused or suspended",
+            "example": "asked"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CreciCheckListResponse": {
+        "type": "object",
+        "required": [
+          "data",
+          "counts",
+          "meta"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/CreciCheckCountsDto"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCheckRowDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "CreciCheckRequestBody": {
+        "type": "object",
+        "description": "The two versions that the screen shows: with another one, what would be compared is not what the person saw.",
+        "required": [
+          "identification_version",
+          "creci_version"
+        ],
+        "properties": {
+          "creci_version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "identification_version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CreciCheckRowDto": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "is_own",
+          "state",
+          "full_name",
+          "creci_number",
+          "creci_state",
+          "creci_type"
+        ],
+        "properties": {
+          "asked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "check_again_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "creci_number": {
+            "type": "string"
+          },
+          "creci_state": {
+            "type": "string"
+          },
+          "creci_type": {
+            "type": "string",
+            "example": "individual"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "is_own": {
+            "type": "boolean",
+            "description": "One of the person who asks has no link."
+          },
+          "state": {
+            "type": "string",
+            "description": "waiting, request_changed, checked, data_changed, refused or suspended",
+            "example": "waiting"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "CreciCheckSearchResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreciCheckRowDto"
+            }
+          }
+        }
+      },
+      "CreciRefusalBody": {
+        "type": "object",
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only, and always, with other: from 10 to 300 characters, that the broker reads."
+          },
+          "reason": {
+            "type": "string",
+            "description": "card_unreadable, registration_differs, name_differs, not_found, not_active or other",
+            "example": "not_found"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CreciSuspensionBody": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only, and always, with other: from 10 to 300 characters, that the broker reads."
+          },
+          "reason": {
+            "type": "string",
+            "description": "registration_differs, name_differs, not_found, not_active, reported or other",
+            "example": "reported"
           }
         }
       },
@@ -51527,6 +52905,50 @@
           }
         }
       },
+      "PlatformEntryBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Of the app, or a recovery one."
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformEntryDto": {
+        "type": "object",
+        "required": [
+          "has_two_factor",
+          "entered_until"
+        ],
+        "properties": {
+          "entered_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null without a valid entry in this session."
+          },
+          "has_two_factor": {
+            "type": "boolean",
+            "description": "The two steps are on, and are still the ones the person had when we added them."
+          }
+        }
+      },
+      "PlatformEntryResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlatformEntryDto"
+          }
+        }
+      },
       "PresentationBody": {
         "type": "object",
         "required": [
@@ -52144,9 +53566,20 @@
           "public",
           "private",
           "steps",
-          "missing_publishing_items"
+          "missing_publishing_items",
+          "creci_check"
         ],
         "properties": {
+          "creci_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CreciCheckDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "missing_publishing_items": {
             "type": "array",
             "items": {
