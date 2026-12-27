@@ -1,5 +1,6 @@
 import { http, HttpResponse } from "msw";
 import { useRef } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
@@ -169,6 +170,27 @@ describe("checking the texts", () => {
     await click("Usar o do imóvel", sheet);
     expect(sheet.getByRole("textbox", { name: "Descrição no site" })).toHaveValue("Texto novo do imóvel.");
   });
+});
+
+it("opens the check of each property that the address asks for", async () => {
+  const { client, rerender } = open({ chosen: [listing(), house], checking: listing().property_id });
+  const seen: string[] = [];
+  server.use(
+    http.get("*/api/site/listings/:id", ({ params }) => {
+      seen.push(String(params.id).slice(-2));
+      return HttpResponse.json({ data: { ...given, property_id: String(params.id) } });
+    }),
+  );
+  await screen.findByRole("dialog", { name: "Conferir textos e fotos" });
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  rerender(
+    <QueryClientProvider client={client}>
+      <Section checking={house.property_id} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole("dialog", { name: "Conferir textos e fotos" })).toBeInTheDocument();
+  await waitFor(() => expect(seen).toEqual(["f1", "f2"]));
 });
 
 it("does not send a photo without an image, and shows the refusal of the photos", async () => {

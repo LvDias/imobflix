@@ -39,13 +39,17 @@ export function ListingsSection({
   const { putBack, takeOff } = useSiteWrites();
   const order = useHighlightOrder(chosen > 0);
   const control = useSheet(headingRef);
-  const [task, setTask] = useState<Task>({ ids: checking ? [checking] : undefined, done: 0 });
-  const [wasAsked, setWasAsked] = useState(false);
+  const [task, setTask] = useState<Task>({ done: 0 });
+  const [asked, setAsked] = useState<string>();
   const listRef = useRef<HTMLUListElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  if (checking && !wasAsked) {
-    setWasAsked(true);
-    control.sheet.onOpenChange(true);
+  // Next keeps this page when it is left, so the address may ask for another property later.
+  if (checking !== asked) {
+    setAsked(checking);
+    if (checking) {
+      setTask({ ids: [checking], done: 0 });
+      control.sheet.onOpenChange(true);
+    }
   }
 
   function open(opener: HTMLElement, ids?: string[]) {
