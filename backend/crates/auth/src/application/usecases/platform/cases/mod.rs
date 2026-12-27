@@ -1,1 +1,5 @@
-// Of part B2 of `docs/product/creci-review.md`, section 10.
+pub mod decide;
+pub mod get;
+pub mod list;
+pub mod photos;
+pub mod search;

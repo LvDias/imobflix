@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    reason = "part B2 of the CRECI check uses the rest; this line leaves with it"
-)]
-
 use shared_kernel::{UseCaseError, clock};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;

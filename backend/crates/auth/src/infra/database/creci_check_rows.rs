@@ -1,8 +1,4 @@
 //! The only SQL that writes `auth.creci_checks` and `auth.creci_check_events`, for who asks and for our team.
-#![allow(
-    dead_code,
-    reason = "part B2 of the CRECI check uses the rest; this line leaves with it"
-)]
 
 use shared_kernel::UseCaseError;
 use sqlx::PgConnection;

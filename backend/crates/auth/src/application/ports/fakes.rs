@@ -22,7 +22,6 @@ impl PasswordHasher for FakePasswordHasher {
 }
 
 /// Who asks, as the list of the team and the entries would say it.
-#[allow(dead_code, reason = "part B2 of the CRECI check uses the rest")]
 #[derive(Clone, Copy)]
 pub enum FakePlatformAccess {
     Outsider,
@@ -48,7 +47,6 @@ impl PlatformAccess for FakePlatformAccess {
 }
 
 /// Puts a mark in front, so that a test sees that no photo leaves as it was stored.
-#[allow(dead_code, reason = "part B2 of the CRECI check uses it")]
 pub struct FakePhotoCleaner;
 
 #[async_trait]

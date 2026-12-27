@@ -101,7 +101,6 @@ pub struct AuthContext {
     pub(crate) own_dashboards: Option<Arc<dyn OwnDashboards>>,
     pub(crate) site_accounts: Arc<[Uuid]>,
     pub(crate) platform_access: Arc<dyn PlatformAccess>,
-    #[allow(dead_code, reason = "part B2 of the CRECI check reads it")]
     pub(crate) photo_cleaner: Option<Arc<dyn PhotoCleaner>>,
 }
 
