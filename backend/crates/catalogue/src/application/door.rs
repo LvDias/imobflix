@@ -9,6 +9,11 @@ use super::switches::CatalogueSwitches;
 /// The text of the rules in force. A new one asks everybody again.
 pub const RULES_VERSION: i16 = 1;
 
+/// Look, filter and open (criterion 5).
+pub const LOOK: &str = "property:read";
+/// Offer, choose who sees, ask for an address, answer and end.
+pub const ACT: &str = "workspace:write";
+
 /// The same for every reason, so that nobody finds out which one it is.
 pub fn not_found() -> UseCaseError {
     UseCaseError::NotFound("catalogue")
@@ -56,7 +61,8 @@ impl CatalogueDoor {
     }
 
     /// Everything but the participation asks for the rules of now to be accepted (criterion 36).
-    pub async fn enter(&self, actor: &Actor) -> Result<Entered, UseCaseError> {
+    /// `permission` is asked only of who takes part: for the others, the catalogue does not exist.
+    pub async fn enter(&self, actor: &Actor, permission: &str) -> Result<Entered, UseCaseError> {
         let workspace_id = actor.workspace_id();
         let brokers = self.taking_part().await?;
         let captors: Vec<_> = brokers.iter().map(|broker| broker.workspace_id).collect();
@@ -65,6 +71,7 @@ impl CatalogueDoor {
         if !accepted || !captors.contains(&workspace_id) {
             return Err(not_found());
         }
+        actor.require(permission)?;
         Ok(Entered {
             reader: CatalogueReader::new(workspace_id, captors),
             brokers,
@@ -135,15 +142,25 @@ mod tests {
             scene
         }
 
-        async fn enter(&self, workspace_id: Uuid) -> Option<Vec<Uuid>> {
+        /// To act, with only this permission.
+        async fn enter_to(
+            &self,
+            workspace_id: Uuid,
+            permission: &str,
+        ) -> Result<Entered, UseCaseError> {
             let door = CatalogueDoor::new(
                 Arc::new(self.switches.clone()),
                 self.catalogue.clone(),
                 self.blocks.clone(),
                 self.participants.clone(),
             );
-            let actor = Actor::new(Uuid::now_v7(), workspace_id, Vec::new(), Channel::Web);
-            match door.enter(&actor).await {
+            let granted = vec![permission.to_string()];
+            let actor = Actor::new(Uuid::now_v7(), workspace_id, granted, Channel::Web);
+            door.enter(&actor, ACT).await
+        }
+
+        async fn enter(&self, workspace_id: Uuid) -> Option<Vec<Uuid>> {
+            match self.enter_to(workspace_id, ACT).await {
                 Ok(entered) => {
                     assert_eq!(entered.reader.workspace_id(), workspace_id);
                     Some(entered.reader.captors().to_vec())
@@ -181,6 +198,15 @@ mod tests {
             .insert(bruno, Creci::parse("GO-22222").unwrap());
         assert_eq!(scene.enter(bruno).await, None);
         assert_eq!(scene.enter(ana).await, Some(vec![ana]));
+    }
+
+    #[tokio::test]
+    async fn who_may_only_look_does_not_act_and_outside_it_does_not_exist() {
+        let scene = Scene::new();
+        let refused = scene.enter_to(scene.ana, LOOK).await.err();
+        assert!(matches!(refused, Some(UseCaseError::Forbidden)));
+        let outside = scene.enter_to(Uuid::now_v7(), LOOK).await.err();
+        assert!(matches!(outside, Some(UseCaseError::NotFound(_))));
     }
 
     #[tokio::test]
