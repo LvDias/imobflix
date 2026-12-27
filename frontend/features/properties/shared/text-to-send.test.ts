@@ -55,6 +55,7 @@ const full: Required<Property> = {
   missing: ["price"],
   can_manage: true,
   has_price_history: true,
+  has_referrals: true,
   anonymized_at: null,
   may_be_repeated_of: [{ id: "OUTRO", code: "IM-7011", title: "Outro inventado", district: "Outro bairro" }],
   listing: {
