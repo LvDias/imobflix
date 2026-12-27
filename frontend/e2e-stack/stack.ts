@@ -59,8 +59,8 @@ export async function withCatalogue(crecis: Record<string, string>, work: (turnO
   const start = (isOn: boolean, list = "") =>
     startAgain(["api", "api-agency", "api-listed"], { CATALOGUE_ENABLED: String(isOn), CATALOGUE_WORKSPACES: list });
   const list = Object.entries(crecis).map(([workspaceId, creci]) => `${workspaceId}:${creci}`).join(",");
-  start(true, list);
   try {
+    start(true, list);
     await work(() => start(false, list));
   } finally {
     start(false);

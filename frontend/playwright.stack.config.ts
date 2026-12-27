@@ -2,7 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 import { webUrl } from "./e2e-stack/stack";
 
 const asInTheSite = "**/*-off.spec.ts";
-// It starts the APIs of the stack again, so it runs alone, after the others. Without them: `--project catalogue --no-deps`.
+// It starts the APIs of the stack again, so it runs alone. A plain run has it after the others, when they all pass; GitHub gives it
+// a step of its own, with `--project catalogue --no-deps`.
 const catalogue = "**/catalogue.spec.ts";
 
 export default defineConfig({

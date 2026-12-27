@@ -84,6 +84,13 @@ test("a property is offered, found and asked for, and its address opens only whi
     const [ofAna, seen, other] = [await ana.newPage(), await bruno.newPage(), await caio.newPage()];
     await seen.setViewportSize({ width: 360, height: 800 });
     for (const page of [ofAna, seen, other]) await page.emulateMedia({ reducedMotion: "reduce" });
+    // All that the API answers to the browser of Bruno. Read on the way: a page that is left takes its answers with it.
+    const answers: { path: string; body: string }[] = [];
+    await bruno.route("**/api/**", async (route) => {
+      const response = await route.fetch();
+      answers.push({ path: new URL(route.request().url()).pathname, body: await response.text() });
+      await route.fulfill({ response });
+    });
     const mine = ofAna.getByRole("list", { name: "Meus no catálogo" });
     const act = async (name: string) => {
       await ofAna.goto("/imoveis/catalogo/meus");
@@ -199,6 +206,9 @@ test("a property is offered, found and asked for, and its address opens only whi
       }
       expect((await caio.request.get(cover)).status()).toBe(404);
       expect(await get(caio, cards)).toEqual([]);
+      for (const city of ["", "?state=GO&city=Goi%C3%A2nia"]) {
+        expect(await get(caio, `/catalogue/places${city}`)).toEqual({ cities: [], first_city: null, categories: [], districts: [] });
+      }
       await other.goto("/imoveis/catalogo");
       await expect(other.getByText("O catálogo ainda está vazio")).toBeVisible();
       await expectWhole(other);
@@ -226,6 +236,12 @@ test("a property is offered, found and asked for, and its address opens only whi
       await seen.reload();
       await expect(asked(seen)).toContainText(`Endereço liberado para você até ${day(7)}.`);
       expect(await seen.content()).not.toContain("Rua Escondida");
+      await bruno.unrouteAll({ behavior: "wait" });
+      for (const path of ["/places", "/offers", `/offers/${offer.id}`, `/offers/${offer.id}/requests`]) {
+        expect(answers.map((answer) => answer.path)).toContain(`/api/catalogue${path}`);
+      }
+      const told = answers.filter(({ body }) => body.includes("Rua Escondida") || body.includes('"77"'));
+      expect(told.map(({ path }) => path)).toEqual([]);
       await button(seen, "Ver endereço").click();
       await expect(asked(seen)).toContainText("Rua Escondida, 77");
       await expectWhole(seen);
