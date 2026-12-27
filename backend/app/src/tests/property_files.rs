@@ -15,6 +15,16 @@ async fn sent(router: &Router, session: &str, property_id: &str) -> String {
     listed["data"][0]["id"].as_str().unwrap().into()
 }
 
+/// Its answer is the file, and not a text.
+async fn previewed(router: &Router, session: &str, uri: &str) -> u16 {
+    let request = Request::post(uri)
+        .header(header::COOKIE, session)
+        .header("sec-fetch-site", "same-origin");
+    let request = request.body(Body::empty()).unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
+    response.status().as_u16()
+}
+
 #[sqlx::test(migrations = false)]
 async fn each_role_reaches_the_files_of_a_property_as_the_ones_of_customers(pool: PgPool) {
     let app = app_role_pool(&pool).await;
@@ -26,17 +36,19 @@ async fn each_role_reaches_the_files_of_a_property_as_the_ones_of_customers(pool
     let files = format!("/api/properties/{id}/documents");
     let (one, sending) = (format!("{files}/{file}"), format!("{files}?kind=other"));
     let open = format!("{one}/reveals");
+    let preview = format!("{one}/previews");
 
     let other = bia.sign_in(&router).await;
     let crossed = [
         get_as(&router, &other, &files).await.0.as_u16(),
         call(&router, &other, "POST", &open, Value::Null).await.0,
+        call(&router, &other, "POST", &preview, Value::Null).await.0,
         call(&router, &other, "DELETE", &one, Value::Null).await.0,
         upload(&router, &other, ("POST", &sending), PDF.to_vec())
             .await
             .0,
     ];
-    assert_eq!(crossed, [404; 4]);
+    assert_eq!(crossed, [404; 5]);
     let theirs = property(&router, &other, json!({})).await;
     let through_theirs = format!("/api/properties/{theirs}/documents/{file}");
     let crossed = call(&router, &other, "DELETE", &through_theirs, Value::Null).await;
@@ -53,11 +65,12 @@ async fn each_role_reaches_the_files_of_a_property_as_the_ones_of_customers(pool
         let got = [
             get_as(&router, &session, &files).await.0.as_u16(),
             call(&router, &session, "POST", &open, Value::Null).await.0,
+            previewed(&router, &session, &preview).await,
             upload(&router, &session, ("POST", &sending), PDF.to_vec())
                 .await
                 .0,
         ];
-        assert_eq!(got, [sees, sees, changes], "{role}");
+        assert_eq!(got, [sees, sees, sees, changes], "{role}");
         if changes == 403 {
             let removed = call(&router, &session, "DELETE", &one, Value::Null).await;
             assert_eq!(removed.0, 403, "{role}");
@@ -69,7 +82,7 @@ async fn each_role_reaches_the_files_of_a_property_as_the_ones_of_customers(pool
 }
 
 #[sqlx::test(migrations = false)]
-async fn opening_files_of_customers_and_of_properties_counts_together(pool: PgPool) {
+async fn files_of_customers_and_of_properties_count_together_and_previews_apart(pool: PgPool) {
     migrate(&pool).await.unwrap();
     let router = router(pool.clone());
     let session = Person::ana(&pool).await.sign_in(&router).await;
@@ -84,6 +97,10 @@ async fn opening_files_of_customers_and_of_properties_counts_together(pool: PgPo
     let id = property(&router, &session, json!({})).await;
     let file = sent(&router, &session, &id).await;
 
+    let previews = [
+        format!("/api/contact-documents/{of_customer}/previews"),
+        format!("/api/properties/{id}/documents/{file}/previews"),
+    ];
     let of_customer = format!("/api/contact-documents/{of_customer}/reveals");
     let of_property = format!("/api/properties/{id}/documents/{file}/reveals");
     for uri in [&of_customer, &of_property].repeat(30) {
@@ -97,6 +114,16 @@ async fn opening_files_of_customers_and_of_properties_counts_together(pool: PgPo
             call(&router, &session, "POST", uri, Value::Null).await.0,
             429
         );
+    }
+    for uri in previews.iter().cycle().take(300) {
+        assert_eq!(previewed(&router, &session, uri).await, 200);
+    }
+    // The files of a rental share it too: it answers before it looks for the file.
+    let id_of_none = Uuid::now_v7();
+    let of_rental =
+        format!("/api/properties/{id}/rentals/{id_of_none}/files/{id_of_none}/previews");
+    for uri in previews.iter().chain([&of_rental]) {
+        assert_eq!(previewed(&router, &session, uri).await, 429);
     }
 }
 

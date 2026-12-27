@@ -15,6 +15,7 @@ import { AskErasureButton, useAskErasure } from "./ask-erasure";
 import { localDateTime, nearDay } from "./dates";
 import { documentKindLabels, sizeText } from "./document-upload";
 import { useFileTab } from "./use-file-tab";
+import { SavedFilePreview } from "./saved-file-preview";
 import { rowAfter, useRemovalLanding } from "@/components/shared/focus-next";
 
 // Also of a property, which is nobody's to ask for the erasure of.
@@ -24,6 +25,7 @@ type RowProps<Listed> = {
   headingRef: React.RefObject<HTMLElement | null>;
   kinds?: Record<string, string>;
   addressOf?: (id: string) => Promise<string>;
+  previewOf?: (id: string, signal: AbortSignal) => Promise<File>;
   onRemove?: (id: string, file: Listed) => Promise<unknown>;
   onGone: () => Promise<unknown>;
   // Whose file it is, to ask for the erasure of one that only its sender may remove.
@@ -46,7 +48,9 @@ export function FileList<Listed extends ListedFile>({
           <FileRow key={file.id} {...row} file={file} details={details?.(file)} />
         ))}
       </ul>
-      <p className="text-sm text-muted-foreground">Cada abertura fica registrada na auditoria.</p>
+      <p className="text-sm text-muted-foreground">
+        {row.previewOf ? "Cada abertura e cada prévia ficam registradas na auditoria." : "Cada abertura fica registrada na auditoria."}
+      </p>
     </>
   );
 }
@@ -57,6 +61,7 @@ function FileRow<Listed extends ListedFile>({
   headingRef,
   kinds = documentKindLabels,
   addressOf = fileAddress,
+  previewOf,
   onRemove,
   onGone,
   nameOf,
@@ -108,14 +113,17 @@ function FileRow<Listed extends ListedFile>({
 
   return (
     <li ref={rowRef} tabIndex={-1} className="space-y-3 py-3 text-sm first:pt-0">
-      <div className="space-y-1">
-        <p className="font-semibold">{kinds[kind]}</p>
-        <p className="wrap-anywhere">{file_name}</p>
-        <p className="flex flex-wrap gap-x-3 text-muted-foreground tabular-nums">
-          <span>{sizeText(size_bytes)}</span>
-          <time dateTime={created_at}>{nearDay(date)}</time>
-        </p>
-        {details}
+      <div className="flex gap-3">
+        {previewOf && <SavedFilePreview load={(signal) => previewOf(id, signal)} />}
+        <div className="min-w-0 space-y-1">
+          <p className="font-semibold">{kinds[kind]}</p>
+          <p className="wrap-anywhere">{file_name}</p>
+          <p className="flex flex-wrap gap-x-3 text-muted-foreground tabular-nums">
+            <span>{sizeText(size_bytes)}</span>
+            <time dateTime={created_at}>{nearDay(date)}</time>
+          </p>
+          {details}
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button

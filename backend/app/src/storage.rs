@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use shared_kernel::{S3Config, S3Storage, Storage, UseCaseError};
+use shared_kernel::{OpenedFile, S3Config, S3Storage, Storage, UseCaseError};
 use uuid::Uuid;
 
 pub struct StorageConfig {
@@ -46,6 +46,14 @@ impl Storage for PublicUrlStorage {
 
     async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
         self.internal.read(workspace_id, key).await
+    }
+
+    async fn open(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+    ) -> Result<Option<OpenedFile>, UseCaseError> {
+        self.internal.open(workspace_id, key).await
     }
 
     async fn presigned_get(

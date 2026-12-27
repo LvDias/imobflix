@@ -22,7 +22,9 @@ use crate::application::usecases::erasure::request::{
 use crate::application::usecases::erasure::settle::SettleErasuresUseCase;
 use crate::enterprise::entities::Contact;
 use crate::enterprise::value_objects::{Origin, Ownership};
-use crate::test_support::{actor, broker, encryption, full_contact_data, insert_deal};
+use crate::test_support::{
+    actor, broker, encryption, full_contact_data, holds_by_id, insert_contact, insert_deal,
+};
 
 struct Scene {
     pool: PgPool,
@@ -383,6 +385,32 @@ async fn uncontested_it_is_erased_once_after_the_term_even_if_removed(pool: PgPo
          WHERE kind = 'erasure_applied' AND actor_member_id IS NULL";
     assert_eq!(scene.count(told).await, 2);
     assert!(scene.due(due).await.is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn the_routine_holds_the_merged_records_too_by_id(pool: PgPool) {
+    let scene = scene(pool, Ownership::Broker).await;
+    let ids = [Uuid::from_u128(1), scene.contact_id];
+    let gone = insert_contact(&scene.pool, scene.ana.workspace_id(), "Carla Exemplo").await;
+    let merge = "UPDATE customers.contacts SET id = $2, merged_into_id = $3, deleted_at = now() WHERE id = $1";
+    sqlx::query(merge)
+        .bind(gone.id())
+        .bind(ids[0])
+        .bind(ids[1])
+        .execute(&scene.pool)
+        .await
+        .unwrap();
+    let now = clock::now();
+    let due = Scene::after_contest(now);
+    for target in [
+        ErasureTarget::Block(DataBlock::Address),
+        ErasureTarget::Contact,
+    ] {
+        let id = scene.open(&scene.ana, target, None, now).await.unwrap();
+        let settled = holds_by_id(&scene.pool, &ids, scene.settle(id, due)).await;
+        assert_eq!(settled.unwrap().status, ErasureStatus::Applied);
+    }
+    assert_eq!(scene.count(ERASED).await, 2);
 }
 
 #[sqlx::test(migrations = "./migrations")]

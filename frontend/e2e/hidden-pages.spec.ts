@@ -147,6 +147,7 @@ async function serve(
     const opened = deals.find(({ id }) => path === `deals/${id}`);
     if (opened) return reply(deal(opened.id.slice(-2), opened.customer.name));
     if (path.endsWith("/checklist") || ["contact-documents", "labels"].includes(path)) return reply([]);
+    if (path.endsWith("/previews")) return route.fulfill({ body: "", contentType: "application/octet-stream" });
     if (path === "assistant") return route.fulfill({ status: 404, json: { error: { code: "not_found", field: null, message: "Não existe" } } });
     if (call.method() === "GET") return list([]);
     return route.fulfill({ status: 204 });

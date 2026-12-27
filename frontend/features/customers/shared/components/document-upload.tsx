@@ -13,6 +13,7 @@ import { useProblemInSight } from "@/components/shared/scroll-to-problem";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { documentKindLabels } from "./document-kinds";
+import { FilePreview } from "./file-preview";
 
 export { documentKindLabels };
 
@@ -79,6 +80,7 @@ export function DocumentUpload<Kind extends string>({
   const [kindMissing, setKindMissing] = useState(false);
   const { press, showProblem } = useProblemInSight();
   const [refused, setRefused] = useState<string>();
+  const [chosen, setChosen] = useState<File>();
   const [tries, setTries] = useState(0);
   const [cancelled, setCancelled] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -109,6 +111,7 @@ export function DocumentUpload<Kind extends string>({
     if (!file || !kind) return;
     const problem = fileProblem(file);
     setRefused(problem);
+    setChosen(problem ? undefined : file);
     setTries(tries + 1);
     setCancelled(false);
     setProgress(0);
@@ -147,57 +150,68 @@ export function DocumentUpload<Kind extends string>({
           event.target.value = "";
         }}
       />
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            ref={buttonRef}
-            variant="outline"
-            type="button"
-            className="h-11 aria-disabled:opacity-50 md:h-9"
-            aria-disabled={isPending || full}
-            aria-describedby={`${id}-help`}
-            onClick={start}
-          >
-            Escolher arquivo
-          </Button>
-          {isPending && (
+      <div className="flex flex-wrap items-start gap-4 rounded-lg border bg-muted/30 p-4">
+        {/* Another one for each choice: a late drawing never lands on the next file. */}
+        <FilePreview key={tries} file={chosen} />
+        <div className="min-w-0 flex-1 basis-40 space-y-2">
+          {chosen && (
+            <div className="text-sm">
+              <p className="font-semibold wrap-anywhere">{chosen.name}</p>
+              <p className="text-muted-foreground tabular-nums">{sizeText(chosen.size)}</p>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
             <Button
+              ref={buttonRef}
               variant="outline"
               type="button"
-              className="h-11 md:h-9"
-              onClick={() => {
-                buttonRef.current?.focus();
-                sending.current?.abort();
-                reset();
-                setCancelled(true);
-              }}
+              className="h-11 aria-disabled:opacity-50 md:h-9"
+              aria-disabled={isPending || full}
+              aria-describedby={`${id}-help`}
+              onClick={start}
             >
-              Cancelar envio
+              Escolher arquivo
             </Button>
+            {isPending && (
+              <Button
+                variant="outline"
+                type="button"
+                className="h-11 md:h-9"
+                onClick={() => {
+                  buttonRef.current?.focus();
+                  sending.current?.abort();
+                  reset();
+                  setCancelled(true);
+                  setChosen(undefined);
+                }}
+              >
+                Cancelar envio
+              </Button>
+            )}
+          </div>
+          {isPending && (
+            <div className="space-y-1">
+              <progress aria-label="Envio do arquivo" value={progress} className="block h-2 w-full accent-primary" />
+              <p aria-hidden className="text-sm tabular-nums">
+                Enviando… {Math.floor(progress * 100)}%
+              </p>
+            </div>
           )}
+          <p role="status" className="text-sm empty:sr-only">
+            {isPending && <span className="sr-only">Enviando…</span>}
+            {isSuccess && "Arquivo enviado."}
+            {cancelled && "Envio cancelado."}
+          </p>
+          {problem && (
+            // The same refusal again is a new alert, or nobody hears it.
+            <div key={tries} ref={showProblem}>
+              <FieldProblem>{problem}</FieldProblem>
+            </div>
+          )}
+          <p id={`${id}-help`} className="text-sm text-muted-foreground">
+            Escolha o tipo e depois o arquivo: o envio começa na hora. PDF, JPG, PNG ou WebP, até 20 MB.
+          </p>
         </div>
-        {isPending && (
-          <div className="space-y-1">
-            <progress aria-label="Envio do arquivo" value={progress} className="block h-2 w-full accent-primary" />
-            <p aria-hidden className="text-sm tabular-nums">
-              Enviando… {Math.floor(progress * 100)}%
-            </p>
-          </div>
-        )}
-        <p role="status" className="text-sm empty:sr-only">
-          {isPending && <span className="sr-only">Enviando…</span>}
-          {isSuccess && "Arquivo enviado."}
-          {cancelled && "Envio cancelado."}
-        </p>
-        {problem && (
-          // The same refusal again is a new alert, or nobody hears it.
-          <div key={tries} ref={showProblem}>
-            <FieldProblem>{problem}</FieldProblem>
-          </div>
-        )}
-        <p id={`${id}-help`} className="text-sm text-muted-foreground">
-          Escolha o tipo e depois o arquivo: o envio começa na hora. PDF, JPG, PNG ou WebP, até 20 MB.
-        </p>
       </div>
     </div>
   );

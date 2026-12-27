@@ -94,13 +94,16 @@ async fn a_file_is_sent_listed_opened_and_erased_with_each_step_in_the_audit(poo
             .unwrap()
             .ends_with("expires_in=120")
     );
+    let preview = format!("{uri}/previews");
+    assert_eq!(api.call(&owner, "POST", &preview, vec![]).await.0, 200);
     assert_eq!(api.call(&owner, "DELETE", &uri, vec![]).await.0, 204);
     assert_eq!(api.call(&owner, "DELETE", &uri, vec![]).await.0, 404);
+    assert_eq!(api.call(&owner, "POST", &preview, vec![]).await.0, 404);
     assert!(files(&api).await.is_empty());
 
     let audits = audits(&api).await;
     let actions: Vec<_> = audits.iter().map(|audit| &audit["action"]).collect();
-    assert_eq!(actions, ["created", "revealed", "deleted"]);
+    assert_eq!(actions, ["created", "revealed", "previewed", "deleted"]);
     assert!(audits.iter().all(|audit| audit["entity_id"] == *id));
     assert!(!format!("{audits:?}").contains("inventada"));
 }
@@ -112,6 +115,7 @@ async fn seeing_needs_the_documents_and_changing_needs_the_property_too(pool: Pg
     let id = sent(&api, &owner(&api)).await;
     let one = format!("{}/documents/{id}", api.property);
     let open = format!("{one}/reveals");
+    let preview = format!("{one}/previews");
     let of = |permissions| api.person(account, permissions);
     let whole = [READ, WRITE, MANAGE, DOCUMENTS];
     let chat = {
@@ -131,6 +135,7 @@ async fn seeing_needs_the_documents_and_changing_needs_the_property_too(pool: Pg
         let named = ("other", Some("a.pdf"));
         assert_eq!(list(&api, &who).await.0, sees);
         assert_eq!(api.call(&who, "POST", &open, vec![]).await.0, sees);
+        assert_eq!(api.call(&who, "POST", &preview, vec![]).await.0, sees);
         assert_eq!(send(&api, &who, named, PDF).await.0, changes);
         assert_eq!(api.call(&who, "DELETE", &one, vec![]).await.0, changes);
     }

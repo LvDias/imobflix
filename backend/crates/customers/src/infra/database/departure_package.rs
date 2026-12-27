@@ -11,8 +11,9 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use super::activities::{self, ActivityRow, PackagedEntry};
+use super::contacts::{self, Strength};
 use super::postgres_departure_repository::{has_someone_left_out, people_of};
-use super::{contacts, data_facts, stored};
+use super::{data_facts, stored};
 use crate::application::repositories::traits::{Departed, FileCopy};
 use crate::enterprise::entities::{Activity, DataBlock, EntryAtDeparture, EntryFate};
 
@@ -174,16 +175,16 @@ pub async fn files_of(
 /// the same deals count, because a file without a name may be about any of them.
 async fn hold_people(conn: &mut PgConnection, departed: Departed) -> Result<(), UseCaseError> {
     let people = people_of("mine.deal_id");
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT FROM customers.contacts WHERE workspace_id = $1 AND id = ANY (ARRAY(SELECT $2 UNION ALL \
-         SELECT person.contact_id FROM customers.deal_parties mine CROSS JOIN LATERAL ({people}) AS person \
-         WHERE mine.workspace_id = $1 AND mine.contact_id = $2)) ORDER BY id FOR NO KEY UPDATE"
+    let people: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT $2 UNION SELECT person.contact_id FROM customers.deal_parties mine \
+         CROSS JOIN LATERAL ({people}) AS person \
+         WHERE mine.workspace_id = $1 AND mine.contact_id = $2"
     )))
     .bind(departed.workspace_id)
     .bind(departed.contact_id)
-    .execute(conn)
+    .fetch_all(&mut *conn)
     .await?;
-    Ok(())
+    contacts::hold_with_merged(conn, departed.workspace_id, &people, Strength::NoKeyUpdate).await
 }
 
 /// The content of a deal goes when nobody else of it is on the way: they arrived or were erased. Who
@@ -544,7 +545,9 @@ mod tests {
     };
     use crate::application::scope::Scope;
     use crate::enterprise::entities::{Contact, Deal};
-    use crate::test_support::{actor, encryption, insert_contact, insert_deal, no_properties};
+    use crate::test_support::{
+        actor, encryption, holds_by_id, insert_contact, insert_deal, no_properties,
+    };
 
     struct Left {
         workspace_id: Uuid,
@@ -752,6 +755,27 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         panic!("nobody waited for the other transaction");
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn the_merged_records_of_who_goes_are_held_too_by_id(pool: PgPool) {
+        shared_kernel::migrate(&pool).await.unwrap();
+        let left = left(&pool).await;
+        let ids = [Uuid::from_u128(1), left.ana.id(), left.bia.id()];
+        let gone = insert_contact(&pool, left.ana.workspace_id(), "Ana Inventada").await;
+        let merge = "UPDATE customers.contacts SET id = $2, merged_into_id = $3, deleted_at = now() WHERE id = $1";
+        sqlx::query(merge)
+            .bind(gone.id())
+            .bind(ids[0])
+            .bind(ids[1])
+            .execute(&pool)
+            .await
+            .unwrap();
+        let hold = async {
+            let mut tx = pool.begin().await.unwrap();
+            request::hold(&mut tx, left.of(&left.ana)).await
+        };
+        assert!(!holds_by_id(&pool, &ids, hold).await.unwrap());
     }
 
     /// Ana asked the agency, and the broker contested or did not answer yet.

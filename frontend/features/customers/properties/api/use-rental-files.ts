@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { removedOrGone } from "@/components/shared/lost-write";
 import { rereadAfter, thenReread, whileOnline } from "@/components/shared/read-again";
 import { answer } from "@/features/customers/shared/api/answer";
+import { previewFile } from "@/features/customers/shared/api/use-files";
 import type { UploadDocument } from "@/features/customers/shared/components/document-upload";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -77,5 +78,13 @@ export function useRentalFiles(id: string, rental_id: string, enabled = true) {
       );
       return url;
     },
+    previewOf: (file_id: string, signal: AbortSignal) =>
+      previewFile(
+        api.POST("/api/properties/{id}/rentals/{rental_id}/files/{file_id}/previews", {
+          params: { path: { ...path, file_id } },
+          parseAs: "blob",
+          signal,
+        }),
+      ),
   };
 }

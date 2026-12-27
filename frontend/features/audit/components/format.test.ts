@@ -18,6 +18,14 @@ describe("audit format", () => {
     expect(actionLabel("merged")).toBe("merged");
   });
 
+  it("tells a file that was opened from one seen small, and from a number that was shown", () => {
+    for (const entity of ["contact_document", "property_document", "property_rental_file"]) {
+      expect(actionLabel("revealed", null, entity)).toBe("Abriu");
+      expect(actionLabel("previewed", null, entity)).toBe("Viu a prévia");
+    }
+    for (const entity of ["contact", "property"]) expect(actionLabel("revealed", null, entity)).toBe("Consultou");
+  });
+
   it("says that the copy of who left went by the term, and not that somebody excluded it", () => {
     expect(actionLabel("deleted", { copy_of_who_left_erased: true })).toBe("Apagou pelo prazo");
     expect(actionLabel("deleted", { title: ["Casa", null] })).toBe("Excluiu");

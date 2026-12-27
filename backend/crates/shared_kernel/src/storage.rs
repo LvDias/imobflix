@@ -7,8 +7,11 @@ use aws_sdk_s3::Client;
 use aws_sdk_s3::config::timeout::TimeoutConfig;
 use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, RequestChecksumCalculation};
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
+use aws_sdk_s3::operation::get_object::GetObjectOutput;
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::primitives::ByteStream;
+use axum::body::Body;
+use futures_util::stream;
 use uuid::Uuid;
 
 use crate::UseCaseError;
@@ -17,6 +20,20 @@ const MAX_URL_EXPIRY: Duration = Duration::from_secs(15 * 60);
 /// Until the answer starts, with the retries: the SDK has no limit of its own for S3. A body that stops
 /// halfway is ended by its protection against stalled streams. Shorter than the 60 s of Caddy.
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(45);
+
+pub struct OpenedFile {
+    pub size: usize,
+    pub body: Body,
+}
+
+impl From<Vec<u8>> for OpenedFile {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self {
+            size: bytes.len(),
+            body: bytes.into(),
+        }
+    }
+}
 
 #[async_trait]
 pub trait Storage: Send + Sync {
@@ -29,6 +46,14 @@ pub trait Storage: Send + Sync {
     ) -> Result<(), UseCaseError>;
     /// `None` when there is no such file.
     async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError>;
+    /// As `read`, to hand over piece by piece. The one of the site never has the whole file in memory.
+    async fn open(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+    ) -> Result<Option<OpenedFile>, UseCaseError> {
+        Ok(self.read(workspace_id, key).await?.map(Into::into))
+    }
     async fn presigned_get(
         &self,
         workspace_id: Uuid,
@@ -76,6 +101,31 @@ impl S3Storage {
         Self {
             client: Client::from_conf(s3_config),
             bucket: config.bucket,
+        }
+    }
+
+    async fn object(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+    ) -> Result<Option<GetObjectOutput>, UseCaseError> {
+        let object = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(scoped_key(workspace_id, key)?)
+            .send()
+            .await;
+        match object {
+            Ok(object) => Ok(Some(object)),
+            Err(error)
+                if error
+                    .as_service_error()
+                    .is_some_and(|error| error.is_no_such_key()) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(failed(error)),
         }
     }
 }
@@ -148,27 +198,32 @@ impl Storage for S3Storage {
     }
 
     async fn read(&self, workspace_id: Uuid, key: &str) -> Result<Option<Vec<u8>>, UseCaseError> {
-        let object = self
-            .client
-            .get_object()
-            .bucket(&self.bucket)
-            .key(scoped_key(workspace_id, key)?)
-            .send()
-            .await;
-        match object {
-            Ok(object) => {
-                let bytes = object.body.collect().await.map_err(external)?;
-                Ok(Some(bytes.to_vec()))
-            }
-            Err(error)
-                if error
-                    .as_service_error()
-                    .is_some_and(|error| error.is_no_such_key()) =>
-            {
-                Ok(None)
-            }
-            Err(error) => Err(failed(error)),
-        }
+        let Some(object) = self.object(workspace_id, key).await? else {
+            return Ok(None);
+        };
+        let bytes = object.body.collect().await.map_err(external)?;
+        Ok(Some(bytes.to_vec()))
+    }
+
+    async fn open(
+        &self,
+        workspace_id: Uuid,
+        key: &str,
+    ) -> Result<Option<OpenedFile>, UseCaseError> {
+        let Some(object) = self.object(workspace_id, key).await? else {
+            return Ok(None);
+        };
+        let size = object
+            .content_length()
+            .and_then(|size| usize::try_from(size).ok())
+            .ok_or_else(|| UseCaseError::ExternalService("a file without its size".into()))?;
+        let pieces = stream::unfold(object.body, |mut body| async {
+            Some((body.next().await?, body))
+        });
+        Ok(Some(OpenedFile {
+            size,
+            body: Body::from_stream(pieces),
+        }))
     }
 
     async fn presigned_get(

@@ -1,3 +1,6 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+# Of pdfjs-dist, only to draw in Node. Here it draws in the browser.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
