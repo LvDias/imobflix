@@ -107,6 +107,9 @@ impl SimilarKind {
     pub fn of(entry: &Entry) -> Self {
         match entry.data().origin {
             EntryOrigin::Commission(_) if entry.is_awaited_commission() => Self::AwaitedCommission,
+            EntryOrigin::CommissionShare(_) if entry.data().status == EntryStatus::Pending => {
+                Self::AwaitedShare
+            }
             EntryOrigin::Charge(_) => Self::Charge,
             EntryOrigin::Loan(_) => Self::Loan,
             _ => Self::Other,
@@ -116,7 +119,7 @@ impl SimilarKind {
     /// How far from a line of the statement it still looks the same.
     const fn days(self) -> i64 {
         match self {
-            Self::AwaitedCommission => AWAITED_COMMISSION_DAYS,
+            Self::AwaitedCommission | Self::AwaitedShare => AWAITED_COMMISSION_DAYS,
             Self::Charge | Self::Loan => PAYMENT_DAYS,
             Self::Invoice | Self::Other => SIMILAR_DAYS,
         }

@@ -33,7 +33,8 @@ macro_rules! filtered_entries {
          AND ($9::text IS NULL OR payment_method = $9) \
          AND ($10::uuid IS NULL OR account_id = $10) \
          AND ($11::uuid IS NULL OR card_id = $11) \
-         AND ($12::uuid IS NULL OR (origin = 'commission' AND origin_id = $12)) \
+         AND ($12::uuid IS NULL OR (origin IN ('commission', 'commission_share') \
+              AND origin_id = $12)) \
          AND ($15::uuid IS NULL OR (origin = 'commission' AND status = 'pending' \
               AND entry_group IN ('income', 'redemption', 'contribution') \
               AND transfer_id IS NULL AND (account_id = $15 OR account_id IS NULL))) \

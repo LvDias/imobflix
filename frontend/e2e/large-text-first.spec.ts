@@ -249,6 +249,7 @@ const charge: Schemas["ChargeDto"] = {
 };
 const commission: Schemas["CommissionDto"] = {
   id: id(91),
+  version: 1,
   status: "to_review",
   deal: { id: id(40), property_title: title, buyer_name: longName, can_open: true },
   closed_on: "2026-12-20",

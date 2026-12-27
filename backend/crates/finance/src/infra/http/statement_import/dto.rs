@@ -169,7 +169,7 @@ enum DirectionDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
+    description = "when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count"
 )]
 struct SimilarEntryDto {
     id: Uuid,

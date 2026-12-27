@@ -760,6 +760,62 @@ async fn a_version_without_invitations_to_create_an_account_loses_only_them(pool
     run(&pool, &format!("DROP DATABASE {name}")).await;
 }
 
+/// Of the five partners of the backup, only the first is still the same. A version without them has none to list.
+#[sqlx::test(migrations = false)]
+async fn a_partner_taken_out_after_the_backup_is_listed_to_be_taken_out_again(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let commissions = "INSERT INTO finance.commissions (id, workspace_id, deal_id, closing_id, closed_on, \
+             sale_value_cents, fee_cents, fee_percentage, status, book_id, amount_cents, reviewed_at, version) \
+         SELECT id('fc', n), id('a', 1), id('fd', n), id('fe', n), '2026-12-22', 100000, 10000, 10, 'confirmed', \
+             id('o', 1), 10000, now(), 2 FROM generate_series(1, 5) n";
+    let partners = "UPDATE finance.commissions SET partner_name = 'Corretora Inventada', \
+         partner_creci = '12345', partner_creci_state = 'GO', partner_share_cents = 4000";
+    let after = "UPDATE finance.commissions SET partner_name = NULL, partner_creci = NULL, \
+             partner_creci_state = NULL, partner_share_cents = NULL WHERE id = id('fc', 2); \
+         UPDATE finance.commissions SET partner_name = 'Outra Corretora' WHERE id = id('fc', 3); \
+         UPDATE finance.commissions SET partner_creci = '54321' WHERE id = id('fc', 4); \
+         UPDATE finance.commissions SET partner_creci_state = 'SP' WHERE id = id('fc', 5)";
+    let label = "commission with a partner taken out or changed after the backup";
+    let expected: [(bool, &[i32]); 2] = [(true, &[2, 3, 4, 5]), (false, &[])];
+    run(&pool, include_str!("restore/backup.sql")).await;
+    run(&pool, commissions).await;
+    run(&pool, partners).await;
+    run(&pool, after).await;
+    for (has_partners, numbers) in expected {
+        let (name, restored) = empty_database(&pool).await;
+        migrate(&restored).await.unwrap();
+        run(&restored, include_str!("restore/backup.sql")).await;
+        run(&restored, commissions).await;
+        let change = if has_partners {
+            partners
+        } else {
+            "ALTER TABLE finance.commissions DROP COLUMN partner_name, DROP COLUMN partner_creci, \
+             DROP COLUMN partner_creci_state, DROP COLUMN partner_percentage, DROP COLUMN partner_share_cents, \
+             DROP COLUMN partner_planned_on"
+        };
+        run(&restored, change).await;
+        let rows = keep_from(&pool, &restored).await;
+        let mut listed: Vec<Uuid> = rows
+            .iter()
+            .filter(|row| {
+                row.try_get::<String, _>("lost")
+                    .is_ok_and(|lost| lost == label)
+            })
+            .map(|row| row.get("id"))
+            .collect();
+        listed.sort();
+        let mut again: Vec<Uuid> = sqlx::query_scalar("SELECT id('fc', n) FROM unnest($1) n")
+            .bind(numbers)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        again.sort();
+        assert_eq!(listed, again, "with partners in the backup: {has_partners}");
+        restored.close().await;
+        run(&pool, &format!("DROP DATABASE {name}")).await;
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_version_without_departures_is_refused_only_after_someone_left(pool: PgPool) {
     migrate(&pool).await.unwrap();

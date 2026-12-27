@@ -5,8 +5,10 @@ use shared_kernel::UseCaseError;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use super::{AWAITED_COMMISSION_DAYS, Entry, InstallmentPart};
-use crate::enterprise::value_objects::{Amount, CommissionIssue, CommissionStatus, EntryStatus};
+use super::{AWAITED_COMMISSION_DAYS, Entry, InstallmentPart, Partner};
+use crate::enterprise::value_objects::{
+    Amount, CommissionIssue, CommissionStatus, EntryOrigin, EntryStatus,
+};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct ClosedDeal {
@@ -26,6 +28,7 @@ pub struct CommissionRecord {
     pub status: CommissionStatus,
     pub book_id: Option<Uuid>,
     pub amount: Option<Amount>,
+    pub partner: Option<Partner>,
     pub issue: Option<CommissionIssue>,
     pub reviewed_at: Option<OffsetDateTime>,
     pub reopened_at: Option<OffsetDateTime>,
@@ -45,6 +48,7 @@ impl Commission {
             status: CommissionStatus::ToReview,
             book_id: None,
             amount: None,
+            partner: None,
             issue: None,
             reviewed_at: None,
             reopened_at: None,
@@ -104,6 +108,40 @@ impl Commission {
         }))
     }
 
+    /// The amount that is divided with a partner, only while the commission is in the book.
+    pub fn divisible_amount(&self) -> Result<Amount, UseCaseError> {
+        let message = match self.0.status {
+            CommissionStatus::Confirmed | CommissionStatus::Issue | CommissionStatus::Resolved => {
+                return self.0.amount.ok_or_else(|| {
+                    UseCaseError::Internal("commission in a book without an amount".into())
+                });
+            }
+            CommissionStatus::Reopened => {
+                "O negócio foi reaberto, e a parte do parceiro não pode mais mudar."
+            }
+            CommissionStatus::ToReview | CommissionStatus::Discarded => {
+                "Confirme a comissão antes de registrar o parceiro."
+            }
+        };
+        Err(UseCaseError::Refused(message.into()))
+    }
+
+    /// Also when only its entry changes: the version is what a second person changing it runs into.
+    pub fn with_partner(&self, partner: Partner) -> Result<Self, UseCaseError> {
+        self.divisible_amount()?;
+        Ok(self.changed(CommissionRecord {
+            partner: Some(partner),
+            ..self.0.clone()
+        }))
+    }
+
+    pub fn without_partner(&self) -> Self {
+        self.changed(CommissionRecord {
+            partner: None,
+            ..self.0.clone()
+        })
+    }
+
     pub fn reopened(&self, entries: &[Entry], reopened_at: OffsetDateTime) -> Option<Self> {
         let (status, issue) = match self.0.status {
             CommissionStatus::Issue | CommissionStatus::Resolved | CommissionStatus::Reopened => {
@@ -151,11 +189,15 @@ fn issue_of(entries: &[Entry]) -> Option<CommissionIssue> {
             .iter()
             .filter(move |entry| entry.data().status == expected)
     };
-    if with(EntryStatus::Settled).next().is_some() {
+    let is_share = |entry: &Entry| matches!(entry.data().origin, EntryOrigin::CommissionShare(_));
+    if with(EntryStatus::Settled).any(|entry| !is_share(entry)) {
         return Some(CommissionIssue::Received);
     }
+    if with(EntryStatus::Settled).any(is_share) {
+        return Some(CommissionIssue::PassedOn);
+    }
     with(EntryStatus::Pending)
-        .any(Entry::is_linked)
+        .any(|entry| entry.data().transfer_id.is_some())
         .then_some(CommissionIssue::Transfer)
 }
 

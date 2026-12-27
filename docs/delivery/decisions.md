@@ -1286,3 +1286,12 @@ Decided by the Maestro; the product owner may review it:
 - **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.** "Aconteceu" waits for the day of the visit.
 - **The switch stops only new visits.** Why: shown as plain follow-ups, the ones already scheduled would lose the property and the note in an edit or in "Remover" and "Desfazer".
 - **No reminder, external calendar or route.** The brief does not ask for them.
+
+## 2026-12-27 — The partner's share of a commission
+
+Decided by who wrote it, from the rules that already existed; the product owner may review it:
+
+- **The whole commission stays income, and the share is an expense,** so the finance matches the statement of the bank and no total has a rule of its own. The example in figures is in `docs/product/partner-share.md`.
+- **Only a broker with a CRECI.** Paying anybody else waits for the answer of the council.
+- **The category starts on "Pessoas"** and can be changed. The system says nothing about taxes: whether the broker owes them on the whole amount or on their own part is a question for an accountant.
+- **Look at it again** when the council answers, when somebody shares a sale among three, or when the share has to be passed on in installments.

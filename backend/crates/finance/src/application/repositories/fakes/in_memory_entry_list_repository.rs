@@ -16,7 +16,13 @@ fn has_hidden_side(entries: &[Entry], visible_books: &[Uuid], transfer_id: Uuid)
 
 fn matches(entries: &[Entry], entry: &Entry, filter: &EntryFilter) -> bool {
     let data = entry.data();
-    let commission = |id| data.origin == EntryOrigin::Commission(id);
+    let commission = |id| {
+        [
+            EntryOrigin::Commission(id),
+            EntryOrigin::CommissionShare(id),
+        ]
+        .contains(&data.origin)
+    };
     let found = filter.search.as_ref().is_none_or(|search| {
         let text = search.text.to_lowercase();
         let contains = |value: &str| value.to_lowercase().contains(&text);

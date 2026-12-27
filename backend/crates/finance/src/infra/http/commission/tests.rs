@@ -143,6 +143,28 @@ impl Scene {
         self.send(who, "POST", &uri, self.confirmation()).await
     }
 
+    fn partner(&self, version: i32, percentage: &str) -> Value {
+        json!({
+            "version": version,
+            "name": "Corretora Inventada",
+            "creci": "12345-F",
+            "creci_state": "GO",
+            "percentage": percentage,
+            "category": self.company.category(EntryGroup::Expense),
+            "date": "2026-12-31",
+        })
+    }
+
+    async fn shares(&self) -> Vec<(i64, String)> {
+        sqlx::query_as(
+            "SELECT amount_cents, status FROM finance.entries \
+             WHERE origin = 'commission_share' AND deleted_at IS NULL ORDER BY id",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
     async fn entries(&self) -> Vec<(Uuid, String, i32, Option<Uuid>)> {
         sqlx::query_as(
             "SELECT id, status, version, transfer_id FROM finance.entries \
@@ -721,4 +743,242 @@ async fn an_invalid_event_is_refused_without_its_amounts_and_a_zero_fee_creates_
         scene.list(&scene.ana, "to_review").await["meta"]["total"],
         0
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_partner_is_recorded_passed_on_undone_and_removed(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (_, uri) = scene.new_commission().await;
+    let (_, confirmed) = scene.confirm(&scene.bia, &uri).await;
+    assert_eq!(confirmed["data"]["version"], 2);
+    assert_eq!(confirmed["data"]["partner"], Value::Null);
+    let partner = format!("{uri}/partner");
+    for (field, change) in [
+        ("name", json!({ "name": " " })),
+        ("creci", json!({ "creci": "sem" })),
+        ("creci_state", json!({ "creci_state": "" })),
+        ("percentage", json!({ "percentage": "100.1" })),
+        ("amount", json!({ "percentage": null })),
+        ("amount", json!({ "amount": 5 })),
+        ("amount", json!({ "percentage": null, "amount": 910_001 })),
+        ("category", json!({ "category": Uuid::now_v7() })),
+        (
+            "category",
+            json!({ "category": scene.company.category(EntryGroup::Income) }),
+        ),
+    ] {
+        let mut body = scene.partner(2, "40");
+        body.as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        let (status, refused) = scene.send(&scene.bia, "PUT", &partner, body).await;
+        assert_eq!((status, &refused["error"]["field"]), (422, &json!(field)));
+    }
+    assert!(scene.shares().await.is_empty());
+
+    let body = scene.partner(2, "33.3333");
+    let (status, saved) = scene.send(&scene.bia, "PUT", &partner, body.clone()).await;
+    assert_eq!(status, 200, "{saved}");
+    let category = scene.company.category(EntryGroup::Expense);
+    assert_eq!(
+        saved["data"]["partner"],
+        json!({
+            "name": "Corretora Inventada", "creci": "12345-F", "creci_state": "GO",
+            "percentage": "33.3333", "share": 303_333, "own": 606_667,
+            "status": "pending", "date": "2026-12-31", "category": category,
+        })
+    );
+    assert_eq!(saved["data"]["entries"], confirmed["data"]["entries"]);
+    let again = scene.send(&scene.bia, "PUT", &partner, body).await;
+    assert_eq!(again, (200, saved));
+    let stale = scene.partner(2, "50");
+    let (status, refused) = scene.send(&scene.ana, "PUT", &partner, stale).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("conflict"))
+    );
+
+    let of_commission = format!(
+        "/books/{}/entries?commission={}",
+        scene.company.book.book_id,
+        uri.rsplit('/').next().unwrap()
+    );
+    let (_, listed) = scene
+        .send(&scene.bia, "GET", &of_commission, json!({}))
+        .await;
+    assert_eq!(listed["meta"]["total"], 3);
+    let entries = listed["data"].as_array().unwrap();
+    let share = entries
+        .iter()
+        .find(|entry| entry["origin"] == "commission_share")
+        .unwrap();
+    assert_eq!(share["is_linked"], true);
+    assert!(!listed.to_string().contains("Inventada"));
+
+    let settlement = format!("{partner}/settlement");
+    let body = json!({ "version": 3, "date": "2026-12-28", "account": scene.company.account });
+    for _ in 0..2 {
+        let (status, done) = scene
+            .send(&scene.bia, "POST", &settlement, body.clone())
+            .await;
+        assert_eq!(status, 200, "{done}");
+        assert_eq!(done["data"]["version"], 4);
+        assert_eq!(done["data"]["partner"]["status"], "settled");
+        assert_eq!(done["data"]["partner"]["date"], "2026-12-28");
+    }
+    let remove = format!("{partner}?version=4");
+    let (status, refused) = scene.send(&scene.bia, "DELETE", &remove, json!({})).await;
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (409, &json!("refused"))
+    );
+    let undo = format!("{settlement}?version=4");
+    let (status, undone) = scene.send(&scene.bia, "DELETE", &undo, json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(undone["data"]["partner"]["date"], "2026-12-31");
+    assert_eq!(
+        scene.shares().await,
+        vec![(303_333, String::from("pending"))]
+    );
+    for uri in [&partner, &settlement] {
+        let (status, _) = scene.send(&scene.bia, "DELETE", uri, json!({})).await;
+        assert_eq!(status, 422, "no version");
+    }
+    let remove = format!("{partner}?version=5");
+    for _ in 0..2 {
+        let (status, removed) = scene.send(&scene.bia, "DELETE", &remove, json!({})).await;
+        assert_eq!(status, 200, "{removed}");
+        assert_eq!(removed["data"]["partner"], Value::Null);
+    }
+    assert!(scene.shares().await.is_empty());
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM finance.commissions \
+         WHERE num_nonnulls(partner_name, partner_creci, partner_creci_state) > 0",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, 0);
+}
+
+#[sqlx::test(migrations = false)]
+async fn who_cannot_open_the_book_neither_sees_nor_changes_the_partner(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (_, uri) = scene.new_commission().await;
+    scene.confirm(&scene.bia, &uri).await;
+    let partner = format!("{uri}/partner");
+    let body = scene.partner(2, "40");
+    let (status, _) = scene.send(&scene.bia, "PUT", &partner, body.clone()).await;
+    assert_eq!(status, 200);
+    let before = scene.shares().await;
+    let stranger = owner(Uuid::now_v7());
+    let no_finance = actor(scene.ana.workspace_id(), &["customer:read"]);
+    let settle = json!({ "version": 3, "date": "2026-12-28" });
+    let settlement = format!("{partner}/settlement");
+    for (who, expected) in [(&scene.caio, 404), (&stranger, 404), (&no_finance, 403)] {
+        for (method, uri, body) in [
+            ("PUT", partner.clone(), body.clone()),
+            ("DELETE", format!("{partner}?version=3"), json!({})),
+            ("POST", settlement.clone(), settle.clone()),
+            ("DELETE", format!("{settlement}?version=3"), json!({})),
+        ] {
+            let (status, refused) = scene.send(who, method, &uri, body).await;
+            assert_eq!(status, expected, "{method} {uri}");
+            assert!(!refused.to_string().contains("Inventada"));
+        }
+    }
+    for view in ["to_review", "issues", "confirmed", "closed"] {
+        let hidden = scene.list(&scene.caio, view).await;
+        assert!(!hidden.to_string().contains("Inventada"), "{view}");
+    }
+    assert_eq!(scene.shares().await, before);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_share_passed_on_before_the_reopening_is_told_in_the_next_commission(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let (closed, uri) = scene.new_commission().await;
+    scene.confirm(&scene.bia, &uri).await;
+    let partner = format!("{uri}/partner");
+    let settlement = format!("{partner}/settlement");
+    let undo = format!("{settlement}?version=6");
+    let resolution = format!("{uri}/resolution");
+    let settle = json!({ "version": 3, "date": "2026-12-28" });
+    scene
+        .send(&scene.bia, "PUT", &partner, scene.partner(2, "40"))
+        .await;
+    scene.send(&scene.bia, "POST", &settlement, settle).await;
+    scene.deliver(&scene.reopened(&closed)).await;
+    let deal_id = Uuid::parse_str(closed.payload["deal_id"].as_str().unwrap()).unwrap();
+    scene.deliver(&scene.closed(deal_id)).await;
+    for (method, uri, is_told) in [("POST", &resolution, true), ("DELETE", &undo, false)] {
+        let (status, body) = scene.send(&scene.bia, method, uri, json!({})).await;
+        assert_eq!(status, 200, "{body}");
+        let waiting = scene.list(&scene.bia, "to_review").await;
+        assert_eq!(waiting["data"][0]["has_other_issue"], is_told, "{method}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn changes_of_the_partner_at_once_never_leave_two_shares(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for _ in 0..12 {
+        let (_, uri) = scene.new_commission().await;
+        scene.confirm(&scene.bia, &uri).await;
+        let partner = format!("{uri}/partner");
+        let send = |who, percentage| scene.send(who, "PUT", &partner, scene.partner(2, percentage));
+        let before = scene.shares().await.len();
+        let (same, repeated, other) = tokio::join!(
+            send(&scene.bia, "40"),
+            send(&scene.bia, "40"),
+            send(&scene.ana, "50")
+        );
+        assert_eq!(same.0, repeated.0, "{same:?} {repeated:?}");
+        let mut answers = [same.0, other.0];
+        answers.sort_unstable();
+        assert_eq!(answers, [200, 409], "{same:?} {other:?}");
+        assert_eq!(scene.shares().await.len(), before + 1);
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn passing_on_and_reopening_at_once_end_in_one_of_the_two_whole_states(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    for round in 0..16 {
+        let (closed, uri) = scene.new_commission().await;
+        scene.confirm(&scene.bia, &uri).await;
+        let partner = format!("{uri}/partner");
+        let body = scene.partner(2, "40");
+        scene.send(&scene.bia, "PUT", &partner, body).await;
+        let settlement = format!("{partner}/settlement");
+        let body = json!({ "version": 3, "date": "2026-12-28" });
+        let event = scene.reopened(&closed);
+        let delay = Duration::from_millis(round % 4 * 3);
+        let ((settled, answer), ()) =
+            tokio::join!(scene.send(&scene.bia, "POST", &settlement, body), async {
+                tokio::time::sleep(delay).await;
+                scene.deliver_until_done(&event).await;
+            });
+        assert!([200, 409].contains(&settled), "{answer}");
+        let id = Uuid::parse_str(uri.rsplit('/').next().unwrap()).unwrap();
+        let ended: (String, Option<String>) =
+            sqlx::query_as("SELECT status, issue_reason FROM finance.commissions WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let statuses: Vec<String> =
+            sqlx::query_scalar("SELECT DISTINCT status FROM finance.entries WHERE origin_id = $1")
+                .bind(id)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        if settled == 200 {
+            assert_eq!(ended, ("issue".into(), Some("passed_on".into())));
+            assert!(!statuses.contains(&"cancelled".into()));
+        } else {
+            assert_eq!(ended, ("reopened".into(), None));
+            assert_eq!(statuses, ["cancelled"]);
+        }
+    }
 }
