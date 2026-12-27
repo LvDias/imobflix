@@ -14,7 +14,7 @@ The broker schedules a visit to a property with a customer, sees it on the day, 
 
 ## Out of scope
 
-Reminder messages, to the broker or to the customer; external calendar; route, map or duration; two visits at the same hour as an error; several properties in one visit; confirmation by the customer; scheduling from the page of the property; a list or a report of past visits; visits of who has no record as a customer; undoing a result already saved. The brief asks for none of them in this delivery.
+Reminder messages, to the broker or to the customer (the count of the day is in `morning-email.md`); external calendar; route, map or duration; two visits at the same hour as an error; several properties in one visit; confirmation by the customer; scheduling from the page of the property; a list or a report of past visits; visits of who has no record as a customer; undoing a result already saved. The brief asks for none of them in this delivery.
 
 ## Criteria
 

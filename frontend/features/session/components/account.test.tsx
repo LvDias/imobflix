@@ -386,6 +386,13 @@ describe("the link of the daily e-mail", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
+  it("asks before changing the account in the link of the morning e-mail too", async () => {
+    window.history.replaceState(null, "", `/agenda?conta=${b.id}`);
+    openGuard(a.id);
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Abrir a conta");
+    expect(address()).toBe(`/agenda?conta=${b.id}`);
+  });
+
   it("keeps the question with the reason when that account was lost, and then cleans the address", async () => {
     visit(b.id);
     openGuard(a.id);

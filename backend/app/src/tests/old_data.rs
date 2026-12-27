@@ -12,11 +12,12 @@ const TABLES: &str = "SELECT format('%I.%I', schemaname, tablename) FROM pg_tabl
      WHERE schemaname IN ('auth', 'audit', 'billing', 'customers', 'finance', 'kernel') \
      AND tablename NOT LIKE '\\_%' ORDER BY 1";
 /// Created after the backup, by the closed accounts, the check of the CRECI, our team, the copy of the own data, the recovery links and the versions of the terms: they come empty.
-const NEW_TABLES: [&str; 11] = [
+const NEW_TABLES: [&str; 12] = [
     "auth.account_closures",
     "auth.creci_case_views",
     "auth.creci_check_events",
     "auth.creci_checks",
+    "auth.morning_emails",
     "auth.platform_entries",
     "auth.platform_members",
     "auth.previous_emails",

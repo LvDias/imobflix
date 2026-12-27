@@ -84,6 +84,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         proposals_enabled: false,
         proposals_on_home_enabled: false,
         authorization_fee_hint_enabled: false,
+        morning_email_enabled: false,
         person_event_retention: None,
         creci_review: Some(CreciReviewAccounts::All),
     };

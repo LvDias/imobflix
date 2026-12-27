@@ -127,5 +127,7 @@ pub struct OwnData {
     pub events: Vec<PersonEvent>,
     pub dashboards: Vec<OwnDashboard>,
     pub creci_check: Option<OwnCreciCheck>,
+    /// `None` for who never turned it on.
+    pub morning_email: Option<bool>,
     pub of_other_modules: Vec<OwnSection>,
 }

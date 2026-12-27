@@ -36,6 +36,7 @@ services:
       PROPOSALS_ENABLED: "true"
       PROPOSALS_ON_HOME_ENABLED: "true"
       AUTHORIZATION_FEE_HINT_ENABLED: "true"
+      MORNING_EMAIL_ENABLED: "true"
   web:
     container_name: !reset null
     image: imobflix-web:e2e

@@ -96,7 +96,7 @@ pub use postgres_departure_record_repository::PostgresDepartureRecordRepository;
 pub use postgres_departure_repository::PostgresDepartureRepository;
 pub use postgres_departure_request_repository::PostgresDepartureRequestRepository;
 pub use postgres_erasure_request_repository::PostgresErasureRequestRepository;
-pub use postgres_follow_up_repository::PostgresFollowUpRepository;
+pub use postgres_follow_up_repository::{DueToday, PostgresFollowUpRepository, due_today};
 pub use postgres_hold_repository::PostgresHoldRepository;
 pub use postgres_label_repository::PostgresLabelRepository;
 pub use postgres_lead_form_repository::PostgresLeadFormRepository;

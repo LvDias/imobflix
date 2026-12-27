@@ -74,6 +74,7 @@ mod deal_properties;
 mod deal_units;
 mod followed_deals;
 mod grants;
+mod morning_email;
 mod old_data;
 mod own_data;
 mod person_dashboards;
@@ -385,6 +386,7 @@ fn auth_config() -> AuthConfig {
         proposals_enabled: false,
         proposals_on_home_enabled: false,
         authorization_fee_hint_enabled: false,
+        morning_email_enabled: true,
         person_event_retention: None,
         creci_review: Some(auth::CreciReviewAccounts::All),
     }
@@ -543,12 +545,13 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
     }
 }
 
-const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 21] = [
+const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 22] = [
     // With a gate of its own. Its test is in `platform_team`.
     "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",
     "/api/me/data-copy",
+    "/api/me/morning-email",
     "/api/terms",
     "/api/me/terms-acceptances",
     "/api/me/terms-notices",
@@ -762,6 +765,7 @@ fn openapi_documents_every_route() {
         "/api/sign-in",
         "/api/sign-out",
         "/api/me",
+        "/api/me/morning-email",
         "/api/active-workspace",
         "/api/sessions",
         "/api/sessions/refresh",

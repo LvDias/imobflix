@@ -221,6 +221,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         contract_templates_enabled: false,
         agency_properties_enabled: true,
         account_balances_enabled: false,
+        morning_email_enabled: false,
         creci_review: None,
         ..config()
     };
@@ -289,6 +290,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"proposals="off""#,
                 r#"proposals_on_home="off""#,
                 r#"authorization_fee_hint="off""#,
+                r#"morning_email="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
                 r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off" creci_review="off""#,
@@ -316,6 +318,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"proposals="on""#,
                 r#"proposals_on_home="on""#,
                 r#"authorization_fee_hint="on""#,
+                r#"morning_email="on""#,
                 r#"chat="on""#,
                 "person_events_kept_days=all",
                 r#"broker_sites="on" broker_sites_accounts=1 broker_sites_indexed="on""#,

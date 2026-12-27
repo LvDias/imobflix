@@ -322,6 +322,10 @@ fn sections(
             security_event,
         )?,
     ];
+    if let Some(is_on) = data.morning_email {
+        let fields = vec![yes_no("enabled", "Ligado", is_on)];
+        sections.push(one("morning_email", "E-mail da manhã", fields));
+    }
     if let Some(check) = &data.creci_check {
         sections.push(one(
             "creci_check",
