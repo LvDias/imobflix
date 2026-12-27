@@ -287,8 +287,8 @@ async fn get_catalogue_desk(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account does not take part, or the property is not of it", body = ErrorBody),
-        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: 200 offers already", body = ErrorBody),
-        (status = 422, description = "Invalid field; on readers, a CRECI that is not of one broker of the catalogue; on is_checked, confirms_partners and accepts_findings, what the person did not confirm", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: 200 offers already, or our team holds the offer", body = ErrorBody),
+        (status = 422, description = "Invalid field; on readers, a CRECI that is not of one broker of the catalogue, or more than 20 new ones; on is_checked, confirms_partners and accepts_findings, what the person did not confirm", body = ErrorBody),
         (status = 429, description = "daily_limit_reached: 20 new CRECIs in the day of the account", body = ErrorBody),
     )
 )]
@@ -314,7 +314,7 @@ async fn save_catalogue_offer(
         (status = 401, description = "Not logged in", body = ErrorBody),
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account does not take part, or the property is not of it", body = ErrorBody),
-        (status = 409, description = "Someone else saved it first", body = ErrorBody),
+        (status = 409, description = "conflict: someone else saved it first. refused, with the message to show: our team holds the offer", body = ErrorBody),
         (status = 422, description = "Without version", body = ErrorBody),
     )
 )]
@@ -372,7 +372,7 @@ async fn confirm_catalogue_offers(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "The account does not take part, or the property is not of it", body = ErrorBody),
         (status = 409, description = "Someone else changed it first", body = ErrorBody),
-        (status = 422, description = "Without readers, or a CRECI that is not of one broker of the catalogue", body = ErrorBody),
+        (status = 422, description = "Without readers, a CRECI that is not of one broker of the catalogue, or more than 20 new ones", body = ErrorBody),
         (status = 429, description = "daily_limit_reached: 20 new CRECIs in the day of the account", body = ErrorBody),
     )
 )]
