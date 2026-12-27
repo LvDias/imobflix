@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::application::repositories::traits::UserRepository;
+use crate::context::CreciReviewAccounts;
 use crate::enterprise::value_objects::{Device, Role};
 use crate::infra::database::PostgresUserRepository;
 use crate::infra::http::protect;
@@ -589,4 +590,202 @@ async fn the_document_comes_from_the_individual_account_whichever_is_active(pool
         .await
         .unwrap();
     assert_eq!(ana.get().await["private"]["document"], expected);
+}
+
+const ASK: &str = "/profile/creci-check-requests";
+
+fn identification() -> Value {
+    json!({ "version": 0, "full_name": "Ana Exemplo", "professional_name": "Ana Imóveis",
+            "document": { "type": "cpf", "value": "52998224725" } })
+}
+
+fn creci() -> Value {
+    json!({ "version": 0, "number": "F-0001", "state": "GO", "type": "individual", "status": "active" })
+}
+
+async fn ready_to_ask(client: &Client) {
+    for (path, body) in [
+        ("/profile/identification", identification()),
+        ("/profile/creci", creci()),
+    ] {
+        assert_eq!(client.put(path, body).await.0, 200, "{path}");
+    }
+    let (status, _) = client.send("PUT", "/profile/creci-card", JPG).await;
+    assert_eq!(status, 200);
+}
+
+/// From what is saved now.
+async fn ask_for_the_check(client: &Client) -> (u16, Value) {
+    let steps = client.get().await["steps"].take();
+    let body = json!({ "identification_version": steps[0]["version"], "creci_version": steps[1]["version"] });
+    client.send("POST", ASK, body.to_string()).await
+}
+
+async fn check_of(client: &Client) -> Value {
+    client.get().await["creci_check"].take()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_broker_asks_for_the_check_with_nothing_missing_and_once(pool: PgPool) {
+    let (ana, bia) = ana_and_bia(&pool).await;
+    // The name and the CPF of the sign-up are shown, and were not said here.
+    let missing = [
+        "full_name",
+        "professional_name",
+        "document",
+        "creci_number",
+        "creci_state",
+        "creci_type",
+        "creci_status",
+        "creci_card",
+    ];
+    let empty = json!({ "state": "not_asked", "since": null, "reason": null, "message": null,
+                        "missing": missing, "history": [] });
+    assert_eq!(check_of(&ana).await, empty);
+    let (status, body) = ask_for_the_check(&ana).await;
+    let field = &body["error"]["field"];
+    assert_eq!((status, field), (422, &json!("full_name")));
+
+    ready_to_ask(&ana).await;
+    assert_eq!(check_of(&ana).await["missing"], json!([]));
+
+    let old = json!({ "identification_version": 1, "creci_version": 0 }).to_string();
+    let (status, body) = ana.send("POST", ASK, old).await;
+    assert_eq!((status, &body["error"]["code"]), (409, &json!("conflict")));
+
+    let (status, body) = ask_for_the_check(&ana).await;
+    assert_eq!(status, 200);
+    let check = &body["data"]["creci_check"];
+    assert_eq!(check["state"], "waiting");
+    assert_eq!(check["history"].as_array().unwrap().len(), 1);
+    let event = &check["history"][0];
+    assert_eq!(event["event"], "asked");
+    assert_eq!(event["creci_number"], "F-0001");
+    assert_eq!(event["occurred_at"], check["since"]);
+
+    let (status, body) = ask_for_the_check(&ana).await;
+    assert_eq!((status, &body["error"]["code"]), (409, &json!("refused")));
+    assert_eq!(check_of(&bia).await, empty);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn what_is_compared_ends_a_check_and_a_request_and_put_back_brings_it_back(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    ready_to_ask(&ana).await;
+    ask_for_the_check(&ana).await;
+
+    // Another photo, or none, is not what was asked for.
+    for (method, bytes) in [("PUT", JPG), ("DELETE", &b""[..])] {
+        let (_, body) = ana.send(method, "/profile/creci-card", bytes).await;
+        let state = &body["data"]["creci_check"]["state"];
+        assert_eq!(state, "request_changed", "{method}");
+    }
+    ana.send("PUT", "/profile/creci-card", JPG).await;
+    let (_, body) = ask_for_the_check(&ana).await;
+    assert_eq!(body["data"]["creci_check"]["state"], "waiting");
+
+    let approved = "UPDATE auth.creci_checks SET asked_at = NULL, card_workspace_id = NULL, card_key = NULL, \
+                    decision = 'approved', source = 'council_search', decided_at = now(), \
+                    decided_by_user_id = gen_random_uuid(), check_again_on = current_date + 180, version = version + 1";
+    sqlx::query(approved).execute(&pool).await.unwrap();
+    assert_eq!(check_of(&ana).await["state"], "checked");
+
+    let save = async |path: &str, step: usize, mut body: Value| {
+        body["version"] = ana.get().await["steps"][step]["version"].take();
+        let (status, body) = ana.put(path, body).await;
+        assert_eq!(status, 200, "{body}");
+        body["data"]["creci_check"]["state"].clone()
+    };
+    let another_document = json!({ "type": "cpf", "value": "11144477735" });
+    for (step, field, other) in [
+        (0, "full_name", json!("Ana Outra")),
+        (0, "professional_name", json!("Outra Imóveis")),
+        (0, "document", another_document),
+        (1, "number", json!("F-0002")),
+        (1, "state", json!("SP")),
+        (1, "type", json!("secondary")),
+    ] {
+        let (path, as_it_was) = match step {
+            0 => ("/profile/identification", identification()),
+            _ => ("/profile/creci", creci()),
+        };
+        let mut changed = as_it_was.clone();
+        changed[field] = other;
+        assert_eq!(save(path, step, changed).await, "data_changed", "{field}");
+        assert_eq!(save(path, step, as_it_was).await, "checked", "{field}");
+    }
+
+    ana.send("DELETE", "/profile/creci-card", "").await;
+    ana.put("/profile/bank-details", bank_details(0)).await;
+    let mut with_agency = creci();
+    with_agency["agency"] = json!("Imobiliária Inventada");
+    assert_eq!(save("/profile/creci", 1, with_agency).await, "checked");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_refusal_says_why_and_never_who_of_our_team(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    ready_to_ask(&ana).await;
+    ask_for_the_check(&ana).await;
+    let team = Uuid::now_v7();
+    for refused in [
+        "UPDATE auth.creci_checks SET asked_at = NULL, card_workspace_id = NULL, card_key = NULL, decision = 'refused', \
+         reason = 'other', message = 'A foto é de outra carteira.', decided_at = now(), decided_by_user_id = $1, \
+         barred_at = now(), version = version + 1",
+        "INSERT INTO auth.creci_check_events (id, user_id, team_user_id, event, creci_number, creci_state, reason, message, \
+         session_id, occurred_at) SELECT gen_random_uuid(), user_id, $1, 'refused', creci_number, creci_state, reason, \
+         message, $1, now() FROM auth.creci_checks",
+    ] {
+        sqlx::query(refused)
+            .bind(team)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    let check = check_of(&ana).await;
+
+    assert_eq!(check["state"], "refused");
+    for said in [&check, &check["history"][0]] {
+        assert_eq!(said["reason"], "other");
+        assert_eq!(said["message"], "A foto é de outra carteira.");
+    }
+    assert!(!check.to_string().contains(&team.to_string()));
+
+    // Asked again, the reason stays only in the history.
+    let (_, body) = ask_for_the_check(&ana).await;
+    let check = &body["data"]["creci_check"];
+    assert_eq!(check["state"], "waiting");
+    assert_eq!(check["reason"], Value::Null);
+    assert_eq!(check["history"].as_array().unwrap().len(), 3);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn out_of_the_review_there_is_no_check_nor_a_way_to_ask(pool: PgPool) {
+    let (ana, _) = ana_and_bia(&pool).await;
+    let only = |accounts: Option<Uuid>| {
+        let mut context = context(pool.clone());
+        context.config.creci_review =
+            accounts.map(|account| CreciReviewAccounts::Only([account].into()));
+        let router = crate::infra::http::router(context.clone());
+        Client {
+            router: showing_the_active_account(protect(router, &context)),
+            user_id: ana.user_id,
+            cookie: ana.cookie.clone(),
+        }
+    };
+    let of_another = only(Some(Uuid::now_v7()));
+    assert_eq!(check_of(&of_another).await, Value::Null);
+    for body in ["not json", "{}"] {
+        let (status, body) = of_another.send("POST", ASK, body).await;
+        assert_eq!((status, &body["error"]["code"]), (404, &json!("not_found")));
+    }
+
+    let off = only(None);
+    assert_eq!(check_of(&off).await, Value::Null);
+    let response = off.response("POST", ASK, Body::empty()).await;
+    assert_eq!(response.status().as_u16(), 404);
+
+    let hers = only(Some(workspace_of(&pool, &ana).await));
+    assert_eq!(check_of(&hers).await["state"], "not_asked");
 }

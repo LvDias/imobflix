@@ -353,7 +353,7 @@ fn auth_config() -> AuthConfig {
         rental_months_enabled: true,
         agency_properties_enabled: false,
         person_event_retention: None,
-        creci_review: None,
+        creci_review: Some(auth::CreciReviewAccounts::All),
     }
 }
 
@@ -511,7 +511,7 @@ async fn unknown_routes_and_wrong_methods_return_the_standard_error_body() {
 }
 
 const ROUTES_WITHOUT_AN_ACCOUNT: [&str; 21] = [
-    // Turned off in this router. Its own test is in `platform_team`.
+    // With a gate of its own. Its test is in `platform_team`.
     "/api/platform",
     "/api/me/requests-to-answer",
     "/api/departures",
@@ -1438,15 +1438,7 @@ async fn every_route_asks_for_a_session_except_the_ones_of_the_list() {
 #[tokio::test]
 async fn the_contract_is_answered_whole_every_time() {
     let router = router(unreachable_pool());
-    let mut contract = contract();
-    // The area of our team is off in this router: nothing of it is told.
-    let paths = contract["paths"].as_object_mut().unwrap();
-    paths.retain(|path, _| !path.starts_with("/api/platform"));
-    let schemas = contract["components"]["schemas"].as_object_mut().unwrap();
-    let of_the_team = serde_json::to_value(auth::TeamApiDoc::openapi()).unwrap();
-    let of_the_team = of_the_team["components"]["schemas"].as_object().unwrap();
-    let shared = ["ErrorBody", "ErrorDetail", "PageMeta"];
-    schemas.retain(|name, _| shared.contains(&name.as_str()) || !of_the_team.contains_key(name));
+    let contract = serde_json::to_value(http::ApiDoc::openapi()).unwrap();
     for _ in 0..2 {
         let request = Request::get("/api/openapi.json").body(Body::empty());
         let response = router.clone().oneshot(request.unwrap()).await.unwrap();

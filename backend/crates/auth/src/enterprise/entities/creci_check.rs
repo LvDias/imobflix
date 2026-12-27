@@ -1,6 +1,6 @@
 #![allow(
     dead_code,
-    reason = "parts A and B2 of the CRECI check use it; this line leaves with the last of them"
+    reason = "part B2 of the CRECI check uses the rest; this line leaves with it"
 )]
 
 use shared_kernel::{UseCaseError, clock};

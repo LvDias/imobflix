@@ -50,6 +50,25 @@ async fn ask(
     (parts.status.as_u16(), parts.headers, body)
 }
 
+#[tokio::test]
+async fn turned_off_the_contract_says_nothing_of_the_area() {
+    let router = with_the_review(&unreachable_pool(), None);
+    let mut expected = contract();
+    let paths = expected["paths"].as_object_mut().unwrap();
+    paths.retain(|path, _| !path.starts_with("/api/platform"));
+    let schemas = expected["components"]["schemas"].as_object_mut().unwrap();
+    let of_the_team = serde_json::to_value(auth::TeamApiDoc::openapi()).unwrap();
+    let of_the_team = of_the_team["components"]["schemas"].as_object().unwrap();
+    let shared = ["ErrorBody", "ErrorDetail", "PageMeta"];
+    schemas.retain(|name, _| shared.contains(&name.as_str()) || !of_the_team.contains_key(name));
+
+    let (status, _, body) = ask(&router, "", "same-origin", "GET", "/api/openapi.json", "").await;
+
+    assert_eq!(status, 200);
+    // Not `assert_eq`, which would print the whole of it twice.
+    assert!(serde_json::from_slice::<Value>(&body).unwrap() == expected);
+}
+
 #[sqlx::test(migrations = false)]
 async fn for_everybody_else_the_area_of_the_team_is_an_unknown_address(pool: PgPool) {
     migrate(&pool).await.unwrap();
