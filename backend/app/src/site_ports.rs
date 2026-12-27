@@ -272,6 +272,7 @@ impl ListingDesk for DeskOfSites {
                 .collect(),
             is_checked: listing.is_checked,
             accepts_findings: listing.accepts_findings,
+            seen_photo_ids: listing.seen_photo_ids,
             keeps_new_photos: listing.keeps_new_photos,
         };
         let view = self.0.save.handle(actor, request).await?;

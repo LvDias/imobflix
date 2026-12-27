@@ -247,6 +247,9 @@ pub struct SaveMySiteListingBody {
     is_checked: bool,
     #[serde(default)]
     accepts_findings: bool,
+    /// The photos that were shown to be chosen, also the ones left out. Any other one is told as new when it is ready.
+    #[serde(default)]
+    seen_photo_ids: Vec<Uuid>,
     /// It only comes back as it was: the photos that came after the last check go on being new.
     #[serde(default)]
     keeps_new_photos: bool,
@@ -267,6 +270,7 @@ impl SaveMySiteListingBody {
             photos: photos.collect(),
             is_checked: self.is_checked,
             accepts_findings: self.accepts_findings,
+            seen_photo_ids: self.seen_photo_ids,
             keeps_new_photos: self.keeps_new_photos,
         }
     }

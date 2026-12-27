@@ -364,7 +364,7 @@ const PANEL: &str = "p.id AS property_id, p.code_number, l.title, p.category, p.
      coalesce(l.source_text_hash <> sha256(convert_to(coalesce(p.description, ''), 'UTF8')), false) \
        AS has_changed_text, \
      (SELECT count(*) FROM properties.photos ph WHERE thing.is_chosen AND ph.workspace_id = p.workspace_id \
-       AND ph.property_id = p.id AND ph.status = 'ready' AND ph.created_at > l.checked_at \
+       AND ph.property_id = p.id AND ph.status = 'ready' AND ph.id <> ALL (l.seen_photo_ids) \
        AND NOT EXISTS (SELECT 1 FROM properties.site_listing_photos sp WHERE sp.photo_id = ph.id)) \
        AS new_photos, \
      coalesce(l.version, 0) AS version";
@@ -1005,13 +1005,17 @@ impl SiteListingRepository for PostgresSiteListingRepository {
         same_source(&mut tx, workspace_id, &change).await?;
         let sql = format!(
             "INSERT INTO properties.site_listings AS l (property_id, workspace_id, title, description, \
-             is_chosen, is_checked, checked_at, checked_by_member_id, source_text_hash, published_at, changed_at, version, {}) \
+             is_chosen, is_checked, checked_at, checked_by_member_id, seen_photo_ids, source_text_hash, published_at, \
+             changed_at, version, {}) \
              SELECT p.id, p.workspace_id, $3, $4, true, true, now(), $5, \
+             ARRAY (SELECT ph.id FROM properties.photos ph WHERE ph.workspace_id = $1 AND ph.property_id = $2 \
+               AND ph.status = 'ready' AND ph.id = ANY ($7)), \
              sha256(convert_to(coalesce(p.description, ''), 'UTF8')), now(), now(), 1, {} \
              FROM properties.properties p WHERE p.workspace_id = $1 AND p.id = $2 \
              ON CONFLICT (property_id) DO UPDATE SET title = excluded.title, \
              description = excluded.description, is_chosen = true, is_checked = true, \
-             checked_at = CASE WHEN $6 THEN l.checked_at ELSE excluded.checked_at END, \
+             checked_at = excluded.checked_at, \
+             seen_photo_ids = CASE WHEN $6 THEN l.seen_photo_ids ELSE excluded.seen_photo_ids END, \
              checked_by_member_id = excluded.checked_by_member_id, \
              source_text_hash = excluded.source_text_hash, \
              published_at = CASE WHEN l.is_chosen THEN l.published_at ELSE excluded.published_at END, \
@@ -1029,6 +1033,7 @@ impl SiteListingRepository for PostgresSiteListingRepository {
             .bind(&change.description)
             .bind(change.member_id)
             .bind(change.keeps_new_photos)
+            .bind(&change.seen_photo_ids)
             .execute(&mut *tx)
             .await?;
         if write_photos(&mut tx, workspace_id, &change, was_chosen).await? {

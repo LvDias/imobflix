@@ -125,6 +125,7 @@ describe("choosing", () => {
       photos: given.photos.map(({ caption, photo_id }) => ({ photo_id, caption })),
       is_checked: true,
       accepts_findings: false,
+      seen_photo_ids: given.photos.map(({ photo_id }) => photo_id),
     });
   });
 });
@@ -242,7 +243,10 @@ it("does not send a photo without an image, and shows the refusal of the photos"
   await userEvent.click(await sheet.findByRole("checkbox", { name: check }));
   await click("Salvar", sheet);
   expect((await sheet.findByText(why)).closest("[tabindex]")).toHaveFocus();
-  expect(sent[0].body).toMatchObject({ photos: [{ photo_id: ready.photo_id, caption: ready.caption }] });
+  expect(sent[0].body).toMatchObject({
+    photos: [{ photo_id: ready.photo_id, caption: ready.caption }],
+    seen_photo_ids: [ready.photo_id],
+  });
 });
 
 it("shows, before the check, everything of the property that the site shows", async () => {

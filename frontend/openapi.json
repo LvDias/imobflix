@@ -57814,6 +57814,14 @@
               "$ref": "#/components/schemas/ChosenSitePhotoBody"
             }
           },
+          "seen_photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The photos that were shown to be chosen, also the ones left out. Any other one is told as new when it is ready."
+          },
           "source_hash": {
             "type": "string",
             "description": "The one that was read with the texts. The property changed after it: conflict."

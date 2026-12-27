@@ -103,6 +103,8 @@ function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft;
           .map(({ caption, photo_id }) => ({ photo_id, caption: caption || null })),
         is_checked: values.is_checked,
         accepts_findings: found?.texts === texts,
+        // One without an image was not offered: it is told when it is ready.
+        seen_photo_ids: photos.filter(({ images }) => images.length > 0).map(({ photo_id }) => photo_id),
       });
     } catch (error) {
       if (saidLate(error)) return;

@@ -190,8 +190,8 @@ impl Scene {
         .unwrap();
     }
 
-    fn request(property_id: Uuid, version: i64, photos: &[Uuid]) -> SaveSiteListingRequest {
-        let photos = photos.iter().map(|&photo_id| ChosenPhoto {
+    fn request(property_id: Uuid, version: i64, ids: &[Uuid]) -> SaveSiteListingRequest {
+        let photos = ids.iter().map(|&photo_id| ChosenPhoto {
             photo_id,
             caption: None,
         });
@@ -205,6 +205,7 @@ impl Scene {
             photos: photos.collect(),
             is_checked: true,
             accepts_findings: false,
+            seen_photo_ids: ids.to_vec(),
             keeps_new_photos: false,
         }
     }
@@ -518,17 +519,49 @@ async fn undoing_the_removal_keeps_the_new_photos_as_new(pool: PgPool) {
     let id = scene.property(json!({})).await;
     let photo = scene.photo(id).await;
     scene.save(Scene::request(id, 0, &[photo])).await;
-    scene.photo(id).await;
+    let late = scene.photo(id).await;
     for (version, keeps_new_photos, new_photos) in [(1, true, 1), (3, false, 0)] {
         let off = scene.panel.take_off.handle(&scene.ana, id, version).await;
         off.unwrap();
         let request = Scene::request(id, version + 1, &[photo]);
         let back = SaveSiteListingRequest {
+            seen_photo_ids: vec![photo, late],
             keeps_new_photos,
             ..request
         };
         assert_eq!(scene.save(back).await.row.new_photos, new_photos);
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn only_the_photos_that_were_seen_at_the_check_are_not_new(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.property(json!({})).await;
+    let [chosen, left_out, preparing, late] = [
+        scene.photo(id).await,
+        scene.photo(id).await,
+        scene.photo(id).await,
+        scene.photo(id).await,
+    ];
+    let wait = "UPDATE properties.photos SET status = 'preparing', version_widths = '{}', \
+                version_heights = '{}' WHERE id = $1";
+    scene.run(wait, preparing).await;
+    // `late` was sent while the check was open: nobody says that it was seen. The one without an image is not believed.
+    let request = SaveSiteListingRequest {
+        seen_photo_ids: vec![chosen, left_out, preparing],
+        ..Scene::request(id, 0, &[chosen])
+    };
+    assert_eq!(scene.save(request).await.row.new_photos, 1);
+    let ready = "UPDATE properties.photos SET status = 'ready', version_widths = '{320}', \
+                 version_heights = '{240}' WHERE id = $1";
+    scene.run(ready, preparing).await;
+    assert_eq!(scene.row(id).await.new_photos, 2);
+
+    let request = SaveSiteListingRequest {
+        seen_photo_ids: vec![chosen, left_out, preparing, late],
+        ..Scene::request(id, 1, &[chosen])
+    };
+    assert_eq!(scene.save(request).await.row.new_photos, 0);
 }
 
 #[sqlx::test(migrations = false)]
@@ -766,7 +799,7 @@ async fn every_column_of_the_property_was_decided(pool: PgPool) {
     assert_eq!(of_property.len(), PUBLIC.len() + PRIVATE.len());
 
     let own = "property_id workspace_id title description highlight_position is_chosen is_checked checked_at \
-        checked_by_member_id source_text_hash published_at changed_at version";
+        checked_by_member_id seen_photo_ids source_text_hash published_at changed_at version";
     let of_listing: BTreeSet<String> = columns("site_listings").await.into_iter().collect();
     let expected = PUBLIC.into_iter().chain(own.split_whitespace());
     assert_eq!(of_listing, expected.map(String::from).collect());

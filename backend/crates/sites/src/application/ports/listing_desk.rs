@@ -116,6 +116,8 @@ pub struct SaveListing {
     pub is_checked: bool,
     /// Without it, a text that looks like it has one of these is a validation error on `accepts_findings`.
     pub accepts_findings: bool,
+    /// The photos that the person could see, chosen or not. Any other one is told as new.
+    pub seen_photo_ids: Vec<Uuid>,
     /// The photos that came after the last check are still to be looked at: it only comes back as it was.
     pub keeps_new_photos: bool,
 }
