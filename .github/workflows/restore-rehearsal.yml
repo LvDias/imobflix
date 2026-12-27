@@ -63,7 +63,7 @@ jobs:
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       DOCKER_BUILD_SUMMARY: "false"
       # The version on the air.
-      PUBLISHED: 22e0d4adc1d63fbcc49db9b33aa33bbbfdfdcabd
+      PUBLISHED: bfb37419c7592a21066aa2270ba9e648c9310d23
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
