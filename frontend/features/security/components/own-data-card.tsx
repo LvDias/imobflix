@@ -1,15 +1,9 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { z } from "zod";
 import { formatDateTime } from "@/components/shared/date-time";
 import { ErrorState } from "@/components/shared/error-state";
 import { failureText } from "@/components/shared/failure-text";
-import { FormField } from "@/components/shared/form-field";
-import { PasswordField } from "@/components/shared/password-field";
 import { SupportContact } from "@/components/shared/support-contact";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,25 +12,12 @@ import { brandName } from "@/lib/brand";
 import { useCurrentUser } from "@/lib/session";
 import { useDataCopy, useDownloadOwnData, useHasConversations } from "../api/use-own-data";
 import { useTwoFactor } from "../api/use-two-factor";
-import { currentPasswordSchema, refusedField, secondStepSchemas } from "./fields";
-import { buttonClass, InlineForm } from "./inline-form";
-import { SecondStepField, type CodeKind } from "./second-step-field";
+import { IdentityForm, saveFile } from "./identity-form";
+import { buttonClass } from "./inline-form";
 import { OpenFormButton } from "./open-form-button";
 import type { Forms } from "./security-page";
 import { SecurityRow } from "./security-row";
-import { focusOnPage, isUnderDialog, useFormFocus } from "./use-form-focus";
-
-const revokeAfterMs = 40_000;
-const passwordOnlySchema = z.object({ current_password: currentPasswordSchema, code: z.string() });
-
-function save(file: Blob) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "meus-dados-imobflix.zip";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs);
-}
+import { focusOnPage, useFormFocus } from "./use-form-focus";
 
 function downloadFailure(error: Error) {
   // The API counts the copy before the file arrives, so without an answer nobody knows.
@@ -110,67 +91,27 @@ function OwnData({ conversationsLink, onClose }: FormProps) {
 }
 
 function OwnDataForm({ asksForCode, conversationsLink, onClose }: FormProps & { asksForCode: boolean }) {
-  const descriptionId = useId();
-  const [kind, setKind] = useState<CodeKind>("app");
-  const { mutateAsync, error, isPending } = useDownloadOwnData();
-  const { clearErrors, control, formState, handleSubmit, register, setError, setValue } = useForm({
-    resolver: zodResolver(asksForCode ? secondStepSchemas[kind] : passwordOnlySchema),
-    defaultValues: { current_password: "", code: "" },
-  });
-  const password = useWatch({ control, name: "current_password" });
-
-  const submit = handleSubmit(async (values) => {
-    try {
-      save(await mutateAsync(values));
-      toast.success("Arquivo baixado. Avisamos no seu e-mail.");
-      onClose();
-    } catch (failure) {
-      const refused = refusedField(failure);
-      if (refused?.field === "current_password") {
-        setError("current_password", { message: refused.message }, { shouldFocus: !isUnderDialog() });
-      }
-    }
-  });
-
   return (
-    <InlineForm
-      alert={error && !refusedField(error) && downloadFailure(error)}
-      pending={isPending}
+    <IdentityForm
+      label="Baixar meus dados"
       submitLabel="Baixar arquivo"
       pendingLabel="Preparando…"
-      label="Baixar meus dados"
-      describedBy={descriptionId}
-      onSubmit={submit}
+      asksForCode={asksForCode}
+      send={useDownloadOwnData()}
+      failure={downloadFailure}
+      onDone={(file) => {
+        saveFile(file, "meus-dados-imobflix.zip");
+        toast.success("Arquivo baixado. Avisamos no seu e-mail.");
+        onClose();
+      }}
       onCancel={onClose}
     >
-      <WhatIsLeftOut id={descriptionId} conversationsLink={conversationsLink} />
-      <FormField label="Senha atual" error={formState.errors.current_password?.message}>
-        {(field) => (
-          <PasswordField
-            {...field}
-            {...register("current_password")}
-            value={password}
-            autoComplete="current-password"
-          />
-        )}
-      </FormField>
-      {asksForCode && (
-        <SecondStepField
-          kind={kind}
-          error={formState.errors.code?.message}
-          input={register("code")}
-          onKind={(next) => {
-            setValue("code", "");
-            clearErrors("code");
-            setKind(next);
-          }}
-        />
-      )}
-    </InlineForm>
+      <WhatIsLeftOut conversationsLink={conversationsLink} />
+    </IdentityForm>
   );
 }
 
-function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLink: React.ReactNode }) {
+function WhatIsLeftOut({ conversationsLink }: { conversationsLink: React.ReactNode }) {
   const { data: user } = useCurrentUser();
   const isOwner = user?.workspace?.role === "owner";
   // Until the new terms are accepted the account is not read, nor whether it has properties and conversations: "Suas conversas" is in /novos-termos.
@@ -178,7 +119,7 @@ function WhatIsLeftOut({ id, conversationsLink }: { id: string; conversationsLin
   const hasProperties = cannotTell || user?.properties_enabled;
   const hasConversations = useHasConversations();
   return (
-    <div id={id} className="space-y-2 text-sm">
+    <div className="space-y-2 text-sm">
       <p>
         <strong>Não inclui</strong> clientes, negócios{hasProperties && ", imóveis"} e finanças. Para os dados de um
         cliente, {user?.pending_terms?.outdated && "aceite a versão nova dos Termos e "}use Exportar dados na ficha dele.

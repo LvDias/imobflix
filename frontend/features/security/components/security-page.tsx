@@ -8,6 +8,7 @@ import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/lib/session";
 import { securityFormKey } from "../api/use-security";
+import { AccountExportCard } from "./account-export-card";
 import { ContactCard } from "./contact-card";
 import { MarketingCard } from "./marketing-card";
 import { MorningEmailCard } from "./morning-email-card";
@@ -16,7 +17,7 @@ import { PasswordCard } from "./password-card";
 import { SessionsCard } from "./sessions-card";
 import { TwoFactorCard } from "./two-factor-card";
 
-export type FormName = "email" | "phone" | "password" | "two-factor" | "own-data";
+export type FormName = "email" | "phone" | "password" | "two-factor" | "own-data" | "account-export" | "account-export-download";
 
 export type Forms = {
   open: FormName | null;
@@ -84,6 +85,7 @@ function Cards({
       </Card>
       {children}
       <OwnDataCard forms={forms} conversationsLink={conversationsLink} />
+      {user?.account_export_enabled && <AccountExportCard forms={forms} />}
     </>
   );
 }
