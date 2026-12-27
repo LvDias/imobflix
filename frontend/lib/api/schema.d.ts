@@ -7191,7 +7191,7 @@ export interface components {
             /** Format: date-time */
             decided_at?: string | null;
             full_name: string;
-            /** @description One of the person who asks has no link. */
+            /** @description One of the person who asks, also through another login with the same document. It has no link. */
             is_own: boolean;
             /**
              * @description waiting, request_changed, checked, data_changed, refused or suspended

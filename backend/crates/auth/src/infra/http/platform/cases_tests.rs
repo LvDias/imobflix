@@ -751,21 +751,40 @@ async fn who_was_suspended_is_noticed_in_another_login_also_while_waiting(pool: 
 async fn nobody_decides_nor_opens_the_card_of_their_own_creci(pool: PgPool) {
     let world = World::new(&pool).await;
     let ana = world.asking(1, "12345").await;
-    let own = world.team(ana);
-    let case = own.case(ana).await;
-    assert_eq!(case["is_own"], true);
-    let list = own.get("?list=waiting").await.json();
-    assert_eq!(list["data"][0]["is_own"], true);
-
+    // Other logins of hers, known by the document of the profile and of the individual account.
+    let by_profile = insert_user(&pool, "outra@example.com", "62988880002").await;
+    let profile = "INSERT INTO auth.broker_profiles (user_id, document_type, document, created_at, updated_at) \
+        VALUES ($1, 'cpf', '52998224725', now(), now())";
+    world.run(profile, by_profile).await;
+    let by_account = insert_user(&pool, "mais.uma@example.com", "62988880003").await;
+    let owner = "INSERT INTO auth.members (id, workspace_id, user_id, role, created_at, updated_at) \
+        SELECT gen_random_uuid(), id, $1, 'owner', now(), now() FROM auth.workspaces";
+    world.run(owner, by_account).await;
     let refused = (409, "refused".to_string());
-    assert_eq!(own.open_card(ana).await.error(), refused);
-    let answer = own.post(ana, "approval", approval(&case)).await;
-    assert_eq!(answer.error(), refused);
-    let answer = own.post(ana, "refusal", refusal(&case)).await;
-    assert_eq!(answer.error(), refused);
-    assert_eq!(own.suspend(ana).await.error(), refused);
+    for own in [ana, by_profile, by_account] {
+        let own = world.team(own);
+        let case = own.case(ana).await;
+        assert_eq!(case["is_own"], true);
+        let list = own.get("?list=waiting").await.json();
+        assert_eq!(list["data"][0]["is_own"], true);
+
+        assert_eq!(own.open_card(ana).await.error(), refused);
+        let answer = own.post(ana, "approval", approval(&case)).await;
+        assert_eq!(answer.error(), refused);
+        let answer = own.post(ana, "refusal", refusal(&case)).await;
+        assert_eq!(answer.error(), refused);
+        assert_eq!(own.suspend(ana).await.error(), refused);
+    }
     assert!(world.decisions(ana).await.is_empty());
     assert!(world.looks(ana).await.is_empty());
+
+    // Of the team, and with another document.
+    let bruno = world.bruno().await;
+    let another = "INSERT INTO auth.broker_profiles (user_id, document_type, document, created_at, updated_at) \
+        VALUES ($1, 'cpf', '11144477735', now(), now())";
+    world.run(another, bruno.user.user_id).await;
+    assert_eq!(bruno.case(ana).await["is_own"], false);
+    bruno.check(ana).await;
 }
 
 #[sqlx::test(migrations = "./migrations")]

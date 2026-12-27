@@ -88,7 +88,7 @@ Read on 2026-12-26. No broker was searched and no form was sent.
     - "Outra pessoa já foi conferida com este número." † Same state, and same number without spaces, dots, case and the zeros on the left. It counts who is checked with it, and who was ever suspended with it, also while they wait again. Normal for a company; for a person, it asks for care.
     - "Já recusamos ou suspendemos esta pessoa antes." † In this login, or in another one whose check has the same CPF or CNPJ, also while they wait. By the number it would accuse the owner of a number that somebody else used.
 20. **Never in the area:** e-mail, phone, address, bank data, accounts, customers, properties, finance, the CPF in full.
-21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`.
+21. **Nobody checks their own request.** The server refuses it and the database too, by a `CHECK`. **Nor through another login:** a check with the CPF or CNPJ of the profile, or of the individual account, of who decides is their own, to open the card and to decide. The server alone knows this one: the `CHECK` only sees the login. **Known limit:** somebody of the team with two logins and another document in both is not noticed.
 
 ### The card
 

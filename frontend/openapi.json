@@ -41229,7 +41229,7 @@
           },
           "is_own": {
             "type": "boolean",
-            "description": "One of the person who asks has no link."
+            "description": "One of the person who asks, also through another login with the same document. It has no link."
           },
           "state": {
             "type": "string",

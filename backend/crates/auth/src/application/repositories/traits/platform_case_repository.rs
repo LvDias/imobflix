@@ -18,6 +18,7 @@ pub enum CheckList {
 pub struct PersonCheck {
     pub check: CreciCheck,
     pub state: CreciCheckState,
+    pub is_own: bool,
 }
 
 pub struct CheckPage {
@@ -38,6 +39,8 @@ pub enum CaseView {
 pub struct CaseFacts {
     pub check: CreciCheck,
     pub state: CreciCheckState,
+    /// Of who asks, also through another login: the document is the one of their profile or individual account.
+    pub is_own: bool,
     /// Somebody else is checked, or was ever suspended, with the same number in the same state.
     pub same_number: bool,
     pub was_ever_approved: bool,
@@ -74,6 +77,7 @@ pub trait PlatformCaseRepository: Send + Sync {
         list: CheckList,
         today: Date,
         page: PageRequest,
+        team: &SignedInUser,
     ) -> Result<CheckPage, UseCaseError>;
 
     /// `number` as `comparable_number` gives it. Only who was already decided, up to 20, the last decision first.

@@ -100,17 +100,45 @@ impl PostgresPlatformCaseRepository {
     }
 }
 
+/// Of who is asking: the same login, or another one with the document of their profile or individual account.
+async fn is_own(
+    conn: &mut PgConnection,
+    check: &CreciCheck,
+    team_user_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let document = &check.data.document;
+    let has_the_document: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM auth.broker_profiles \
+         WHERE user_id = $1 AND (document_type, document) = ($2, $3)) \
+         OR EXISTS (SELECT 1 FROM auth.members m JOIN auth.workspaces w ON w.id = m.workspace_id \
+         WHERE m.user_id = $1 AND m.role = 'owner' AND w.kind = 'individual' \
+         AND (w.holder_document_type, w.holder_document) = ($2, $3))",
+    )
+    .bind(team_user_id)
+    .bind(document.document_type().as_str())
+    .bind(document.number())
+    .fetch_one(conn)
+    .await?;
+    Ok(has_the_document || check.user_id == team_user_id)
+}
+
 /// One by one, so that only `CreciCheck::state` says how each is: never more than 20.
 async fn person_checks(
     conn: &mut PgConnection,
     user_ids: Vec<Uuid>,
+    team: &SignedInUser,
 ) -> Result<Vec<PersonCheck>, UseCaseError> {
     let mut checks = Vec::with_capacity(user_ids.len());
     for user_id in user_ids {
         let compared = rows::read(conn, user_id).await?;
         let state = compared.state();
         let check = compared.check.ok_or_else(not_found)?;
-        checks.push(PersonCheck { check, state });
+        let is_own = is_own(conn, &check, team.user_id).await?;
+        checks.push(PersonCheck {
+            check,
+            state,
+            is_own,
+        });
     }
     Ok(checks)
 }
@@ -140,6 +168,7 @@ async fn facts(
 ) -> Result<CaseFacts, UseCaseError> {
     let state = compared.state();
     let check = compared.check.ok_or_else(not_found)?;
+    let is_own = is_own(conn, &check, team_user_id).await?;
     let same_number = format!(
         "SELECT EXISTS (SELECT 1 FROM auth.creci_checks WHERE creci_state = $1 AND {COMPARABLE_NUMBER} = $2 \
          AND user_id <> $3 AND (decision = 'suspended' OR (decision = 'approved' AND asked_at IS NULL))) \
@@ -171,6 +200,7 @@ async fn facts(
     .fetch_one(conn)
     .await?;
     Ok(CaseFacts {
+        is_own,
         check,
         state,
         same_number,
@@ -225,6 +255,7 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
         list: CheckList,
         today: Date,
         page: PageRequest,
+        team: &SignedInUser,
     ) -> Result<CheckPage, UseCaseError> {
         let mut tx = self.snapshot().await?;
         let counts = format!(
@@ -258,7 +289,7 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
             }
         };
         Ok(CheckPage {
-            checks: person_checks(&mut tx, user_ids).await?,
+            checks: person_checks(&mut tx, user_ids, team).await?,
             waiting: waiting.unsigned_abs(),
             due: due.unsigned_abs(),
         })
@@ -285,7 +316,7 @@ impl PlatformCaseRepository for PostgresPlatformCaseRepository {
             .bind(FOUND_BY_NUMBER)
             .fetch_all(&mut *tx)
             .await?;
-        let mut checks = person_checks(&mut tx, user_ids.clone()).await?;
+        let mut checks = person_checks(&mut tx, user_ids.clone(), team).await?;
         tx.commit().await?;
         let seen = self.record_view(CaseView::Search, &user_ids, team).await?;
         if seen.is_empty() {
