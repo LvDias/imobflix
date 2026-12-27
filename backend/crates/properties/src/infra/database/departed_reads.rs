@@ -388,6 +388,8 @@ const DECIDED: [(&str, &[Decision]); 27] = [
             ("refresh", 2, HELD),
             ("erase", 2, HELD),
             ("close_offers", 1, HELD),
+            ("is_offered", 1, HELD),
+            ("name_offer_photos", 3, HELD),
             ("photo_order", 2, HELD),
             ("touch", 1, HELD),
         ],

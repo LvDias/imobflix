@@ -1301,3 +1301,33 @@ async fn an_erased_copy_closes_its_offer_and_says_so(pool: PgPool) {
     let closed = |offer_id: Uuid| (scene.account(), json!({ "offer_id": offer_id }));
     assert_eq!(told, [closed(removed.1), closed(anonymized.1)]);
 }
+
+/// The photos would leave the catalogue by a save that is only of the site.
+#[sqlx::test(migrations = false)]
+async fn a_property_only_in_the_catalogue_goes_to_the_site_with_the_same_photos(pool: PgPool) {
+    let scene = Scene::new(&pool).await;
+    let id = scene.listed(&["sale"]).await;
+    let off = scene.panel.take_off.handle(&scene.ana, id, 1).await;
+    off.unwrap();
+    scene.offer(id).await;
+    let photos = async || -> Vec<(Uuid, Uuid, Uuid)> {
+        sqlx::query_as(
+            "SELECT sp.photo_id, sp.public_key, op.catalogue_key FROM properties.site_listing_photos sp \
+             JOIN properties.catalogue_offer_photos op USING (photo_id) JOIN properties.photos ph ON ph.id = sp.photo_id \
+             ORDER BY ph.position",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = photos().await;
+    let first = before[0].0;
+    let second = scene.photo(id).await;
+
+    scene.save(Scene::request(id, 2, &[first, second])).await;
+    let after = photos().await;
+    assert_eq!((after.len(), after[0]), (2, before[0]));
+    assert_eq!(after[1].0, second);
+    scene.save(Scene::request(id, 3, &[second])).await;
+    assert_eq!(photos().await, [after[1]]);
+}

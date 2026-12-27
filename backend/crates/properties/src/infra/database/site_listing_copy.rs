@@ -154,6 +154,38 @@ pub async fn close_offers(
     outbox::publish_all(conn, &events).await
 }
 
+pub async fn is_offered(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<bool, UseCaseError> {
+    let is_offered = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM properties.catalogue_offers \
+         WHERE workspace_id = $1 AND property_id = $2)",
+    );
+    let is_offered = is_offered.bind(workspace_id).bind(property_id);
+    Ok(is_offered.fetch_one(conn).await?)
+}
+
+/// A key in the catalogue for each photo of the copy that has none there. The ones that left the copy left with it.
+pub async fn name_offer_photos(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    property_id: Uuid,
+) -> Result<(), UseCaseError> {
+    sqlx::query(
+        "INSERT INTO properties.catalogue_offer_photos (catalogue_key, workspace_id, offer_id, photo_id) \
+         SELECT gen_random_uuid(), o.workspace_id, o.id, sp.photo_id FROM properties.catalogue_offers o \
+         JOIN properties.site_listing_photos sp ON sp.workspace_id = o.workspace_id AND sp.property_id = o.property_id \
+         WHERE o.workspace_id = $1 AND o.property_id = $2 ON CONFLICT (offer_id, photo_id) DO NOTHING",
+    )
+    .bind(workspace_id)
+    .bind(property_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// The photos of the site, in the order that it shows them.
 pub async fn photo_order(
     conn: &mut PgConnection,

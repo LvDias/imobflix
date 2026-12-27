@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::photo_row::{self, PhotoRow};
 use super::property_row::stored;
-use super::site_listing_copy::{PUBLIC, public};
+use super::site_listing_copy::{PUBLIC, is_offered, name_offer_photos, public};
 use super::site_listing_gate::{Gate, HAS_HOLD, SHOWN};
 use super::write_door::{WriteDoor, lock_property};
 use crate::application::repositories::traits::{
@@ -490,7 +490,10 @@ async fn panel_row(
 }
 
 /// One at a time in the account: the limit, and the place of each highlight, are of all of them.
-async fn lock_listings(conn: &mut PgConnection, workspace_id: Uuid) -> Result<(), UseCaseError> {
+pub(super) async fn lock_listings(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<(), UseCaseError> {
     sqlx::query(
         "SELECT pg_advisory_xact_lock(hashtextextended('properties.site_listings:' || $1, 0))",
     )
@@ -501,7 +504,7 @@ async fn lock_listings(conn: &mut PgConnection, workspace_id: Uuid) -> Result<()
 }
 
 /// The version and whether it is on the site. The property is already locked.
-async fn held(
+pub(super) async fn held(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     property_id: Uuid,
@@ -524,7 +527,7 @@ async fn held(
 
 /// The texts and the photos of the copy, and whether it is on the site. The property is already locked. The photos that
 /// stay keep their addresses while the copy was on the site or is offered in the catalogue.
-async fn write_copy(
+pub(super) async fn write_copy(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     change: &SiteListingChange,
@@ -576,6 +579,9 @@ async fn write_copy(
         .await?;
     if write_photos(conn, workspace_id, change, was_chosen || is_offered).await? {
         super::site_listing_copy::touch(conn, workspace_id, change.property_id).await?;
+    }
+    if is_offered {
+        name_offer_photos(conn, workspace_id, change.property_id).await?;
     }
     Ok(())
 }
@@ -1017,7 +1023,8 @@ impl SiteListingRepository for PostgresSiteListingRepository {
         {
             return Err(UseCaseError::Refused(CLOSED.into()));
         }
-        write_copy(&mut tx, workspace_id, &change, true, false).await?;
+        let is_offered = is_offered(&mut tx, workspace_id, change.property_id).await?;
+        write_copy(&mut tx, workspace_id, &change, true, is_offered).await?;
         outbox::publish(&mut tx, &audit).await?;
         tx.commit().await?;
         Ok(())
