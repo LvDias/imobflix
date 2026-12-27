@@ -61,8 +61,8 @@ export function PasswordField({
                     aria-hidden
                   />
                   <span>
-                    {rule.label}
-                    <span className="sr-only">{met ? " (cumprida)" : " (pendente)"}</span>
+                    {rule.label}{" "}
+                    <span className="sr-only">{met ? "(cumprida)" : "(pendente)"}</span>
                   </span>
                 </li>
               );

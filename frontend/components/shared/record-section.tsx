@@ -71,7 +71,7 @@ export function SectionJump({ sections }: { sections: { id: string; title: strin
                 if (chosen) shownElement(`#${chosen}`)?.focus();
               }}
             >
-              Ir<span className="sr-only"> para a seção</span>
+              Ir{" "}<span className="sr-only">para a seção</span>
             </Button>
           </div>
         )}

@@ -95,8 +95,8 @@ function CategoryRow({
 function Share({ part, whole }: { part: number; whole: number }) {
   return (
     <span className="inline-block min-w-14 text-right text-muted-foreground tabular-nums">
-      {formatShare(part, whole)}
-      <span className="sr-only"> dos gastos do mês</span>
+      {formatShare(part, whole)}{" "}
+      <span className="sr-only">dos gastos do mês</span>
     </span>
   );
 }

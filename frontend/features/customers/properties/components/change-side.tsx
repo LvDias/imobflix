@@ -169,8 +169,8 @@ export function ChangeSide({
             if (pending) event.preventDefault();
           }}
         >
-          {pending === action ? words[action].busy : words[action].button}
-          {action === "ask" && <span className="sr-only"> de quem é o imóvel</span>}
+          {pending === action ? words[action].busy : words[action].button}{" "}
+          {action === "ask" && <span className="sr-only">de quem é o imóvel</span>}
         </Button>
       }
       title={title}

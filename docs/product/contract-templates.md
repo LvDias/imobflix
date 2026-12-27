@@ -76,4 +76,5 @@ First slice. Screen texts marked † were not read by the owner yet; legal doubt
 
 - [confirmar] Whether filling a contract for the customer asks anything of a broker who is not a lawyer, and whether the notice of criterion 11 is enough.
 - [confirmar] What the privacy policy says about the paper and the copy: after them, the data is out of Imobflix.
+- Known limit: a field without its opening brace, `comprador}`, stays as it was typed and is not named.
 - Not in this slice: the address of the property, amounts in words, editing the filled text, a file (PDF or Word), sending and signing.

@@ -139,8 +139,8 @@ function TextLink({ href, children }: { href: string; children: string }) {
       rel="noopener noreferrer"
       className="inline-flex min-h-11 items-center self-start text-sm text-primary underline"
     >
-      {children}
-      <span className="sr-only"> (abre em nova aba)</span>
+      {children}{" "}
+      <span className="sr-only">(abre em nova aba)</span>
     </a>
   );
 }
