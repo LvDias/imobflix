@@ -133,7 +133,7 @@ Notices to who brought the customer (T5b, criterion 36), **taken by the develope
 - **Known limit:** so who brought the customer learns that a deal of theirs exists, and whether it moved, closed or was lost, also when a colleague created it without them. Criterion 36 prevails over 22 and 24, only for their own customer. Accepted by the security review.
 - **A request cancelled because it lost its sense names nobody** in the notice, as in the history: the name would tell the cause.
 - **Known limit:** the line of an edited deal only exists when its main customer was brought by somebody else, so who is only in the deal may deduce that from the history.
-- **The old name, WhatsApp and e-mail** stay in the notice, encrypted, until the customer goes to the agency or is anonymized. Nothing erases them by time yet. **Condition to turn agencies on:** a limit, which depends on the legal review and on Luan, because nothing is erased by time without his yes. Suggested by the security review: 180 days for seen notices, and at most the same for the old value `[confirmar]`.
+- **The old name, WhatsApp and e-mail** stay in the notice, encrypted, until the customer goes to the agency or is anonymized. The routine that erases them by time is written and off: `OWNER_NOTICE_RETENTION_DAYS`, empty. **Condition to turn agencies on:** a limit, which depends on the legal review and on Luan, because nothing is erased by time without his yes. Suggested by the security review: 180 days for seen notices, and at most the same for the old value `[confirmar]`.
 - **The history** of the customer says who edited and which fields, never the values nor who became the person in charge.
 - **The e-mail** goes out from 8 a.m., at most one per day, person and account, and names no customer.
 - **A colleague may take the broker out of a deal of the broker's customer,** and the broker is told (36). Found by the security review of the whole version (M5) and **accepted by the Maestro as it is; Luan may revisit.**
@@ -1283,7 +1283,8 @@ Decided by the Maestro; the product owner may review it:
 **Assumed while writing `docs/product/visits.md`; Luan may revisit:**
 
 - **Three columns in `customers.follow_ups`, and not a table of visits.** Why: access, hand-over, merge, erasure, departure, restore and the agenda already work for follow-ups, and a visit needs the same in all of them. A page or a version from before it still shows "Visita: {lugar}". The cost: a visit has one property and no list of its own.
-- **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.**
+- **The hour is required, cancelling keeps a trace, and only a visit that happened is of the kind "Visita" in the timeline.** "Aconteceu" waits for the day of the visit.
+- **The switch stops only new visits.** Why: shown as plain follow-ups, the ones already scheduled would lose the property and the note in an edit or in "Remover" and "Desfazer".
 - **No reminder, external calendar or route.** The brief does not ask for them.
 
 ## 2026-12-27 — A proposal with a state is the record "Proposta" with three more facts
@@ -1294,3 +1295,12 @@ Decided by the Maestro; the product owner may review it:
 - **The lines "Proposta" from before are not converted.** Nobody knows whether they are open.
 - **The state does not change what holds a deal.** Changing it would take a commission away from somebody, or give one, because of a click.
 - **Accepting changes neither the stage nor the amount of the deal.** The screen offers the amount.
+
+## 2026-12-27 — The partner's share of a commission
+
+Decided by who wrote it, from the rules that already existed; the product owner may review it:
+
+- **The whole commission stays income, and the share is an expense,** so the finance matches the statement of the bank and no total has a rule of its own. The example in figures is in `docs/product/partner-share.md`.
+- **Only a broker with a CRECI.** Paying anybody else waits for the answer of the council.
+- **The category starts on "Pessoas"** and can be changed. The system says nothing about taxes: whether the broker owes them on the whole amount or on their own part is a question for an accountant.
+- **Look at it again** when the council answers, when somebody shares a sale among three, or when the share has to be passed on in installments.

@@ -31,7 +31,7 @@ export type FollowUp = DueDate & {
   contact: components["schemas"]["FollowUpContactDto"];
   deal?: DealRef | null;
   assignee?: { id: string; name: string } | null;
-  // Only of a visit, while they are turned on.
+  // Only of a visit, also with visits turned off.
   visit?: components["schemas"]["VisitDto"] | null;
 };
 
@@ -196,7 +196,7 @@ export function FollowUpProvider({
         )}
         {step.kind === "complete" && (
           <CompletionForm
-            isVisit={Boolean(visit)}
+            visitOn={visit ? step.followUp.due_on : undefined}
             cancels={step.cancels}
             onComplete={(result) => {
               const seen = visit && result ? { ...result, seen: valuesOf(step.followUp) } : result;

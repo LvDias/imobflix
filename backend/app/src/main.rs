@@ -150,6 +150,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         &config.auth,
         config.departures,
         config.referrals_enabled,
+        config.owner_notice_retention,
         &config.photo_space,
         chat.is_some(),
         &settings::Server::read(&pool).await,
@@ -226,6 +227,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         referrals_enabled: config.referrals_enabled,
         visits_enabled: auth.visits_enabled(),
         proposals_enabled: auth.proposals_enabled(),
+        owner_notice_retention: config.owner_notice_retention,
     };
     routines::start(
         "security notices",

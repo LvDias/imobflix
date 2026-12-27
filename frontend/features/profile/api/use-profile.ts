@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { justRead } from "@/components/shared/just-read";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { sendWithProgress } from "@/lib/api/send";
@@ -36,6 +37,7 @@ export function useProfile() {
       if (!data) throw new ApiError(response, error);
       return data.data;
     },
+    ...justRead,
   });
 }
 

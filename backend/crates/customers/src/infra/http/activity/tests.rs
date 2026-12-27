@@ -66,6 +66,7 @@ async fn app(pool: &PgPool, people: &[(&Actor, &str)]) -> Router {
         referrals_enabled: false,
         visits_enabled: false,
         proposals_enabled: true,
+        owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(members),

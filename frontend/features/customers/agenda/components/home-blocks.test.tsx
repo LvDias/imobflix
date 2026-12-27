@@ -67,12 +67,12 @@ describe("Início", () => {
   });
 
   it("shows the visits of today first, and all of them", async () => {
-    const visits = Array.from({ length: 5 }, (_, index) => followUp(`v${index}`, 0, { action: `Visita: Casa ${index}`, visit: {} }));
+    const visits = Array.from({ length: 6 }, (_, index) => followUp(`v${index}`, 0, { action: `Visita: Casa ${index}`, visit: {} }));
     serveFollowUps(() => [followUp("ontem", -1), followUp("hoje", 0), ...visits]);
     open();
-    const today = await screen.findByRole("region", { name: "Para hoje (7)" });
+    const today = await screen.findByRole("region", { name: "Para hoje (8)" });
     const rows = within(today).getAllByRole("listitem").map((row) => row.textContent);
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     for (const index of visits.keys()) expect(rows[index]).toContain(`Casa ${index}`);
     expect(within(today).getByRole("link", { name: "Ver agenda (mais 1)" })).toBeInTheDocument();
   });

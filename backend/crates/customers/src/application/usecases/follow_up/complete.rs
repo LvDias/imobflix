@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use shared_kernel::{Actor, AuditAction, UseCaseError, clock};
+use time::Date;
 use uuid::Uuid;
 
 use super::{FollowUpFields, FollowUpView, changed_elsewhere};
@@ -34,7 +35,11 @@ pub enum FollowUpResult {
 
 impl FollowUpResult {
     /// Only a visit that happened is one in the timeline: the others are notes that say why there was none.
-    fn record(self, data: &FollowUpData) -> Result<(RecordKind, Option<String>), UseCaseError> {
+    fn record(
+        self,
+        data: &FollowUpData,
+        today: Date,
+    ) -> Result<(RecordKind, Option<String>), UseCaseError> {
         let (outcome, text) = match self {
             Self::Record { kind, text } => return Ok((kind, text)),
             Self::Visit { outcome, text } => (outcome, text::paragraph("text", text, VISIT_TEXT)?),
@@ -43,6 +48,12 @@ impl FollowUpResult {
             return Err(UseCaseError::validation(
                 "visit_outcome",
                 "Este follow-up não é uma visita.",
+            ));
+        }
+        if outcome == VisitOutcome::Happened && data.due_on > today {
+            return Err(UseCaseError::validation(
+                "visit_outcome",
+                "O dia desta visita ainda não chegou. Se ela já aconteceu, corrija a data antes.",
             ));
         }
         let (kind, said) = match outcome {
@@ -122,7 +133,7 @@ impl CompleteFollowUpUseCase {
         let result = request
             .result
             .map(|result| {
-                let (kind, text) = result.record(before.data())?;
+                let (kind, text) = result.record(before.data(), clock::business_date(now))?;
                 let data = ActivityData {
                     author_id: Some(actor.user_id()),
                     occurred_at: now,

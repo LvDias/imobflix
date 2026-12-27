@@ -30,14 +30,15 @@ const outcomeOptions: { value: VisitOutcome; label: string }[] = [
 ];
 
 export function CompletionForm({
-  isVisit = false,
+  visitOn,
   cancels = false,
   onComplete,
   onCompleted,
   onKept,
   onGone,
 }: {
-  isVisit?: boolean;
+  // The day of a visit: without it, a plain follow-up.
+  visitOn?: string;
   // Starts with the visit as cancelled.
   cancels?: boolean;
   onComplete: (result: FollowUpResult | null) => Promise<unknown>;
@@ -50,10 +51,11 @@ export function CompletionForm({
   const [failure, setFailure] = useState<Error>();
   const [gone, setGone] = useState<unknown>();
   const [mayBeDone, setMayBeDone] = useState(false);
+  const isVisit = visitOn !== undefined;
   const what = isVisit ? "o resultado da visita foi salvo" : "o follow-up foi concluído";
   const saidLate = useLateFailure(`Não deu para confirmar se ${what}. Confira na lista antes de repetir.`);
   const form = useForm<CompletionValues>({
-    resolver: zodResolver(isVisit ? visitResultSchema : completionSchema),
+    resolver: zodResolver(visitOn === undefined ? completionSchema : visitResultSchema(visitOn)),
     defaultValues: { text: "", kind: "note", visit_outcome: cancels ? "cancelled" : "", another: false },
   });
   const { control, formState, register } = form;

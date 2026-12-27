@@ -44,7 +44,7 @@ pub struct DeparturePreviewResponse {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now"
+    description = "version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until: the last day the documents of the customers that go now wait for this person to have an individual account. Null when they have one, while nothing erases them, and always about someone else. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now"
 )]
 struct DeparturePreviewDto {
     version: String,
@@ -68,7 +68,7 @@ struct DeparturePreviewDto {
     contestable_total: usize,
     agency_copy_days: Option<i64>,
     is_delivery_paused: bool,
-    /// Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral.
+    /// Only when true: the referrals are on, and the page says when who referred a customer goes. It never says that one has a referral.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     has_referrals: bool,
@@ -302,7 +302,7 @@ impl From<PreviewDepartureResponse> for DeparturePreviewResponse {
                 stays: preview.stays.into(),
                 hold_days: preview.hold_days,
                 held_until: preview.held_until,
-                documents_kept_until: None,
+                documents_kept_until: preview.documents_kept_until,
                 attended_by_colleagues: preview.attended_by_colleagues,
                 removed_customers: preview.removed_customers,
                 held_deals: preview.held_deals.into_iter().map(Into::into).collect(),

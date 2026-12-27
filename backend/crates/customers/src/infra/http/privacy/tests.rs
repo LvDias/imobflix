@@ -45,6 +45,7 @@ async fn app(pool: &PgPool, storage: Arc<InMemoryStorage>) -> Router {
         referrals_enabled: false,
         visits_enabled: false,
         proposals_enabled: false,
+        owner_notice_retention: None,
     })
 }
 

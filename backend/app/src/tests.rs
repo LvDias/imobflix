@@ -315,6 +315,7 @@ fn customers_context(pool: &PgPool, auth: &AuthContext) -> CustomersContext {
         referrals_enabled: true,
         visits_enabled: auth.visits_enabled(),
         proposals_enabled: auth.proposals_enabled(),
+        owner_notice_retention: None,
     }
 }
 

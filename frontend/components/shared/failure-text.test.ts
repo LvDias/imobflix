@@ -20,14 +20,14 @@ it("blames the connection only when no answer came", () => {
 });
 
 it("shows the reason of the server when the sending took too long, there are too many or the disk is full", () => {
-  for (const error of [refused(408, "body_too_slow"), refused(503, "server_busy"), refused(409, "server_full")]) {
+  for (const error of [refused(408, "body_too_slow"), refused(503, "server_busy"), refused(409, "server_full"), refused(409, "dashboard_limit")]) {
     expect(failureText(error)).toBe("Registro não encontrado.");
   }
 });
 
 it("does not ask to read again when the disk is full, in a sheet or after it was closed", () => {
   const full = refused(409, "server_full");
-  expect([full, refused(409, "refused"), refused(409, "conflict")].map(isStale)).toEqual([false, false, true]);
+  expect([full, refused(409, "refused"), refused(409, "dashboard_limit"), refused(409, "conflict")].map(isStale)).toEqual([false, false, false, true]);
   expect(lateText(full)).toBe("Registro não encontrado.");
   render(createElement(SaveFailure, { error: full, onReload: async () => {} }));
   expect(screen.getByText("Registro não encontrado.")).toBeInTheDocument();

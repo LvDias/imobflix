@@ -20,7 +20,7 @@ import type { components } from "@/lib/api/schema";
 import { useCurrentUser } from "@/lib/session";
 import { useCurrentMember } from "../api/use-members";
 import { usePropertyAccess } from "../api/use-property-access";
-import { followUpSchema, placeLength, unassignedSchema, unassignedVisitSchema, visitSchema } from "../schemas/follow-up";
+import { followUpSchema, unassignedSchema, unassignedVisitSchema, visitSchema } from "../schemas/follow-up";
 import { isValidTime } from "../schemas/text";
 import { ContactSearch } from "./contact-search";
 import { hasPassedToday, isLate, type DueDate } from "./dates";
@@ -31,7 +31,7 @@ import { LoadFailure } from "./load-failure";
 import { MemberPicker } from "./member-picker";
 import type { PropertySlots } from "./property-slots";
 import { timeInput } from "./time-value";
-import { placeOf, visitAction } from "./visit-text";
+import { cutPlace, placeOf, visitAction } from "./visit-text";
 
 export type FollowUpValues = Required<DueDate> & {
   action: string;
@@ -92,7 +92,7 @@ export function FollowUpForm({
   // The deal already says its property.
   const { canRead: readsProperties } = usePropertyAccess();
   const { data: user } = useCurrentUser();
-  const mayBeVisit = readsProperties && !fixed?.deal && !user?.visits_enabled;
+  const mayBeVisit = readsProperties && !fixed?.deal && !start.visit && !user?.visits_enabled;
   const isVisit = Boolean(start.visit);
   const place = placeOf(start.action ?? "");
   const text = isVisit ? place : start.action;
@@ -209,7 +209,7 @@ export function FollowUpForm({
           Search={PropertySearch}
           onPick={({ id, code, title }) => {
             setPickedCode(code);
-            setValue("action", [...title].slice(0, placeLength).join(""), { shouldDirty: true, shouldValidate: true });
+            setValue("action", cutPlace(title), { shouldDirty: true, shouldValidate: true });
             setValue("property_id", id, { shouldDirty: true, shouldValidate: true });
           }}
           onUnlink={() => setValue("property_id", "", { shouldDirty: true })}

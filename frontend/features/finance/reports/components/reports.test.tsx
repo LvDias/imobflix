@@ -6,11 +6,14 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "@/components/shared/providers";
 import type { components } from "@/lib/api/schema";
+import { downloadCsv } from "@/lib/formula/csv";
 import { server } from "@/test/server";
 import { CashFlowPage } from "./cash-flow-page";
 import { OverviewPage } from "./overview-page";
 
 type Schemas = components["schemas"];
+
+vi.mock("@/lib/formula/csv", async (load) => ({ ...(await load<typeof import("@/lib/formula/csv")>()), downloadCsv: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/financeiro",
@@ -552,6 +555,40 @@ describe("CashFlowPage", () => {
     expect(within(table).getByText("Fluxo de caixa de 2026: só o que foi efetivado.")).toBeInTheDocument();
   });
 
+  it.each([true, false])("downloads the table with the part that was chosen (wide: %s)", async (isWide) => {
+    wide = isWide;
+    open(<CashFlowPage />);
+    const file = async () => {
+      await userEvent.click(await screen.findByRole("button", { name: "Baixar em planilha" }));
+      const [name, content] = vi.mocked(downloadCsv).mock.lastCall!;
+      expect(name).toBe("imobflix-fluxo-de-caixa-de-2026.csv");
+      return content.slice(1, -2).split("\r\n");
+    };
+    const total = await file();
+    const months = total.slice(2, 14);
+    expect(total.slice(0, 3)).toEqual([
+      '"Mês";"Saldo do mês";"Acumulado";"Receitas";"Gastos";"Resultado";"Investimentos";"Resgates";"Aportes";"Retiradas"',
+      '"Saldo inicial";;2000,00;;;;;;;',
+      '"Janeiro";0,00;0,00;0,00;0,00;0,00;0,00;0,00;0,00;0,00',
+    ]);
+    expect(months).toHaveLength(12);
+    const numbers = "-500,00;1500,00;10000,00;-3200,00;6800,00;-1000,00;500,00;200,00;-7000,00";
+    expect(months[11]).toBe(`"Dezembro";${numbers}`);
+    expect(total.slice(14)).toEqual([
+      `"Total do ano";${numbers}`,
+      "",
+      '"Período: 2026."',
+      '"Total, com o efetivado e o que está aguardando."',
+      '"Livro: Empresa Exemplo"',
+    ]);
+
+    await userEvent.click(screen.getByRole("radio", { name: "Só efetivado" }));
+    const settled = await file();
+    expect(settled[1]).toBe('"Saldo inicial";;2000,00;;;;;;;');
+    expect(settled[13]).toBe('"Dezembro";-1300,00;700,00;9000,00;-2900,00;6100,00;-1000,00;400,00;200,00;-7000,00');
+    expect(settled).toContain('"Só o efetivado."');
+  });
+
   it("replaces the chart of a year without entries and keeps the table", async () => {
     cashFlow = { ...cashFlow, months: cashFlow.months.map(({ month }) => ({ month, statement: zeros })), year: zeros };
     open(<CashFlowPage />);
@@ -585,5 +622,6 @@ describe("CashFlowPage", () => {
     server.use(http.get("*/api/finance/books/empresa/cash-flow", () => new HttpResponse(null, { status: 403 })));
     open(<CashFlowPage />);
     expect(await screen.findByText("Não foi possível carregar o fluxo de caixa.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Baixar em planilha" })).not.toBeInTheDocument();
   });
 });

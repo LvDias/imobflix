@@ -65,6 +65,8 @@ SELECT what FROM (VALUES
     AND (SELECT array_agg(value) FROM customers.departure_package_fields) = ARRAY['\x04']::bytea[]
     AND (SELECT array_agg(content ORDER BY content) FROM customers.departure_package_deals) = ARRAY['\x05', '\x06']::bytea[]
     AND (SELECT bool_and(arrived_as IS NULL) FROM customers.departure_package_deals)),
+('who referred whom still goes with the broker, also of a customer the backup does not have',
+    (SELECT array_agg(content) FROM customers.departure_referrals WHERE contact_id = id('c', 10) AND referrer_id = id('c', 12)) = ARRAY['\x08']::bytea[]),
 ('the files that the operation goes on without are as they are now',
     (SELECT array_agg(id ORDER BY files) FROM customers.departure_losses WHERE decided_by = 'new' AND (ended_at IS NULL) = (files = 1)) = ARRAY[id('l', 1), id('l', 2)]),
 ('of who arrived after the backup, only the ones still there are copied again',

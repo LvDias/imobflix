@@ -58,6 +58,7 @@ customers.departure_package_deals: arrived_as content deal_id departure_id works
 customers.departure_package_fields: block changed_on package_id value workspace_id
 customers.departure_package_files: details document_id id package_id sha256 storage_key workspace_id
 customers.departure_packages: arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id
+customers.departure_referrals: contact_id content departure_id referrer_id workspace_id
 customers.departure_requests: answer answer_at_most answer_until answered_at block contact_id contest_reason contested_before copy_erased_at created_at customer_name departure_id document_id erasure_request_id id kind next_tell_at note recorded_by_member_id recorded_by_user_id tell_attempts told_at waits_for_hold workspace_id
 customers.departure_settlements: contestable_as contestable_on deal_id departure_id property_title takes_commission was_seen workspace_id
 customers.departure_wait_emails: attempts day id next_attempt_at provider_worked sent_at user_id
@@ -76,7 +77,7 @@ customers.leads: campaign contact_id created_at deal_id deleted_at desired_insta
 customers.owner_notice_emails: attempts day id member_id next_attempt_at sent_at workspace_id
 customers.owner_notices: actor_member_id contact_id deal_id emailed_on fields id kind member_id occurred_at previous_value property_id removed_user_ids seen_at workspace_id
 customers.ownership_requests: answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id
-customers.referrals: contact_id invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
+customers.referrals: contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id
 customers.stages: created_at deleted_at id kind name name_key position simple_stage updated_at workspace_id
 dashboards.dashboards: cards created_at id member_id name updated_at version workspace_id
 finance.accounts: bank book_id created_at deleted_at id last_digits name updated_at version workspace_id
@@ -92,7 +93,7 @@ finance.cards: book_id closing_day created_at deleted_at due_day external_refere
 finance.categories: book_id created_at deleted_at entry_group external_reference id name risk updated_at version workspace_id
 finance.charge_emails: attempts day id next_attempt_at sent_at user_id workspace_id
 finance.charge_payments: book_id charge_id created_at deleted_at due_date entry_id id previous_paid_until workspace_id
-finance.commissions: amount_cents book_id closed_on closing_id created_at deal_id fee_cents fee_percentage id issue_reason reopened_at resolved_at reviewed_at sale_value_cents status updated_at version workspace_id
+finance.commissions: amount_cents book_id closed_on closing_id created_at deal_id fee_cents fee_percentage id issue_reason partner_creci partner_creci_state partner_name partner_percentage partner_planned_on partner_share_cents reopened_at resolved_at reviewed_at sale_value_cents status updated_at version workspace_id
 finance.entries: account_id amount_cents book_id card_id category_id created_at deleted_at description entry_date entry_group external_reference frequency id installment_count installment_number installment_series_id invoice_payment_id note origin origin_id payment_method search_text status subcategory_id transfer_id updated_at version workspace_id
 finance.imported_lines: account_id bank_id book_id created_at entry_id posted_on signed_cents workspace_id
 finance.invoice_moves: billed_on book_id card_id entry_date entry_id updated_at workspace_id

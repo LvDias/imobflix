@@ -174,6 +174,13 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "arrived_at checked_at contact_id content departure_id documents_erased_on erased_at erased_blocks id refused_since told_days warned_on workspace_id",
     },
+    // The copy of the ones that go, on the way until both customers arrive.
+    Decided {
+        table: "departure_referrals",
+        goes: "",
+        goes_on_a_condition: "",
+        stays: "contact_id content departure_id referrer_id workspace_id",
+    },
     // What the customer asked for, which the page of the departure shows.
     Decided {
         table: "departure_requests",
@@ -285,12 +292,12 @@ const DECIDED: &[Decided] = &[
         goes_on_a_condition: "",
         stays: "answered_at answered_by_member_id contact_id created_at from_member_id id reason requested_by_member_id side status to_member_id workspace_id",
     },
-    // It speaks of another customer of the agency, and only the agency keeps it.
+    // It speaks of another customer: it goes when that one goes too, and nobody but who leaves wrote in it.
     Decided {
         table: "referrals",
         goes: "",
-        goes_on_a_condition: "",
-        stays: "contact_id invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
+        goes_on_a_condition: "invalid_reason invalidated_at note recorded_at",
+        stays: "contact_id has_other_author recorded_by_user_id referrer_id version workspace_id",
     },
     Decided {
         table: "stages",
@@ -333,7 +340,7 @@ async fn every_column_was_decided_for_the_departure_of_a_broker(pool: PgPool) {
 /// What each reading of `contacts.anonymized_at` makes of a customer who left and was erased only by
 /// the term of the original. How many lines name it in each file, and why they need not tell the two
 /// apart: what does is `erased_on_request`.
-const ERASED_READS: [(&str, usize, &str); 25] = [
+const ERASED_READS: [(&str, usize, &str); 26] = [
     ("contacts.rs", 7, "hides, and who left is hidden anyway"),
     ("deals.rs", 1, "refuses a deal where everyone was erased"),
     (
@@ -350,6 +357,11 @@ const ERASED_READS: [(&str, usize, &str); 25] = [
         "departure_package/arrival.rs",
         2,
         "erased in the account where they arrived, and never by the term; the name of who was erased there is gone",
+    ),
+    (
+        "departure_package/referrals.rs",
+        1,
+        "both arrived, and the agency already erased its copy of one of them",
     ),
     (
         "departure_package/request.rs",
@@ -384,7 +396,7 @@ const ERASED_READS: [(&str, usize, &str); 25] = [
     ),
     (
         "postgres_departure_notice_repository.rs",
-        1,
+        2,
         "without a package, and the term needs one",
     ),
     (

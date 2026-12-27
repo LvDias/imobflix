@@ -11,7 +11,7 @@ import { ana, bia, refusal, renderSignedIn, serveMembers } from "./test-support"
 const visit: FollowUp = {
   id: "visita",
   action: "Visita: Casa Exemplo",
-  due_on: "2026-12-23",
+  due_on: "2026-12-22",
   due_time: "14:00:00",
   contact: { id: "bia", name: "Bia Inventada" },
   assignee: ana,
@@ -19,7 +19,7 @@ const visit: FollowUp = {
 };
 const seen = {
   action: "Visita: Casa Exemplo",
-  due_on: "2026-12-23",
+  due_on: "2026-12-22",
   due_time: "14:00",
   assignee_id: "membro-ana",
   contact_id: "bia",
@@ -119,6 +119,17 @@ describe("visits", () => {
     open({ on: false });
     expect(screen.getByRole("button", { name: "Novo follow-up" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Marcar visita" })).not.toBeInTheDocument();
+  });
+
+  it("goes on as a visit after they are turned off: the hour is required, and nothing removes it", async () => {
+    open({ on: false });
+    await press("Editar: Visita: Casa Exemplo");
+    await screen.findByRole("dialog", { name: "Editar visita" });
+    expect(screen.getByLabelText("Horário")).toHaveValue("14:00");
+    // Not the help of a plain follow-up, which asks for the property of a visit.
+    expect(screen.getByLabelText("Imóvel ou lugar")).toHaveAccessibleDescription("");
+    expect(screen.getByRole("button", { name: "Cancelar visita" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remover follow-up" })).not.toBeInTheDocument();
   });
 
   it("asks for the place and the hour, and saves a typed place", async () => {
@@ -244,6 +255,20 @@ describe("visits", () => {
     expect(await screen.findByText("Resultado da visita salvo.")).toBeInTheDocument();
   });
 
+  it("does not take as happened a visit of a day to come, and takes the other results", async () => {
+    const complete = vi.fn(async () => {});
+    open({ change: { complete }, item: { ...visit, due_on: "2026-12-23" } });
+    const sheet = await openResult();
+    await userEvent.click(sheet.getByRole("radio", { name: "Aconteceu" }));
+    await press("Salvar resultado");
+    expect(await screen.findByText("O dia desta visita ainda não chegou. Se ela já aconteceu, corrija a data antes.")).toBeInTheDocument();
+    expect(complete).not.toHaveBeenCalled();
+    await userEvent.click(sheet.getByRole("radio", { name: "Não aconteceu" }));
+    await press("Salvar resultado");
+    await closed();
+    expect(complete).toHaveBeenCalledOnce();
+  });
+
   it("keeps the result that was typed when the visit was rescheduled elsewhere", async () => {
     const message = "Este follow-up mudou em outro lugar.";
     const changed = new ApiError(new Response(null, { status: 409 }), { error: { code: "refused", field: null, message } });
@@ -266,5 +291,21 @@ describe("visits", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não deu para confirmar se o resultado da visita foi salvo. Verifique sua conexão e toque de novo em Salvar resultado, sem mudar nada: não vai repetir.",
     );
+  });
+
+  it("closes when the result sent again was already saved, and does not say that the text was lost", async () => {
+    const complete = vi.fn(() => Promise.reject(refusal(409)));
+    complete.mockImplementationOnce(() => Promise.reject(new Error("rede")));
+    open({ change: { complete } });
+    const sheet = await openResult();
+    await userEvent.click(sheet.getByRole("radio", { name: "Aconteceu" }));
+    await userEvent.type(sheet.getByLabelText("Conte em poucas palavras (opcional)"), "Gostou");
+    await press("Salvar resultado");
+    await screen.findByRole("alert");
+    await press("Salvar resultado");
+    await closed();
+    expect(complete.mock.calls).toEqual(Array(2).fill(["visita", { visit_outcome: "happened", text: "Gostou", seen }]));
+    expect(await screen.findByText("Este follow-up já foi concluído ou mudou em outro lugar. Confira na lista.")).toBeInTheDocument();
+    expect(screen.queryByText(/O que você digitou não foi salvo/)).not.toBeInTheDocument();
   });
 });

@@ -10,6 +10,7 @@ use super::{
 use crate::application::audit::follow_up_event;
 use crate::application::ports::{MemberDirectory, PropertyDirectory};
 use crate::application::repositories::traits::FollowUpRepository;
+use crate::enterprise::entities::Visit;
 
 pub struct UpdateFollowUpRequest {
     pub id: Uuid,
@@ -64,7 +65,14 @@ impl UpdateFollowUpUseCase {
                 "Este follow-up não é uma visita. Marque uma visita nova.",
             ));
         }
-        data.visit = data.visit.or_else(|| old.visit.clone());
+        if data.visit.is_none() {
+            // The place that was typed over is not the one of the property any more.
+            let is_same_place = data.action.trim() == old.action;
+            data.visit = old.visit.clone().map(|visit| Visit {
+                property_id: visit.property_id.filter(|_| is_same_place),
+                ..visit
+            });
+        }
         let after = before.updated(data)?;
         let new = after.data();
         let view = FollowUpView::new(actor, record.clone(), &members);

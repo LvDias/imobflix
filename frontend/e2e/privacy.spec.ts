@@ -462,6 +462,7 @@ async function serveCommissions(context: BrowserContext) {
     await answers.wait;
     const commission: components["schemas"]["CommissionDto"] = {
       id: "comissao",
+      version: 1,
       status: "to_review",
       deal: { id: deal.id, property_title: deal.property_title, buyer_name, can_open: true },
       closed_on: "2026-12-20",

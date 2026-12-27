@@ -1,30 +1,21 @@
 import { z } from "zod";
 import { invalidDate, isValidDate } from "@/components/shared/business-date";
 import { invalidMoney, parseMoney } from "@/components/shared/money";
+import { formatPercentage, parseAdjustment, percentageOf, wholePercentage } from "@/components/shared/percentage";
 import { formatDay } from "@/features/customers/shared/components/dates";
-import { feeCents, formatPercentage, parsePercentage } from "@/features/customers/shared/schemas/fee";
 import type { Rental, RentAdjustment } from "../api/use-rentals";
-
-const whole = 1_000_000;
-
-// In the unit of parsePercentage, with a sign: -1% is -10_000.
-export function parseAdjustment(text: string) {
-  const [, sign, rest = ""] = /^([-−+]?)\s*(.*)$/.exec(text.trim()) ?? [];
-  const share = parsePercentage(rest);
-  return share && sign && sign !== "+" ? -share : share;
-}
 
 // The limits and the texts of the API.
 function adjustmentProblem(share: number | undefined) {
   if (share === undefined) return "Use até 4 casas decimais, como 4,82.";
   if (share === 0) return "Com 0%, o aluguel não muda.";
-  if (share <= -whole) return "A redução precisa ser menor que 100%.";
-  if (share > whole) return "O reajuste vai até 100%.";
+  if (share <= -wholePercentage) return "A redução precisa ser menor que 100%.";
+  if (share > wholePercentage) return "O reajuste vai até 100%.";
 }
 
 // Only to show: the API calculates it again. Rounded to the cent, half up.
 export function adjustedRent(rentCents: number, share: number | undefined) {
-  return share === undefined || adjustmentProblem(share) ? undefined : feeCents(whole + share, rentCents);
+  return share === undefined || adjustmentProblem(share) ? undefined : percentageOf(wholePercentage + share, rentCents);
 }
 
 // 29 February goes to the last day of the next one.

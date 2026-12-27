@@ -20,13 +20,13 @@ Area `entry` of `crates/finance` (3B2): `/finance/books/{book_id}/entries`. Read
 - `PUT` takes every field: an empty one goes as `null`, and one left out is 422, so nothing is erased by accident. `external_reference` is accepted only on creation and is kept on a change.
 - `version` is the one on the screen, also to remove; with `scope=following`, that of the chosen installment.
 - 409 `conflict`: reload. 409 `refused`: show the message.
-- `is_linked`: a transfer, charge, loan or paid invoice controls the entry. `PUT` accepts another category of the same group, subcategory and note, with the other fields equal to what is stored; everything else, `settlement` and `scope=one` give 409 `refused`.
+- `is_linked`: a transfer, charge, loan, paid invoice or the share of the partner of a commission controls the entry. `PUT` accepts another category of the same group, subcategory and note, with the other fields equal to what is stored; everything else, `settlement` and `scope=one` give 409 `refused`.
 - `scope=following` is only for an installment. Of this one and the next ones it removes those pending and not linked, and leaves the others, this one included; with none to remove it gives 409.
 - A card entry is settled only by its invoice: 422 on `status`.
 
 ## Filters
 
-`year` and `month`; `year` alone is the whole year, neither is every date, and `month` alone is 422. `group` takes several separated by commas (`income,expense`). `status` also takes `counted` (settled and pending). `category`, `subcategory`, `payment_method`, `account`, `card`, `commission` (its id), `text`, `page`, `per_page`. `text` looks at description and note, without accents or case. An id of another book finds nothing.
+`year` and `month`; `year` alone is the whole year, neither is every date, and `month` alone is 422. `group` takes several separated by commas (`income,expense`). `status` also takes `counted` (settled and pending). `category`, `subcategory`, `payment_method`, `account`, `card`, `commission` (its id: the installments and the share of the partner), `text`, `page`, `per_page`. `text` looks at description and note, without accents or case. An id of another book finds nothing.
 
 ## Transfers with a book the person cannot open
 

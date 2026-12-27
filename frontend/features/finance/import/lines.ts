@@ -206,6 +206,9 @@ export function detailOf({ situation, reason, similar }: StatementLine) {
   if (canSettle && kind !== "awaited_commission") {
     return `Pode ser um lançamento que ainda está em Aguardando: ${description}, previsto para ${date}.`;
   }
+  if (kind === "awaited_share") {
+    return `Parece o que falta repassar ao parceiro: ${description}, previsto para ${date}. Se for, não importe esta linha: em Comissões, toque em Marcar como repassado.`;
+  }
   // It has a record of its own, and the line does not settle it: left out, it would wait forever. `kind` does not tell a transfer apart.
   if (status === "pending" && !canSettle) {
     return `Parecida com ${description}, ${date}, R$\u00a0${formatMoney(amount)}, que ainda está em Aguardando. Se for o mesmo dinheiro, não importe esta linha: em Lançamentos, toque em Marcar como efetivado. Em transferência, abra o lançamento e mude a situação por lá.`;

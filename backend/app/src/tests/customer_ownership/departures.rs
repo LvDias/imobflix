@@ -285,6 +285,61 @@ async fn the_term_of_the_copy_of_the_agency_is_told_only_when_it_is_on(pool: PgP
     }
 }
 
+/// The day tells who has no individual account, so nobody else reads it.
+#[sqlx::test(migrations = false)]
+async fn only_who_leaves_without_an_account_reads_until_when_the_documents_wait(pool: PgPool) {
+    let app = app_role_pool(&pool).await;
+    let plain = router(app.clone());
+    let (_, [ana, bia, _]) = agency(&pool).await;
+    let [of_ana, of_bia] = [ana.sign_in(&plain).await, bia.sign_in(&plain).await];
+    let about_bia = format!("?member_id={}", member_of(&pool, &bia).await);
+    let kept_until = async |waits: bool, session: &str, query: &str| {
+        let auth = auth_context(app.clone(), Arc::default(), Arc::default());
+        let context = CustomersContext {
+            departures: customers::DepartureSwitches {
+                packages: true,
+                originals: true,
+                waits,
+            },
+            ..customers_context(&app, &auth)
+        };
+        let router = http::router(
+            app.clone(),
+            auth,
+            context,
+            assistant_on(),
+            roomy(),
+            UploadLimits::default(),
+            BodyLimits::default(),
+        );
+        let router = showing_the_active_account(router);
+        preview(&router, session, query).await["documents_kept_until"].clone()
+    };
+    assert_eq!(
+        kept_until(true, &of_bia, "").await,
+        Value::Null,
+        "nobody goes"
+    );
+    register(&plain, &of_bia, "Cliente que vai", Some("me")).await;
+    assert_eq!(kept_until(false, &of_bia, "").await, Value::Null);
+    let shown = kept_until(true, &of_bia, "").await;
+    let last_day = clock::business_date(clock::now()) + time::Duration::days(90);
+    assert_eq!(shown, json!(last_day.to_string()));
+    assert_eq!(kept_until(true, &of_ana, &about_bia).await, Value::Null);
+
+    let own_id = Uuid::now_v7();
+    for sql in [
+        "INSERT INTO auth.workspaces (id, name, kind, holder_document_type, holder_document, created_at, updated_at) \
+         SELECT $1, 'Conta Inventada', 'individual', 'cpf', '11144477735', now(), now() WHERE $2::uuid IS NOT NULL",
+        "INSERT INTO auth.members (id, workspace_id, user_id, role, kind, created_at, updated_at) \
+         VALUES (gen_random_uuid(), $1, $2, 'owner', 'individual', now(), now())",
+    ] {
+        let run = sqlx::query(sql).bind(own_id).bind(bia.user_id);
+        run.execute(&pool).await.unwrap();
+    }
+    assert_eq!(kept_until(true, &of_bia, "").await, Value::Null);
+}
+
 #[sqlx::test(migrations = false)]
 async fn a_deal_the_broker_cannot_open_is_neither_counted_nor_listed(pool: PgPool) {
     let router = router(app_role_pool(&pool).await);

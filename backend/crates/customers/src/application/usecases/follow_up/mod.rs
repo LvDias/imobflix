@@ -23,7 +23,8 @@ pub struct FollowUpFields {
     pub action: String,
     pub due_on: Date,
     pub due_time: Option<Time>,
-    /// None in an edit keeps what there is: a page from before visits existed does not send it.
+    /// None in an edit keeps what there is, for a page from before visits existed: only the property goes, when the
+    /// place changes.
     pub visit: Option<Visit>,
 }
 
@@ -108,7 +109,6 @@ impl FollowUpView {
     }
 }
 
-/// Only while visits are turned on: without this, a visit is shown as the follow-up it is.
 pub async fn show_visits(
     properties: &dyn PropertyDirectory,
     actor: &Actor,
@@ -123,7 +123,7 @@ pub async fn show_visits(
     let names = if ids.is_empty() || actor.require(READ_PROPERTIES).is_err() {
         Vec::new()
     } else {
-        properties.names(actor, &ids).await?
+        properties.overviewed(actor, &ids).await?
     };
     for view in views {
         let visit = view.record.follow_up.data().visit.clone();

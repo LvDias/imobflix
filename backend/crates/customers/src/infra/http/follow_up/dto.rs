@@ -70,7 +70,7 @@ impl TryFrom<ListFollowUpsQuery> for ListFollowUpsRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit while visits are turned off, and to turn a follow-up into a visit"
+    description = "Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit to turn a follow-up into a visit and, while visits are turned off, to schedule one"
 )]
 pub struct VisitBody {
     property_id: Option<Uuid>,
@@ -89,7 +89,7 @@ impl From<VisitBody> for Visit {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal"
+    description = "The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept, without its property when action changes. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal"
 )]
 pub struct FollowUpBody {
     #[schema(max_length = 200)]
@@ -211,7 +211,7 @@ impl TryFrom<FollowUpBody> for FollowUpFields {
 
 #[derive(Deserialize, ToSchema)]
 #[schema(
-    description = "All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit, while visits are turned on: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp"
+    description = "All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp"
 )]
 pub struct CompleteFollowUpBody {
     kind: Option<RecordKindDto>,
@@ -273,7 +273,7 @@ struct VisitDto {
 
 #[derive(Serialize, ToSchema)]
 #[schema(
-    description = "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, while visits are turned on"
+    description = "assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, also of one scheduled before visits were turned off"
 )]
 struct FollowUpDto {
     id: Uuid,

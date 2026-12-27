@@ -2,6 +2,7 @@ use auth::AuthConfig;
 use customers::DepartureSwitches;
 use properties::PhotoSpace;
 use sqlx::PgPool;
+use time::Duration;
 
 /// What the guide of the deploy asks about the server, as the API itself sees it.
 #[derive(Default)]
@@ -68,12 +69,15 @@ pub fn log(
     auth: &AuthConfig,
     departures: DepartureSwitches,
     referrals_enabled: bool,
+    owner_notice_retention: Option<Duration>,
     photos: &PhotoSpace,
     has_chat: bool,
     server: &Server,
 ) {
     let database = server.database.as_ref();
     let on = |is_on: bool| if is_on { "on" } else { "off" };
+    let kept_days =
+        |term: Option<Duration>| term.map_or("all".into(), |term| term.whole_days().to_string());
     let gigabytes = |bytes: i64| bytes / 1_000_000_000;
     // In words: a misspelled name of the variable gives this same answer.
     let inviters = auth.only_own_account_inviters().map_or_else(
@@ -103,9 +107,8 @@ pub fn log(
         visits = on(auth.visits_enabled),
         proposals = on(auth.proposals_enabled),
         chat = on(has_chat),
-        person_events_kept_days = %auth
-            .person_event_retention
-            .map_or("all".into(), |term| term.whole_days().to_string()),
+        person_events_kept_days = %kept_days(auth.person_event_retention),
+        owner_notices_kept_days = %kept_days(owner_notice_retention),
         photos_gb_per_account = gigabytes(photos.account_bytes),
         photos_gb_total = gigabytes(photos.total_bytes),
         database_role = database.map(|database| database.role.as_str()),

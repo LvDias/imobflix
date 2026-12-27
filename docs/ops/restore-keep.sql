@@ -503,6 +503,9 @@ DO $$ BEGIN
             DELETE FROM customers.departure_packages;
             DELETE FROM customers.departure_follow_ups;
         END IF;
+        IF to_regclass('customers.departure_referrals') IS NOT NULL THEN
+            DELETE FROM customers.departure_referrals;
+        END IF;
         IF to_regclass('customers.departure_losses') IS NOT NULL THEN
             DELETE FROM customers.departure_losses;
         END IF;
@@ -550,6 +553,7 @@ CALL pg_temp.replace_rows('customers.departure_packages');
 CALL pg_temp.replace_rows('customers.departure_package_files');
 CALL pg_temp.replace_rows('customers.departure_package_fields');
 CALL pg_temp.replace_rows('customers.departure_package_deals');
+CALL pg_temp.replace_rows('customers.departure_referrals');
 -- Whoever was told stays told, and the documents erased at the end of the term stay erased.
 CALL pg_temp.replace_rows('customers.departure_wait_emails');
 DO $$ BEGIN
@@ -1109,6 +1113,13 @@ UNION ALL
 SELECT 'deal closed after the backup', t.id FROM customers.deals t JOIN was_customers.deals w ON w.id = t.id
  WHERE w.closed_on IS NOT NULL AND t.deleted_at IS NULL AND (t.closed_on IS DISTINCT FROM w.closed_on
     OR (to_jsonb(t) ? 'closing_id' AND to_jsonb(t) ->> 'closing_id' IS DISTINCT FROM w.closing_id::text))
+UNION ALL
+-- Either of the versions may not have the partner of a commission.
+SELECT 'commission with a partner taken out or changed after the backup', t.id
+  FROM finance.commissions t JOIN was_finance.commissions w ON w.id = t.id
+ WHERE to_jsonb(t) ->> 'partner_name' IS NOT NULL
+   AND (to_jsonb(w) ->> 'partner_name', to_jsonb(w) ->> 'partner_creci', to_jsonb(w) ->> 'partner_creci_state')
+    IS DISTINCT FROM (to_jsonb(t) ->> 'partner_name', to_jsonb(t) ->> 'partner_creci', to_jsonb(t) ->> 'partner_creci_state')
 UNION ALL
 SELECT 'authorization left without who gave it', id FROM signerless_authorizations
 UNION ALL

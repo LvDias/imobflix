@@ -208,6 +208,7 @@ services:
       VISITS_ENABLED: ${VISITS_ENABLED:-false}
       PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}
       PERSON_EVENT_RETENTION_DAYS: ${PERSON_EVENT_RETENTION_DAYS:-}
+      OWNER_NOTICE_RETENTION_DAYS: ${OWNER_NOTICE_RETENTION_DAYS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ASSISTANT_MONTHLY_BUDGET_USD: ${ASSISTANT_MONTHLY_BUDGET_USD:-}
       ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD: ${ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD:-}
@@ -251,6 +252,8 @@ services:
 
   imobflix-web:
     <<: *hardened
+    # It stops by itself when the answers in progress end. A visitor with a slow network does not hold a deploy for longer.
+    stop_grace_period: 5s
     ulimits: {nofile: 20000}
     mem_limit: ${WEB_MEMORY_LIMIT:-768m}
     memswap_limit: ${WEB_MEMORY_LIMIT:-768m}
@@ -282,7 +285,7 @@ services:
     environment:
       EASYPANEL_PROXY: ${EASYPANEL_PROXY:-private_ranges}
       # A deploy only creates the container again when something here changes, and never because of what is in a file.
-      CADDYFILE_SHA256: 4dee2a517e2cc46b309332b2897002d585bdd6ced6aaca49c24b86776051e8fb
+      CADDYFILE_SHA256: 58808df92285fa15f12cbbd829108ef90d735c3a542a370ea4b71a81a0ea04b9
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks:

@@ -35,6 +35,7 @@ pub struct Config {
     pub photo_space: PhotoSpace,
     pub departures: DepartureSwitches,
     pub referrals_enabled: bool,
+    pub owner_notice_retention: Option<Duration>,
 }
 
 impl Config {
@@ -113,7 +114,8 @@ impl Config {
                 )?,
                 visits_enabled: switch("VISITS_ENABLED")?,
                 proposals_enabled: switch("PROPOSALS_ENABLED")?,
-                person_event_retention: person_event_retention(
+                person_event_retention: retention(
+                    "PERSON_EVENT_RETENTION_DAYS",
                     &env::var("PERSON_EVENT_RETENTION_DAYS").unwrap_or_default(),
                 )?,
             },
@@ -123,6 +125,10 @@ impl Config {
             photo_space: photo_space(|name| env::var(name).ok())?,
             departures,
             referrals_enabled: switch("REFERRALS_ENABLED")?,
+            owner_notice_retention: retention(
+                "OWNER_NOTICE_RETENTION_DAYS",
+                &env::var("OWNER_NOTICE_RETENTION_DAYS").unwrap_or_default(),
+            )?,
         })
     }
 }
@@ -363,15 +369,16 @@ fn own_account_inviters(value: &str) -> Result<Vec<Uuid>, String> {
     })
 }
 
-fn person_event_retention(days: &str) -> Result<Option<Duration>, String> {
+/// Under 180, a typing mistake would erase for good what nobody meant to.
+fn retention(name: &str, days: &str) -> Result<Option<Duration>, String> {
     if days.is_empty() {
         return Ok(None);
     }
     match days.parse::<u16>() {
         Ok(days) if days >= 180 => Ok(Some(Duration::days(days.into()))),
-        _ => {
-            Err("PERSON_EVENT_RETENTION_DAYS must be empty or a number of days from 180 up".into())
-        }
+        _ => Err(format!(
+            "{name} must be empty or a number of days from 180 up"
+        )),
     }
 }
 
@@ -544,12 +551,21 @@ mod tests {
     }
 
     #[test]
-    fn person_events_are_kept_for_good_unless_a_number_of_days_is_given() {
-        assert_eq!(person_event_retention(""), Ok(None));
-        let half_a_year = person_event_retention("180");
-        assert_eq!(half_a_year, Ok(Some(Duration::days(180))));
-        for invalid in ["0", "179", "-1", "6 months", "180.5"] {
-            assert!(person_event_retention(invalid).is_err(), "{invalid}");
+    fn records_are_kept_for_good_unless_a_number_of_days_is_given() {
+        for name in ["PERSON_EVENT_RETENTION_DAYS", "OWNER_NOTICE_RETENTION_DAYS"] {
+            assert_eq!(retention(name, ""), Ok(None));
+            assert_eq!(retention(name, "180"), Ok(Some(Duration::days(180))));
+            for invalid in ["0", "179", "-1", "6 months", "180.5"] {
+                let refused = retention(name, invalid).unwrap_err();
+                assert!(refused.starts_with(name), "{refused}");
+            }
+        }
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            let empty = "OWNER_NOTICE_RETENTION_DAYS: ${OWNER_NOTICE_RETENTION_DAYS:-}\n";
+            assert!(compose.contains(empty));
         }
     }
 

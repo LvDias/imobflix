@@ -19,7 +19,7 @@ use self::dto::{
     RegisterFollowUpBody,
 };
 use crate::application::ports::PropertyDirectory;
-use crate::application::usecases::follow_up::complete::{CompleteFollowUpUseCase, FollowUpResult};
+use crate::application::usecases::follow_up::complete::CompleteFollowUpUseCase;
 use crate::application::usecases::follow_up::list::ListFollowUpsUseCase;
 use crate::application::usecases::follow_up::register::{
     RegisterFollowUpRequest, RegisterFollowUpUseCase,
@@ -56,29 +56,12 @@ struct FollowUpState {
 }
 
 impl FollowUpState {
-    fn require_enabled(&self, field: &str, is_asked: bool) -> Result<(), UseCaseError> {
-        if is_asked && !self.visits_enabled {
-            return Err(UseCaseError::validation(
-                field,
-                "As visitas não estão disponíveis agora.",
-            ));
-        }
-        Ok(())
-    }
-
-    async fn show(&self, actor: &Actor, views: &mut [FollowUpView]) -> Result<(), UseCaseError> {
-        if self.visits_enabled {
-            show_visits(&*self.properties, actor, views).await?;
-        }
-        Ok(())
-    }
-
     async fn answer(
         &self,
         actor: &Actor,
         mut view: FollowUpView,
     ) -> Result<Json<FollowUpResponse>, UseCaseError> {
-        self.show(actor, slice::from_mut(&mut view)).await?;
+        show_visits(&*self.properties, actor, slice::from_mut(&mut view)).await?;
         Ok(Json(view.into()))
     }
 }
@@ -145,7 +128,7 @@ async fn list_follow_ups(
 ) -> Result<Json<FollowUpListResponse>, UseCaseError> {
     let Query(query) = query?;
     let mut response = state.list.handle(&actor, query.try_into()?).await?;
-    state.show(&actor, &mut response.data).await?;
+    show_visits(&*state.properties, &actor, &mut response.data).await?;
     Ok(Json(FollowUpListResponse::new(
         response.data,
         response.meta,
@@ -173,7 +156,13 @@ async fn register_follow_up(
 ) -> Result<(StatusCode, Json<FollowUpResponse>), UseCaseError> {
     let Json(body) = body?;
     let request: RegisterFollowUpRequest = body.try_into()?;
-    state.require_enabled("visit", request.fields.visit.is_some())?;
+    // Turned off, the visits already scheduled go on: only a new one is refused.
+    if request.fields.visit.is_some() && !state.visits_enabled {
+        return Err(UseCaseError::validation(
+            "visit",
+            "As visitas não estão disponíveis agora.",
+        ));
+    }
     let response = state.register.handle(&actor, request).await?;
     let answer = state.answer(&actor, response.data).await?;
     Ok((StatusCode::CREATED, answer))
@@ -205,7 +194,6 @@ async fn update_follow_up(
     let Json(mut body) = body?;
     let seen = body.take_seen()?;
     let fields: FollowUpFields = body.try_into()?;
-    state.require_enabled("visit", fields.visit.is_some())?;
     let response = state
         .update
         .handle(&actor, UpdateFollowUpRequest { id, fields, seen })
@@ -226,7 +214,7 @@ async fn update_follow_up(
         (status = 403, description = "No permission or no workspace yet", body = ErrorBody),
         (status = 404, description = "Not found in this workspace", body = ErrorBody),
         (status = 409, description = "conflict: already completed; refused, with the message to show: it is no longer as in seen", body = ErrorBody),
-        (status = 422, description = "Invalid kind, text or visit_outcome, also of what is not a visit", body = ErrorBody),
+        (status = 422, description = "Invalid kind, text or visit_outcome, also of what is not a visit or, when it happened, of a day to come", body = ErrorBody),
     )
 )]
 async fn complete_follow_up(
@@ -238,8 +226,6 @@ async fn complete_follow_up(
     let id = follow_up_id(id)?;
     let Json(body) = body?;
     let request = body.into_request(id)?;
-    let is_of_visit = matches!(request.result, Some(FollowUpResult::Visit { .. }));
-    state.require_enabled("visit_outcome", is_of_visit)?;
     let response = state.complete.handle(&actor, request).await?;
     state.answer(&actor, response.data).await
 }

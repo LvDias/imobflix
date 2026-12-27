@@ -2519,6 +2519,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/commissions/{id}/partner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveCommissionPartner"];
+        post?: never;
+        delete: operations["removeCommissionPartner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/finance/commissions/{id}/partner/settlement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["settleCommissionPartner"];
+        delete: operations["undoCommissionPartnerSettlement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/commissions/{id}/resolution": {
         parameters: {
             query?: never;
@@ -6030,7 +6062,7 @@ export interface components {
             id: string;
             property_title?: string | null;
         };
-        /** @description Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received) or transfer (nothing was received, but an installment is linked to a transfer). reviewed_on is the day it was confirmed or discarded */
+        /** @description Amounts in cents. fee is the one of the deal and never changes; amount is the one confirmed. status: to_review, discarded, confirmed, issue (the deal was reopened and nothing was changed, because of issue_reason), resolved (an issue already handled) or reopened (closed by the reopening, and its entries, if any, cancelled). issue_reason: received (some of it was already received), passed_on (nothing was received, but the share of the partner was already passed on) or transfer (nothing was received, but an entry is linked to a transfer). version goes back in every change of the partner. reviewed_on is the day it was confirmed or discarded */
         CommissionDto: {
             /** Format: int64 */
             amount?: number | null;
@@ -6047,6 +6079,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             issue_reason?: components["schemas"]["CommissionIssueDto"] | null;
+            partner?: components["schemas"]["CommissionPartnerDto"] | null;
             /** Format: date */
             reopened_on?: string | null;
             /** Format: date */
@@ -6056,6 +6089,8 @@ export interface components {
             /** Format: int64 */
             sale_value: number;
             status: components["schemas"]["CommissionStatusDto"];
+            /** Format: int32 */
+            version: number;
         };
         /** @description The entries of the commission as they are now, in cents. The cancelled and the removed ones are not counted */
         CommissionEntriesDto: {
@@ -6069,7 +6104,7 @@ export interface components {
             settled_count: number;
         };
         /** @enum {string} */
-        CommissionIssueDto: "received" | "transfer";
+        CommissionIssueDto: "received" | "passed_on" | "transfer";
         CommissionListResponse: {
             counts: components["schemas"]["CommissionCountsDto"];
             data: components["schemas"]["CommissionDto"][];
@@ -6080,6 +6115,23 @@ export interface components {
             amount: number;
             /** Format: date */
             date: string;
+        };
+        /** @description The other broker of the sale and their share, in cents, which is one expense of the book of the commission. own is amount less share. percentage is null when the share was typed as an amount. status is the one of the expense: pending (still to be passed on, planned for date), settled (passed on on date) or cancelled (the deal was reopened) */
+        CommissionPartnerDto: {
+            /** Format: uuid */
+            category: string;
+            creci: string;
+            creci_state: string;
+            /** Format: date */
+            date: string;
+            name: string;
+            /** Format: int64 */
+            own: number;
+            /** @example 40.0000 */
+            percentage?: string | null;
+            /** Format: int64 */
+            share: number;
+            status: components["schemas"]["EntryStatusDto"];
         };
         CommissionResponse: {
             data: components["schemas"]["CommissionDto"];
@@ -6099,7 +6151,7 @@ export interface components {
             /** Format: uuid */
             subcategory?: string | null;
         };
-        /** @description All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit, while visits are turned on: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp */
+        /** @description All optional: without kind and text, nothing is recorded; a text without kind is a note. visit_outcome is only of a visit: with it kind is not read, text goes up to 500 characters, and the timeline gets a visit when it happened, or else a note. seen is as in updateFollowUp */
         CompleteFollowUpBody: {
             kind?: components["schemas"]["RecordKindDto"] | null;
             seen?: components["schemas"]["SeenFollowUpBody"] | null;
@@ -7120,7 +7172,7 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until is null until the documents wait for someone. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now */
+        /** @description version marks what was read: another one means that something changed. member and ownership_reviews only about someone else. hold_days is what this person accepted. documents_kept_until: the last day the documents of the customers that go now wait for this person to have an individual account. Null when they have one, while nothing erases them, and always about someone else. held_deals, held_customers and contestable_deals bring the first 100: held.deals, held_customers_total and contestable_total count all. agency_copy_days: for how many days, at least, the agency keeps its copy of a customer after they leave. A closed deal, an open request to erase and a file not checked outside keep it for longer, so the page says after how many days, never a date. Null: nothing erases it, so the page may not promise a term. is_delivery_paused: what leaves is not delivered to the individual account for now */
         DeparturePreviewDto: {
             /** Format: int64 */
             agency_copy_days?: number | null;
@@ -7130,7 +7182,7 @@ export interface components {
             /** Format: date */
             documents_kept_until?: string | null;
             goes: components["schemas"]["DepartureAmountDto"];
-            /** @description Only when true: the referrals are on, and who referred a customer does not go. It never says that one has a referral. */
+            /** @description Only when true: the referrals are on, and the page says when who referred a customer goes. It never says that one has a referral. */
             has_referrals?: boolean;
             held: components["schemas"]["DepartureAmountDto"];
             held_customers: components["schemas"]["HeldCustomerDto"][];
@@ -7378,7 +7430,7 @@ export interface components {
         EntriesResponse: {
             data: components["schemas"]["EntryDto"][];
         };
-        /** @description amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change */
+        /** @description amount is in cents, always positive: the group gives the direction. origin_id is the charge, loan or commission that created the entry; commission_share is what the partner of that commission has to receive. is_linked: another action controls it, and only the category (of the same group), the subcategory and the note change here. has_hidden_side: a transfer with a book this person cannot open, whose description, note, external reference and transfer are hidden and which this person cannot change */
         EntryDto: {
             account?: components["schemas"]["EntryReferenceDto"] | null;
             /** Format: int64 */
@@ -7439,7 +7491,7 @@ export interface components {
             totals: components["schemas"]["EntryTotalsDto"];
         };
         /** @enum {string} */
-        EntryOriginDto: "manual" | "statement" | "transfer" | "charge" | "loan" | "commission";
+        EntryOriginDto: "manual" | "statement" | "transfer" | "charge" | "loan" | "commission" | "commission_share";
         EntryReferenceDto: {
             /** Format: uuid */
             id: string;
@@ -8148,7 +8200,7 @@ export interface components {
             /** @example 82.5 */
             total_area?: string | null;
         };
-        /** @description The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
+        /** @description The whole follow-up: an omitted due_time or deal_id is erased, and an omitted visit is kept, without its property when action changes. assignee_id is the id of a current member who sees the contact or, when there is one, the deal. Null or omitted keeps whoever is there, even someone who no longer sees it, unless the contact or the deal changes. And the contact takes part in the deal */
         FollowUpBody: {
             action: string;
             /** Format: uuid */
@@ -8172,7 +8224,7 @@ export interface components {
             name: string;
             whatsapp?: string | null;
         };
-        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, while visits are turned on */
+        /** @description assignee is null when who was in charge left the workspace or no longer sees the contact or, when there is one, the deal. visit comes only for a visit, also of one scheduled before visits were turned off */
         FollowUpDto: {
             action: string;
             assignee?: components["schemas"]["FollowUpPersonDto"] | null;
@@ -8564,6 +8616,8 @@ export interface components {
             code: string;
             /** Format: uuid */
             id: string;
+            /** @description Only when true: it waits to leave with its broker, and nothing new takes it. */
+            is_leaving?: boolean;
             is_removed: boolean;
             /** @description The property has owners and none of them is in the deal. Closing it like this is allowed, after a warning. Null in an agency, for who does not see the owners of this property, whether or not it has any. */
             lacks_owner_in_deal?: boolean | null;
@@ -11402,6 +11456,23 @@ export interface components {
             id: string;
             name: string;
         };
+        /** @description The partner is always a broker, with the number and the state of the CRECI. Send percentage, of the amount confirmed, or amount, in cents, never both. date is the day it is planned to be passed on. version is the one of the commission the person was looking at */
+        SaveCommissionPartnerBody: {
+            /** Format: int64 */
+            amount?: number | null;
+            /** Format: uuid */
+            category: string;
+            creci: string;
+            /** @example GO */
+            creci_state: string;
+            /** Format: date */
+            date: string;
+            name: string;
+            /** @example 33.3333 */
+            percentage?: string | null;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description Saved whole or not at all. action_id is made once per form: a repetition by the same person answers the first list. catalog_version is the one of the development on the screen. A floor plan left out has no price. At least one price is required */
         SavePriceListBody: {
             /** Format: uuid */
@@ -11585,6 +11656,17 @@ export interface components {
             /** Format: int32 */
             version?: number | null;
         };
+        SettleCommissionPartnerBody: {
+            /**
+             * Format: uuid
+             * @description The account of the book the money left, if the person chose one.
+             */
+            account?: string | null;
+            /** Format: date */
+            date: string;
+            /** Format: int32 */
+            version: number;
+        };
         SettleEntryBody: {
             /** Format: date */
             date: string;
@@ -11664,7 +11746,7 @@ export interface components {
         SignUpResponse: {
             data: components["schemas"]["SignUpDto"];
         };
-        /** @description when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
+        /** @description when can_settle is true and the line is this entry, confirm the line with its id in settles_entry_id. awaited_commission is not received yet. awaited_share is what a partner still has to receive, and is settled in its commission. charge and loan are a payment already recorded. invoice is no entry: id is the one of the payment, description the name of the card, and its purchases already count */
         SimilarEntryDto: {
             /** Format: int64 */
             amount: number;
@@ -11693,7 +11775,7 @@ export interface components {
             status: components["schemas"]["EntryStatusDto"];
         };
         /** @enum {string} */
-        SimilarKindDto: "awaited_commission" | "invoice" | "charge" | "loan" | "other";
+        SimilarKindDto: "awaited_commission" | "awaited_share" | "invoice" | "charge" | "loan" | "other";
         /** @enum {string} */
         SimpleStageDto: "received" | "in_contact" | "visit" | "proposal" | "documentation" | "closed" | "not_advanced";
         /** @description submission_id is new for each filled form and the same when the site tries again. page_url is on the site that sends, and its query is dropped. website is the trap field: a person never sees it, so it must arrive empty. consent_version is the number in the code of the site: an unknown one is accepted, and the lead enters without proof of the text */
@@ -12459,7 +12541,7 @@ export interface components {
             /** Format: int64 */
             rental_version: number;
         };
-        /** @description Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit while visits are turned off, and to turn a follow-up into a visit */
+        /** @description Makes of the follow-up a visit, whose place is the text of action, as in Visita: Casa no Bueno. A visit has a due_time. property_id is of a property of the account that the person sees. 422 on visit to turn a follow-up into a visit and, while visits are turned off, to schedule one */
         VisitBody: {
             note?: string | null;
             /** Format: uuid */
@@ -25723,6 +25805,286 @@ export interface operations {
             };
         };
     };
+    saveCommissionPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCommissionPartnerBody"];
+            };
+        };
+        responses: {
+            /** @description The share is a pending expense of the same book. Repeating what is already saved changes nothing, whatever the version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a commission this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. conflict: stale version. refused: the commission is not in a book, its deal was reopened, the share was already passed on, or its expense is paired with an entry of another book */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Nothing was saved. Fields name, creci, creci_state, percentage, amount, category or date */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeCommissionPartner: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The expense left the book and the data of the partner was erased. Repeating it changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a commission this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: stale version. refused: the share was already passed on, or its expense is paired with an entry of another book */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    settleCommissionPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettleCommissionPartnerBody"];
+            };
+        };
+        responses: {
+            /** @description Recorded as passed on: the expense is settled on this date. Nothing is paid by the system */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a commission this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: stale version. refused: no partner, a reopened deal, or an expense paired with an entry of another book */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Fields date or account */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    undoCommissionPartnerSettlement: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The expense waits again, on the planned day and without an account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommissionResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No finance access, or no company book this person can open */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not a commission this person can open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: stale version. refused: no partner, a reopened deal, or an expense paired with an entry of another book */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description No version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     resolveCommission: {
         parameters: {
             query?: never;
@@ -26826,7 +27188,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid kind, text or visit_outcome, also of what is not a visit */
+            /** @description Invalid kind, text or visit_outcome, also of what is not a visit or, when it happened, of a day to come */
             422: {
                 headers: {
                     [name: string]: unknown;

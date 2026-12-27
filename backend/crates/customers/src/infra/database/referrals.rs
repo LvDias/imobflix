@@ -66,10 +66,11 @@ async fn hold(
 }
 
 /// The caller holds both customers. The older valid one stays, and one between the two is erased: nobody
-/// refers themselves.
+/// refers themselves. Who merges changes the ones that move.
 pub async fn merge(
     conn: &mut PgConnection,
     workspace_id: Uuid,
+    author_id: Uuid,
     kept: Uuid,
     removed: Uuid,
 ) -> Result<(), UseCaseError> {
@@ -82,15 +83,27 @@ pub async fn merge(
          AND other.contact_id IN ($2, $3) AND r.contact_id <> other.contact_id \
          AND (r.invalidated_at IS NOT NULL, r.recorded_at, r.contact_id) \
              > (other.invalidated_at IS NOT NULL, other.recorded_at, other.contact_id)",
-        "UPDATE customers.referrals SET contact_id = $2, version = version + 1 \
+    ] {
+        sqlx::query(sql)
+            .bind(workspace_id)
+            .bind(kept)
+            .bind(removed)
+            .execute(&mut *conn)
+            .await?;
+    }
+    for sql in [
+        "UPDATE customers.referrals SET contact_id = $2, version = version + 1, \
+         has_other_author = has_other_author OR recorded_by_user_id <> $4 \
          WHERE workspace_id = $1 AND contact_id = $3",
-        "UPDATE customers.referrals SET referrer_id = $2, version = version + 1 \
+        "UPDATE customers.referrals SET referrer_id = $2, version = version + 1, \
+         has_other_author = has_other_author OR recorded_by_user_id <> $4 \
          WHERE workspace_id = $1 AND referrer_id = $3",
     ] {
         sqlx::query(sql)
             .bind(workspace_id)
             .bind(kept)
             .bind(removed)
+            .bind(author_id)
             .execute(&mut *conn)
             .await?;
     }

@@ -56,6 +56,7 @@ async fn app(pool: &PgPool) -> Router {
         referrals_enabled: false,
         visits_enabled: false,
         proposals_enabled: false,
+        owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(InMemoryMemberDirectory::default()),

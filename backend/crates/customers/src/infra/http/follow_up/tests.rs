@@ -71,6 +71,7 @@ async fn app_with(
         referrals_enabled: false,
         visits_enabled,
         proposals_enabled: false,
+        owner_notice_retention: None,
         pool: pool.clone(),
         encryption: encryption(),
         members: Arc::new(directory),
@@ -824,17 +825,17 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
         (
             "happened",
             "visit",
-            "Aconteceu. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+            "Aconteceu. Visita: Casa no Bueno, 02/12/2026 às 16:30.",
         ),
         (
             "missed",
             "note",
-            "Não aconteceu. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+            "Não aconteceu. Visita: Casa no Bueno, 02/12/2026 às 16:30.",
         ),
         (
             "cancelled",
             "note",
-            "Foi cancelada. Visita: Casa no Bueno, 02/01/2027 às 16:30.",
+            "Foi cancelada. Visita: Casa no Bueno, 02/12/2026 às 16:30.",
         ),
     ] {
         let mut opened = visit_to(Some(house.id), &me, ana.id());
@@ -848,7 +849,7 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
         let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
 
         let mut moved = opened.clone();
-        moved["due_on"] = json!("2027-01-02");
+        moved["due_on"] = json!("2026-12-02");
         moved["due_time"] = json!("16:30");
         moved["seen"] = opened.clone();
         let (status, saved) = send(&app, &broker, "PUT", &uri, moved.clone()).await;
@@ -871,6 +872,11 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
         let mut statuses = [first.0, second.0];
         statuses.sort();
         assert_eq!(statuses, [200, 409]);
+        // Sent again after a lost answer: it is already done, and nothing is written twice.
+        let before = stored(&pool).await;
+        let (status, again) = send(&app, &broker, "POST", &complete, result).await;
+        assert_eq!((status, &again["error"]["code"]), (409, &json!("conflict")));
+        assert_eq!(stored(&pool).await, before);
 
         let (_, records) = send(&app, &broker, "GET", &timeline, json!({})).await;
         let ours: Vec<&Value> = records["data"]
@@ -898,6 +904,39 @@ async fn a_visit_is_scheduled_moved_and_its_result_goes_to_the_timeline(pool: Pg
             audit.iter().all(|text| !text.contains(secret)),
             "{secret}: {audit:?}"
         );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_visit_of_a_day_to_come_did_not_happen_yet(pool: PgPool) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let app = app_with(&pool, &[(workspace_id, &me)], Default::default(), true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let today = clock::business_date(clock::now());
+    // Two days on, so that midnight during the test changes nothing.
+    let later = today + time::Duration::days(2);
+    for (day, outcome, expected) in [
+        (later, "happened", 422),
+        (later, "missed", 200),
+        (later, "cancelled", 200),
+        (today, "happened", 200),
+    ] {
+        let mut visit = visit_to(None, &me, ana.id());
+        visit["due_on"] = json!(day.to_string());
+        visit["due_time"] = json!("23:59");
+        let (_, created) = send(&app, &broker, "POST", "/follow-ups", visit).await;
+        let id = created["data"]["id"].as_str().unwrap();
+        let uri = format!("/follow-ups/{id}/complete");
+        let result = json!({ "visit_outcome": outcome });
+        let before = stored(&pool).await;
+        let (status, answer) = send(&app, &broker, "POST", &uri, result).await;
+        assert_eq!(status, expected, "{day} {outcome} {answer}");
+        if status == 422 {
+            assert_eq!(answer["error"]["field"], "visit_outcome");
+            assert_eq!(stored(&pool).await, before);
+        }
     }
 }
 
@@ -938,6 +977,34 @@ async fn a_visit_that_changed_elsewhere_is_not_written_over(pool: PgPool) {
         for (field, value) in visit.as_object().unwrap() {
             assert_eq!(&saved["data"]["visit"][field], value);
         }
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn another_place_typed_in_a_page_without_visits_undoes_the_link_and_keeps_the_note(
+    pool: PgPool,
+) {
+    let broker = actor(Uuid::now_v7(), VISITOR);
+    let workspace_id = broker.workspace_id();
+    let me = member(broker.user_id(), "Rui Inventado", true);
+    let house = registered_property();
+    let properties = InMemoryPropertyDirectory::default().with(workspace_id, house.clone());
+    let app = app_with(&pool, &[(workspace_id, &me)], properties, true).await;
+    let ana = insert_contact(&pool, workspace_id, "Ana Inventada").await;
+    let mut body = visit_to(Some(house.id), &me, ana.id());
+    let (_, created) = send(&app, &broker, "POST", "/follow-ups", body.clone()).await;
+    let uri = format!("/follow-ups/{}", created["data"]["id"].as_str().unwrap());
+    body.as_object_mut().unwrap().remove("visit");
+    for (action, property_id) in [
+        (" Visita: Casa no Bueno ", json!(house.id)),
+        ("Visita: Casa no Centro", Value::Null),
+        ("Visita: Casa no Centro", Value::Null),
+    ] {
+        body["action"] = json!(action);
+        let (status, saved) = send(&app, &broker, "PUT", &uri, body.clone()).await;
+        assert_eq!(status, 200, "{saved}");
+        assert_eq!(saved["data"]["visit"]["property_id"], property_id);
+        assert_eq!(saved["data"]["visit"]["note"], "Chave na portaria");
     }
 }
 
@@ -1043,33 +1110,33 @@ async fn what_is_not_allowed_in_a_visit_answers_422_and_writes_nothing(pool: PgP
     assert_eq!((status, &answer["error"]["field"]), (422, &json!("visit")));
     let complete = format!("{uri}/complete");
     let result = json!({ "visit_outcome": "happened" });
-    let (status, answer) = send(&app_on, &broker, "POST", &complete, result.clone()).await;
+    let (status, answer) = send(&app_on, &broker, "POST", &complete, result).await;
     assert_eq!(
         (status, &answer["error"]["field"]),
         (422, &json!("visit_outcome"))
     );
 
-    // Turned off, what was scheduled is a follow-up like any other.
+    // Turned off, what was scheduled goes on as a visit, and nothing new is.
     let (_, scheduled) = send(&app_on, &broker, "POST", "/follow-ups", of_house.clone()).await;
     let app_off = app(&pool, &members).await;
     let before = stored(&pool).await;
-    let uri = format!("/follow-ups/{}", scheduled["data"]["id"].as_str().unwrap());
-    let complete = format!("{uri}/complete");
-    for (method, uri, body, field) in [
-        ("POST", "/follow-ups", of_house.clone(), "visit"),
-        ("PUT", uri.as_str(), of_house, "visit"),
-        ("POST", complete.as_str(), result, "visit_outcome"),
-    ] {
-        let (status, answer) = send(&app_off, &broker, method, uri, body).await;
-        assert_eq!((status, &answer["error"]["field"]), (422, &json!(field)));
-    }
+    let (status, answer) = send(&app_off, &broker, "POST", "/follow-ups", of_house.clone()).await;
+    assert_eq!((status, &answer["error"]["field"]), (422, &json!("visit")));
     assert_eq!(stored(&pool).await, before);
-    let (_, listed) = send(&app_off, &broker, "GET", "/follow-ups", json!({})).await;
+    let uri = format!("/follow-ups/{}", scheduled["data"]["id"].as_str().unwrap());
+    let mut moved = of_house;
+    moved["due_time"] = json!("11:00");
+    let (status, saved) = send(&app_off, &broker, "PUT", &uri, moved).await;
+    assert_eq!(status, 200, "{saved}");
+    let filter = format!("/follow-ups?contact_id={}", ana.id());
+    let (_, listed) = send(&app_off, &broker, "GET", &filter, json!({})).await;
     assert_eq!(listed["meta"]["total"], 2);
-    for follow_up in listed["data"].as_array().unwrap() {
-        assert_eq!(follow_up["action"], "Visita: Casa no Bueno");
-        assert_eq!(follow_up.get("visit"), None);
-    }
-    let (status, _) = send(&app_off, &broker, "POST", &complete, json!({})).await;
+    let shown = listed["data"].as_array().unwrap().iter();
+    let visits: Vec<&Value> = shown.filter_map(|one| one.get("visit")).collect();
+    assert_eq!(visits.len(), 1, "{listed}");
+    assert_eq!(visits[0]["note"], "Chave na portaria");
+    let result = json!({ "visit_outcome": "missed" });
+    let complete = format!("{uri}/complete");
+    let (status, _) = send(&app_off, &broker, "POST", &complete, result).await;
     assert_eq!(status, 200);
 }
