@@ -1,3 +1,4 @@
+mod appointment_hours;
 #[cfg(test)]
 pub mod fakes;
 mod own_dashboards;
@@ -7,6 +8,7 @@ mod platform_access;
 mod secrets;
 mod totp;
 
+pub use appointment_hours::AppointmentHours;
 pub use own_dashboards::OwnDashboards;
 pub use password_hasher::PasswordHasher;
 pub use photo_cleaner::PhotoCleaner;

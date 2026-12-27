@@ -23230,6 +23230,148 @@
         }
       }
     },
+    "/api/me/push-device": {
+      "get": {
+        "tags": [
+          "session"
+        ],
+        "operationId": "getPushDevice",
+        "responses": {
+          "200": {
+            "description": "Whether this session gets the reminders with the site closed, and the key that the browser asks for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDeviceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Turned off in this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "session"
+        ],
+        "operationId": "turnOnPushDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnOnPushDeviceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "This session gets the reminders with the site closed, at the address that its browser gave"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Turned off in this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Not an address of a known push service, or not its keys (endpoint)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "session"
+        ],
+        "operationId": "turnOffPushDevice",
+        "responses": {
+          "204": {
+            "description": "This session gets no more reminders with the site closed. Repeating it changes nothing"
+          },
+          "401": {
+            "description": "Not logged in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not from the same origin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Turned off in this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/requests-to-answer": {
       "get": {
         "tags": [
@@ -60993,6 +61135,32 @@
           }
         }
       },
+      "PushDeviceDto": {
+        "type": "object",
+        "required": [
+          "public_key",
+          "is_on"
+        ],
+        "properties": {
+          "is_on": {
+            "type": "boolean"
+          },
+          "public_key": {
+            "type": "string"
+          }
+        }
+      },
+      "PushDeviceResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PushDeviceDto"
+          }
+        }
+      },
       "ReadDashboardNumbersBody": {
         "type": "object",
         "required": [
@@ -68634,6 +68802,20 @@
           },
           "entry": {
             "$ref": "#/components/schemas/EntryDto"
+          }
+        }
+      },
+      "TurnOnPushDeviceBody": {
+        "type": "object",
+        "properties": {
+          "auth": {
+            "type": "string"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "p256dh": {
+            "type": "string"
           }
         }
       },

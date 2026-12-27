@@ -55,6 +55,8 @@ pub struct OwnContactChange {
 pub struct OwnSession {
     pub session: Session,
     pub started_at: OffsetDateTime,
+    /// With the site closed.
+    pub gets_reminders: bool,
 }
 
 pub struct OwnDashboard {

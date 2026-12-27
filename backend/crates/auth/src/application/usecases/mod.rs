@@ -11,6 +11,7 @@ pub mod password;
 pub mod person_event;
 pub mod platform;
 pub mod profile;
+pub mod push_device;
 pub mod session;
 pub mod sign_up;
 pub mod terms;

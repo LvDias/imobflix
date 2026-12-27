@@ -334,6 +334,11 @@ DO $$ BEGIN
         DELETE FROM auth.recovery_links;
     END IF;
 END $$;
+DO $$ BEGIN
+    IF to_regclass('auth.push_devices') IS NOT NULL THEN
+        DELETE FROM auth.push_devices;
+    END IF;
+END $$;
 DELETE FROM auth.contact_changes;
 DELETE FROM auth.verification_codes;
 UPDATE auth.sessions SET ended_at = now() WHERE ended_at IS NULL;

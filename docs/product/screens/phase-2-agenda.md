@@ -84,6 +84,13 @@ A past date is accepted, with the note "Esta data já passou. O follow-up vai ap
 - **Result of the press,** in a polite message: "O som tocou agora. Se você não ouviu, confira o volume do aparelho e se esta aba está sem som." †; refused, "O navegador não deixou tocar o som. Os avisos aparecem na tela mesmo assim. Libere o som deste site nas configurações do navegador e teste de novo." †; not kept, "Este navegador não guardou a sua escolha." †
 - **The notice** is the toast of the house, in any page: "Daqui a pouco, às 14:30" † and then, in its place, "Marcado para 14:30" †, with the action and the name of the customer below, "Ver na agenda" † and "Fechar". It stays until it is closed, until the follow-up is completed, moved or erased, or until 30 minutes after the hour. It never takes the focus.
 
+**With Imobflix closed,** only while the server has it on: a second card in "Avisos da agenda", "Avisos com o Imobflix fechado" †.
+
+- **Text:** "10 minutos antes de cada follow-up seu que tem horário, este aparelho mostra “Você tem um compromisso às 14:30”, sem o nome do cliente. Quem escolhe o som é o aparelho." † and "No iPhone e no iPad, só funciona pela tela de início: no Safari, toque em Compartilhar e em Adicionar à Tela de Início. Depois abra o Imobflix por lá, entre e ligue os avisos." †
+- **Button** "Ligar neste aparelho" † / "Desligar neste aparelho" †. A browser that cannot has, in its place, "Aberto assim, este navegador não recebe avisos com o Imobflix fechado." †
+- **Result,** in a polite message: "Avisos ligados neste aparelho." †, "Avisos desligados neste aparelho." †, "O navegador não permitiu os avisos. Libere as notificações deste site nas configurações do navegador e tente de novo." †, "Este navegador não conseguiu ligar os avisos. Verifique sua conexão e tente de novo." † or, from the API, "Este navegador usa um serviço de avisos que o Imobflix não conhece." †
+- **The notice** is of the system, with the title "Imobflix" and "Você tem um compromisso às 14:30" †. A touch goes to the tab that is already in the Agenda, or opens it.
+
 ## Início (`/`)
 
 Replaces the placeholder. `h1` "Início", with today's date as the description ("terça-feira, 22 de dezembro").

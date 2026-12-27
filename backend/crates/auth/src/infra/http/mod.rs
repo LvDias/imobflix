@@ -11,6 +11,7 @@ mod person_event;
 mod platform;
 mod profile;
 mod protection;
+mod push_device;
 mod session;
 pub mod session_cookies;
 mod sign_up;
@@ -54,6 +55,7 @@ impl OpenApi for ApiDoc {
             .merge_from(person_event::ApiDoc::openapi())
             .merge_from(agency_rule::ApiDoc::openapi())
             .merge_from(terms::ApiDoc::openapi())
+            .merge_from(push_device::ApiDoc::openapi())
     }
 }
 
@@ -73,6 +75,7 @@ pub fn router(context: AuthContext) -> Router {
         .merge(person_event::router(&context))
         .merge(agency_rule::router(&context))
         .merge(terms::router(&context))
+        .merge(push_device::router(&context))
         .layer(middleware::from_fn_with_state(
             context,
             client_ip::resolve_client_ip,

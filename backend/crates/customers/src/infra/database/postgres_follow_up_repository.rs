@@ -1,8 +1,8 @@
 use async_trait::async_trait;
-use shared_kernel::{OutboxEvent, PageRequest, UseCaseError, clock, outbox};
+use shared_kernel::{Actor, OutboxEvent, PageRequest, UseCaseError, clock, outbox};
 use sqlx::postgres::{PgArguments, PgQueryResult};
 use sqlx::{Arguments, PgConnection, PgPool, Postgres, QueryBuilder};
-use time::{Date, OffsetDateTime, Time};
+use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 use uuid::Uuid;
 
 use super::activities;
@@ -220,6 +220,43 @@ fn push_matching(query: &mut QueryBuilder<Postgres>, scope: Scope, filter: &Foll
     if let Some(deal_id) = filter.deal_id {
         query.push(" AND t.deal_id = ").push_bind(deal_id);
     }
+}
+
+/// Each hour after `from` and up to `until` with an open follow-up or visit in charge of `actor`, which they may see now.
+pub async fn appointment_hours(
+    pool: &PgPool,
+    actor: &Actor,
+    from: OffsetDateTime,
+    until: OffsetDateTime,
+) -> Result<Vec<OffsetDateTime>, UseCaseError> {
+    if actor.require("customer:read").is_err() {
+        return Ok(Vec::new());
+    }
+    let scope = Scope::from(actor);
+    let [from, until] = [from, until].map(clock::business_time);
+    let written = |at: OffsetDateTime| PrimitiveDateTime::new(at.date(), at.time());
+    let mut query = QueryBuilder::new(
+        "SELECT DISTINCT t.due_on + t.due_time FROM customers.follow_ups t \
+         WHERE t.completed_at IS NULL AND t.deleted_at IS NULL AND t.workspace_id = ",
+    );
+    query
+        .push_bind(scope.workspace_id())
+        .push(" AND t.assignee_id = ")
+        .push_bind(actor.user_id())
+        .push(" AND t.due_on BETWEEN ")
+        .push_bind(from.date())
+        .push(" AND ")
+        .push_bind(until.date())
+        .push(" AND t.due_on + t.due_time > ")
+        .push_bind(written(from))
+        .push(" AND t.due_on + t.due_time <= ")
+        .push_bind(written(until));
+    push_sees_target(&mut query, scope);
+    let hours: Vec<PrimitiveDateTime> = query.build_query_scalar().fetch_all(pool).await?;
+    let hours = hours.into_iter();
+    Ok(hours
+        .map(|hour| hour.assume_offset(from.offset()))
+        .collect())
 }
 
 fn note(data: &FollowUpData) -> Option<&String> {

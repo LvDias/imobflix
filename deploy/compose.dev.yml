@@ -131,6 +131,7 @@ services:
       PERSON_EVENT_RETENTION_DAYS: ${PERSON_EVENT_RETENTION_DAYS:-}
       OWNER_NOTICE_RETENTION_DAYS: ${OWNER_NOTICE_RETENTION_DAYS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}
       ASSISTANT_MONTHLY_BUDGET_USD: ${ASSISTANT_MONTHLY_BUDGET_USD:-}
       ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD: ${ASSISTANT_ACCOUNT_MONTHLY_BUDGET_USD:-}
       ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
@@ -182,6 +183,8 @@ services:
     environment:
       WEB_URL: ${WEB_URL:?}
       S3_PUBLIC_ENDPOINT: http://localhost:${RUSTFS_PORT:-9000}
+      # Never the key: the pages only have to know that there is one.
+      PUSH_NOTICES: ${PUSH_VAPID_PRIVATE_KEY:+on}
       # The public sites are read from the server of the pages, straight from the API. Without it no site exists.
       API_INTERNAL_URL: http://imobflix-api:8080
     healthcheck:

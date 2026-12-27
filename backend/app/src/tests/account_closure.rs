@@ -934,6 +934,7 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
     let children = [
         "assistant.messages",
         "assistant.conversation_records",
+        "auth.push_devices",
         "auth.refresh_tokens",
         "auth.recovery_codes",
     ];

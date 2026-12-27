@@ -39,4 +39,4 @@ Commands: `pnpm dev`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, 
 
 In development `/api/*` is rewritten to `API_URL` (default `http://localhost:8080`).
 
-`public/` has only `licencas.txt`, the licences of the code of others that the site sends: generated, never edit. After a change in the dependencies, `pnpm gen:notices` (`docs/conventions/frontend.md`, "Licences of others"). The standalone output does not include `public/`: `Dockerfile` and `make e2e-run` copy it.
+`public/` has two files. `sw.js`, the service worker, only shows the reminders that arrive with the site closed: it never answers a request nor keeps a page. `licencas.txt` has the licences of the code of others that the site sends: generated, never edit. After a change in the dependencies, `pnpm gen:notices` (`docs/conventions/frontend.md`, "Licences of others"). The standalone output does not include `public/`: `Dockerfile` and `make e2e-run` copy it.

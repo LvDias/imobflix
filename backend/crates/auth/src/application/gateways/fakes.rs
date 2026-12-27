@@ -1,9 +1,14 @@
+use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use shared_kernel::UseCaseError;
+use time::Duration;
 
-use super::{EmailGateway, EmailMessage, SmsGateway, WHATSAPP_REFUSED, WhatsAppGateway};
+use super::{
+    EmailGateway, EmailMessage, PushGateway, PushOutcome, PushSubscription, SmsGateway,
+    WHATSAPP_REFUSED, WhatsAppGateway,
+};
 use crate::enterprise::value_objects::Phone;
 
 struct Outbox<T> {
@@ -131,5 +136,48 @@ mod tests {
         assert_eq!(sms.sent(), vec![code]);
         assert_eq!(refused_email.status().as_u16(), 502);
         assert_eq!(refused_code.status().as_u16(), 502);
+    }
+}
+
+/// Accepts any address that starts with `https://`, and answers `Sent` when it has no other answer left.
+#[derive(Default)]
+pub struct InMemoryPushGateway {
+    sent: Mutex<Vec<(String, String)>>,
+    answers: Mutex<VecDeque<PushOutcome>>,
+}
+
+impl InMemoryPushGateway {
+    pub fn sent(&self) -> Vec<(String, String)> {
+        let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        sent.clone()
+    }
+
+    pub fn answer(&self, outcome: PushOutcome) {
+        let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+        answers.push_back(outcome);
+    }
+}
+
+#[async_trait]
+impl PushGateway for InMemoryPushGateway {
+    fn public_key(&self) -> &str {
+        "invented-public-key"
+    }
+
+    fn accepts(&self, subscription: &PushSubscription) -> bool {
+        subscription.endpoint.starts_with("https://")
+    }
+
+    async fn send(
+        &self,
+        subscription: &PushSubscription,
+        text: &str,
+        _time_to_live: Duration,
+    ) -> PushOutcome {
+        let message = (subscription.endpoint.clone(), text.to_string());
+        let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        sent.push(message);
+        let mut answers = self.answers.lock().unwrap_or_else(PoisonError::into_inner);
+        answers.pop_front().unwrap_or(PushOutcome::Sent)
     }
 }

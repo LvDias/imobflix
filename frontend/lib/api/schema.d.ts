@@ -3272,6 +3272,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/push-device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPushDevice"];
+        put: operations["turnOnPushDevice"];
+        post?: never;
+        delete: operations["turnOffPushDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/requests-to-answer": {
         parameters: {
             query?: never;
@@ -12083,6 +12099,13 @@ export interface components {
             professional_name?: string | null;
             specialties: string[];
         };
+        PushDeviceDto: {
+            is_on: boolean;
+            public_key: string;
+        };
+        PushDeviceResponse: {
+            data: components["schemas"]["PushDeviceDto"];
+        };
         ReadDashboardNumbersBody: {
             /** @description Of a stored dashboard, of the ready-made one or of one being arranged. Up to 24. */
             cards: components["schemas"]["DashboardAskDto"][];
@@ -14159,6 +14182,11 @@ export interface components {
         TransferSideDto: {
             book: components["schemas"]["EntryReferenceDto"];
             entry: components["schemas"]["EntryDto"];
+        };
+        TurnOnPushDeviceBody: {
+            auth?: string;
+            endpoint?: string;
+            p256dh?: string;
         };
         TwoFactorCodeBody: {
             code?: string;
@@ -32154,6 +32182,147 @@ export interface operations {
             };
             /** @description The photo or the card could not be read */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether this session gets the reminders with the site closed, and the key that the browser asks for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDeviceResponse"];
+                };
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Turned off in this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    turnOnPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurnOnPushDeviceBody"];
+            };
+        };
+        responses: {
+            /** @description This session gets the reminders with the site closed, at the address that its browser gave */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Turned off in this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not an address of a known push service, or not its keys (endpoint) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    turnOffPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This session gets no more reminders with the site closed. Repeating it changes nothing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not from the same origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Turned off in this server */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

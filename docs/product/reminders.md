@@ -24,18 +24,18 @@ No variable: it is off on every device until the person turns it on there.
 
 ## Part 2: with Imobflix closed
 
-Behind `PUSH_VAPID_PRIVATE_KEY` and `PUSH_VAPID_SUBJECT`, empty by default. Without both, the API answers 404 in its routes, nothing is sent and the screen does not offer it.
+Behind `PUSH_VAPID_PRIVATE_KEY`, empty by default (`../ops/push-keys.md`). Without it, the API answers 404 in its routes, nothing is sent and the screen does not offer it.
 
 12. The person turns it on in each device, and the browser asks for its permission. The screen says what each device needs: on an iPhone or iPad, Imobflix has to be on the home screen, and opened from there.
 13. 10 minutes before each open follow-up or visit with an hour, the devices of who is in charge at that moment get "Você tem um compromisso às 14:30". Never the name, the action nor the place: it shows on a locked screen.
 14. Only the account that is active in that session, and only what that person sees in it at that moment. A suspended account sends nothing.
-15. Each device gets one notice for each follow-up and hour, also with two copies of the API. After the hour, nothing is sent: a notice that failed or was held is dropped.
-16. The device is linked to the session. It is erased with the session: sign-out, "Encerrar" and "Encerrar todas", a password that was reset, an account that was erased. It is erased too when the push service says that it is gone (404 or 410), and when the person turns it off.
+15. Each device gets one notice for each hour, also with several follow-ups at that hour and with two copies of the API. A push service that failed is tried again until the hour; after it, nothing is sent.
+16. The device is linked to the session. Nothing is sent to it once the session ends, and it is erased within a minute: sign-out, "Encerrar" and "Encerrar todas", a password that was reset, an account that was erased. It is erased too when the push service says that it is gone (404 or 410), and when the person turns it off.
 17. The address of the device comes from the browser, so the server only accepts the known push services, over HTTPS and port 443, follows no redirect and waits 10 seconds at most.
-18. The address and the keys of the device are encrypted. The copy of the own data says how many devices there are, never the addresses.
+18. The address and the keys of the device are encrypted. The copy of the own data says which sessions get the notices, never the addresses.
 19. The sound is of the system of the device: a page cannot choose it.
 
-**Limits.** The push service of the browser (Google, Mozilla, Apple or Microsoft) carries the message, encrypted, and knows the device and the time. A session that was not used for 30 days ends, and the notices of that device with it.
+**Limits.** The push service of the browser (Google, Mozilla, Apple or Microsoft) carries the message, encrypted, and knows the device and the time. A session that was not used for 30 days ends, and the notices of that device with it. With Imobflix open, the notice of part 1 may show beside this one. A follow-up registered less than a minute ahead may have none. A browser that changes its address by itself has to be turned on again.
 
 ## Out of scope
 

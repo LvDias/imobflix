@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { SettingsBackLink } from "@/components/shared/settings-back-link";
 import { SettingsRow } from "@/components/shared/settings-list";
 import { useCurrentUser } from "@/lib/session";
+import { PushReminders } from "./push-reminders";
 import { SoundReminders } from "./sound-reminders";
 
 const title = "Avisos da agenda";
@@ -18,7 +19,14 @@ export function RemindersPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <PageHeader title={title} before={<SettingsBackLink />} />
-      {canBeReminded ? <SoundReminders /> : <ErrorState {...pageForbidden} />}
+      {canBeReminded ? (
+        <>
+          <SoundReminders />
+          <PushReminders />
+        </>
+      ) : (
+        <ErrorState {...pageForbidden} />
+      )}
     </div>
   );
 }

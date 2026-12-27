@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use auth::{
     AccessTokenKeys, AuthConfig, AuthKeys, AuthLimits, CreciReviewAccounts, Email, PhoneCodeBudget,
-    TermsSchedule,
+    PushGateway, TermsSchedule, WebPushGateway,
 };
 use axum::http::Uri;
 use customers::DepartureSwitches;
@@ -32,6 +32,8 @@ pub struct Config {
     pub development: bool,
     pub auth: AuthConfig,
     pub gateways: Gateways,
+    /// None: no reminder leaves while the site is closed.
+    pub push_gateway: Option<Arc<dyn PushGateway>>,
     pub storage: StorageConfig,
     pub upload_limits: UploadLimits,
     pub photo_space: PhotoSpace,
@@ -70,6 +72,17 @@ impl Config {
         )?;
         let sites = site_switches(development, |name| env::var(name).ok())?;
         let web_url = web_url(&env::var("WEB_URL").unwrap_or_default(), development)?;
+        let support_email = required_email(
+            "NEXT_PUBLIC_SUPPORT_EMAIL",
+            &env::var("NEXT_PUBLIC_SUPPORT_EMAIL").unwrap_or_default(),
+            development,
+        )?;
+        let push_gateway = push_gateway(
+            &key("PUSH_VAPID_PRIVATE_KEY"),
+            [&hmac, &encryption, &signing, &previous],
+            support_email.as_ref(),
+            development,
+        )?;
         Ok(Self {
             database_url: env::var("DATABASE_URL")
                 .map_err(|_| "DATABASE_URL is required".to_string())?,
@@ -97,11 +110,7 @@ impl Config {
                     &env::var("ALERT_EMAIL").unwrap_or_default(),
                     development,
                 )?,
-                support_email: required_email(
-                    "NEXT_PUBLIC_SUPPORT_EMAIL",
-                    &env::var("NEXT_PUBLIC_SUPPORT_EMAIL").unwrap_or_default(),
-                    development,
-                )?,
+                support_email,
                 web_url: web_url.clone(),
                 agency_creation_enabled,
                 departures_enabled,
@@ -132,6 +141,7 @@ impl Config {
                 )?,
             },
             gateways,
+            push_gateway,
             storage: storage(&web_url, development)?,
             upload_limits: upload_limits(|name| env::var(name).ok())?,
             photo_space: photo_space(|name| env::var(name).ok())?,
@@ -237,6 +247,23 @@ fn access_token_keys(
         "AUTH_JWT_KEY, and AUTH_JWT_PREVIOUS_KEY when set, must be 64 hexadecimal digits"
             .to_string()
     })
+}
+
+/// The push services of the browsers want an address to write to when something is wrong: the one of the support.
+fn push_gateway(
+    private_key: &str,
+    others: [&str; 4],
+    support_email: Option<&Email>,
+    development: bool,
+) -> Result<Option<Arc<dyn PushGateway>>, String> {
+    if private_key.is_empty() {
+        return Ok(None);
+    }
+    if others.contains(&private_key) || !development && EXAMPLE_KEYS.contains(&private_key) {
+        return Err("PUSH_VAPID_PRIVATE_KEY must be a key of its own".to_string());
+    }
+    let contact = support_email.ok_or("PUSH_VAPID_PRIVATE_KEY needs NEXT_PUBLIC_SUPPORT_EMAIL")?;
+    Ok(Some(Arc::new(WebPushGateway::new(private_key, contact)?)))
 }
 
 fn trusted_proxies(value: &str, development: bool) -> Result<Vec<auth::IpNet>, String> {
@@ -593,6 +620,35 @@ mod tests {
             "::/64",
         ] {
             assert!(trusted_proxies(value, false).is_err(), "{value}");
+        }
+    }
+
+    #[test]
+    fn the_notices_to_the_devices_are_off_without_a_key_of_their_own() {
+        let key = "0a".repeat(32);
+        let support = Email::parse("suporte@example.com").unwrap();
+        let start = |value: &str, support, development| {
+            push_gateway(value, [&"0b".repeat(32), "", "", ""], support, development)
+        };
+        assert!(start("", None, false).unwrap().is_none());
+        let on = start(&key, Some(&support), false).unwrap().unwrap();
+        assert!(!on.public_key().is_empty() && !on.public_key().contains(&key));
+        assert!(start(EXAMPLE_KEYS[0], Some(&support), true).is_ok());
+        for (value, support) in [
+            (key.as_str(), None),
+            ("abc", Some(&support)),
+            (&"0b".repeat(32), Some(&support)),
+            (EXAMPLE_KEYS[0], Some(&support)),
+        ] {
+            let refused = start(value, support, false).err().unwrap();
+            assert!(refused.contains("PUSH_VAPID_PRIVATE_KEY"), "{refused}");
+            assert!(!refused.contains(value), "{refused}");
+        }
+        for compose in [
+            include_str!("../../../deploy/compose.dev.yml"),
+            include_str!("../../../deploy/compose.prod.yml"),
+        ] {
+            assert!(compose.contains("PUSH_VAPID_PRIVATE_KEY: ${PUSH_VAPID_PRIVATE_KEY:-}\n"));
         }
     }
 

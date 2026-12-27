@@ -36,6 +36,7 @@ it("allows images from the bucket and scripts without unsafe-inline or unsafe-ev
   vi.stubEnv("S3_PUBLIC_ENDPOINT", "https://files.example.com");
   const directives = (await policy()).value.split("; ");
   expect(directives).toContain("img-src 'self' data: blob: https://files.example.com");
+  expect(directives).toContain("worker-src 'self' blob:");
   expect(directives).toContain("frame-ancestors 'none'");
   expect(directives.find((directive) => directive.startsWith("script-src"))).not.toContain("unsafe");
 });

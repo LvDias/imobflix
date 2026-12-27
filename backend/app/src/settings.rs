@@ -77,6 +77,7 @@ pub fn log(
     owner_notice_retention: Option<Duration>,
     photos: &PhotoSpace,
     has_chat: bool,
+    has_push: bool,
     sites: &SiteSwitches,
     server: &Server,
 ) {
@@ -125,6 +126,7 @@ pub fn log(
         visits = on(auth.visits_enabled),
         proposals = on(auth.proposals_enabled),
         chat = on(has_chat),
+        notices_to_devices = on(has_push),
         broker_sites = on(sites.is_enabled),
         broker_sites_accounts = %site_accounts,
         broker_sites_indexed = on(sites.is_enabled && sites.is_indexed),

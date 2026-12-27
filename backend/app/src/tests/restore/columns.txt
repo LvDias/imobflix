@@ -21,6 +21,7 @@ auth.person_events: channel event id occurred_at session_id user_id
 auth.platform_entries: entered_at expires_at id session_id user_id
 auth.platform_members: added_at id removed_at two_factor_id user_id
 auth.previous_emails: email replaced_at user_id
+auth.push_devices: created_at endpoint_hash session_id subscription told
 auth.rate_limits: hits scope subject_hash
 auth.recovery_codes: code_hash created_at id two_factor_id used_at
 auth.recovery_links: created_at email_normalized expires_at token_hash user_id

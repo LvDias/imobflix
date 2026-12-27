@@ -540,6 +540,11 @@ fn session(own: &OwnSession, current: Uuid) -> Record {
             "Último uso em",
             Some(session.last_used_at()),
         )?,
+        yes_no(
+            "gets_reminders",
+            "Recebe avisos com o Imobflix fechado",
+            own.gets_reminders,
+        ),
         yes_no("current", "Sessão deste download", session.id() == current),
     ])
 }
