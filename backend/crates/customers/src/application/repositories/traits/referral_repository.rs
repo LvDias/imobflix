@@ -110,6 +110,7 @@ pub trait ReferralRepository: Send + Sync {
     async fn set_validity(
         &self,
         scope: Scope,
+        author_id: Uuid,
         contact_id: Uuid,
         version: i64,
         invalid_reason: Option<String>,

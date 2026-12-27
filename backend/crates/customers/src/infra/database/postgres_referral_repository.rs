@@ -302,13 +302,15 @@ impl ReferralRepository for PostgresReferralRepository {
                 sqlx::query(
                     "UPDATE customers.referrals SET referrer_id = $3, note = $4, version = version + 1, \
                      invalidated_at = CASE WHEN referrer_id = $3 THEN invalidated_at END, \
-                     invalid_reason = CASE WHEN referrer_id = $3 THEN invalid_reason END \
+                     invalid_reason = CASE WHEN referrer_id = $3 THEN invalid_reason END, \
+                     has_other_author = has_other_author OR recorded_by_user_id <> $5 \
                      WHERE workspace_id = $1 AND contact_id = $2",
                 )
                 .bind(workspace_id)
                 .bind(contact_id)
                 .bind(referrer_id)
                 .bind(note)
+                .bind(author_id)
                 .execute(&mut *tx)
                 .await?;
             }
@@ -358,6 +360,7 @@ impl ReferralRepository for PostgresReferralRepository {
     async fn set_validity(
         &self,
         scope: Scope,
+        author_id: Uuid,
         contact_id: Uuid,
         version: i64,
         invalid_reason: Option<String>,
@@ -375,13 +378,15 @@ impl ReferralRepository for PostgresReferralRepository {
         };
         sqlx::query(
             "UPDATE customers.referrals SET invalid_reason = $3, \
-             invalidated_at = CASE WHEN $3::text IS NOT NULL THEN $4 END, version = version + 1 \
+             invalidated_at = CASE WHEN $3::text IS NOT NULL THEN $4 END, version = version + 1, \
+             has_other_author = has_other_author OR recorded_by_user_id <> $5 \
              WHERE workspace_id = $1 AND contact_id = $2",
         )
         .bind(scope.workspace_id())
         .bind(contact_id)
         .bind(invalid_reason)
         .bind(clock::now())
+        .bind(author_id)
         .execute(&mut *tx)
         .await?;
         let change = ReferralChange {

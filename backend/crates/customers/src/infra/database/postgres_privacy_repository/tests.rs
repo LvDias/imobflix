@@ -206,7 +206,7 @@ const TREATED: &[(&str, &str)] = &[
     ),
     (
         "referrals",
-        "contact_id invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
+        "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
     ),
     (
         "stages",

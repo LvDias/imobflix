@@ -290,7 +290,7 @@ const DECIDED: &[Decided] = &[
         table: "referrals",
         goes: "",
         goes_on_a_condition: "",
-        stays: "contact_id invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
+        stays: "contact_id has_other_author invalid_reason invalidated_at note recorded_at recorded_by_user_id referrer_id version workspace_id",
     },
     Decided {
         table: "stages",

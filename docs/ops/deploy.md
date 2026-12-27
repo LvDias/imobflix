@@ -287,7 +287,7 @@ The deploy applies these migrations also with Imóveis, Empreendimentos, agencie
 | The dashboards that each person arranges | `20261229160000` | `dashboards/migrations/20261229160000_dashboards.sql` |
 | The links to recover a password | `20261229170000` | `auth/migrations/20261229170000_recovery_links.sql` |
 | What a rent, a condominium, an IPTU or a fee was before a change | `20261229180000` | `properties/migrations/20261229180000_properties_rental_earlier_amounts.sql` |
-| Who referred a customer | `20261229160000`, `20261229160100` | `customers/migrations/20261229160000_customers_referrals.sql`, `customers/migrations/20261229160100_customers_referral_kinds_validated.sql` |
+| Who referred a customer | `20261229160000`, `20261229160100`, `20261229160200` | `customers/migrations/20261229160000_customers_referrals.sql`, `customers/migrations/20261229160100_customers_referral_kinds_validated.sql`, `customers/migrations/20261229160200_customers_referral_authors.sql` |
 
 **Turning a variable off does not undo them.** To know whether a commit has one, look for its file in that commit, on GitHub.
 

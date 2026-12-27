@@ -40,6 +40,7 @@ impl SetReferralValidityUseCase {
         self.referral_repository
             .set_validity(
                 actor.into(),
+                actor.user_id(),
                 request.contact_id,
                 request.version,
                 invalid_reason,
