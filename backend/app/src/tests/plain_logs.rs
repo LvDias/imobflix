@@ -1,7 +1,7 @@
 use std::io;
 use std::sync::LazyLock;
 
-use ::sites::SiteSwitches;
+use ::sites::{SiteAccounts, SiteSwitches};
 use shared_kernel::{AUDIT_RECORDED, PROPERTY_CAPTOR_TOLD};
 use tracing::Dispatch;
 use tracing::instrument::WithSubscriber;
@@ -173,7 +173,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
     let line = async |auth: AuthConfig, departures, has_referrals, has_chat| {
         let sites = SiteSwitches {
             is_enabled: has_chat,
-            accounts: [Uuid::now_v7()].into(),
+            accounts: SiteAccounts::Only([Uuid::now_v7()].into()),
             is_indexed: true,
         };
         let (_, logs) = logs_of(async {
@@ -213,6 +213,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
         properties_enabled: false,
         contract_templates_enabled: false,
         agency_properties_enabled: true,
+        creci_review: None,
         ..config()
     };
     let off = line(
@@ -274,7 +275,7 @@ async fn the_start_says_what_counts_and_nothing_secret() {
                 r#"proposals="off""#,
                 "owner_notices_kept_days=all",
                 r#"chat="off""#,
-                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off""#,
+                r#"broker_sites="off" broker_sites_accounts=1 broker_sites_indexed="off" creci_review="off""#,
             ],
         ),
         (

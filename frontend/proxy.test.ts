@@ -1,12 +1,18 @@
 import { globSync } from "node:fs";
-import { unstable_doesMiddlewareMatch as doesMatch } from "next/experimental/testing/server";
+import {
+  getRewrittenUrl,
+  unstable_doesMiddlewareMatch as doesMatch,
+  unstable_getResponseFromNextConfig as answerOfConfig,
+} from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import nextConfig from "./next.config";
 import { config, proxy } from "./proxy";
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const policy = async (headers?: HeadersInit) => {
@@ -156,4 +162,92 @@ describe("a page of the site of a broker", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(passed(response)).toBeNull();
   });
+});
+
+describe("the area of the team", () => {
+  const api = vi.fn<typeof fetch>();
+  const answers = (status: number) => () => Promise.resolve(new Response("{}", { status }));
+  const signedIn = { Cookie: "__Host-access=acesso; __Host-refresh=renovacao", "X-Forwarded-For": "203.0.113.7" };
+  const visit = (path: string, headers: HeadersInit = signedIn) =>
+    proxy(new NextRequest(`https://app.example.com${path}`, { headers }));
+
+  /** Where the two steps, the proxy and `next.config.ts`, send the visitor. */
+  async function destination(path: string, response: Response) {
+    // A rewrite, a redirect or a cookie of the proxy would be seen by the visitor.
+    for (const name of ["x-middleware-rewrite", "location", "set-cookie"]) expect(response.headers.get(name)).toBeNull();
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+    const outsider = response.headers.get("x-middleware-request-x-outsider");
+    const url = `https://app.example.com${path}`;
+    const answer = await answerOfConfig({ url, nextConfig, headers: outsider ? { "x-outsider": outsider } : {} });
+    return getRewrittenUrl(answer);
+  }
+
+  beforeEach(() => {
+    api.mockReset().mockImplementation(answers(200));
+    vi.stubGlobal("fetch", api);
+    vi.stubEnv("API_INTERNAL_URL", "http://api.example:8080");
+  });
+
+  it.each([200, 403])("opens with a %i, asked once and only with the access of the visitor", async (status) => {
+    api.mockImplementation(answers(status));
+    expect(await destination("/equipe/creci", await visit("/equipe/creci"))).toBeNull();
+    expect(api).toHaveBeenCalledTimes(1);
+    const [url, options] = api.mock.calls[0]!;
+    expect(url).toBe("http://api.example:8080/api/platform/entry");
+    expect([...new Headers(options?.headers)]).toEqual([
+      ["cookie", "__Host-access=acesso"],
+      ["x-forwarded-for", "203.0.113.7"],
+    ]);
+    expect(options?.cache).toBe("no-store");
+  });
+
+  it.each([
+    ["somebody out of the team, or the switch off", answers(404)],
+    ["an access that is over", answers(401)],
+    ["too many requests", answers(429)],
+    ["a failure of the API", answers(500)],
+    ["the API down", () => Promise.reject(new TypeError("fetch failed"))],
+  ])("with %s, is an address that does not exist", async (_, answer) => {
+    api.mockImplementation(answer);
+    for (const path of ["/equipe", "/equipe/creci", "/equipe/creci/1", "/%65quipe"]) {
+      expect(await destination(path, await visit(path)), path).toBe(`https://app.example.com/_unknown${path}`);
+    }
+    expect(api).toHaveBeenCalledTimes(4);
+  });
+
+  it.each(["/equipe/creci/%E0%A4%A", "/%65quipe/%E0%A4%A", "/equipe%2Fcreci"])("asks for %s too", async (path) => {
+    api.mockImplementation(answers(404));
+    expect((await visit(path)).headers.get("x-middleware-request-x-outsider")).toBe("1");
+  });
+
+  it("does not wait more than 2 seconds", async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    api.mockImplementation(
+      () => new Promise((_resolve, reject) => limit.signal.addEventListener("abort", () => reject(new Error("too late")))),
+    );
+    const response = visit("/equipe");
+    await vi.waitFor(() => expect(api).toHaveBeenCalled());
+    limit.abort();
+    expect(await destination("/equipe", await response)).toBe("https://app.example.com/_unknown/equipe");
+    expect(timeout).toHaveBeenCalledWith(2_000);
+    expect(api.mock.calls[0]![1]?.signal).toBe(limit.signal);
+  });
+
+  it("does not exist, and asks nothing, for who is signed out and without the address of the API", async () => {
+    const signedOut = await visit("/equipe", { Cookie: "__Host-refresh=renovacao" });
+    expect(await destination("/equipe", signedOut)).toBe("https://app.example.com/_unknown/equipe");
+    vi.stubEnv("API_INTERNAL_URL", undefined);
+    expect(await destination("/equipe", await visit("/equipe"))).toBe("https://app.example.com/_unknown/equipe");
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it.each(["/", "/entrar", "/clientes", "/equipes", "/clientes/equipe", "/_unknown/equipe", "/%E0%A4%A"])(
+    "asks nothing for %s, and drops what only this server says",
+    async (path) => {
+      const response = await visit(path, { ...signedIn, "x-outsider": "1" });
+      expect(response.headers.get("x-middleware-request-x-outsider")).toBeNull();
+      expect(api).not.toHaveBeenCalled();
+    },
+  );
 });

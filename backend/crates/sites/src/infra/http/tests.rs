@@ -17,7 +17,7 @@ use utoipa::OpenApi;
 use uuid::Uuid;
 
 use super::{ApiDoc, ImageRooms, routes};
-use crate::application::door::SiteSwitches;
+use crate::application::door::{SiteAccounts, SiteSwitches};
 use crate::application::fakes::{World, encryption, open_site, owner, switches};
 use crate::application::repositories::fakes::{InMemorySiteRepository, InMemoryTemplateRepository};
 use crate::context::{SitePorts, SitesContext};
@@ -191,7 +191,7 @@ pub fn every_route() -> Vec<(String, String)> {
 #[tokio::test]
 async fn an_account_without_a_site_gets_the_same_404_from_every_route() {
     let off = Scene::with(|switches| switches.is_enabled = false);
-    let out_of_the_list = Scene::with(|switches| switches.accounts.clear());
+    let out_of_the_list = Scene::with(|switches| switches.accounts = SiteAccounts::default());
     let unknown = json!({ "error": {
         "code": "not_found", "message": "Registro não encontrado.", "field": null
     } });

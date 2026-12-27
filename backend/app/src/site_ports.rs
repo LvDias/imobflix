@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use auth::{AuthContext, MissingBrokerItem, PublicBroker, PublishingItem};
+use auth::{AuthContext, CreciCheckAnswer, MissingBrokerItem, PublicBroker, PublishingItem};
 use customers::CustomersContext;
 use properties::{PropertiesContext, PublishedListings, SiteListingUseCases};
 use shared_kernel::{Actor, PageRequest, UseCaseError};
@@ -11,8 +11,8 @@ use sites::{
     ListingFacets, ListingFilter, ListingPage, ListingRow, ListingRowFilter, ListingSort,
     MissingItem, PlaceCount, PortraitPreparer, PreparedImage, PropertyHold, PropertyTax, Purpose,
     PurposeHold, PurposeState, RentTerms, SaleTerms, SaveListing, ShownCounts, ShownPhoto,
-    SiteListing, SiteListings, SitePhoto, SitePorts, SiteSwitches, SitesContext, TaxPeriod,
-    TemporaryImage,
+    SiteAccounts, SiteListing, SiteListings, SitePhoto, SitePorts, SiteSwitches, SitesContext,
+    TaxPeriod, TemporaryImage,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -46,8 +46,12 @@ pub fn context(
     if !switches.is_enabled || !auth.properties_enabled() {
         return None;
     }
+    let needs_check = switches.accounts == SiteAccounts::Checked;
     let ports = |pool: PgPool| SitePorts {
-        brokers: Arc::new(BrokersOfSites(auth.clone().reading_through(pool.clone()))),
+        brokers: Arc::new(BrokersOfSites {
+            auth: auth.clone().reading_through(pool.clone()),
+            needs_check,
+        }),
         listings: Arc::new(ListingsOfSites(properties::published_listings(
             pool.clone(),
             properties.storage.clone(),
@@ -73,20 +77,31 @@ pub fn context(
     })
 }
 
-struct BrokersOfSites(AuthContext);
+struct BrokersOfSites {
+    auth: AuthContext,
+    /// Everybody has to be checked. With a list written by hand, only who is barred is out.
+    needs_check: bool,
+}
 
 #[async_trait]
 impl BrokerDirectory for BrokersOfSites {
     async fn find(&self, workspace_id: Uuid) -> Result<Option<Broker>, UseCaseError> {
-        Ok(self.0.public_broker(workspace_id).await?.map(broker))
+        let found = self.auth.public_broker(workspace_id).await?;
+        Ok(found.map(|found| broker(found, self.needs_check)))
     }
 
     async fn photo(&self, workspace_id: Uuid) -> Result<Option<Vec<u8>>, UseCaseError> {
-        self.0.broker_photo(workspace_id).await
+        self.auth.broker_photo(workspace_id).await
     }
 }
 
-fn broker(found: PublicBroker) -> Broker {
+fn broker(found: PublicBroker, needs_check: bool) -> Broker {
+    // The switch of the review does not matter here: who is barred stays barred without it.
+    let is_out = match found.creci_check {
+        CreciCheckAnswer::Checked { .. } => false,
+        CreciCheckAnswer::Barred => true,
+        CreciCheckAnswer::NotChecked => needs_check,
+    };
     let missing = found.missing.into_iter().map(|item| match item {
         MissingBrokerItem::ProfessionalName => MissingItem::ProfessionalName,
         MissingBrokerItem::Publishing(PublishingItem::Document) => MissingItem::Document,
@@ -109,7 +124,9 @@ fn broker(found: PublicBroker) -> Broker {
         specialties: found.specialties,
         languages: found.languages,
         photo_key: found.photo_key,
-        missing: missing.collect(),
+        missing: missing
+            .chain(is_out.then_some(MissingItem::CreciCheck))
+            .collect(),
     }
 }
 

@@ -335,6 +335,13 @@ async fn each_reason_to_refuse_changes_nothing(pool: PgPool) {
             "UPDATE auth.workspaces SET suspended_at = NULL",
             "the account is suspended",
         ),
+        (
+            format!(
+                "INSERT INTO auth.platform_members VALUES (gen_random_uuid(), '{person}', gen_random_uuid(), now(), NULL)"
+            ),
+            "UPDATE auth.platform_members SET removed_at = now()",
+            "the person is in our team",
+        ),
     ] {
         change(&pool, &row).await;
         refused("close", &dora, "now", reason).await;
@@ -650,6 +657,9 @@ const STAYS: &[&str] = &[
     "audit.records.actor_id",
     "auth.account_closures.member_ids",
     "auth.account_closures.user_id",
+    "auth.creci_case_views.team_user_id",
+    "auth.creci_check_events.team_user_id",
+    "auth.creci_checks.decided_by_user_id",
     "auth.invitations.invited_by",
     "auth.members.id",
     "auth.members.user_id",
@@ -844,6 +854,17 @@ async fn erasing_leaves_only_what_is_declared_and_touches_nothing_of_others(pool
     // First Ana: where an account has only one row, it is the one that has to stay without her name.
     fill(&pool, bia.workspace_id, &ana).await;
     fill(&pool, bia.workspace_id, &bia).await;
+    // Ana was of our team, and checked Bia.
+    change(
+        &pool,
+        &format!(
+            "UPDATE auth.creci_checks SET decided_by_user_id = '{0}' WHERE user_id = '{1}'; \
+             UPDATE auth.creci_check_events SET team_user_id = '{0}' WHERE user_id = '{1}'; \
+             UPDATE auth.creci_case_views SET team_user_id = '{0}' WHERE user_id = '{1}'",
+            ana.user_id, bia.user_id
+        ),
+    )
+    .await;
     let filled = whole_database(&pool).await;
     let refused = run(&pool, script("erase", &ana, ASKED)).await.unwrap_err();
     assert!(refused.contains("the account has a site"), "{refused}");
@@ -1018,6 +1039,12 @@ async fn each_reason_to_keep_the_data_erases_nothing(pool: PgPool) {
             "suspended_at = now()".into(),
             "suspended_at = NULL",
             "the account is suspended",
+        ),
+        (
+            "auth.platform_members",
+            "removed_at = NULL".into(),
+            "removed_at = now()",
+            "the person is in our team",
         ),
         (
             "kernel.outbox",

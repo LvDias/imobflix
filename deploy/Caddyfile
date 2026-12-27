@@ -90,6 +90,10 @@
 				# and did not use: Docker would wait and then kill it.
 				keepalive off
 			}
+			# To a request with `RSC: 1` Next tells where it sent an address, and only for `/equipe` that says that
+			# the area exists.
+			header_down -X-Nextjs-Rewritten-Path
+			header_down -X-Nextjs-Rewritten-Query
 		}
 	}
 

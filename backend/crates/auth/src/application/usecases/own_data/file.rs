@@ -5,16 +5,16 @@ use std::io::{Cursor, Write};
 
 use serde_json::{Map, Value, json};
 use shared_kernel::{Document, UseCaseError, clock};
-use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use self::labels::{account_kind, account_type, channel, creci_status, creci_type, event, role};
 use crate::enterprise::entities::{
-    LeftAccount, OwnAccount, OwnContactChange, OwnDashboard, OwnData, OwnRegistration,
-    OwnRuleAcceptance, OwnSession, PersonEvent, Profile, TermsAcceptance,
+    LeftAccount, OwnAccount, OwnContactChange, OwnCreciCheck, OwnCreciCheckEvent, OwnDashboard,
+    OwnData, OwnRegistration, OwnRuleAcceptance, OwnSession, PersonEvent, Profile, TermsAcceptance,
 };
 
 pub enum StoredImage {
@@ -190,6 +190,15 @@ fn moment(
     })
 }
 
+fn day(key: &'static str, label: &'static str, on: Option<Date>) -> Field {
+    Field {
+        key,
+        label,
+        value: json!(on.map(|on| on.to_string())),
+        shown: on.map(|on| format!("{:02}/{:02}/{}", on.day(), u8::from(on.month()), on.year())),
+    }
+}
+
 fn document(document: Option<&Document>) -> [Field; 2] {
     [
         Field {
@@ -249,7 +258,7 @@ fn sections(
         title,
         content: Content::One(fields),
     };
-    Ok(vec![
+    let mut sections = vec![
         one(
             "registration",
             "Cadastro",
@@ -311,7 +320,21 @@ fn sections(
             &data.events,
             security_event,
         )?,
-    ])
+    ];
+    if let Some(check) = &data.creci_check {
+        sections.push(one(
+            "creci_check",
+            "Conferência do CRECI",
+            creci_check(check)?,
+        ));
+        sections.push(many(
+            "creci_check_events",
+            "Histórico da conferência do CRECI",
+            &check.events,
+            creci_check_event,
+        )?);
+    }
+    Ok(sections)
 }
 
 fn registration(user: &OwnRegistration) -> Record {
@@ -525,6 +548,84 @@ fn security_event(happened: &PersonEvent) -> Record {
     Ok(vec![
         coded("event", "O que aconteceu", Some(event(happened.kind))),
         coded("channel", "Origem", Some(labels::origin(happened.channel))),
+        moment("occurred_at", "Quando", Some(happened.occurred_at))?,
+    ])
+}
+
+fn creci_check(check: &OwnCreciCheck) -> Record {
+    let mut fields = vec![
+        text("full_name", "Nome completo", Some(&check.full_name)),
+        text(
+            "professional_name",
+            "Nome profissional",
+            Some(&check.professional_name),
+        ),
+    ];
+    fields.extend(document(Some(&check.document)));
+    fields.extend([
+        text("creci_number", "Número do CRECI", Some(&check.creci_number)),
+        text("creci_state", "Estado do CRECI", Some(&check.creci_state)),
+        coded(
+            "creci_type",
+            "Tipo do CRECI",
+            Some(creci_type(check.creci_type)),
+        ),
+        moment("asked_at", "Pedida em", check.asked_at)?,
+        coded(
+            "decision",
+            "Resultado",
+            check.decision.map(labels::creci_check_decision),
+        ),
+        coded(
+            "reason",
+            "Motivo",
+            check.reason.map(labels::creci_check_reason),
+        ),
+        text("message", "Explicação", check.message.as_deref()),
+        coded(
+            "source",
+            "Onde foi conferido",
+            check.source.map(labels::creci_check_source),
+        ),
+        moment("decided_at", "Decidida em", check.decided_at)?,
+        day(
+            "check_again_on",
+            "Conferir de novo em",
+            check.check_again_on,
+        ),
+        moment("barred_at", "Fora do ar desde", check.barred_at)?,
+    ]);
+    Ok(fields)
+}
+
+fn creci_check_event(happened: &OwnCreciCheckEvent) -> Record {
+    Ok(vec![
+        coded(
+            "event",
+            "O que aconteceu",
+            Some(labels::creci_check_event(happened.kind)),
+        ),
+        text(
+            "creci_number",
+            "Número do CRECI",
+            Some(&happened.creci_number),
+        ),
+        text(
+            "creci_state",
+            "Estado do CRECI",
+            Some(&happened.creci_state),
+        ),
+        coded(
+            "reason",
+            "Motivo",
+            happened.reason.map(labels::creci_check_reason),
+        ),
+        text("message", "Explicação", happened.message.as_deref()),
+        coded(
+            "source",
+            "Onde foi conferido",
+            happened.source.map(labels::creci_check_source),
+        ),
         moment("occurred_at", "Quando", Some(happened.occurred_at))?,
     ])
 }

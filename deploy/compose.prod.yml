@@ -213,6 +213,8 @@ services:
       REFERRALS_ENABLED: ${REFERRALS_ENABLED:-false}
       VISITS_ENABLED: ${VISITS_ENABLED:-false}
       PROPOSALS_ENABLED: ${PROPOSALS_ENABLED:-false}
+      CRECI_REVIEW_ENABLED: ${CRECI_REVIEW_ENABLED:-false}
+      CRECI_REVIEW_WORKSPACES: ${CRECI_REVIEW_WORKSPACES:-}
       PERSON_EVENT_RETENTION_DAYS: ${PERSON_EVENT_RETENTION_DAYS:-}
       OWNER_NOTICE_RETENTION_DAYS: ${OWNER_NOTICE_RETENTION_DAYS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -297,7 +299,7 @@ services:
     environment:
       EASYPANEL_PROXY: ${EASYPANEL_PROXY:-private_ranges}
       # A deploy only creates the container again when something here changes, and never because of what is in a file.
-      CADDYFILE_SHA256: 01f157391ee16c4edebf2b7e0aa90108c290cb017ea16931bf36327282ab2a7d
+      CADDYFILE_SHA256: a547519dc809e61e092551c955e5286d1af240bf12a98a8bb328321348161d33
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks:

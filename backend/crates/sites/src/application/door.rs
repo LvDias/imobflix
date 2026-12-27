@@ -11,20 +11,39 @@ use crate::enterprise::value_objects::SiteAddress;
 
 const PERMISSION: &str = "workspace:write";
 
+/// `BROKER_SITES_WORKSPACES`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SiteAccounts {
+    /// Empty: nobody has a site.
+    Only(BTreeSet<Uuid>),
+    /// `*`: every individual account has the panel, and its site opens once our team checked the CRECI of its owner,
+    /// which the `BrokerDirectory` says in what is missing.
+    Checked,
+}
+
+impl Default for SiteAccounts {
+    fn default() -> Self {
+        Self::Only(BTreeSet::new())
+    }
+}
+
 /// What the server lets, before anything of an account.
 #[derive(Debug, Clone, Default)]
 pub struct SiteSwitches {
     /// `BROKER_SITES_ENABLED` and `PROPERTIES_ENABLED`.
     pub is_enabled: bool,
-    /// `BROKER_SITES_WORKSPACES`. Empty: nobody has a site.
-    pub accounts: BTreeSet<Uuid>,
+    pub accounts: SiteAccounts,
     /// `BROKER_SITES_INDEXED`.
     pub is_indexed: bool,
 }
 
 impl SiteSwitches {
-    fn let_in(&self, workspace_id: Uuid) -> bool {
-        self.is_enabled && self.accounts.contains(&workspace_id)
+    pub fn let_in(&self, workspace_id: Uuid) -> bool {
+        self.is_enabled
+            && match &self.accounts {
+                SiteAccounts::Only(accounts) => accounts.contains(&workspace_id),
+                SiteAccounts::Checked => true,
+            }
     }
 }
 
@@ -146,8 +165,9 @@ impl PanelDoor {
         }
     }
 
-    pub fn require_account(&self, workspace_id: Uuid) -> Result<(), UseCaseError> {
-        if self.switches.let_in(workspace_id) {
+    pub fn require_account(&self, actor: &Actor) -> Result<(), UseCaseError> {
+        let is_individual = actor.agency_member_id().is_none();
+        if is_individual && self.switches.let_in(actor.workspace_id()) {
             Ok(())
         } else {
             Err(no_site())
@@ -156,7 +176,7 @@ impl PanelDoor {
 
     pub async fn open(&self, actor: &Actor) -> Result<OwnSite, UseCaseError> {
         let workspace_id = actor.workspace_id();
-        self.require_account(workspace_id)?;
+        self.require_account(actor)?;
         actor.require(PERMISSION)?;
         let broker = self.brokers.find(workspace_id).await?;
         let broker = broker.ok_or_else(no_site)?;

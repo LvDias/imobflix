@@ -25,8 +25,9 @@ pub use password::Password;
 pub use phone::Phone;
 pub use pix_key::PixKey;
 pub use profile_options::{
-    AccountType, CreciStatus, CreciType, PixKeyType, ProfileFile, ProfileStep, PublishingItem,
-    SensitiveField, StepStatus,
+    AccountType, CreciCheckDecision, CreciCheckEventKind, CreciCheckReason, CreciCheckSource,
+    CreciStatus, CreciType, PixKeyType, ProfileFile, ProfileStep, PublishingItem, SensitiveField,
+    StepStatus,
 };
 pub use rate_limit::{LimitWindow, RateLimit, longest_wait};
 pub use role::Role;

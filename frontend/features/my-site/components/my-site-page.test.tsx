@@ -284,6 +284,22 @@ describe("the page after it", () => {
     expect(screen.getByRole("link", { name: "Conferir CRECI" })).toHaveAttribute("href", "/configuracoes/perfil?etapa=creci");
   });
 
+  it.each([
+    ["not_asked", "Falta pedir a conferência do seu CRECI."],
+    ["waiting", "O pedido de conferência do seu CRECI está na fila da nossa equipe."],
+    ["data_changed", "Você mudou os dados que a nossa equipe conferiu. A conferência do CRECI não vale mais."],
+    ["refused", "Não conseguimos conferir o seu CRECI. O motivo está no seu perfil."],
+    ["suspended", "A conferência do seu CRECI foi suspensa. O motivo está no seu perfil."],
+    [null, "O seu CRECI precisa de uma conferência aprovada pela nossa equipe. Fale com o suporte."],
+  ])("says that the check of the CRECI took it out of the air: %s", async (state, reason) => {
+    const check = state === null ? null : { state, is_barred: true, missing: [], history: [] };
+    serveSite({ site: { ...readySite, state: "closed", missing: ["creci_check"] }, check });
+    open();
+    expect(await screen.findByText("Fora do ar")).toBeInTheDocument();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Conferir CRECI" })).toHaveAttribute("href", "/configuracoes/perfil?etapa=creci");
+  });
+
   it("says when a backup turned it off", async () => {
     serveSite({ site: { ...readySite, off_reason: "restore" } });
     open();

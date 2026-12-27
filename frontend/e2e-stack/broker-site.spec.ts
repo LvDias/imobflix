@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
+import { answerTo } from "../e2e/answer-to";
 import { photosOf } from "./files";
-import { webUrl, withSite } from "./stack";
-import { call, expect, get, heading, newPhone, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
+import { openAt, webUrl, withCheckedSites, withSite } from "./stack";
+import { call, expect, get, heading, joinTeam, newPhone, send, shownAccount, signUpOwner, test, type Schemas } from "./test";
 
 type Property = Schemas["PropertyDto"];
 type Photo = Schemas["PropertyPhotoDto"];
@@ -53,6 +54,27 @@ async function registerAuthorized(context: BrowserContext, photo: Buffer) {
   return { id, photoId: (await photos())[0].id };
 }
 
+const consent = "Autorizo Ana Exemplo a me responder sobre imóveis.";
+
+/** Asks one of the servers that started for the test, which must accept it. */
+const askAt = (context: BrowserContext, apiUrl: string) => async <Data>(method: string, path: string, data?: object) => {
+  const headers = { Origin: webUrl, ...(await shownAccount(context)) };
+  const response = await context.request.fetch(`${apiUrl}${path}`, { method, data, headers });
+  expect(response.ok(), `${method} ${path} ${response.status()}`).toBe(true);
+  const isJson = response.headers()["content-type"]?.includes("json");
+  return (isJson ? ((await response.json()) as { data: Data }).data : undefined) as Data;
+};
+
+/** Everything of a site but turning it on. */
+async function prepareSite(ask: ReturnType<typeof askAt>, address: string, property: { id: string; photoId: string }) {
+  await ask("PUT", "/site/address", { address, version: (await ask<MySite>("GET", "/site")).version });
+  await ask("PUT", "/site/form", { version: 0, is_active: true, consent_text: consent, policy_url: null });
+  const { source_hash, version } = await ask<{ source_hash: string; version: number }>("GET", `/site/listings/${property.id}`);
+  await ask("PUT", `/site/listings/${property.id}`, {
+    source_hash, version, title: "Casa inventada com quintal", description: "Uma casa para este teste.", photos: [{ photo_id: property.photoId }], is_checked: true,
+  });
+}
+
 test("a site opens with the real API, shows a property, takes a request for contact and closes at once", async ({ context, newContext }) => {
   const ana = await signUpOwner(context, "Ana");
   const [photo] = await photosOf(context, "teal");
@@ -62,33 +84,17 @@ test("a site opens with the real API, shows a property, takes a request for cont
   const address = `ana-${account.slice(-12)}`;
 
   await withSite(account, async ({ apiUrl, siteUrl }) => {
-    const ask = async <Data>(method: string, path: string, data?: object) => {
-      const headers = { Origin: webUrl, ...(await shownAccount(context)) };
-      const response = await context.request.fetch(`${apiUrl}${path}`, { method, data, headers });
-      expect(response.status(), `${method} ${path} ${await response.text()}`).toBe(200);
-      return ((await response.json()) as { data: Data }).data;
-    };
+    const ask = askAt(context, apiUrl);
     const mine = () => ask<MySite>("GET", "/site");
     const turn = async (is_on: boolean) => ask<MySite>("PUT", "/site/state", { is_on, version: (await mine()).version });
-    const consent = "Autorizo Ana Exemplo a me responder sobre imóveis.";
 
     const visitor = await newContext();
-    // As behind Caddy, the visitor sees one address, and it is that of the product: the API refuses a request for contact
-    // from a page of any other.
-    await visitor.route(`${webUrl}/**`, (route) => {
-      const { pathname, search } = new URL(route.request().url());
-      return route.continue({ url: new URL(pathname + search, pathname.startsWith("/api/") ? apiUrl : siteUrl).href });
-    });
+    await openAt(visitor, { apiUrl, siteUrl });
     const page = await visitor.newPage();
     const statusOf = async (path: string) => (await page.goto(`${webUrl}/corretor/${path}`))!.status();
 
     await test.step("off, it is as one that never existed", async () => {
-      await ask("PUT", "/site/address", { address, version: (await mine()).version });
-      await ask("PUT", "/site/form", { version: 0, is_active: true, consent_text: consent, policy_url: null });
-      const { source_hash, version } = await ask<{ source_hash: string; version: number }>("GET", `/site/listings/${property.id}`);
-      await ask("PUT", `/site/listings/${property.id}`, {
-        source_hash, version, title: "Casa inventada com quintal", description: "Uma casa para este teste.", photos: [{ photo_id: property.photoId }], is_checked: true,
-      });
+      await prepareSite(ask, address, property);
       expect(await statusOf(address)).toBe(404);
       const closed = await page.getByRole("main").innerText();
       expect(await statusOf("nunca-existiu-aqui")).toBe(404);
@@ -132,4 +138,105 @@ test("a site opens with the real API, shows a property, takes a request for cont
   });
   // The API of the stack has the switch off, as production.
   expect((await call(context, "GET", "/site")).status).toBe(404);
+
+  await test.step("behind Caddy, a missing site also opens from inside the app", async () => {
+    const app = await context.newPage();
+    await app.goto("/configuracoes/perfil");
+    await expect(heading(app, "Perfil")).toBeVisible();
+    // No page of the app links to a site in the same tab.
+    await app.evaluate(() => (window as unknown as { next: { router: { push(path: string): void } } }).next.router.push("/corretor/nunca-existiu-aqui"));
+    await expect(heading(app, "Esta página não está disponível.")).toBeVisible();
+    await app.goBack();
+    await expect(heading(app, "Perfil")).toBeVisible();
+  });
+});
+
+test("a site is on the air only while our team has the CRECI checked", async ({ context, newContext }) => {
+  const ana = await signUpOwner(context, "Ana");
+  const [photo, card] = await photosOf(context, "teal", "tomato");
+  await fillProfile(context, ana.cpf, photo.buffer);
+  await send(context, "PUT", "/profile/creci-card", card.buffer);
+  const property = await registerAuthorized(context, photo.buffer);
+  const account = (await shownAccount(context))["X-Workspace-Id"];
+  const { id } = await get<Schemas["CurrentUserDto"]>(context, "/me");
+  const address = `ana-${account.slice(-12)}`;
+  const never = `nunca-${account.slice(-12)}`;
+  const team = await newContext();
+  const bruno = await joinTeam(team);
+  const { request } = await newContext();
+
+  await withCheckedSites(account, async ({ apiUrl, siteUrl }) => {
+    const ask = askAt(context, apiUrl);
+    const decide = askAt(team, apiUrl);
+    const caseUrl = `/platform/creci-checks/${id}`;
+    const requestCheck = async () => {
+      const { steps } = await ask<Schemas["ProfileDto"]>("GET", "/profile");
+      const versionOf = (key: string) => steps.find((step) => step.step === key)!.version;
+      await ask("POST", "/profile/creci-check-requests", {
+        identification_version: versionOf("identification"), creci_version: versionOf("creci"), consent_version: 1,
+      });
+    };
+    const approve = async () => {
+      await decide("POST", `${caseUrl}/card-views`);
+      const { version, same_number } = await decide<Schemas["CreciCaseDto"]>("GET", caseUrl);
+      await decide("POST", `${caseUrl}/approval`, {
+        version, same_number, source: "council_search",
+        confirms_registration: true, confirms_name: true, confirms_active: true, confirms_card: true,
+      });
+    };
+    const sendLead = async (to: string) => {
+      const lead = {
+        submission_id: randomUUID(), name: "Vera Visitante", whatsapp: newPhone(), consent: true, consent_version: 1,
+        page_url: `${webUrl}/corretor/${to}/contato`,
+      };
+      const response = await request.post(`${apiUrl}/public/sites/${to}/leads`, { data: lead, headers: { Origin: webUrl } });
+      return { status: response.status(), text: await response.text() };
+    };
+    const photoAt = async (url: string) => {
+      const response = await request.get(url);
+      return { status: response.status(), body: (await response.body()).toString("base64") };
+    };
+    const pageOf = (to: string, rest = "") => answerTo(request, `${siteUrl}/corretor/${to}${rest}`, { asked: to });
+    const mine = () => ask<MySite>("GET", "/site");
+
+    await decide("POST", "/platform/entries", { password: bruno.password, code: await bruno.nextCode() });
+    await prepareSite(ask, address, property);
+    expect((await mine()).missing).toEqual(["creci_check"]);
+    await requestCheck();
+    await approve();
+    await ask("PUT", "/site/state", { is_on: true, version: (await mine()).version });
+
+    const open = await pageOf(address, "/imoveis");
+    expect(open.status).toBe(200);
+    const path = /\/api\/public\/site-photos\/[\w-]+\/\d+/.exec(open.text)![0];
+    const image = new URL(path, apiUrl).href;
+    const noImage = image.replace(/site-photos\/[\w-]+/, `site-photos/${randomUUID()}`);
+    expect((await photoAt(image)).status).toBe(200);
+
+    await test.step("barred, everything answers as an address that never existed, and the broker is told", async () => {
+      await decide("POST", `${caseUrl}/suspension`, { reason: "reported" });
+      for (const rest of ["", "/imoveis"]) {
+        const gone = await pageOf(address, rest);
+        expect(gone.status, rest).toBe(404);
+        expect(gone, rest).toEqual(await pageOf(never, rest));
+      }
+      const noPhoto = await photoAt(image);
+      expect(noPhoto.status).toBe(404);
+      expect(noPhoto).toEqual(await photoAt(noImage));
+      const noLead = await sendLead(address);
+      expect(noLead.status).toBe(404);
+      expect(noLead).toEqual(await sendLead(never));
+      const { state, missing } = await mine();
+      expect({ state, missing }).toEqual({ state: "closed", missing: ["creci_check"] });
+    });
+
+    await test.step("a new request does not open it, and checked again it comes back by itself", async () => {
+      await requestCheck();
+      expect((await pageOf(address)).status).toBe(404);
+      await approve();
+      expect((await pageOf(address)).status).toBe(200);
+      expect((await photoAt(image)).status).toBe(200);
+      expect((await sendLead(address)).status).toBe(202);
+    });
+  });
 });

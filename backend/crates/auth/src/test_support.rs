@@ -27,7 +27,7 @@ use crate::application::usecases::invitation::register::{
     RegisterInvitationRequest, RegisterInvitationUseCase,
 };
 use crate::application::usecases::invitation::resend::ResendInvitationUseCase;
-use crate::context::{AuthConfig, AuthContext};
+use crate::context::{AuthConfig, AuthContext, CreciReviewAccounts};
 use crate::enterprise::entities::{
     Invitation, InvitationData, Member, MemberData, PersonEvent, PersonEventKind, TermsSchedule,
     User, UserData, Workspace,
@@ -78,6 +78,7 @@ pub fn context(pool: PgPool) -> AuthContext {
         visits_enabled: false,
         proposals_enabled: false,
         person_event_retention: None,
+        creci_review: Some(CreciReviewAccounts::All),
     };
     let mut context = AuthContext::new(
         pool,

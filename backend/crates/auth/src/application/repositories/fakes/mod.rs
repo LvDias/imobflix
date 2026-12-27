@@ -1,6 +1,7 @@
 mod in_memory_account_store;
 mod in_memory_cleanup_repository;
 mod in_memory_contact_change_repository;
+pub mod in_memory_creci_check_repository;
 mod in_memory_membership_repository;
 mod in_memory_notice_repository;
 mod in_memory_password_repository;

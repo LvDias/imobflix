@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { justRead } from "@/components/shared/just-read";
 import { api, ApiError } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -46,9 +46,10 @@ export function useRefreshProfile() {
   return () => queryClient.invalidateQueries({ queryKey: profileKey });
 }
 
-function useProfileWrite<Variables>(request: (variables: Variables) => Promise<ProfileAnswer>) {
+function useProfileWrite<Variables>(request: (variables: Variables) => Promise<ProfileAnswer>, mutationKey?: string[]) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey,
     networkMode: "always",
     gcTime: 0,
     mutationFn: async (variables: Variables) => {
@@ -87,19 +88,38 @@ export function useSaveStep() {
   return useProfileWrite(putStep);
 }
 
+const fileKey = (kind: FileKind) => ["profile-file", kind];
+
+// Also what was sent before the person left the step and came back.
+export const useIsFileBusy = (kind: FileKind) => useIsMutating({ mutationKey: fileKey(kind) }) > 0;
+
 export function useUploadFile(kind: FileKind) {
-  return useProfileWrite(({ file, onProgress }: { file: File; onProgress: (fraction: number) => void }) =>
-    api.PUT(`/api/profile/${kind}`, {
-      body: "",
-      bodySerializer: () => file,
-      headers: { "Content-Type": "application/octet-stream" },
-      fetch: sendWithProgress(onProgress),
-    }),
+  return useProfileWrite(
+    ({ file, onProgress }: { file: File; onProgress: (fraction: number) => void }) =>
+      api.PUT(`/api/profile/${kind}`, {
+        body: "",
+        bodySerializer: () => file,
+        headers: { "Content-Type": "application/octet-stream" },
+        fetch: sendWithProgress(onProgress),
+      }),
+    fileKey(kind),
   );
 }
 
 export function useRemoveFile(kind: FileKind) {
-  return useProfileWrite<void>(() => api.DELETE(`/api/profile/${kind}`));
+  return useProfileWrite<void>(() => api.DELETE(`/api/profile/${kind}`), fileKey(kind));
+}
+
+const askKey = ["creci-check-request"];
+
+// Also when the person left the step and came back.
+export const useIsAskingCreciCheck = () => useIsMutating({ mutationKey: askKey }) > 0;
+
+export function useAskCreciCheck() {
+  return useProfileWrite(
+    (body: Schemas["CreciCheckRequestBody"]) => api.POST("/api/profile/creci-check-requests", { body }),
+    askKey,
+  );
 }
 
 export async function reveal(field: RevealedField) {

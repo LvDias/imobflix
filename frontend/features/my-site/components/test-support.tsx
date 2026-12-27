@@ -125,12 +125,13 @@ type Start = {
   site?: Partial<Schemas["MySiteDto"]>;
   form?: Schemas["SiteFormSettingsDto"];
   profile?: Partial<Schemas["PublicProfileDto"]>;
+  check?: Schemas["CreciCheckDto"] | null;
   chosen?: Schemas["MySiteListingRowDto"][];
   others?: Schemas["MySiteListingRowDto"][];
 };
 
 /** An API with memory. `sent` has what each write asked for, in order. */
-export function serveSite({ site: given = readySite, form: givenForm = readyForm, profile, chosen = [], others = [] }: Start = {}) {
+export function serveSite({ site: given = readySite, form: givenForm = readyForm, profile, check = null, chosen = [], others = [] }: Start = {}) {
   let site: Schemas["MySiteDto"] = { ...readySite, ...given };
   let form = givenForm;
   const sent: { what: string; body: unknown }[] = [];
@@ -189,6 +190,7 @@ export function serveSite({ site: given = readySite, form: givenForm = readyForm
           private: { has_creci_card: false, phones: [], social_links: [] },
           steps: [],
           missing_publishing_items: [],
+          creci_check: check,
         },
       }),
     ),
