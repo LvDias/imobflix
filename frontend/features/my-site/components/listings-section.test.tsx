@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw";
 import { useRef } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -263,6 +263,27 @@ it("shows, before the check, everything of the property that the site shows", as
   expect(await valueOf("Ano de construção")).toBe("2015");
   expect(await valueOf("Mobiliado")).toBe("Não");
   expect(await valueOf("Banheiro privativo")).toBe("Sim");
+});
+
+it("renews the addresses of the photos when they are over, and keeps what was typed", async () => {
+  const { client } = open({ chosen: [listing()], checking: listing().property_id });
+  const sheet = within(await screen.findByRole("dialog", { name: "Conferir textos e fotos" }));
+  const title = await sheet.findByRole("textbox", { name: "Título no site" });
+  await userEvent.type(title, "Casa clara");
+  const photo = () => sheet.getByRole("img", { name: "Foto 1 de 2" });
+  const images = [{ url: "https://arquivos.exemplo/renovada", width: 320, height: 240 }];
+  given = draft({ photos: draft().photos.toReversed().map((each) => ({ ...each, images })) });
+  // With an address that is still good, it is the photo that fails.
+  fireEvent.error(photo());
+  const key = ["my-site", "draft", listing().property_id];
+  expect(client.isFetching({ queryKey: key })).toBe(0);
+  act(() => void client.setQueryData(key, (old: Draft) => ({ ...old }), { updatedAt: Date.now() - 11 * 60_000 }));
+  await waitFor(() => {
+    fireEvent.error(photo());
+    expect(photo()).toHaveAttribute("src", "https://arquivos.exemplo/renovada");
+  });
+  expect(title).toHaveValue("Casa clara");
+  expect(sheet.getByRole("textbox", { name: "Legenda da foto 1 (opcional)" })).toHaveValue("Sala");
 });
 
 it("opens each photo in the size that the public sees", async () => {

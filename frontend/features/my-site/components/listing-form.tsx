@@ -21,7 +21,7 @@ import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { useListedProperty, useListingDraft, useSiteWrites, type ListingDraft } from "../api/use-my-site";
+import { photosLast, useListedProperty, useListingDraft, useSiteWrites, type ListingDraft } from "../api/use-my-site";
 import { listingSchema } from "../schemas/site";
 import { photoLate } from "./words";
 
@@ -38,6 +38,7 @@ export function ListingForm({
 }) {
   const { reloadDraft } = useSiteWrites();
   const query = useListingDraft(id);
+  const { dataUpdatedAt } = query;
   const [turn, setTurn] = useState(0);
   return (
     <RecordBlock query={query} headingRef={titleRef} what="este imóvel">
@@ -46,6 +47,10 @@ export function ListingForm({
           key={turn}
           draft={draft}
           onSaved={onSaved}
+          // After the computer slept. A photo that fails with a new address is not asked for again and again.
+          onPhotoError={() => {
+            if (Date.now() - dataUpdatedAt > photosLast) void query.refetch({ cancelRefetch: false });
+          }}
           onReload={async () => {
             await reloadDraft(id);
             setTurn((last) => last + 1);
@@ -61,11 +66,27 @@ type Checked = z.output<typeof listingSchema>;
 const textsOf = ({ description, photos, title }: Checked) =>
   JSON.stringify([title, description, photos.map(({ caption, is_chosen }) => is_chosen && caption)]);
 
-function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft; onSaved: () => void; onReload: () => Promise<unknown> }) {
+function DraftForm({
+  draft: current,
+  onSaved,
+  onReload,
+  onPhotoError,
+}: {
+  draft: ListingDraft;
+  onSaved: () => void;
+  onReload: () => Promise<unknown>;
+  onPhotoError: () => void;
+}) {
   const { saveListing } = useSiteWrites();
   // As it was opened: read again under the form, a newer version would go with the texts of the one before.
   const [draft] = useState(current);
-  const { code, has_changed_text, is_chosen: isOnSite, new_photos, photos, property_id: id, source_hash, version } = draft;
+  const newest = new Map(current.photos.map(({ images, photo_id }) => [photo_id, images]));
+  // Only the addresses of the photos are of the last reading.
+  const photos = draft.photos.map((photo) => ({
+    ...photo,
+    images: photo.images.length > 0 ? (newest.get(photo.photo_id) ?? photo.images) : [],
+  }));
+  const { code, has_changed_text, is_chosen: isOnSite, new_photos, property_id: id, source_hash, version } = draft;
   const [failure, setFailure] = useState<Error>();
   // What the server found in these texts. With another text it looks again.
   const [found, setFound] = useState<{ texts: string; message: string }>();
@@ -201,6 +222,7 @@ function DraftForm({ draft: current, onSaved, onReload }: { draft: ListingDraft;
                     sizes="(min-width: 640px) 24rem, 100vw"
                     alt={`Foto ${index + 1} de ${photos.length}`}
                     loading="lazy"
+                    onError={onPhotoError}
                     className="aspect-4/3 w-full rounded-md bg-muted object-contain"
                   />
                   <span className="sr-only"> (abre em outra aba)</span>
